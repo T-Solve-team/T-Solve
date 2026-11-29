@@ -15,6 +15,17 @@ public interface WikiSources {
      */
     List<WikiPassage> nearestCompanyWide(float[] queryVector, double minSimilarity, int limit);
 
+    /**
+     * Soft routing: passages of documents of {@code documentTypes} first; when none passes {@code minSimilarity},
+     * passages of every type. An empty set searches every type.
+     */
+    List<WikiPassage> nearest(
+            TSolveUser user, float[] queryVector, double minSimilarity, int limit, Set<String> documentTypes);
+
+    /** {@link #nearestCompanyWide(float[], double, int)} with the soft routing of the routed {@code nearest}. */
+    List<WikiPassage> nearestCompanyWide(
+            float[] queryVector, double minSimilarity, int limit, Set<String> documentTypes);
+
     /** Given ids the user cannot view: unknown, deleted, unpublished or inaccessible documents. */
     Set<UUID> unavailable(TSolveUser user, Set<UUID> wikiDocumentIds);
 

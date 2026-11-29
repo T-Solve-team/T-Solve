@@ -1,9 +1,13 @@
 package vn.tsolve.wiki.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +27,26 @@ class WikiPortsTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final TSolveUser USER = new TSolveUser(USER_ID, "viewer@example.test", "Viewer", Set.of());
     private final AccessRepository repository = mock(AccessRepository.class);
+
+    @Test
+    void searchesTheRoutedTypesFirstAndEveryTypeWhenNonePasses() {
+        float[] vector = new float[1024];
+        String text = Arrays.toString(vector);
+        UUID routed = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        Set<String> types = Set.of("FAQ", "OTHER");
+        var routedRow = passage(routed, "Routed", "FAQ passage", 0.9);
+        var otherRow = passage(other, "Other", "Guide", 0.8);
+        when(repository.nearestVisibleOfTypes(USER_ID, text, 0.7, 2, types)).thenReturn(List.of(routedRow));
+        assertThat(new WikiSourcesImpl(repository).nearest(USER, vector, 0.7, 2, types))
+                .containsExactly(new WikiPassage(routed, "Routed", "FAQ passage", 0.9));
+        verify(repository, never()).nearestVisible(any(), any(), anyDouble(), anyInt());
+
+        when(repository.nearestCompanyWideOfTypes(text, 0.7, 2, types)).thenReturn(List.of());
+        when(repository.nearestCompanyWide(text, 0.7, 2)).thenReturn(List.of(otherRow));
+        assertThat(new WikiSourcesImpl(repository).nearestCompanyWide(vector, 0.7, 2, types))
+                .containsExactly(new WikiPassage(other, "Other", "Guide", 0.8));
+    }
 
     @Test
     void mapsRankedPassagesAndForwardsThresholdAndLimit_AC_001_5() {
