@@ -26,6 +26,10 @@ export const STATUS_TAGS = {
   NEEDS_SOLUTION: { label: 'Needs Solution', color: 'orange' },
   // Wiki document read from the trash (wiki AC-005.18); colour is a placeholder until the Figma kit sets it.
   IN_TRASH: { label: 'In trash', color: 'default' },
+  // Wiki document indexing (WikiIndexStatus); colours are placeholders until the Figma kit sets them.
+  INDEXING: { label: 'Indexing', color: 'blue' },
+  INDEXED: { label: 'Indexed', color: 'green' },
+  INDEX_FAILED: { label: 'Index failed', color: 'red' },
   // AI Ticket Triage class (GBR-35). Colours are placeholders until the Figma kit sets them (design).
   SIMPLE: { label: 'Simple', color: 'green' },
   COMPLEX: { label: 'Complex', color: 'orange' },

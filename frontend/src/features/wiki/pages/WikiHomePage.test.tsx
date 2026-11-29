@@ -36,6 +36,7 @@ const document: WikiDocumentSummary = {
   documentType: 'GUIDE',
   owner: 'Dang Nhat Minh',
   updatedAt: '2026-11-13T08:00:00Z',
+  indexStatus: 'INDEXED',
 };
 const handbook: WikiDocumentSummary = {
   ...document,
@@ -111,6 +112,22 @@ async function folderAction(
 }
 
 describe('WikiHomePage', () => {
+  it('shows the index status of each row and refreshes it until indexing ends', async () => {
+    let calls = 0;
+    const failed = { ...handbook, indexStatus: 'FAILED' } as const;
+    server.use(
+      getListWikiDocumentsMockHandler(() =>
+        calls++ === 0 ? [{ ...document, indexStatus: 'PENDING' }, failed] : [document, failed],
+      ),
+    );
+    renderApp(`${paths.wikiHome}?space=${IT}&folder=${FOLDER}`, { role: 'KNOWLEDGE_MANAGER' });
+    expect(await screen.findByText('Indexing', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(rowLink('Employee handbook')).toHaveTextContent('Index failed');
+    await waitFor(() => expect(rowLink('VPN guide')).toHaveTextContent('Indexed'), {
+      timeout: 6000,
+    });
+  }, 15000);
+
   it('AC-002.14 shows the navigator, the list pane with document rows and the preview pane (BUG-254, BUG-255)', async () => {
     const { box } = await openHome();
     const navigator = screen.getByRole('navigation', { name: 'Wiki' });
@@ -503,6 +520,7 @@ describe('WikiHomePage', () => {
       ['Updated', '13/11/2026 15:00'],
       ['File', 'guide.pdf'],
       ['Size', '24 KB'],
+      ['Index', 'Indexed'],
     ]);
     expect(await within(pane).findByTitle('Employee handbook')).toHaveAttribute(
       'src',

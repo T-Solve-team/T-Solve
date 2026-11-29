@@ -41,6 +41,7 @@ const document: WikiDocumentDetail = {
   fileSize: 1024,
   canDelete: false,
   inTrash: false,
+  indexStatus: 'INDEXED',
 };
 
 describe('WikiDocumentPage', () => {

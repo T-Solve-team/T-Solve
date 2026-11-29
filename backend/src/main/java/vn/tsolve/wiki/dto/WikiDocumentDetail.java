@@ -2,6 +2,7 @@ package vn.tsolve.wiki.dto;
 
 import java.time.Instant;
 import java.util.UUID;
+import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 
 public record WikiDocumentDetail(
@@ -19,4 +20,5 @@ public record WikiDocumentDetail(
         String fileName,
         long fileSize,
         boolean canDelete,
-        boolean inTrash) {}
+        boolean inTrash,
+        IndexStatus indexStatus) {}

@@ -71,6 +71,7 @@ const initialDocuments: WikiDocumentDetail[] = [
     fileSize: 24680,
     canDelete: false,
     inTrash: false,
+    indexStatus: 'INDEXED',
   },
   {
     documentId: '00000000-0000-4000-8000-000000009002',
@@ -88,6 +89,7 @@ const initialDocuments: WikiDocumentDetail[] = [
     fileSize: 18200,
     canDelete: false,
     inTrash: false,
+    indexStatus: 'INDEXED',
   },
   {
     documentId: '00000000-0000-4000-8000-000000009003',
@@ -106,6 +108,7 @@ const initialDocuments: WikiDocumentDetail[] = [
     fileSize: 12900,
     canDelete: false,
     inTrash: false,
+    indexStatus: 'INDEXED',
   },
 ];
 let documents = initialDocuments.map((document) => ({ ...document }));
@@ -615,10 +618,15 @@ export const handlers: HttpHandler[] = [
           fileSize: file.size,
           canDelete: true,
           inTrash: false,
+          indexStatus: 'PENDING',
         },
       ];
     });
     documents.push(...created);
+    // Mock worker: indexing finishes a few seconds after upload, so the Indexing tag turns Indexed.
+    setTimeout(() => {
+      for (const document of created) document.indexStatus = 'INDEXED';
+    }, 4000);
     return getResponse(
       [
         getPublishWikiDocumentsMockHandler(

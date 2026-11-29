@@ -246,6 +246,7 @@ export * from './wikiDocumentSummary';
 export * from './wikiDocumentSummaryVisibility';
 export * from './wikiDocumentType';
 export * from './wikiFolder';
+export * from './wikiIndexStatus';
 export * from './wikiPermissionCandidates';
 export * from './wikiPermissionCandidatesDepartmentsItem';
 export * from './wikiPermissionCandidatesUsersItem';

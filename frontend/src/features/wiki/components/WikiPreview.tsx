@@ -3,9 +3,10 @@ import { Button, Flex, Typography } from 'antd';
 import { useNavigate } from 'react-router';
 import { formatDateTime } from '@/shared/lib';
 import { paths } from '@/shared/routing';
-import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
+import { EmptyState, ErrorState, LoadingState, StatusTag } from '@/shared/ui';
 import { documentTypeLabels } from '../documentTypes';
 import { useWikiDocument, wikiDocumentFileUrl } from '../hooks/useWikiDocument';
+import { indexStatusTags } from '../indexStatus';
 import styles from '../pages/WikiHomePage.module.css';
 import { WikiFileView } from './WikiFileView';
 
@@ -53,6 +54,10 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
         <dd>{data.fileName}</dd>
         <dt>Size</dt>
         <dd>{`${Math.max(1, Math.round(data.fileSize / 1024))} KB`}</dd>
+        <dt>Index</dt>
+        <dd>
+          <StatusTag status={indexStatusTags[data.indexStatus]} />
+        </dd>
       </dl>
       <WikiFileView
         key={data.documentId}
