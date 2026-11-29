@@ -328,6 +328,28 @@ class WikiAccessIT {
     }
 
     @Test
+    void routesBySoftDocumentTypeFilterAndFallsBackToEveryType() {
+        grant("USER_PERMISSION");
+        UUID policy = document(targetSpace, "Policy", "DEPARTMENT", "INDEXED");
+        chunk(policy, 0, "Policy passage", 1, 0);
+        UUID faq = document(targetSpace, "Faq", "COMPANY_WIDE", "INDEXED");
+        chunk(faq, 0, "Faq passage", 0.8f, 0.6f);
+        jdbc.update("UPDATE wiki_document SET document_type = 'POLICY' WHERE wiki_document_id = ?", policy);
+        jdbc.update("UPDATE wiki_document SET document_type = 'FAQ' WHERE wiki_document_id = ?", faq);
+
+        assertThat(chatbot.nearest(user, vector(1, 0), 0.7, 10, Set.of("FAQ", "OTHER")))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(faq);
+        assertThat(chatbot.nearestCompanyWide(vector(1, 0), 0.7, 10, Set.of("FAQ", "OTHER")))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(faq);
+        // No RUNBOOK passes the threshold, so every type is searched.
+        assertThat(chatbot.nearest(user, vector(1, 0), 0.7, 10, Set.of("RUNBOOK", "OTHER")))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(policy, faq);
+    }
+
+    @Test
     void breaksEqualSimilaritiesByDocumentThenPassagePosition_AC_001_5() {
         UUID first = document(targetSpace, "First", "COMPANY_WIDE", "INDEXED");
         UUID second = document(targetSpace, "Second", "COMPANY_WIDE", "INDEXED");

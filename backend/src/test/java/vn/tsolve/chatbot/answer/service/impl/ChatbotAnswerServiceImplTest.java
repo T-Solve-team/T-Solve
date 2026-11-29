@@ -168,6 +168,15 @@ class ChatbotAnswerServiceImplTest {
     }
 
     @Test
+    void routesTheWikiSearchByTheClassifiedDocumentTypes() {
+        when(llm.chat(any(), notNull()))
+                .thenReturn("{\"category\":\"QUESTION\",\"query\":\"vpn\",\"wikiTypes\":[\"RUNBOOK\",\"FAQ\"]}");
+        when(embeddings.embed(any())).thenReturn(List.of(vector));
+        service.ask(USER, new ChatbotAskRequest("How do I reset the VPN?", null));
+        verify(wiki).nearest(USER, vector, 0.7, 5, Set.of("RUNBOOK", "FAQ", "OTHER"));
+    }
+
+    @Test
     void searchesWithQueryAnswersWithQuestion_AC_009_5() {
         withSolution();
         when(llm.chat(any(), notNull())).thenReturn("{\"category\":\"QUESTION\",\"query\":\"  VPN Windows setup  \"}");
@@ -291,7 +300,7 @@ class ChatbotAnswerServiceImplTest {
         assertThat(prompt.getValue().getLast().content()).isEqualTo("<question>hi, how do I reset my VPN?</question>");
         ordered.verify(embeddings).embed(List.of("hi, how do I reset my VPN?"));
         ordered.verify(solutions).nearest(vector, 0.7, 5);
-        ordered.verify(wiki).nearest(USER, vector, 0.7, 5);
+        ordered.verify(wiki).nearest(USER, vector, 0.7, 5, Set.of());
         ordered.verify(llm).chat(any(), isNull());
         ordered.verifyNoMoreInteractions();
     }
@@ -332,7 +341,7 @@ class ChatbotAnswerServiceImplTest {
         verify(embeddings).embed(List.of("rewritten query"));
         verifyNoMoreInteractions(embeddings);
         verify(solutions).nearest(vector, 0.7, 5);
-        verify(wiki).nearest(USER, vector, 0.7, 5);
+        verify(wiki).nearest(USER, vector, 0.7, 5, Set.of());
     }
 
     @ParameterizedTest
@@ -362,7 +371,7 @@ class ChatbotAnswerServiceImplTest {
             assertThat(Thread.currentThread()).isSameAs(requestThread);
             return List.of(solution("solution", 0.9));
         });
-        when(wiki.nearest(USER, vector, 0.7, 5)).thenAnswer(invocation -> {
+        when(wiki.nearest(USER, vector, 0.7, 5, Set.of())).thenAnswer(invocation -> {
             assertThat(Thread.currentThread()).isSameAs(requestThread);
             return List.of();
         });
@@ -374,7 +383,7 @@ class ChatbotAnswerServiceImplTest {
         assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
         verify(embeddings).embed(List.of("question"));
         verify(solutions).nearest(vector, 0.7, 5);
-        verify(wiki).nearest(USER, vector, 0.7, 5);
+        verify(wiki).nearest(USER, vector, 0.7, 5, Set.of());
         ArgumentCaptor<List<ChatMessage>> prompt = ArgumentCaptor.forClass(List.class);
         verify(llm).chat(prompt.capture(), isNull());
         assertThat(prompt.getValue()).hasSize(2);
@@ -434,7 +443,8 @@ class ChatbotAnswerServiceImplTest {
         when(embeddings.embed(any())).thenReturn(List.of(vector));
         when(solutions.nearest(vector, 0.7, 3))
                 .thenReturn(List.of(solution("best", 0.99), solution("tie", 0.9), solution("low", 0.8)));
-        when(wiki.nearest(USER, vector, 0.7, 3)).thenReturn(List.of(new WikiPassage(document, "Wiki", "passage", 0.9)));
+        when(wiki.nearest(USER, vector, 0.7, 3, Set.of()))
+                .thenReturn(List.of(new WikiPassage(document, "Wiki", "passage", 0.9)));
         when(llm.chat(any(), isNull())).thenReturn("Answer [1] [2] [3]");
 
         var response = service.ask(USER, newAsk());
@@ -461,7 +471,7 @@ class ChatbotAnswerServiceImplTest {
     void answersNoSourceWithoutChat_AC_005_4() {
         when(embeddings.embed(any())).thenReturn(List.of(vector));
         when(solutions.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of());
-        when(wiki.nearest(any(), any(), anyDouble(), anyInt())).thenReturn(List.of());
+        when(wiki.nearest(any(), any(), anyDouble(), anyInt(), any())).thenReturn(List.of());
         var response = service.ask(USER, newAsk());
         assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
         assertThat(response.text()).isEmpty();
@@ -798,7 +808,7 @@ class ChatbotAnswerServiceImplTest {
                 .thenReturn(List.of(new RetrievedTicketSolution(
                         UUID.randomUUID(), "vpn drops", "cause", "steps", " ", "scope", 0.9)));
         UUID document = UUID.randomUUID();
-        when(wiki.nearestCompanyWide(vector, 0.7, 5))
+        when(wiki.nearestCompanyWide(vector, 0.7, 5, Set.of()))
                 .thenReturn(List.of(new WikiPassage(document, "VPN guide", "Reconnect", 0.8)));
         when(llm.chat(any(), isNull())).thenReturn("Restart the client [1] and read [2]");
 
@@ -808,7 +818,7 @@ class ChatbotAnswerServiceImplTest {
         assertThat(response.citations()).hasSize(2);
         assertThat(response.citations().get(0)).isInstanceOf(TicketSolutionCitation.class);
         verify(solutions, never()).nearest(any(), anyDouble(), anyInt());
-        verify(wiki, never()).nearest(any(), any(), anyDouble(), anyInt());
+        verify(wiki, never()).nearest(any(), any(), anyDouble(), anyInt(), any());
         ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
         verify(answers).save(saved.capture());
         assertThat(saved.getValue().getUserId()).isNull();
@@ -847,14 +857,14 @@ class ChatbotAnswerServiceImplTest {
         when(embeddings.embed(List.of("question"))).thenReturn(List.of(vector));
         when(solutions.nearestInProjectDepartment(project, vector, 0.7, 5)).thenReturn(List.of());
         UUID document = UUID.randomUUID();
-        when(wiki.nearest(USER, vector, 0.7, 5))
+        when(wiki.nearest(USER, vector, 0.7, 5, Set.of()))
                 .thenReturn(List.of(new WikiPassage(document, "Department runbook", "Reconnect", 0.8)));
         when(llm.chat(any(), isNull())).thenReturn("Reconnect [1]");
 
         var response = service.askForProject(project, Optional.of(USER), question());
 
         assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
-        verify(wiki, never()).nearestCompanyWide(any(), anyDouble(), anyInt());
+        verify(wiki, never()).nearestCompanyWide(any(), anyDouble(), anyInt(), any());
         ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
         verify(answers).save(saved.capture());
         assertThat(saved.getValue().getUserId()).isNull();
@@ -1050,7 +1060,7 @@ class ChatbotAnswerServiceImplTest {
         when(solutions.nearest(any(), anyDouble(), anyInt()))
                 .thenReturn(List.of(solution("first", 0.951234), solution("second", 0.9)));
         UUID document = UUID.randomUUID();
-        when(wiki.nearest(any(), any(), anyDouble(), anyInt()))
+        when(wiki.nearest(any(), any(), anyDouble(), anyInt(), any()))
                 .thenReturn(List.of(new WikiPassage(document, "VPN guide", "Reconnect", 0.8)));
         when(llm.chat(any(), isNull())).thenReturn("Use the second fix [2] and the guide [3].");
 

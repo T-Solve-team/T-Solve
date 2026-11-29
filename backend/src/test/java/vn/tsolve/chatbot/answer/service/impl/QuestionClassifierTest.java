@@ -121,6 +121,42 @@ class QuestionClassifierTest {
                 .isEmpty();
     }
 
+    @Test
+    void readsWikiTypesAndAddsOther() {
+        assertThat(classifier
+                        .parse("{\"category\":\"QUESTION\",\"query\":\"VPN\",\"wikiTypes\":[\" runbook \",\"FAQ\"]}")
+                        .wikiTypes())
+                .containsExactlyInAnyOrder("RUNBOOK", "FAQ", "OTHER");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "",
+                ",\"wikiTypes\":[]",
+                ",\"wikiTypes\":\"FAQ\"",
+                ",\"wikiTypes\":[\"FAQ\",\"UNKNOWN\"]",
+                ",\"wikiTypes\":[\"OTHER\"]",
+                ",\"wikiTypes\":[\"FAQ\",\"GUIDE\",\"SPEC\"]",
+                ",\"wikiTypes\":[3]"
+            })
+    void searchesEveryTypeWhenWikiTypesAreMissingOrInvalid(String wikiTypes) {
+        assertThat(classifier
+                        .parse("{\"category\":\"QUESTION\",\"query\":\"VPN\"" + wikiTypes + "}")
+                        .wikiTypes())
+                .isEmpty();
+    }
+
+    @Test
+    void routableTypesAreTheWikiDocumentTypesExceptOther() {
+        assertThat(ClassifierPrompt.WIKI_TYPES)
+                .containsExactlyInAnyOrderElementsOf(
+                        java.util.Arrays.stream(vn.tsolve.wiki.entity.WikiDocumentType.values())
+                                .map(Enum::name)
+                                .filter(name -> !name.equals("OTHER"))
+                                .toList());
+    }
+
     private static void assertFallback(QuestionClassifier.Classification result) {
         assertThat(result).isNotNull();
         assertThat(result.category()).isEqualTo(Category.QUESTION);
