@@ -72,7 +72,8 @@ class WikiDocumentControllerTest {
                         WikiDocumentType.OTHER,
                         "Owner Name",
                         Instant.EPOCH,
-                        IndexStatus.PENDING)));
+                        IndexStatus.PENDING,
+                        null)));
         mvc.perform(get("/api/v1/wiki/documents/search").param("q", "guide"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].documentId").value(id.toString()))

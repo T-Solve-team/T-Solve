@@ -16,6 +16,4 @@ export type WikiDocumentDetail = WikiDocumentSummary & {
   canDelete: boolean;
   /** True only on the Knowledge Manager's read of a trashed document. */
   inTrash: boolean;
-  /** Why the last indexing run failed, when indexStatus is FAILED; the worker retries on its own. */
-  indexError?: string | null;
 };

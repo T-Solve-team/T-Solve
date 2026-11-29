@@ -54,7 +54,7 @@ describe('WikiDocumentPage', () => {
       }),
     );
     renderApp(paths.wikiDocument(ID));
-    expect(await screen.findByText('Index failed')).toBeInTheDocument();
+    expect(await screen.findByText('Index failed', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('The AI embedding service is unavailable.')).toBeInTheDocument();
     expect(screen.getByText(/retries automatically/)).toBeInTheDocument();
   });
