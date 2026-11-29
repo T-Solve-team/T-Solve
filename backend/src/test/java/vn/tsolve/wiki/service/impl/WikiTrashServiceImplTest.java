@@ -119,7 +119,8 @@ class WikiTrashServiceImplTest {
                 "guide.pdf",
                 42,
                 false,
-                true);
+                true,
+                IndexStatus.INDEXED);
         var browse = new WikiBrowseServiceImpl(search);
         when(search.findDocument(user, id)).thenReturn(Optional.empty());
         when(search.findTrashedDocument(user, id)).thenReturn(Optional.of(detail));

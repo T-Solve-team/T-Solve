@@ -11,7 +11,7 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
-import { WikiDocumentType } from '../model';
+import { WikiDocumentType, WikiIndexStatus } from '../model';
 import type {
   CreateWikiFolderRequest,
   ExtractWikiUploadsBody,
@@ -114,6 +114,7 @@ export const getListCompanyWideDocumentsResponseMock = (): WikiDocumentSummary[]
     documentType: faker.helpers.arrayElement(Object.values(WikiDocumentType)),
     owner: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+    indexStatus: faker.helpers.arrayElement(Object.values(WikiIndexStatus)),
   }));
 
 export const getCreateWikiFolderResponseMock = (
@@ -165,6 +166,7 @@ export const getListWikiDocumentsResponseMock = (): WikiDocumentSummary[] =>
     documentType: faker.helpers.arrayElement(Object.values(WikiDocumentType)),
     owner: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+    indexStatus: faker.helpers.arrayElement(Object.values(WikiIndexStatus)),
   }));
 
 export const getExtractWikiUploadsResponseMock = (): WikiUploadPreview[] =>
@@ -198,6 +200,7 @@ export const getSearchWikiDocumentsResponseMock = (): WikiDocumentSummary[] =>
     documentType: faker.helpers.arrayElement(Object.values(WikiDocumentType)),
     owner: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+    indexStatus: faker.helpers.arrayElement(Object.values(WikiIndexStatus)),
   }));
 
 export const getGetWikiDocumentResponseMock = (): WikiDocumentDetail => ({
@@ -215,6 +218,7 @@ export const getGetWikiDocumentResponseMock = (): WikiDocumentDetail => ({
     documentType: faker.helpers.arrayElement(Object.values(WikiDocumentType)),
     owner: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+    indexStatus: faker.helpers.arrayElement(Object.values(WikiIndexStatus)),
   },
   ...{
     content: faker.string.alpha({ length: { min: 10, max: 20 } }),

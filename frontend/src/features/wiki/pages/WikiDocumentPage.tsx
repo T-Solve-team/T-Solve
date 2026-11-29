@@ -16,6 +16,7 @@ import { WikiFileView } from '../components/WikiFileView';
 import { documentTypeLabels } from '../documentTypes';
 import { useWikiDocument, wikiDocumentFileUrl } from '../hooks/useWikiDocument';
 import { useWikiTrashMutations } from '../hooks/useWikiTrashMutations';
+import { indexStatusTags } from '../indexStatus';
 import styles from './WikiDocumentPage.module.css';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,6 +76,11 @@ export function WikiDocumentPage() {
               { key: 'type', label: 'Type', children: documentTypeLabels[data.documentType] },
               { key: 'owner', label: 'Owner', children: data.owner },
               { key: 'updated', label: 'Updated', children: formatDateTime(data.updatedAt) },
+              {
+                key: 'index',
+                label: 'Index',
+                children: <StatusTag status={indexStatusTags[data.indexStatus]} />,
+              },
             ]}
           />
           <Space>

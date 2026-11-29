@@ -12,6 +12,7 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.wiki.dto.WikiDocumentSummary;
 import vn.tsolve.wiki.dto.WikiFolder;
 import vn.tsolve.wiki.dto.WikiSpace;
+import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 
 class WikiBrowseIT extends WikiReadTestSupport {
@@ -58,7 +59,8 @@ class WikiBrowseIT extends WikiReadTestSupport {
                         "COMPANY_WIDE",
                         WikiDocumentType.OTHER,
                         "Reader Name",
-                        UPDATED));
+                        UPDATED,
+                        IndexStatus.PENDING));
     }
 
     @ParameterizedTest
@@ -112,7 +114,8 @@ class WikiBrowseIT extends WikiReadTestSupport {
                         "DEPARTMENT",
                         WikiDocumentType.OTHER,
                         "Reader Name",
-                        UPDATED));
+                        UPDATED,
+                        IndexStatus.PENDING));
     }
 
     @Test
