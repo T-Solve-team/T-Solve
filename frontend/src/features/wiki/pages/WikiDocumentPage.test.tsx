@@ -45,6 +45,20 @@ const document: WikiDocumentDetail = {
 };
 
 describe('WikiDocumentPage', () => {
+  it('KAN-479 shows why indexing failed and that it is retried', async () => {
+    server.use(
+      getGetWikiDocumentMockHandler({
+        ...document,
+        indexStatus: 'FAILED',
+        indexError: 'The AI embedding service is unavailable.',
+      }),
+    );
+    renderApp(paths.wikiDocument(ID));
+    expect(await screen.findByText('Index failed')).toBeInTheDocument();
+    expect(screen.getByText('The AI embedding service is unavailable.')).toBeInTheDocument();
+    expect(screen.getByText(/retries automatically/)).toBeInTheDocument();
+  });
+
   it('AC-005.13 asks MSG100, cancels without deleting, then shows MSG101 and returns home (BUG-281)', async () => {
     server.use(getGetWikiDocumentMockHandler({ ...document, canDelete: true }));
     const remove = vi.fn();

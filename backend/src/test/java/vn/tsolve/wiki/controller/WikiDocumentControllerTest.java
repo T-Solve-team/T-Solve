@@ -129,7 +129,8 @@ class WikiDocumentControllerTest {
                         42,
                         true,
                         false,
-                        IndexStatus.INDEXED));
+                        IndexStatus.INDEXED,
+                        null));
         mvc.perform(get("/api/v1/wiki/documents/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.documentId").value(id.toString()))
