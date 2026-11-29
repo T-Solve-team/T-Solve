@@ -26,7 +26,7 @@ public class WikiSearchRepository {
     private static final String SUMMARY_COLUMNS = """
             w.wiki_document_id, w.title, s.public_id AS space_public_id, s.name AS space_name,
             w.folder_id, f.name AS folder_name, w.visibility, w.document_type, o.full_name AS owner, w.updated_at,
-            w.index_status
+            w.index_status, w.index_error
             """;
     private static final String DOCUMENT_JOINS = """
             FROM wiki_document w JOIN space s ON s.space_id = w.space_id
@@ -143,7 +143,7 @@ public class WikiSearchRepository {
             UUID userId, UUID documentId, String predicate, String canDelete, boolean inTrash) {
         return jdbc
                 .query(
-                        "SELECT " + SUMMARY_COLUMNS + ", w.index_error, w.content, w.file_name, w.file_size, "
+                        "SELECT " + SUMMARY_COLUMNS + ", w.content, w.file_name, w.file_size, "
                                 + canDelete + " AS can_delete " + DOCUMENT_JOINS
                                 + " WHERE w.wiki_document_id = :documentId AND " + predicate,
                         Map.of("userId", userId, "documentId", documentId),
@@ -166,7 +166,7 @@ public class WikiSearchRepository {
                                     row.getBoolean("can_delete"),
                                     inTrash,
                                     item.indexStatus(),
-                                    row.getString("index_error"));
+                                    item.indexError());
                         })
                 .stream()
                 .findFirst();
@@ -210,7 +210,8 @@ public class WikiSearchRepository {
                 WikiDocumentType.valueOf(row.getString("document_type")),
                 row.getString("owner"),
                 row.getTimestamp("updated_at").toInstant(),
-                IndexStatus.valueOf(row.getString("index_status")));
+                IndexStatus.valueOf(row.getString("index_status")),
+                row.getString("index_error"));
     }
 
     public record SpaceAccess(long spaceId, boolean viewable) {}

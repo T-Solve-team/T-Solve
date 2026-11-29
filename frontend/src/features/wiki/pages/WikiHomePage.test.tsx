@@ -114,7 +114,11 @@ async function folderAction(
 describe('WikiHomePage', () => {
   it('shows the index status of each row and refreshes it until indexing ends', async () => {
     let calls = 0;
-    const failed = { ...handbook, indexStatus: 'FAILED' } as const;
+    const failed = {
+      ...handbook,
+      indexStatus: 'FAILED',
+      indexError: 'The AI embedding service is unavailable.',
+    } as const;
     server.use(
       getListWikiDocumentsMockHandler(() =>
         calls++ === 0 ? [{ ...document, indexStatus: 'PENDING' }, failed] : [document, failed],
@@ -123,6 +127,9 @@ describe('WikiHomePage', () => {
     renderApp(`${paths.wikiHome}?space=${IT}&folder=${FOLDER}`, { role: 'KNOWLEDGE_MANAGER' });
     expect(await screen.findByText('Indexing', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(rowLink('Employee handbook')).toHaveTextContent('Index failed');
+    expect(rowLink('Employee handbook')).toHaveTextContent(
+      'The AI embedding service is unavailable.',
+    );
     await waitFor(() => expect(rowLink('VPN guide')).toHaveTextContent('Indexed'), {
       timeout: 6000,
     });

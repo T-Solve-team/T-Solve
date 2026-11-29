@@ -13,13 +13,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { formatDateTime } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
-import { EmptyState, ErrorState, FormField, LoadingState, StatusTag } from '@/shared/ui';
+import { EmptyState, ErrorState, FormField, LoadingState } from '@/shared/ui';
 import { FolderModal } from '../components/FolderModal';
 import { FolderTree } from '../components/FolderTree';
 import { WikiPreview } from '../components/WikiPreview';
 import { documentTypeLabels } from '../documentTypes';
 import { useWikiHome, WIKI_QUERY_MAX } from '../hooks/useWikiHome';
-import { indexStatusTags } from '../indexStatus';
+import { WikiIndexState } from '../components/WikiIndexState';
 import styles from './WikiHomePage.module.css';
 
 export function WikiHomePage() {
@@ -204,7 +204,7 @@ export function WikiHomePage() {
                         {row.visibility === 'COMPANY_WIDE' ? 'Company-wide' : 'Department'}
                       </span>
                       <span>{formatDateTime(row.updatedAt)}</span>
-                      <StatusTag status={indexStatusTags[row.indexStatus]} />
+                      <WikiIndexState status={row.indexStatus} error={row.indexError} compact />
                     </span>
                   </Link>
                 </li>
