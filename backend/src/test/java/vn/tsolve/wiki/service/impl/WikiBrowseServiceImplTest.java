@@ -96,7 +96,8 @@ class WikiBrowseServiceImplTest {
                 42,
                 false,
                 false,
-                IndexStatus.INDEXED);
+                IndexStatus.INDEXED,
+                null);
         when(repository.findDocument(user, id)).thenReturn(Optional.of(detail));
         assertThat(service.getDocument(user, id)).isEqualTo(detail);
     }

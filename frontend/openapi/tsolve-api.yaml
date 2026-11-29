@@ -3596,6 +3596,9 @@ components:
             fileSize: { type: integer, format: int64 }
             canDelete: { type: boolean }
             inTrash: { type: boolean, description: True only on the Knowledge Manager's read of a trashed document. }
+            indexError:
+              type: [string, 'null']
+              description: Why the last indexing run failed, when indexStatus is FAILED; the worker retries on its own.
     WorkspaceSetupRequest:
       type: object
       required: [companyName, jiraSiteUrl]

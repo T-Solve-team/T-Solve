@@ -143,7 +143,7 @@ public class WikiSearchRepository {
             UUID userId, UUID documentId, String predicate, String canDelete, boolean inTrash) {
         return jdbc
                 .query(
-                        "SELECT " + SUMMARY_COLUMNS + ", w.content, w.file_name, w.file_size, "
+                        "SELECT " + SUMMARY_COLUMNS + ", w.index_error, w.content, w.file_name, w.file_size, "
                                 + canDelete + " AS can_delete " + DOCUMENT_JOINS
                                 + " WHERE w.wiki_document_id = :documentId AND " + predicate,
                         Map.of("userId", userId, "documentId", documentId),
@@ -165,7 +165,8 @@ public class WikiSearchRepository {
                                     row.getLong("file_size"),
                                     row.getBoolean("can_delete"),
                                     inTrash,
-                                    item.indexStatus());
+                                    item.indexStatus(),
+                                    row.getString("index_error"));
                         })
                 .stream()
                 .findFirst();
