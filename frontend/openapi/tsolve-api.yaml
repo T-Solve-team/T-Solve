@@ -3581,6 +3581,9 @@ components:
         owner: { type: string, description: Owner's full name. }
         updatedAt: { type: string, format: date-time }
         indexStatus: { $ref: '#/components/schemas/WikiIndexStatus' }
+        indexError:
+          type: [string, 'null']
+          description: Why the last indexing run failed, when indexStatus is FAILED; the worker retries on its own.
     WikiIndexStatus:
       type: string
       description: Search and Chatbot indexing of the document; the worker sets INDEXED or FAILED after upload.

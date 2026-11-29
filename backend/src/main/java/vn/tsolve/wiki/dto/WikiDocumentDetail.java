@@ -21,4 +21,5 @@ public record WikiDocumentDetail(
         long fileSize,
         boolean canDelete,
         boolean inTrash,
-        IndexStatus indexStatus) {}
+        IndexStatus indexStatus,
+        String indexError) {}

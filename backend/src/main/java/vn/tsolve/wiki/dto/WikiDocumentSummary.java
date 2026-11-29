@@ -16,4 +16,5 @@ public record WikiDocumentSummary(
         WikiDocumentType documentType,
         String owner,
         Instant updatedAt,
-        IndexStatus indexStatus) {}
+        IndexStatus indexStatus,
+        String indexError) {}

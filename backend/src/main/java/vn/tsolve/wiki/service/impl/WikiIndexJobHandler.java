@@ -13,6 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.ai.client.EmbeddingClient;
+import vn.tsolve.ai.exception.AiUnavailableException;
 import vn.tsolve.platform.service.FileStorage;
 import vn.tsolve.wiki.entity.WikiDocument;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
@@ -90,9 +91,14 @@ public class WikiIndexJobHandler implements TenantJobHandler {
                     "Wiki indexing failed document={} cause={}",
                     id,
                     failure.getClass().getSimpleName());
-            write.executeWithoutResult(status -> {
-                if (isStillPublished(id)) documents.updateIndexStatus(id, IndexStatus.FAILED);
+            Boolean published = write.execute(status -> {
+                if (!isStillPublished(id)) return false;
+                documents.markIndexFailed(id, reason(failure));
+                return true;
             });
+            // Rethrown so JobRunr retries with its backoff (10 tries over about a day); a trashed document is not
+            // retried.
+            if (Boolean.TRUE.equals(published)) throw failure;
             return;
         }
         write.executeWithoutResult(status -> {
@@ -144,6 +150,13 @@ public class WikiIndexJobHandler implements TenantJobHandler {
             vectors.addAll(result);
         }
         return vectors;
+    }
+
+    /** A fixed sentence per cause: the exception text may quote the document, so it is never shown or stored. */
+    static String reason(RuntimeException failure) {
+        if (failure instanceof AiUnavailableException) return "The AI embedding service is unavailable.";
+        if (failure instanceof IllegalStateException) return "The AI embedding service returned an invalid result.";
+        return "An unexpected error stopped the embedding.";
     }
 
     private boolean isStillPublished(UUID id) {

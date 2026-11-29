@@ -172,10 +172,15 @@ class WikiIndexJobHandlerTest {
                 })
                 .thenThrow(failure);
 
-        handler.execute(id);
+        assertThatThrownBy(() -> handler.execute(id)).isSameAs(failure);
 
         verifyNoInteractions(chunks);
-        verify(documents).updateIndexStatus(id, IndexStatus.FAILED);
+        verify(documents)
+                .markIndexFailed(
+                        id,
+                        late
+                                ? "The AI embedding service returned an invalid result."
+                                : "The AI embedding service is unavailable.");
         assertThat(transactions.writesCommitted).isEqualTo(1);
         assertThat(output).doesNotContain("private document", "private exception text");
     }
@@ -194,9 +199,9 @@ class WikiIndexJobHandlerTest {
                             case "null" -> null;
                             default -> List.of(vector);
                         });
-        handler.execute(id);
+        assertThatThrownBy(() -> handler.execute(id)).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(chunks);
-        verify(documents).updateIndexStatus(id, IndexStatus.FAILED);
+        verify(documents).markIndexFailed(id, "The AI embedding service returned an invalid result.");
     }
 
     @ParameterizedTest
@@ -226,6 +231,7 @@ class WikiIndexJobHandlerTest {
         handler.execute(id);
         verifyNoInteractions(chunks);
         verify(documents, times(0)).updateIndexStatus(any(), any());
+        verify(documents, times(0)).markIndexFailed(any(), any());
     }
 
     @Test
@@ -239,6 +245,12 @@ class WikiIndexJobHandlerTest {
         assertThat(transactions.writesCommitted).isZero();
         assertThat(transactions.rollbacks).isEqualTo(1);
         verify(documents, times(0)).updateIndexStatus(any(), any());
+    }
+
+    @Test
+    void unknownFailureGetsAGenericReason() {
+        assertThat(WikiIndexJobHandler.reason(new IllegalArgumentException("private text")))
+                .isEqualTo("An unexpected error stopped the embedding.");
     }
 
     private void published(String content) {

@@ -72,7 +72,8 @@ class WikiDocumentControllerTest {
                         WikiDocumentType.OTHER,
                         "Owner Name",
                         Instant.EPOCH,
-                        IndexStatus.PENDING)));
+                        IndexStatus.PENDING,
+                        null)));
         mvc.perform(get("/api/v1/wiki/documents/search").param("q", "guide"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].documentId").value(id.toString()))
@@ -129,7 +130,8 @@ class WikiDocumentControllerTest {
                         42,
                         true,
                         false,
-                        IndexStatus.INDEXED));
+                        IndexStatus.INDEXED,
+                        null));
         mvc.perform(get("/api/v1/wiki/documents/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.documentId").value(id.toString()))

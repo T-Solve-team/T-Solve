@@ -60,7 +60,8 @@ class WikiBrowseIT extends WikiReadTestSupport {
                         WikiDocumentType.OTHER,
                         "Reader Name",
                         UPDATED,
-                        IndexStatus.PENDING));
+                        IndexStatus.PENDING,
+                        null));
     }
 
     @ParameterizedTest
@@ -115,7 +116,8 @@ class WikiBrowseIT extends WikiReadTestSupport {
                         WikiDocumentType.OTHER,
                         "Reader Name",
                         UPDATED,
-                        IndexStatus.PENDING));
+                        IndexStatus.PENDING,
+                        null));
     }
 
     @Test

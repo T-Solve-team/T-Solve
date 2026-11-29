@@ -16,9 +16,14 @@ public interface WikiDocumentRepository extends JpaRepository<WikiDocument, UUID
     Optional<WikiDocument> findForIndexing(@Param("documentId") UUID documentId);
 
     @Modifying
-    @Query("update WikiDocument d set d.indexStatus = :indexStatus where d.id = :documentId")
+    @Query("update WikiDocument d set d.indexStatus = :indexStatus, d.indexError = null where d.id = :documentId")
     void updateIndexStatus(
             @Param("documentId") UUID documentId, @Param("indexStatus") WikiDocument.IndexStatus indexStatus);
+
+    @Modifying
+    @Query("update WikiDocument d set d.indexStatus = vn.tsolve.wiki.entity.WikiDocument.IndexStatus.FAILED,"
+            + " d.indexError = :indexError where d.id = :documentId")
+    void markIndexFailed(@Param("documentId") UUID documentId, @Param("indexError") String indexError);
 
     long countByFolderId(UUID folderId);
 

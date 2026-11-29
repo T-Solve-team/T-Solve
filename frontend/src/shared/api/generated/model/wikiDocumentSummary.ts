@@ -25,4 +25,9 @@ export interface WikiDocumentSummary {
   owner: string;
   updatedAt: string;
   indexStatus: WikiIndexStatus;
+  /**
+   * Why the last indexing run failed, when indexStatus is FAILED; the worker retries on its own.
+   * @nullable
+   */
+  indexError?: string | null;
 }
