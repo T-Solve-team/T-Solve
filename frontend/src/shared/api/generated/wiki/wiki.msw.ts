@@ -115,6 +115,10 @@ export const getListCompanyWideDocumentsResponseMock = (): WikiDocumentSummary[]
     owner: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
     indexStatus: faker.helpers.arrayElement(Object.values(WikiIndexStatus)),
+    indexError: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
   }));
 
 export const getCreateWikiFolderResponseMock = (
@@ -167,6 +171,10 @@ export const getListWikiDocumentsResponseMock = (): WikiDocumentSummary[] =>
     owner: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
     indexStatus: faker.helpers.arrayElement(Object.values(WikiIndexStatus)),
+    indexError: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
   }));
 
 export const getExtractWikiUploadsResponseMock = (): WikiUploadPreview[] =>
@@ -201,6 +209,10 @@ export const getSearchWikiDocumentsResponseMock = (): WikiDocumentSummary[] =>
     owner: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
     indexStatus: faker.helpers.arrayElement(Object.values(WikiIndexStatus)),
+    indexError: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
   }));
 
 export const getGetWikiDocumentResponseMock = (): WikiDocumentDetail => ({
@@ -219,6 +231,10 @@ export const getGetWikiDocumentResponseMock = (): WikiDocumentDetail => ({
     owner: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
     indexStatus: faker.helpers.arrayElement(Object.values(WikiIndexStatus)),
+    indexError: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
   },
   ...{
     content: faker.string.alpha({ length: { min: 10, max: 20 } }),

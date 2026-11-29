@@ -192,7 +192,7 @@ class WikiIndexIT extends WikiReadTestSupport {
                 })
                 .thenThrow(new AiUnavailableException());
 
-        handler.execute(id);
+        assertThatThrownBy(() -> handler.execute(id)).isInstanceOf(AiUnavailableException.class);
 
         assertState(id, "PUBLISHED", "FAILED");
         assertThat(jdbc.queryForList("SELECT * FROM wiki_chunk WHERE wiki_document_id = ?", id))
