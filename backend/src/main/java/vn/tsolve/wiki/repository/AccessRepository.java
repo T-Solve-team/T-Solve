@@ -61,6 +61,29 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
             @Param("vector") String vector, @Param("minSimilarity") double minSimilarity, @Param("limit") int limit);
 
     @Query(
+            value = AccessSql.BEST_PASSAGES
+                    + AccessSql.VIEWABLE_DOCUMENT
+                    + AccessSql.OF_TYPES
+                    + AccessSql.RANK_PASSAGES,
+            nativeQuery = true)
+    List<PassageRow> nearestVisibleOfTypes(
+            @Param("userId") UUID userId,
+            @Param("vector") String vector,
+            @Param("minSimilarity") double minSimilarity,
+            @Param("limit") int limit,
+            @Param("types") Collection<String> types);
+
+    @Query(
+            value = AccessSql.BEST_PASSAGES + AccessSql.PUBLISHED_DOCUMENT + " AND w.visibility = 'COMPANY_WIDE' "
+                    + AccessSql.OF_TYPES + AccessSql.RANK_PASSAGES,
+            nativeQuery = true)
+    List<PassageRow> nearestCompanyWideOfTypes(
+            @Param("vector") String vector,
+            @Param("minSimilarity") double minSimilarity,
+            @Param("limit") int limit,
+            @Param("types") Collection<String> types);
+
+    @Query(
             value = "SELECT s.public_id AS \"spaceId\", s.name FROM space s WHERE " + AccessSql.MANAGES_SPACE
                     + " ORDER BY s.name, s.public_id",
             nativeQuery = true)
@@ -138,6 +161,8 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
                     JOIN wiki_chunk c ON c.wiki_document_id = w.wiki_document_id
                     WHERE w.index_status = 'INDEXED' AND
                 """;
+
+        private static final String OF_TYPES = " AND w.document_type IN (:types) ";
 
         private static final String RANK_PASSAGES = """
                     ORDER BY w.wiki_document_id, c.embedding <=> CAST(:vector AS vector), c.position

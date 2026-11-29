@@ -10,7 +10,7 @@ Date: 2026-11-21. Not yet in `wiki/spec.md`; these feed the spec change.
 | U2 | Who assigns it? | The AI suggests it on the extract step (11.3); the Knowledge Manager confirms or changes it before publishing |
 | U3 | How is structure kept for chunking? | A structure-aware converter service (not only PDFBox/POI plain text) |
 | U4 | Which converter? | docling-serve (MIT, REST `/v1/convert/file`, Markdown out), on the AI VPS next to Ollama |
-| U5 | Is the type used at RAG time? | No filtering or ranking by type in the MVP. The type is written into each chunk's prefix (`[policy] Title > Heading > …`), so the embedding and the LLM see it; `chatbot`, `search` and `WikiSources` do not change |
+| U5 | Is the type used at RAG time? | **Changed 29/11 (user):** the Chatbot routes softly by type: its classifier call also returns `wikiTypes` (at most 2), the Wiki search keeps those types plus `OTHER`, and searches every type when none passes the threshold. Before 29/11: no filtering or ranking by type in the MVP. The type is written into each chunk's prefix (`[policy] Title > Heading > …`), so the embedding and the LLM see it; `chatbot`, `search` and `WikiSources` do not change |
 
 Labels: `policy`, `runbook`, `guide`, `faq`, `reference`, `spec`, `record`, `announcement`, `form`, `other`, with the user's definitions and rules 1–7 (one main label per document; obligatory → policy, recommended → guide; steps → runbook; plan/design → spec, past → record; expires → announcement; empty template → form, filled → record; `other` above ~10% means review the labels).
 
