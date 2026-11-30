@@ -16,7 +16,6 @@ const SCREENS: readonly Row[] = [
   ['1.3.2', 'User Detail', '/users/:userId', ['ADMIN']],
   ['2.1', 'Workspace Setup', '/workspace-setup', ['ADMIN']],
   ['2.2', 'Workspace Settings', '/workspace-settings', ['ADMIN']],
-  ['2.3', 'Department Detail', '/workspace-settings/departments/:departmentId', ['ADMIN']],
   ['3.1', 'Jira Integration', '/jira-integration', ['PROJECT_MANAGER']],
   ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['PROJECT_MANAGER']],
   ['5.1', 'Import Tickets', '/import', ['PROJECT_MANAGER']],
@@ -40,6 +39,7 @@ const SCREENS: readonly Row[] = [
 /** Popups of AC-005.2: no path, named in their feature's routes.ts. */
 const POPUPS = [
   ['users', '1.3.3 Hand Over Responsibilities'],
+  ['workspace', '2.3 Department Detail'],
   ['workspace', '2.4 Delete Department'],
   ['ticket-import', '5.3 Import Ticket Preview'],
   ['review', '7.2 Request Changes'],
@@ -93,13 +93,13 @@ describe('route map', () => {
     expect(routesSource['/src/features/audit-log/routes.ts']).not.toContain('Audit Entry Detail');
   });
 
-  it('AC-005.2 names exactly 8 popups in the routes.ts files', () => {
+  it('AC-005.2 names exactly 9 popups in the routes.ts files', () => {
     const named = Object.values(routesSource).flatMap((source) =>
       (source.match(/^\/\/ Popups of this feature.*$/gm) ?? []).flatMap(
         (line) => line.match(/\d+(?:\.\d+)+ [A-Z][A-Za-z ]+?(?= \(popup\)|,|\.|$)/g) ?? [],
       ),
     );
-    expect(named).toHaveLength(8);
+    expect(named).toHaveLength(9);
   });
 
   // Every screen of the route map is built: each module removed its placeholder row (12.1: chatbot, KAN-71;

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -37,6 +37,9 @@ const itDetail = (
   defaultProject: DepartmentProjectOption | null = null,
 ): DepartmentDetail => ({ departmentId: IT_ID, name, defaultProject, projects: [OPS, SUP] });
 
+const popup = () => screen.findByRole('dialog', { name: 'Department Detail' }, { timeout: 5000 });
+/** Queries inside the open popup: the Departments table on 2.2 also shows the Department names. */
+const inPopup = () => within(screen.getByRole('dialog', { name: 'Department Detail' }));
 const nameField = () => screen.findByRole('textbox', { name: 'Department name' });
 const editButton = () => screen.findByRole('button', { name: 'Edit' }, { timeout: 5000 });
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
@@ -80,20 +83,31 @@ function recordPuts() {
   return requests;
 }
 
-describe('DepartmentDetailPage', () => {
+describe('DepartmentDetailModal', () => {
+  it('AC-004.1 opens the popup from the Department name on 2.2 and keeps it in the address', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+    await user.click(await screen.findByRole('link', { name: 'IT' }, { timeout: 5000 }));
+    expect(await popup()).toBeInTheDocument();
+    expect(await editButton()).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(paths.workspaceSettings);
+    expect(router.state.location.search).toBe(`?department=${IT_ID}`);
+  });
+
   it.each([
     [IT_ID, 'IT'],
     [HR_ID, 'HR'],
   ])(
-    'AC-004.2 shows %s %s, Edit and the back link when opened directly by URL',
+    'AC-004.2 shows %s %s with Edit and Close in the popup on 2.2 when opened by URL',
     async (id, name) => {
       renderApp(paths.departmentDetail(id), { role: 'ADMIN' });
       expect(await editButton()).toBeInTheDocument();
-      expect(screen.getByText(name)).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Back to Workspace Settings' })).toHaveAttribute(
-        'href',
-        paths.workspaceSettings,
-      );
+      expect(inPopup().getByText(name)).toBeInTheDocument();
+      expect(inPopup().getByText('Close').closest('button')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New Department' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('link', { name: 'Back to Workspace Settings' }),
+      ).not.toBeInTheDocument();
     },
   );
 
@@ -108,7 +122,8 @@ describe('DepartmentDetailPage', () => {
     );
     openIt();
     await waitFor(() => expect(getCalls).toBe(1), { timeout: 5000 });
-    expect(screen.getByText('Loading ...')).toBeInTheDocument();
+    await popup();
+    expect(inPopup().getByText('Loading ...')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
@@ -116,7 +131,7 @@ describe('DepartmentDetailPage', () => {
     server.use(http.get(ONE_URL, () => problem(404, 'MSG04')));
     openIt();
     expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(inPopup().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
@@ -256,7 +271,7 @@ describe('DepartmentDetailPage', () => {
       finish?.();
       await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     }
-    expect(await screen.findByText('IT Support')).toBeInTheDocument();
+    await waitFor(() => expect(inPopup().getByText('IT Support')).toBeInTheDocument());
     expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
     expect(await editButton()).toBeInTheDocument();
     expect(await editButton()).toHaveFocus();
@@ -281,7 +296,7 @@ describe('DepartmentDetailPage', () => {
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(gets).toBeGreaterThan(1);
-    expect(screen.queryByText('IT Support')).toBeInTheDocument();
+    expect(inPopup().queryByText('IT Support')).toBeInTheDocument();
     expect(await editButton()).toHaveFocus();
     expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
@@ -331,7 +346,7 @@ describe('DepartmentDetailPage', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await editButton()).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
-    expect(screen.getByText('IT')).toBeInTheDocument();
+    expect(inPopup().getByText('IT')).toBeInTheDocument();
     expect(await startEdit(user)).toHaveValue('IT');
     expect(requests).toHaveLength(0);
   });
@@ -358,13 +373,28 @@ describe('DepartmentDetailPage', () => {
     expect(await screen.findByText(msg('MSG43'))).toBeInTheDocument();
     expect(input).toHaveValue('HR');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByText('IT Support')).toBeInTheDocument();
+    await waitFor(() => expect(inPopup().getByText('IT Support')).toBeInTheDocument());
     expect(await startEdit(user)).toHaveValue('IT Support');
     expect(screen.queryByText(msg('MSG43'))).not.toBeInTheDocument();
     expect(requests).toHaveLength(2);
   });
 
-  it('AC-004.13 ignores Cancel while a save is running', async () => {
+  it('AC-004.12 closing the popup in edit mode discards the typing; the next opening shows no form', async () => {
+    const requests = recordPuts();
+    const user = userEvent.setup();
+    const { router } = openIt();
+    await startEdit(user);
+    await typeName(user, 'Typed');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await user.click(await screen.findByRole('link', { name: 'IT' }));
+    expect(await editButton()).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
+    expect(await startEdit(user)).toHaveValue('IT');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('AC-004.13 ignores Cancel and closing the popup while a save is running', async () => {
     let finish: (() => void) | undefined;
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
@@ -377,16 +407,18 @@ describe('DepartmentDetailPage', () => {
       }),
     );
     const user = userEvent.setup();
-    const { queryClient } = openIt();
+    const { queryClient, router } = openIt();
     try {
       await startEdit(user);
       const input = await typeName(user, 'IT Support');
       await user.click(saveButton());
       await waitFor(() => expect(requests).toHaveLength(1));
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await user.keyboard('{Escape}');
       expect(input).toBeInTheDocument();
       expect(input).toHaveValue('IT Support');
       expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+      expect(router.state.location.search).toBe(`?department=${IT_ID}`);
     } finally {
       finish?.();
       await waitFor(() => expect(queryClient.isMutating()).toBe(0));
@@ -394,25 +426,63 @@ describe('DepartmentDetailPage', () => {
     expect(await editButton()).toBeInTheDocument();
   });
 
-  it('AC-004.14 shows MSG08 and no Edit to a user without the Admin role', async () => {
+  it('AC-004.14 shows MSG08, no popup and no Edit to a user without the Admin role', async () => {
     openIt('EMPLOYEE');
     expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('AC-004.15 Close removes the department parameter and keeps 2.2', async () => {
+    const user = userEvent.setup();
+    const { router } = openIt();
+    await editButton();
+    await user.click(inPopup().getByText('Close'));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(router.state.location.pathname).toBe(paths.workspaceSettings);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'New Department' })).toBeInTheDocument();
+  });
+
+  it('AC-004.15 browser Back after opening the popup closes it', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+    await user.click(await screen.findByRole('link', { name: 'IT' }, { timeout: 5000 }));
+    await editButton();
+    await router.navigate(-1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('AC-004.15 saving keeps the address', async () => {
+    const user = userEvent.setup();
+    const { router } = openIt();
+    await startEdit(user);
+    await typeName(user, 'IT Support');
+    await user.click(saveButton());
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect(router.state.location.search).toBe(`?department=${IT_ID}`);
+  });
+
+  it('AC-004.16 shows the not-found page for the old Department Detail path', async () => {
+    renderApp(`/workspace-settings/departments/${IT_ID}`, { role: 'ADMIN' });
+    expect(await screen.findByText('404', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('AC-013.1 shows the key of the default Project below the name', async () => {
     server.use(http.get(ONE_URL, () => HttpResponse.json<DepartmentDetail>(itDetail('IT', SUP))));
     openIt();
     expect(await editButton()).toBeInTheDocument();
-    expect(screen.getByText('Default Project')).toBeInTheDocument();
-    expect(screen.getByText('SUP')).toBeInTheDocument();
+    expect(inPopup().getByText('Default Project')).toBeInTheDocument();
+    expect(inPopup().getByText('SUP')).toBeInTheDocument();
   });
 
   it('AC-013.1 shows None on HR, which has no default Project', async () => {
     renderApp(paths.departmentDetail(HR_ID), { role: 'ADMIN' });
     expect(await editButton()).toBeInTheDocument();
-    expect(screen.getByText('Default Project')).toBeInTheDocument();
-    expect(screen.getByText('None')).toBeInTheDocument();
+    expect(inPopup().getByText('Default Project')).toBeInTheDocument();
+    expect(inPopup().getByText('None')).toBeInTheDocument();
   });
 
   it('AC-013.2 Edit shows the select below the name, holding the current default, with None, OPS and SUP', async () => {
@@ -479,7 +549,7 @@ describe('DepartmentDetailPage', () => {
     await user.click(saveButton());
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     expect(await editButton()).toBeInTheDocument();
-    expect(await screen.findByText('SUP')).toBeInTheDocument();
+    await waitFor(() => expect(inPopup().getByText('SUP')).toBeInTheDocument());
     expect(screen.queryByRole('combobox', { name: 'Default Project' })).not.toBeInTheDocument();
     await startEdit(user);
     expect(screen.getByTitle('SUP')).toBeInTheDocument();
@@ -523,8 +593,8 @@ describe('DepartmentDetailPage', () => {
     await chooseProject(user, 'OPS');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await editButton()).toBeInTheDocument();
-    expect(screen.getByText('None')).toBeInTheDocument();
-    expect(screen.queryByText('OPS')).not.toBeInTheDocument();
+    expect(inPopup().getByText('None')).toBeInTheDocument();
+    expect(inPopup().queryByText('OPS')).not.toBeInTheDocument();
     await startEdit(user);
     expect(screen.getByTitle('None')).toBeInTheDocument();
     expect(requests).toHaveLength(0);
