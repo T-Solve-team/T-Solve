@@ -2502,6 +2502,8 @@
 {"ts":"2026-11-30T14:55:58.831Z","type":"feature-status","module":"identity","feature":"one-jira-link-per-account","from":null,"to":"pending"}
 {"ts":"2026-11-30T14:56:07.110Z","type":"spec-approved","module":"identity","specHash":"534870bd24eb554c229172bffd54313d2bc951eb59a1df603c74e01436a213d9"}
 {"ts":"2026-11-30T14:59:31.252Z","type":"feature-status","module":"identity","feature":"one-jira-link-per-account","from":"pending","to":"in-progress"}
+{"ts":"2026-11-30T19:24:11.207Z","type":"feature-status","module":"platform","feature":"jira-site-link","from":"pending","to":"in-progress"}
+{"ts":"2026-11-30T19:24:11.537Z","type":"feature-status","module":"platform","feature":"jira-site-link","from":"in-progress","to":"evaluating"}
 {"ts":"2026-11-30T18:57:37.460Z","type":"spec-approved","module":"fe-foundation","specHash":"675675c3cd36e8e9630c6c07e28318fae9e96b8523c7734b84f1d8bf340944f7"}
 {"ts":"2026-11-30T19:25:54.916Z","type":"spec-approved","module":"chatbot","specHash":"9810d0615794075a1605f9ba8a995e11f5afb74f11a53533397ffae8b2b71dd6"}
 {"ts":"2026-11-30T19:26:52.423Z","type":"feature-status","module":"chatbot","feature":"answer-quality-kan-492","from":null,"to":"pending"}

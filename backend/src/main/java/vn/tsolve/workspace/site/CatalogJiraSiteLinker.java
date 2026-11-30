@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -17,26 +18,27 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import vn.tsolve.common.exception.BusinessRuleException;
+import vn.tsolve.platform.service.WorkspaceCatalog;
 
-/**
- * [Interim] until platform Task 18 jira-site-link. Reads the public cloudId only: persists nothing and cannot
- * detect a site linked elsewhere; the catalog will own that check and storage.
- */
+/** Links the site through the Workspace catalog and reads tenant information for Setup's initial cloud ID check. */
 @Component
-public class InterimJiraSiteLinker implements JiraSiteLinker {
+public class CatalogJiraSiteLinker implements JiraSiteLinker {
 
-    private static final Logger log = LoggerFactory.getLogger(InterimJiraSiteLinker.class);
+    private static final Logger log = LoggerFactory.getLogger(CatalogJiraSiteLinker.class);
 
     private static final Pattern CLOUD_ID =
             Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
+    private final ObjectProvider<WorkspaceCatalog> catalogs;
     private final RestClient http;
 
     @Autowired
-    public InterimJiraSiteLinker(
+    public CatalogJiraSiteLinker(
+            ObjectProvider<WorkspaceCatalog> catalogs,
             @Value("${tsolve.tracker.jira.connect-timeout:5s}") Duration connectTimeout,
             @Value("${tsolve.tracker.jira.read-timeout:10s}") Duration readTimeout) {
-        this(clientBuilder(connectTimeout, readTimeout));
+        this(catalogs, clientBuilder(connectTimeout, readTimeout));
     }
 
     /** The production client: a redirect could escape the validated Jira host, so none is followed (AC-011.4). */
@@ -53,13 +55,31 @@ public class InterimJiraSiteLinker implements JiraSiteLinker {
         return RestClient.builder().requestFactory(factory);
     }
 
-    InterimJiraSiteLinker(RestClient.Builder builder) {
+    CatalogJiraSiteLinker(ObjectProvider<WorkspaceCatalog> catalogs, RestClient.Builder builder) {
+        this.catalogs = catalogs;
         this.http = builder.build();
     }
 
     @Override
     public String linkJiraSite(String normalisedSiteUrl) {
-        return readCloudId(normalisedSiteUrl);
+        WorkspaceCatalog catalog = catalogs.getIfAvailable();
+        if (catalog == null) {
+            log.warn("no Registry: Jira site ownership not checked");
+            return readCloudId(normalisedSiteUrl);
+        }
+        try {
+            return catalog.linkJiraSite(normalisedSiteUrl)
+                    .jiraCloudId()
+                    .orElseThrow(
+                            () -> new JiraSiteLinkRefusedException(JiraSiteLinkRefusedException.Reason.UNREADABLE));
+        } catch (BusinessRuleException failure) {
+            throw new JiraSiteLinkRefusedException(
+                    "MSG153".equals(failure.getCode())
+                            ? JiraSiteLinkRefusedException.Reason.LINKED_ELSEWHERE
+                            : JiraSiteLinkRefusedException.Reason.UNREADABLE);
+        } catch (WorkspaceCatalog.JiraSiteLinkRefusedException failure) {
+            throw new JiraSiteLinkRefusedException(JiraSiteLinkRefusedException.Reason.UNREADABLE);
+        }
     }
 
     @Override
