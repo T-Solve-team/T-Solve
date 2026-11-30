@@ -7,7 +7,7 @@ import { featureRoutes } from './feature-routes';
 
 type Row = readonly [number: string, title: string, path: string, roles: readonly Role[] | 'GUEST'];
 
-/** The screen table of spec AC-005.1 (Permission Matrix, UC list 4.4). */
+/** The screen table of spec AC-005.1 (Permission Matrix, UC list 4.4); 10.1 is left out while AC-004.5 hides it. */
 const SCREENS: readonly Row[] = [
   ['1.1.1', 'Login', '/login', 'GUEST'],
   ['1.2.1', 'My Profile', '/profile', ['EMPLOYEE']],
@@ -17,7 +17,7 @@ const SCREENS: readonly Row[] = [
   ['2.1', 'Workspace Setup', '/workspace-setup', ['ADMIN']],
   ['2.2', 'Workspace Settings', '/workspace-settings', ['ADMIN']],
   ['2.3', 'Department Detail', '/workspace-settings/departments/:departmentId', ['ADMIN']],
-  ['3.1', 'Jira Integration', '/jira-integration', ['ADMIN', 'PROJECT_MANAGER']],
+  ['3.1', 'Jira Integration', '/jira-integration', ['PROJECT_MANAGER']],
   ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['PROJECT_MANAGER']],
   ['5.1', 'Import Tickets', '/import', ['PROJECT_MANAGER']],
   ['5.2', 'Import Preview', '/import/preview', ['PROJECT_MANAGER']],
@@ -30,7 +30,6 @@ const SCREENS: readonly Row[] = [
   ['7.5', 'Expired Tickets', '/expired-tickets', ['PROJECT_MANAGER']],
   ['9.1', 'Knowledge Dashboard', '/dashboard', ['PROJECT_MANAGER', 'ADMIN']],
   ['9.2', 'Audit Log', '/audit-log', ['ADMIN']],
-  ['10.1', 'Triage History', '/triage-history', ['PROJECT_MANAGER']],
   ['11.1', 'Wiki Home', '/wiki', ['EMPLOYEE']],
   ['11.2', 'Wiki Document', '/wiki/documents/:documentId', ['EMPLOYEE']],
   ['11.4', 'Upload Documents', '/wiki/upload', ['KNOWLEDGE_MANAGER']],
@@ -85,6 +84,10 @@ describe('route map', () => {
       expect(featureRoutes.some((route) => route.title === name)).toBe(false);
     },
   );
+
+  it('AC-004.5 has no /triage-history route while Triage History is hidden (KAN-491)', () => {
+    expect(byPath('/triage-history')).toBeUndefined();
+  });
 
   it('AC-005.2 does not name 9.3 Audit Entry Detail in audit-log/routes.ts', () => {
     expect(routesSource['/src/features/audit-log/routes.ts']).not.toContain('Audit Entry Detail');
