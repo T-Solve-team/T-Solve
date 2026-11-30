@@ -90,7 +90,7 @@ text and the web citation leave a null section out.
 
 **Story:** STORY-001, STORY-005, STORY-009
 **Feature:** answer-quality-kan-492
-**Jira:** KAN-492 · branch `fix/KAN-492-chatbot-answer-quality` · BUG-419 to BUG-423
+**Jira:** KAN-492 · branch `fix/KAN-492-chatbot-answer-quality` · BUG-420 to BUG-424
 **Description:** Spec changelog 2026-12-01. AC-009.2: the classifier prompt counts questions about the chatbot itself
 as `OFF_TOPIC` and decides from the new message. AC-005.3, AC-005.5: the model replies `NO_ANSWER` when the sources
 do not answer, which is `NO_SOURCE` with no reminder call (and after the reminder, even with markers); every word in
