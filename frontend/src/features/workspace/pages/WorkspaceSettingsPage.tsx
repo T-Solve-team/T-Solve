@@ -1,6 +1,6 @@
 /** 2.2 Workspace Settings — company information (UC-11), New Department (UC-12) and the 2.3 Department Detail popup (UC-13). */
 import { Button, Flex } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useGetUserDepartments, useGetWorkspace, type DepartmentRef } from '@/shared/api';
 import { paths } from '@/shared/routing';
@@ -36,6 +36,19 @@ export function WorkspaceSettingsPage() {
       { replace: true },
     );
   }
+
+  // TEMP diagnostics for CI (KAN-493): removed in the next commit.
+  useEffect(() => {
+    console.log('[diag] page mount');
+    return () => console.log('[diag] page unmount');
+  }, []);
+  console.log(
+    '[diag] page render',
+    workspace.status,
+    workspace.fetchStatus,
+    departments.status,
+    departmentId,
+  );
 
   // One loading state for the page until the company information arrives (KAN-120 AC-002.2 expects a single one).
   if (workspace.isPending) return <LoadingState />;
