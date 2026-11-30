@@ -2479,3 +2479,4 @@
 {"ts":"2026-11-27T15:07:10.849Z","type":"feature-status","module":"platform","feature":"startup-migrator","from":"in-progress","to":"evaluating"}
 {"ts":"2026-11-27T15:07:11.119Z","type":"feature-status","module":"platform","feature":"startup-migrator","from":"evaluating","to":"passing"}
 {"ts":"2026-11-30T02:56:45.990Z","type":"quick-opened","what":"BUG-370 TypedChunker keeps inline Markdown marks (KAN-392)","files":["backend/src/main/java/vn/tsolve/wiki/service/TypedChunker.java","backend/src/test/java/vn/tsolve/wiki/service/TypedChunkerTest.java","docs/bug-log.md"]}
+{"ts":"2026-11-30T04:28:41.943Z","type":"quick-closed","what":"BUG-370 TypedChunker keeps inline Markdown marks (KAN-392)","files":["backend/src/main/java/vn/tsolve/wiki/service/TypedChunker.java","backend/src/test/java/vn/tsolve/wiki/service/TypedChunkerTest.java","docs/bug-log.md"]}
