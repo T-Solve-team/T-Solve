@@ -310,7 +310,7 @@ describe('KnowledgeChatbotPage', () => {
     expect(sent[1]?.chatSessionId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('AC-001.7 shows the answer text with its numbered markers joined to the word before them (BUG-423)', async () => {
+  it('AC-001.7 shows the answer text with its numbered markers joined to the word before them (BUG-424)', async () => {
     const { user, box } = await openChatbot();
 
     await enter(user, box, `${VPN_QUESTION}{Enter}`);

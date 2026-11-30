@@ -585,8 +585,8 @@ class ChatbotAnswerServiceImplTest {
     @ParameterizedTest
     @ValueSource(strings = {"NO_ANSWER", " NO_ANSWER.", "NO_ANSWER [1][2]"})
     @DisplayName(
-            "AC-005.5 answers NO_SOURCE without a retry when the first reply says the sources do not answer (BUG-420)")
-    void answersNoSourceWithoutRetryWhenTheModelRefuses_AC_005_5_BUG_420(String firstReply) {
+            "AC-005.5 answers NO_SOURCE without a retry when the first reply says the sources do not answer (BUG-421)")
+    void answersNoSourceWithoutRetryWhenTheModelRefuses_AC_005_5_BUG_421(String firstReply) {
         withSolution();
         when(llm.chat(any(), isNull())).thenReturn(firstReply);
 
@@ -600,8 +600,8 @@ class ChatbotAnswerServiceImplTest {
 
     @Test
     @DisplayName(
-            "AC-005.5 answers NO_SOURCE when the reply after the reminder says the sources do not answer, even citing (BUG-420)")
-    void answersNoSourceWhenTheRetryRefusesWhileCiting_AC_005_5_BUG_420() {
+            "AC-005.5 answers NO_SOURCE when the reply after the reminder says the sources do not answer, even citing (BUG-421)")
+    void answersNoSourceWhenTheRetryRefusesWhileCiting_AC_005_5_BUG_421() {
         withSolution();
         when(llm.chat(any(), isNull())).thenReturn("Reconnect the VPN.", "NO_ANSWER [1]");
 

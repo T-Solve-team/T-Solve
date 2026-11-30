@@ -17,7 +17,7 @@ class ChatbotRetrievalTest {
     }
 
     @Test
-    void keepsTheMostSimilarOfTicketsWithTheSameSolution_AC_005_2_BUG_421() {
+    void keepsTheMostSimilarOfTicketsWithTheSameSolution_AC_005_2_BUG_422() {
         var best = ticket("8 orders wait", "Token expired.", "1. New token.", 0.9);
         var sameFix = ticket("5 orders wait", " token  EXPIRED. ", "1. new token.", 0.85);
         var otherFix = ticket("HTTP 500", "Token expired.", "1. Restart the job.", 0.8);
@@ -32,7 +32,7 @@ class ChatbotRetrievalTest {
     }
 
     @Test
-    void keepsTicketsWhoseRootCauseDiffersOnlyByACode_AC_005_2_BUG_421() {
+    void keepsTicketsWhoseRootCauseDiffersOnlyByACode_AC_005_2_BUG_422() {
         var unauthorized = ticket("Sync fails", "HTTP 401 from the gateway.", "Renew the token.", 0.9);
         var serverError = ticket("Sync fails", "HTTP 500 from the gateway.", "Renew the token.", 0.8);
 
@@ -41,7 +41,7 @@ class ChatbotRetrievalTest {
     }
 
     @Test
-    void fillsTheLimitWithOtherSourcesAfterMerging_AC_005_2_BUG_421() {
+    void fillsTheLimitWithOtherSourcesAfterMerging_AC_005_2_BUG_422() {
         var tickets = List.of(
                 ticket("a", "Same cause.", "Same steps.", 0.95),
                 ticket("b", "Same cause.", "Same steps.", 0.94),

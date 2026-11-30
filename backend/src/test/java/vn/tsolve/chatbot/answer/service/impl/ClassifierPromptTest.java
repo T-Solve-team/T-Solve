@@ -68,7 +68,7 @@ class ClassifierPromptTest {
     }
 
     @Test
-    void judgesCategoryFromNewMessageNotHistory_AC_009_2_BUG_419() {
+    void judgesCategoryFromNewMessageNotHistory_AC_009_2_BUG_420() {
         var system = ClassifierPrompt.messages("làm toán được ko", List.of())
                 .getFirst()
                 .content();
