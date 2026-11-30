@@ -8,6 +8,9 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { MY_SOLUTIONS } from '../mocks/data';
 
+// The section is hidden as shipped (AC-003.24); these tests cover it switched on.
+vi.mock('../lib/mySolutionsEnabled', () => ({ MY_SOLUTIONS_ENABLED: true }));
+
 const SUMMARY_URL = /\/api\/v1\/me\/solutions\/summary$/;
 const SOLUTIONS_URL = /\/api\/v1\/me\/solutions$/;
 

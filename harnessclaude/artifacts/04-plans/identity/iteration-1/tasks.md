@@ -992,3 +992,16 @@ Workspace bound by `TenantScope`, whatever the account's status; an empty set re
 `identity/jiralink/JiraAccountLinkRepository.java`; tests `JiraAccountLinkLookupImplTest`, `JiraAccountLinkRepositoryIT`.
 **Dependencies:** none
 **Estimated size:** small
+
+## Task 41: Hide My Solutions on My Profile — KAN-489
+
+**Story:** STORY-003
+**Feature:** my-solutions-hidden
+**Description:** A switch `MY_SOLUTIONS_ENABLED = false` stops My Profile rendering the section, so neither My Solutions
+request is sent. The component, hooks, mocks, contract and backend stay. To show it again, set the switch to `true`,
+retire AC-003.24 in the spec and drop the switch mocks in the tests.
+**Acceptance criteria:** AC-003.24
+**Files:** Create `frontend/src/features/my-profile/lib/mySolutionsEnabled.ts`; modify
+`frontend/src/features/my-profile/pages/MyProfilePage.tsx`, its test and the three section tests.
+**Dependencies:** none
+**Estimated size:** small
