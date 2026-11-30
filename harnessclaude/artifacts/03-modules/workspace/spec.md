@@ -12,6 +12,7 @@ Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Updat
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-01 | STORY-004, STORY-013 | **2.3 Department Detail becomes a popup on 2.2 (KAN-493).** Reworded AC-004.1, AC-004.2, AC-004.4, AC-004.5, AC-004.9, AC-004.12, AC-004.13 and AC-004.14; added AC-004.15 (the open popup lives in the address as `/workspace-settings?department=<departmentId>`) and AC-004.16 (no page route `/workspace-settings/departments/:departmentId`). STORY-013 means the popup where it says 2.3. Frontend only: the API, the backend and every other criterion stay | User, 2026-12-01: the popup is kept in the URL; it opens in view mode, then Edit (KAN-493) |
 | 2026-11-11 | STORY-001, STORY-002 | Initial spec: UC-12 Create Department | KAN-120 |
 | 2026-11-11 | STORY-001, STORY-002 | Builder check: blank wins over length (AC-001.6, AC-002.7); Cancel is ignored during a save (AC-002.12, new AC-002.14); AC-002.9 names the shared query; whitespace and character defined; interim limits 4 and 5 added | Codex builder check |
 | 2026-11-12 | STORY-005..STORY-011 | Initial spec for KAN-119 (UC-10 Workspace Setup, UC-11 Workspace Settings: company information and the Jira service account). Departments (KAN-120..KAN-123) are out of scope | KAN-119; decisions Q1–Q8 of 12/11 (user) and the self-made decisions listed in design.md "Decisions made without the user" (user delegated them, 12/11) |
@@ -151,23 +152,25 @@ These are known limits of the code this story builds on. They are not defects of
   - AC-003.21: IF no Workspace is bound to a read or rename request, THEN THE system SHALL answer 500 with code MSG06 and write no Department, Space or audit entry.
   - AC-003.22: WHERE a Department is renamed, THE system SHALL keep earlier audit entries of that Department unchanged.
 
-### STORY-004: Rename on 2.3 Department Detail
-- As an Admin, I want to open a Department from Workspace Settings and rename it there so that I can fix its name where I see it.
+### STORY-004: Rename in the 2.3 Department Detail popup
+- As an Admin, I want to open a Department from Workspace Settings and rename it there, without leaving the screen, so that I can fix its name where I see it.
 - Acceptance:
-  - AC-004.1: WHEN an Admin opens 2.2 Workspace Settings, THE web app SHALL show each Department name in the Departments table as a link to 2.3 Department Detail of that Department.
-  - AC-004.2: WHEN an Admin opens 2.3 Department Detail of an Active Department, THE web app SHALL show its name from `GET /api/v1/departments/{departmentId}`, an "Edit" button and a link "Back to Workspace Settings".
+  - AC-004.1: WHEN an Admin opens 2.2 Workspace Settings, THE web app SHALL show each Department name in the Departments table as a link that opens the 2.3 Department Detail popup of that Department on 2.2.
+  - AC-004.2: WHEN the 2.3 Department Detail popup opens for an Active Department, THE web app SHALL show in it, titled "Department Detail", its name from `GET /api/v1/departments/{departmentId}`, an "Edit" button and a "Close" button.
   - AC-004.3: WHILE the Department is loading, THE web app SHALL show the loading state.
-  - AC-004.4: IF the Department cannot be loaded, THEN THE web app SHALL show the error state with the message of the returned code (MSG04 for 404) and a retry action, and no "Edit" button.
-  - AC-004.5: WHEN the Admin clicks "Edit", THE web app SHALL show the required field "Department name" holding the current name, and the buttons Save and Cancel in place of "Edit".
+  - AC-004.4: IF the Department cannot be loaded, THEN THE web app SHALL show in the popup the error state with the message of the returned code (MSG04 for 404) and a retry action, and no "Edit" button.
+  - AC-004.5: WHEN the Admin clicks "Edit", THE web app SHALL show in the same popup the required field "Department name" holding the current name, and the buttons Save and Cancel in place of "Edit" and "Close".
   - AC-004.6: IF the field is empty or only whitespace when the Admin clicks Save, THEN THE web app SHALL show "The Department name field is required." (MSG01) below the field, send no request and keep the form open.
   - AC-004.7: IF the field is not only whitespace and holds more than 50 characters when the Admin clicks Save, THEN THE web app SHALL show "Department name must not exceed 50 characters." (MSG02) below the field, send no request, keep the form open and keep every character typed.
   - AC-004.8: WHEN the Admin clicks Save with an allowed name, THE web app SHALL send it with leading and trailing whitespace removed in `PUT /api/v1/departments/{departmentId}` and SHALL send one request however many times Save is clicked while it runs.
-  - AC-004.9: WHEN the server answers 200, THE web app SHALL close the form, show "Changes saved successfully." (MSG05), show the stored name on 2.3, and refresh every cached query so that 2.2 and the other screens show the new name.
+  - AC-004.9: WHEN the server answers 200, THE web app SHALL close the form, show "Changes saved successfully." (MSG05), show the stored name in the popup, and refresh every cached query so that 2.2 and the other screens show the new name.
   - AC-004.10: IF the server answers 409 with MSG43 on field `name`, THEN THE web app SHALL show "A Department with this name already exists." below the field and keep the form open with the typed name.
   - AC-004.11: IF the server answers any other error, THEN THE web app SHALL show the message of the returned code and keep the form open with the typed name.
-  - AC-004.12: WHEN the Admin clicks Cancel while no save is running, THE web app SHALL close the form, send no request and show the current name, and the next "Edit" SHALL show the current name in the field.
-  - AC-004.13: WHILE a save is running, THE web app SHALL ignore Cancel.
-  - AC-004.14: IF a user without the Admin role opens 2.3 Department Detail, THEN THE web app SHALL show the no-permission page with MSG08 and no "Edit" button.
+  - AC-004.12: WHEN the Admin clicks Cancel while no save is running, THE web app SHALL close the form, send no request and show the current name, and the next "Edit" SHALL show the current name in the field. WHEN the Admin closes the popup (Close, the close icon or Esc) while no save is running, THE web app SHALL discard any typed change, and the next opening SHALL show the popup without the form.
+  - AC-004.13: WHILE a save is running, THE web app SHALL ignore Cancel and every way of closing the popup.
+  - AC-004.14: IF a user without the Admin role opens `/workspace-settings?department=<departmentId>`, THEN THE web app SHALL show the no-permission page with MSG08, no popup and no "Edit" button.
+  - AC-004.15: WHILE the popup is open, THE address SHALL be `/workspace-settings?department=<departmentId>`: opening that address SHALL show 2.2 with the popup open, closing the popup SHALL remove the `department` parameter, and the browser Back button after opening it SHALL close it. Saving SHALL not change the address.
+  - AC-004.16: THE web app SHALL have no route `/workspace-settings/departments/:departmentId`; that path SHALL show the not-found page.
 
 ### STORY-005: Set up the Workspace (UC-10, backend)
 - As the first Admin, I want to enter the company information and the Jira site once, so that users can work and
