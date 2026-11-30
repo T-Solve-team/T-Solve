@@ -2502,6 +2502,8 @@
 {"ts":"2026-11-30T14:55:58.831Z","type":"feature-status","module":"identity","feature":"one-jira-link-per-account","from":null,"to":"pending"}
 {"ts":"2026-11-30T14:56:07.110Z","type":"spec-approved","module":"identity","specHash":"534870bd24eb554c229172bffd54313d2bc951eb59a1df603c74e01436a213d9"}
 {"ts":"2026-11-30T14:59:31.252Z","type":"feature-status","module":"identity","feature":"one-jira-link-per-account","from":"pending","to":"in-progress"}
+{"ts":"2026-11-30T19:24:11.207Z","type":"feature-status","module":"platform","feature":"jira-site-link","from":"pending","to":"in-progress"}
+{"ts":"2026-11-30T19:24:11.537Z","type":"feature-status","module":"platform","feature":"jira-site-link","from":"in-progress","to":"evaluating"}
 {"ts":"2026-11-30T18:57:37.460Z","type":"spec-approved","module":"fe-foundation","specHash":"675675c3cd36e8e9630c6c07e28318fae9e96b8523c7734b84f1d8bf340944f7"}
 {"ts":"2026-11-30T19:41:10.393Z","type":"spec-approved","module":"workspace","specHash":"94f49803bd80fa148c3bd96bb46d9cc51dd1e59000fbfc79f495f6100e8ce566"}
 {"ts":"2026-11-30T19:41:13.463Z","type":"spec-approved","module":"fe-foundation","specHash":"dce16feba429e86e5961edc9b3bccc7af3171cc56c4989d4b60edcd1969e7b54"}

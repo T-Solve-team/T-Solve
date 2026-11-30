@@ -2,6 +2,9 @@ package vn.tsolve.workspace.site;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -15,6 +18,9 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +29,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
@@ -31,13 +38,20 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.support.HttpRequestWrapper;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import vn.tsolve.common.exception.BusinessRuleException;
+import vn.tsolve.platform.dto.WorkspaceStatus;
+import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.service.WorkspaceCatalog;
 
 @ExtendWith(OutputCaptureExtension.class)
-class InterimJiraSiteLinkerTest {
+class CatalogJiraSiteLinkerTest {
 
     private static final String SITE = "https://acme.atlassian.net";
     private static final String TENANT_INFO = SITE + "/_edge/tenant_info";
+    private static final String CLOUD_ID = "1324a887-45db-1bf4-1e99-ef0ff456d421";
 
+    private final WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
+    private final StaticListableBeanFactory beans = new StaticListableBeanFactory(Map.of("catalog", catalog));
     private MockRestServiceServer jira;
     private JiraSiteLinker linker;
 
@@ -45,32 +59,89 @@ class InterimJiraSiteLinkerTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         jira = MockRestServiceServer.bindTo(builder).build();
-        linker = new InterimJiraSiteLinker(builder);
+        linker = new CatalogJiraSiteLinker(beans.getBeanProvider(WorkspaceCatalog.class), builder);
     }
 
     @Test
-    @DisplayName("AC-011.4 returns the cloudId from public tenant information without credentials")
-    void returnsCloudId() {
-        jira.expect(requestTo(TENANT_INFO))
-                .andExpect(method(HttpMethod.GET))
-                .andExpect(headerDoesNotExist("Authorization"))
-                .andRespond(withSuccess(
-                        "{\"cloudId\":\"1324A887-45DB-1BF4-1E99-EF0FF456D421\"}", MediaType.APPLICATION_JSON));
+    void linksThroughTheCatalog_AC_005_8() {
+        when(catalog.linkJiraSite(SITE))
+                .thenReturn(new WorkspaceSummary(
+                        UUID.randomUUID(),
+                        "acme",
+                        WorkspaceStatus.ACTIVE,
+                        "acme.test",
+                        Optional.empty(),
+                        Optional.of(SITE),
+                        Optional.of(CLOUD_ID)));
 
-        assertThat(linker.linkJiraSite(SITE)).isEqualTo("1324a887-45db-1bf4-1e99-ef0ff456d421");
+        assertThat(linker.linkJiraSite(SITE)).isEqualTo(CLOUD_ID);
         jira.verify();
     }
 
     @Test
+    void readsCloudIdWithoutRegistry_AC_005_8(CapturedOutput output) {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer jiraWithoutRegistry =
+                MockRestServiceServer.bindTo(builder).build();
+        var linkerWithoutRegistry = new CatalogJiraSiteLinker(
+                new StaticListableBeanFactory().getBeanProvider(WorkspaceCatalog.class), builder);
+        jiraWithoutRegistry
+                .expect(requestTo(TENANT_INFO))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(headerDoesNotExist("Authorization"))
+                .andRespond(withSuccess("{\"cloudId\":\"" + CLOUD_ID + "\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(linkerWithoutRegistry.linkJiraSite(SITE)).isEqualTo(CLOUD_ID);
+        jiraWithoutRegistry.verify();
+        assertThat(output.getAll())
+                .contains("WARN")
+                .containsOnlyOnce("no Registry: Jira site ownership not checked")
+                .doesNotContain(SITE, CLOUD_ID);
+    }
+
+    @Test
+    void translatesMsg153ToLinkedElsewhere_AC_005_9() {
+        when(catalog.linkJiraSite(SITE))
+                .thenThrow(new BusinessRuleException("MSG153", Map.of("tracker_name", "Jira"), "jiraSiteUrl"));
+
+        assertThatThrownBy(() -> linker.linkJiraSite(SITE))
+                .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
+                        .isEqualTo(JiraSiteLinkRefusedException.Reason.LINKED_ELSEWHERE))
+                .hasNoCause();
+        jira.verify();
+    }
+
+    @Test
+    void translatesUnreadableCatalogLookup_AC_005_10() {
+        when(catalog.linkJiraSite(SITE)).thenThrow(new WorkspaceCatalog.JiraSiteLinkRefusedException());
+
+        assertThatThrownBy(() -> linker.linkJiraSite(SITE))
+                .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
+                        .isEqualTo(JiraSiteLinkRefusedException.Reason.UNREADABLE))
+                .hasNoCause();
+        jira.verify();
+    }
+
+    @Test
+    void translatesInvalidCatalogUrlToUnreadable_AC_005_10() {
+        when(catalog.linkJiraSite(SITE)).thenThrow(new BusinessRuleException("MSG156", Map.of(), "jiraSiteUrl"));
+
+        assertThatThrownBy(() -> linker.linkJiraSite(SITE))
+                .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
+                        .isEqualTo(JiraSiteLinkRefusedException.Reason.UNREADABLE));
+    }
+
+    @Test
     @DisplayName("AC-011.8 readCloudId reads the same public tenant information before any link")
-    void readsCloudIdWithoutLinking() {
+    void readsCloudIdWithoutLinking_AC_011_8() {
         jira.expect(requestTo(TENANT_INFO))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(headerDoesNotExist("Authorization"))
                 .andRespond(withSuccess(
                         "{\"cloudId\":\"1324a887-45db-1bf4-1e99-ef0ff456d421\"}", MediaType.APPLICATION_JSON));
 
-        assertThat(linker.readCloudId(SITE)).isEqualTo("1324a887-45db-1bf4-1e99-ef0ff456d421");
+        assertThat(linker.readCloudId(SITE)).isEqualTo(CLOUD_ID);
+        verifyNoInteractions(catalog);
         jira.verify();
     }
 
@@ -135,7 +206,7 @@ class InterimJiraSiteLinkerTest {
             server.start();
             URI local = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
             // Send the validated site's request to the local server; the production request factory still runs.
-            RestClient.Builder realClient = InterimJiraSiteLinker.clientBuilder(
+            RestClient.Builder realClient = CatalogJiraSiteLinker.clientBuilder(
                             Duration.ofSeconds(1), Duration.ofSeconds(1))
                     .requestInterceptor((request, body, execution) -> execution.execute(
                             new HttpRequestWrapper(request) {
@@ -145,9 +216,9 @@ class InterimJiraSiteLinkerTest {
                                 }
                             },
                             body));
-            linker = new InterimJiraSiteLinker(realClient);
+            linker = new CatalogJiraSiteLinker(beans.getBeanProvider(WorkspaceCatalog.class), realClient);
 
-            assertThatThrownBy(() -> linker.linkJiraSite(SITE))
+            assertThatThrownBy(() -> linker.readCloudId(SITE))
                     .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
                             .isEqualTo(JiraSiteLinkRefusedException.Reason.UNREADABLE))
                     .hasMessage("Jira site link refused: UNREADABLE")
@@ -204,7 +275,7 @@ class InterimJiraSiteLinkerTest {
                 "garbage"
             })
     void refusesUncheckedInput(String raw, CapturedOutput output) {
-        assertThatThrownBy(() -> linker.linkJiraSite(raw))
+        assertThatThrownBy(() -> linker.readCloudId(raw))
                 .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
                         .isEqualTo(JiraSiteLinkRefusedException.Reason.UNREADABLE))
                 .hasMessage("Jira site link refused: UNREADABLE")
@@ -214,7 +285,7 @@ class InterimJiraSiteLinkerTest {
     }
 
     private void assertUnreadable() {
-        assertThatThrownBy(() -> linker.linkJiraSite(SITE))
+        assertThatThrownBy(() -> linker.readCloudId(SITE))
                 .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
                         .isEqualTo(JiraSiteLinkRefusedException.Reason.UNREADABLE))
                 .hasMessage("Jira site link refused: UNREADABLE")
