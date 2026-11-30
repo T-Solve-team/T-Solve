@@ -59,7 +59,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
             "DB_USER=unused",
             "DB_PASSWORD=unused"
         })
-class DevSessionWhoAmITest {
+class DevSessionWhoAmIIT {
 
     @Autowired
     private MockMvc mvc;
