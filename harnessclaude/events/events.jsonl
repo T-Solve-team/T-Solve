@@ -2484,3 +2484,8 @@
 {"ts":"2026-11-27T15:07:10.533Z","type":"feature-status","module":"platform","feature":"startup-migrator","from":"pending","to":"in-progress"}
 {"ts":"2026-11-27T15:07:10.849Z","type":"feature-status","module":"platform","feature":"startup-migrator","from":"in-progress","to":"evaluating"}
 {"ts":"2026-11-27T15:07:11.119Z","type":"feature-status","module":"platform","feature":"startup-migrator","from":"evaluating","to":"passing"}
+{"ts":"2026-11-30T14:07:11.840Z","type":"spec-approved","module":"identity","specHash":"445ac31c4f4b11bb8ed96411699831445d90082a38f94c54f05af1022ee2e0f5"}
+{"ts":"2026-11-30T14:14:42.235Z","type":"feature-status","module":"identity","feature":"my-solutions-hidden","from":null,"to":"pending"}
+{"ts":"2026-11-30T14:14:42.474Z","type":"feature-status","module":"identity","feature":"my-solutions-hidden","from":"pending","to":"in-progress"}
+{"ts":"2026-11-30T14:14:42.713Z","type":"feature-status","module":"identity","feature":"my-solutions-hidden","from":"in-progress","to":"evaluating"}
+{"ts":"2026-11-30T14:16:51.602Z","type":"commit-recorded","module":"identity","repo":"default","sha":"1cca1e01d1ffffd19f538ccfabc289202b419235"}

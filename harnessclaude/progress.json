@@ -148,15 +148,16 @@
         "jira-account-link-lookup": "evaluating",
         "multi-km-per-space-backend": "passing",
         "multi-km-per-space-frontend": "passing",
-        "jira-linked-account-ids": "evaluating"
+        "jira-linked-account-ids": "evaluating",
+        "my-solutions-hidden": "evaluating"
       },
-      "lastUpdated": "2026-11-17T18:54:26.293Z",
+      "lastUpdated": "2026-11-30T14:16:51.601Z",
       "branch": "feat/identity",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "674754748cee4b19bf11c92633f8ea166548ce67"
+        "default": "1cca1e01d1ffffd19f538ccfabc289202b419235"
       }
     },
     "workspace": {

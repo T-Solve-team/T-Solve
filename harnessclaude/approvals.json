@@ -386,8 +386,8 @@
     }
   },
   "identity": {
-    "specHash": "f082fa4affd873a4b898a95500449e6ac78645ede76712613a4b927e663a349b",
-    "approvedAt": "2026-11-17T18:49:09.697Z",
+    "specHash": "445ac31c4f4b11bb8ed96411699831445d90082a38f94c54f05af1022ee2e0f5",
+    "approvedAt": "2026-11-30T14:07:11.824Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -482,6 +482,7 @@
       "AC-003.21": "WHEN the My Solutions section is shown, THE My Profile screen SHALL show six counters with the Status Tag labels, each the count of AC-003.18 and ignoring the filters; WHILE the counters load they SHALL show a loading spinner at once, with no delay; the counters are not clickable.",
       "AC-003.22": "WHEN the My Solutions section is shown, THE My Profile screen SHALL show three filters: Status (single select, \"All statuses\" by default, then the six statuses), Project (single select, \"All Projects\" by default, from  of AC-003.18) and Date range (dd/MM/yyyy,  not before ), each clearable and labelled \"Status\", \"Project\" and \"Date range\"; the filters SHALL live in the URL (, , , ) next to , any filter change SHALL reset to page 1, going back from Ticket Detail SHALL keep the filters and the page, and an invalid value in the URL SHALL be dropped silently.",
       "AC-003.23": "THE My Solutions table SHALL show in the Latest decision column the comment of the Solution's latest review decision on one line, with an ellipsis and the full text in a tooltip, or \"—\" WHEN there is no decision or the decision has no comment.",
+      "AC-003.24": "WHILE My Solutions is temporarily hidden (KAN-489), THE My Profile screen SHALL not render the My Solutions section for any Role and SHALL send neither My Solutions request.",
       "AC-004.1": "WHEN an Admin opens , THE frontend SHALL display a User List containing only accounts returned for the current Workspace.",
       "AC-004.2": "WHEN an Admin submits a search or changes role, status or Department filters, THE frontend SHALL request and display the matching users using URL-backed filter state.",
       "AC-004.3": "WHEN an Admin changes the page or sort order, THE frontend SHALL request the corresponding results with 20 rows per page by default and preserve that state in the URL.",
