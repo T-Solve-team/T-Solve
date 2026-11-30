@@ -259,6 +259,7 @@ describe('DepartmentDetailModal', () => {
     try {
       await startEdit(user);
       await typeName(user, 'it support');
+      const savedAt = Date.now();
       await user.click(saveButton());
       expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
       await waitFor(() => expect(gets).toBeGreaterThan(getsAtPut));
@@ -266,7 +267,13 @@ describe('DepartmentDetailModal', () => {
       // The form is still open while the refreshed GET is held (the popup survives the page's refresh, KAN-493).
       expect(await nameField()).toHaveValue('it support');
       expect(screen.getByRole('button', { name: /Save/ })).toBeDisabled();
-      expect(queryClient.getQueryState(departmentsKey)?.isInvalidated).toBe(true);
+      // 2.2 shows the Departments table under the popup, so that list is refetched at once rather than left
+      // invalidated; a query no screen shows stays invalidated until it is next used.
+      await waitFor(() =>
+        expect(queryClient.getQueryState(departmentsKey)?.dataUpdatedAt).toBeGreaterThanOrEqual(
+          savedAt,
+        ),
+      );
       expect(queryClient.getQueryState(usersKey)?.isInvalidated).toBe(true);
     } finally {
       finish?.();
@@ -300,8 +307,9 @@ describe('DepartmentDetailModal', () => {
     expect(inPopup().queryByText('IT Support')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
     expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+    // In the popup only: 2.2 behind it has its own company information, whose state is not checked here.
+    expect(inPopup().queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(inPopup().queryByText(msg('MSG06'))).not.toBeInTheDocument();
   });
 
   it('AC-004.10 shows MSG43 below the field on 409 and keeps the form and text', async () => {
