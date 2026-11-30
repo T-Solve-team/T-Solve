@@ -9,6 +9,14 @@ import { dismissAcknowledgement, msg } from '@/shared/messages';
 import { SESSION_QUERY_KEY, type DevUserId } from '@/shared/auth';
 import { renderApp } from '@/test/render';
 
+/** The switch of AC-003.24: hidden as shipped; the section's own tests turn it on. */
+const mySolutions = vi.hoisted(() => ({ enabled: false }));
+vi.mock('../lib/mySolutionsEnabled', () => ({
+  get MY_SOLUTIONS_ENABLED() {
+    return mySolutions.enabled;
+  },
+}));
+
 /** Makes `/me` answer a fixture user with changes (bad or edge data) instead of the dev user's own record. */
 function meAs(base: DevUserId, overrides: Partial<CurrentUser>) {
   server.use(
@@ -470,7 +478,33 @@ describe('MyProfilePage', () => {
     });
   });
 
+  describe('AC-003.24 My Solutions temporarily hidden', () => {
+    it.each(Object.keys(MOCK_USERS) as DevUserId[])(
+      'AC-003.24 renders no My Solutions section and sends no My Solutions request for %s',
+      async (user) => {
+        let calls = 0;
+        server.events.on('request:start', ({ request }) => {
+          if (new URL(request.url).pathname.includes('/api/v1/me/solutions')) calls += 1;
+        });
+        renderApp('/profile', { user });
+        await findAccountCard();
+        await findLoadedSpacesCard();
+        expect(screen.queryByRole('region', { name: 'My Solutions' })).not.toBeInTheDocument();
+        expect(screen.queryByText('My Solutions')).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Solution counts' })).not.toBeInTheDocument();
+        expect(calls).toBe(0);
+      },
+    );
+  });
+
   describe('My Solutions section: role gating and failures', () => {
+    beforeEach(() => {
+      mySolutions.enabled = true;
+    });
+    afterEach(() => {
+      mySolutions.enabled = false;
+    });
+
     const SOLUTIONS_URL = /\/api\/v1\/me\/solutions$/;
 
     /** Counts `GET /me/solutions` requests while the real handler keeps answering. Call before `renderApp`. */

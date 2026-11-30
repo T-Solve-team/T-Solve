@@ -8,6 +8,9 @@ import { STATUS_TAGS } from '@/shared/ui';
 import { renderApp } from '@/test/render';
 import { MY_SOLUTIONS } from '../mocks/data';
 
+// The section is hidden as shipped (AC-003.24); these tests cover it switched on.
+vi.mock('../lib/mySolutionsEnabled', () => ({ MY_SOLUTIONS_ENABLED: true }));
+
 type Scoped = BoundFunctions<typeof queries>;
 type User = ReturnType<typeof userEvent.setup>;
 

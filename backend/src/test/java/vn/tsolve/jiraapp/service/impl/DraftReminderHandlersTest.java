@@ -36,6 +36,8 @@ import vn.tsolve.jiraapp.dto.DraftReminderWorkspaceRequest;
 import vn.tsolve.review.service.impl.ReviewExpiryRegistration;
 import vn.tsolve.ticket.dto.OpenDraft;
 import vn.tsolve.ticket.service.SolutionDraftService;
+import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.worker.config.JobRunrRuntime;
 import vn.tsolve.worker.dto.OutboundEmail;
 import vn.tsolve.worker.exception.EmailOutboxUnavailableException;
@@ -64,6 +66,7 @@ class DraftReminderHandlersTest {
     private final SolutionDraftService drafts = mock(SolutionDraftService.class);
     private final AccountLookupService accounts = mock(AccountLookupService.class);
     private final EmailOutboxService outbox = mock(EmailOutboxService.class);
+    private final JiraServiceAccount jira = mock(JiraServiceAccount.class);
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
@@ -188,7 +191,7 @@ class DraftReminderHandlersTest {
     }
 
     @Test
-    void mailsTheWritersOpenDraftsToTheirAccountEmail_AC_011_2_AC_011_3() {
+    void mailsTheWritersOpenDraftsWithLinksToTheWorkspaceSite_AC_011_2_AC_011_3() {
         given(accounts.findActive(WRITER)).willReturn(Optional.of(new TSolveUser(WRITER, EMAIL, "Ngo Bao", Set.of())));
         given(drafts.findOpenDrafts(WRITER)).willReturn(List.of(DRAFT));
 
@@ -200,7 +203,19 @@ class DraftReminderHandlersTest {
         assertThat(queued.getValue().subject()).isEqualTo("You have 1 unsubmitted Solution draft in T-Solve");
         assertThat(queued.getValue().bodyText()).contains("SAM1-16", "https://acme.atlassian.net/browse/SAM1-16");
         assertThat(queued.getValue().bodyHtml())
-                .contains("Hi Ngo Bao,", "href=\"https://acme.atlassian.net/browse/SAM1-16\"");
+                .contains("Hi Ngo Bao,", "href=\"https://acme.atlassian.net/browse/SAM1-16\"", ">Open issue</a>");
+    }
+
+    @Test
+    void mailsTheKeysWithoutLinksWhenTheWorkspaceHasNoTrackerAccount_AC_011_3() {
+        given(accounts.findActive(WRITER)).willReturn(Optional.of(new TSolveUser(WRITER, EMAIL, "Ngo Bao", Set.of())));
+        given(drafts.findOpenDrafts(WRITER)).willReturn(List.of(DRAFT));
+
+        email("").run(new DraftReminderEmailRequest(WORKSPACE, WRITER, TODAY));
+
+        ArgumentCaptor<OutboundEmail> queued = ArgumentCaptor.forClass(OutboundEmail.class);
+        verify(outbox).queue(queued.capture());
+        assertThat(queued.getValue().bodyHtml()).contains("SAM1-16").doesNotContain("href=");
     }
 
     @Test
@@ -247,6 +262,8 @@ class DraftReminderHandlersTest {
     }
 
     private DraftReminderEmailHandler email(String site) {
-        return new DraftReminderEmailHandler(tenants, execution, drafts, accounts, outbox, site);
+        given(jira.current())
+                .willReturn(site.isBlank() ? Optional.empty() : Optional.of(new JiraAccount(site, "cloud", "token")));
+        return new DraftReminderEmailHandler(tenants, execution, drafts, accounts, outbox, jira);
     }
 }
