@@ -149,9 +149,10 @@
         "multi-km-per-space-backend": "passing",
         "multi-km-per-space-frontend": "passing",
         "jira-linked-account-ids": "evaluating",
-        "my-solutions-hidden": "evaluating"
+        "my-solutions-hidden": "evaluating",
+        "one-jira-link-per-account": "in-progress"
       },
-      "lastUpdated": "2026-11-30T14:16:51.601Z",
+      "lastUpdated": "2026-11-30T14:59:31.246Z",
       "branch": "feat/identity",
       "repos": [
         "default"
