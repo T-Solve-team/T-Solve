@@ -487,7 +487,10 @@ class WorkspaceCatalogIT {
         var runner = runner();
         if (tenantInfo != null) {
             runner = runner.withBean(
-                    TenantInfoClient.class, () -> tenantInfo, definition -> definition.setPrimary(true));
+                    "stubTenantInfoClient",
+                    TenantInfoClient.class,
+                    () -> tenantInfo,
+                    definition -> definition.setPrimary(true));
         }
         runner.run(context -> {
             assertThat(context).hasNotFailed();
