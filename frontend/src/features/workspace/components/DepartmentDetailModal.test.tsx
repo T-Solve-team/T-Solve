@@ -141,7 +141,7 @@ describe('DepartmentDetailModal', () => {
     openIt();
     expect(await screen.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(inPopup().getByRole('button', { name: 'Try again' }));
     expect(await editButton()).toBeInTheDocument();
   });
 
@@ -258,12 +258,13 @@ describe('DepartmentDetailModal', () => {
     queryClient.setQueryData(usersKey, { content: [] });
     try {
       await startEdit(user);
-      const input = await typeName(user, 'it support');
+      await typeName(user, 'it support');
       await user.click(saveButton());
       expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
       await waitFor(() => expect(gets).toBeGreaterThan(getsAtPut));
       expect(getsAtPut).toBeGreaterThan(0);
-      expect(input).toBeInTheDocument();
+      // Looked up again: antd may draw the popup's content anew while every query refreshes.
+      expect(await nameField()).toHaveValue('it support');
       expect(screen.getByRole('button', { name: /Save/ })).toBeDisabled();
       expect(queryClient.getQueryState(departmentsKey)?.isInvalidated).toBe(true);
       expect(queryClient.getQueryState(usersKey)?.isInvalidated).toBe(true);
@@ -274,7 +275,7 @@ describe('DepartmentDetailModal', () => {
     await waitFor(() => expect(inPopup().getByText('IT Support')).toBeInTheDocument());
     expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
     expect(await editButton()).toBeInTheDocument();
-    expect(await editButton()).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
     await waitFor(() => expect(gets).toBeGreaterThan(getsAtPut));
   });
 
@@ -297,7 +298,7 @@ describe('DepartmentDetailModal', () => {
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(gets).toBeGreaterThan(1);
     expect(inPopup().queryByText('IT Support')).toBeInTheDocument();
-    expect(await editButton()).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
     expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
@@ -356,7 +357,7 @@ describe('DepartmentDetailModal', () => {
     openIt();
     await startEdit(user);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(await editButton()).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
   });
 
   it('AC-004.12 reopens with the saved current name after Cancel, with no stale errors', async () => {

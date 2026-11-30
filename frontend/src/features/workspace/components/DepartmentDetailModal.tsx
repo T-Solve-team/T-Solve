@@ -1,5 +1,5 @@
 import { Button, Descriptions, Form, Input, Select } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   useGetDepartment,
   type DepartmentDetail,
@@ -25,15 +25,17 @@ export function DepartmentDetailModal({ departmentId, onClose }: DepartmentDetai
   const [isEditing, setIsEditing] = useState(false);
   const save = useSaveDepartment();
   const isSubmitting = useRef(false);
-  const editButtonRef = useRef<HTMLButtonElement>(null);
+  // After Save or Cancel, Edit gets the focus as soon as it is in the page — also when antd draws the popup's
+  // content again after the refresh of every query (AC-004.9), so the flag stays until the next Edit.
   const shouldFocusEdit = useRef(false);
+  const editButtonRef = useCallback((button: HTMLButtonElement | null) => {
+    if (button && shouldFocusEdit.current) button.focus();
+  }, []);
 
-  useEffect(() => {
-    if (!isEditing && shouldFocusEdit.current) {
-      editButtonRef.current?.focus();
-      shouldFocusEdit.current = false;
-    }
-  }, [isEditing]);
+  function startEdit() {
+    shouldFocusEdit.current = false;
+    setIsEditing(true);
+  }
 
   function closeForm() {
     shouldFocusEdit.current = true;
@@ -148,7 +150,7 @@ export function DepartmentDetailModal({ departmentId, onClose }: DepartmentDetai
         Close
       </Button>,
       loaded && (
-        <Button key="edit" type="primary" ref={editButtonRef} onClick={() => setIsEditing(true)}>
+        <Button key="edit" type="primary" ref={editButtonRef} onClick={startEdit}>
           Edit
         </Button>
       ),
