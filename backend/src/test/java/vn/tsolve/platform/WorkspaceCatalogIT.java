@@ -22,10 +22,12 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +43,7 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.tenant.NoTenantException;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
+import vn.tsolve.platform.client.TenantInfoClient;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.registry.RegistryDataSourceConfig;
@@ -56,6 +59,8 @@ import vn.tsolve.support.PostgresTestBase;
 class WorkspaceCatalogIT {
 
     private static final String KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    private static final String JIRA_SITE = "https://bluefin.atlassian.net";
+    private static final String CLOUD_ID = "1324a887-45db-1bf4-1e99-ef0ff456d421";
     private static String registryUrl;
 
     @BeforeAll
@@ -385,6 +390,88 @@ class WorkspaceCatalogIT {
         });
     }
 
+    @Test
+    void refusesSiteOfAnotherWorkspaceWithoutNamingIt_AC_004_20() {
+        withCatalog(site -> CLOUD_ID, (catalog, context) -> {
+            UUID owner;
+            UUID other;
+            try (Connection connection = registryConnection()) {
+                owner = insertWorkspace(connection, 1, "original-owner", "ACTIVE", "a.test", null, null, null);
+                other = insertWorkspace(connection, 2, "requester", "ACTIVE", "b.test", null, null, null);
+            }
+            var binder = new ThreadLocalTenantContext(id -> true);
+            WorkspaceSummary linked =
+                    binder.runIn(owner, () -> catalog.linkJiraSite(" HTTPS://Bluefin.Atlassian.Net/ "));
+            assertThat(linked.jiraSiteUrl()).contains(JIRA_SITE);
+            assertThat(linked.jiraCloudId()).contains(CLOUD_ID);
+
+            assertThatThrownBy(() -> binder.runIn(other, () -> catalog.linkJiraSite("https://alias.atlassian.net")))
+                    .isInstanceOfSatisfying(BusinessRuleException.class, WorkspaceCatalogIT::assertJiraConflict)
+                    .hasMessage("MSG153")
+                    .hasNoCause();
+            assertThat(catalog.findByCloudId(CLOUD_ID)).contains(linked);
+            WorkspaceSummary unlinked = catalog.findById(other).orElseThrow();
+            assertThat(unlinked.jiraSiteUrl()).isEmpty();
+            assertThat(unlinked.jiraCloudId()).isEmpty();
+        });
+    }
+
+    @Test
+    void storesOnlyOneOfTwoRacingLinks_AC_004_24() {
+        var reads = new CyclicBarrier(2);
+        withCatalog(
+                site -> {
+                    try {
+                        reads.await(10, TimeUnit.SECONDS);
+                        return CLOUD_ID;
+                    } catch (InterruptedException failure) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(failure);
+                    } catch (Exception failure) {
+                        throw new AssertionError(failure);
+                    }
+                },
+                (catalog, context) -> {
+                    UUID first;
+                    UUID second;
+                    try (Connection connection = registryConnection()) {
+                        first = insertWorkspace(connection, 1, "first", "ACTIVE", "a.test", null, null, null);
+                        second = insertWorkspace(connection, 2, "second", "ACTIVE", "b.test", null, null, null);
+                    }
+                    try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+                        Future<Optional<WorkspaceSummary>> a = pool.submit(() -> raceLink(catalog, first));
+                        Future<Optional<WorkspaceSummary>> b = pool.submit(() -> raceLink(catalog, second));
+                        Optional<WorkspaceSummary> firstResult = a.get(15, TimeUnit.SECONDS);
+                        Optional<WorkspaceSummary> secondResult = b.get(15, TimeUnit.SECONDS);
+
+                        assertThat(firstResult.isPresent()).isNotEqualTo(secondResult.isPresent());
+                        WorkspaceSummary winner =
+                                firstResult.or(() -> secondResult).orElseThrow();
+                        UUID loser = firstResult.isPresent() ? second : first;
+                        assertThat(catalog.findByCloudId(CLOUD_ID)).contains(winner);
+                        WorkspaceSummary unlinked = catalog.findById(loser).orElseThrow();
+                        assertThat(unlinked.jiraSiteUrl()).isEmpty();
+                        assertThat(unlinked.jiraCloudId()).isEmpty();
+                    }
+                });
+    }
+
+    private static Optional<WorkspaceSummary> raceLink(WorkspaceCatalog catalog, UUID id) {
+        try {
+            var binder = new ThreadLocalTenantContext(candidate -> true);
+            return Optional.of(binder.runIn(id, () -> catalog.linkJiraSite(JIRA_SITE)));
+        } catch (BusinessRuleException failure) {
+            assertJiraConflict(failure);
+            return Optional.empty();
+        }
+    }
+
+    private static void assertJiraConflict(BusinessRuleException failure) {
+        assertThat(failure.getCode()).isEqualTo("MSG153");
+        assertThat(failure.getParams()).containsExactlyEntriesOf(Map.of("tracker_name", "Jira"));
+        assertThat(failure.getField()).isEqualTo("jiraSiteUrl");
+    }
+
     // ---- helpers ----
 
     private interface Body {
@@ -393,7 +480,16 @@ class WorkspaceCatalogIT {
 
     /** Starts the web process's Registry context, empties both tables, and runs the test body on its catalog bean. */
     private static void withCatalog(Body body) {
-        runner().run(context -> {
+        withCatalog(null, body);
+    }
+
+    private static void withCatalog(TenantInfoClient tenantInfo, Body body) {
+        var runner = runner();
+        if (tenantInfo != null) {
+            runner = runner.withBean(
+                    TenantInfoClient.class, () -> tenantInfo, definition -> definition.setPrimary(true));
+        }
+        runner.run(context -> {
             assertThat(context).hasNotFailed();
             try (Connection connection = registryConnection();
                     Statement statement = connection.createStatement()) {

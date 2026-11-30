@@ -106,6 +106,16 @@ public class RegistryRepository {
                 .list();
     }
 
+    public Optional<WorkspaceSummary> linkJiraSite(UUID workspaceId, String siteUrl, String cloudId) {
+        return jdbc.sql("UPDATE tenant_workspace SET jira_site_url = ?, jira_cloud_id = ?, updated_at = now() "
+                        + "WHERE workspace_id = ? AND jira_cloud_id IS NULL RETURNING " + SUMMARY_COLUMNS)
+                .param(siteUrl)
+                .param(cloudId)
+                .param(workspaceId)
+                .query(RegistryRepository::mapSummary)
+                .optional();
+    }
+
     public void insertEmailIfAbsent(String normalizedEmail, UUID workspaceId) {
         jdbc.sql("INSERT INTO workspace_email (email, workspace_id) VALUES (?, ?) ON CONFLICT (email) DO NOTHING")
                 .param(normalizedEmail)
