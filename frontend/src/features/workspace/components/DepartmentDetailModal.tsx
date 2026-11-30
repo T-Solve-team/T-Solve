@@ -1,5 +1,5 @@
 import { Button, Descriptions, Form, Input, Select } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   useGetDepartment,
   type DepartmentDetail,
@@ -25,15 +25,8 @@ export function DepartmentDetailModal({ departmentId, onClose }: DepartmentDetai
   const [isEditing, setIsEditing] = useState(false);
   const save = useSaveDepartment();
   const isSubmitting = useRef(false);
-  // After Save or Cancel, Edit gets the focus as soon as it is in the page — also when antd draws the popup's
-  // content again after the refresh of every query (AC-004.9), so the flag stays until the next Edit.
+  // After Save or Cancel, Edit gets the focus as soon as it is in the page (AC-004.9, AC-004.12).
   const shouldFocusEdit = useRef(false);
-  // TEMP diagnostics for CI (KAN-493): removed in the next commit.
-  useEffect(() => {
-    console.log('[diag] modal mount', departmentId);
-    return () => console.log('[diag] modal unmount', departmentId);
-  }, [departmentId]);
-  console.log('[diag] modal render', isEditing, department.status, department.fetchStatus);
   const editButtonRef = useCallback((button: HTMLButtonElement | null) => {
     if (button && shouldFocusEdit.current) button.focus();
   }, []);

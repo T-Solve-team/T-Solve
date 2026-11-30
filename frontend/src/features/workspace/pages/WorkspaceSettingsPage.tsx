@@ -1,6 +1,6 @@
 /** 2.2 Workspace Settings — company information (UC-11), New Department (UC-12) and the 2.3 Department Detail popup (UC-13). */
 import { Button, Flex } from 'antd';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useGetUserDepartments, useGetWorkspace, type DepartmentRef } from '@/shared/api';
 import { paths } from '@/shared/routing';
@@ -37,47 +37,40 @@ export function WorkspaceSettingsPage() {
     );
   }
 
-  // TEMP diagnostics for CI (KAN-493): removed in the next commit.
-  useEffect(() => {
-    console.log('[diag] page mount');
-    return () => console.log('[diag] page unmount');
-  }, []);
-  console.log(
-    '[diag] page render',
-    workspace.status,
-    workspace.fetchStatus,
-    departments.status,
-    departmentId,
-  );
-
   // One loading state for the page until the company information arrives (KAN-120 AC-002.2 expects a single one).
-  if (workspace.isPending) return <LoadingState />;
-
+  // The popup stays outside it: refreshing a failed company information query shows the loading state again, and
+  // that must not close an open Department Detail or lose its form (AC-004.9, KAN-493).
   return (
-    <Flex vertical gap="large">
-      {workspace.isError ? (
-        <ErrorState error={workspace.error} onRetry={() => void workspace.refetch()} />
-      ) : (
-        <WorkspaceInfoForm workspace={workspace.data} />
-      )}
-      <Flex justify="flex-end">
-        <Button type="primary" onClick={() => setIsModalOpen(true)}>
-          New Department
-        </Button>
-      </Flex>
-      {departments.isPending ? (
+    <>
+      {workspace.isPending ? (
         <LoadingState />
       ) : (
-        <DataTable<DepartmentRef>
-          label="Departments"
-          columns={COLUMNS}
-          rows={departments.data}
-          rowKey={(d) => d.departmentId}
-          error={departments.isError ? departments.error : null}
-          onRetry={() => void departments.refetch()}
-        />
+        <Flex vertical gap="large">
+          {workspace.isError ? (
+            <ErrorState error={workspace.error} onRetry={() => void workspace.refetch()} />
+          ) : (
+            <WorkspaceInfoForm workspace={workspace.data} />
+          )}
+          <Flex justify="flex-end">
+            <Button type="primary" onClick={() => setIsModalOpen(true)}>
+              New Department
+            </Button>
+          </Flex>
+          {departments.isPending ? (
+            <LoadingState />
+          ) : (
+            <DataTable<DepartmentRef>
+              label="Departments"
+              columns={COLUMNS}
+              rows={departments.data}
+              rowKey={(d) => d.departmentId}
+              error={departments.isError ? departments.error : null}
+              onRetry={() => void departments.refetch()}
+            />
+          )}
+          <NewDepartmentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+        </Flex>
       )}
-      <NewDepartmentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
       {departmentId !== null && (
         <DepartmentDetailModal
           key={departmentId}
@@ -85,7 +78,7 @@ export function WorkspaceSettingsPage() {
           onClose={closeDepartment}
         />
       )}
-    </Flex>
+    </>
   );
 }
 

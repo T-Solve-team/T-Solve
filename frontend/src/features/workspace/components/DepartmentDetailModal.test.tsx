@@ -263,7 +263,7 @@ describe('DepartmentDetailModal', () => {
       expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
       await waitFor(() => expect(gets).toBeGreaterThan(getsAtPut));
       expect(getsAtPut).toBeGreaterThan(0);
-      // Looked up again: antd may draw the popup's content anew while every query refreshes.
+      // The form is still open while the refreshed GET is held (the popup survives the page's refresh, KAN-493).
       expect(await nameField()).toHaveValue('it support');
       expect(screen.getByRole('button', { name: /Save/ })).toBeDisabled();
       expect(queryClient.getQueryState(departmentsKey)?.isInvalidated).toBe(true);
