@@ -516,7 +516,7 @@
         "invitation-job-queue": "pending",
         "ops-script": "pending",
         "signed-url-route": "pending",
-        "jira-site-link": "pending",
+        "jira-site-link": "evaluating",
         "forge-token": "pending",
         "jira-tenant-resolver": "pending",
         "ai-vps": "pending",
@@ -537,7 +537,7 @@
         "web-tenant-isolation": "passing",
         "startup-migrator": "passing"
       },
-      "lastUpdated": "2026-11-27T15:07:11.118Z",
+      "lastUpdated": "2026-11-30T19:24:11.536Z",
       "branch": "feat/platform",
       "repos": [
         "default"
