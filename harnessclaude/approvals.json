@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "7bba61aa861d507f5c85f2a403f2c70b2df3426591fe80f260bfe65e762912b0",
-    "approvedAt": "2026-11-17T16:01:20.811Z",
+    "specHash": "675675c3cd36e8e9630c6c07e28318fae9e96b8523c7734b84f1d8bf340944f7",
+    "approvedAt": "2026-11-30T18:57:37.453Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -25,6 +25,7 @@
       "AC-004.2": "WHEN a user has several roles, THE menu SHALL list the menu of each role in the order Admin, Project",
       "AC-004.3": "WHEN the current path is a detail screen, THE menu SHALL highlight the item whose path is the longest",
       "AC-004.4": "IF no menu item matches the current path, THEN THE menu SHALL highlight no item.",
+      "AC-004.5": "WHILE Triage History is temporarily hidden (KAN-491), THE web app SHALL show no Triage History menu",
       "AC-005.1": "THE web app SHALL have the routed screens of this table, with these paths, titles and roles:",
       "AC-005.2": "THE web app SHALL give these popups no path and SHALL name each in the  of its feature:",
       "AC-005.3": "WHILE a placeholder screen is not built by its module, THE web app SHALL show a placeholder with the",

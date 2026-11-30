@@ -220,13 +220,13 @@ describe('JiraIntegrationPage', () => {
     expect(screen.queryByRole('columnheader', { name: 'No.' })).not.toBeInTheDocument();
   });
 
-  it('AC-008.9 keeps the placeholder for an Admin without the Project Manager role, with no request and no Add project', async () => {
+  // fe-foundation AC-005.1 (KAN-491): 3.1 is for Project Managers only, so an Admin gets the not-allowed page.
+  it('AC-008.9 shows the not-allowed page to an Admin without the Project Manager role, with no request and no Add project', async () => {
     const requests = countListRequests();
     renderApp('/jira-integration', { role: 'ADMIN' });
 
-    expect(
-      await screen.findByText(/3\.1 Jira Integration — not built yet/, {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText(/3\.1 Jira Integration — not built yet/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Department')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add project' })).not.toBeInTheDocument();
     expect(requests.count).toBe(0);
