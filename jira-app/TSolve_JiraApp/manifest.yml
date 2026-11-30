@@ -29,8 +29,9 @@ modules:
       title: T-Solve
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   trigger:
+    # KAN-478: the Forge event has no description, so a function reads the issue and forwards it (src/issueCreated.js).
     - key: tsolve-issue-created-trigger
-      endpoint: tsolve-issue-created-endpoint
+      function: issue-created
       events:
         - avi:jira:created:issue
       filter:
@@ -53,11 +54,10 @@ modules:
     - key: tsolve-app-token-hourly-trigger
       endpoint: tsolve-app-token-endpoint
       interval: hour
+  function:
+    - key: issue-created
+      handler: issueCreated.onIssueCreated
   endpoint:
-    - key: tsolve-issue-created-endpoint
-      remote: tsolve-backend
-      route:
-        path: /api/v1/jira-app/events/issue-created
     - key: tsolve-issue-updated-endpoint
       remote: tsolve-backend
       route:
@@ -91,6 +91,11 @@ permissions:
     - write:jira-work
     # The Jira display name in the account link request (AC-014.6).
     - read:jira-user
+  # KAN-478: the issue-created function calls the backend with invokeRemote.
+  external:
+    fetch:
+      backend:
+        - remote: tsolve-backend
 app:
   runtime:
     name: nodejs24.x

@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -190,9 +191,9 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         return answer(
                 request.question(),
                 history,
-                (vector, deadline) -> {
+                (vector, wikiTypes, deadline) -> {
                     var tickets = solutions.nearest(vector, minSimilarity, sourceLimit);
-                    var passages = wiki.nearest(user, vector, minSimilarity, sourceLimit);
+                    var passages = wiki.nearest(user, vector, minSimilarity, sourceLimit, wikiTypes);
                     remaining(deadline);
                     return retrieval.rank(tickets, passages, sourceLimit);
                 },
@@ -219,12 +220,12 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         return answer(
                 request.question(),
                 request.history(),
-                (vector, deadline) -> {
+                (vector, wikiTypes, deadline) -> {
                     var tickets = solutions.nearestInProjectDepartment(projectId, vector, minSimilarity, sourceLimit);
                     // AC-012.1: a linked asker reads what they may view on the web; anyone else Company-wide only.
                     List<WikiPassage> passages = reader.isPresent()
-                            ? wiki.nearest(reader.get(), vector, minSimilarity, sourceLimit)
-                            : wiki.nearestCompanyWide(vector, minSimilarity, sourceLimit);
+                            ? wiki.nearest(reader.get(), vector, minSimilarity, sourceLimit, wikiTypes)
+                            : wiki.nearestCompanyWide(vector, minSimilarity, sourceLimit, wikiTypes);
                     remaining(deadline);
                     return retrieval.rankProject(tickets, passages, sourceLimit);
                 },
@@ -246,7 +247,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
 
     /** Finds and ranks the sources for one embedded question. */
     private interface Sources {
-        List<ChatbotSource> find(float[] vector, long deadline);
+        List<ChatbotSource> find(float[] vector, Set<String> wikiTypes, long deadline);
     }
 
     private interface Row {
@@ -295,7 +296,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         remaining(deadline);
 
         // Keep database access on the request thread so it retains the request's Workspace database.
-        List<ChatbotSource> kept = sources.find(vector, deadline);
+        List<ChatbotSource> kept = sources.find(vector, classification.wikiTypes(), deadline);
         remaining(deadline);
 
         if (kept.isEmpty()) {
@@ -311,18 +312,20 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         String text = callAi(() -> llm.chat(messages, null), deadline);
         remaining(deadline);
         var cited = Citations.of(text, kept);
-        if (cited.citations().isEmpty()) {
+        if (!cited.answers()) {
             var retryMessages = AnswerPrompt.retryMessages(messages, text);
             String retryText = callAi(() -> llm.chat(retryMessages, null), deadline);
             remaining(deadline);
             cited = Citations.of(retryText, kept);
         }
+        // AC-014.1: `cited` means the marker is in the stored text, and a NO_SOURCE stores no text.
+        boolean answered = cited.answers();
         var citedNumbers =
                 cited.citations().stream().map(ChatbotCitation::number).collect(Collectors.toSet());
         List<AnswerSource> stored = kept.stream()
-                .map(source -> source.stored(citedNumbers.contains(source.number())))
+                .map(source -> source.stored(answered && citedNumbers.contains(source.number())))
                 .toList();
-        if (cited.citations().isEmpty()) {
+        if (!answered) {
             return save(
                     turn,
                     row.of(question, Outcome.NO_SOURCE.name(), "").withSources(stored),

@@ -8,6 +8,7 @@
  */
 import type { WikiDocumentSummaryVisibility } from './wikiDocumentSummaryVisibility';
 import type { WikiDocumentType } from './wikiDocumentType';
+import type { WikiIndexStatus } from './wikiIndexStatus';
 
 export interface WikiDocumentSummary {
   documentId: string;
@@ -23,4 +24,10 @@ export interface WikiDocumentSummary {
   /** Owner's full name. */
   owner: string;
   updatedAt: string;
+  indexStatus: WikiIndexStatus;
+  /**
+   * Why the last indexing run failed, when indexStatus is FAILED; the worker retries on its own.
+   * @nullable
+   */
+  indexError?: string | null;
 }

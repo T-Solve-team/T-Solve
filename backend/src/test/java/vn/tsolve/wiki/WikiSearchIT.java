@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import vn.tsolve.ai.client.EmbeddingClient;
 import vn.tsolve.wiki.dto.WikiDocumentSummary;
+import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.service.impl.WikiSearchServiceImpl;
 
@@ -48,7 +49,9 @@ class WikiSearchIT extends WikiReadTestSupport {
                         "DEPARTMENT",
                         WikiDocumentType.POLICY,
                         "Reader Name",
-                        UPDATED));
+                        UPDATED,
+                        IndexStatus.INDEXED,
+                        null));
         assertThat(search(false, 0.9).search(user, "repair"))
                 .extracting(WikiDocumentSummary::documentId)
                 .containsExactly(both, keyword);

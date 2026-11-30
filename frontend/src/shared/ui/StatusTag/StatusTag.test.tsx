@@ -3,8 +3,8 @@ import { StatusTag } from './StatusTag';
 import { STATUS_TAGS, type StatusTagStatus } from './status-tags';
 
 describe('StatusTag', () => {
-  it('has exactly 19 statuses (the Figma kit, the triage classes, Needs Solution and In trash), without the retired ones', () => {
-    expect(Object.keys(STATUS_TAGS)).toHaveLength(19);
+  it('has exactly 22 statuses (the Figma kit, the triage classes, Needs Solution, In trash and Wiki indexing), without the retired ones', () => {
+    expect(Object.keys(STATUS_TAGS)).toHaveLength(22);
     expect(Object.values(STATUS_TAGS).map((s) => s.label)).not.toContain('Deferred');
   });
 

@@ -50,9 +50,21 @@ class ClassifierPromptTest {
                         List.of("category", "query"),
                         "properties",
                         Map.of(
-                                "category", Map.of("enum", List.of("GREETING", "OFF_TOPIC", "INJECTION", "QUESTION")),
-                                "query", Map.of("type", "string"),
-                                "title", Map.of("type", "string"))));
+                                "category",
+                                Map.of("enum", List.of("GREETING", "OFF_TOPIC", "INJECTION", "QUESTION")),
+                                "query",
+                                Map.of("type", "string"),
+                                "title",
+                                Map.of("type", "string"),
+                                "wikiTypes",
+                                Map.of(
+                                        "type",
+                                        "array",
+                                        "maxItems",
+                                        2,
+                                        "items",
+                                        Map.of("enum", ClassifierPrompt.WIKI_TYPES)))));
+        assertThat(messages.getFirst().content()).contains("wikiTypes", "Write [] when unsure");
     }
 
     @Test

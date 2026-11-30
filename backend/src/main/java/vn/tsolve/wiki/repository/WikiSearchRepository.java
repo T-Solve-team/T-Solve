@@ -15,6 +15,7 @@ import vn.tsolve.wiki.dto.WikiDocumentSummary;
 import vn.tsolve.wiki.dto.WikiFolder;
 import vn.tsolve.wiki.dto.WikiSpace;
 import vn.tsolve.wiki.dto.WikiTrashItem;
+import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.repository.AccessRepository.AccessSql;
 
@@ -24,7 +25,8 @@ import vn.tsolve.wiki.repository.AccessRepository.AccessSql;
 public class WikiSearchRepository {
     private static final String SUMMARY_COLUMNS = """
             w.wiki_document_id, w.title, s.public_id AS space_public_id, s.name AS space_name,
-            w.folder_id, f.name AS folder_name, w.visibility, w.document_type, o.full_name AS owner, w.updated_at
+            w.folder_id, f.name AS folder_name, w.visibility, w.document_type, o.full_name AS owner, w.updated_at,
+            w.index_status, w.index_error
             """;
     private static final String DOCUMENT_JOINS = """
             FROM wiki_document w JOIN space s ON s.space_id = w.space_id
@@ -162,7 +164,9 @@ public class WikiSearchRepository {
                                     row.getString("file_name"),
                                     row.getLong("file_size"),
                                     row.getBoolean("can_delete"),
-                                    inTrash);
+                                    inTrash,
+                                    item.indexStatus(),
+                                    item.indexError());
                         })
                 .stream()
                 .findFirst();
@@ -205,7 +209,9 @@ public class WikiSearchRepository {
                 row.getString("visibility"),
                 WikiDocumentType.valueOf(row.getString("document_type")),
                 row.getString("owner"),
-                row.getTimestamp("updated_at").toInstant());
+                row.getTimestamp("updated_at").toInstant(),
+                IndexStatus.valueOf(row.getString("index_status")),
+                row.getString("index_error"));
     }
 
     public record SpaceAccess(long spaceId, boolean viewable) {}

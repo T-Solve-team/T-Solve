@@ -19,6 +19,7 @@ import { FolderTree } from '../components/FolderTree';
 import { WikiPreview } from '../components/WikiPreview';
 import { documentTypeLabels } from '../documentTypes';
 import { useWikiHome, WIKI_QUERY_MAX } from '../hooks/useWikiHome';
+import { WikiIndexState } from '../components/WikiIndexState';
 import styles from './WikiHomePage.module.css';
 
 export function WikiHomePage() {
@@ -203,6 +204,7 @@ export function WikiHomePage() {
                         {row.visibility === 'COMPANY_WIDE' ? 'Company-wide' : 'Department'}
                       </span>
                       <span>{formatDateTime(row.updatedAt)}</span>
+                      <WikiIndexState status={row.indexStatus} error={row.indexError} compact />
                     </span>
                   </Link>
                 </li>

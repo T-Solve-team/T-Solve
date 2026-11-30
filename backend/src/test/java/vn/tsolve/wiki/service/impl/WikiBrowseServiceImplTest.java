@@ -17,6 +17,7 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.wiki.dto.WikiDocumentDetail;
 import vn.tsolve.wiki.dto.WikiFolder;
 import vn.tsolve.wiki.dto.WikiSpace;
+import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.repository.WikiSearchRepository;
 import vn.tsolve.wiki.repository.WikiSearchRepository.SpaceAccess;
@@ -94,7 +95,9 @@ class WikiBrowseServiceImplTest {
                 "guide.pdf",
                 42,
                 false,
-                false);
+                false,
+                IndexStatus.INDEXED,
+                null);
         when(repository.findDocument(user, id)).thenReturn(Optional.of(detail));
         assertThat(service.getDocument(user, id)).isEqualTo(detail);
     }

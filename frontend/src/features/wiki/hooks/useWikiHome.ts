@@ -7,6 +7,7 @@ import {
   useListWikiSpaces,
   useSearchWikiDocuments,
 } from '@/shared/api';
+import { refetchWhileIndexing } from '../indexStatus';
 
 export const WIKI_QUERY_MAX = 200;
 
@@ -14,16 +15,25 @@ export const WIKI_QUERY_MAX = 200;
 export function useWikiHome() {
   const [params, setParams] = useSearchParams();
   const spaces = useListWikiSpaces();
-  const companyWide = useListCompanyWideDocuments();
+  const companyWide = useListCompanyWideDocuments({
+    query: { refetchInterval: refetchWhileIndexing },
+  });
   const spaceId = params.get('space') ?? '';
   const folderId = params.get('folder') ?? undefined;
   const q = params.get('q') ?? '';
   const selectedSpace = spaces.data?.find((space) => space.spaceId === spaceId);
   const canBrowse = spaces.isSuccess && selectedSpace !== undefined;
   const folders = useListWikiFolders(spaceId, { query: { enabled: canBrowse } });
-  const documents = useListWikiDocuments(spaceId, { folderId }, { query: { enabled: canBrowse } });
+  const documents = useListWikiDocuments(
+    spaceId,
+    { folderId },
+    { query: { enabled: canBrowse, refetchInterval: refetchWhileIndexing } },
+  );
   const isSearching = q.trim() !== '' && q.length <= WIKI_QUERY_MAX;
-  const results = useSearchWikiDocuments({ q }, { query: { enabled: isSearching } });
+  const results = useSearchWikiDocuments(
+    { q },
+    { query: { enabled: isSearching, refetchInterval: refetchWhileIndexing } },
+  );
   // AC-002.22: "Company-wide" is current while the URL names no viewable Space.
   const isCompanyWide = !selectedSpace && (spaceId === '' || !spaces.isPending);
   const list = isSearching ? results : selectedSpace ? documents : companyWide;

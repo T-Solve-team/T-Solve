@@ -60,6 +60,20 @@ describe('SolutionFormModal', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it('AC-002.3 sends a Solution with Symptoms and Scope of applicability empty (KAN-474)', () => {
+    open({
+      mayOpen: true,
+      origin: 'DRAFT',
+      sections: { ...FULL, symptoms: '', scopeOfApplicability: ' ' },
+      message: null,
+    });
+
+    click(LABELS.finish);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(submit).toHaveBeenCalled();
+  });
+
   it('AC-002.4 shows MSG02 over 10,000 characters and sends nothing', () => {
     open({ mayOpen: true, origin: 'DRAFT', sections: { ...FULL, symptoms: 'a'.repeat(10000) }, message: null });
 
@@ -208,6 +222,18 @@ describe('SolutionFormModal', () => {
     expect(await screen.findByText(message('MSG06'))).toBeInTheDocument();
     expect(field('Symptoms')).toHaveValue('Drops hourly');
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('AC-007.1 puts Current and Rewritten in two equal columns in every section (BUG-411)', async () => {
+    rewriteSolution.mockResolvedValue({ ...FULL, symptoms: 'The VPN drops every hour, on every laptop of the office.' });
+    open();
+
+    click(LABELS.rewrite);
+    await screen.findByText(LABELS.rewriteTitle);
+
+    const rows = screen.getAllByText('Rewritten').map((label) => label.closest('[data-template-columns]'));
+    expect(rows).toHaveLength(5);
+    rows.forEach((row) => expect(row).toHaveAttribute('data-template-columns', '1fr 1fr'));
   });
 
   it('AC-007.1 AC-007.2 shows the rewrite next to the Solution and Accept replaces it (BUG-345)', async () => {

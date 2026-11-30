@@ -62,6 +62,9 @@ public class WikiDocument {
     @Column(name = "index_status", nullable = false, length = 20)
     private IndexStatus indexStatus;
 
+    @Column(name = "index_error", length = 200)
+    private String indexError;
+
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
 

@@ -3397,7 +3397,9 @@ components:
         pattern: '^[A-Z][A-Z0-9_]*-[1-9][0-9]*$'
   responses:
     Problem:
-      description: Error (RFC 9457 Problem Details with an SRS MSG code).
+      description: >-
+        Error (RFC 9457 Problem Details with an SRS MSG code). Any API path can also answer 403 MSG150 (the Workspace
+        of the host is suspended) or 404 MSG151 (the host names no Workspace).
       content:
         application/problem+json:
           schema:
@@ -3566,7 +3568,7 @@ components:
         level: { type: integer, minimum: 1, maximum: 3 }
     WikiDocumentSummary:
       type: object
-      required: [documentId, title, spaceId, spaceName, folderId, folderName, visibility, documentType, owner, updatedAt]
+      required: [documentId, title, spaceId, spaceName, folderId, folderName, visibility, documentType, owner, updatedAt, indexStatus]
       properties:
         documentId: { type: string, format: uuid }
         title: { type: string }
@@ -3578,6 +3580,14 @@ components:
         documentType: { $ref: '#/components/schemas/WikiDocumentType' }
         owner: { type: string, description: Owner's full name. }
         updatedAt: { type: string, format: date-time }
+        indexStatus: { $ref: '#/components/schemas/WikiIndexStatus' }
+        indexError:
+          type: [string, 'null']
+          description: Why the last indexing run failed, when indexStatus is FAILED; the worker retries on its own.
+    WikiIndexStatus:
+      type: string
+      description: Search and Chatbot indexing of the document; the worker sets INDEXED or FAILED after upload.
+      enum: [PENDING, INDEXED, FAILED]
     WikiDocumentDetail:
       allOf:
         - $ref: '#/components/schemas/WikiDocumentSummary'
@@ -4767,7 +4777,7 @@ components:
       type: object
       required: [symptoms, rootCause, resolutionSteps, workaround, scope]
       properties:
-        symptoms: { type: string }
+        symptoms: { type: [string, 'null'] }
         rootCause: { type: string }
         resolutionSteps: { type: string }
         workaround: { type: [string, 'null'] }
@@ -5244,7 +5254,8 @@ components:
             minimum: 1
     FillSolutionRequest:
       type: object
-      required: [rowNumbers, symptoms, rootCause, resolutionSteps, scope]
+      required: [rowNumbers, rootCause, resolutionSteps]
+      description: Only Root cause and Resolution steps are required; a blank Symptoms, Workaround or Scope is stored as null (KAN-474).
       properties:
         rowNumbers:
           type: array
@@ -5253,7 +5264,7 @@ components:
             type: integer
             minimum: 1
         symptoms:
-          type: string
+          type: [string, 'null']
         rootCause:
           type: string
         resolutionSteps:
@@ -5261,7 +5272,7 @@ components:
         workaround:
           type: [string, 'null']
         scope:
-          type: string
+          type: [string, 'null']
     ImportResultResponse:
       type: object
       required: [importBatchId, created, skipped, message]
@@ -5646,7 +5657,7 @@ components:
       required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability]
       properties:
         symptoms:
-          type: string
+          type: [string, 'null']
         rootCause:
           type: string
         resolutionSteps:
@@ -5654,7 +5665,7 @@ components:
         workaround:
           type: [string, 'null']
         scopeOfApplicability:
-          type: string
+          type: [string, 'null']
     ChatbotRating:
       type: object
       required: [rating]
