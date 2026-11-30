@@ -8,6 +8,7 @@ import { ProjectsSection } from '../components/ProjectsSection';
 import { SpacesSection } from '../components/SpacesSection';
 import { useMyViewableSpaces } from '../hooks/useMyViewableSpaces';
 import { canSeeMySolutions } from '../lib/canSeeMySolutions';
+import { MY_SOLUTIONS_ENABLED } from '../lib/mySolutionsEnabled';
 
 export function MyProfilePage() {
   const { session } = useSession();
@@ -25,7 +26,7 @@ export function MyProfilePage() {
           error: viewable.error,
         }}
       />
-      {canSeeMySolutions(session.roles) && <MySolutionsSection />}
+      {MY_SOLUTIONS_ENABLED && canSeeMySolutions(session.roles) && <MySolutionsSection />}
     </Flex>
   );
 }
