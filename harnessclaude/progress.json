@@ -455,9 +455,10 @@
         "issue-updated-trigger": "evaluating",
         "draft-reminder-done-only": "evaluating",
         "optional-form-sections": "passing",
-        "ai-draft-on-done": "passing"
+        "ai-draft-on-done": "passing",
+        "draft-reminder-open-issue": "evaluating"
       },
-      "lastUpdated": "2026-11-27T12:50:32.877Z",
+      "lastUpdated": "2026-11-30T13:44:05.264Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
