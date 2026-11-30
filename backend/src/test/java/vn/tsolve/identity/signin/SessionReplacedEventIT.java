@@ -54,11 +54,11 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
 /**
  * Task 27c (BUG-203): the callback that ends the old Workspace session of the same browser (AC-001.18) publishes one
  * {@code SessionEnded} {@code LOGOUT} for it (AC-002.3), except for a session already past a limit (AC-002.4) and an
- * Operator session. Same set-up as {@link SessionCreationTest}.
+ * Operator session. Same set-up as {@link SessionCreationIT}.
  */
 @ExtendWith(OutputCaptureExtension.class)
-@Import({WhoAmITestController.class, SessionEndedRecorder.class, SessionReplacedEventTest.ThrowingLogoutListener.class})
-class SessionReplacedEventTest extends AbstractSessionIT {
+@Import({WhoAmITestController.class, SessionEndedRecorder.class, SessionReplacedEventIT.ThrowingLogoutListener.class})
+class SessionReplacedEventIT extends AbstractSessionIT {
 
     /** Test-only LOGOUT listener that throws while armed, to prove a failing cleanup does not break the sign-in. */
     @TestComponent
