@@ -23,8 +23,16 @@ public class JiraAccountLinkRepository {
         this.jdbc = jdbc;
     }
 
-    /** Links the tracker account to the Account in one statement; an earlier link of the same tracker account goes. */
+    /**
+     * Links the tracker account to the Account: the Account's link to another tracker account goes (AC-001.79), and an
+     * earlier link of the same tracker account is replaced (AC-001.71). Run it in a transaction so a failed insert
+     * keeps the Account's earlier link.
+     */
     public void upsert(JiraAccountLink link) {
+        jdbc.update(
+                "DELETE FROM jira_account_links WHERE account_id = ? AND tracker_account_id <> ?",
+                link.accountId(),
+                link.trackerAccountId());
         jdbc.update(
                 "INSERT INTO jira_account_links (tracker_account_id, account_id, linked_at) VALUES (?, ?, ?) "
                         + "ON CONFLICT (tracker_account_id) DO UPDATE "

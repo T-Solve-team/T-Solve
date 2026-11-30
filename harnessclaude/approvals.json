@@ -386,8 +386,8 @@
     }
   },
   "identity": {
-    "specHash": "445ac31c4f4b11bb8ed96411699831445d90082a38f94c54f05af1022ee2e0f5",
-    "approvedAt": "2026-11-30T14:07:11.824Z",
+    "specHash": "534870bd24eb554c229172bffd54313d2bc951eb59a1df603c74e01436a213d9",
+    "approvedAt": "2026-11-30T14:56:07.108Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -451,6 +451,7 @@
       "AC-001.76": "WHEN a request carries a valid Workspace session, THE backend SHALL bind the Workspace of that session (the Workspace id the session holds, after the host check of AC-001.20 has passed) through  for the rest of that request and SHALL remove the binding when the request ends, also when the endpoint throws, so the endpoint reads only that Workspace's database. A request with no valid Workspace session (anonymous, an Operator session, or the hosts  and ) SHALL get no binding, and no default Workspace is ever bound. IF a signed-in request reaches code that needs the Workspace and none is bound, THEN THE backend SHALL answer 500 with  , never another Workspace's data (decision of KAN-298:  makes the binding; AC-004.16 states the same 500 for the user list).",
       "AC-001.77": "WHEN another module asks  for the Account linked to a ticket tracker account, THE backend SHALL answer, in the Workspace bound by , the Account of that ticket tracker account's  row when the Account is Active, and nothing when there is no row or the Account is not Active.",
       "AC-001.78": "WHEN another module asks  for a set of ticket tracker account ids, THE backend SHALL answer, in the Workspace bound by , the account id that each linked one is linked to, whatever the account's status, and nothing for the ids that are not linked.",
+      "AC-001.79": "THE backend SHALL keep at most one Jira account link per Account in a Workspace ( unique in ). WHEN the confirm of AC-001.71 links the session's Account to a ticket tracker account while that Account is linked to another ticket tracker account, THE backend SHALL remove the earlier link and record the new one in one transaction and answer with MSG75; IF the new link cannot be recorded, THEN THE backend SHALL keep the earlier link and answer 500 with  . WHEN the database change that adds this rule runs on a company database where one Account has several links, THE backend SHALL keep only that Account's most recent link (latest ) and remove the others.",
       "AC-002.1": "WHEN a signed-in user sends  with a valid CSRF token, on a Workspace site or on , THE backend SHALL end the Redis session, expire the cookie  (, with  and  and no ) and answer 200 with , the Keycloak end-session URL of the realm that signed the person in (, or  on ) carrying the kept  and  set to  on the same site (K10, Q7).",
       "AC-002.2": "WHEN a session has been ended by logout, THE backend SHALL answer every later request that carries its cookie with 401 and  .",
       "AC-002.3": "WHEN a Workspace session ends, THE backend SHALL publish exactly one  event with the Account id, the Workspace id, the session id and the reason, after the session is gone. The reason SHALL be  (AC-002.1),  (AC-001.23) or  (AC-001.27). The reason is also  when the Account no longer exists. The reason is also  when a new sign-in in the same browser ends a session that is still inside the limits of AC-001.23 (AC-001.18).",
