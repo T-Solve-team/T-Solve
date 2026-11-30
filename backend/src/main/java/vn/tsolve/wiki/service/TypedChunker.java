@@ -3,6 +3,7 @@ package vn.tsolve.wiki.service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import vn.tsolve.wiki.entity.WikiDocumentType;
@@ -18,6 +19,24 @@ public class TypedChunker {
             Pattern.compile("^(?:\\*\\*|__)?(?:Điều|Article)\\h+\\d+\\b");
     private static final Pattern FAQ_QUESTION = Pattern.compile("^(?:Q:|Hỏi:|Câu hỏi\\b)");
     private static final Pattern TABLE_SEPARATOR = Pattern.compile(":?-+:?");
+    private static final Pattern INLINE_MARKS = Pattern.compile("""
+            (?xU)
+              (?<![\\\\`]) (?<ticks>`++)                # Start a full, unescaped tick run.
+              (?<code>.+?) (?<!`) \\k<ticks> (?!`)          # Match the full closing run of the same length.
+            | (?<mark>
+                  (?<![\\\\*\\w/]) \\*{1,3} (?!\\*)        # Skip escapes, words, globs and partial runs.
+                | (?<![\\\\\\w]) _{1,3} (?!_)             # Skip escapes, words and partial runs.
+                | (?<![\\\\~]) ~~ (?!~)                   # Skip escapes and partial runs.
+              )
+              (?<text>\\S(?:.*?\\S)?)
+              (?<!\\\\)                                 # Skip escaped closers.
+              (?: (?=\\*) (?<!\\*) | (?=_) (?<!_) | (?=~) (?<!~) ) # A closer never follows its own mark (nested runs).
+              \\k<mark>
+              (?: (?<=\\*) (?!\\*)  # Close at the end of an asterisk run.
+                | (?<=_) (?!\\w)    # Close outside a word.
+                | (?<=~) (?!~)      # Close at the end of a tilde run.
+              )
+            """);
 
     public List<String> split(WikiDocumentType type, String title, String markdown) {
         if (type == WikiDocumentType.OTHER) throw new IllegalArgumentException("OTHER uses plain text");
@@ -55,7 +74,7 @@ public class TypedChunker {
             Heading heading = heading(lines, i);
             if (heading != null) {
                 if (!wholeDocument) flush(passages, body, prefix);
-                if (wholeDocument) appendLine(body, line);
+                if (wholeDocument) appendLine(body, stripInlineMarks(line));
                 if (heading.setext()) {
                     i++;
                     if (wholeDocument) appendLine(body, lines.get(i));
@@ -96,7 +115,7 @@ public class TypedChunker {
                             && (FAQ_QUESTION.matcher(trimmed).find() || (question && !previousQuestion)))) {
                 flush(passages, body, prefix);
             }
-            appendLine(body, line);
+            appendLine(body, stripInlineMarks(line));
             hasText |= !trimmed.isEmpty();
             previousQuestion = question;
         }
@@ -119,13 +138,14 @@ public class TypedChunker {
         if (atx.matches()) {
             return new Heading(
                     atx.group(1).length(),
-                    atx.group(2).replaceFirst("(?:^|\\h+)#+\\h*$", "").strip(),
+                    stripInlineMarks(
+                            atx.group(2).replaceFirst("(?:^|\\h+)#+\\h*$", "").strip()),
                     false);
         }
         if (line.isBlank() || index + 1 == lines.size()) return null;
         var setext = SETEXT_HEADING.matcher(lines.get(index + 1));
         if (!setext.matches()) return null;
-        return new Heading(setext.group(1).startsWith("=") ? 1 : 2, line.strip(), true);
+        return new Heading(setext.group(1).startsWith("=") ? 1 : 2, stripInlineMarks(line.strip()), true);
     }
 
     private static List<String> cells(String line) {
@@ -161,10 +181,19 @@ public class TypedChunker {
     private static String tableRow(List<String> headers, List<String> row) {
         var pairs = new ArrayList<String>(headers.size());
         for (int i = 0; i < headers.size(); i++) {
-            String header = headers.get(i).isEmpty() ? "Column " + (i + 1) : headers.get(i);
-            pairs.add(header + ": " + (i < row.size() ? row.get(i) : ""));
+            String header = stripInlineMarks(headers.get(i));
+            if (header.isEmpty()) header = "Column " + (i + 1);
+            String value = i < row.size() ? stripInlineMarks(row.get(i)) : "";
+            pairs.add(header + ": " + value);
         }
         return String.join("; ", pairs);
+    }
+
+    private static String stripInlineMarks(String text) {
+        return INLINE_MARKS.matcher(text).replaceAll(match -> {
+            String code = match.group("code");
+            return Matcher.quoteReplacement(code != null ? code : stripInlineMarks(match.group("text")));
+        });
     }
 
     private static void appendLine(StringBuilder body, String line) {

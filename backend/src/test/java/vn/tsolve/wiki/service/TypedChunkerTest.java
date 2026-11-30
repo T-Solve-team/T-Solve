@@ -14,6 +14,55 @@ import vn.tsolve.wiki.entity.WikiDocumentType;
 class TypedChunkerTest {
     private final TypedChunker chunker = new TypedChunker();
 
+    @Test
+    void keepsBoldFact_BUG_370() {
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", """
+                # **Contacts**
+                **Số máy lẻ trực:** 7742
+                * __Main__ or *backup*: `on_call` (~~old~~)
+                * Use _today's_ list and keep snake_case.
+                """)).containsExactly("""
+                        [runbook] Manual > Contacts
+                        Số máy lẻ trực: 7742
+                        * Main or backup: on_call (old)
+                        * Use today's list and keep snake_case.""");
+    }
+
+    @Test
+    void stripsInlineMarksFromReferenceRows_BUG_370() {
+        assertThat(chunker.split(WikiDocumentType.REFERENCE, "Catalog", """
+                | **Key** | Value |
+                | --- | --- |
+                | `on_call` | _7742_ |
+                """))
+                .containsExactly("[reference] Catalog\nKey: on_call; Value: 7742");
+    }
+
+    @Test
+    void preservesLiteralMarkdownCharacters_BUG_370() {
+        String markdown = """
+                2 * 3 and 2*3*4
+                Xóa /tmp/*.tmp và /var/log/*.gz
+                src/**/*.ts, lib/**/*.ts
+                https://example.test/on_call
+                ```
+                **x**
+                ```""";
+
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", markdown))
+                .containsExactly("[runbook] Manual\n" + markdown);
+    }
+
+    @Test
+    void stripsNestedEmphasis_BUG_370() {
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "*italic **bold** more*"))
+                .containsExactly("[runbook] Manual\nitalic bold more");
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "**Lưu ý: _quan trọng_**"))
+                .containsExactly("[runbook] Manual\nLưu ý: quan trọng");
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "~~a **b**~~"))
+                .containsExactly("[runbook] Manual\na b");
+    }
+
     @ParameterizedTest
     @EnumSource(
             value = WikiDocumentType.class,
@@ -62,8 +111,8 @@ class TypedChunkerTest {
                 Revoke access.
                 """))
                 .containsExactly(
-                        "[policy] Policy\n**Điều 1.** Access\nRequest access.",
-                        "[policy] Policy\n__Article 2:__ Removal\nRevoke access.");
+                        "[policy] Policy\nĐiều 1. Access\nRequest access.",
+                        "[policy] Policy\nArticle 2: Removal\nRevoke access.");
     }
 
     @Test
