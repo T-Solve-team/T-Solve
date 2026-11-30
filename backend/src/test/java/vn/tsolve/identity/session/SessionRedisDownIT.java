@@ -36,7 +36,7 @@ import vn.tsolve.identity.signin.port.InMemoryWorkspaceLookup;
 /** Redis is on a closed port: fail closed (design row 90), at the callback and on a request. */
 @ExtendWith(OutputCaptureExtension.class)
 @Import(WhoAmITestController.class)
-class SessionRedisDownTest extends AbstractSessionIT {
+class SessionRedisDownIT extends AbstractSessionIT {
 
     private static final String ACME_HOST = InMemoryWorkspaceLookup.ACME.siteHost();
     private static final String EMAIL = "alice@acme.example";
