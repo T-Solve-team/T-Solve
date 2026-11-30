@@ -650,9 +650,10 @@
         "review-email-outbox": "passing",
         "review-email-link-fallback": "passing",
         "jira-rejected-feedback": "passing",
-        "ai-review-assist": "passing"
+        "ai-review-assist": "passing",
+        "review-email-jira-link": "in-progress"
       },
-      "lastUpdated": "2026-11-25T19:53:24.445Z",
+      "lastUpdated": "2026-11-25T21:16:00.739Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
