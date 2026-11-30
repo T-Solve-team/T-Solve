@@ -508,25 +508,54 @@ class JiraLinkControllerTest extends AbstractSessionIT {
     }
 
     @Test
-    @DisplayName("AC-001.71 edge 2 one Account keeps several links, and relinking one leaves the others")
-    void oneAccountKeepsSeveralLinks() throws Exception {
+    @DisplayName("AC-001.79 a link to another tracker account replaces the Account's earlier link and answers MSG75")
+    void aLinkToAnotherTrackerAccountReplacesTheAccountsEarlierLink_AC_001_79() throws Exception {
         String lan = acmeSession();
         String minh = acmeSession("minh@acme.example", "Minh");
         assertThat(confirmAsAcme(lan, requestForTracker("jira-acct-1")).getStatus())
                 .isEqualTo(200);
-        assertThat(confirmAsAcme(lan, requestForTracker("jira-acct-2")).getStatus())
-                .isEqualTo(200);
-        assertThat(linkRows(TwoTenantDatabases.tenantA())).hasSize(2);
-
-        assertThat(confirmAsAcme(minh, requestForTracker("jira-acct-1")).getStatus())
+        assertThat(confirmAsAcme(minh, requestForTracker("jira-acct-3")).getStatus())
                 .isEqualTo(200);
 
-        List<Map<String, Object>> rows = linkRows(TwoTenantDatabases.tenantA());
-        assertThat(rows)
+        MockHttpServletResponse response = confirmAsAcme(lan, requestForTracker("jira-acct-2"));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(tree(response).path("code").asText()).isEqualTo("MSG75");
+        assertThat(linkRows(TwoTenantDatabases.tenantA()))
+                .as("Lan keeps only the new link; Minh's link stays")
                 .extracting(row -> row.get("tracker_account_id"), row -> row.get("account_id"))
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("jira-acct-1", accountOf("minh@acme.example")),
-                        org.assertj.core.groups.Tuple.tuple("jira-acct-2", accountOf(LAN)));
+                        org.assertj.core.groups.Tuple.tuple("jira-acct-2", accountOf(LAN)),
+                        org.assertj.core.groups.Tuple.tuple("jira-acct-3", accountOf("minh@acme.example")));
+    }
+
+    @Test
+    @DisplayName("AC-001.79 a failure while replacing the Account's link answers 500 MSG06 and keeps the earlier link")
+    void aFailureWhileReplacingKeepsTheEarlierLink_AC_001_79() throws Exception {
+        String lan = acmeSession();
+        assertThat(confirmAsAcme(lan, requestForTracker("jira-acct-1")).getStatus())
+                .isEqualTo(200);
+        List<Map<String, Object>> before = linkRows(TwoTenantDatabases.tenantA());
+        String id = requestForTracker("jira-acct-2");
+        // the insert fails inside the database after the earlier link could already have been removed
+        JdbcTemplate a = TwoTenantDatabases.tenantA();
+        a.execute("CREATE OR REPLACE FUNCTION fail_link_insert() RETURNS trigger AS $$ BEGIN "
+                + "RAISE EXCEPTION 'secret sql failure'; END $$ LANGUAGE plpgsql");
+        a.execute("CREATE TRIGGER fail_link_insert BEFORE INSERT OR UPDATE ON jira_account_links "
+                + "FOR EACH ROW EXECUTE FUNCTION fail_link_insert()");
+        MockHttpServletResponse response;
+        try {
+            response = confirmAsAcme(lan, id);
+        } finally {
+            a.execute("DROP TRIGGER IF EXISTS fail_link_insert ON jira_account_links");
+            a.execute("DROP FUNCTION IF EXISTS fail_link_insert()");
+        }
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(tree(response).path("code").asText()).isEqualTo("MSG06");
+        assertThat(linkRows(TwoTenantDatabases.tenantA()))
+                .as("the earlier link is kept")
+                .isEqualTo(before);
     }
 
     // ---- AC-002.5: logout keeps the links
