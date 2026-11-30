@@ -3,8 +3,13 @@ package vn.tsolve.wiki.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.pdfbox.Loader;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.Test;
@@ -41,6 +46,28 @@ class TextExtractorTest {
         assertThat(extractor.extract("%PDF-broken".getBytes(), "broken.pdf")).isEmpty();
         assertThat(extractor.extract(new byte[] {'P', 'K', 3, 4}, "broken.docx"))
                 .isEmpty();
+    }
+
+    @Test
+    void returnsNoTextForDocxWithDuplicateEntryNames_BUG_366() throws IOException {
+        // CVE-2025-31672: two readers may see different parts of a .docx with a repeated entry; POI 5.4+ rejects it.
+        // java.util.zip refuses duplicate names, so commons-compress writes the second copy.
+        var bytes = new ByteArrayOutputStream();
+        try (var in = new ZipInputStream(new ByteArrayInputStream(fixture("guide.docx")));
+                var out = new ZipArchiveOutputStream(bytes)) {
+            for (ZipEntry entry; (entry = in.getNextEntry()) != null; ) {
+                byte[] content = in.readAllBytes();
+                out.putArchiveEntry(new ZipArchiveEntry(entry.getName()));
+                out.write(content);
+                out.closeArchiveEntry();
+                if (entry.getName().equals("word/document.xml")) {
+                    out.putArchiveEntry(new ZipArchiveEntry(entry.getName()));
+                    out.write(content);
+                    out.closeArchiveEntry();
+                }
+            }
+        }
+        assertThat(extractor.extract(bytes.toByteArray(), "duplicate.docx")).isEmpty();
     }
 
     @Test
