@@ -77,13 +77,9 @@ describe('AddMemberModal', () => {
       within(dialog).getByRole('textbox', { name: 'Search by name or email' }),
       'mai',
     );
-    // The 300 ms debounce plus the request: give the slower CI shards more than findBy's default 1 s.
-    await waitFor(
-      () =>
-        expect(
-          within(dialog).queryByRole('row', { name: /Phạm Quốc Bảo/ }),
-        ).not.toBeInTheDocument(),
-      { timeout: 3000 },
+    // The 300 ms debounce plus the request fit in the shared 5 s wait (src/test/setup.ts, BUG-417).
+    await waitFor(() =>
+      expect(within(dialog).queryByRole('row', { name: /Phạm Quốc Bảo/ })).not.toBeInTheDocument(),
     );
     expect(within(dialog).getByRole('row', { name: /Ngô Thị Mai/ })).toBeInTheDocument();
     expect(requests.searches).toEqual(['', 'mai']);
@@ -103,9 +99,7 @@ describe('AddMemberModal', () => {
       within(dialog).getByRole('textbox', { name: 'Search by name or email' }),
       'zzz',
     );
-    expect(
-      await within(dialog).findByText(msg('MSG04'), {}, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await within(dialog).findByText(msg('MSG04'))).toBeInTheDocument();
   });
 
   it('AC-002.12 disables Add while no candidate is selected and while the add is running', async () => {
