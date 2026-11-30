@@ -561,15 +561,16 @@ class JiraLinkControllerTest extends AbstractSessionIT {
     // ---- AC-002.5: logout keeps the links
 
     @Test
-    @DisplayName("AC-002.5 logout keeps the Account's Jira links")
+    @DisplayName("AC-002.5 logout keeps the Jira links of the Workspace")
     void logoutKeepsTheAccountsJiraLinks() throws Exception {
         String session = acmeSession();
         assertThat(confirmAsAcme(session, requestFor(ACME)).getStatus()).isEqualTo(200);
+        acmeSession("minh@acme.example", "Minh");
         TwoTenantDatabases.tenantA()
                 .update(
                         "INSERT INTO jira_account_links (tracker_account_id, account_id, linked_at) VALUES (?, ?, ?)",
                         "jira-acct-2",
-                        accountOf(LAN),
+                        accountOf("minh@acme.example"),
                         Timestamp.from(clock.instant()));
         List<Map<String, Object>> before = linkRows(TwoTenantDatabases.tenantA());
         assertThat(before).hasSize(2);
