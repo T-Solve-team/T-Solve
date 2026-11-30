@@ -2,6 +2,8 @@ package vn.tsolve.wiki.dto;
 
 import java.time.Instant;
 import java.util.UUID;
+import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
+import vn.tsolve.wiki.entity.WikiDocumentType;
 
 public record WikiDocumentSummary(
         UUID documentId,
@@ -11,5 +13,8 @@ public record WikiDocumentSummary(
         UUID folderId,
         String folderName,
         String visibility,
+        WikiDocumentType documentType,
         String owner,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        IndexStatus indexStatus,
+        String indexError) {}

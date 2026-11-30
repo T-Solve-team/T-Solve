@@ -241,6 +241,14 @@ runs before `WebSessionFilter`).
 
 > **Changed 2026-11-05 (KAN-275).** The sign-in tables no longer move to the registry: they are dropped by Task 24 (so the parts of this stub about `sign_in_states` and `hand_off_code` fall away). The adapters, `workspace_email`, the tenant row guard and the `FirstAdminCreator` stay. `WorkspaceSignInProvisioner` moves into the platform's public API when `WorkspaceProvisioning` exists (design, "Platform change requests").
 
+> **Changed 2026-11-22 (KAN-384).** `PlatformTenantScope` is delivered in platform Task 6a-1 as a delegate to `ThreadLocalTenantContext` (`common/tenant`), together with the removal of `LocalTenantScope` and `LocalTenantScopeTest` and the new `PlatformTenantScopeTest`. This task no longer creates, deletes or tests those; the routing of every `Account`, `user_role` and `jira_account_links` query comes from platform Task 6 without a bean change here.
+
+> **Added 2026-11-25 (KAN-252, platform Task 4a-1; no acceptance criterion changes).** The `WorkspaceEmailRegistry` adapter that replaces `AcceptAllWorkspaceEmailRegistry` (`AcceptAllWorkspaceEmailRegistry.java`, Task 33) over `WorkspaceCatalog.claimEmail`:
+> - **Precondition (Hiếu, 25/11):** the adapter trims and rejects a null or blank email before it calls `claimEmail`. The catalog does not validate it: a null gives a 500 today and a blank would be recorded. No spec code is given to this case in platform Task 4 (PR #324 review Minor 4).
+> - **Translation:** identity's `claim` returns a boolean (`WorkspaceEmailRegistry.java:6`); `claimEmail` is void and throws `MSG155` on `email` when another Workspace owns it. The adapter catches that refusal and returns false.
+> - **`release`:** the adapter needs a `release` (`UserCreationServiceImpl.java:151-154`) that the `WorkspaceCatalog` contract lacks; adding it is a contract change by the time this task starts (platform spec change and re-approval).
+> - **Backfill:** the email backfill of existing Accounts belongs here, not in the adopt script: lower-case the `app_user` emails and `INSERT … ON CONFLICT (email) DO NOTHING` for bluefin's id, in the same deploy as the adapter (until then `AcceptAllWorkspaceEmailRegistry` records nothing).
+
 **Story:** STORY-001, STORY-010
 **Feature:** platform-adapters
 **Acceptance criteria:** AC-010.1…AC-010.8 (the port `FirstAdminCreator`, added 2026-11-04; traces to platform AC-013.14…AC-013.19). For STORY-001 none new. It ends the backend AGENTS.md §7 exception of design Key decisions "Platform gap" (KAN-231 Q10, HLA Q4) and meets the HLA change of 2026-11-03: the sign-in states and hand-off codes in the Platform / Tenant Registry database (Q2), one database per company for the account tables (Q4). The AC-001.7 and AC-001.15 two-Workspace tests keep passing on the platform adapters.
@@ -972,3 +980,15 @@ mocks use the sole-manager rule and remove the outgoing rows; `UserStatusActions
 **PR / Jira:** same branch and Jira issue as Task 38 (one commit per feature).
 **Estimated size:** medium (8 modified files); about 15 tests
 **Verification:** Tests name the criteria above; `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` no diff.
+
+## Task 40: Linked account ids for Jira accounts (for the project-integration role suggestions)
+
+**Story:** STORY-001
+**Feature:** jira-linked-account-ids
+**Acceptance criteria:** AC-001.78
+**Description:** `JiraAccountLinkLookup.linkedAccountIds(Set<String> trackerAccountIds)` → `Map<String, UUID>` in the
+Workspace bound by `TenantScope`, whatever the account's status; an empty set reads nothing.
+**Files:** Modify `identity/service/JiraAccountLinkLookup.java`, `identity/service/impl/JiraAccountLinkLookupImpl.java`,
+`identity/jiralink/JiraAccountLinkRepository.java`; tests `JiraAccountLinkLookupImplTest`, `JiraAccountLinkRepositoryIT`.
+**Dependencies:** none
+**Estimated size:** small

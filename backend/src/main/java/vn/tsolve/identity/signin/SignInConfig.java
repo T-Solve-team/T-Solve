@@ -15,8 +15,10 @@ import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import vn.tsolve.identity.signin.port.LocalTenantScope;
-import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.common.tenant.KnownWorkspaces;
+import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.identity.signin.port.PlatformTenantScope;
+import vn.tsolve.identity.signin.port.WorkspaceLookup;
 
 /** Binds {@link SignInProperties}; the application does not start while one of its values is missing. */
 @Configuration
@@ -87,8 +89,17 @@ public class SignInConfig {
         return new IdentityClock(Clock.systemUTC());
     }
 
+    /**
+     * Checks Workspace existence through {@link WorkspaceLookup}, which reads {@code WorkspaceCatalog} outside the
+     * {@code dev} profile.
+     */
     @Bean
-    public TenantScope tenantScope() {
-        return new LocalTenantScope();
+    public KnownWorkspaces knownWorkspaces(WorkspaceLookup lookup) {
+        return id -> lookup.findById(id).isPresent();
+    }
+
+    @Bean
+    public PlatformTenantScope tenantScope(TenantContext holder) {
+        return new PlatformTenantScope(holder);
     }
 }

@@ -1,8 +1,9 @@
 // "Ask T-Solve" — the Jira project page that asks the Knowledge Chatbot before an issue is created (STORY-010).
-import React, { useEffect, useReducer, useState } from 'react';
+import React, { useEffect, useReducer, useRef, useState } from 'react';
 import {
   Box,
   Button,
+  Code,
   ErrorMessage,
   Icon,
   Inline,
@@ -34,8 +35,12 @@ const CREATE = 'Not solved, create ticket';
 const SOLVED_TEXT = 'Your problem is solved. Thank you!';
 
 const FIELD_CODES = ['MSG01', 'MSG02'];
-// The outcomes the backend lets a user rate (chatbot AC-003.1).
+// The outcomes the backend lets a user rate (chatbot AC-003.1); also the only outcomes that show the
+// "Solved" / "Not solved, create ticket" buttons (AC-010.19).
 const RATEABLE = ['ANSWERED', 'NO_SOURCE'];
+// What the page shows for an answer other than ANSWERED (AC-010.7, AC-010.19), as the web chatbot.
+// An outcome not listed here (one the backend may add later) shows MSG06.
+const ANSWER_MESSAGES = { NO_SOURCE: 'MSG109', GREETING: 'MSG_NEW_5', OFF_TOPIC: 'MSG_NEW_6', INJECTION: 'MSG_NEW_7' };
 
 // The eligibility status → what the page shows (AC-010.2, AC-010.14).
 const ACCESS = { CONNECTED: 'connected', SITE_NOT_CONNECTED: 'site', PROJECT_NOT_CONNECTED: 'project' };
@@ -77,6 +82,8 @@ const avatarStyle = xcss({
   padding: 'space.050',
 });
 const growStyle = xcss({ flexGrow: 1 });
+// A ticket source's Solution sits under its "[n] Solution from a ticket", indented as on the web (BUG-410).
+const solutionStyle = xcss({ paddingInlineStart: 'space.300' });
 
 export function AskTsolvePage() {
   const context = useProductContext();
@@ -86,6 +93,10 @@ export function AskTsolvePage() {
   const [draft, setDraft] = useState('');
   const [boxVersion, setBoxVersion] = useState(0);
   const [fieldError, setFieldError] = useState(null);
+  const pendingQuestion = useRef(null);
+
+  // The conversation exists only while this page is open (AC-010.12). Cancel its job polling on unmount.
+  useEffect(() => () => pendingQuestion.current?.abort(), []);
 
   useEffect(() => {
     let active = true;
@@ -111,13 +122,22 @@ export function AskTsolvePage() {
     }
     const question = draft;
     const earlier = history(conversation);
+    pendingQuestion.current?.abort();
+    const controller = new AbortController();
+    pendingQuestion.current = controller;
     dispatch({ type: 'send', question });
     try {
-      const answer = await askQuestion(question, earlier);
+      const answer = await askQuestion(question, earlier, undefined, { signal: controller.signal });
+      if (controller.signal.aborted) {
+        return;
+      }
       dispatch({ type: 'answer', answer });
       setDraft('');
       setBoxVersion((version) => version + 1);
     } catch (failure) {
+      if (controller.signal.aborted || failure?.name === 'AbortError') {
+        return;
+      }
       const code = failure?.code ?? 'MSG06';
       if (code === 'MSG124') {
         setAccess('site');
@@ -128,6 +148,10 @@ export function AskTsolvePage() {
         setFieldError(code);
       }
       dispatch({ type: 'fail', code });
+    } finally {
+      if (pendingQuestion.current === controller) {
+        pendingQuestion.current = null;
+      }
     }
   };
 
@@ -198,7 +222,7 @@ export function AskTsolvePage() {
           <Stack space="space.200">
             {conversation.turns.map((turn, index) => (
               <Turn key={index} turn={turn}>
-                {answered && index === lastIndex && (
+                {answered && index === lastIndex && RATEABLE.includes(turn.answer.outcome) && (
                   <Inline space="space.100" shouldWrap>
                     <Button iconBefore="check-mark" onClick={solve}>
                       {SOLVED}
@@ -287,42 +311,48 @@ function Turn({ turn, children }) {
       <Stack space="space.150">
         <Question text={question} />
         <Answer>
-          <Text>{message('MSG109')}</Text>
+          <Text>{message(ANSWER_MESSAGES[answer.outcome] ?? 'MSG06')}</Text>
           {children}
         </Answer>
       </Stack>
     );
   }
   const sources = [...answer.citations].sort((a, b) => a.number - b.number);
-  const tickets = sources.filter((citation) => citation.type === 'TICKET_SOLUTION');
+  // As the web chatbot (BUG-410): "[n]" markers stand out in the text, each source has its own numbered line,
+  // and a ticket source's Solution is listed under it. UI Kit cannot scroll to a source, so a marker is not a button.
   return (
     <Stack space="space.150">
       <Question text={question} />
       <Answer>
-        <Text>{answer.text}</Text>
+        <Text>
+          {answer.text.split(/(\[\d+\])/).map((part, index) => (index % 2 === 0 ? part : <Code key={index}>{part}</Code>))}
+        </Text>
         {sources.length > 0 && (
-          <Inline space="space.050" alignBlock="center" shouldWrap>
+          <Stack space="space.100">
             <Text size="small" color="color.text.subtle">
               {SOURCES}
             </Text>
-            <Inline space="space.050" shouldWrap separator="·">
-              {sources.map((citation) => (
-                <Text key={citation.number} size="small" color="color.link">
-                  {sourceLabel(citation)}
-                </Text>
-              ))}
-            </Inline>
-          </Inline>
-        )}
-        {tickets.map((citation) => (
-          <Stack key={citation.number} space="space.025">
-            {SOLUTION_SECTIONS.filter(([, field]) => citation.solution[field]).map(([label, field]) => (
-              <Text key={field} size="small" color="color.text.subtle">
-                {`${label}: ${citation.solution[field]}`}
-              </Text>
+            {sources.map((citation) => (
+              <Stack key={citation.number} space="space.050">
+                <Text color={citation.type === 'WIKI_DOCUMENT' ? 'color.link' : undefined}>{sourceLabel(citation)}</Text>
+                {citation.type === 'TICKET_SOLUTION' && (
+                  <Box xcss={solutionStyle}>
+                    <Stack space="space.100">
+                      {SOLUTION_SECTIONS.filter(([, field]) => citation.solution[field]).map(([label, field]) => (
+                        <Stack key={field} space="space.025">
+                          <Text size="small" weight="semibold">
+                            {label}
+                          </Text>
+                          <Text size="small">{citation.solution[field]}</Text>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  </Box>
+                )}
+              </Stack>
             ))}
           </Stack>
-        ))}
+        )}
         {children}
       </Answer>
     </Stack>

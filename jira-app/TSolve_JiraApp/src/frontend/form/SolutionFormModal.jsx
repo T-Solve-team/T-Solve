@@ -1,11 +1,12 @@
 // 4.1 Solution Form and 4.2 AI Rewrite Preview (jira-app STORY-002, STORY-004, STORY-005, STORY-007, STORY-012), in one
 // UI Kit Modal. Closing it keeps a Draft and never submits (AC-005.1, AC-005.5, AC-012.6).
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
   ButtonGroup,
   ErrorMessage,
+  Grid,
   Inline,
   Label,
   Modal,
@@ -19,7 +20,6 @@ import {
   Stack,
   Text,
   TextArea,
-  xcss,
 } from '@forge/react';
 import { rewriteSolution, saveSolutionDraft, submitSolution } from '../api/tsolveClient';
 import { message } from '../messages';
@@ -40,7 +40,6 @@ export const LABELS = {
   savedAsDraft: 'Saved as draft',
 };
 
-const columnStyle = xcss({ flexGrow: 1 });
 
 /** The Jira flag shown once the form is gone: MSG66 after Finish (AC-004.2), "Saved as draft" after Close (AC-005.1). */
 export function doneFlag(issueKey, outcome) {
@@ -66,8 +65,12 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   const [busy, setBusy] = useState(false);
   // Set at once, unlike `busy`, whose re-render reaches Forge later: Finish and Close never both run (BUG-237).
   const leaving = useRef(false);
+  const rewriteController = useRef(null);
   const [fieldError, setFieldError] = useState(null);
   const [notice, setNotice] = useState(form?.message ? { appearance: 'warning', code: form.message.code } : null);
+
+  // Forge cannot cancel an invokeRemote call, but the signal stops polling and makes any late result irrelevant.
+  useEffect(() => () => rewriteController.current?.abort(), []);
 
   const edit = (field, value) => {
     setSections((current) => ({ ...current, [field]: value }));
@@ -109,9 +112,11 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   // Close and the dialog's own close control keep what was typed as the Draft (AC-005.1); on failure the form stays
   // open with its content (AC-005.4).
   const close = async () => {
-    if (busy || leaving.current) {
+    if (leaving.current || (busy && !rewriteController.current)) {
       return;
     }
+    rewriteController.current?.abort();
+    rewriteController.current = null;
     leaving.current = true;
     setBusy(true);
     try {
@@ -126,15 +131,26 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   };
 
   const rewrite = async () => {
+    if (leaving.current) return;
+    rewriteController.current?.abort();
+    const controller = new AbortController();
+    rewriteController.current = controller;
     setBusy(true);
     try {
-      setRewritten(normalize(await rewriteSolution(sections)));
+      const result = await rewriteSolution(sections, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setRewritten(normalize(result));
       setStep('rewrite');
       setNotice(null);
-    } catch {
+    } catch (failure) {
+      if (controller.signal.aborted || failure?.name === 'AbortError') return;
       setNotice({ appearance: 'error', code: 'MSG68' });
     } finally {
-      setBusy(false);
+      // An older rewrite must not clear a newer rewrite's spinner, or the draft-save state after Close.
+      if (!controller.signal.aborted) {
+        rewriteController.current = null;
+        setBusy(false);
+      }
     }
   };
 
@@ -194,7 +210,7 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
               <Button onClick={rewrite} isDisabled={busy}>
                 {LABELS.rewrite}
               </Button>
-              <Button onClick={close} isDisabled={busy}>
+              <Button onClick={close} isDisabled={busy && !rewriteController.current}>
                 {LABELS.close}
               </Button>
               <Button appearance="primary" onClick={finish} isDisabled={busy}>
@@ -223,8 +239,9 @@ function RewritePreview({ current, rewritten }) {
       {SECTIONS.map(({ field, label }) => (
         <Stack key={field} space="space.050">
           <Text weight="semibold">{label}</Text>
-          <Inline space="space.200" alignBlock="start">
-            <Box xcss={columnStyle}>
+          {/* Two equal columns, so Current and Rewritten line up in every section (BUG-411). */}
+          <Grid templateColumns="1fr 1fr" columnGap="space.200" alignItems="start">
+            <Box>
               <Stack space="space.025">
                 <Text size="small" color="color.text.subtlest">
                   {LABELS.current}
@@ -232,7 +249,7 @@ function RewritePreview({ current, rewritten }) {
                 <Text>{current[field] || '—'}</Text>
               </Stack>
             </Box>
-            <Box xcss={columnStyle}>
+            <Box>
               <Stack space="space.025">
                 <Text size="small" color="color.text.subtlest">
                   {LABELS.rewritten}
@@ -240,7 +257,7 @@ function RewritePreview({ current, rewritten }) {
                 <Text>{rewritten[field] || '—'}</Text>
               </Stack>
             </Box>
-          </Inline>
+          </Grid>
         </Stack>
       ))}
     </Stack>

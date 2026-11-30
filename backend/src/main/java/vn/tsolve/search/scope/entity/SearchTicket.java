@@ -16,11 +16,13 @@ import org.hibernate.annotations.Synchronize;
 @Subselect("""
         select t.ticket_id as id, t.public_id, t.source_ticket_id as ticket_id, t.title, t.source, t.status, t.writer,
                t.writer_id,
-               t.resolved_date, t.updated_at, t.symptoms, t.root_cause, t.resolution_steps,
+               t.resolved_date, t.updated_at, t.description, t.symptoms, t.root_cause, t.resolution_steps,
                t.workaround, t.scope, p.project_id, p.public_id as project_public_id,
                p.jira_project_key as project_name, d.department_id,
                d.public_id as department_public_id, d.name as department_name,
-               d.status as department_status
+               d.status as department_status,
+               case when t.status in ('PENDING_REVIEW', 'CHANGES_REQUESTED') then t.review_due_date end
+                   as review_due_date
           from ticket t join project p on (p.public_id = t.project_id
                or lpad(to_hex(p.project_id), 32, '0')::uuid = t.project_id)
           join department d on d.department_id = p.department_id
@@ -50,6 +52,7 @@ public class SearchTicket {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    private String description;
     private String symptoms;
 
     @Column(name = "root_cause")
@@ -82,6 +85,10 @@ public class SearchTicket {
 
     @Column(name = "department_status")
     private String departmentStatus;
+
+    /** Null outside Pending review and Changes requested: the column keeps its value after review ends. */
+    @Column(name = "review_due_date")
+    private LocalDate reviewDueDate;
 
     protected SearchTicket() {}
 
@@ -123,6 +130,10 @@ public class SearchTicket {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getDescription() {
+        return description;
     }
 
     public String getSymptoms() {
@@ -171,5 +182,9 @@ public class SearchTicket {
 
     public String getDepartmentStatus() {
         return departmentStatus;
+    }
+
+    public LocalDate getReviewDueDate() {
+        return reviewDueDate;
     }
 }

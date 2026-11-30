@@ -66,16 +66,14 @@ export function resetMockData(): void {
 /** A Ticket ID the mock repository already holds: MSG31 on a manual save (AC-006.7). */
 const TAKEN_TICKET_ID = 'ITSUP-0871';
 
-/** The manual entry fields Save requires (AC-006.3), with their labels. */
+/** The manual entry fields Save requires (AC-006.3; Symptoms and Scope optional since KAN-474), with their labels. */
 const MANUAL_REQUIRED = [
   ['projectId', 'Project'],
   ['ticketId', 'Ticket ID'],
   ['title', 'Title'],
   ['description', 'Description'],
-  ['symptoms', 'Symptoms'],
   ['rootCause', 'Root cause'],
   ['resolutionSteps', 'Resolution steps'],
-  ['scope', 'Scope'],
 ] as const;
 
 /** Evidence rules run before changing a Ticket or Draft (AC-006.16–AC-006.19). */
@@ -219,7 +217,7 @@ export const handlers: HttpHandler[] = [
       form.get('importType') === 'WITHOUT_SOLUTION' ? 'WITHOUT_SOLUTION' : 'WITH_SOLUTION';
     const fileName = file instanceof File ? file.name : '';
     if (fileName.includes('missing-columns')) {
-      return problem(400, 'MSG29', { params: { column_names: 'root_cause, scope' } });
+      return problem(400, 'MSG29', { params: { column_names: 'root_cause, resolution_steps' } });
     }
     if (fileName.includes('empty')) return problem(400, 'MSG04');
     replacePreview(
@@ -424,6 +422,27 @@ export const handlers: HttpHandler[] = [
     };
     savePreview(next);
     return HttpResponse.json<ImportPreviewResponse>(previewResponse(next));
+  }),
+
+  // Like the backend (AC-017.1, AC-017.4): one Valid row in a batch of its own; the row leaves the preview.
+  http.post('*/api/v1/imports/previews/:previewId/rows/:rowNo/publish', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const found = findPreview(params.previewId);
+    const target = found?.rows.find((row) => String(row.rowNo) === params.rowNo);
+    if (!found || !target) return problem(404, 'MSG04');
+    // The backend checks the Project (AC-017.6) before the row (MSG06).
+    if (found.fileName?.includes('inactive-project')) return problem(409, 'MSG40');
+    if (found.importType !== 'WITHOUT_SOLUTION' || target.status !== 'VALID') {
+      return problem(409, 'MSG06');
+    }
+    savePreview({ ...found, rows: found.rows.filter((row) => row !== target) });
+    lastBatchId += 1;
+    return HttpResponse.json<ImportResultResponse>({
+      importBatchId: lastBatchId,
+      created: 1,
+      skipped: 0,
+      message: { code: 'MSG32', params: { created: 1, skipped: 0 } },
+    });
   }),
 
   // Save as draft of a Jira preview (AC-004.1, AC-004.7): no validation; a CSV preview has no Draft (404).

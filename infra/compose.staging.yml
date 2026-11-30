@@ -79,7 +79,8 @@ services:
       - -c
       - maintenance_work_mem=128MB
       - -c
-      - max_connections=100
+      # Budget (platform edge #15): 25 Workspace pools of 5 in two processes, the Registry, Jobs, Keycloak and migrations
+      - max_connections=300
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
@@ -92,6 +93,9 @@ services:
       JOBS_DB_NAME: ${JOBS_DB_NAME:-tsolve_staging_jobs}
       JOBS_DB_USER: ${JOBS_DB_USER:?set JOBS_DB_USER in the env file}
       JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?set JOBS_DB_PASSWORD in the env file}
+      REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_staging_registry}
+      REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER in the env file}
+      REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in the env file}
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
@@ -139,6 +143,8 @@ services:
       KC_DB_URL: jdbc:postgresql://db:5432/${KEYCLOAK_DB_NAME:-keycloak}
       KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the env file}
+      # Keycloak's default is 100, more than its share of the db container's max_connections
+      KC_DB_POOL_MAX_SIZE: "15"
       KC_HOSTNAME: https://login.${TSOLVE_DOMAIN}
       # The Admin Console is reached only through the SSH tunnel (infra/README.md section 9): its links use that address.
       KC_HOSTNAME_ADMIN: http://localhost:8081
@@ -185,8 +191,19 @@ services:
       # The web process runs with NO Spring profile (never dev, never identity-mock).
       SPRING_PROFILES_ACTIVE: ""
       <<: *no-unrelated-secrets
+      REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
+      CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
+      # The web process only queues the Reject / Request Changes email in the Jobs outbox (BUG-339); the worker sends it.
+      # Not TSOLVE_WORKER_ENABLED: that would also start JobRunr here and switch the tracker queue.
+      TSOLVE_WORKER_OUTBOX_ENABLED: "true"
+      # The web process also queues the suggestion job in JobRunr; the worker runs it in the Workspace (BUG-342).
+      TSOLVE_WORKER_WEB_JOBS_ENABLED: "true"
       DB_HOST: db
       DB_PORT: "5432"
+      # Tenant routing: the server of the Workspace databases, and the pool size per Workspace
+      TENANT_DB_HOST: db
+      TENANT_DB_PORT: "5432"
+      TENANT_DB_POOL_MAX: ${TENANT_DB_POOL_MAX:-10}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       SERVER_PORT: "8080"
@@ -218,11 +235,16 @@ services:
     mem_limit: ${WORKER_MEM_LIMIT:-1g}
     <<: *backend-env
     environment:
-      SPRING_PROFILES_ACTIVE: worker,worker-mock
+      SPRING_PROFILES_ACTIVE: worker
       <<: *no-unrelated-secrets
+      REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
+      CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
       TSOLVE_WORKER_ENABLED: "true"
       DB_HOST: db
       DB_PORT: "5432"
+      TENANT_DB_HOST: db
+      TENANT_DB_PORT: "5432"
+      TENANT_DB_POOL_MAX: ${TENANT_DB_POOL_MAX:-10}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       SERVER_PORT: "8080"
@@ -249,8 +271,12 @@ services:
     # The image's own HEALTHCHECK (GET /healthz) applies.
     logging: *logging
 
+  # AI runs in ONE of two places, chosen by COMPOSE_PROFILES in the env file:
+  #   gpu      - Ollama and Docling on the GPU server, reached through gpu-tunnel (the staging setup)
+  #   local-ai - Ollama on this VPS (CPU, slow); no Docling, so the Wiki indexes plain text
   ollama:
     image: ollama/ollama:0.12.6
+    profiles: ["local-ai"]
     restart: unless-stopped
     mem_limit: ${OLLAMA_MEM_LIMIT:-6g}
     environment:
@@ -267,8 +293,44 @@ services:
       start_period: 10s
     logging: *logging
 
-  # One-off: pulls the two models into the ollama volume. Not part of `up`; run it with
-  #   docker compose -f infra/compose.staging.yml --env-file <env> --profile models run --rm ollama-pull
+  # SSH tunnel to the GPU server: gpu.internal:11434 is its Ollama, gpu.internal:5001 its docling-serve (KAN-376).
+  # Both listen only on the GPU server's loopback and have no auth, so this tunnel is the only way in. No port is
+  # published here: only the tsolve network reaches it. The key and known_hosts come from GPU_TUNNEL_DIR (README §5).
+  gpu-tunnel:
+    image: alpine:3.22
+    profiles: ["gpu"]
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      GPU_SSH_HOST: ${GPU_SSH_HOST:-}
+      GPU_SSH_PORT: ${GPU_SSH_PORT:-22}
+      GPU_SSH_USER: ${GPU_SSH_USER:-}
+    volumes:
+      - ${GPU_TUNNEL_DIR:-/srv/tsolve/staging/gpu-tunnel}:/root/.ssh:ro
+    entrypoint: ["sh", "-ec"]
+    # ponytail: openssh-client is installed on each start (needs the package mirror); bake an image if that bites.
+    # StrictHostKeyChecking=yes: the GPU server's key must already be in known_hosts, so a swapped host is refused.
+    command:
+      - |
+        : "$${GPU_SSH_HOST:?set GPU_SSH_HOST}" "$${GPU_SSH_USER:?set GPU_SSH_USER}"
+        apk add --no-cache openssh-client >/dev/null
+        exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+          -o StrictHostKeyChecking=yes -p "$$GPU_SSH_PORT" \
+          -L 0.0.0.0:11434:127.0.0.1:11434 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
+    networks:
+      tsolve:
+        aliases: [gpu.internal]
+    healthcheck:
+      # Through the tunnel to Ollama itself: a local listener alone is up as soon as SSH is.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:11434/api/version >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *logging
+
+  # One-off, local-ai only: pulls the two models into the ollama volume. Not part of `up`; run it with
+  #   docker compose -f infra/compose.staging.yml --env-file <env> --profile local-ai --profile models run --rm ollama-pull
   ollama-pull:
     image: ollama/ollama:0.12.6
     profiles: ["models"]

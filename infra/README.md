@@ -1,7 +1,8 @@
 # Staging deploy (one VPS, Docker Compose)
 
 One Compose project runs everything: Caddy (HTTPS), Postgres (pgvector), Redis, Keycloak, the backend (web), the
-worker, the web app and Ollama. Only Caddy faces the internet (80, 443). Files:
+worker and the web app. Ollama and Docling run on a separate GPU server, reached through the `gpu-tunnel` service
+(SSH). Only Caddy faces the internet (80, 443). Files:
 
 | File | What |
 |---|---|
@@ -10,13 +11,15 @@ worker, the web app and Ollama. Only Caddy faces the internet (80, 443). Files:
 | `caddy/Caddyfile` | hosts and routing |
 | `keycloak/staging/` | realm files and the Google redirect URIs (`README.md`) |
 | `postgres/init/10-tsolve-dbs.sh` | creates the databases and users |
+| `scripts/registry-adopt-workspace.sh` | adopts the existing Workspace into the Tenant Registry |
 | `scripts/seed-first-admin.sh` | creates the first admin Account |
 
 Hosts (all under `TSOLVE_DOMAIN`): `<slug>.<domain>` (company site and `/api`), `admin.<domain>` (Platform Console and
 `/api`), `login.<domain>` (Keycloak, `/admin` blocked), `api.<domain>` (Jira app and health only).
 
-Sizing: the memory limits add up to about 12.4 GB (db 2g, keycloak 1.5g, backend 1.5g, worker 1g, ollama 6g,
-redis 192m, caddy 128m, web 64m), meant for a 16 GB box. Change them in the env file (`*_MEM_LIMIT`).
+Sizing: the memory limits add up to about 6.5 GB (db 2g, keycloak 1.5g, backend 1.5g, worker 1g, redis 192m,
+caddy 128m, web 64m, gpu-tunnel 64m); with the `local-ai` profile Ollama adds 6g, meant for a 16 GB box. Change them
+in the env file (`*_MEM_LIMIT`).
 
 ## 1. Prerequisites
 
@@ -45,9 +48,10 @@ chmod 600 /srv/tsolve/staging/.env
 ```
 
 Edit it: the `[GEN]` values are secrets you generate (`openssl rand -hex 32`; the UUIDs with `uuidgen`; `WORKSPACE_SECRET_KEY` with `openssl rand -base64 32`, which the backend needs to start and which encrypts the Jira token, so back it up), the `[FILL]`
-values are yours (domain, slug, Google client, emails). Keep `SEARCH_DEV_SCOPE` empty. The Workspace UUID is the same
-in `TSOLVE_STUB_WORKSPACES` (field 3), `TSOLVE_MOCK_ACTIVE_WORKSPACES` and `TSOLVE_TRACKER_DEV_WORKSPACE_ID`; field 4
-of the stub is the Google domain and field 5 equals `TSOLVE_DEMO_ORG_ID`. Compose reads this one file.
+values are yours (domain, slug, Google client, emails). Keep `SEARCH_DEV_SCOPE` empty. The Workspace UUID in
+`TSOLVE_DEMO_WORKSPACE_ID` (used by `infra/scripts/registry-adopt-workspace.sh`) is the Workspace's Registry id and must
+equal `workspace.workspace_id` in the Workspace's own database (the script refuses a mismatch),
+and the Workspace's Google domain and `TSOLVE_DEMO_ORG_ID` live in its Registry row. Compose reads this one file.
 
 To keep the file elsewhere, also run `export TSOLVE_ENV_FILE=/path/to/.env` in your shell. Shorthand used below:
 
@@ -69,14 +73,120 @@ The databases are created by `postgres/init/10-tsolve-dbs.sh` **only when the `d
 start). Changing a database password in the env file later does not change it in Postgres: change it there too
 (`dc exec db psql -U postgres -c "ALTER ROLE tsolve PASSWORD '...'"`), or reset the volume (loses all data).
 
-## 5. Pull the AI models
+The Registry database is the exception for a volume made before it existed: run `infra/scripts/registry-db-init.sh`
+once on the VPS (after the merge, before the deploy that sets `REGISTRY_DB_*` and `CATALOG_SECRET_KEY`; recreate `db`
+first so it holds the variables): `dc up -d db && dc exec -T db sh -s < infra/scripts/registry-db-init.sh`. It is
+idempotent and leaves an existing role (and its password) as it is. A developer runs the same script against the local
+`db`; there is no separate local compose file.
+
+Once `backend` has started with `REGISTRY_DB_URL` and `CATALOG_SECRET_KEY` (so Liquibase has created `tenant_workspace`)
+and `TSOLVE_DEMO_WORKSPACE_ID` is set in `/srv/tsolve/staging/.env`, adopt the existing Workspace into the Registry with
+`infra/scripts/registry-adopt-workspace.sh`. It is idempotent and copies the Jira site from the tenant `workspace` table
+when present (never typed by hand). Locally, `docker-compose.yml` has no `backend` container yet, so point the same
+script at a compose file with `db` and `backend` services and an env file holding `CATALOG_SECRET_KEY` and the other
+required variables: `TSOLVE_COMPOSE_FILE=<compose-file> TSOLVE_ENV_FILE=<env-file> infra/scripts/registry-adopt-workspace.sh`.
+
+### Tenant routing: once, before and after the deploy that turns it on (KAN-254)
+
+The backend and the worker then open each Workspace's database with the user and password of its Registry row. CD
+deploys every merge to `main`, so check these on the VPS **before** the merge:
+
+1. The previous task (KAN-461, background work bound to a Workspace) is deployed.
+2. `/srv/tsolve/staging/.env` has every name of the new `staging.env.example`, `TENANT_DB_*` included (CD fails
+   otherwise).
+3. The Registry holds one row, bluefin's. Do not insert a row by hand before routing is deployed.
+4. bluefin's stored password matches `DB_PASSWORD` under the deployed `CATALOG_SECRET_KEY`. The running image has no
+   `verify`, so build the pull request's head in a separate folder (never check it out in `/srv/tsolve/src`). Run this as
+   the owner of `/srv/tsolve/src`: it fetches by the remote's name, so a token in the URL does not show in `ps`. The
+   variables are passed by name, so no value reaches a command line:
+
+   ```bash
+   envfile="${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}"
+   git -C /srv/tsolve/src fetch origin pull/<pr-number>/head
+   mkdir /tmp/tsolve-verify
+   git -C /srv/tsolve/src archive FETCH_HEAD backend | tar -x -C /tmp/tsolve-verify
+   docker build -t tsolve-backend:verify /tmp/tsolve-verify/backend
+   (
+     set -eu
+     value() { sed -n "s/^$1=//p" "$envfile" | tail -n 1; }
+     export CATALOG_SECRET_KEY="$(value CATALOG_SECRET_KEY)" DB_PASSWORD="$(value DB_PASSWORD)"
+     export TSOLVE_DEMO_WORKSPACE_ID="$(value TSOLVE_DEMO_WORKSPACE_ID)"
+     export STORED_DB_PASSWORD="$(dc exec -T db psql -U postgres -d "$(value REGISTRY_DB_NAME)" -Atc \
+       "SELECT db_password FROM tenant_workspace WHERE workspace_id = '$TSOLVE_DEMO_WORKSPACE_ID'")"
+     docker run --rm --network none --entrypoint java \
+       -e CATALOG_SECRET_KEY -e TSOLVE_DEMO_WORKSPACE_ID -e DB_PASSWORD -e STORED_DB_PASSWORD \
+       tsolve-backend:verify -cp /app/app.jar -Dloader.main=vn.tsolve.platform.registry.RegistryPasswordCli \
+       org.springframework.boot.loader.launch.PropertiesLauncher verify
+   )
+   docker image rm tsolve-backend:verify
+   rm -rf /tmp/tsolve-verify
+   ```
+
+   It prints `OK`. **On anything but `OK`, do not merge.**
+
+After the CD run: it does not recreate `db` and only warns "manual step needed" for the compose file. Run
+`dc up -d --wait db keycloak`. **The database and Keycloak restart** (a short outage for the app and sign-in);
+`dc exec db psql -U postgres -c "SHOW max_connections"` then gives 300. Check the backend and the worker: each of these
+answers `{"status":"UP"...}`, and then sign in on bluefin again:
+
+```bash
+dc exec backend wget -qO- http://127.0.0.1:8080/actuator/health
+dc exec worker wget -qO- http://127.0.0.1:8080/actuator/health
+```
+
+To roll back, redeploy the previous version: the SHA in the `previous:` line of `/srv/tsolve/staging/deploy.log` (section
+12, "Redeploy or roll back").
+
+## 5. AI: the GPU server
+
+`COMPOSE_PROFILES` in the env file picks where the AI runs: `gpu` (staging) or `local-ai` (Ollama on this VPS, CPU,
+no Docling). The backend and the worker reach the GPU server at `gpu.internal` through `gpu-tunnel`. When the GPU
+server is down, the Chatbot answers MSG06, Wiki conversion falls back to plain text and embeddings fail (the index
+job is retried); nothing else stops.
+
+**On the GPU server** (both bound to loopback only; they have no auth):
+
+```bash
+# Ollama on 127.0.0.1:11434 with the two models
+ollama pull bge-m3 && ollama pull "$OLLAMA_CHAT_MODEL"
+# docling-serve on 127.0.0.1:5001 (CUDA image; without Docker: pip install "docling-serve" and
+#   docling-serve run --host 127.0.0.1 --port 5001)
+docker run -d --name docling --restart unless-stopped --gpus all -p 127.0.0.1:5001:5001 \
+  quay.io/docling-project/docling-serve:v1.38.1
+```
+
+Create a user for the tunnel (not root) and limit its key in `~/.ssh/authorized_keys` to the two ports:
+
+```
+restrict,port-forwarding,permitopen="127.0.0.1:11434",permitopen="127.0.0.1:5001" ssh-ed25519 AAAA... tsolve-staging
+```
+
+**On this VPS**:
+
+```bash
+install -d -m 700 /srv/tsolve/staging/gpu-tunnel
+ssh-keygen -t ed25519 -N '' -C tsolve-staging -f /srv/tsolve/staging/gpu-tunnel/id_ed25519
+# Pin the host key; compare the fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the GPU server
+ssh-keyscan -p "$GPU_SSH_PORT" "$GPU_SSH_HOST" > /srv/tsolve/staging/gpu-tunnel/known_hosts
+ssh-keygen -lf /srv/tsolve/staging/gpu-tunnel/known_hosts
+chmod 600 /srv/tsolve/staging/gpu-tunnel/*
+```
+
+Set `GPU_SSH_*`, `OLLAMA_BASE_URL=http://gpu.internal:11434` and `DOCLING_BASE_URL=http://gpu.internal:5001` in the
+env file. `deploy.sh` restarts only backend, worker and web, so start the tunnel once, then let the two read the env:
+
+```bash
+dc up -d --wait gpu-tunnel
+dc exec worker wget -qO- http://gpu.internal:11434/api/ps    # both models listed
+dc exec worker wget -qO- http://gpu.internal:5001/health
+dc up -d backend worker
+```
+
+With `local-ai` instead, pull the models into the `ollama-data` volume (not part of `up`; again after a model change):
 
 ```bash
 dc --profile models run --rm ollama-pull
 ```
-
-This downloads `OLLAMA_EMBED_MODEL` (default `bge-m3`) and `OLLAMA_CHAT_MODEL` into the `ollama-data` volume; it is
-not part of `up`. Run it again whenever you change a model name.
 
 ## 6. Create the first admin
 
@@ -139,7 +249,7 @@ dc restart keycloak
 
 Deleting a realm deletes its users and sessions. This stack has no company provisioning (the web process runs without
 the `ops` profile): a new company means editing the env file, the realm file and the Caddy hosts by hand, and this
-stack serves exactly one company (`TSOLVE_STUB_WORKSPACES` accepts one entry).
+stack serves one Workspace (adopted into the Registry with `infra/scripts/registry-adopt-workspace.sh`).
 
 ## 11. Logs and housekeeping
 

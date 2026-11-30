@@ -5,8 +5,8 @@
   "status": "active",
   "modules": {
     "import-ticket-list": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "planned",
+      "currentPhase": "plan",
       "features": {
         "csv-import-contract": "passing",
         "csv-import-schema": "passing",
@@ -37,15 +37,18 @@
         "import-type-confirm": "passing",
         "import-type-form": "passing",
         "row-solution-popup": "passing",
-        "fill-solution-screen": "passing"
+        "fill-solution-screen": "passing",
+        "publish-preview-row": "passing",
+        "apply-and-publish-popup": "passing",
+        "csv-optional-sections": "passing"
       },
-      "lastUpdated": "2026-11-07T08:33:00.846Z",
+      "lastUpdated": "2026-11-27T12:01:52.287Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "d3df9400e6587689b5b58b312c66a99f8d4b406a"
+        "default": "2b09e3f185b0e768b036334ad40256f959def73d"
       }
     },
     "be-foundation": {
@@ -144,15 +147,16 @@
         "my-solutions-summary-backend": "pending",
         "jira-account-link-lookup": "evaluating",
         "multi-km-per-space-backend": "passing",
-        "multi-km-per-space-frontend": "passing"
+        "multi-km-per-space-frontend": "passing",
+        "jira-linked-account-ids": "evaluating"
       },
-      "lastUpdated": "2026-11-17T16:24:25.974Z",
+      "lastUpdated": "2026-11-17T18:54:26.293Z",
       "branch": "feat/identity",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "64c47ea6055b60efab6852df1c752facd95b82f1"
+        "default": "674754748cee4b19bf11c92633f8ea166548ce67"
       }
     },
     "workspace": {
@@ -205,15 +209,17 @@
         "project-reconnect": "passing",
         "project-list": "passing",
         "jira-integration-projects-table": "passing",
-        "jira-integration-add-project": "passing"
+        "jira-integration-add-project": "passing",
+        "jira-role-suggestions-backend": "evaluating",
+        "jira-role-suggestions-ui": "evaluating"
       },
-      "lastUpdated": "2026-11-17T15:18:09.203Z",
+      "lastUpdated": "2026-11-17T19:25:13.474Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "2cdb750e142857df28d5e567b6e25c66ea169fa9"
+        "default": "6c3211050cb1fd44ad647cace769d80be0667326"
       }
     },
     "wiki": {
@@ -234,15 +240,20 @@
         "wiki-permissions-ui": "passing",
         "wiki-trash-detail": "passing",
         "wiki-project-department-sources": "evaluating",
-        "wiki-space-managers-list": "passing"
+        "wiki-space-managers-list": "passing",
+        "wiki-home-explorer": "evaluating",
+        "wiki-document-type": "pending",
+        "wiki-typed-chunking": "pending",
+        "wiki-document-type-ui": "pending",
+        "wiki-preview-file": "passing"
       },
-      "lastUpdated": "2026-11-17T16:24:26.021Z",
+      "lastUpdated": "2026-11-23T08:12:44.152Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "64c47ea6055b60efab6852df1c752facd95b82f1"
+        "default": "8cca30a62a9ae1bf0bc826a9f6db15a32d3291ef"
       }
     },
     "ticket-repository": {
@@ -279,15 +290,16 @@
         "ticket-publication-buttons": "passing",
         "ticket-decision-table": "passing",
         "drop-legacy-solution-tables": "passing",
-        "jira-import-workspace-account": "passing"
+        "jira-import-workspace-account": "passing",
+        "optional-solution-sections": "passing"
       },
-      "lastUpdated": "2026-11-16T17:48:57.779Z",
+      "lastUpdated": "2026-11-27T11:51:54.866Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "8df363cacc0817b64bf93e432b413b571e869f1e"
+        "default": "e20b07bdfa01f43eaa0f0af0ac17e42129403bf0"
       }
     },
     "search": {
@@ -314,15 +326,21 @@
         "ticket-suggestion-api": "passing",
         "solution-retrieval": "passing",
         "department-solution-retrieval": "passing",
-        "membership-visible-scope": "evaluating"
+        "membership-visible-scope": "evaluating",
+        "embed-description": "passing",
+        "collapse-duplicate-solutions": "evaluating",
+        "list-review-due-date": "evaluating",
+        "ticket-detail-feedback": "evaluating",
+        "search-start-layout": "evaluating",
+        "nullable-sections": "passing"
       },
-      "lastUpdated": "2026-11-17T15:18:08.326Z",
+      "lastUpdated": "2026-11-27T12:08:32.760Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "2cdb750e142857df28d5e567b6e25c66ea169fa9"
+        "default": "8f9146c1a38397eaf17de32bd3f8607b8b3ebb53"
       }
     },
     "triage": {
@@ -366,15 +384,31 @@
         "chatbot-ask-for-project": "evaluating",
         "classify-outcome-schema": "evaluating",
         "classify-question": "passing",
-        "classify-question-ui": "passing"
+        "classify-question-ui": "passing",
+        "combined-answer-prompt": "in-progress",
+        "open-solution-citations": "pending",
+        "conversation-title-api": "pending",
+        "conversation-title-ui": "pending",
+        "clear-box-on-send": "pending",
+        "focus-layout": "pending",
+        "conversation-store": "passing",
+        "conversation-api": "passing",
+        "conversation-ui": "passing",
+        "conversation-paging": "passing",
+        "merge-title-paging": "evaluating",
+        "cite-retry": "evaluating",
+        "marker-only-answer": "evaluating",
+        "answer-sources": "passing",
+        "rag-eval-runner": "passing",
+        "nullable-cited-sections": "passing"
       },
-      "lastUpdated": "2026-11-17T11:52:04.103Z",
+      "lastUpdated": "2026-11-27T12:08:59.309Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "2a4ee7865dae626ee19cddc25badf9515d706f2c"
+        "default": "04930221812bdcb46b8f21472fe17b9c8df175b2"
       }
     },
     "jira-app": {
@@ -397,6 +431,8 @@
         "issue-panel-ui": "passing",
         "remove-jira-search": "passing",
         "close-keeps-draft": "passing",
+        "draft-reminder-query": "fixing",
+        "draft-reminder-job": "fixing",
         "resubmit-backend": "evaluating",
         "resubmit-forge": "evaluating",
         "panel-rejected": "passing",
@@ -406,15 +442,27 @@
         "linked-asker-lookup": "evaluating",
         "account-link-endpoints": "evaluating",
         "account-settings-page": "evaluating",
-        "account-page-global": "evaluating"
+        "account-page-global": "evaluating",
+        "draft-only-when-done": "evaluating",
+        "ask-job-backend": "passing",
+        "ask-job-forge": "passing",
+        "rewrite-job-backend": "passing",
+        "rewrite-job-forge": "passing",
+        "ask-outcome-texts": "passing",
+        "form-from-issue": "evaluating",
+        "draft-at-done-backend": "evaluating",
+        "issue-updated-trigger": "evaluating",
+        "draft-reminder-done-only": "evaluating",
+        "optional-form-sections": "passing",
+        "ai-draft-on-done": "passing"
       },
-      "lastUpdated": "2026-11-17T15:51:37.880Z",
+      "lastUpdated": "2026-11-27T12:50:32.877Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "de1b19bf22056e427e1c58592b6da829feeb0a97"
+        "default": "61c8fa22a4d0c25b59add924631f137b17b2f15e"
       }
     },
     "dashboard-audit": {
@@ -448,7 +496,7 @@
         "tenant-schema": "pending",
         "row-level-security": "pending",
         "workspace-registry": "pending",
-        "web-tenant-resolver": "pending",
+        "web-tenant-resolver": "passing",
         "file-storage": "passing",
         "local-compose": "pending",
         "ci-images": "pending",
@@ -457,10 +505,10 @@
         "staging-cd": "in-progress",
         "demo-seed-workspaces": "pending",
         "local-data-plane": "pending",
-        "registry-db": "pending",
-        "workspace-catalog": "pending",
-        "row-guard": "pending",
-        "tenant-routing": "pending",
+        "registry-db": "passing",
+        "workspace-catalog": "passing",
+        "row-guard": "passing",
+        "tenant-routing": "passing",
         "provisioning-core": "pending",
         "invitation-job-queue": "pending",
         "ops-script": "pending",
@@ -475,9 +523,18 @@
         "load-test": "pending",
         "forge-security-chain": "pending",
         "cross-module-isolation": "passing",
-        "e2e-smoke": "passing"
+        "e2e-smoke": "passing",
+        "one-tenant-holder": "passing",
+        "no-workspace-fallbacks": "passing",
+        "registry-staging-script": "passing",
+        "registry-adopt-bluefin": "passing",
+        "catalog-lookups": "passing",
+        "catalog-worker-tenant": "passing",
+        "background-work-bound": "passing",
+        "web-tenant-isolation": "passing",
+        "startup-migrator": "passing"
       },
-      "lastUpdated": "2026-11-15T19:54:14.488Z",
+      "lastUpdated": "2026-11-27T15:07:11.118Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -519,14 +576,17 @@
         "ollama-clients": "passing",
         "solution-draft": "passing",
         "solution-rewrite": "passing",
-        "solution-review-fixes": "passing"
+        "solution-review-fixes": "passing",
+        "draft-leaves-unknown-empty": "passing"
       },
-      "lastUpdated": "2026-11-06T12:13:56.733Z",
+      "lastUpdated": "2026-11-27T12:12:11.102Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
-      "lastCommit": {}
+      "lastCommit": {
+        "default": "54224653b22b6612f6a8aa2c9198e9a749b942cc"
+      }
     },
     "tracker": {
       "status": "implementing",
@@ -551,15 +611,17 @@
         "suggestion-uuid-keys": "evaluating",
         "suggestion-comment": "passing",
         "jira-project-read": "passing",
-        "jira-gateway-bearer": "evaluating"
+        "jira-gateway-bearer": "evaluating",
+        "suggestion-web-jobs": "evaluating",
+        "issue-comments-read": "passing"
       },
-      "lastUpdated": "2026-11-16T14:29:52.260Z",
+      "lastUpdated": "2026-11-27T12:16:11.654Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "1ac3c6051b2742a4e4a4326b437cd4eccc7a95ae"
+        "default": "6dc6c2ee6c23dd8aab17d2ac401cac13d1af21f8"
       }
     },
     "ticket-review": {
@@ -587,15 +649,17 @@
         "review-email-html": "passing",
         "review-email-outbox": "passing",
         "review-email-link-fallback": "passing",
-        "jira-rejected-feedback": "passing"
+        "jira-rejected-feedback": "passing",
+        "ai-review-assist": "passing",
+        "review-email-jira-link": "in-progress"
       },
-      "lastUpdated": "2026-11-17T10:00:47.548Z",
+      "lastUpdated": "2026-11-25T21:16:00.739Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "e9eec864480ba413e53c2387698dc28e4f893647"
+        "default": "980c5116550bcd8d7e7ce1a54b0cf2940d6607ca"
       }
     }
   },

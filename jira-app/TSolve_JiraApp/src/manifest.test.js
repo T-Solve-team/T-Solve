@@ -41,9 +41,44 @@ describe('manifest: app token for the backend', () => {
     expect(manifest.resources).toContainEqual({ key: 'account-settings', path: 'src/frontend/accountSettings/index.jsx' });
   });
 
-  it('AC-013.3 goes straight to the remote, with no Forge function in between', () => {
+  it('AC-013.1 sends the app token straight to the remote, with no Forge function in between', () => {
     const endpoint = manifest.modules.endpoint.find((e) => e.key === ENDPOINT);
     expect(endpoint.function).toBeUndefined();
-    expect(manifest.modules.function).toBeUndefined();
+    const tokenTriggers = [...manifest.modules.trigger, ...manifest.modules.scheduledTrigger].filter(
+      (t) => t.key.startsWith('tsolve-app-token-'),
+    );
+    expect(tokenTriggers).toHaveLength(2);
+    tokenTriggers.forEach((t) => {
+      expect(t.endpoint).toBe(ENDPOINT);
+      expect(t.function).toBeUndefined();
+    });
+  });
+
+  it('sends a new issue through the issue-created function, which may call the backend (BUG-416)', () => {
+    const trigger = manifest.modules.trigger.find((t) => t.key === 'tsolve-issue-created-trigger');
+    expect(trigger).toEqual({
+      key: 'tsolve-issue-created-trigger',
+      function: 'issue-created',
+      events: ['avi:jira:created:issue'],
+      filter: { ignoreSelf: true },
+    });
+    expect(manifest.modules.function).toEqual([{ key: 'issue-created', handler: 'issueCreated.onIssueCreated' }]);
+    expect(manifest.modules.endpoint.some((e) => e.route?.path === '/api/v1/jira-app/events/issue-created')).toBe(false);
+    expect(manifest.permissions.external.fetch.backend).toEqual([{ remote: 'tsolve-backend' }]);
+  });
+
+  it('AC-005.6 sends every issue update straight to the issue-updated endpoint', () => {
+    const trigger = manifest.modules.trigger.find((t) => t.key === 'tsolve-issue-updated-trigger');
+    expect(trigger).toMatchObject({
+      endpoint: 'tsolve-issue-updated-endpoint',
+      events: ['avi:jira:updated:issue'],
+      filter: { ignoreSelf: true },
+    });
+    const endpoint = manifest.modules.endpoint.find((e) => e.key === 'tsolve-issue-updated-endpoint');
+    expect(endpoint).toEqual({
+      key: 'tsolve-issue-updated-endpoint',
+      remote: 'tsolve-backend',
+      route: { path: '/api/v1/jira-app/events/issue-updated' },
+    });
   });
 });

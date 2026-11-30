@@ -100,6 +100,28 @@ class ImportControllerTest {
     }
 
     @Test
+    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
+    void publishRowReturnsTheImportResult_AC_017_1() throws Exception {
+        when(confirms.publishRow("pm@company.vn", 42L, 5))
+                .thenReturn(new ImportResultResponse(
+                        8L, 1, 0L, new MessageRef("MSG32", Map.of("created", 1, "skipped", 0L)), null));
+
+        mvc.perform(post("/api/v1/imports/previews/42/rows/5/publish").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.importBatchId").value(8))
+                .andExpect(jsonPath("$.message.code").value("MSG32"))
+                .andExpect(jsonPath("$.message.params.created").value(1));
+    }
+
+    @Test
+    @WithMockUser(username = "staff@company.vn", roles = "STAFF")
+    void publishRowNeedsProjectManagerRole_AC_017_6() throws Exception {
+        mvc.perform(post("/api/v1/imports/previews/42/rows/5/publish").with(csrf()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(confirms);
+    }
+
+    @Test
     @WithMockUser(username = "staff@company.vn", roles = "STAFF")
     void confirmNeedsProjectManagerRole_AC_001_10() throws Exception {
         mvc.perform(post("/api/v1/imports/previews/42/confirm").with(csrf())).andExpect(status().isForbidden());
@@ -323,8 +345,7 @@ class ImportControllerTest {
                                 "{\"rowNumbers\":[1],\"symptoms\":\"   \",\"resolutionSteps\":\"\",\"scope\":\"All\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[*].field")
-                        .value(containsInAnyOrder("symptoms", "rootCause", "resolutionSteps")))
+                .andExpect(jsonPath("$.fieldErrors[*].field").value(containsInAnyOrder("rootCause", "resolutionSteps")))
                 .andExpect(jsonPath("$.fieldErrors[*].code").value(everyItem(is("MSG01"))));
         verifyNoInteractions(previews);
     }
@@ -336,11 +357,11 @@ class ImportControllerTest {
         mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[1],\"symptoms\":\"　 \",\"rootCause\":\"a\","
+                        .content("{\"rowNumbers\":[1],\"symptoms\":\"a\",\"rootCause\":\"　 \","
                                 + "\"resolutionSteps\":\"b\",\"scope\":\"All\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[*].field").value(containsInAnyOrder("symptoms")));
+                .andExpect(jsonPath("$.fieldErrors[*].field").value(containsInAnyOrder("rootCause")));
         verifyNoInteractions(previews);
     }
 

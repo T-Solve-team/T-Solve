@@ -33,6 +33,10 @@ public class WikiDocument {
     private Visibility visibility;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "document_type", nullable = false, length = 20)
+    private WikiDocumentType documentType;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private Status status;
 
@@ -58,6 +62,9 @@ public class WikiDocument {
     @Column(name = "index_status", nullable = false, length = 20)
     private IndexStatus indexStatus;
 
+    @Column(name = "index_error", length = 200)
+    private String indexError;
+
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
 
@@ -80,6 +87,7 @@ public class WikiDocument {
             UUID folderId,
             String title,
             Visibility visibility,
+            WikiDocumentType documentType,
             String content,
             String fileKey,
             String fileName,
@@ -92,6 +100,7 @@ public class WikiDocument {
         this.folderId = folderId;
         this.title = title;
         this.visibility = visibility;
+        this.documentType = documentType;
         this.status = Status.PUBLISHED;
         this.content = content;
         this.fileKey = fileKey;
@@ -138,6 +147,10 @@ public class WikiDocument {
 
     public Visibility getVisibility() {
         return visibility;
+    }
+
+    public WikiDocumentType getDocumentType() {
+        return documentType;
     }
 
     public Status getStatus() {

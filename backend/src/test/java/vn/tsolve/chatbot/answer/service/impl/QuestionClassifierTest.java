@@ -3,6 +3,7 @@ package vn.tsolve.chatbot.answer.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -102,9 +103,64 @@ class QuestionClassifierTest {
         assertFallback(classifier.parse(json));
     }
 
+    @Test
+    void readsTitle_AC_009_9() {
+        var result = classifier.parse("{\"category\":\"QUESTION\",\"query\":\"VPN\",\"title\":\"  VPN error 809  \"}");
+        assertThat(result.title()).isEqualTo("VPN error 809");
+        assertThat(classifier
+                        .parse("{\"category\":\"QUESTION\",\"query\":\"VPN\"}")
+                        .title())
+                .isEmpty();
+        assertThat(classifier
+                        .parse("{\"category\":\"QUESTION\",\"query\":\"VPN\",\"title\":12}")
+                        .title())
+                .isEmpty();
+        assertThat(classifier
+                        .parse("{\"category\":\"INJECTION\",\"query\":\"\",\"title\":\"Owned\"}")
+                        .title())
+                .isEmpty();
+    }
+
+    @Test
+    void readsWikiTypesAndAddsOther() {
+        assertThat(classifier
+                        .parse("{\"category\":\"QUESTION\",\"query\":\"VPN\",\"wikiTypes\":[\" runbook \",\"FAQ\"]}")
+                        .wikiTypes())
+                .containsExactlyInAnyOrder("RUNBOOK", "FAQ", "OTHER");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "",
+                ",\"wikiTypes\":[]",
+                ",\"wikiTypes\":\"FAQ\"",
+                ",\"wikiTypes\":[\"FAQ\",\"UNKNOWN\"]",
+                ",\"wikiTypes\":[\"OTHER\"]",
+                ",\"wikiTypes\":[\"FAQ\",\"GUIDE\",\"SPEC\"]",
+                ",\"wikiTypes\":[3]"
+            })
+    void searchesEveryTypeWhenWikiTypesAreMissingOrInvalid(String wikiTypes) {
+        assertThat(classifier
+                        .parse("{\"category\":\"QUESTION\",\"query\":\"VPN\"" + wikiTypes + "}")
+                        .wikiTypes())
+                .isEmpty();
+    }
+
+    @Test
+    void routableTypesAreTheWikiDocumentTypesExceptOther() {
+        assertThat(ClassifierPrompt.WIKI_TYPES)
+                .containsExactlyInAnyOrderElementsOf(
+                        java.util.Arrays.stream(vn.tsolve.wiki.entity.WikiDocumentType.values())
+                                .map(Enum::name)
+                                .filter(name -> !name.equals("OTHER"))
+                                .toList());
+    }
+
     private static void assertFallback(QuestionClassifier.Classification result) {
         assertThat(result).isNotNull();
         assertThat(result.category()).isEqualTo(Category.QUESTION);
         assertThat(result.query()).isEmpty();
+        assertThat(result.title()).isEmpty();
     }
 }

@@ -1,7 +1,7 @@
 ---
 module: platform
 date: 2026-11-04
-total_tasks: 24
+total_tasks: 31
 owner: Dev
 iteration: 1
 ---
@@ -20,9 +20,46 @@ id. "Edge #n" refers to the Edge Cases table of the design.
 a bigger one is split here.
 
 **Order rule (feedback first):** a task that a person can see or try comes before plumbing. Each task names "After this
-task you can …"; a plumbing task names the visible task it serves. The sequence: the local data plane (1), CI (2), the
-Registry and the row guard and routing (3–6), the first Workspace by script (7–9, with the invitation queue as 8), a Workspace site in the browser
-(10–11), the demo Workspaces (12), staging (13–15), files and the Jira App (16–21), the AI VPS (22).
+task you can …"; a plumbing task names the visible task it serves.
+
+**Wave order (Hiếu, 22/11; KAN-384; replaces the old sequence for Tasks 3–10):** multi-tenant support comes first, and
+it is tried on staging instead of the local stack — the staging site `bluefin` (slug in `infra/scripts/deploy.sh`,
+domain `bluefin.tsolve.io.vn`). The local stack (Task 11), the wildcard DNS (Task 14) and the GHCR part of Task 2 wait.
+Items of one wave run in parallel; "after" names the items that must be on `main` first.
+- **Wave 1.** (1) Task 6a-1, one Workspace holder (KAN-384), then Task 6a-2, the Workspace fallbacks removed (KAN-385;
+  after 6a-1 is merged; it can overlap with item 2) — nothing visible; staging smoke only: after 6a-1 sign in on
+  bluefin, a wiki upload, a tracker suggestion job; after 6a-2 also a review email queued. (2) Task 3a, the Registry
+  database (KAN-251; Task 3b is its staging script), with the local init-script part of Task 1 and a one-off staging script (the init script runs only
+  on an empty volume) — `psql` shows `tenant_workspace` and `workspace_email`, locally and on staging.
+- **Wave 2.** (3) Task 5, the row guard built and tested, not switched on (KAN-253; after item 2) — nothing changes on
+  staging; `RowGuardIT` and `ConventionGuardIT` pass. (4) Task 4, the catalog with bluefin adopted (KAN-252; after
+  items 1 (both 6a-1 and 6a-2) and 2), planned on 24/11 as four tasks, merged and deployed in this order: 4a-1 the catalog
+  (`WorkspaceCatalog`, nothing visible), 4a-2 bluefin adopted (one Registry row copied from the env file and the tenant
+  `workspace` table; wiki files open), 4b sign-in, Jira App and `/me` read the catalog (`NoWorkspaceLookup`,
+  `ConfigJiraWorkspaceLookup`, `StubWorkspaceStatusLookup` go), 4c the worker reads the catalog (`worker-mock` goes) —
+  bluefin still signs in, answers Jira App calls and runs its jobs, now found through its Registry row.
+- **Wave 3** (both after items 1 and 4). (5) The rest of Task 6, as two tasks merged and deployed in this order: 6-1,
+  the background database work bound to a Workspace (new sub-task), then 6-2, the routing `DataSource` and the
+  per-Workspace pools (KAN-254) — nothing visible on staging (bluefin keeps its one database); `TenantRoutingIT` shows
+  two databases.
+  (6) The rest of the web resolver, Task 10 (KAN-258): `MSG151` / `MSG150` before `MSG07`, anonymous site requests
+  bound (10a) — on staging an unknown site answers 404 `MSG151`. `TenantIsolationIT` (10b) needs item 5's two
+  databases, so it merges after item 5.
+- **Wave 4** (after waves 2 and 3). (7) The row guard switched on for bluefin on staging, a task planned when wave 3 is
+  merged (no number yet): backup first; new owner and runtime roles (the app user owns the database today,
+  `infra/postgres/init/10-tsolve-dbs.sh:14`); the `tenant_identity` row; the policies; the one-row `workspace` table
+  (`035-workspace-info.sql`, primary key `workspace_id`) on the allow-list — bluefin works as before, and `psql` as the
+  runtime user with no tenant setting sees no row. Before FORCE: re-check the Task 4a-2 adopt script's read of the tenant
+  `workspace` row (jira_site_address, jira_cloud_id) — with the guard forced and no tenant bound, it reads 0 rows and
+  bluefin would silently get no Jira site. Also here: bluefin's Registry `db_user` is still staging's app user, which owns
+  the tables (Task 6-2 routes with the row as it is, so AC-001.32 stays unmet on staging until this task): create
+  bluefin's runtime user and update the row (password re-encrypted) before the guard is switched on.
+- **Before wave 5** (Hiếu; KAN-475). Task 11a, the startup migrator, split out of Task 11: before Tasks 7 – 10 and 12
+  (provisioning, KAN-255 – 257 and 260, is cut for now); it blocks the second staging Workspace `northwind` (KAN-97).
+- **Wave 5.** (8) Task 7, provisioning, in parallel with the rest of `identity` KAN-247 (identity Task 14) — plumbing
+  for items 9 and 10; (9) Task 8, the invitation queue; (10) Task 9, the ops script — create a Workspace by hand on
+  staging; then Task 12, the demo seed — a second Workspace on staging.
+- **Separate lane:** the Jira App Tasks 18–21, after items 4 and 5. Not reordered: Tasks 1, 2, 11, 13–17 and 22–24.
 
 **Other modules (blockers, not tasks of this module):**
 - `identity` (KAN-247) implements `FirstAdminCreator`. `InvitationJobQueue` has a minimal implementation in `platform`
@@ -30,7 +67,7 @@ Registry and the row guard and routing (3–6), the first Workspace by script (7
   Task 7 declares both ports and tests with doubles in test sources only. Tasks 9, 12 and 15 start the real backend in
   the `ops` / `seed` profile, which refuses to start without both beans (AC-013.15), so they wait for Task 8 and for
   `identity` KAN-247.
-- `docker-compose.yml` and `.env.example` are edited by Tasks 1, 8, 10, 11, 14, 16 and 19 here (Tasks 8, 14 and 19 only add names to `.env.example`) and by `identity` Task 10 (Redis
+- `docker-compose.yml` and `.env.example` are edited by Tasks 1, 6a-2, 8, 10, 11, 14, 16 and 19 here (Tasks 8, 14 and 19 only add names to `.env.example`; Task 6a-2 only removes names), by Task 6-2 (`.env.example`, `TENANT_DB_*`) and by `identity` Task 10 (Redis
   host, session variables): rebase on each other's branch and do not overwrite another module's variable.
 - The Spring Boot bump to 3.5.x (DevOps A2) is not a task of this module.
 
@@ -103,69 +140,436 @@ merge (Hiếu): mark frontend, backend, PR title and gitleaks as required checks
 
 ---
 
-## Task 3: Registry database: changelog, password cipher, `registryDataSource`
+## Task 3a: Registry schema, password cipher and `registryDataSource`
 
 **Story:** STORY-001
 **Feature:** registry-db
 **Assignee:** Trần Trung Hiếu (KAN-98); Jira sub-task KAN-251
-**After this task you can:** start the backend against the compose stack of Task 1 and see `workspaces` and
-`workspace_emails` created, empty, in `tsolve_<env>_registry` (`psql \dt`).
+**After this task you can:** start the backend against the compose stack of Task 1 with `REGISTRY_DB_URL` set and see
+`tenant_workspace` and `workspace_email` created, empty, in `tsolve_<env>_registry` (`psql \dt`).
 **Covers:** AC-001.15, AC-001.16, AC-001.17, AC-001.18 (Registry changelog), AC-001.19, AC-001.24, AC-001.25,
 AC-001.27 (Registry part), AC-001.33 (the Registry changelog creates nothing in the Jobs database), AC-008.4 (the
 Registry changelog applied at startup, the worker never runs Liquibase).
 **Design:** Data Model — Tenant Registry DB; Key Decisions R1, R8; Configuration.
-**Description:** `catalog/catalog-master.xml`, `C001-registry-workspaces.sql`, `C002-registry-workspace-emails.sql`;
-`PasswordCipher` (AES-256-GCM, 12-byte nonce, Workspace id as associated data, `v1:` prefix, key `CATALOG_SECRET_KEY`);
-`RegistryDataSourceConfig` (`registryDataSource`, `registryTransactionManager`, `JdbcClient`, Liquibase for the catalog
-changelog as the owner user at startup of the web process); `RegistryRepository` (insert, find, update status); a
-`PostgresTestBase` in test sources (Testcontainers `pgvector/pgvector:pg16` with `infra/postgres/init`, owner and
-runtime users). Adds `spring-boot-starter-jdbc` and the Testcontainers artifacts to `backend/pom.xml` if missing.
+**Description:** `catalog/catalog-master.xml`, `C001-registry-tenant-workspace.sql` (table `tenant_workspace`, key
+`workspace_id`), `C002-registry-workspace-email.sql` (table `workspace_email`); `PasswordCipher` (AES-256-GCM, 12-byte
+nonce, Workspace id as associated data, `v1:` prefix, key `CATALOG_SECRET_KEY`; a fixed failure message with no secret,
+no ciphertext and no cause chain); `RegistryDataSourceConfig` (`registryDataSource`, `registryTransactionManager`,
+`JdbcClient`, Liquibase for the catalog changelog as the Registry user at startup of the web process). Decided in
+planning: the Registry beans load only when `REGISTRY_DB_URL` is not blank (like `StorageConfig`); once it is set, a
+missing or invalid `CATALOG_SECRET_KEY` refuses startup and names the variable; Task 5 drops the gate when routing makes
+the Registry required. One Registry user, `REGISTRY_DB_USER`, owner of `tsolve_<env>_registry`, migrates and reads; a
+DML-only runtime user is split off in Task 1's role work. The beans must leave Boot's primary `DataSource` and the
+tenant `liquibase` bean in place (edge #72; see `EmailOutboxConfiguration`). `RegistryRepository` is Task 4's.
+`PostgresTestBase` is a new JVM-shared holder (Testcontainers `pgvector/pgvector:pg16` running the real
+`infra/postgres/init` script; the existing Jobs and tenant fixtures cannot be reused). Adds `spring-boot-starter-jdbc`
+and the Testcontainers artifacts to `backend/pom.xml` if missing.
 **Edge rows:** #13 (key missing → startup refuses; wrong key → only that Workspace fails), #14 (no password in any log
-line; the log-capture test is finished in Task 6).
-**Tests (about 12):** `PasswordCipherTest`: round trip, a ciphertext copied to another row does not decrypt, wrong key,
-missing key at startup names the variable (AC-001.24, AC-001.25, Edge #13); `RegistryChangelogIT`: tables and columns,
-`jira_cloud_id` and `db_name` unique, email stored lower-case only, both tables empty (AC-001.19), the Jobs database
-has no table from the Registry changelog (AC-001.33), the Registry holds no table other than the allowed set
-(AC-001.17).
+line; the log-capture test is finished in Task 6-2), #72 (the Registry beans leave the primary `DataSource` and the tenant
+Liquibase in place).
+**Tests (13):** `PasswordCipherTest` (4): round trip with a `v1:` value and no plaintext, a ciphertext copied to another
+row does not decrypt, wrong key or tampered or malformed value refuses with a message holding no secret, missing or
+invalid key names `CATALOG_SECRET_KEY` (AC-001.24, AC-001.25, Edge #13, #14); `RegistryChangelogIT` (9, through
+`PostgresTestBase`): `tenant_workspace` columns, types, keys, unique and status check (AC-001.15), `workspace_email`
+lower-case key and foreign key (AC-001.16), only the allowed tables (AC-001.17), empty tables and a second start changes
+nothing (AC-001.19), nothing created in the Jobs database (AC-001.33), the web process applies the catalog changelog as
+the owner at startup (AC-008.4, AC-001.18, AC-001.27), the Registry beans leave the primary `DataSource` and the tenant
+Liquibase in place (Edge #72), the worker never runs the catalog changelog (AC-008.4), and a blank `REGISTRY_DB_URL`
+leaves the Registry beans off (the gate).
 **Files:**
-- Create: `backend/src/main/resources/db/changelog/catalog/catalog-master.xml`, `C001-registry-workspaces.sql`,
-  `C002-registry-workspace-emails.sql`
-- Create: `backend/src/main/java/vn/tsolve/platform/registry/PasswordCipher.java`, `RegistryDataSourceConfig.java`,
-  `RegistryRepository.java`
+- Create: `backend/src/main/resources/db/changelog/catalog/catalog-master.xml`, `C001-registry-tenant-workspace.sql`,
+  `C002-registry-workspace-email.sql`
+- Create: `backend/src/main/java/vn/tsolve/platform/registry/PasswordCipher.java`, `RegistryDataSourceConfig.java`
 - Modify: `backend/pom.xml` (only if missing)
+- Modify: `infra/postgres/init/10-tsolve-dbs.sh` (the Registry part: the Registry database and its owner user, for local
+  and test)
+- Modify: `backend/src/main/resources/application.yml`, `.env.example` (`REGISTRY_DB_*` and `CATALOG_SECRET_KEY`)
 - Test: `backend/src/test/java/vn/tsolve/support/PostgresTestBase.java`
-- Test: `backend/src/test/java/vn/tsolve/platform/PasswordCipherTest.java`, `RegistryChangelogIT.java`
+- Test: `backend/src/test/java/vn/tsolve/platform/registry/PasswordCipherTest.java`, `RegistryChangelogIT.java` (same
+  package as the classes they test)
 **Dependencies:** Task 1 (init script)
-**Estimated size:** medium
-**Done when:** both test classes pass in `mvn verify` and the walkthrough above shows the two tables.
+**Estimated size:** medium (8 production files, 13 tests)
+**Done when:** the test classes pass in `mvn verify` and the walkthrough above shows the two tables; the web process
+applies the catalog changelog at startup and the worker never runs Liquibase; a missing `CATALOG_SECRET_KEY` fails
+startup naming the variable once `REGISTRY_DB_URL` is set.
 
 ---
 
-## Task 4: `WorkspaceCatalog`: find a Workspace, keep its emails
+## Task 3b: Registry database on the existing staging volume
+
+**Story:** STORY-001
+**Feature:** registry-staging-script
+**Assignee:** Trần Trung Hiếu (KAN-98); Jira sub-task: new, key to be added later
+**After this task you can:** run the staging script against the existing staging volume and see
+`tsolve_staging_registry` and its owner user created (`psql \l`, `\du`), with the other databases untouched; running it
+again changes nothing.
+**Covers:** AC-001.15 (the Registry database exists on a volume made before Task 3a), AC-001.32 (the Registry user has
+no superuser and no `BYPASSRLS`), AC-008.5 (the new variables are set where staging reads them).
+**Design:** Roles and grants; Configuration; Infrastructure.
+**Description:** `infra/scripts/registry-db-init.sh`, an idempotent one-off script: it refuses to run without
+`POSTGRES_USER` and `POSTGRES_PASSWORD` (the superuser variables), creates `REGISTRY_DB_NAME` (default
+`tsolve_staging_registry`) owned by `REGISTRY_DB_USER`, and that user (LOGIN, no superuser, no `BYPASSRLS`, no
+`CREATEDB`, no `CREATEROLE`), on the EXISTING volume, because the init script runs only on an empty one. A second run
+leaves an existing role as it is, never alters its password and never prints it. Local developers run the same script
+against the local `db` (a runbook line in `infra/README.md`; no new compose file).
+**Edge rows:** #73 (refuses without the superuser variables), #74 (creates the Registry on an existing volume with the
+same end state as the init script), #75 (a second run changes nothing), #14 (no password in the output).
+**Tests (4 checks, run by hand with Docker; the output goes into the PR):** `infra/tests/registry-db.test.sh`: S1 refuses
+without `POSTGRES_USER` or `POSTGRES_PASSWORD`, naming it, and creates nothing (edge #73); S2 creates the Registry
+database and user on an existing volume, the user has the right attributes and connects, the other databases are
+unchanged, no password in the output (edge #74); S3 a second run, even with another `REGISTRY_DB_PASSWORD`, leaves the
+database and role rows identical and the original password working (edge #75); S4 the end state equals that of the init
+script on a fresh volume (edge #74).
+**Files:**
+- Create: `infra/scripts/registry-db-init.sh`
+- Modify: `infra/compose.staging.yml`, `infra/staging.env.example` (`REGISTRY_DB_*` and `CATALOG_SECRET_KEY`)
+- Modify: `infra/README.md` (runbook line for the script, staging and local)
+- Test: `infra/tests/registry-db.test.sh`
+**Dependencies:** Task 3a (the init script's Registry part and the variable names)
+**Estimated size:** small (4 production files, 4 checks)
+**Done when:** `bash infra/tests/registry-db.test.sh` passes S1–S4 and its output is pasted in the PR; staging still
+starts after the script has run and the variables are set.
+
+---
+
+## Task 4: The Workspace catalog, bluefin adopted, and every lookup reading the catalog (split into 4a-1, 4a-2, 4b and 4c)
+
+Planned in two steps on 24/11 (KAN-252; step-1 questions Q1 to Q9 answered by Hiếu: Q1 to Q7 with the recommended
+option, Q8 replaced, Q9 = A). Done as one task it would be about 17 production files and 40 tests, so it is four tasks.
+They are merged and deployed **in this order**, so that the Registry row exists before anything reads it. Each is one QA
+card and one developer card; 4a-1 stays on KAN-252 and branch `feat/KAN-252-platform-workspace-catalog`; 4a-2, 4b and 4c
+get new Jira sub-tasks and their own branches (`<type>/KAN-<n>-platform-…`), created by the orchestrator. The adopt
+script is its own task (4a-2) because 4a would otherwise hold 21 tests and 6 production files. A dependency line of another
+task that says "Task 4" means 4a-1 to 4c unless it names one: Task 18 needs 4a-1 only; Tasks 6 and 10 need all four.
+
+**Story:** STORY-004 (4a-1, 4b, 4c), STORY-001 (4a-2)
+**Spec changed first (Change Mode, 24/11; Hiếu approves each before its code):** `platform` AC-004.29 and the contract
+method `findActive()` (Q2); `worker` AC-002.11 and AC-003.2 retired, AC-002.12 reworded, AC-003.3 added (Q5);
+`be-foundation` AC-003.7 retired (Q6). 4a-1 needs `sdd.ts approve platform`; 4b needs `sdd.ts approve be-foundation`;
+4c needs `sdd.ts approve worker`.
+
+**Decisions of the plan (design R17 to R20, Edge rows #76 to #85):** the adopt script is idempotent and runs once per
+environment; its Jira site is copied from bluefin's own tenant `workspace` table, never typed (Q8); the lookups answer
+empty when no Registry bean exists and the code gate stays (Q4; dropping it is a later task, see Task 6-2); no cache (Task 10 may add one); `dev`
+keeps `DevWorkspaceLookup`; `MockWorkerTenantService` moves to test sources as `FixedWorkerTenantService` (Q7).
+
+**Pre-deploy checklist (Hiếu, on the VPS, before 4a-2 is run; a checklist, not a blocker for coding):**
+1. `TSOLVE_DEMO_WORKSPACE_ID` = field 3 of the old `TSOLVE_STUB_WORKSPACES` value (a UUID, not a secret);
+   `REGISTRY_DB_*` and `CATALOG_SECRET_KEY` are set (Task 3b); `DB_NAME`, `DB_USER`, `DB_PASSWORD` are bluefin's.
+2. Does bluefin's tenant `workspace` table have its row? (`select jira_site_address, jira_cloud_id from workspace;` in
+   bluefin's database.) If yes, the script copies both Jira columns. If no, bluefin's row has no Jira site, and Jira App
+   calls for bluefin stay refused until the Admin does Setup (UC-10; linking is Task 18).
+3. Is `TSOLVE_STUB_JIRA_SITES` set on the VPS? If it is set **and** the tenant row is empty, the Jira App works today
+   and stops working at 4b: run Setup before 4b, or accept it. Never hand-type a cloud id into the Registry (Edge #79).
+4. `TSOLVE_STUB_WORKSPACE_READY` is `false` or absent (4b removes the stub; with `true` and the real lookup both
+   present `/me` fails today).
+5. Before 4c: the worker container has `REGISTRY_DB_URL` and `CATALOG_SECRET_KEY` (4b makes them required in compose).
+
+**Stale mentions to update outside the code PRs (listed here, not edited):** `.env.example:76` (inside the
+`TSOLVE_STUB_WORKSPACES` comment; part of 4b); `docs/bug-log.md:344` (leave it as it is, the bug row is history);
+`harnessclaude/artifacts/04-plans/jira-app/iteration-2/design.md:92,154` and `04-plans/workspace/design.md:585` (design
+files of other modules; edit them through their own plan flow after 4b merges); `04-plans/platform/iteration-1/design.md:64`
+(done in this plan).
+
+**Existing tests that name the removed stand-ins** (each goes in the card of the task that removes the stand-in; the
+dev card runs `grep -rn` for each removed name over `backend/src/test` before it finishes):
+- 4b: delete `identity/signin/port/NoWorkspaceLookupTest`, `jiraapp/service/impl/ConfigJiraWorkspaceLookupTest`,
+  `common/session/StubWorkspaceStatusLookupTest`; update `identity/dev/DevWorkspaceLookupTest`,
+  `identity/keycloak/ProvisioningProfileTest`, `identity/mock/MockUserListSeederTest`,
+  `jiraapp/service/impl/JiraIssueAccessImplTest` (it builds `ConfigJiraWorkspaceLookup` at about line 133, in
+  `aJiraAppCallBoundByItsCloudIdIsSeenByTheHolder_AC_002_12`), `search/list/repository/TicketListRepositoryIT`
+  (`TSOLVE_STUB_WORKSPACES`), `platform/NoWorkspaceFallbacksTest`. No change: `common/tenant/AcceptingKnownWorkspaces`
+  and its three users, `ThreadLocalTenantContextTest`, `PlatformTenantScopeTest`.
+- 4c: delete `worker/service/mock/MockWorkerTenantServiceTest` and `worker/config/WorkerMockConfigurationTest`; update the
+  12 users of `MockWorkerTenantService` (`ReviewExpiryDispatchHandlerTest`, `ReviewExpiryJobHandlerTest`,
+  `ReviewExpiryServiceImplTest`, `WorkerSuggestionJobQueueTest`, `EmailOutboxIT`, `ReviewNotificationEnqueueBugTest`,
+  `ReviewNotificationEnqueuerTest`, `ReviewNotificationIT`, `TenantExecutionServiceImplTest`, `TenantJobServiceImplTest`,
+  `WorkerJobTenantBindingTest`, `JobRunrTenantIT`) to the import and name of `FixedWorkerTenantService`; update
+  `WorkerConfigurationTest`, `WebJobsIT`, `OutboxOnlyConfigurationTest`, `WebJobsConfigurationTest` (profile and
+  `tsolve.worker.mock.*` / `TSOLVE_MOCK_ACTIVE_WORKSPACES`).
+
+**The adopted row's `db_user`** owns the tables (AC-001.32): decided for Task 6, see the wave-4 bullet above.
+
+**Note for identity Task 14 (KAN-247):** `claimEmail` has no caller until then (design R20). Its adapter for
+`WorkspaceEmailRegistry` translates: identity's `claim` returns a boolean (`WorkspaceEmailRegistry.java:6`) while
+`WorkspaceCatalog.claimEmail` returns void and throws `MSG155` (`WorkspaceCatalog.java:16`), so the adapter catches the
+refusal and returns false; it also needs `release` (`UserCreationServiceImpl.java:151-154`), which the contract lacks
+(a contract change by then). The backfill of bluefin's Account emails (lower-case `app_user` emails,
+`INSERT … ON CONFLICT (email) DO NOTHING` for bluefin's id) is done at Task 14 time, in the same deploy as the adapter,
+not in the adopt script: until the adapter is live `AcceptAllWorkspaceEmailRegistry` records nothing.
+
+---
+
+## Task 4a-1: `WorkspaceCatalog` over the Registry: lookups, the Active list and the email rule
 
 **Story:** STORY-004
 **Feature:** workspace-catalog
 **Assignee:** Trần Trung Hiếu (KAN-98); Jira sub-task KAN-252
-**After this task you can:** (plumbing, serves Tasks 7, 10 and 21 and the `identity` sign-in) see the lookups and the
-email rule in `WorkspaceCatalogIT`: one email in one Workspace, whatever the case.
-**Covers:** AC-004.17, AC-004.18, AC-004.25, AC-004.26, AC-004.27, AC-004.28 (no endpoint: asserted with Task 7's source scan).
-**Design:** Registry rules; Interface Contracts.
-**Description:** `WorkspaceCatalog` (`findById`, `findBySiteName` without case, `findByCloudId`, `claimEmail`; no connection
-data returned), `WorkspaceCatalogImpl` over `RegistryRepository` (`INSERT … ON CONFLICT (email) DO NOTHING`, then read
-the row), `WorkspaceSummary`, `WorkspaceStatus`. `linkJiraSite` is Task 18.
-**Edge rows:** #26 (same email in another case or with spaces in two Workspaces at once → one row, the other `MSG155`).
-**Tests (about 10):** each lookup finds and returns empty for an unknown key; the summary holds no password or database
-name (AC-004.18); claim: free email recorded lower-case, same Workspace succeeds with no change, another Workspace
-→ `MSG155` on `email` and nothing recorded (AC-004.26); concurrent claim (Edge #26); `WorkspaceCatalog` never binds a Workspace
-(AC-004.27).
+**After this task you can:** (plumbing; serves 4a-2, 4b, 4c and Tasks 7, 10 and 21) see in `WorkspaceCatalogIT` the lookups
+by id, site name and cloud id, the Active list, and the email rule: one email in one Workspace, whatever the case. On
+staging nothing changes yet: the catalog bean exists once `REGISTRY_DB_URL` is set, and the Registry has no row.
+**Covers:** AC-004.17, AC-004.18, AC-004.25, AC-004.26, AC-004.27, AC-004.28 (no endpoint: asserted with Task 7's
+source scan), AC-004.29.
+**Design:** Registry rules; Key Decisions R1, R19; Interface Contracts.
+**Description:** the contract files exist on `main` (`platform/service/WorkspaceCatalog.java`, `dto/WorkspaceSummary.java`,
+`dto/WorkspaceStatus.java`); this task adds `findActive()` to `WorkspaceCatalog` and creates `RegistryRepository` and
+`WorkspaceCatalogImpl`. `RegistryRepository`: `JdbcClient` on `registryJdbcClient`; only the reads and the claim:
+`findById`, `findBySiteName` (on `lower(?)`), `findByCloudId`, `findByStatus(ACTIVE)`, `insertEmailIfAbsent`
+(`ON CONFLICT (email) DO NOTHING`), `emailOwner(email)`. It has no `insert` and no `updateStatus`: the IT writes its
+fixture rows with plain JDBC as the Registry user (as `RegistryChangelogIT.insertWorkspace` does), and Task 7 adds
+`insert` and `updateStatus` with their tests (decided with Hiếu, Q1). `WorkspaceCatalogImpl` maps a row to
+`WorkspaceSummary` with no connection data; `claimEmail` trims and lower-cases, takes the id from
+`TenantContext.requireWorkspaceId()` (nothing bound: `NoTenantException`, `MSG06`, nothing recorded), inserts, then reads
+the owner: the same Workspace succeeds, another throws `BusinessRuleException` `MSG155` on `email`; `linkJiraSite`
+throws `UnsupportedOperationException` until Task 18. Both beans are registered inside the gated
+`RegistryDataSourceConfig` (`registryJdbcClient` and `registryTransactionManager` are not autowire candidates, so the
+config fetches the client by name). The catalog only reads `TenantContext` and never calls `runIn`. Decided in
+planning: no cache; `ObjectFileStorage.signedUrl` already reads the catalog through an `ObjectProvider`.
+**Not covered:** `claimEmail` with a null or blank email: not validated here; identity Task 14 precondition (PR #324 review Minor 4).
+**Edge rows:** #26 (race), #76 (`claimEmail` with nothing bound).
+**Tests (13 new, 2 updated):**
+- `WorkspaceCatalogIT` (`PostgresTestBase`; fixture rows written with plain JDBC; the context has no business
+  `DataSource`; a `TenantContext` fixture fails the test if the catalog calls `runIn`), 13 tests: (1) `findById` returns
+  id, site name, status, Google domain, org id and Jira URL and cloud id, NULL columns map to empty, an unknown id is
+  empty (AC-004.17); (2) `findBySiteName("BlueFin")` finds the row, an unknown name is empty (AC-004.17); (3)
+  `findByCloudId` finds the row, an unknown or null cloud id is empty (AC-004.17); (4) no lookup returns connection
+  data: `WorkspaceSummary` components are exactly the seven contract fields and no result's `toString()` holds the row's
+  db name, user or password markers (AC-004.18); (5) `findActive` holds only ACTIVE rows and is empty for an empty
+  Registry (AC-004.29); (6) `findActive` follows a status change (set by SQL) on the next call, no cache (AC-004.29);
+  (7) the catalog never binds a Workspace: after each lookup, `findActive` and `claimEmail`, `currentWorkspaceId()` is
+  unchanged (AC-004.27, AC-004.29); (8) a free email `" Ann@X.com "` is recorded as `ann@x.com` for the bound Workspace
+  (AC-004.25); (9) the same email in another case for the same Workspace succeeds and changes nothing (AC-004.26); (10)
+  the email in another Workspace gives `MSG155` on `email` and records nothing (AC-004.26); (11) race: two Workspaces
+  claim one email in different cases at once (latch, 20 rounds): one row, the other `MSG155`, never
+  `DataIntegrityViolationException` (Edge #26); (12) `claimEmail` with nothing bound throws `NoTenantException` and
+  records nothing (Edge #76, AC-004.25); (13) a Registry failure (the `registryDataSource` closed) makes each lookup
+  throw a `DataAccessException`, never an empty result: the catalog's part of Edge #80 (the existing
+  `GlobalExceptionHandler.handleUnexpected` already answers 500 `MSG06`).
+- No `WorkspaceCatalogImplTest`: its checks fold into `WorkspaceCatalogIT` (test 4) or are dropped (`linkJiraSite` refusing
+  until Task 18 is no criterion).
+- Update `RegistryChangelogIT`: the runner adds `AcceptingKnownWorkspaces` (a `TenantContext` bean, needed once the
+  catalog bean exists); edge 72 also asserts a single `WorkspaceCatalog` bean; the blank-URL half of AC-001.25 edge 13
+  also asserts there is no `WorkspaceCatalog` bean.
+- Update `ObjectFileStorageIT`: its private `FakeWorkspaceCatalog` implements `findActive()`. QA's step adds
+  `findActive()` to the `WorkspaceCatalog` contract so the tests compile.
+**ITs to run:** `-Dit.test=WorkspaceCatalogIT,RegistryChangelogIT,ObjectFileStorageIT`, then `mvn spotless:check test`.
 **Files:**
-- Create: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceCatalog.java`
+- Create: `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java`
 - Create: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceCatalogImpl.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSummary.java`, `WorkspaceStatus.java`
-- Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceCatalogImplTest.java`, `WorkspaceCatalogIT.java`
-**Dependencies:** Task 3; `be-foundation` Task 1 (`BusinessRuleException` with a code and a field)
-**Estimated size:** small
-**Done when:** `WorkspaceCatalogIT` passes with the race case.
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceCatalog.java` (`findActive()`),
+  `backend/src/main/java/vn/tsolve/platform/registry/RegistryDataSourceConfig.java` (the two beans, inside the gate)
+- Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceCatalogIT.java`; modify
+  `RegistryChangelogIT.java`, `ObjectFileStorageIT.java`
+**Dependencies:** Tasks 3a, 6a-1 and 6a-2 (merged); `be-foundation` Task 1 (`BusinessRuleException` with a code and a
+field); the platform spec approved (AC-004.29)
+**Estimated size:** small (4 production files, 13 new tests)
+**Done when:** `WorkspaceCatalogIT` passes with the race case and the Active list; the PR says that on staging nothing
+changes until 4a-2.
+
+---
+
+## Task 4a-2: Adopt bluefin: its Registry row, and its wiki files open again
+
+**Story:** STORY-001
+**Feature:** registry-adopt-bluefin
+**Assignee:** Trần Trung Hiếu (KAN-98); Jira sub-task: new, key to be added by the orchestrator
+**After this task you can:** run `infra/scripts/registry-adopt-workspace.sh` on the VPS and see bluefin's row in
+`tenant_workspace` (`psql`: ACTIVE, the site name, the Google domain, the org id, `schema_version` = bluefin's last
+changeset, a `v1:` password that no log shows), then **open a wiki file on bluefin**: `ObjectFileStorage.signedUrl`
+fails today with "No Workspace catalog is available" and works as soon as the catalog bean and the row exist. A second
+run changes nothing. (Add the wiki file view to the staging smoke.)
+**Covers:** AC-001.15 (the row), AC-001.17 (no business data in the row), AC-001.19 (adopting is not creating; nothing
+else writes a Workspace), AC-001.24 (the password is encrypted for this Workspace id only).
+**Design:** Key Decisions R17, R18; Data Model — Tenant Registry DB.
+**Description:**
+- `RegistryPasswordCli`: a plain `main` with no Spring context, run with `java -cp app.jar -Dloader.main=… PropertiesLauncher`;
+  reads `CATALOG_SECRET_KEY`, the Workspace id and `DB_PASSWORD` from the environment and writes only the `v1:` value
+  to stdout (for the script's pipe); a missing variable is named and nothing secret is printed.
+- `infra/scripts/registry-adopt-workspace.sh`, in the style of `registry-db-init.sh` and `seed-first-admin.sh` (reads the
+  env file without sourcing it, prints no secret). Inputs: `TSOLVE_DEMO_WORKSPACE_ID`, the site name,
+  `TSOLVE_DEMO_GOOGLE_DOMAIN`, `TSOLVE_DEMO_ORG_ID`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. Reads `schema_version` from
+  bluefin's `databasechangelog`. **Jira site (Q8):** it does not ask for it; it copies `jira_site_address` (written as
+  `jira_site_url`) and `jira_cloud_id` from bluefin's tenant `workspace` table when that row exists, **both or neither**,
+  the cloud id in lower case; with no tenant row it writes the row without a Jira site and prints one line saying so.
+  It never writes a cloud id with no tenant row (else AC-004.23 refuses the Admin's Setup in Task 18). It inserts with
+  `ON CONFLICT (workspace_id) DO NOTHING`; a row that exists with other values is refused, the field named, nothing
+  changed.
+- `infra/README.md` runbook line (staging and local), `infra/staging.env.example` (`TSOLVE_DEMO_WORKSPACE_ID`, script only).
+**Edge rows:** #77 (second run changes nothing), #78 (a different existing row is refused, the field named), #79 (no tenant
+row, no cloud id), #14 (no password in any output).
+**Tests (2 Java, 6 script checks):**
+- `RegistryPasswordCliTest` (2): the output decrypts with `PasswordCipher` for that Workspace id only (AC-001.24); a
+  missing variable is named and nothing secret is printed (Edge #14).
+- `infra/tests/registry-adopt.test.sh` (by hand with Docker; the output goes into the PR): A1 refuses without a required
+  variable, names it, writes nothing; A2 writes the row (ACTIVE, the fields above, `schema_version` = last changeset, a
+  `v1:` password that decrypts) and prints no password (AC-001.15, AC-001.24); A3 a second run changes nothing
+  (Edge #77); A4 an existing row with other values is refused, the field named, nothing changed (Edge #78); A5 a tenant
+  `workspace` row with `jira_site_address` and an upper-case `jira_cloud_id` gives both Jira columns, the cloud id in
+  lower case, and a row with an address but no cloud id gives neither (Edge #79); A6 an empty tenant `workspace` table
+  gives both columns NULL and one explaining line (Edge #79).
+**ITs to run:** `-Dtest=RegistryPasswordCliTest` (a unit test), then `bash infra/tests/registry-adopt.test.sh`.
+**Staging after merge:** the checklist above, then run the script on the VPS; smoke: sign-in, a wiki file view, `psql`
+showing the row.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/registry/RegistryPasswordCli.java`
+- Create: `infra/scripts/registry-adopt-workspace.sh`
+- Modify: `infra/README.md`, `infra/staging.env.example`
+- Test: `backend/src/test/java/vn/tsolve/platform/registry/RegistryPasswordCliTest.java`, `infra/tests/registry-adopt.test.sh`
+**Dependencies:** Task 4a-1 merged and deployed; Task 3b (the Registry database on staging)
+**Estimated size:** small (2 production files and 2 docs, 2 tests and 6 checks)
+**Done when:** `bash infra/tests/registry-adopt.test.sh` passes A1 to A6 and its output is in the PR; on staging the
+row exists and a wiki file opens.
+
+---
+
+## Task 4b: Sign-in, Jira App and `/me` read the catalog; the Workspace stand-ins go
+
+**Story:** STORY-004
+**Feature:** catalog-lookups
+**Assignee:** Trần Trung Hiếu (KAN-98); Jira sub-task: new, key to be added by the orchestrator
+**After this task you can:** sign in on `bluefin.tsolve.io.vn` with bluefin found through its Registry row (and `/me`
+answering `workspaceReady` from the real lookup), and, if the row has a cloud id, make a Jira App call that resolves to
+bluefin. The env stand-ins `TSOLVE_STUB_WORKSPACES`, `TSOLVE_STUB_JIRA_SITES` and `TSOLVE_STUB_WORKSPACE_READY` no
+longer exist. Staging smoke: sign-in on bluefin, a review email queued, a wiki upload and view, and a Jira App call only
+if the row has a cloud id.
+**Covers:** AC-004.17 (through the identity and jira-app ports), AC-002.14 (`runIn` accepts the catalog's id and refuses
+another), be-foundation AC-003.4 (once AC-003.7 is retired, the only rule), jira-app AC-001.2 and AC-001.3 (traced
+through the renamed tests below).
+**Design:** Key Decisions R19; Registry rules.
+**Description:**
+- Create `identity/signin/port/PlatformWorkspaceLookup` (`@Profile("!dev")`, over `ObjectProvider<WorkspaceCatalog>`):
+  `findBySiteHost` lower-cases the host, strips the port, gets the label through `TSOLVE_SITE_ORIGIN_TEMPLATE` (`{slug}`)
+  and calls `findBySiteName`; `findById`; a `WorkspaceSummary` maps to `WorkspaceRef(id, host, googleDomain, status,
+  slug = siteName, orgId or null)`; no catalog bean, or a host outside the template, answers empty; a Registry failure is
+  not caught (Edge #80).
+- Create `jiraapp/service/impl/CatalogJiraWorkspaceLookup`: `findByCloudId(cloudId).map(id)`; empty with no catalog or a
+  null cloud id; a Suspended Workspace still resolves (the 403 of AC-006.4 is Task 7/10's). **It stays unconditional and
+  takes `ObjectProvider<WorkspaceCatalog>`**: five jira-app services and `workspace.JiraAppTokenServiceImpl` inject
+  `JiraWorkspaceLookup` in every context, and a required parameter would break every full-context test with the Registry
+  gate off (Edge #83).
+- `identity/signin/SignInConfig`: `KnownWorkspaces` stays over identity's `WorkspaceLookup`, which now reads the catalog
+  outside `dev` (javadoc only). Delete `NoWorkspaceLookup`, `ConfigJiraWorkspaceLookup`, `StubWorkspaceStatusLookup`.
+- Config: `application.yml` loses `tsolve.stub.workspaces` and `workspace-ready`; `.env.example` loses
+  `TSOLVE_STUB_WORKSPACES`, `TSOLVE_STUB_JIRA_SITES`, `TSOLVE_STUB_WORKSPACE_READY` and the comment mentions (line 76
+  too), and points to the local Registry and the adopt script; `infra/staging.env.example` loses `TSOLVE_STUB_WORKSPACES`;
+  `infra/compose.staging.yml` makes `REGISTRY_DB_URL` and `CATALOG_SECRET_KEY` required (`:?`) in `backend` and `worker`
+  (the code gate stays; dropping it is a later task, after the ITs run on production routing); `infra/README.md`, `infra/keycloak/staging/README.md` (the org id lives in the
+  Registry row), `e2e/README.md` (the READY line).
+**Edge rows:** #80, #81, #83, #86; #87 is an accepted risk until Task 6-2 (no test here).
+**Tests (15 new with #86 and the two pins, 8 updated or deleted):**
+- `PlatformWorkspaceLookupTest` also holds `blankTemplateWithACatalogFailsStartup_edge86` (Edge #86): an
+  `ApplicationContextRunner` with the real cycle (catalog, `TenantContext`, `KnownWorkspaces`, `WorkspaceLookup`) fails
+  startup naming `TSOLVE_SITE_ORIGIN_TEMPLATE` when the template is blank or has no `{slug}`; it starts with a valid
+  template; with no catalog bean nothing changes. A constructor-time check (circular reference) must stay red. Give
+  the runners of existing ITs that create a `WorkspaceCatalog` bean the template property, as `CatalogLookupsIT` does.
+- `PlatformWorkspaceLookupTest` (6): a host in any case and with a port maps every field; an unknown host, a host outside
+  the template or a blank host is empty (Edge #81); a Suspended Workspace comes through as SUSPENDED; `findById` maps every
+  field; with no catalog bean both methods are empty; a Registry failure propagates, never empty (Edge #80; the QA card
+  checks that the existing handler turns it into 500 `MSG06` and adds the line to a filter or controller test if not).
+- `CatalogJiraWorkspaceLookupTest` (4): keep the method suffixes `_AC_001_2` and `_AC_001_3` of
+  `ConfigJiraWorkspaceLookupTest`, so that `sdd.ts trace jira-app` shows no test fewer: a known cloud id gives its id; an
+  unknown or null one is empty; no catalog is empty; a Spring context with the Registry gate off has exactly one
+  `JiraWorkspaceLookup` (Edge #83).
+- `CatalogLookupsIT` (`PostgresTestBase`, one row; proves all lookups read the catalog), 3: `WorkspaceLookup.findBySiteHost`
+  finds the row; `JiraWorkspaceLookup.workspaceOf(cloudId)` finds it; `TenantContext.runIn` accepts the row's id and
+  refuses another (AC-002.14).
+- `NoWorkspaceFallbacksTest` (1, updated): `REMOVED_NAMES` gets `NoWorkspaceLookup`, `ConfigJiraWorkspaceLookup`,
+  `StubWorkspaceStatusLookup`, `TSOLVE_STUB_WORKSPACES`, `tsolve.stub.workspaces`, `TSOLVE_STUB_JIRA_SITES`,
+  `TSOLVE_STUB_WORKSPACE_READY`, `tsolve.stub.workspace-ready`; the "(kept)" comment goes.
+- Delete and update the others as listed under "Existing tests that name the removed stand-ins" (4b).
+**ITs to run:** `-Dit.test=CatalogLookupsIT,TicketListRepositoryIT`, plus the sign-in and session ITs that start the full
+context (`grep -l WorkspaceLookup` over `*IT.java`).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/signin/port/PlatformWorkspaceLookup.java`,
+  `backend/src/main/java/vn/tsolve/jiraapp/service/impl/CatalogJiraWorkspaceLookup.java` (QA step 2 adds both as
+  unannotated skeletons throwing `UnsupportedOperationException("4b")`; the dev completes them)
+- Modify: `backend/src/main/java/vn/tsolve/identity/signin/SignInConfig.java`, `backend/src/main/resources/application.yml`
+- Delete: `identity/signin/port/NoWorkspaceLookup.java`, `jiraapp/service/impl/ConfigJiraWorkspaceLookup.java`,
+  `common/session/lookup/StubWorkspaceStatusLookup.java`
+- Modify: `.env.example`, `infra/staging.env.example`, `infra/compose.staging.yml`, `infra/README.md`,
+  `infra/keycloak/staging/README.md`, `e2e/README.md`
+- Test: `backend/src/test/java/vn/tsolve/identity/signin/port/PlatformWorkspaceLookupTest.java`,
+  `jiraapp/service/impl/CatalogJiraWorkspaceLookupTest.java`, `platform/CatalogLookupsIT.java`; update the tests listed above
+**Dependencies:** Tasks 4a-1 and 4a-2 merged and deployed (the row exists); `be-foundation` spec re-approved (AC-003.7
+retired)
+**Estimated size:** medium (about 7 production files plus config and docs, 15-16 new tests, 8 updated). Size-rule
+exception, kept as one task (QA answers Q1 = A): the production side stays within the rule; two of the extra tests are
+one-method pins in existing classes (the Edge #83 full-context check and the Edge #86 startup check); one deploy removes
+all three env names at once, so there is no deploy where the Jira App reads the catalog but sign-in still reads
+`TSOLVE_STUB_WORKSPACES` (two sources of truth). The PR text explains the count.
+**Skeletons (QA step 2, Q5 = A):** QA adds `PlatformWorkspaceLookup` and `CatalogJiraWorkspaceLookup` as unannotated
+skeletons (no Spring annotation, no `@Profile`; constructors as above; methods throw `UnsupportedOperationException("4b")`)
+so the tests fail for the real reason; the dev adds the annotations and the behaviour.
+**Not covered here:** the callback's answer to a Registry failure (Task 10, Q3 = A); the single-database guard (#87, Task 6-2).
+**Done when:** the three new test classes and `NoWorkspaceFallbacksTest` pass, the updated tests pass, and the staging
+smoke above passes after the deploy.
+
+---
+
+## Task 4c: The worker reads the catalog; `worker-mock` goes
+
+**Story:** STORY-004
+**Feature:** catalog-worker-tenant
+**Assignee:** Trần Trung Hiếu (KAN-98); Jira sub-task: new, key to be added by the orchestrator
+**After this task you can:** on staging, see the worker container run a tracker suggestion job and send a review email
+for bluefin, with the Workspace taken from the Registry: the profile `worker-mock` and the variables
+`TSOLVE_MOCK_ACTIVE_WORKSPACES` and `TSOLVE_MOCK_SUSPENDED_WORKSPACES` no longer exist, and a Suspended Workspace gets
+no job.
+**Covers:** worker AC-002.12 (reworded: no real `WorkerTenantService` → startup fails), worker AC-003.1 and AC-003.3,
+platform AC-004.29, AC-002.14, AC-002.15 (`runIn` through the holder), GBR-38 (a Suspended Workspace runs no job).
+**Design:** Key Decisions R19; Edge rows.
+**Description:** `CatalogWorkerTenantService` in `worker/service/impl`, `@Service` with
+`@ConditionalOnProperty(prefix="tsolve.worker", name="enabled", havingValue="true")`, over `WorkspaceCatalog` and
+`TenantContext`: `activeWorkspaceIds` comes from `findActive()` (a failure throws, never an empty list, worker
+AC-003.3); `isWorkspaceActive` from `findById` with status ACTIVE; `enqueueWorkspaceId` returns a bound id only if it is
+Active, on any thread, and when nothing is bound the single Active id, or empty when there is none or more than one
+(the rule of Task 6a-2 and BUG-164; this replaces the earlier sentence of this task, "never the single Active one");
+`enqueueWorkspaceId` also propagates a Registry failure (never empty); the constructor takes `WorkspaceCatalog` directly, so
+without a catalog bean startup fails naming `WorkspaceCatalog` (R19, 24/11);
+`runIn` and `currentWorkspaceId` delegate to `TenantContext`. A `WorkerTenantService` bean must never exist in the web
+process (`OutboxOnlyConfiguration` and `WebJobsConfiguration` say so), hence the same condition as `WorkerConfiguration`;
+on staging that is the worker container only. Delete `MockWorkerTenantService`, `WorkerMockConfiguration` and
+`application-worker-mock.yml`; the mock moves to test sources as `vn.tsolve.worker.support.FixedWorkerTenantService` with
+the same behaviour (the new name keeps `NoWorkspaceFallbacksTest`'s scan green); `WorkerTenantService` javadoc loses
+"mock"; compose runs the worker with `SPRING_PROFILES_ACTIVE: worker`; `backend/Dockerfile` (comment),
+`backend/README-worker.md`, `.env.example` and `infra/staging.env.example` lose the mock variables.
+**Edge rows:** #82, #84, #85.
+**Tests (12 new, 16 updated or deleted):**
+- `CatalogWorkerTenantServiceTest` (10): `activeWorkspaceIds` equals the Active list and is empty when none (worker
+  AC-003.1); it throws when the catalog cannot list (Edge #84, worker AC-003.3); `isWorkspaceActive` true for Active,
+  false for Suspended or unknown, and it throws when `findById` fails; `enqueueWorkspaceId` throws the Registry failure
+  too (unbound and bound); `enqueueWorkspaceId` with an Active Workspace bound returns it on a request thread and on
+  a plain thread; with a Suspended one bound it is empty (Edge #82); with an unknown one bound it is empty; unbound with a
+  single Active it returns that one (BUG-164); unbound with none or two it is empty; `runIn` refuses an unknown id
+  (AC-002.14) and binds a Suspended one (AC-002.15); `currentWorkspaceId` is the holder's.
+- `WorkerConfigurationTest` (2, replaces `WorkerMockConfigurationTest`): with the worker enabled and a catalog bean there is
+  exactly one `WorkerTenantService`, the catalog one, and without a catalog startup fails (worker AC-002.12); with the web
+  outbox only there is no `WorkerTenantService` bean (Edge #85).
+- Update the 12 users of `MockWorkerTenantService` and the profile or property tests listed under "Existing tests that
+  name the removed stand-ins" (4c). `JobRunrTenantIT`, `WebJobsIT` and `WorkerConfigurationTest` drop the profile and get
+  a test `WorkspaceCatalog` bean.
+- `WorkerJobTenantBindingTest` moves onto the catalog chain (not `FixedWorkerTenantService`): `CatalogWorkerTenantService`
+  over a Mockito `WorkspaceCatalog`, the holder's `KnownWorkspaces` = `id -> catalog.findById(id).isPresent()`; the
+  "two lists disagree" case becomes "a job for a Workspace the catalog does not know is refused and does not run".
+- Not covered by a JUnit test: compose `SPRING_PROFILES_ACTIVE: worker` (manual `docker compose config`), doc wording, and
+  the staging smoke.
+**ITs to run:** `-Dit.test=EmailOutboxIT,JobRunrTenantIT,WebJobsIT,ReviewNotificationIT`.
+**Staging after merge:** a tracker suggestion job and a review email sent by the worker.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/worker/service/impl/CatalogWorkerTenantService.java`; QA step 2 first adds it as
+  an unannotated skeleton `(WorkspaceCatalog, TenantContext)` whose methods throw `UnsupportedOperationException("4c")`, so
+  the tests compile and are red for the right reason; the developer adds the annotations and bodies
+- Modify: `backend/src/main/java/vn/tsolve/worker/service/WorkerTenantService.java` (javadoc), `infra/compose.staging.yml`,
+  `backend/Dockerfile` (comment), `backend/README-worker.md`, `.env.example`, `infra/staging.env.example`
+- Delete: `worker/service/mock/MockWorkerTenantService.java`, `worker/config/WorkerMockConfiguration.java`,
+  `backend/src/main/resources/application-worker-mock.yml`
+- Test: `backend/src/test/java/vn/tsolve/worker/service/impl/CatalogWorkerTenantServiceTest.java`,
+  `worker/support/FixedWorkerTenantService.java`, `worker/config/WorkerConfigurationTest.java`; update the tests listed above
+**Dependencies:** Task 4b merged and deployed (compose requires the Registry variables in the worker); `worker` spec
+re-approved
+**Estimated size:** medium (1 production class plus deletions and config, 12 new tests, 16 updated)
+**Done when:** the new tests and `-Dit.test=EmailOutboxIT,JobRunrTenantIT,WebJobsIT,ReviewNotificationIT` pass, and the
+staging smoke above passes after the deploy.
 
 ---
 
@@ -182,65 +586,400 @@ AC-003.10 (no policy that compares a `workspace_id` column).
 **Design:** The row guard; Data Model — Workspace DB (changesets), Roles and grants, Convention guard test data;
 Key Decisions R4, R5, R6.
 **Description:** the three platform changesets in the tenant changelog: `tenant_identity` (singleton primary key),
-`tenant_guard_ok()`, and the last-run policy installer (`runAlways`, `runOrder="last"`; if the Liquibase version
-cannot, the same SQL runs as the last step of `TenantMigrator` — Task 7; Decided in planning). `ConventionGuardIT`
-with `ALLOW_LIST` and the fixed `LEGACY_ALLOW_LIST`; `RowGuardIT` with a runtime user (neither owner nor
-`BYPASSRLS`). The test-only table `isolation_probes` is created by the tests, not the changelog.
+`tenant_guard_ok()` (reads `public.tenant_identity` by its full name), and the last-run policy installer: an inline XML
+changeSet at the end of the master (`runAlways`, `runOnChange`, `runOrder="last"`) that runs the SQL file
+`053-platform-tenant-guard-policies.sql`, because Liquibase 4.27.0 reads `runOrder` only in XML. If a test shows that
+`runOrder` does not reorder across includes, stop: the `TenantMigrator` fallback (Task 7) becomes its own task.
+`ConventionGuardIT` with `ALLOW_LIST` and the fixed `LEGACY_ALLOW_LIST` (the 12 tables of AC-001.21 as changed 23/11);
+`RowGuardIT` with a runtime user (neither owner nor `BYPASSRLS`, never granted TRUNCATE) made by a test-only fixture
+(`TenantGuardDatabase`: the database owned by the app user, the runtime role and its grants as decision R6 says, the
+`tenant_identity` row, then the revoke). The test-only table `isolation_probes` is created by the tests, not the
+changelog. **Prerequisite (KAN-253, Q6):** `dashboard-audit` adds a one-line `COMMENT ON TABLE audit_log_entry IS
+'tsolve:append-only'` changeset as a quick change before the guard test is written; it is not part of this task.
+Staging does not change: Liquibase runs there as the table owner and there is no `FORCE`, so the guard filters nothing
+until wave 4 (the three changesets do run at the next deploy; they fail only if a staging table has another owner).
 **Edge rows (Critical/High):** #6 (runtime user cannot disable RLS, drop the policy or write `tenant_identity`),
 #7 (role attributes), #8 (missing, renamed or second policy), #9 (empty setting is "unset"), #10 (no row or a second row
-in `tenant_identity`), #12 (the allow-list only shrinks). #3 and #5 are in Task 6.
-**Tests (about 12):** guard fails for a scratch table with no policy, a policy named otherwise, another condition, a
+in `tenant_identity`), #12 (the allow-list only shrinks). #3 and #5 are in Task 6-2.
+**Tests (12: 9 in `ConventionGuardIT`, 3 in `RowGuardIT`; the test plan is `prompts/handoffs/KAN-253-task-5-qa.md`):** guard fails for a scratch table with no policy, a policy named otherwise, another condition, a
 second policy (AC-001.31, Edge #8); a table breaking AC-001.20 is named (AC-001.22); allow-list rule (Edge #12);
 `id` defaulted by SQL and by JPA (AC-001.23); runtime user: no rows and refused writes when the setting is unset, empty
 or another Workspace's, rows when it matches (AC-001.30, Edge #9); `tenant_identity` empty → no rows (Edge #10);
-refusals in Edge #6; superuser / `BYPASSRLS` / owner check (Edge #7, AC-001.32); no policy compares `workspace_id`
+a malformed setting reads no row or raises 22P02, never a row (Edge #9, Q4); refusals in Edge #6, including a
+`pg_temp.tenant_identity` that cannot shadow the table (Q5); superuser / `BYPASSRLS` / owner check (Edge #7, AC-001.32); no policy compares `workspace_id`
 (AC-003.10).
 **Files:**
-- Create: `backend/src/main/resources/db/changelog/changes/NNN-platform-tenant-identity.sql`,
-  `NNN-platform-tenant-guard-function.sql`, `NNN-platform-tenant-guard-policies.sql`
-- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml` (the changeset owner is `be-foundation`, P1)
-- Test: `backend/src/test/java/vn/tsolve/common/tenant/ConventionGuardIT.java`, `RowGuardIT.java`
+- Create (3): `backend/src/main/resources/db/changelog/changes/051-platform-tenant-identity.sql`,
+  `052-platform-tenant-guard-function.sql`, `053-platform-tenant-guard-policies.sql` (a plain SQL body, run by the
+  XML changeSet; no formatted header)
+- Modify (1): `backend/src/main/resources/db/changelog/db.changelog-master.xml` (includes for 051 and 052 after 050; the
+  inline `053` changeSet last; the changeset owner is `be-foundation`, P1). Production total: 4 files
+- Test: `backend/src/test/java/vn/tsolve/common/tenant/ConventionGuardIT.java`, `RowGuardIT.java`,
+  `TenantGuardDatabase.java` (the fixture), `backend/src/test/resources/db/changelog/guard-order-test.xml` (includes the
+  main master, then one changeSet that creates a probe table, to prove the installer runs last)
+**Wave order (22/11, KAN-384):** wave 2, item 3 — built and tested here, not switched on. It is switched on for
+bluefin on staging in wave 4, after routing (Task 6-2).
 **Dependencies:** Tasks 1 and 3 (init script, `PostgresTestBase`)
 **Estimated size:** medium
 **Done when:** both ITs pass and `isolation_probes` appears nowhere in `src/main`.
 
 ---
 
-## Task 6: Tenant routing: `TenantContext`, one pool per Workspace, the tenant setting
+## Task 6a-1: One Workspace holder: `ThreadLocalTenantContext` for requests, Jira App calls and jobs (no routing)
 
 **Story:** STORY-002
+**Feature:** one-tenant-holder
+**Assignee:** Trần Trung Hiếu (KAN-99); Jira sub-task KAN-384
+**After this task you can:** (plumbing, wave 1 item 1; serves Tasks 4, 6, 10 and 6a-2; nothing visible) see on staging
+that bluefin works as before — sign in on bluefin, upload a wiki file, run a tracker suggestion job — while the
+request, the Jira App call and the job read their Workspace from the one holder.
+**Covers:** AC-002.11 (holder side: the binding is restored in `finally`, so a request that ends with an exception
+leaves none; the filter side stays in Task 10), AC-002.12, AC-002.13, AC-002.14 (against the interim Workspace list,
+see the description), AC-002.15, AC-002.16.
+**Design:** The binding; iteration-1 design "Wave order and Task 6a"; Key Decision P5 (`runIn` binds only).
+**Description:**
+- **One holder.** `ThreadLocalTenantContext` (bean in `common/tenant`, implements the existing `TenantContext`, keeps
+  the id in a static `ThreadLocal`; `@Primary`, so every injection of `TenantContext` gets it) is the only per-thread
+  binding. `runIn` refuses another Workspace while one is bound and does not run the action (AC-002.13), refuses an id
+  that `KnownWorkspaces` does not know (AC-002.14), binds, runs, and restores the previous binding in `finally`, also
+  when the action throws (AC-002.12); a Suspended Workspace binds (AC-002.15). `requireWorkspaceId()` with none bound
+  throws `NoTenantException` and logs the calling class and method (AC-002.16; the global handler answers 500 `MSG06`).
+  No transaction in `runIn` and no package-private `bind`/`unbind` (P5 as changed for Task 6: `runIn` stays bind
+  only).
+- **Delegates.** identity `TenantScope` is implemented by `PlatformTenantScope`, which calls `TenantContext`; it
+  replaces `LocalTenantScope` (bean in `SignInConfig`; the ~30 callers keep their `runIn` calls). The worker's
+  `MockWorkerTenantService.runIn` and `currentWorkspaceId` call `TenantContext`; its own `ThreadLocal` goes. Its
+  request-thread check in `enqueueWorkspaceId` stays until Task 6a-2.
+- **Who binds.** Requests: `WebSessionFilter` (`scope.runIn(session Workspace, chain)`, unchanged). Jira App calls:
+  the cloudId path of `ConfigJiraWorkspaceLookup` (`tenantScope.runIn`, unchanged). Jobs: `TenantExecutionServiceImpl`
+  → `WorkerTenantService.runIn` (unchanged; the job test covers it).
+- **Kept until Task 6a-2.** `StubTenantContext` and `TSOLVE_STUB_WORKSPACE_ID` stay in the code: with the holder
+  `@Primary` the stub is never injected, so its removal changes no behaviour; so do the `OutboxWorkspace` fallback,
+  `TSOLVE_TRACKER_DEV_WORKSPACE_ID` and the other users of `TenantContext`. Kept until Task 4: the Workspace list on
+  the env stubs (`TSOLVE_STUB_WORKSPACES`, exactly one entry, `TSOLVE_STUB_JIRA_SITES`, `TSOLVE_MOCK_ACTIVE_WORKSPACES`
+  with the `worker-mock` profile). No database change, no routing, Registry, catalog or row guard.
+- **Decided in planning (builder check):** `KnownWorkspaces` (`boolean exists(UUID)`, `common/tenant`) is the port of
+  the existence check. Until Task 4 it is a bean in `SignInConfig` over identity's `WorkspaceLookup.findById`
+  (`NoWorkspaceLookup` from `TSOLVE_STUB_WORKSPACES`; `DevWorkspaceLookup` in `dev`); both staging backends read that
+  variable from the shared env file. Task 4 answers it from `WorkspaceCatalog.findById`.
+- **Risk to check (QA card).** With the holder `@Primary`, code that reads `TenantContext` on a thread nobody binds
+  (start-up, `@Async`, a scheduler) got the stub id before and throws `MSG06` now. Its users today:
+  `ObjectFileStorage` / `StorageConfig`, `WikiUploadServiceImpl`,
+  `common/session/lookup/{ViewableSpaceLookup,WrittenTicketLookup}`, `OutboxOnlyConfiguration`,
+  `WorkerMockConfiguration`. The QA card checks that each is reached only from a bound request or job and hands the
+  list to Task 6a-2, with a test for each user that runs on a thread with no binding (an unbound user would throw
+  `MSG06` once the holder is `@Primary`). The staging smoke runs after the merge of 6a-1 (staging deploys from `main`);
+  if it fails, the fix is one more commit on a new `fix/` branch, found by a debugger card.
+**Edge rows (Critical):** #2 (a request throws after binding; the next request on the same thread starts unbound), #4
+(`runIn(B, …)` inside A's request throws and the action does not run — also through identity `TenantScope`, since
+there is one holder).
+**Tests (about 12, four new classes):** `ThreadLocalTenantContextTest`: a different Workspace refused and the action
+not run (AC-002.13, Edge #4); the same Workspace allowed, none bound → runs and restores (AC-002.12); restored after
+an exception (AC-002.12, Edge #2); an unknown id refused (AC-002.14); Suspended allowed (AC-002.15); none bound →
+`requireWorkspaceId` throws `NoTenantException` with the call site logged (AC-002.16). `PlatformTenantScopeTest`:
+identity `runIn` / `currentWorkspaceId` and `TenantContext` read and write the same binding; `runIn(B)` through
+`TenantScope` inside a `TenantContext` binding of A throws (Edge #4). `WorkerJobTenantBindingTest`: code inside a job
+run by `TenantExecutionServiceImpl` reads `TenantContext` and identity `TenantScope` and sees the job's Workspace, and
+none after the job (Edge #2). `WebSessionFilterTenantContextTest`: a request bound by `WebSessionFilter` is seen by
+`TenantContext`; after a handler throws, the next request on the same thread sees none (AC-002.11 holder side,
+Edge #2).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/common/tenant/ThreadLocalTenantContext.java`, `NoTenantException.java`,
+  `KnownWorkspaces.java`; `backend/src/main/java/vn/tsolve/identity/signin/port/PlatformTenantScope.java`
+- Modify: `backend/src/main/java/vn/tsolve/identity/signin/SignInConfig.java`;
+  `backend/src/main/java/vn/tsolve/worker/service/mock/MockWorkerTenantService.java`,
+  `worker/service/WorkerTenantService.java` (javadoc only)
+- Delete: `backend/src/main/java/vn/tsolve/identity/signin/port/LocalTenantScope.java`
+- Test: create `backend/src/test/java/vn/tsolve/common/tenant/ThreadLocalTenantContextTest.java`,
+  `backend/src/test/java/vn/tsolve/identity/signin/port/PlatformTenantScopeTest.java`,
+  `backend/src/test/java/vn/tsolve/worker/service/impl/WorkerJobTenantBindingTest.java`,
+  `backend/src/test/java/vn/tsolve/identity/session/WebSessionFilterTenantContextTest.java`; delete
+  `LocalTenantScopeTest`; update `MockWorkerTenantServiceTest` and the tests that build a `LocalTenantScope` double
+  (`MockSignedInCallerFilterTest`, `UserListServiceImplTest`, `JiraAppQuestionServiceImplTest`,
+  `ProvisioningProfileTest`)
+**Dependencies:** none (wave 1, parallel with Task 3a, which shares `application.yml`, `.env.example` and
+`infra/staging.env.example`: whoever merges second rebases and keeps the other's names)
+**Estimated size:** medium — 7 production Java files (4 created, 3 modified) and 1 deleted; 4 new test classes, about
+12 tests. Own branch and PR: `refactor/KAN-384-platform-one-tenant-binding` (branch name kept).
+**Done when:** the four new test classes and the updated ones pass in the quick local checks and CI is green on the
+PR; `LocalTenantScope` appears nowhere in `backend/`; after the merge the staging smoke on bluefin passes (sign-in, a
+wiki upload, a tracker suggestion job).
+
+---
+
+## Task 6a-2: Remove the Workspace fallbacks: stub context, outbox Workspace, tracker dev id
+
+**Story:** STORY-002
+**Feature:** no-workspace-fallbacks
+**Assignee:** Trần Trung Hiếu (KAN-99); Jira sub-task KAN-385
+**After this task you can:** (plumbing, wave 1 item 2, after Task 6a-1 is merged; serves Tasks 4, 6 and 10) see on
+staging that bluefin works as before — sign in on bluefin, queue a review email, run a tracker suggestion job, upload
+a wiki file — with no Workspace id in the environment but the one entry of `TSOLVE_STUB_WORKSPACES`.
+**Covers:** no criterion of its own. AC-002.12 – AC-002.16 are delivered by Task 6a-1; this task makes every
+`TenantContext` user read that holder and none read a fallback, and its tests trace to the same ids.
+**Design:** The binding; iteration-1 design "Wave order and Task 6a".
+**Description:**
+- **Removed.** `StubTenantContext` and `TSOLVE_STUB_WORKSPACE_ID` (`tsolve.stub.workspace-id`); the `OutboxWorkspace`
+  fallback — the bean and the `RequestTenant` of `OutboxOnlyConfiguration` and its users `WebJobsConfiguration` and
+  `ReviewNotificationEnqueuer` (on `main` since KAN-366 / KAN-370); `TSOLVE_TRACKER_DEV_WORKSPACE_ID`
+  (`tsolve.tracker.dev-workspace-id`) — `WorkerSuggestionJobQueue` reads the bound Workspace from `TenantContext`; the
+  request-thread check of `MockWorkerTenantService.enqueueWorkspaceId` (it existed only because the stub answered on
+  every thread).
+- **Moved to the bound Workspace.** Every remaining user of `TenantContext` — `ObjectFileStorage` / `StorageConfig`,
+  `WikiUploadServiceImpl`, `common/session/lookup/{ViewableSpaceLookup,WrittenTicketLookup}`, `OutboxOnlyConfiguration`,
+  `WorkerMockConfiguration`, `WebJobsConfiguration`, `ReviewNotificationEnqueuer`, the session lookups — is reached
+  only from a bound request or job (the list from Task 6a-1's QA card); one that runs on an unbound thread gets its
+  Workspace passed in or is bound by its caller. Most inject `TenantContext` by type and need no code change; the
+  production files that change are the ones listed below.
+- **Kept until Task 4.** The Workspace list on the env stubs, as in Task 6a-1. No database change.
+**Edge rows (Critical):** none of its own (#2 and #4 are Task 6a-1). Check: no `TenantContext` user on an unbound
+thread (start-up, `@Async`, a scheduler) is left, since the stub no longer answers there.
+**Tests (about 8):** `OutboxOnlyConfigurationTest`, `WorkerMockConfigurationTest`: the beans start with no stub
+Workspace and with none bound; `WorkerSuggestionJobQueueTest`, `ReviewNotificationEnqueueBugTest`: the Workspace comes
+from the binding, not from an env id, and a queue call with nothing bound refuses (`MSG06`) instead of using a default;
+`MockWorkerTenantServiceTest`: `enqueueWorkspaceId` always filters a bound id by Active on any thread (request or not),
+and when unbound keeps the single-Active rule (returns the single Active id, else empty — required by
+`ReviewNotificationEnqueueBugTest` BUG-164); a context test that no bean of
+`StubTenantContext` or `OutboxWorkspace` exists and that the removed properties are read nowhere.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/worker/service/impl/ReviewNotificationEnqueuer.java`,
+  `worker/config/OutboxOnlyConfiguration.java`, `worker/config/WorkerMockConfiguration.java`,
+  `worker/config/WebJobsConfiguration.java`, `worker/service/impl/TenantExecutionServiceImpl.java` (only if it names a
+  removed fallback), `worker/service/mock/MockWorkerTenantService.java`;
+  `backend/src/main/java/vn/tsolve/tracker/service/impl/WorkerSuggestionJobQueue.java`;
+  `backend/src/main/resources/application.yml` (and `application-worker*.yml` if they name a removed key);
+  `.env.example`, `infra/staging.env.example`, `infra/README.md` (the removed names only); `infra/compose.staging.yml`
+  only if it names a removed variable
+- Delete: `backend/src/main/java/vn/tsolve/platform/service/impl/StubTenantContext.java`,
+  `backend/src/main/java/vn/tsolve/worker/service/OutboxWorkspace.java`
+- Test: delete `StubTenantContextTest`; update `OutboxOnlyConfigurationTest`, `WorkerMockConfigurationTest`,
+  `WorkerSuggestionJobQueueTest`, `ReviewNotificationEnqueueBugTest`, `MockWorkerTenantServiceTest`
+**Dependencies:** Task 6a-1 merged (wave 1; it may overlap with Task 3a / KAN-251, which shares `application.yml`,
+`.env.example` and `infra/staging.env.example`: whoever merges second rebases and keeps the other's names)
+**Estimated size:** medium — 7 production Java files modified and 2 deleted (9 touched, one over the 8-file rule; the
+files of `TenantContext` users that need a real change, if the QA card of Task 6a-1 finds any, add to it: say so before
+coding), 3 – 5 configuration files, about 8 tests. Own branch and PR: `refactor/KAN-385-platform-no-workspace-fallbacks`
+(created after Task 6a-1 is merged).
+**Done when:** the updated test classes pass in the quick local checks and CI is green on the PR; `StubTenantContext`,
+`OutboxWorkspace`, `TSOLVE_STUB_WORKSPACE_ID` and `TSOLVE_TRACKER_DEV_WORKSPACE_ID` appear nowhere in `backend/`,
+`.env.example` or `infra/`; staging still runs bluefin with one entry in `TSOLVE_STUB_WORKSPACES`; after the merge the
+staging smoke on bluefin passes (sign-in, a review email queued, a tracker suggestion job, a wiki upload).
+
+---
+
+## Task 6-1: Bind the background database work to a Workspace
+
+**Story:** STORY-002
+**Feature:** background-work-bound
+**Assignee:** Trần Trung Hiếu (KAN-99); Jira sub-task KAN-461; the owners of search, chatbot and
+ticket-repository review the PR
+**After this task you can:** (plumbing, wave 3 item 5, first half; serves Task 6-2) see on staging that bluefin works as
+before, while the publish listener, the embedding catch-up, the conversation retention and the preview cleanup run bound
+to bluefin.
+**Covers:** no criterion of its own. It uses `runIn` (AC-002.12) so that no background work reaches the tenant database
+unbound once routing is on (AC-002.20 and AC-002.21 are delivered by Task 6-2). One `docs/bug-log.md` row,
+`BUG-<next free id>`: "background database work runs with no Workspace bound and fails once routing is on". The tests
+carry that bug id, not a `platform` AC id: they live in other modules' test paths, where AC ids mean those modules'
+criteria.
+**Design:** iteration-1 design "Task 6: background work bound, then routing"; The binding.
+**Description:**
+- `TicketsPublishedListener`: read `currentWorkspaceId()` in `on()` (the publishing thread), then run the embedding
+  inside `runIn` of that id on the executor thread; with nothing bound it behaves as today. A failure stays the existing
+  warn line.
+- `EmbeddingCatchUpJob`, `ConversationRetentionJob`, `PreviewCleanupJob`: one run per Active Workspace
+  (`WorkspaceCatalog.findActive()` through `ObjectProvider`), each inside `TenantContext.runIn`. With no catalog bean
+  (ITs, local runs without a Registry) one unbound run, as today. A failure in one Workspace is logged without ids and
+  the loop goes on. The `ponytail:` comment of `ConversationRetentionJob` goes.
+- **Decided in planning:** a failure of `findActive()` itself propagates (the run fails and the next one retries); it is
+  never read as an empty list (as Edge #84).
+- **Decided in planning (builder check):** in `dev` with a Registry set, `runIn` refuses an id that
+  `DevWorkspaceLookup` does not know; that Workspace's run is logged and skipped, with no extra code.
+- **Unchanged, reasons in the PR text:** `InProcessSuggestionJobQueue` (the bean exists only with the worker and web jobs
+  off, so it never runs on staging, and its webhook caller binds no Workspace either, BUG-342); the rewrite pool of
+  `SolutionFormAiImpl` (`rewrite` uses only the AI client and Redis, no tenant database work).
+- **Check (QA card, before coding):** no other background thread and no unbound HTTP path (Jira App chain and webhook,
+  sign-in chain, anonymous site requests) reaches the tenant database; report any to the orchestrator, because it would
+  fail after Task 6-2. Check too that the code gate allows the four files (search, chatbot and ticket-repository paths:
+  each module's status and approved spec).
+**Edge rows (Critical/High):** #88.
+**Tests (about 8, in the existing test classes, each named with the bug id):** `TicketsPublishedListenerTest`: the
+executor thread sees the publisher's Workspace; unbound behaves as before. For each of the three jobs: one bound run per
+Active Workspace (a Suspended one is not listed), a failing Workspace does not stop the next; with no catalog bean one
+unbound run.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/search/embedding/service/impl/TicketsPublishedListener.java`,
+  `backend/src/main/java/vn/tsolve/search/embedding/service/impl/EmbeddingCatchUpJob.java`,
+  `backend/src/main/java/vn/tsolve/chatbot/conversation/service/impl/ConversationRetentionJob.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/impl/PreviewCleanupJob.java`; `docs/bug-log.md`
+- Test (update for the new constructors and add the cases): under `backend/src/test/java/vn/tsolve/`:
+  `search/embedding/service/impl/TicketsPublishedListenerTest`, `EmbeddingCatchUpJobTest`,
+  `TicketEmbeddingServiceImplTest` (it builds the listener), `chatbot/conversation/service/impl/ConversationRetentionJobTest`,
+  `chatbot/conversation/ConversationRetentionJobIT`, `ticket/service/impl/PreviewCleanupJobTest`
+**Dependencies:** Tasks 4a-1 to 4c and 6a-2 merged and deployed
+**Estimated size:** small (4 production files, about 8 tests). One QA card and one developer card. Own branch and PR:
+`fix/KAN-461-platform-bind-background-work`.
+**Done when:** the updated test classes pass in the quick local checks, CI is green on the PR, the bug row names the PR,
+and the PR is merged and deployed on staging (Task 6-2 deploys only after this).
+
+---
+
+## Task 6-2: Tenant routing: one pool per Workspace, the tenant setting
+
+**Story:** STORY-002, STORY-001
 **Feature:** tenant-routing
 **Assignee:** Trần Trung Hiếu (KAN-99); Jira sub-task KAN-254
-**After this task you can:** (plumbing, serves Tasks 7–10) run `TenantRoutingIT` and see one JPA query go to Workspace A's
-database and another to B's, and a misrouted connection read nothing.
-**Covers:** AC-002.1, AC-002.11 (holder side), AC-002.12 – AC-002.16, AC-002.20 – AC-002.25, AC-001.25 (the pool of
-a Workspace with a bad key is refused).
-**Design:** The binding; Database routing; Key Decisions R2, R3, R15.
-**Description:** `TenantContext`, `ThreadLocalTenantContext` (package-private `bind`/`unbind`; `runIn` with
-`TransactionTemplate(PROPAGATION_REQUIRES_NEW)`, restore in `finally`; the existence check reads the Registry),
-`TenantBinding`, `NoTenantException`, `TenantRoutingDataSource` (primary `DataSource`; throws before opening a
-connection when none is bound; connection checkout outside a transaction sets and resets `app.tenant_id`),
-`TenantPoolRegistry` (lazy Hikari pools, `TENANT_DB_POOL_MAX` default 5, `minimumIdle 0`), `TenantAwareJpaTransactionManager`
-(`set_config('app.tenant_id', ?, true)` in `doBegin`), `TenantDataSourceConfig` (JPA properties of R15:
-`allow_jdbc_metadata_access=false`, explicit dialect, `open-in-view=false`).
-**Edge rows (Critical/High):** #2 (binding gone after an exception on a one-thread pool), #3 (pooled connection of a
-finished transaction shows no row to a request with no Workspace), #4 (`runIn(B)` while A is bound throws), #5 (injected
-misroute reads and writes nothing), #13 (wrong `CATALOG_SECRET_KEY`: only that Workspace fails, others work), #14 (no
-password in any log line, log capture), #15 (25 Workspaces open pools below `max_connections`), #17 (one Workspace
-database down, Registry down), #23 (Hibernate starts with nothing bound).
-**Tests (about 12):** `ThreadLocalTenantContextTest`: different Workspace refused, unknown id refused, same allowed,
-restore after an exception, Suspended allowed (AC-002.12 – .15), no Workspace → `requireWorkspaceId` throws
-with the call site logged (AC-002.16); `TenantRoutingIT`: two Workspaces on two databases, no Workspace → throws before a
-connection (AC-002.21), pool size and lazy open, two first requests open one pool, transaction stays on its database
-(AC-002.23), Edge #3, #5, #13, #14, #15, #17, #23.
+**After this task you can:** (plumbing, wave 3 item 5, second half; serves Tasks 7–10 and the wave-4 switch-on) run
+`TenantRoutingIT` and see one JPA query go to Workspace A's database and another to B's, and a misrouted connection
+read nothing.
+**Covers:** AC-002.1 (`TenantContext` stays the one interface; its holder is Task 6a-1), AC-002.20 – AC-002.25,
+AC-001.25 (the pool of a Workspace with a bad key is refused).
+**Design:** iteration-1 design "Task 6: background work bound, then routing"; The binding; Database routing; Key
+Decisions P5, R2, R3, R15.
+**Description:** routing only.
+- `common/tenant`: `TenantBinding` (package-private static holder; Task 6a-1's `ThreadLocal` moves into it), the port
+  `TenantDataSources` (`DataSource poolOf(UUID)`), `TenantRoutingDataSource` (throws `NoTenantException` before opening a
+  connection when none is bound; a checkout outside a transaction sets `app.tenant_id` and resets it on close),
+  `TenantAwareJpaTransactionManager` (`set_config('app.tenant_id', ?, true)` in `doBegin`).
+- `runIn` stays **bind only**: no transaction (P5 as changed); transactions stay with the services' `@Transactional`.
+  `WebSessionFilter` is not edited. No package-private `bind`/`unbind`.
+- `platform/registry`: `TenantPoolRegistry` implements the port (lazy Hikari pools, `TENANT_DB_POOL_MAX` default 5,
+  `minimumIdle 0`, `idleTimeout` 10 minutes; a pool that fails to open is not cached and the log names the site name,
+  never the password); `TenantDataSourceConfig` (the primary `DataSource`, the `transactionManager`, the JPA
+  properties of R15 and `ddl-auto: none`). `RegistryRepository.findConnection(UUID)` returns `db_name`, `db_user`,
+  `db_password` and `site_name`; it is platform-internal, not on `WorkspaceCatalog` (AC-004.18).
+- **Where routing is on:** only when the Registry is configured **and** the profile is not `dev`. Otherwise Boot's single
+  `DataSource` and `ddl-auto: validate` stay, and `TwoTenantDatabases` keeps serving the ITs. The Registry gate stays;
+  moving the ITs to production routing and dropping the gate is a later task (not numbered).
+- **Tenant Liquibase:** where routing is on, `spring.liquibase.url`, `user` and `password` come from `DB_HOST`,
+  `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, so bluefin migrates as today. **Decided in planning (builder
+  check):** they apply under the same gate, never unconditionally in `application.yml`: the ITs set
+  `DB_HOST=unused` and are migrated through the primary `DataSource`.
+- Configuration: `TENANT_DB_HOST` (required where routing is on; startup fails naming it, AC-008.5), `TENANT_DB_PORT`
+  (default 5432), `TENANT_DB_POOL_MAX` (default 5; staging 10), for backend and worker;
+  where routing is on, `TenantDataSourceConfig` registers the bean `dbHealthContributor`, a
+  `DataSourceHealthIndicator` on the Registry pool, so Boot's db health check backs off and never asks the router.
+  `ignore-routing-data-sources: true` alone stops startup ("Beans must not be empty": the router is then the only
+  autowirable `DataSource`).
+- bluefin is routed with its Registry row as it is (its `db_user` owns the tables; wave 4 changes that).
+- **Password check (N1, Hiếu, 25/11):** `RegistryPasswordCli` gets a `verify` mode (argument `verify`; a ninth
+  production file, accepted over the size guide). It decrypts the stored value for the Workspace id, compares it with
+  `DB_PASSWORD` and prints only `OK` (exit 0) or `FAIL` (exit non-zero). It never prints the password, the key or the
+  stored value, including on an error. Without the argument it encrypts as today (the adopt script is unchanged).
+  **Decided in planning (builder check):** it stays a plain `main` with no database access; the stored value comes in
+  the variable `STORED_DB_PASSWORD` beside `CATALOG_SECRET_KEY`, `TSOLVE_DEMO_WORKSPACE_ID` and `DB_PASSWORD`; a
+  missing variable is named; a wrong key or a malformed value prints `FAIL` with no exception message.
+- **`max_connections` (N2, Hiếu, 25/11):** `infra/compose.staging.yml` goes from `max_connections=100` to 300 (R2,
+  Edge #15).
+**Edge rows (Critical/High):** #3 (pooled connection of a finished transaction shows no row to a request with no
+Workspace), #5 (injected misroute reads and writes nothing), #13 (wrong `CATALOG_SECRET_KEY`: only that Workspace
+fails, others work), #14 (no password in any log line, log capture), #15 (25 Workspaces, backend and worker, stay below
+`max_connections`), #17 (one Workspace database down, Registry down), #20 (health does not ask the router), #23
+(the context starts with nothing bound), #89 (bluefin's row password, pre-deploy check). #2 and #4 are in Task 6a-1,
+#88 in Task 6-1.
+**Must close #87 (accepted Critical risk since Task 4b):** with routing in place, a second Registry row must reach only
+its own database (edge #5 in `TenantRoutingIT`, with two rows); this task's hand-off repeats "one Registry row until
+routing; do not insert a row by hand before Task 6-2".
+**Tests (12 plus 1 updated):** `ThreadLocalTenantContextTest` (+1): `runIn` opens no transaction and the routing
+`DataSource` reads the same binding (AC-002.1). `RegistryPasswordCliTest` (+1, parameterized, Edge #89): `verify`
+prints exactly `OK` (exit 0) for the matching password and exactly `FAIL` (exit 1) for another password, another valid
+key, another Workspace id or a malformed or truncated value, with empty stderr and no password, key or stored value in
+any output; the existing Edge #14 test gains two rows (`verify` without `STORED_DB_PASSWORD`, or with a key that is not
+32 bytes: the variable is named on stderr, stdout empty, exit 1). `TenantPoolRegistryTest` (2): the #15 sum, read from
+the compose file, `infra/staging.env.example` and `application.yml` (a missing value fails by name), stays within
+`max_connections` − 3; routing is on only with a Registry outside `dev` and then needs `TENANT_DB_HOST` (AC-002.20,
+AC-008.5). `TenantRoutingIT` (8) on `TwoWorkspaceDatabases`: JPA, native and JDBC queries of A reach A's database and
+B's reach B's (AC-002.20, closes #87); a pool opens on first use with `maximumPoolSize` 5, `minimumIdle` 0 and
+`idleTimeout` 10 minutes, caps the backends and is shared by concurrent first uses (AC-002.22, #16); a transaction
+stays on its database and `runIn(B)` inside it is refused (AC-002.23, AC-002.13); with `TENANT_DB_POOL_MAX=1`,
+`app.tenant_id` is set inside and outside a transaction and cleared after (AC-002.24, AC-002.25, #3); an injected
+misroute reads nothing and writes nothing (AC-002.25, #5); a wrong key for one Workspace refuses only that pool and logs
+the site name without the password, captured at DEBUG (AC-001.25, #13, #14); one Workspace database down or the Registry
+down fails closed without caching the failure, log captured at DEBUG (#17, #14); with nothing bound the context starts,
+`db` health is UP from the Registry, every query throws before a connection and the port is never called (AC-002.21,
+#23, #20). Updated: `RegistryChangelogIT` (Edge #72).
+**Shared fixture (Task 10's `TenantIsolationIT` reuses it):** `common/tenant/TwoWorkspaceDatabases`. **Decided in
+planning (builder check):** it builds two `TenantGuardDatabase`s (non-owner runtime role, Task 5's policies,
+`tenant_identity` rows) and a Registry database from `PostgresTestBase` with the two rows and encrypted passwords.
 **Files:**
-- Create: `backend/src/main/java/vn/tsolve/common/tenant/TenantContext.java`, `ThreadLocalTenantContext.java`,
-  `TenantBinding.java`, `NoTenantException.java`, `TenantRoutingDataSource.java`, `TenantPoolRegistry.java`,
-  `TenantAwareJpaTransactionManager.java`, `TenantDataSourceConfig.java`
-- Test: `backend/src/test/java/vn/tsolve/common/tenant/ThreadLocalTenantContextTest.java`, `TenantRoutingIT.java`
-**Dependencies:** Tasks 3, 4, 5
-**Estimated size:** medium
-**Done when:** `TenantRoutingIT` passes with a pool of one connection and with two databases.
+- Create (6): `backend/src/main/java/vn/tsolve/common/tenant/TenantBinding.java`, `TenantDataSources.java`,
+  `TenantRoutingDataSource.java`, `TenantAwareJpaTransactionManager.java`;
+  `backend/src/main/java/vn/tsolve/platform/registry/TenantPoolRegistry.java`, `TenantDataSourceConfig.java`
+- Modify (3): `backend/src/main/java/vn/tsolve/common/tenant/ThreadLocalTenantContext.java`,
+  `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java`,
+  `backend/src/main/java/vn/tsolve/platform/registry/RegistryPasswordCli.java` (`verify`)
+- Config: `backend/src/main/resources/application.yml`, `.env.example`, `infra/staging.env.example`,
+  `infra/compose.staging.yml` (`TENANT_DB_HOST: db` and the pool size for backend and worker; `max_connections=300`
+  for `db`; `KC_DB_POOL_MAX_SIZE: "15"` for `keycloak` (R2 sum, Edge #15)), `infra/README.md` (the pre-deploy check of #89 and the `db` restart, see Pre-deploy and Staging notes)
+- Test: create `backend/src/test/java/vn/tsolve/common/tenant/TenantRoutingIT.java`, `TwoWorkspaceDatabases.java`,
+  `backend/src/test/java/vn/tsolve/platform/registry/TenantPoolRegistryTest.java`; extend
+  `common/tenant/ThreadLocalTenantContextTest.java`; update `platform/registry/RegistryChangelogIT`
+  (`keepsPrimaryDataSourceAndTenantLiquibase_edge_72`: with routing the primary is the router and the tenant Liquibase
+  still runs through `spring.liquibase.url`); `CatalogLookupsIT` and `WorkspaceCatalogIT` load only
+  `RegistryDataSourceConfig` and stay unchanged (`TenantDataSourceConfig` is not imported by it); extend `platform/registry/RegistryPasswordCliTest.java`
+**Pre-deploy (Hiếu, on the VPS, before the merge, because CD deploys every merge to `main`):** Task 6-1 is deployed;
+`TENANT_DB_HOST` reaches backend and worker (set in the compose file); the env file has every new name of
+`infra/staging.env.example` (CD fails otherwise); bluefin's row password passes `verify` with the deployed
+`CATALOG_SECRET_KEY` (#89; on anything but `OK` do not merge); still one Registry row. **Decided in planning (builder check):**
+the running image has no `verify`, so the `infra/README.md` step builds the PR head from a separate checkout (not
+`/srv/tsolve/src`) as `tsolve-backend:verify`, reads the stored value with `psql` from `tenant_workspace` into
+`STORED_DB_PASSWORD`, and runs the CLI once (`docker run --rm --network none --entrypoint java`, variables passed by
+name with `-e NAME`, never as `NAME=value` arguments), then removes the image and the checkout.
+**Staging notes:** CD does not recreate `db`; it only warns "manual step needed" for the compose file. Right after the
+CD run, on the VPS: `dc up -d --wait db`. **The database restarts** (a short outage for the app and Keycloak on
+staging); then `SHOW max_connections` gives 300, and sign in on bluefin again.
+**Dependencies:** Tasks 3a, 4a-1 to 4c, 5, 6a-2; **Task 6-1 merged and deployed on staging** (the row guard of Task 5 is
+switched on after this task, in wave 4)
+**Estimated size:** medium (9 production files plus config, 12 tests plus one updated; over the size guide, accepted in N1). One
+QA card and one developer card. Branch `feat/KAN-254-platform-tenant-routing`.
+**Done when:** `TenantRoutingIT` and `RegistryPasswordCliTest` pass (routing with a pool of one connection and with two
+databases), CI is green on the PR, `verify` printed `OK` before the merge, and after the deploy and the `db` restart
+bluefin signs in and works as before.
+
+---
+
+## Task 11a: Startup migrator: every Workspace database migrated at web startup
+
+**Story:** STORY-008, STORY-001
+**Feature:** startup-migrator
+**Assignee:** Trần Trung Hiếu; Jira KAN-475
+**After this task you can:** deploy a merge that adds a tenant changeset and see it applied to every Workspace database
+in the Registry, its id in that row's `schema_version`; a broken database turns CD red and the log names its site.
+**Covers:** AC-008.4, AC-008.9, AC-001.15 (the `schema_version` part: the version last applied is kept current).
+**Design:** Startup migration (Task 11a); Database routing; Key Decisions R14.
+**Description:** `TenantMigrator` (new, `applyAll()` only; Task 7 adds `apply(workspace)`): for **every** Registry row,
+`ACTIVE` and `SUSPENDED`, one at a time, ordered by `site_name`, it applies `spring.liquibase.change-log`
+(`classpath:db/changelog/db.changelog-master.xml`, the same path and changeset ids, so a database already migrated is a
+no-op) as the row's `db_user` (decrypted `db_password`, `TENANT_DB_HOST` / `TENANT_DB_PORT`, a connection of its own,
+`db_name` checked before it goes into the JDBC URL), then writes the id of the last tenant changeset into that row's
+`schema_version`. The first failure (decrypt, connect or changeset) throws an error that names the site name, holds no
+password, and stops the run: later databases are not touched, earlier ones stay migrated, the failed row keeps its old
+`schema_version`. `TenantStartupMigrator` runs it during context startup, after the Registry changelog and before the
+routing `DataSource` is ready (R14), so the web process never reports healthy after a failure. Where it runs (routing on
+and not the `worker` profile) Boot's tenant Liquibase is off and the `tenantLiquibaseConnection` bean goes. With no
+Registry URL or in the `dev` profile, behaviour stays as today. `application-worker.yml` sets
+`spring.liquibase.enabled: false`: the worker never runs Liquibase.
+**Check while building:** routing ITs whose Registry rows point at no real database would now fail at startup, and a
+test that runs the `worker` profile may rely on Boot's Liquibase for its schema: fix the test setup, not the gate. The
+staging health check (`start_period` and retries) must outlast the migration.
+**Edge rows (Critical/High):** #44 (changelog fails on one Workspace → startup stops, names the site name, leaves the
+others as they are).
+**Tests (about 8):** `TenantStartupMigratorTest` (doubles): every row migrated, `SUSPENDED` included (AC-008.4); a
+failure names the site name with no password in the message, and later rows are not touched (AC-008.9, Edge #44);
+`schema_version` written only for a database that succeeded (AC-001.15); an empty Registry starts; no migrator bean in
+the `worker` and `dev` profiles or with no Registry URL, and Boot's tenant Liquibase is off where it runs (AC-008.4).
+`TenantStartupMigratorIT` (real PostgreSQL): two databases, each owned by its `db_user`, get the changelog and the last
+changeset id; a second run applies nothing; one broken database fails the context start with its site name.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/tenantdb/TenantMigrator.java`, `TenantStartupMigrator.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java` (list every row's connection;
+  write `schema_version`), `backend/src/main/java/vn/tsolve/platform/registry/TenantDataSourceConfig.java`,
+  `backend/src/main/resources/application-worker.yml`
+- Test: `backend/src/test/java/vn/tsolve/platform/TenantStartupMigratorTest.java`, `TenantStartupMigratorIT.java`
+**Dependencies:** Tasks 3a, 4a-2, 6-2 (merged). Done before Tasks 7 – 10 and 12; blocks the second staging Workspace
+`northwind` (KAN-97), whose hand-made database must be owned by its own `db_user`, with the `vector` extension created by
+a superuser.
+**Estimated size:** small
+**Done when:** merged, CD green, bluefin still signs in.
 
 ---
 
@@ -259,11 +998,12 @@ AC-001.32 (Workspace users), AC-004.28 (no REST endpoint creates a Workspace: so
 **Design:** Provisioning; Roles and grants; Key Decisions R9, R10, R6.
 **Description:** `WorkspaceProvisioning` (interface), `WorkspaceProvisioningService` (`create` only; steps and compensation of the
 design), `TenantDatabaseProvisioner` (role, `CREATE DATABASE … TEMPLATE tsolve_template`, grants, drop `WITH (FORCE)`),
-`TenantMigrator` (owner user; `apply(workspace)`, `applyAll()` that stops and names the first failing Workspace; reads
-the last changeset id into `schema_version`), `FirstAdminCreator` and `InvitationJobQueue` (ports, no implementation
+`TenantMigrator.apply(workspace)` (added to Task 11a's class; owner user; returns the last changeset id for
+`schema_version`), `FirstAdminCreator` and `InvitationJobQueue` (ports, no implementation
 here), `WorkspaceRuleException` (extends `BusinessRuleException`). A start-up check refuses the `ops` and Console profiles
-without a bean for each port (AC-013.15).
-**Edge rows (Critical/High):** #44 (changelog fails on one Workspace → stops, names the site name), #57 (any step or
+without a bean for each port (AC-013.15). This task also adds `insert(row)` (password already encrypted) and
+`updateStatus` to `RegistryRepository` (left out of Task 4a-1), with their tests.
+**Edge rows (Critical/High):** #57 (any step or
 `createFirstAdmin` fails → compensation, nothing visible), #58 (two creations for the same email or site name),
 #62 (no password or email in logs or the Jobs database), #64 (no port bean → refuses to start). Medium: #60, #61.
 **Tests (about 12; ports are doubles in test sources):** happy path (every step, `schema_version` set, the pool of the
@@ -277,13 +1017,23 @@ log capture (Edge #62); a source scan fails when a class outside the Console, `o
 - Create: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceProvisioning.java`, `FirstAdminCreator.java`,
   `InvitationJobQueue.java`
 - Create: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/tenantdb/TenantDatabaseProvisioner.java`, `TenantMigrator.java`
+- Create: `backend/src/main/java/vn/tsolve/platform/tenantdb/TenantDatabaseProvisioner.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/tenantdb/TenantMigrator.java` (`apply`)
 - Create: `backend/src/main/java/vn/tsolve/platform/exception/WorkspaceRuleException.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java` (`insert`, `updateStatus`)
 - Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceProvisioningIT.java`, `ProvisioningSourceScanTest.java`
-**Dependencies:** Tasks 3, 4, 5, 6; `be-foundation` Task 1. The real `FirstAdminCreator` (`identity`, KAN-247) and
+**Dependencies:** Tasks 3a, 4, 5, 6-2, 11a; `be-foundation` Task 1. The real `FirstAdminCreator` (`identity`, KAN-247) and
 `InvitationJobQueue` (`platform`, JobRunr; Task 8) are needed from Task 9 on.
 **Estimated size:** medium
 **Done when:** `WorkspaceProvisioningIT` passes including the compensation at every step and the race.
+
+**Note (from the Task 6-2 review, KAN-254):**
+- `ProvisioningLock` takes the primary DataSource unbound and throws `NoTenantException` with routing on. Move it to the Registry pool (bound; its lock would cover one Workspace database only).
+- Validate `db_name` before it goes into the JDBC URL (`TenantPoolRegistry`, review M1).
+
+**Note (from the Task 11a review, KAN-475):**
+- Fix the `schema_version` bug (BUG-414): the column must hold the newest non-runAlways changeset, in `TenantMigrator` and `registry-adopt-workspace.sh`.
+- Add `!ops` to the startup migrator runner only; keep the bean.
 
 ---
 
@@ -374,35 +1124,139 @@ exist; they are not build dependencies of this task (Task 11 depends on Task 9)
 
 ---
 
-## Task 10: Tenant Resolver of the web app and the isolation test
+## Task 10: Tenant Resolver of the web app and the isolation test (split into 10a and 10b)
+
+Planned in two steps on 25/11 (KAN-258; step-1 questions Q1 to Q10 answered by Hiếu, all with the recommended option).
+Two PRs (Q1), each one QA card and one developer card: **10a** the resolver, on KAN-258 and branch
+`feat/KAN-258-platform-web-resolver`, now; **10b** `TenantIsolationIT`, on KAN-460, a sub-task of KAN-99,
+with its own branch, after Task 6-2 is merged. A dependency line of another task that says "Task 10" means 10a unless it
+names 10b.
+
+**Story:** STORY-002, STORY-005 (10a); STORY-002 (10b)
+**Spec changed first (Change Mode, 25/11; Hiếu approves it before the code):** `platform` AC-002.2 names the base domain
+of `TSOLVE_SITE_ORIGIN_TEMPLATE` (Q4). No `PlatformProperties`, no `TSOLVE_BASE_DOMAIN` and no `TSOLVE_ENVIRONMENT` in
+this task.
+
+## Task 10a: Tenant Resolver of the web app
 
 **Story:** STORY-002, STORY-005
 **Feature:** web-tenant-resolver
 **Assignee:** Trần Trung Hiếu (KAN-99); Jira sub-task KAN-258
-**After this task you can:** run the backend and `curl -H 'Host: acme.localhost' localhost:8080/api/v1/me` → 401 `MSG07` for a
-real Workspace, 404 `MSG151` for an unknown one, 403 `MSG150` for a Suspended one.
-**Covers:** AC-002.2 – AC-002.10, AC-002.11 (the filter unbinds when a request ends; the holder side is Task 6), AC-002.17, AC-002.18, AC-002.19, AC-013.11, AC-005.7 and the host part of AC-005.8
-(`/api/v1/jira-app/**` on any host but `api.` → 404 `MSG06`; the chain itself is Task 20).
-**Design:** How a request or job gets its Workspace; Security chains (1); Key Decisions P5, R2.
-**Description:** `PlatformProperties` (`tsolve.base-domain`, `tsolve.environment`), `HostClassifier` / `HostKind`,
-`TenantResolverFilter` + `TenantFilterConfig` (order before Spring Security), `ProblemResponses`
-(`application/problem+json`, `code`); `/actuator/health`, `/v3/api-docs*`, Swagger UI pass on any host (AC-002.19);
-`admin.`, `login.`, `api.` bind nothing (AC-002.10).
+**After this task you can:** on staging, from the VPS, run `docker compose exec backend wget -S -O- --header
+'Host: nosuch.tsolve.io.vn' http://127.0.0.1:8080/api/v1/me` and see 404 `MSG151` instead of 401, while bluefin works as
+before (Q10). With a local Registry, `curl -H 'Host: <site>.localhost' localhost:8080/api/v1/me` answers 401 `MSG07` for
+an Active Workspace, 404 `MSG151` for an unknown one and 403 `MSG150` for a Suspended one.
+**Covers:** AC-002.2 – AC-002.10, AC-002.11 (the filter unbinds when a request ends; the holder side is Task 6a-1),
+AC-002.13 (a differing `X-Forwarded-Host` fails closed), AC-002.17, AC-002.19, AC-013.11 (the next request after a
+create), AC-005.7 (except the AC-002.19 paths on `api.`, which Task 20's chain closes) and the host part of AC-005.8
+(`/api/v1/jira-app/**` on any host but `api.` is closed; the chain itself is Task 20).
+**Design:** How a request or job gets its Workspace; The binding; The web resolver (Task 10); Security chains (1); Key
+Decisions "Resolver cache", "T10 request binding", "T10 resolver activation", "T10 base domain", "T10 host header",
+"T10 refusals", "T10 Jira App paths".
+**Description:**
+- `HostClassifier` / `HostKind` (`platform/web`): takes the base domain from `TSOLVE_SITE_ORIGIN_TEMPLATE` (the host part
+  after `{slug}.`: `localhost` locally, `tsolve.io.vn` on staging) and classifies the raw `Host` header, without case and
+  port: a site label, `login.` / `api.` / `admin.`, or no Workspace site (404 `MSG151` without a lookup: bare, `www.`,
+  `staging.`, deep, foreign or missing host, invalid label).
+- `TenantResolverFilter` + `TenantFilterConfig`: registered before Spring Security (order in Security chains (1)).
+  Active only when the `WorkspaceCatalog` bean exists (`ObjectProvider`, Q3); with no catalog it passes every request
+  through and logs one line at start-up. With a catalog and a template that gives no base domain, start-up fails naming
+  `TSOLVE_SITE_ORIGIN_TEMPLATE` (as Edge #86).
+- Order of the checks: AC-002.19 paths pass; `Host` classified; for a site label one `findBySiteName` (no cache, Q9):
+  unknown → 404 `MSG151`, Suspended → 403 `MSG150`; then `/api/v1/jira-app/**` on any host but `api.` → 404 `MSG06`
+  (Q8; a host that is no Workspace site has already answered `MSG151`, AC-002.6); on `api.` any other path → 404
+  `MSG06`; else a site binds with `bindRequest` for the whole request and unbinds in `finally`; `login.`, `api.` and
+  `admin.` bind nothing.
+- Every refusal is `application/problem+json` on every path, sign-in and callback included (Q6). A Registry failure
+  answers 500 `MSG06` with no JDBC URL in the body or the log (From Task 4b, Q3 = A).
+- Raw `Host` only (Q5): `X-Forwarded-Host`, `Forwarded` and Workspace ids are ignored. If another component then binds
+  or checks a different Workspace from `X-Forwarded-Host`, `runIn` refuses (AC-002.13) or the session check answers
+  `MSG123`. No identity change.
+- `ThreadLocalTenantContext` (Q2, Q9): public `bindRequest(UUID)` returning an `AutoCloseable` that unbinds; no
+  transaction, no existence check; it throws when a Workspace is already bound. Only `TenantResolverFilter` may call it
+  (source-scan test). `runIn` skips the `KnownWorkspaces` check when the same id is already bound.
+- `SecurityProblemWriter` gets the two codes with the SRS texts (Q7; no `ProblemResponses`). Source:
+  `Documents\Report\UpdatedFiles\System_Messages.docx` (8/11), rows 116 and 117:
+  - `MSG150`: "This workspace is suspended. Please contact your company administrator."
+  - `MSG151`: "This workspace does not exist. Check the address."
+- Contract: the description of the shared `Problem` response names `MSG150` (403) and `MSG151` (404);
+  `npm run generate:api` leaves no diff.
+- `README.md` (local run): with a local Registry, `dev`'s `acme` and `beta` answer 404 `MSG151` unless adopted with
+  `infra/scripts/registry-adopt-workspace.sh`.
 **Edge rows (Critical/High):** #1 (forwarded headers and Workspace ids ignored), #2 (unbound after an exception), #18
-(404 / 403 before any 401), #19 (host variants), #20 (health on `localhost:8080`). Medium: #22 (logs hold host and code only).
-**Tests (about 12):** `HostClassifierTest`: Edge #19, `www.`/`staging.`/bare/deep hosts, reserved labels; `TenantResolverFilterTest`: Edge
-#1, #2, #18, #20, #22, no Registry lookup for a bad label (AC-002.4, AC-002.6), `MSG150` for Suspended; `TenantIsolationIT`
-(Workspaces A and B on two databases, JPA and native query through the filter, AC-002.18).
-**Files:**
-- Create: `backend/src/main/java/vn/tsolve/platform/config/PlatformProperties.java`, `TenantFilterConfig.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/web/HostClassifier.java`, `HostKind.java`, `TenantResolverFilter.java`,
-  `ProblemResponses.java`
-- Modify: `backend/src/main/resources/application.yml`, `.env.example` (`TSOLVE_BASE_DOMAIN`, `TSOLVE_ENVIRONMENT`)
-- Test: `backend/src/test/java/vn/tsolve/platform/HostClassifierTest.java`, `TenantResolverFilterTest.java`,
-  `backend/src/test/java/vn/tsolve/common/tenant/TenantIsolationIT.java`
-**Dependencies:** Tasks 4, 6, 7 (a created Workspace for the isolation test)
+(404 / 403 before any 401), #19 (host variants), #20 (health on `localhost:8080`), #86 (template, resolver side), #90
+(Jira App paths and the `api.` host, encoded paths included). #17 (Registry down → `MSG06`; shared with Task 6, this
+task owns the resolver's answer). Medium: #22 (logs hold host and code only), #91 (no catalog bean).
+**Tests (12):**
+- `HostClassifierTest` (3, parameterized): `classifiesHostVariants_AC_002_3_AC_002_4` (Edge #19: upper case, port,
+  trailing dot, 64-char label, `-acme`; an `xn--` label is allowed); `classifiesNonSiteHosts_AC_002_6_AC_002_10_AC_002_17`
+  (bare, `www.`, `staging.`, deep, foreign, missing host; `login.`, `api.`, `admin.`; `<site>.localhost` with any port);
+  `readsTheBaseDomainFromTheTemplate_AC_002_2` (staging and local templates; blank, no `{slug}`, `{slug}` not the first
+  label refused, Edge #86).
+- `TenantResolverFilterTest` (6): binds from `Host` only, `login.` / `api.` / `admin.` bind nothing, and with
+  `X-Forwarded-Host: b.` the request stays in A where `runIn(B)` throws (AC-002.2, AC-002.3, AC-002.10, AC-002.13,
+  Edge #1); a chain that throws leaves the thread unbound for the next request (AC-002.11, Edge #2); unknown, bad label
+  and Suspended answer the problem body with the SRS text, the chain is never called, no lookup for a bad label, the
+  callback path too, and a row added after a first refusal resolves on the next request (AC-002.4 – AC-002.7, AC-002.9,
+  AC-013.11, Edge #18); health and API-docs paths pass on any host without a lookup, and with no catalog bean every
+  request passes (AC-002.19, Edge #20, #91); Registry down at `/api/v1/auth/callback` → 500 `MSG06`, no JDBC URL in body
+  or log, refusal logs hold host and code only (Edge #17, #22); `/api/v1/jira-app/**` on a site, `login.` or `admin.`
+  host and any other path on `api.` → 404 `MSG06`, percent-encoded variants included (AC-005.7, AC-005.8, Edge #90).
+- `TenantFilterOrderTest` (1): the registration order is below Spring Security's, and a POST with no CSRF token on an
+  unknown host answers `MSG151`, not `MSG07` (AC-002.8).
+- `ThreadLocalTenantContextTest` (+1): `bindRequest` binds, refuses a second bind and unbinds on `close`; `runIn` with
+  the bound id does not ask `KnownWorkspaces` (Edge #2).
+- `RequestBindingSourceScanTest` (1): only `TenantResolverFilter` calls `bindRequest`.
+**ITs to run:** none new; the existing full-context ITs run without a catalog bean and must stay green on CI.
+**Files (6 production Java, 1 contract, 1 README):**
+- Create: `backend/src/main/java/vn/tsolve/platform/web/HostClassifier.java`, `HostKind.java`, `TenantResolverFilter.java`
+- Create: `backend/src/main/java/vn/tsolve/platform/config/TenantFilterConfig.java`
+- Modify: `backend/src/main/java/vn/tsolve/common/tenant/ThreadLocalTenantContext.java` (**shared with Task 6**, which
+  moves the static into `TenantBinding` and keeps `bindRequest`; whoever merges second rebases)
+- Modify: `backend/src/main/java/vn/tsolve/common/security/SecurityProblemWriter.java`
+- Modify: `frontend/openapi/tsolve-api.yaml`, `README.md`
+- Test: `backend/src/test/java/vn/tsolve/platform/web/HostClassifierTest.java`, `TenantResolverFilterTest.java`,
+  `TenantFilterOrderTest.java`, `RequestBindingSourceScanTest.java`;
+  `backend/src/test/java/vn/tsolve/common/tenant/ThreadLocalTenantContextTest.java` (extend)
+**Staging pre-deploy checklist (Hiếu, on the VPS, before the merge deploys; not a blocker for coding):**
+1. The bluefin adopt script has run (Task 4a-2): `tenant_workspace` has bluefin's row. With 0 rows bluefin itself
+   answers 404 `MSG151`.
+2. `TSOLVE_SITE_ORIGIN_TEMPLATE` has the form `https://{slug}.tsolve.io.vn`.
+3. Hiếu or Đặng Tấn Bình confirms that the staging Forge `baseUrl` is `https://api.tsolve.io.vn`, and re-points it if
+   not (Q8): on bluefin's host the Jira App paths answer 404 `MSG06` after this task.
+4. After the deploy: the `wget` of "After this task you can" answers 404 `MSG151`, then the bluefin smoke (sign-in, a
+   wiki upload).
+**Dependencies:** Tasks 4, 6a-1 and 6a-2 (merged; wave 3 item 6, parallel with Task 6)
 **Estimated size:** medium
-**Done when:** the three `curl` answers above are what the tests assert and `TenantIsolationIT` passes.
+**Done when:** the 12 tests and the existing ones pass (full suite on CI), `generate:api` leaves no diff, and the staging
+checks of item 4 pass.
+
+## Task 10b: Tenant isolation through the web resolver
+
+**Story:** STORY-002
+**Feature:** web-tenant-isolation
+**Assignee:** Trần Trung Hiếu (KAN-99); Jira sub-task KAN-460, its own branch
+`test/KAN-460-platform-web-isolation`
+**After this task you can:** see CI green on `TenantIsolationIT`: a request on A's Workspace site reads only A's row from
+A's database, by a JPA query and by a native query.
+**Covers:** AC-002.18.
+**Design:** Database routing; The web resolver (Task 10).
+**Description:** a test only. `TenantIsolationIT` creates two databases with the `PostgresTestBase` test base (not
+through provisioning; wave order, 22/11), applies the tenant changelog, writes the two Registry rows, and starts the
+application with Task 6-2's production routing, so the path is `Host` → `TenantResolverFilter` → routing `DataSource`.
+If Task 6-2 brings a two-Workspace test fixture, this test reuses it.
+**Edge rows:** #1 through real routing (a request on A's host naming B in a header or parameter reads only A's row).
+**Tests (2):** `TenantIsolationIT`: `aSiteRequestReadsOnlyItsRow_byJpa_AC_002_18`,
+`aSiteRequestReadsOnlyItsRow_byNativeQuery_AC_002_18`, each for A and for B.
+**Files (no production file):**
+- Test: `backend/src/test/java/vn/tsolve/common/tenant/TenantIsolationIT.java` (plus a probe endpoint in test sources
+  only)
+**From the Task 10a review (26/11, findings 2 and 3; tests to add):**
+- `TenantIsolationIT`: a request with `Host: a.` and `X-Forwarded-Host: b.` returns only A's rows.
+- A `RANDOM_PORT` real-Tomcat test: `/api/v1/jira%2Dapp/x` and `/api/v1/jira-app;x/y` on a site host (here or in Task 20).
+**Dependencies:** Tasks 10a and 6-2 (merged)
+**Estimated size:** small
+**Done when:** `TenantIsolationIT` passes on CI.
 
 ---
 
@@ -413,30 +1267,24 @@ real Workspace, 404 `MSG151` for an unknown one, 403 `MSG150` for a Suspended on
 **Assignee:** Trần Trung Hiếu (KAN-94); Jira sub-task KAN-259
 **After this task you can:** run `docker compose up`, create a Workspace with Task 9's script, and open
 `http://acme.localhost` in a browser (and `login.`, `admin.`, `api.localhost` answering by their routing).
-**Covers:** AC-008.1, AC-008.2, AC-008.3, AC-008.4 (tenant changelog applied to every Workspace database at startup of
-the web process; the worker never runs Liquibase), AC-008.5, AC-008.6, AC-008.7, AC-008.9, AC-009.2, AC-009.4, AC-009.5,
-AC-009.11 (local routing).
-**Design:** Infrastructure — Local; Configuration; Key Decisions R14, R16.
+**Covers:** AC-008.1, AC-008.2, AC-008.3, AC-008.5, AC-008.6, AC-008.7, AC-009.2, AC-009.4, AC-009.5, AC-009.11 (local
+routing).
+**Design:** Infrastructure — Local; Configuration; Key Decisions R16.
 **Description:** `docker-compose.yml`: add `backend`, `worker` (same image, `SPRING_PROFILES_ACTIVE=worker`, depends on
 Redis and `garage-init`), `web`, `ollama` + one-shot `ollama-pull` (`bge-m3`, `OLLAMA_CHAT_MODEL`), `caddy`; health
 checks; every credential from `.env`. `infra/caddy/Caddyfile.local`: `*.localhost`, `admin.localhost`, `login.localhost`,
 `api.localhost` with the routing of the criteria, served on port 80 over HTTP only: site addresses written with the
 scheme (`http://*.localhost`, …) or the global option `auto_https off`, because a bare `*.localhost` turns on automatic
-HTTPS and redirects :80 to :443 (308), which breaks the signed URLs of Task 17 (`http://{site}.localhost`, no port). `application-worker.yml` (Liquibase off). `TenantStartupMigrator` (web
-process only: runs `TenantMigrator.applyAll()` after the Registry changelog; stops naming the failing Workspace and
-leaves the others as they are, AC-008.9). `.env.example` complete; `infra/README.md` lists variables and the start command.
-**Edge rows:** #43 (a missing required variable → the backend refuses to start and names it), #44 (start-up migration
-failure), #45 (the web process is not healthy without Redis), #46 (`garage-init` fails → backend and worker do not start).
-**Tests:** `TenantStartupMigratorTest` (names the failing Workspace, others untouched, AC-008.9; not run in the `worker`
-profile); `infra/tests/local-stack.test.sh` (about 10 checks: all healthy; a created Workspace resolves on
+HTTPS and redirects :80 to :443 (308), which breaks the signed URLs of Task 17 (`http://{site}.localhost`, no port). `.env.example` complete; `infra/README.md` lists variables and the start command.
+**Edge rows:** #43 (a missing required variable → the backend refuses to start and names it), #45 (the web process is not healthy without Redis), #46 (`garage-init` fails → backend and worker do not start).
+**Tests:** `infra/tests/local-stack.test.sh` (about 10 checks: all healthy; a created Workspace resolves on
 `<site>.localhost`; `login.` and `api.` answer 404 outside their paths; `admin.` reaches the web app; backend reaches
 Ollama; Edge #43 and #45; `.env.example` has no value).
 **Files:**
 - Modify: `docker-compose.yml`, `.env.example`, `infra/README.md`
-- Create: `infra/caddy/Caddyfile.local`, `backend/src/main/resources/application-worker.yml`
-- Create: `backend/src/main/java/vn/tsolve/platform/tenantdb/TenantStartupMigrator.java`
-- Test: `backend/src/test/java/vn/tsolve/platform/TenantStartupMigratorTest.java`, `infra/tests/local-stack.test.sh`
-**Dependencies:** Tasks 1, 2 (Dockerfile), 7, 9, 10; `fe-foundation` web image; coordinate `docker-compose.yml` /
+- Create: `infra/caddy/Caddyfile.local`
+- Test: `infra/tests/local-stack.test.sh`
+**Dependencies:** Tasks 1, 2 (Dockerfile), 7, 9, 10, 11a; `fe-foundation` web image; coordinate `docker-compose.yml` /
 `.env.example` with `identity` Task 10
 **Estimated size:** medium
 **Done when:** a teammate starts the stack from `infra/README.md` and opens the Workspace site.
@@ -478,7 +1326,7 @@ skips and says so (AC-012.5); a provisioning failure names the Workspace (AC-012
 **Assignee:** Trần Trung Hiếu (KAN-10, KAN-11, KAN-12); Jira sub-task KAN-261
 **After this task you can:** SSH to the application VPS with a key, see the staging stack's containers healthy on the private
 network, and see from the internet that only 22, 80 and 443 answer.
-**Covers:** AC-008.8, AC-010.6 (hosts through `TSOLVE_BASE_DOMAIN`), AC-010.7, AC-010.8, AC-010.9, AC-010.10, AC-010.11,
+**Covers:** AC-008.8, AC-010.6 (hosts through `TSOLVE_SITE_ORIGIN_TEMPLATE`), AC-010.7, AC-010.8, AC-010.9, AC-010.10, AC-010.11,
 AC-010.12, AC-001.33 and AC-001.26 (users reach only their own database, checked on the server).
 **Design:** Infrastructure — Application VPS; Redis; Key Decisions P9, R14.
 **Description:** Manual first (Hiếu): buy the application VPS (KVM, Ubuntu LTS, snapshots). `infra/scripts/bootstrap.sh`
@@ -564,6 +1412,8 @@ no trigger from pull requests (Edge #49).
 **Dependencies:** Tasks 2, 8, 10, 12, 13, 14; `be-foundation` Task 2 (401 `MSG07` on `/api/**` without a session)
 **Estimated size:** medium
 **Done when:** a merge to `main` ends with a green smoke test on staging.
+
+**Note (from the Task 11a review, KAN-475):** when `up --wait` fails, `deploy.sh` prints `docker compose logs --tail=100 backend` so CD names the failing site (AC-010.5).
 
 ---
 
@@ -704,6 +1554,9 @@ that request only), `ForgeCallAuthentication`, and `ForgeSecurityConfig` (`@Orde
 no cookie; other paths on `api.` → 404 `MSG06`).
 **Edge rows (Critical/High):** #30 (Forge token on a Workspace site, `login.` or `admin.`). Verifier rows #28 and #29 are
 re-asserted through the HTTP chain.
+**From the Task 10a review (26/11):** share one constant for the AC-002.19 path list between `SecurityConfig` and
+`TenantResolverFilter` (finding 4). Task 10b added the `RANDOM_PORT` real-Tomcat test (`TenantResolverTomcatIT`, finding 2),
+so this task keeps only the shared path-list constant.
 **Tests (about 6):** `ForgeSecurityIT` (Edge #30, a refused token reaches no handler and no Workspace lookup, no `Set-Cookie` on
 `api.`, other paths on `api.` → 404 `MSG06`, AC-005.7; the claims are visible only for the request, AC-005.5).
 **Files:**

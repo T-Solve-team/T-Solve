@@ -301,7 +301,7 @@ class WikiAccessIT {
     }
 
     @Test
-    void returnsTheBestPassagePerDocumentAboveThresholdInOrderWithLimit_AC_001_5() {
+    void returnsTheBestPassagePerDocumentAboveThresholdInOrderWithLimit_AC_001_5_AC_007_10() {
         grant("USER_PERMISSION");
         UUID best = document(targetSpace, "Best", "DEPARTMENT", "INDEXED");
         chunk(best, 0, "Weak passage", 0, 1);
@@ -310,6 +310,8 @@ class WikiAccessIT {
         chunk(next, 0, "Next passage", 0.8f, 0.6f);
         UUID far = document(targetSpace, "Far", "COMPANY_WIDE", "INDEXED");
         chunk(far, 0, "Far passage", 0, 1);
+        jdbc.update("UPDATE wiki_document SET document_type = 'POLICY' WHERE wiki_document_id = ?", best);
+        jdbc.update("UPDATE wiki_document SET document_type = 'FAQ' WHERE wiki_document_id = ?", next);
 
         var passages = chatbot.nearest(user, vector(1, 0), 0.7, 10);
         assertThat(passages).extracting(WikiSources.WikiPassage::wikiDocumentId).containsExactly(best, next);
@@ -323,6 +325,28 @@ class WikiAccessIT {
         assertThat(triage.nearest(vector(1, 0), 0.7, 10))
                 .extracting(WikiSource::documentId)
                 .containsExactly(next.toString());
+    }
+
+    @Test
+    void routesBySoftDocumentTypeFilterAndFallsBackToEveryType() {
+        grant("USER_PERMISSION");
+        UUID policy = document(targetSpace, "Policy", "DEPARTMENT", "INDEXED");
+        chunk(policy, 0, "Policy passage", 1, 0);
+        UUID faq = document(targetSpace, "Faq", "COMPANY_WIDE", "INDEXED");
+        chunk(faq, 0, "Faq passage", 0.8f, 0.6f);
+        jdbc.update("UPDATE wiki_document SET document_type = 'POLICY' WHERE wiki_document_id = ?", policy);
+        jdbc.update("UPDATE wiki_document SET document_type = 'FAQ' WHERE wiki_document_id = ?", faq);
+
+        assertThat(chatbot.nearest(user, vector(1, 0), 0.7, 10, Set.of("FAQ", "OTHER")))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(faq);
+        assertThat(chatbot.nearestCompanyWide(vector(1, 0), 0.7, 10, Set.of("FAQ", "OTHER")))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(faq);
+        // No RUNBOOK passes the threshold, so every type is searched.
+        assertThat(chatbot.nearest(user, vector(1, 0), 0.7, 10, Set.of("RUNBOOK", "OTHER")))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(policy, faq);
     }
 
     @Test
@@ -373,7 +397,7 @@ class WikiAccessIT {
     }
 
     @Test
-    void suggestionsNeverRetrieveDepartmentDocumentsAndApplyThresholdOrderAndLimit_AC_001_7() {
+    void suggestionsNeverRetrieveDepartmentDocumentsAndApplyThresholdOrderAndLimit_AC_001_7_AC_007_10() {
         grant("MANAGER");
         UUID restricted = document(targetSpace, "Private", "DEPARTMENT", "INDEXED");
         chunk(restricted, 0, "Private passage", 1, 0);
@@ -384,6 +408,9 @@ class WikiAccessIT {
         chunk(next, 0, "Next passage", 0.8f, 0.6f);
         UUID far = document(targetSpace, "Far", "COMPANY_WIDE", "INDEXED");
         chunk(far, 0, "Far passage", 0, 1);
+        jdbc.update("UPDATE wiki_document SET document_type = 'FORM' WHERE wiki_document_id = ?", best);
+        jdbc.update("UPDATE wiki_document SET document_type = 'RECORD' WHERE wiki_document_id = ?", next);
+
         var rows = triage.nearest(vector(1, 0), 0.7, 10);
         assertThat(rows).extracting(WikiSource::documentId).containsExactly(best.toString(), next.toString());
         assertThat(rows.getFirst().title()).isEqualTo("Best");

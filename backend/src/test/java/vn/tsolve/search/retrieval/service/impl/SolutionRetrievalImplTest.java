@@ -43,7 +43,9 @@ class SolutionRetrievalImplTest {
 
     @Test
     void returnsSectionsWithoutTicketDetails_AC_010_2() {
-        var row = mock(SolutionRetrievalRepository.SolutionRow.class);
+        UUID ticket = UUID.randomUUID();
+        var row = mock(SolutionRetrievalRepository.TicketSolutionRow.class);
+        when(row.getTicketId()).thenReturn(ticket);
         when(row.getSymptoms()).thenReturn("symptoms");
         when(row.getRootCause()).thenReturn("cause");
         when(row.getResolutionSteps()).thenReturn("steps");
@@ -53,12 +55,23 @@ class SolutionRetrievalImplTest {
         when(repository.nearest(anyString(), anyDouble(), anyInt())).thenReturn(List.of(row));
 
         assertThat(retrieval.nearest(vector(), 0.7, 5))
-                .containsExactly(new RetrievedSolution("symptoms", "cause", "steps", null, "scope", 0.9));
+                .containsExactly(new RetrievedSolution(ticket, "symptoms", "cause", "steps", null, "scope", 0.9));
         when(row.getWorkaround()).thenReturn("temporary fix");
         assertThat(retrieval.nearest(vector(), 0.7, 5).getFirst().workaround()).isEqualTo("temporary fix");
+        when(row.getSymptoms()).thenReturn(" ");
+        when(row.getScopeOfApplicability()).thenReturn(null);
+        assertThat(retrieval.nearest(vector(), 0.7, 5).getFirst())
+                .extracting(RetrievedSolution::symptoms, RetrievedSolution::scopeOfApplicability)
+                .containsExactly(null, null);
         assertThat(Arrays.stream(RetrievedSolution.class.getRecordComponents()).map(component -> component.getName()))
                 .containsExactly(
-                        "symptoms", "rootCause", "resolutionSteps", "workaround", "scopeOfApplicability", "similarity");
+                        "ticketId",
+                        "symptoms",
+                        "rootCause",
+                        "resolutionSteps",
+                        "workaround",
+                        "scopeOfApplicability",
+                        "similarity");
     }
 
     @Test
@@ -116,6 +129,13 @@ class SolutionRetrievalImplTest {
                         .getFirst()
                         .workaround())
                 .isEqualTo("temporary fix");
+        when(row.getSymptoms()).thenReturn("	");
+        when(row.getScopeOfApplicability()).thenReturn("");
+        assertThat(retrieval
+                        .nearestInProjectDepartment(PROJECT, vector(), 0.7, 5)
+                        .getFirst())
+                .extracting(RetrievedTicketSolution::symptoms, RetrievedTicketSolution::scopeOfApplicability)
+                .containsExactly(null, null);
         assertThat(Arrays.stream(RetrievedTicketSolution.class.getRecordComponents())
                         .map(component -> component.getName()))
                 .containsExactly(

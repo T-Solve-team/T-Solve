@@ -183,7 +183,8 @@ Stand-ins: `InProcessSuggestionJobQueue` on its own bounded pool, `StubSuggestio
 stores the text and a `job_ref`, enqueues `SuggestionJobRequest(jobRef, issueKey)` (AC-011.1). `SuggestionJobService
 .run(jobRef)` reads the text from the row and throws `SuggestionJobFailedException` (key + error type, no cause) on any
 failure (AC-011.6). `SuggestionJobHandler` ("tracker.suggestion") runs it for the worker; `WorkerSuggestionJobQueue`
-enqueues through `TenantJobService`, binding `TSOLVE_TRACKER_DEV_WORKSPACE_ID` when no Workspace is bound, and never
+enqueues through `TenantJobService`, binding `TSOLVE_TRACKER_DEV_WORKSPACE_ID` when no Workspace is bound (fallback
+since removed, KAN-385; "issue created" binds its own Workspace, AC-003.9), and never
 throws; `InProcessSuggestionJobQueue` only while `tsolve.worker.enabled` is false (AC-011.9). Edge cases 45–48.
 **Files:** design "Change 2026-11-07: run the job on the worker".
 **Test:** `IssueCreatedServiceImplTest`, `SuggestionJobServiceImplTest`, `SuggestionJobHandlerTest`,
@@ -270,5 +271,38 @@ no token (AC-013.12). Workspace part: workspace Task 10, same PR.
 - Modify: `backend/src/main/java/vn/tsolve/tracker/dto/JiraAccount.java`, `backend/src/main/java/vn/tsolve/tracker/client/JiraClient.java`
 - Test: `JiraClientTest` (gateway URL, Bearer header, no Basic — AC-012.9; existing comment and project tests on the new base URL),
   `SuggestionCommentServiceImplTest`, `TrackerProjectServiceImplTest` (new `JiraAccount` shape)
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 21: Queue the suggestion job for the worker from the web process (KAN-370, BUG-342)
+
+**Story:** STORY-011
+**Feature:** suggestion-web-jobs
+**Description:** design "Change 2026-11-18". New flag `tsolve.worker.web-jobs-enabled`; `WebJobQueue` and
+`WebJobsConfiguration` (enqueue-only JobRunr created on first use, Workspace from `OutboxWorkspace`);
+`WebSuggestionJobQueue` (AC-011.10, AC-011.11); `InProcessSuggestionJobQueue` only while both flags are off (AC-011.9).
+Staging compose and `.env.example`. Bug-log row BUG-342.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/worker/service/WebJobQueue.java`, `backend/src/main/java/vn/tsolve/worker/config/WebJobsConfiguration.java`, `backend/src/main/java/vn/tsolve/tracker/service/impl/WebSuggestionJobQueue.java`
+- Modify: `backend/src/main/java/vn/tsolve/tracker/service/impl/InProcessSuggestionJobQueue.java`, `backend/src/main/resources/application.yml`, `.env.example`, `infra/compose.staging.yml`, `docs/bug-log.md`
+- Test: `WebSuggestionJobQueueTest`, `WebJobsConfigurationTest`, `SuggestionJobQueueSelectionTest`
+**Dependencies:** Task 16
+**Estimated size:** small
+
+---
+
+## Task 22: Read an issue's comments for the AI Solution draft (KAN-474)
+
+**Story:** STORY-014
+**Feature:** issue-comments-read
+**Description:** AC-014.1 to AC-014.3. `TicketTrackerClient.comments` reads the newest 100 comments (ADF flattened
+to plain text) with their author; `TrackerIssueService.comments` drops empty ones and the service account's own,
+returns oldest first, and an empty list on any failure.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/tracker/service/TrackerIssueService.java`, `service/impl/TrackerIssueServiceImpl.java`, `dto/TrackerComment.java`
+- Modify: `backend/src/main/java/vn/tsolve/tracker/client/TicketTrackerClient.java`, `JiraClient.java`
+- Test: `JiraClientTest`, `TrackerIssueServiceImplTest`
 **Dependencies:** none
 **Estimated size:** small

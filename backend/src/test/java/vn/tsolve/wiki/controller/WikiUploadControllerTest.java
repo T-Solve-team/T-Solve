@@ -20,6 +20,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -41,6 +43,7 @@ import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.wiki.dto.WikiDocumentFile;
 import vn.tsolve.wiki.dto.WikiDocumentRef;
 import vn.tsolve.wiki.dto.WikiUploadPreview;
+import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.service.WikiBrowseService;
 import vn.tsolve.wiki.service.WikiSearchService;
 import vn.tsolve.wiki.service.WikiUploadService;
@@ -73,13 +76,15 @@ class WikiUploadControllerTest {
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
     void serializesPreviewAndPublishMultipartInOrder_AC_004_1_AC_004_6() throws Exception {
         when(uploads.extract(any(), eq(space), any()))
-                .thenReturn(List.of(new WikiUploadPreview("guide.pdf", "guide", "Text", 1, "READY")));
+                .thenReturn(List.of(
+                        new WikiUploadPreview("guide.pdf", "guide", "Text", 1, "READY", WikiDocumentType.GUIDE)));
         mvc.perform(multipart("/api/v1/wiki/spaces/{id}/uploads/extract", space)
                         .file(file)
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].fileName").value("guide.pdf"))
-                .andExpect(jsonPath("$[0].result").value("READY"));
+                .andExpect(jsonPath("$[0].result").value("READY"))
+                .andExpect(jsonPath("$[0].documentType").value("GUIDE"));
         UUID id = UUID.randomUUID();
         when(uploads.publish(any(), eq(space), any(), any())).thenReturn(List.of(new WikiDocumentRef(id, "Guide")));
         mvc.perform(multipart("/api/v1/wiki/spaces/{id}/documents", space)
@@ -88,7 +93,8 @@ class WikiUploadControllerTest {
                                 "metadata",
                                 "",
                                 "application/json",
-                                "{\"documents\":[{\"title\":\"Guide\",\"visibility\":\"DEPARTMENT\"}]}".getBytes()))
+                                "{\"documents\":[{\"title\":\"Guide\",\"visibility\":\"DEPARTMENT\",\"documentType\":\"GUIDE\"}]}"
+                                        .getBytes()))
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$[0].documentId").value(id.toString()));
@@ -97,7 +103,8 @@ class WikiUploadControllerTest {
     @Test
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
     void acceptsJsonMetadataSentAsAFormStringByGeneratedClient_AC_004_6_BUG_272() throws Exception {
-        String metadata = "{\"documents\":[{\"title\":\"Guide\",\"visibility\":\"DEPARTMENT\"}]}";
+        String metadata =
+                "{\"documents\":[{\"title\":\"Guide\",\"visibility\":\"DEPARTMENT\",\"documentType\":\"GUIDE\"}]}";
         when(uploads.publish(any(), any(), any(), any()))
                 .thenReturn(List.of(new WikiDocumentRef(UUID.randomUUID(), "Guide")));
         for (String contentType : List.of("text/plain", "application/octet-stream")) {
@@ -169,15 +176,29 @@ class WikiUploadControllerTest {
 
     @Test
     @WithTSolveUser
-    void streamsOriginalWithSafeInternationalFilenameAndNosniff_AC_002_12() throws Exception {
+    void streamsOriginalWithSafeInternationalFilenameAndNosniff_AC_002_12_BUG_418() throws Exception {
         UUID id = UUID.randomUUID();
         byte[] bytes = "%PDF-original".getBytes(StandardCharsets.UTF_8);
+        // BUG-418: the body streams on an async thread, and writing it commits the response, so Spring Security
+        // writes its headers there. Hold the stream until the first request has returned, so the two threads never
+        // set headers on the same MockHttpServletResponse at once.
+        CountDownLatch requestReturned = new CountDownLatch(1);
         when(uploads.download(any(), eq(id)))
-                .thenReturn(new WikiDocumentFile(
-                        "Hướng dẫn\r\nInjected.pdf", "application/pdf", bytes.length, out -> out.write(bytes)));
+                .thenReturn(new WikiDocumentFile("Hướng dẫn\r\nInjected.pdf", "application/pdf", bytes.length, out -> {
+                    try {
+                        if (!requestReturned.await(10, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("the first request did not return");
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("interrupted while waiting for the first request", e);
+                    }
+                    out.write(bytes);
+                }));
         var pending = mvc.perform(get("/api/v1/wiki/documents/{id}/file", id))
                 .andExpect(request().asyncStarted())
                 .andReturn();
+        requestReturned.countDown();
         var result = mvc.perform(asyncDispatch(pending))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(bytes))

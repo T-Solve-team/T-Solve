@@ -1,24 +1,31 @@
 package vn.tsolve.jiraapp.service;
 
-import vn.tsolve.jiraapp.dto.SolutionFormDraft;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import vn.tsolve.ticket.dto.SolutionSections;
 
 /**
- * The AI of the Solution Form, within the Jira App's time budget (Forge allows 25 s, the UI 20 s): the `ai` module's
- * draft and rewrite, or a configured stand-in for demos without the AI server.
+ * The Solution Form's background rewrite (no AI draft since KAN-371), or a configured stand-in for demos.
  */
 public interface SolutionFormAi {
 
     /**
-     * The AI draft of the issue's Solution, or — when the AI is unavailable, too slow or gives an unusable answer — the
-     * issue summary and description in Symptoms with the other sections empty (AC-002.1, AC-002.2). Never throws.
+     * Starts the rewrite on the bounded AI pool, with its own deadline (AC-007.5).
+     * Completion runs on that pool, with inline fallback if the pool is full or stopped.
+     *
+     * @throws java.util.concurrent.RejectedExecutionException when the pool is full
      */
-    SolutionFormDraft draft(String summary, String description);
+    void startRewrite(SolutionSections sections, BiConsumer<SolutionSections, Throwable> completion);
 
     /**
-     * The five sections rewritten by AI (AC-007.1).
+     * Drafts the Solution of an issue that moved to Done on the rewrite's pool and deadline (AC-005.11): reads the
+     * comments there, asks the ai module, and passes the sections to {@code onAiDraft} only for an AI draft that
+     * finished in time; a fallback, failure or timeout passes nothing (AC-005.12). Only with the real AI.
      *
-     * @throws vn.tsolve.ai.exception.AiRewriteUnavailableException (503 MSG68) when the rewrite fails or is too slow
+     * @throws java.util.concurrent.RejectedExecutionException when the pool is full
      */
-    SolutionSections rewrite(SolutionSections sections);
+    void startDraft(
+            String summary, String description, Supplier<List<String>> comments, Consumer<SolutionSections> onAiDraft);
 }
