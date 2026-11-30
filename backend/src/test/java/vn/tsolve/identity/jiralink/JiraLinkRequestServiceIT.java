@@ -40,7 +40,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  */
 @ExtendWith(OutputCaptureExtension.class)
 @TestPropertySource(properties = "TSOLVE_SITE_ORIGIN_TEMPLATE=http://{slug}.localhost:8080")
-class JiraLinkRequestServiceTest extends AbstractSessionIT {
+class JiraLinkRequestServiceIT extends AbstractSessionIT {
 
     private static final WorkspaceRef ACME = InMemoryWorkspaceLookup.ACME;
     private static final WorkspaceRef BETA = InMemoryWorkspaceLookup.BETA;
