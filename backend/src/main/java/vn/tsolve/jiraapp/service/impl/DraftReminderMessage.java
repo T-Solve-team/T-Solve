@@ -10,35 +10,39 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.web.util.HtmlUtils;
+import org.springframework.web.util.UriUtils;
 import vn.tsolve.ticket.dto.OpenDraft;
 
 /**
  * The subject, plain-text body and HTML body of one writer's Draft reminder (jira-app AC-011.3): issue keys, dates and
- * Jira links only, never Solution text. The HTML follows the layout of ticket-review's review emails (KAN-333).
+ * issue links only, never Solution text. The HTML follows the layout of ticket-review's review emails (KAN-333).
  */
 public record DraftReminderMessage(String subject, String body, String html) {
 
     static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DAY =
             DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZONE);
-    static final String CLOSING = "Open the issue in Jira and use Continue draft in the T-Solve panel to submit it.";
+    static final String CLOSING = "Open the issue and use Continue draft in the T-Solve panel to submit it.";
+    static final String BUTTON = "Open issue";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-zA-Z]+)}}");
     private static final String TEMPLATE = template();
 
     /**
-     * `drafts` newest first, as the query returns them; `jiraSiteUrl` may be blank, then the rows carry no link;
-     * `fullName` may be blank, then the greeting is "Hi there,".
+     * `drafts` newest first, as the query returns them; `siteUrl` is the Workspace's tracker site — blank or not
+     * https, the rows carry no link and no button; `fullName` may be blank, then the greeting is "Hi there,".
      */
-    public static DraftReminderMessage of(List<OpenDraft> drafts, String jiraSiteUrl, String fullName) {
+    public static DraftReminderMessage of(List<OpenDraft> drafts, String siteUrl, String fullName) {
         String subject = drafts.size() == 1
                 ? "You have 1 unsubmitted Solution draft in T-Solve"
                 : "You have " + drafts.size() + " unsubmitted Solution drafts in T-Solve";
-        String site = jiraSiteUrl == null ? "" : jiraSiteUrl.strip().replaceAll("/+$", "");
+        String site = httpsSite(siteUrl);
         StringBuilder body = new StringBuilder();
         StringBuilder rows = new StringBuilder();
         for (OpenDraft draft : drafts) {
             String day = DAY.format(draft.updatedAt());
-            String link = site.isEmpty() ? "" : site + "/browse/" + draft.issueKey();
+            String link = site.isEmpty()
+                    ? ""
+                    : site + "/browse/" + UriUtils.encodePathSegment(draft.issueKey(), StandardCharsets.UTF_8);
             body.append("- ").append(draft.issueKey()).append(", last saved ").append(day);
             if (!link.isEmpty()) {
                 body.append(": ").append(link);
@@ -66,7 +70,24 @@ public record DraftReminderMessage(String subject, String body, String html) {
                 + "font:600 15px/1.45 Arial,sans-serif;color:#141a26;\">" + keyCell + "</td>\n"
                 + "          <td style=\"padding:10px 20px;border-top:1px solid #e6e9f0;"
                 + "font:14px/1.45 Arial,sans-serif;color:#6b7383;text-align:right;\">" + escape(day) + "</td>\n"
+                + "          <td style=\"padding:8px 20px 8px 0;border-top:1px solid #e6e9f0;text-align:right;"
+                + "white-space:nowrap;\">" + button(link) + "</td>\n"
                 + "        </tr>\n";
+    }
+
+    private static String button(String link) {
+        if (link.isEmpty()) {
+            return "";
+        }
+        return "<a href=\"" + escape(link) + "\" style=\"display:inline-block;padding:7px 14px;background:#5577FF;"
+                + "border-radius:6px;font:600 13px/1 Arial,sans-serif;color:#ffffff;text-decoration:none;\">" + BUTTON
+                + "</a>";
+    }
+
+    // As in ticket-review AC-010.8, only an https site gives the email a link.
+    private static String httpsSite(String siteUrl) {
+        String site = siteUrl == null ? "" : siteUrl.strip().replaceAll("/+$", "");
+        return site.startsWith("https://") && site.length() > "https://".length() ? site : "";
     }
 
     // One pass, so a value that happens to contain "{{...}}" stays literal text.
