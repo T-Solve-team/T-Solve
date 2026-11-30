@@ -23,7 +23,7 @@ class DraftReminderMessageTest {
     }
 
     @Test
-    void listsEveryOpenDraftWithItsVietnamDateAndJiraLink_AC_011_3() {
+    void listsEveryOpenDraftWithItsVietnamDateAndIssueLink_AC_011_3() {
         DraftReminderMessage message =
                 DraftReminderMessage.of(List.of(NEWER, OLDER), "https://acme.atlassian.net/", "Ngo Bao");
 
@@ -32,18 +32,21 @@ class DraftReminderMessageTest {
                         - SAM1-16, last saved 2026-11-14: https://acme.atlassian.net/browse/SAM1-16
                         - SAM1-9, last saved 2026-11-10: https://acme.atlassian.net/browse/SAM1-9
 
-                        Open the issue in Jira and use Continue draft in the T-Solve panel to submit it.
+                        Open the issue and use Continue draft in the T-Solve panel to submit it.
                         """);
     }
 
     @Test
-    void leavesOutTheLinkWithoutAJiraSiteUrl_AC_011_3() {
+    void leavesOutTheLinkAndButtonWithoutASiteUrl_AC_011_3() {
         DraftReminderMessage message = DraftReminderMessage.of(List.of(OLDER), " ", "Ngo Bao");
 
         assertThat(message.body())
                 .startsWith("- SAM1-9, last saved 2026-11-10\n")
                 .doesNotContain("http");
-        assertThat(message.html()).contains(">SAM1-9</td>").doesNotContain("href=");
+        assertThat(message.html())
+                .contains(">SAM1-9</td>")
+                .doesNotContain("href=")
+                .doesNotContain("Open issue");
     }
 
     @Test
@@ -60,7 +63,7 @@ class DraftReminderMessageTest {
                         "Hi Ngo Bao,",
                         "href=\"https://acme.atlassian.net/browse/SAM1-16\"",
                         "2026-11-14",
-                        "Open the issue in Jira and use Continue draft in the T-Solve panel to submit it.",
+                        "Open the issue and use Continue draft in the T-Solve panel to submit it.",
                         "You got this email because you have unsubmitted Solution drafts on T-Solve.",
                         "This is an automated message")
                 .doesNotContain("{{");
@@ -82,5 +85,36 @@ class DraftReminderMessageTest {
         assertThat(message.html())
                 .contains("Hi &lt;b&gt;Bao&lt;/b&gt; {{rows}},")
                 .doesNotContain("<b>Bao</b>");
+    }
+
+    @Test
+    void givesEveryRowAnOpenIssueButtonToTheIssue_AC_011_3() {
+        DraftReminderMessage message =
+                DraftReminderMessage.of(List.of(NEWER, OLDER), "https://acme.atlassian.net/", "Ngo Bao");
+
+        String html = message.html();
+        assertThat(html.split(">Open issue</a>", -1)).hasSize(3);
+        assertThat(html.split("href=\"https://acme.atlassian.net/browse/SAM1-16\"", -1))
+                .as("the key and the button both open the issue")
+                .hasSize(3);
+        assertThat(html.split("href=\"https://acme.atlassian.net/browse/SAM1-9\"", -1))
+                .hasSize(3);
+        assertThat(html).doesNotContain("Jira");
+    }
+
+    @Test
+    void linksNothingForASiteThatIsNotHttps_AC_011_3() {
+        DraftReminderMessage message = DraftReminderMessage.of(List.of(OLDER), "http://acme.atlassian.net", "Ngo Bao");
+
+        assertThat(message.body()).doesNotContain("http");
+        assertThat(message.html()).doesNotContain("href=").doesNotContain("Open issue");
+    }
+
+    @Test
+    void escapesTheIssueKeyInTheLink_AC_011_3() {
+        OpenDraft odd = new OpenDraft(WRITER, "SAM1-1\"><x", Instant.parse("2026-11-10T02:00:00Z"));
+        DraftReminderMessage message = DraftReminderMessage.of(List.of(odd), "https://acme.atlassian.net", "Ngo Bao");
+
+        assertThat(message.html()).doesNotContain("\"><x").contains("SAM1-1%22%3E%3Cx");
     }
 }
