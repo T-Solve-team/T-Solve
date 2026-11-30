@@ -19,7 +19,7 @@ Roles follow Report3's Permission Matrix; "Employee" = every signed-in user (eac
 | 1.3.3 | Hand Over Responsibilities (popup) | — | `users/HandOverResponsibilitiesModal` | Admin |
 | 2.1 | Workspace Setup | `/workspace-setup` | `workspace/WorkspaceSetupPage` | Admin |
 | 2.2 | Workspace Settings | `/workspace-settings` | `workspace/WorkspaceSettingsPage` | Admin |
-| 2.3 | Department Detail | `/workspace-settings/departments/:departmentId` | `workspace/DepartmentDetailPage` | Admin |
+| 2.3 | Department Detail (popup on 2.2, kept as `?department=<id>`) | — | `workspace/DepartmentDetailModal` | Admin |
 | 2.4 | Delete Department (popup) | — | `workspace/DeleteDepartmentModal` | Admin |
 | 3.1 | Jira Integration | `/jira-integration` | `jira-integration/JiraIntegrationPage` | Admin, Project Manager |
 | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | `jira-integration/ProjectDetailPage` | Project Manager |

@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-01 | STORY-005 | **2.3 Department Detail is a popup (workspace KAN-493).** AC-005.1 drops the 2.3 row; AC-005.2 adds the popup 2.3 Department Detail (no path of its own; it is kept as `?department=<id>` on 2.2) | User, 2026-12-01 (KAN-493) |
 | 2026-12-01 | STORY-004, STORY-005 | **Jira Integration for Project Managers only; Triage History hidden (KAN-491).** AC-004.1: the Admin menu drops Jira Integration. AC-005.1: 3.1 Jira Integration allows Project Manager only. Add AC-004.5: Triage History is temporarily hidden for every Role — no menu item and no `/triage-history` route (the not-found page), so no Triage History request; the 10.1 row of AC-005.1 and the Triage History item of AC-004.1 apply again once it is shown. Frontend only: the backend and the API contract do not change | User, 2026-12-01 (KAN-491) |
 | 2026-11-17 | STORY-006 | **MSG117 text (identity KAN-362).** AC-006.1 adds one exception: MSG117 holds "`{space_name}` already has the maximum of 3 Knowledge Managers." instead of the Report3 text, because a Space may now have up to three Knowledge Managers. No criterion added or removed | User (Dương), 2026-11-17 |
 | 2026-10-22 | STORY-001..STORY-010 | Initial spec from Report3 and decisions D1–D6 | Bring the web app base in line with Report3 (KAN-57, KAN-58) |
@@ -141,7 +142,6 @@ owner: BA
     | 1.3.2 | User Detail | `/users/new`, `/users/:userId` | Admin |
     | 2.1 | Workspace Setup | `/workspace-setup` | Admin |
     | 2.2 | Workspace Settings | `/workspace-settings` | Admin |
-    | 2.3 | Department Detail | `/workspace-settings/departments/:departmentId` | Admin |
     | 3.1 | Jira Integration | `/jira-integration` | Project Manager |
     | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | Project Manager |
     | 5.1 | Import Tickets | `/import` | Project Manager |
@@ -163,7 +163,7 @@ owner: BA
     | 12.1 | Knowledge Chatbot | `/chatbot` | Employee |
 
   - AC-005.2: THE web app SHALL give these popups no path and SHALL name each in the `routes.ts` of its feature:
-    1.3.3 Hand Over Responsibilities, 2.4 Delete Department, 5.3 Import Ticket Preview, 7.2 Request Changes, 7.3
+    1.3.3 Hand Over Responsibilities, 2.3 Department Detail, 2.4 Delete Department, 5.3 Import Ticket Preview, 7.2 Request Changes, 7.3
     Reject Ticket, 8.1 Give Feedback, 10.2 Triage Result Detail, 11.5 Folder (9.3 Audit Entry Detail is deleted,
     D18).
   - AC-005.3: WHILE a placeholder screen is not built by its module, THE web app SHALL show a placeholder with the
