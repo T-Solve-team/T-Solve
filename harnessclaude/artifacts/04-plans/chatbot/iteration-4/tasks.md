@@ -83,3 +83,25 @@ text and the web citation leave a null section out.
 - Test: `ChatbotSourceTest`, `TicketSolution` test
 **Dependencies:** search Task 27
 **Estimated size:** small
+
+---
+
+## Task 30: Off-topic follow-ups, duplicate tickets and NO_ANSWER (KAN-492)
+
+**Story:** STORY-001, STORY-005, STORY-009
+**Feature:** answer-quality-kan-492
+**Jira:** KAN-492 · branch `fix/KAN-492-chatbot-answer-quality` · BUG-419 to BUG-423
+**Description:** Spec changelog 2026-12-01. AC-009.2: the classifier prompt counts questions about the chatbot itself
+as `OFF_TOPIC` and decides from the new message. AC-005.3, AC-005.5: the model replies `NO_ANSWER` when the sources
+do not answer, which is `NO_SOURCE` with no reminder call (and after the reminder, even with markers); every word in
+the question's language. AC-005.2: fetch 3 × the limit of tickets and skip a ticket repeating a kept Solution.
+AC-001.7: drop spaces before a marker.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/chatbot/answer/service/ChatbotRetrieval.java`,
+  `…/service/impl/AnswerPrompt.java`, `…/service/impl/ChatbotAnswerServiceImpl.java`, `…/service/impl/ClassifierPrompt.java`,
+  `frontend/src/features/chatbot/components/ChatAnswer.tsx`
+- Test: `ChatbotRetrievalTest` (new), `AnswerPromptTest`, `ChatbotAnswerServiceImplTest`, `ClassifierPromptTest`,
+  `KnowledgeChatbotPage.test.tsx`
+**Covers:** AC-001.7, AC-005.2, AC-005.3, AC-005.5, AC-009.2
+**Dependencies:** none
+**Estimated size:** small
