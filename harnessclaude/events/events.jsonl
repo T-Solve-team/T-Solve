@@ -2508,3 +2508,5 @@
 {"ts":"2026-11-30T19:41:10.393Z","type":"spec-approved","module":"workspace","specHash":"94f49803bd80fa148c3bd96bb46d9cc51dd1e59000fbfc79f495f6100e8ce566"}
 {"ts":"2026-11-30T19:41:13.463Z","type":"spec-approved","module":"fe-foundation","specHash":"dce16feba429e86e5961edc9b3bccc7af3171cc56c4989d4b60edcd1969e7b54"}
 {"ts":"2026-12-01T00:03:21.673Z","type":"spec-approved","module":"workspace","specHash":"acd5de39865d6a724261471affaaefa318c79d9a1d5eeb29907fa51e028ed2b3"}
+{"ts":"2026-12-01T01:13:16.882Z","type":"spec-approved","module":"tracker","specHash":"5cbaf047d1053ffcf03873abaaab8ba14964952dd1214f8fb18512dd0ddf51e2"}
+{"ts":"2026-12-01T01:13:19.715Z","type":"spec-approved","module":"project-integration","specHash":"f2baba64fc9603ec100ebd1f546706a3137af40ea3405dfb5ae360c68435f8d9"}

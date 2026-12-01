@@ -19,6 +19,7 @@ the request belongs to; **discovery** = finding that database from the request (
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-01 | STORY-015 | New STORY-015 (AC-015.1 to AC-015.6): read the projects the Workspace's Jira App can see for the Project module's Add project list; new `TrackerProjectService.listProjects()` and `TicketTrackerClient.searchProjects` | project-integration KAN-495 (user, 2026-12-01): Add project picks from the site's project list |
 | 2026-10-21 | STORY-001..010 | Initial spec | — |
 | 2026-10-21 | STORY-002, 005, 006, 007, 008, 010 | Aligned with SRS System Messages: site entered by the Admin in Workspace Setup (MSG61); MSG80 suggestion comment for Simple issues only; no reminder comment, Solution Form closes with an empty Solution (MSG70); panel needs sign-in (MSG62); reporter answers MSG81 without sign-in | SRS is the team's contract. The reporter rule interprets MSG62 vs MSG81 — to be confirmed with the SRS author / triage owner |
 | 2026-10-21 | STORY-005 | Add AC-005.5: MSG80 without the "Related documents" sentence when there are no links | Edge case found in planning; SRS silent — tell the SRS author |
@@ -178,6 +179,23 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-014.2: IF the Workspace has no service account, or the read answers anything but 200, times out, is unreachable or has an unreadable body, THEN THE tracker SHALL return an empty list and SHALL not let an exception cross the service boundary.
   - AC-014.3: THE read SHALL use the `JiraClient` gateway Bearer authentication and timeouts of AC-013.10, SHALL persist no data, and its logs SHALL carry only the issue key, the HTTP status when available and the outcome, never a comment's text or the API token.
 
+### STORY-015: List the Jira site's projects for the Project module (KAN-495)
+- As the Project module, I want the projects the Workspace's Jira App can see, so that a Project Manager picks Projects
+  from a list instead of typing keys.
+- Acceptance:
+  - AC-015.1: WHEN `TrackerProjectService.listProjects()` is called and every page read with the Workspace's Jira App account answers 200, THE tracker SHALL return `FOUND` with every project of every page as `{key, name}` in the order received; it SHALL read `GET /rest/api/3/project/search` with `orderBy=key`, `maxResults=50` and `startAt` from 0, and read the next page while `isLast` is false.
+  - AC-015.2: THE tracker SHALL read at most 20 pages (1,000 projects) and return what it has read when that limit is
+    reached.
+  - AC-015.3: IF `JiraServiceAccount.current()` returns no account, THEN THE tracker SHALL return `DENIED` without
+    calling Jira.
+  - AC-015.4: IF a page answers 401, 403 or another 4xx except 429, THEN THE tracker SHALL return `DENIED`; IF a page
+    answers 5xx or 429, times out, is unreachable, has an unreadable body or a project without a nonblank key or name,
+    THEN THE tracker SHALL return `UNAVAILABLE`; in both cases with no partial list and no exception crossing the
+    service boundary.
+  - AC-015.5: THE read SHALL use the `JiraClient` gateway Bearer authentication and timeouts of AC-013.10.
+  - AC-015.6: THE read SHALL persist no data, and its logs SHALL carry only the page number, the HTTP status when
+    available, the number of projects and the outcome, never the token or a Jira response body.
+
 ## Out of Scope
 - Discovery: finding the tenant database from the request (catalog `tenant_workspace`, by site name or Jira
   `cloudId`), and refusing a FIT whose cloudId belongs to no Workspace (was AC-001.6).
@@ -229,6 +247,8 @@ service and client operations for STORY-013; it does not change those earlier co
 |----------------|-------|------------------|
 | `tracker.service.TrackerProjectService.findProject(String projectKey)` | Normalised Jira key from Project; Workspace already bound | `tracker.dto.TrackerProjectLookup(outcome, key, statuses)`; project read first, statuses read next using the returned canonical key. Uses `JiraServiceAccount.current()`, not a Project credential. No database transaction or call back into Project. |
 | `tracker.client.TicketTrackerClient.findProject(JiraAccount account, String projectKey)` | Workspace service account and key | `Optional<String>` containing the canonical key from `GET /rest/api/3/project/{key}`, or empty on 404. Same `JiraClient` and status-only client exceptions as STORY-012 for other failures (KAN-127 D56). |
+| `tracker.service.TrackerProjectService.listProjects()` | Workspace already bound | `tracker.dto.TrackerProjectList(outcome, projects)` with `projects` a list of `tracker.dto.TrackerProjectRef(key, name)`; only `FOUND` carries projects (STORY-015). |
+| `tracker.client.TicketTrackerClient.searchProjects(JiraAccount account, int startAt)` | Workspace account and page start | `tracker.dto.TrackerProjectPage(projects, isLast)` from `GET /rest/api/3/project/search?orderBy=key&startAt=..&maxResults=50`; same client exceptions as `findProject`. |
 | `tracker.client.TicketTrackerClient.projectStatuses(JiraAccount account, String projectKey)` | Same account and canonical key | `List<tracker.dto.TrackerStatus>` from `GET /rest/api/3/project/{key}/statuses`; flattened across issue types in encounter order. Service returns each id once, first occurrence wins. |
 
 `TrackerProjectLookup` has `outcome` = `FOUND`, `NOT_FOUND`, `DENIED` or `UNAVAILABLE`; `key` is the canonical
