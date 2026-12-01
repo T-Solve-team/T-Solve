@@ -592,6 +592,30 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/projects/jira-projects:
+    get:
+      tags: [projects]
+      operationId: listJiraProjects
+      summary: List the Jira projects the Workspace's Jira App can see (Project Manager only).
+      description: >
+        project-integration STORY-012 (KAN-495). Every project the Jira App can read
+        (at most 1,000), ordered by key, each with its link state for the caller:
+        AVAILABLE (no Project holds the key), REMOVED (a Removed Project of the caller's
+        Department the caller may reconnect), THIS_DEPARTMENT (an Active Project of the
+        caller's Department) or LINKED (any other); no other Department is named. Writes
+        nothing. 401 MSG07; 403 MSG08 for non-Project Managers, inactive callers or a
+        missing/inactive own Department; 500 MSG06 for an unbound Workspace; 503 MSG06
+        when the Jira App holds no token or Jira refuses or does not answer.
+      responses:
+        '200':
+          description: The Jira projects with their link state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraProjectList' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/projects:
     post:
       tags: [projects]
@@ -4246,6 +4270,23 @@ components:
         id: { type: string, description: Opaque nonblank Jira status id. }
         name: { type: string, description: Nonblank Jira status name. }
         done: { type: boolean, description: Whether the Jira status category is done. }
+    JiraProjectList:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items: { $ref: '#/components/schemas/JiraProject' }
+    JiraProject:
+      type: object
+      required: [jiraProjectKey, name, link]
+      properties:
+        jiraProjectKey: { type: string }
+        name: { type: string }
+        link:
+          type: string
+          enum: [AVAILABLE, REMOVED, THIS_DEPARTMENT, LINKED]
+          description: Whether the project is already in T-Solve, from the caller's point of view.
     ProjectConnectionTest:
       type: object
       required: [jiraProjectKey, statuses, reconnect, doneStatusIds, reviewRange]
