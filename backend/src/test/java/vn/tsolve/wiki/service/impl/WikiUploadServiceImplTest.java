@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,6 +65,7 @@ import vn.tsolve.wiki.repository.FolderRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
 import vn.tsolve.wiki.repository.WikiSearchRepository;
 import vn.tsolve.wiki.service.DocumentTypeClassifier;
+import vn.tsolve.wiki.service.TextCleaner;
 import vn.tsolve.wiki.service.TextExtractor;
 import vn.tsolve.worker.service.TenantJobService;
 import vn.tsolve.worker.service.WebJobQueue;
@@ -79,13 +82,14 @@ class WikiUploadServiceImplTest {
     private final UUID user = UUID.randomUUID();
     private final UUID space = UUID.randomUUID();
     private final LlmClient llm = mock(LlmClient.class);
-    private final DocumentTypeClassifier classifier = new DocumentTypeClassifier(llm, new ObjectMapper(), "3s", "60s");
+    private final DocumentTypeClassifier classifier =
+            spy(new DocumentTypeClassifier(llm, new ObjectMapper(), "3s", "60s"));
     private final WikiUploadServiceImpl service = new WikiUploadServiceImpl(
             documents,
             folders,
             access,
             spaces,
-            new TextExtractor(),
+            new TextExtractor(new TextCleaner()),
             classifier,
             provider(FileStorage.class, storage),
             audit,
@@ -133,6 +137,22 @@ class WikiUploadServiceImplTest {
         });
         assertThat(storage.files).isEmpty();
         verifyNoInteractions(documents, audit, jobs);
+    }
+
+    @Test
+    void treatsZeroWidthOnlyDocxAsUnreadable_AC_008_1() throws IOException {
+        var result = service.extract(user, space, List.of(docx("\u200b")));
+
+        assertThat(result.getFirst().result()).isEqualTo("UNREADABLE");
+    }
+
+    @Test
+    void passesCleanedDocxTextToClassifier_AC_008_1() throws IOException {
+        when(llm.chat(any(), any())).thenReturn("{\"documentType\":\"GUIDE\"}");
+
+        service.extract(user, space, List.of(docx("Wiki\u200b\u00a0guide")));
+
+        verify(classifier).classify(any(), eq("Wiki guide\n"), any());
     }
 
     @Test
@@ -507,7 +527,7 @@ class WikiUploadServiceImplTest {
                 folders,
                 access,
                 spaces,
-                new TextExtractor(),
+                new TextExtractor(new TextCleaner()),
                 classifier,
                 provider(FileStorage.class, recording),
                 audit,
@@ -553,7 +573,7 @@ class WikiUploadServiceImplTest {
                 folders,
                 access,
                 spaces,
-                new TextExtractor(),
+                new TextExtractor(new TextCleaner()),
                 classifier,
                 new StaticListableBeanFactory().getBeanProvider(FileStorage.class),
                 audit,
@@ -580,7 +600,7 @@ class WikiUploadServiceImplTest {
                 folders,
                 access,
                 spaces,
-                new TextExtractor(),
+                new TextExtractor(new TextCleaner()),
                 classifier,
                 provider(FileStorage.class, storage),
                 audit,
@@ -606,7 +626,7 @@ class WikiUploadServiceImplTest {
                 folders,
                 access,
                 spaces,
-                new TextExtractor(),
+                new TextExtractor(new TextCleaner()),
                 classifier,
                 provider(FileStorage.class, storage),
                 audit,
@@ -659,6 +679,15 @@ class WikiUploadServiceImplTest {
         try (var input = getClass().getResourceAsStream("/wiki/" + fixture)) {
             return new MockMultipartFile("files", name, "application/octet-stream", input.readAllBytes());
         }
+    }
+
+    private MockMultipartFile docx(String text) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var document = new XWPFDocument()) {
+            document.createParagraph().createRun().setText(text);
+            document.write(bytes);
+        }
+        return new MockMultipartFile("files", "guide.docx", "application/octet-stream", bytes.toByteArray());
     }
 
     private void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String code, String field) {

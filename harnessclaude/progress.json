@@ -247,7 +247,9 @@
         "wiki-document-type": "pending",
         "wiki-typed-chunking": "pending",
         "wiki-document-type-ui": "pending",
-        "wiki-preview-file": "passing"
+        "wiki-preview-file": "passing",
+        "wiki-text-cleaning": "passing",
+        "wiki-passage-cleaning": "passing"
       },
       "lastUpdated": "2026-11-23T08:12:44.152Z",
       "branch": "feat/wiki",
@@ -402,15 +404,16 @@
         "marker-only-answer": "evaluating",
         "answer-sources": "passing",
         "rag-eval-runner": "passing",
-        "nullable-cited-sections": "passing"
+        "nullable-cited-sections": "passing",
+        "answer-quality-kan-492": "evaluating"
       },
-      "lastUpdated": "2026-11-27T12:08:59.309Z",
+      "lastUpdated": "2026-11-30T20:06:00.306Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "04930221812bdcb46b8f21472fe17b9c8df175b2"
+        "default": "6277172b4ad06907d75c649c6c4b36fd8f5661e4"
       }
     },
     "jira-app": {
