@@ -144,11 +144,13 @@ describe('Add projects popup', () => {
       .map((row) => row.textContent ?? '');
     expect(keys[0]).toContain('HR');
     expect(keys[1]).toContain('OLD');
-    // OLD reconnects with its stored Review range 7; HR is new with 3.
-    expect(within(dialog).getByRole('spinbutton', { name: 'Review range of OLD' })).toHaveValue(
+    // OLD reconnects with its stored Review deadline 7; HR is new with 3.
+    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of OLD' })).toHaveValue(
       '7',
     );
-    expect(within(dialog).getByRole('spinbutton', { name: 'Review range of HR' })).toHaveValue('3');
+    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of HR' })).toHaveValue(
+      '3',
+    );
   });
 
   it('AC-009.8 shows the message of a failed test on its row and leaves it out of Save', async () => {
@@ -159,16 +161,18 @@ describe('Add projects popup', () => {
     expect(button(dialog, 'Save 1 projects')).toBeEnabled();
   });
 
-  it('AC-009.9 Apply to all copies the Review range into every row', async () => {
+  it('AC-009.9 Apply to all copies the Review deadline into every row', async () => {
     const { user, dialog } = await renderPopup();
     await choose(user, dialog, 'HR', 'NEW');
     await settled(dialog);
-    const forAll = within(dialog).getByRole('spinbutton', { name: 'Review range for all' });
+    const forAll = within(dialog).getByRole('spinbutton', { name: 'Review deadline for all' });
     await user.clear(forAll);
     await user.type(forAll, '9');
     await user.click(button(dialog, 'Apply to all'));
-    expect(within(dialog).getByRole('spinbutton', { name: 'Review range of HR' })).toHaveValue('9');
-    expect(within(dialog).getByRole('spinbutton', { name: 'Review range of NEW' })).toHaveValue(
+    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of HR' })).toHaveValue(
+      '9',
+    );
+    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of NEW' })).toHaveValue(
       '9',
     );
   });
@@ -187,36 +191,63 @@ describe('Add projects popup', () => {
     expect(within(dialog).getByText('0 selected')).toBeInTheDocument();
   });
 
-  it('AC-009.11 checks Review range and Done statuses before any Save request', async () => {
+  it('AC-009.7 shows the Review deadline with its help text and no Done statuses field (KAN-496)', async () => {
+    const { user, dialog } = await renderPopup();
+    await choose(user, dialog, 'HR');
+    await settled(dialog);
+    expect(within(dialog).getAllByText('Review deadline (days)').length).toBeGreaterThan(0);
+    expect(
+      within(dialog).getByText(
+        'Days the Project Manager has to review a Solution before the ticket expires.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText('Done statuses')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('AC-009.11 checks the Review deadline before any Save request', async () => {
+    const { user, dialog, spy } = await renderPopup();
+    await choose(user, dialog, 'HR', 'NEW');
+    await settled(dialog);
+    const newRange = within(dialog).getByRole('spinbutton', { name: 'Review deadline of NEW' });
+    await user.clear(newRange);
+    await user.type(newRange, '0');
+    await user.click(button(dialog, 'Save 2 projects'));
+    expect(await within(dialog).findByText(msg('MSG44'))).toBeInTheDocument();
+    await user.clear(newRange);
+    await user.click(button(dialog, 'Save 2 projects'));
+    expect(
+      await within(dialog).findByText(msg('MSG01', { field_name: 'Review deadline (days)' })),
+    ).toBeInTheDocument();
+    expect(spy.creates).toHaveLength(0);
+  });
+
+  it('AC-009.12 sends every status of a project that has none in the Done category (KAN-496)', async () => {
     server.use(
       http.post(`*${TEST}`, async ({ request }) => {
         const { jiraProjectKey } = (await request.json()) as { jiraProjectKey: string };
         return HttpResponse.json<ProjectConnectionTest>({
           jiraProjectKey,
-          statuses: [{ id: '10002', name: 'Done', done: true }],
+          statuses: [
+            { id: '1', name: 'Open', done: false },
+            { id: '2', name: 'Shipped', done: false },
+          ],
           reconnect: false,
-          doneStatusIds: jiraProjectKey === 'HR' ? [] : ['10002'],
+          doneStatusIds: [],
           reviewRange: 3,
         });
       }),
     );
     const { user, dialog, spy } = await renderPopup();
-    await choose(user, dialog, 'HR', 'NEW');
+    await choose(user, dialog, 'HR');
     await settled(dialog);
-    const newRange = within(dialog).getByRole('spinbutton', { name: 'Review range of NEW' });
-    await user.clear(newRange);
-    await user.type(newRange, '0');
-    await user.click(button(dialog, 'Save 2 projects'));
-    expect(
-      await within(dialog).findByText(msg('MSG01', { field_name: 'Done statuses' })),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByText(msg('MSG44'))).toBeInTheDocument();
-    await user.clear(newRange);
-    await user.click(button(dialog, 'Save 2 projects'));
-    expect(
-      await within(dialog).findByText(msg('MSG01', { field_name: 'Review range' })),
-    ).toBeInTheDocument();
-    expect(spy.creates).toHaveLength(0);
+    await user.click(button(dialog, 'Save 1 projects'));
+    await waitFor(() => expect(spy.creates).toHaveLength(1), { timeout: 5000 });
+    expect(spy.creates[0]).toEqual({
+      jiraProjectKey: 'HR',
+      doneStatusIds: ['1', '2'],
+      reviewRange: 3,
+    });
   });
 
   it('AC-009.12 AC-009.13 saves each row in order, closes, shows MSG05 once and refreshes the Projects', async () => {

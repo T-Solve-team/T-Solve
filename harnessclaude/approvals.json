@@ -1795,8 +1795,8 @@
     }
   },
   "project-integration": {
-    "specHash": "f2baba64fc9603ec100ebd1f546706a3137af40ea3405dfb5ae360c68435f8d9",
-    "approvedAt": "2026-12-01T01:13:19.713Z",
+    "specHash": "b0316d2a09413a6fc5ec2f28a80b0f25b7afa970c5274dc096aa0fb1e0fadced",
+    "approvedAt": "2026-12-01T04:41:21.974Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Project Manager of a Project requests , THE backend SHALL answer 200 with the Project id, Jira project key, Department name, the Project Manager's full name and the status ( or ).",
@@ -1910,12 +1910,12 @@
       "AC-009.4": "THE first step SHALL show \"<n> selected\" and a \"Next\" button that is disabled while nothing is selected and",
       "AC-009.5": "IF the list cannot be loaded, THEN THE web app SHALL show in the popup the message of the returned code and",
       "AC-009.6": "WHEN the Project Manager clicks Next, THE web app SHALL show the second step, \"Settings\", with one row per",
-      "AC-009.7": "WHEN a row's connection test answers 200, THE row SHALL show the project's key and name, a \"Done statuses\"",
+      "AC-009.7": "WHEN a row's connection test answers 200, THE row SHALL show the project's key and name and a \"Review",
       "AC-009.8": "IF a row's connection test fails, THEN THE row SHALL show the message of the returned code with its",
-      "AC-009.9": "THE second step SHALL offer a \"Review range\" field with an \"Apply to all\" button that copies its value",
+      "AC-009.9": "THE second step SHALL offer a \"Review deadline (days)\" field with an \"Apply to all\" button that copies",
       "AC-009.10": "THE second step SHALL give each row a remove action that takes the project out of the selection;",
-      "AC-009.11": "IF a row has no Done status, an empty Review range, or a Review range that is not a whole number from 1 through 2,147,483,647 when Save is clicked, THEN THE web app SHALL show below that row's field MSG01 with params , MSG01 with params  or MSG44 respectively, and send no request.",
-      "AC-009.12": "WHEN Save is clicked and every row that has settings passes the checks of AC-009.11, THE web app SHALL send one  per such row, one at a time in row order, with the row's tested canonical , selected  and numeric , however often Save is clicked while they run; the button SHALL read \"Save <n> projects\" with n those rows.",
+      "AC-009.11": "IF a row has an empty Review deadline, or one that is not a whole number from 1 through 2,147,483,647 when Save is clicked, THEN THE web app SHALL show below that row's field MSG01 with params  or MSG44 respectively, and send no request.",
+      "AC-009.12": "WHEN Save is clicked and every row that has settings passes the checks of AC-009.11, THE web app SHALL send one  per such row, one at a time in row order, with the row's tested canonical , the test's  (every returned status id when that list is empty) and the numeric Review deadline as , however often Save is clicked while they run; the button SHALL read \"Save <n> projects\" with n those rows.",
       "AC-009.13": "WHEN every Save request answers 201 or 200, THE web app SHALL close the popup, show MSG05 as a toast and",
       "AC-009.14": "IF one or more Save requests fail, THEN THE web app SHALL keep the popup open on the second step, take",
       "AC-009.15": "WHILE the list request, a connection test or a Save request runs, THE web app SHALL prevent Next, Back,",

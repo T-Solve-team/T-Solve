@@ -2515,6 +2515,7 @@
 {"ts":"2026-12-01T00:03:21.673Z","type":"spec-approved","module":"workspace","specHash":"acd5de39865d6a724261471affaaefa318c79d9a1d5eeb29907fa51e028ed2b3"}
 {"ts":"2026-12-01T01:13:16.882Z","type":"spec-approved","module":"tracker","specHash":"5cbaf047d1053ffcf03873abaaab8ba14964952dd1214f8fb18512dd0ddf51e2"}
 {"ts":"2026-12-01T01:13:19.715Z","type":"spec-approved","module":"project-integration","specHash":"f2baba64fc9603ec100ebd1f546706a3137af40ea3405dfb5ae360c68435f8d9"}
+{"ts":"2026-12-01T04:41:21.982Z","type":"spec-approved","module":"project-integration","specHash":"b0316d2a09413a6fc5ec2f28a80b0f25b7afa970c5274dc096aa0fb1e0fadced"}
 {"ts":"2026-11-22T18:05:46.959Z","type":"feature-status","module":"wiki","feature":"wiki-text-cleaning","from":null,"to":"pending"}
 {"ts":"2026-11-22T18:05:47.246Z","type":"feature-status","module":"wiki","feature":"wiki-passage-cleaning","from":null,"to":"pending"}
 {"ts":"2026-11-22T18:06:16.358Z","type":"feature-status","module":"wiki","feature":"wiki-text-cleaning","from":"pending","to":"in-progress"}

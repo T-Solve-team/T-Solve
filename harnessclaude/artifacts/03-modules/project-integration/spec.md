@@ -15,6 +15,7 @@ Covers UC-16 Add a Project only (KAN-127), including reconnecting a Removed Proj
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-01 | STORY-009 | **No Done statuses in Add projects; "Review deadline (days)" (KAN-496).** AC-009.7 drops the "Done statuses" multi-select and renames "Review range" to "Review deadline (days)" with a help text; AC-009.9 renames the "Apply to all" field; AC-009.11 drops the Done statuses check; AC-009.12 sends the test's `doneStatusIds`, or every returned status id when it is empty. The API and the backend do not change | User, 2026-12-01: T-Solve decides Done from Jira's Done status category, so the chosen statuses are not used; "Review range" was unclear (KAN-496) |
 | 2026-12-01 | STORY-009, STORY-010, STORY-012 | **Pick several Projects from the Jira site's list (KAN-495).** New STORY-012 (AC-012.1 to AC-012.7): `GET /api/v1/projects/jira-projects` lists the projects the Jira App can see with their link state, without naming another Department. STORY-009 rewritten (AC-009.1 to AC-009.18): a two-step "Add projects" popup (choose projects, then settings per project from today's connection test, Review range can be applied to all) that saves with today's `POST /api/v1/projects` once per project; the typed "Project key" field is removed. AC-010.1 and AC-010.8 cover the four endpoints. STORY-004 to STORY-006 are unchanged | User, 2026-12-01: one request per project, linked rows without the Department name, list only (KAN-495) |
 | 2026-11-13 | STORY-001, STORY-002 | Initial spec: UC-15 Add Ticket Resolver to Project | KAN-128; scope "KAN-128 only" chosen by the user on 13/11 |
 | 2026-11-13 | STORY-001, STORY-002 | Builder check (before approval): no Project Manager case and MSG54 removed (only the Project Manager opens 3.2), AC-001.7/001.8 renumbered 001.6/001.7; 404 only for Project Manager callers; null full names last; no Department filter on candidates; `q` trimmed; DB time; ids in order sent; popup loads at once; AC-002.16 audit label | Builder check findings 1, 2, 4, 7, 13–17 |
@@ -231,17 +232,18 @@ These are known limits of the current dependencies, not defects of this story.
     a "Try again" action that sends the list request again; IF the list is empty, THEN it SHALL show MSG04.
   - AC-009.6: WHEN the Project Manager clicks Next, THE web app SHALL show the second step, "Settings", with one row per
     selected project in key order, and SHALL send one `POST /api/v1/projects/connection-test` per row with its key.
-  - AC-009.7: WHEN a row's connection test answers 200, THE row SHALL show the project's key and name, a "Done statuses"
-    multi-select of every returned status by name (name and id when names repeat) preselected from `doneStatusIds`,
-    and a "Review range" field prefilled from `reviewRange`; WHILE its test runs, the row SHALL show the loading state.
+  - AC-009.7: WHEN a row's connection test answers 200, THE row SHALL show the project's key and name and a "Review
+    deadline (days)" field prefilled from `reviewRange` with the help text "Days the Project Manager has to review a
+    Solution before the ticket expires.", and no Done statuses field; WHILE its test runs, the row SHALL show the
+    loading state.
   - AC-009.8: IF a row's connection test fails, THEN THE row SHALL show the message of the returned code with its
     params and no settings, and that project SHALL not be saved; the other rows are not affected.
-  - AC-009.9: THE second step SHALL offer a "Review range" field with an "Apply to all" button that copies its value
-    into the Review range of every row that has settings.
+  - AC-009.9: THE second step SHALL offer a "Review deadline (days)" field with an "Apply to all" button that copies
+    its value into the Review deadline of every row that has settings.
   - AC-009.10: THE second step SHALL give each row a remove action that takes the project out of the selection;
     removing the last row SHALL return to the first step. "Back" SHALL return to the first step keeping the selection.
-  - AC-009.11: IF a row has no Done status, an empty Review range, or a Review range that is not a whole number from 1 through 2,147,483,647 when Save is clicked, THEN THE web app SHALL show below that row's field MSG01 with params `{field_name: "Done statuses"}`, MSG01 with params `{field_name: "Review range"}` or MSG44 respectively, and send no request.
-  - AC-009.12: WHEN Save is clicked and every row that has settings passes the checks of AC-009.11, THE web app SHALL send one `POST /api/v1/projects` per such row, one at a time in row order, with the row's tested canonical `jiraProjectKey`, selected `doneStatusIds` and numeric `reviewRange`, however often Save is clicked while they run; the button SHALL read "Save <n> projects" with n those rows.
+  - AC-009.11: IF a row has an empty Review deadline, or one that is not a whole number from 1 through 2,147,483,647 when Save is clicked, THEN THE web app SHALL show below that row's field MSG01 with params `{field_name: "Review deadline (days)"}` or MSG44 respectively, and send no request.
+  - AC-009.12: WHEN Save is clicked and every row that has settings passes the checks of AC-009.11, THE web app SHALL send one `POST /api/v1/projects` per such row, one at a time in row order, with the row's tested canonical `jiraProjectKey`, the test's `doneStatusIds` (every returned status id when that list is empty) and the numeric Review deadline as `reviewRange`, however often Save is clicked while they run; the button SHALL read "Save <n> projects" with n those rows.
   - AC-009.13: WHEN every Save request answers 201 or 200, THE web app SHALL close the popup, show MSG05 as a toast and
     invalidate the generated `listProjects` query key.
   - AC-009.14: IF one or more Save requests fail, THEN THE web app SHALL keep the popup open on the second step, take
