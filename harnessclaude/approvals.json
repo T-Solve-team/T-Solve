@@ -243,8 +243,8 @@
     }
   },
   "chatbot": {
-    "specHash": "35b73334e2c96a46fe9de63aad94ae5c52e854d72f8cd1ef201a0d5dca2254c9",
-    "approvedAt": "2026-11-27T07:58:22.891Z",
+    "specHash": "9810d0615794075a1605f9ba8a995e11f5afb74f11a53533397ffae8b2b71dd6",
+    "approvedAt": "2026-11-30T19:25:54.913Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -298,7 +298,7 @@
       "AC-005.2": "THE backend SHALL keep at most  (default 5) sources of both kinds together, most",
       "AC-005.3": "WHEN at least one source is kept, THE backend SHALL call the  module's  once (once more only as in",
       "AC-005.4": "IF no source reaches , THEN THE backend SHALL not call the chat model and",
-      "AC-005.5": "IF the model's text has no kept  marker or no letter or digit outside its markers, THEN THE backend SHALL",
+      "AC-005.5": "IF the model's text contains , THEN THE backend SHALL answer  as in AC-005.4 with",
       "AC-005.6": "WHEN an answer is returned, THE backend SHALL store one  row (the user's id, the",
       "AC-005.7": "IF the AI fails or the ask is too slow, THEN THE backend SHALL answer 503 with MSG06, store no row",
       "AC-005.8": "IF  is missing or blank, THEN THE backend SHALL answer 400 with field error MSG01 on",
