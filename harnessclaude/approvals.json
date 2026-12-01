@@ -977,8 +977,8 @@
     }
   },
   "tracker": {
-    "specHash": "5cbaf047d1053ffcf03873abaaab8ba14964952dd1214f8fb18512dd0ddf51e2",
-    "approvedAt": "2026-12-01T01:13:16.874Z",
+    "specHash": "8734c2a3329c58d3ef42443540b90fbfdaf0721f175b14a5a6a9658ed7b39911",
+    "approvedAt": "2026-12-01T05:41:04.934Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -988,7 +988,7 @@
       "AC-001.5": "IF the FIT is expired or not yet valid, or has no , THEN THE tracker SHALL respond 401 with MSG08.",
       "AC-001.7": "THE tracker SHALL never write a FIT to a log or to an error response.",
       "AC-001.8": "IF Atlassian's JWKS cannot be fetched and no cached key matches, THEN THE tracker SHALL respond 503 with MSG06 and record the error type.",
-      "AC-003.1": "WHEN an \"issue created\" event arrives whose  is the Jira project key of an ACTIVE T-Solve Project, THE tracker SHALL store a suggestion result with that Project, the issue key, no sources, no suggested solution and no reporter answer, and respond 202.",
+      "AC-003.1": "WHEN an \"issue created\" event arrives whose  is the Jira project key of an ACTIVE T-Solve Project and the issue has no label  (AC-011.8), THE tracker SHALL store a suggestion result with that Project, the issue key, no sources, no suggested solution and no reporter answer, and respond 202.",
       "AC-003.4": "IF a suggestion result for the event's issue key already exists (Forge delivered the event again), THEN THE tracker SHALL respond 202 without storing a second one or changing the existing one.",
       "AC-003.6": "IF the event body is not a valid \"issue created\" event (no issue key, an issue key longer than 50 characters, or no ), THEN THE tracker SHALL respond 400 with the team's validation message code (missing field MSG01, too long MSG02, unreadable body MSG06) and store nothing.",
       "AC-003.8": "IF the event's project key is not the Jira project key of an ACTIVE T-Solve Project, THEN THE tracker SHALL respond 202 and store nothing.",
@@ -1015,7 +1015,7 @@
       "AC-011.5": "WHEN search returns no suggestion, THE tracker SHALL leave the issue's suggestion result with no sources and no suggested solution.",
       "AC-011.6": "IF search fails or does not answer, or the suggestion result cannot be read or stored, THEN THE suggestion job SHALL fail so that the job runner retries it, leave the issue's suggestion result unchanged, and log only the issue key and the error type.",
       "AC-011.7": "IF the issue's suggestion result no longer exists or already has a suggested solution when the job runs, THEN THE tracker SHALL not ask search and SHALL change no suggestion field; a stored suggestion whose comment is still missing is posted (AC-012.3).",
-      "AC-011.8": "WHERE the new issue has the label  (created by the Chatbot), THE tracker SHALL record it and enqueue its suggestion job like any other issue (GBR-40).",
+      "AC-011.8": "IF the new issue has the label  (created from the Jira App's Ask T-Solve page, whose user already asked T-Solve), THEN THE tracker SHALL respond 202, store no suggestion result and enqueue no suggestion job, so no MSG80 comment is posted, and log only the issue key. An issue with the label  (created by the web app Chatbot) or any other label is recorded and suggested like any other issue (GBR-40).",
       "AC-011.9": "WHERE neither the  job runner nor web jobs are enabled, THE tracker SHALL run the suggestion job in its own process instead, without retries, and still respond 202 without waiting for it.",
       "AC-011.10": "WHERE web jobs are enabled and the  job runner is not, THE tracker SHALL queue the suggestion job on the Jobs database for the worker process to run, in the request's Workspace or else the single Active Workspace of the configured list, run no job itself, and still respond 202 without waiting for it.",
       "AC-011.11": "IF web jobs are enabled and there is no single Workspace or the job cannot be queued, THEN THE tracker SHALL queue no job, log a warning with only the issue key and the error type, and still respond 202.",
