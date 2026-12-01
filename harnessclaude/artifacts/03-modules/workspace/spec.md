@@ -12,6 +12,7 @@ Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Updat
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-01 | STORY-010, STORY-015 | **Ticket trackers section on 2.2 (KAN-494).** AC-010.1 no longer shows the Jira site address and the Jira App line in company information; AC-010.10 moves that status to the new STORY-015 (AC-015.1 to AC-015.6): a "Ticket trackers" table with one row for the Workspace's Jira site, and a read-only Tracker Detail popup kept as `?tracker=jira`. Frontend only, from the existing `GET /api/v1/workspace`; the API and the backend do not change | User, 2026-12-01: Jira only, existing data only (no Projects count, no Connected by), detail as a popup (KAN-494) |
 | 2026-12-01 | STORY-004, STORY-013 | **2.3 Department Detail becomes a popup on 2.2 (KAN-493).** Reworded AC-004.1, AC-004.2, AC-004.4, AC-004.5, AC-004.9, AC-004.12, AC-004.13 and AC-004.14; added AC-004.15 (the open popup lives in the address as `/workspace-settings?department=<departmentId>`) and AC-004.16 (no page route `/workspace-settings/departments/:departmentId`). STORY-013 means the popup where it says 2.3. Frontend only: the API, the backend and every other criterion stay | User, 2026-12-01: the popup is kept in the URL; it opens in view mode, then Edit (KAN-493) |
 | 2026-11-11 | STORY-001, STORY-002 | Initial spec: UC-12 Create Department | KAN-120 |
 | 2026-11-11 | STORY-001, STORY-002 | Builder check: blank wins over length (AC-001.6, AC-002.7); Cancel is ignored during a save (AC-002.12, new AC-002.14); AC-002.9 names the shared query; whitespace and character defined; interim limits 4 and 5 added | Codex builder check |
@@ -270,18 +271,17 @@ These are known limits of the code this story builds on. They are not defects of
 ### STORY-010: Screen 2.2 Workspace Settings, company information section
 - As the Admin, I want to see and edit the Workspace information, so that I keep it correct.
 - Acceptance:
-  - AC-010.1: WHEN an Admin opens 2.2 Workspace Settings, THE screen SHALL load `GET /api/v1/workspace` and show the
-    company name as an editable field, the Jira site address as read-only text and the Jira App status of AC-010.10,
-    and no service account field.
+  - AC-010.1: WHEN an Admin opens 2.2 Workspace Settings, THE screen SHALL load `GET /api/v1/workspace` and show in
+    "Company information" the company name as an editable field, and no Jira site address, Jira App line or service
+    account field (the Jira site is shown in the Ticket trackers section, STORY-015).
   - AC-010.3: WHEN the Admin saves a valid company name, THE screen SHALL send `PUT /api/v1/workspace` with
     `companyName` only and show `MSG05`.
   - AC-010.4: WHEN the backend answers with a field error, THE screen SHALL show it under that field and keep the
     values entered.
   - AC-010.5: WHEN the Admin cancels, THE screen SHALL restore the loaded values and send nothing.
   - AC-010.6: IF loading fails, THEN THE screen SHALL show the shared error state with a retry.
-  - AC-010.10: THE screen SHALL show a read-only "Jira App" line: WHILE `jiraAppConnected` is true, "Connected" with
-    `jiraAppTokenReceivedAt` as the last update in the Workspace's local time; otherwise "Not connected" with the text
-    "Install the T-Solve Jira App on this Jira site."
+  - AC-010.10: THE Jira App status SHALL be shown in the Ticket trackers section and its Tracker Detail popup
+    (AC-015.2, AC-015.4), not in "Company information".
 
 ### STORY-011: Site rule and cloud id
 - As the operations team, I want the outbound calls kept safe, so that a Workspace cannot make the backend call an
@@ -360,6 +360,31 @@ These are known limits of the code this story builds on. They are not defects of
     Workspace as holding no token, log an error without the value and delete the entry.
   - AC-014.8: THE endpoint SHALL accept only Jira App callers (role `JIRA_APP` of tracker STORY-001); a web session or
     an anonymous call SHALL get 401 with `code` `MSG08` as the other Jira App endpoints.
+
+### STORY-015: Ticket trackers on 2.2 Workspace Settings (KAN-494)
+- As the Admin, I want to see the ticket trackers my Workspace reads tickets from, each with its connection status,
+  so that I know where tickets come from and whether the connection works.
+- In this story the Workspace has exactly one tracker, its Jira Cloud site; the section is laid out for more. All data
+  comes from `GET /api/v1/workspace` (AC-010.1); no other request is sent.
+- Acceptance:
+  - AC-015.1: WHEN an Admin opens 2.2 Workspace Settings and the Workspace has loaded, THE screen SHALL show, below
+    "Company information" and above the Departments, a section "Ticket trackers" with a table of the columns
+    "Tracker", "Status" and "Last update", and one row for the Workspace's Jira site: "Jira Cloud" with `jiraSiteUrl`
+    below it.
+  - AC-015.2: THE row SHALL show in Status "Connected" WHILE `jiraAppConnected` is true, otherwise "Not connected", and
+    in Last update `jiraAppTokenReceivedAt` in the Workspace's local time, or "—" WHILE it is null.
+  - AC-015.3: WHEN the Admin clicks the tracker in the row, THE screen SHALL open the read-only "Tracker Detail" popup
+    of that tracker on 2.2.
+  - AC-015.4: THE Tracker Detail popup SHALL show "Tracker" ("Jira Cloud"), "Site address" (`jiraSiteUrl` as a link
+    opening in a new tab, shown as plain text when it does not start with `https://`), "Jira App" ("Connected", or "Not
+    connected" with the text "Install the T-Solve Jira App on this Jira site.") and "Last update" as AC-015.2, and one
+    "Close" button.
+  - AC-015.5: WHILE the popup is open, THE address SHALL be `/workspace-settings?tracker=jira`: opening that address
+    SHALL show 2.2 with the popup open, closing the popup (Close, the close icon or Esc) SHALL remove the `tracker`
+    parameter, and the browser Back button after opening it SHALL close it. Any other `tracker` value SHALL open no
+    popup.
+  - AC-015.6: IF the Workspace cannot be loaded, THEN THE screen SHALL show no Ticket trackers section and no popup;
+    the error state of AC-010.6 stands for both sections.
 
 ## Out of Scope
 - UC-14 and UC-15: Delete and Restore Department. Each comes through Change Mode when its Jira story starts (KAN-122, KAN-123).

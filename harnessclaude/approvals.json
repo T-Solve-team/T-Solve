@@ -1488,8 +1488,8 @@
     }
   },
   "workspace": {
-    "specHash": "94f49803bd80fa148c3bd96bb46d9cc51dd1e59000fbfc79f495f6100e8ce566",
-    "approvedAt": "2026-11-30T19:41:10.386Z",
+    "specHash": "acd5de39865d6a724261471affaaefa318c79d9a1d5eeb29907fa51e028ed2b3",
+    "approvedAt": "2026-12-01T00:03:21.666Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin sends  with an allowed name, THE system SHALL store one Department in status  under that name with leading and trailing whitespace removed and inner spaces kept, and answer 201 with its  and stored .",
@@ -1595,12 +1595,12 @@
       "AC-009.5": "WHEN Setup succeeds, THE web app SHALL show , refetch  and open the User List.",
       "AC-009.6": "IF the backend answers 409 (), THEN THE web app SHALL show no error, refetch  and",
       "AC-009.7": "WHILE the request is in flight, THE Save button SHALL be disabled, so the form is not sent twice.",
-      "AC-010.1": "WHEN an Admin opens 2.2 Workspace Settings, THE screen SHALL load  and show the",
+      "AC-010.1": "WHEN an Admin opens 2.2 Workspace Settings, THE screen SHALL load  and show in",
       "AC-010.3": "WHEN the Admin saves a valid company name, THE screen SHALL send  with",
       "AC-010.4": "WHEN the backend answers with a field error, THE screen SHALL show it under that field and keep the",
       "AC-010.5": "WHEN the Admin cancels, THE screen SHALL restore the loaded values and send nothing.",
       "AC-010.6": "IF loading fails, THEN THE screen SHALL show the shared error state with a retry.",
-      "AC-010.10": "THE screen SHALL show a read-only \"Jira App\" line: WHILE  is true, \"Connected\" with",
+      "AC-010.10": "THE Jira App status SHALL be shown in the Ticket trackers section and its Tracker Detail popup",
       "AC-011.3": "THE site rule SHALL accept only an address that, after trimming and lower-casing, is , has no",
       "AC-011.4": "THE interim  SHALL read , return its , follow",
       "AC-011.6": "IF  is missing or is not the Base64 form of exactly 32 bytes, THEN THE backend SHALL",
@@ -1640,7 +1640,13 @@
       "AC-014.5": "IF a token is already held for the Workspace with a later , THEN THE backend SHALL keep that one and",
       "AC-014.6": "THE token SHALL not appear in any response body, log line, audit entry, exception message or",
       "AC-014.7": "IF the held value cannot be decrypted (wrong key or tampered value), THEN THE backend SHALL treat the",
-      "AC-014.8": "THE endpoint SHALL accept only Jira App callers (role  of tracker STORY-001); a web session or"
+      "AC-014.8": "THE endpoint SHALL accept only Jira App callers (role  of tracker STORY-001); a web session or",
+      "AC-015.1": "WHEN an Admin opens 2.2 Workspace Settings and the Workspace has loaded, THE screen SHALL show, below",
+      "AC-015.2": "THE row SHALL show in Status \"Connected\" WHILE  is true, otherwise \"Not connected\", and",
+      "AC-015.3": "WHEN the Admin clicks the tracker in the row, THE screen SHALL open the read-only \"Tracker Detail\" popup",
+      "AC-015.4": "THE Tracker Detail popup SHALL show \"Tracker\" (\"Jira Cloud\"), \"Site address\" ( as a link",
+      "AC-015.5": "WHILE the popup is open, THE address SHALL be : opening that address",
+      "AC-015.6": "IF the Workspace cannot be loaded, THEN THE screen SHALL show no Ticket trackers section and no popup;"
     }
   },
   "wiki": {
