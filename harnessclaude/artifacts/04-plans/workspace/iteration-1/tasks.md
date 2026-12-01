@@ -276,3 +276,28 @@ Branch: `feat/KAN-120-workspace-create-department` for Tasks 1 and 2 (KAN-120), 
 **Verify:** in `frontend/`: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, and `npm run generate:api` leaves no diff in `src/shared/api/generated`.
 **Dependencies:** Task 12
 **Estimated size:** medium
+
+## Task 15: Ticket trackers on Workspace Settings
+
+**Story:** STORY-015
+**Feature:** ticket-trackers-section
+**Description:** KAN-494. Frontend only, from the `WorkspaceInfo` the page already loads. `WorkspaceInfoForm` drops the "Jira site address" and "Jira App" lines (AC-010.1, AC-010.10). New `TicketTrackersSection`: a `SectionCard` "Ticket trackers" with a `DataTable` (Tracker, Status, Last update) and one row built from `jiraSiteUrl`, `jiraAppConnected` and `jiraAppTokenReceivedAt`; the tracker cell is a link to `?tracker=jira`. New `TrackerDetailModal` (`DetailModal` "Tracker Detail", read-only, Close only). `WorkspaceSettingsPage` renders the section after "Company information" and the popup from `?tracker=jira` beside the Department popup, outside the page's loading switch; both are absent while the Workspace is loading or failed.
+**Files:**
+- Modify: `frontend/src/features/workspace/components/WorkspaceInfoForm.tsx`
+- Create: `frontend/src/features/workspace/components/TicketTrackersSection.tsx`
+- Create: `frontend/src/features/workspace/components/TrackerDetailModal.tsx`
+- Modify: `frontend/src/features/workspace/pages/WorkspaceSettingsPage.tsx`
+- Test: `frontend/src/features/workspace/components/TicketTrackersSection.test.tsx`
+- Test: `frontend/src/features/workspace/pages/WorkspaceSettingsCompanyInfo.test.tsx` (AC-010.1, AC-010.10 reworded)
+**Tests** (`renderApp('/workspace-settings', { role: 'ADMIN' })` with `server.use` on `GET /api/v1/workspace`; names start with the AC id):
+- AC-010.1 company information shows no Jira site address or Jira App line
+- AC-015.1 the section, its three columns and the Jira Cloud row with the site address
+- AC-015.2 Connected with the last update; Not connected with "—"
+- AC-015.3 clicking the tracker opens Tracker Detail and the address gets `?tracker=jira`
+- AC-015.4 the popup's fields, the https link (new tab), plain text for a non-https address, the install text when not connected, one Close button
+- AC-015.5 Close and Back remove the parameter; `?tracker=other` opens nothing
+- AC-015.6 a failed Workspace load shows no section and no popup
+
+**Verify:** in `frontend/`: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, and `npm run generate:api` leaves no diff in `src/shared/api/generated` (tests run on CI).
+**Dependencies:** none
+**Estimated size:** small

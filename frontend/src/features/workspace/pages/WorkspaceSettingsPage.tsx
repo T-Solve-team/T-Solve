@@ -1,4 +1,7 @@
-/** 2.2 Workspace Settings — company information (UC-11), New Department (UC-12) and the 2.3 Department Detail popup (UC-13). */
+/**
+ * 2.2 Workspace Settings — company information (UC-11), Ticket trackers with the Tracker Detail popup (KAN-494),
+ * New Department (UC-12) and the 2.3 Department Detail popup (UC-13).
+ */
 import { Button, Flex } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -7,7 +10,10 @@ import { paths } from '@/shared/routing';
 import { cells, DataTable, ErrorState, LoadingState, type DataTableColumn } from '@/shared/ui';
 import { DepartmentDetailModal } from '../components/DepartmentDetailModal';
 import { NewDepartmentModal } from '../components/NewDepartmentModal';
+import { TicketTrackersSection } from '../components/TicketTrackersSection';
+import { TrackerDetailModal } from '../components/TrackerDetailModal';
 import { WorkspaceInfoForm } from '../components/WorkspaceInfoForm';
+import { TRACKER_PARAM, trackersOf } from '../lib/trackers';
 
 /** The open Department Detail popup lives in the address (workspace AC-004.15). */
 const DEPARTMENT_PARAM = 'department';
@@ -26,11 +32,15 @@ export function WorkspaceSettingsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const departmentId = searchParams.get(DEPARTMENT_PARAM) || null;
+  // AC-015.5, AC-015.6: only a known tracker of a loaded Workspace opens Tracker Detail.
+  const trackerId = searchParams.get(TRACKER_PARAM);
+  const loaded = workspace.isError ? undefined : workspace.data;
+  const openTracker = loaded && trackersOf(loaded).find((tracker) => tracker.id === trackerId);
 
-  function closeDepartment() {
+  function closeParam(name: string) {
     setSearchParams(
       (params) => {
-        params.delete(DEPARTMENT_PARAM);
+        params.delete(name);
         return params;
       },
       { replace: true },
@@ -49,7 +59,10 @@ export function WorkspaceSettingsPage() {
           {workspace.isError ? (
             <ErrorState error={workspace.error} onRetry={() => void workspace.refetch()} />
           ) : (
-            <WorkspaceInfoForm workspace={workspace.data} />
+            <>
+              <WorkspaceInfoForm workspace={workspace.data} />
+              <TicketTrackersSection workspace={workspace.data} />
+            </>
           )}
           <Flex justify="flex-end">
             <Button type="primary" onClick={() => setIsModalOpen(true)}>
@@ -75,8 +88,11 @@ export function WorkspaceSettingsPage() {
         <DepartmentDetailModal
           key={departmentId}
           departmentId={departmentId}
-          onClose={closeDepartment}
+          onClose={() => closeParam(DEPARTMENT_PARAM)}
         />
+      )}
+      {openTracker && (
+        <TrackerDetailModal tracker={openTracker} onClose={() => closeParam(TRACKER_PARAM)} />
       )}
     </>
   );
