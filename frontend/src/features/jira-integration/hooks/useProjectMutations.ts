@@ -2,26 +2,24 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getListProjectsQueryKey, useCreateProject, useTestProjectConnection } from '@/shared/api';
 import { showMessage } from '@/shared/messages';
 
-/** Test connection in the Add project popup (AC-009.4, AC-009.5): MSG47, then the popup shows the settings. */
-export function useProjectConnectionTest() {
-  return useTestProjectConnection({
-    mutation: {
-      meta: { handlesOwnErrors: true },
-      onSuccess: () => showMessage('MSG47', { tracker_name: 'Jira' }),
-    },
-  });
+/**
+ * One row's connection test in the Add projects popup (AC-009.6): no toast, several run at once and each row keeps
+ * its own answer or message.
+ */
+export function useProjectSettingsTest() {
+  return useTestProjectConnection({ mutation: { meta: { handlesOwnErrors: true } } });
 }
 
-/** Save in the Add project popup (AC-009.14, AC-009.15): MSG05 and a fresh Projects table. */
-export function useAddProject() {
+/** One row's Save in the Add projects popup (AC-009.12); the popup shows MSG05 once and refreshes (AC-009.13). */
+export function useSaveProject() {
+  return useCreateProject({ mutation: { meta: { handlesOwnErrors: true } } });
+}
+
+/** After the Saves of one click: MSG05 and a fresh Projects table when at least one Project was saved. */
+export function useProjectsSaved() {
   const queryClient = useQueryClient();
-  return useCreateProject({
-    mutation: {
-      meta: { handlesOwnErrors: true },
-      onSuccess: () => {
-        showMessage('MSG05');
-        void queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
-      },
-    },
-  });
+  return () => {
+    showMessage('MSG05');
+    void queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+  };
 }
