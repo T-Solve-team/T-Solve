@@ -2526,3 +2526,4 @@
 {"ts":"2026-11-22T18:51:26.510Z","type":"feature-status","module":"wiki","feature":"wiki-passage-cleaning","from":"evaluating","to":"passing"}
 {"ts":"2026-11-22T19:24:21.681Z","type":"spec-approved","module":"wiki","specHash":"6672af01b22a14a407c5d6d773f4b5bf78093d34a63d3bd37897ee6f0b3d716d"}
 {"ts":"2026-11-30T19:54:12.311Z","type":"spec-approved","module":"wiki","specHash":"723ff836c92b011c8fc9b774577be721f944cbb64a36df9b76bc293a6e409ec8"}
+{"ts":"2026-12-01T05:41:04.943Z","type":"spec-approved","module":"tracker","specHash":"8734c2a3329c58d3ef42443540b90fbfdaf0721f175b14a5a6a9658ed7b39911"}
