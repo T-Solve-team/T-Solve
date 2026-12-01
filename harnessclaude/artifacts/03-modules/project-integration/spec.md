@@ -15,6 +15,7 @@ Covers UC-16 Add a Project only (KAN-127), including reconnecting a Removed Proj
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-01 | STORY-009, STORY-010, STORY-012 | **Pick several Projects from the Jira site's list (KAN-495).** New STORY-012 (AC-012.1 to AC-012.7): `GET /api/v1/projects/jira-projects` lists the projects the Jira App can see with their link state, without naming another Department. STORY-009 rewritten (AC-009.1 to AC-009.18): a two-step "Add projects" popup (choose projects, then settings per project from today's connection test, Review range can be applied to all) that saves with today's `POST /api/v1/projects` once per project; the typed "Project key" field is removed. AC-010.1 and AC-010.8 cover the four endpoints. STORY-004 to STORY-006 are unchanged | User, 2026-12-01: one request per project, linked rows without the Department name, list only (KAN-495) |
 | 2026-11-13 | STORY-001, STORY-002 | Initial spec: UC-15 Add Ticket Resolver to Project | KAN-128; scope "KAN-128 only" chosen by the user on 13/11 |
 | 2026-11-13 | STORY-001, STORY-002 | Builder check (before approval): no Project Manager case and MSG54 removed (only the Project Manager opens 3.2), AC-001.7/001.8 renumbered 001.6/001.7; 404 only for Project Manager callers; null full names last; no Department filter on candidates; `q` trimmed; DB time; ids in order sent; popup loads at once; AC-002.16 audit label | Builder check findings 1, 2, 4, 7, 13–17 |
 | 2026-11-14 | STORY-001, STORY-003 | Added STORY-003 Remove a member (UC-16, KAN-129): `DELETE …/members/{userId}`, MSG55 confirm, audit `{"removed": [...]}`, tickets kept; AC-001.7 reworded (no Remove button on the Project Manager's row, instead of none at all) | KAN-129; scope "remove the membership only" chosen by the user on 14/11 — the Solution Form's membership check belongs to `jira-app` (KAN-126) |
@@ -211,45 +212,61 @@ These are known limits of the current dependencies, not defects of this story.
   - AC-008.10: IF a signed-in user has neither Admin nor Project Manager role, THEN THE web app SHALL show the route guard's MSG08 no-permission page without sending a Projects request.
   - AC-008.11: WHEN a row's `projectManager.userId` is the signed-in user's id, THE web app SHALL show its Jira project key as a link to 3.2 Project Detail of that Project (`/jira-integration/projects/{projectId}`); IF it is not, THEN THE web app SHALL show the key as plain text.
 
-### STORY-009: Add project popup (web app)
-- As a Project Manager, I want to test a key and save the initial settings in a popup so that I can add or reconnect a Project.
+### STORY-009: Add projects popup (web app)
+- As a Project Manager, I want to pick several Jira projects from a list and set each one's initial settings in one
+  popup, so that I can add or reconnect my Department's Projects without typing keys.
 - Acceptance:
-  - AC-009.1: WHEN a Project Manager clicks "Add project" on screen 3.1, THE web app SHALL open a `FormModal` titled "Add project" with an empty required "Project key" field, "Test connection" and Cancel, with settings and Save hidden.
-  - AC-009.2: IF Project key is empty or only whitespace when Test connection is clicked, THEN THE web app SHALL show MSG01 below it with params `{field_name: "Project key"}` and send no request.
-  - AC-009.3: IF a nonblank Project key exceeds 20 UTF-16 code units as typed, THEN THE web app SHALL show MSG02 below it with params `{field_name: "Project key", max_length: 20}`, preserve the whole input and send no request.
-  - AC-009.4: WHEN Test connection is clicked with a locally valid key, THE web app SHALL send one `POST /api/v1/projects/connection-test` with the original `jiraProjectKey`, however often the button is clicked while it runs.
-  - AC-009.5: WHEN the connection test answers 200, THE web app SHALL show MSG47 with params `{tracker_name: "Jira"}` as a toast.
-  - AC-009.6: WHEN the connection test answers 200, THE web app SHALL reveal a "Done statuses" multi-select containing every returned status by name and id, preselected from `doneStatusIds`.
-  - AC-009.7: WHEN the connection test answers 200, THE web app SHALL reveal "Review range" prefilled from `reviewRange` and the Save button.
-  - AC-009.8: WHEN the Project Manager edits Project key after a successful test, THE web app SHALL discard the tested result and hide the settings and Save until another successful test.
-  - AC-009.9: IF no Done status is selected when Save is clicked, THEN THE web app SHALL show MSG01 below Done statuses with params `{field_name: "Done statuses"}` and send no request.
-  - AC-009.10: IF Review range is empty when Save is clicked, THEN THE web app SHALL show MSG01 below it with params `{field_name: "Review range"}` and send no request.
-  - AC-009.11: IF Review range is not a whole number from 1 through 2,147,483,647 when Save is clicked, THEN THE web app SHALL show MSG44 below it with params `{}` and send no request.
-  - AC-009.12: WHEN Save is clicked with tested settings passing local checks, THE web app SHALL send one `POST /api/v1/projects` with `jiraProjectKey` from the tested canonical key, the selected `doneStatusIds` and numeric `reviewRange`, however often Save is clicked while it runs.
-  - AC-009.13: WHEN Save answers 201 or 200, THE web app SHALL close the popup.
-  - AC-009.14: WHEN Save answers 201 or 200, THE web app SHALL show MSG05 as a toast.
-  - AC-009.15: WHEN Save answers 201 or 200, THE web app SHALL invalidate the generated `listProjects` query key so the Projects table refreshes.
-  - AC-009.16: IF either request returns MSG49 on `jiraProjectKey`, THEN THE web app SHALL show that message below Project key with the server's params.
-  - AC-009.17: IF either request returns MSG48, THEN THE web app SHALL show it inline in the popup with the server's params.
-  - AC-009.18: IF either request returns another field error, THEN THE web app SHALL show its message by code and params below the corresponding field.
-  - AC-009.19: IF either request returns another error without a field error, THEN THE web app SHALL show its message by code and params using the shared error handling, falling back to MSG06 when no recognised code exists.
-  - AC-009.20: IF Test connection or Save fails, THEN THE web app SHALL keep the popup open with the entered values and any previously revealed settings intact.
-  - AC-009.21: WHILE Test connection or Save is running, THE web app SHALL prevent field edits and further Test connection or Save requests.
-  - AC-009.22: WHILE Test connection or Save is running, THE web app SHALL ignore Cancel, the close icon, Escape and mask dismissal.
-  - AC-009.23: WHEN the Project Manager dismisses the idle popup, THE web app SHALL close it without a request and clear its values, messages and tested result before the next opening.
-  - AC-009.24: THE Add project popup SHALL contain no token, service-account email, service-account credential or field mapping editor.
+  - AC-009.1: WHEN a Project Manager clicks "Add project" on screen 3.1, THE web app SHALL open a popup titled "Add
+    projects" at its first step, "Choose projects", and send one `GET /api/v1/projects/jira-projects`, showing the
+    loading state until it answers.
+  - AC-009.2: THE first step SHALL list the answered projects in a table with a checkbox column and the columns "Key",
+    "Name" and "In T-Solve", the last showing "—" for `AVAILABLE`, "Removed" for `REMOVED`, "This Department" for
+    `THIS_DEPARTMENT` and "Already linked" for `LINKED`; rows `THIS_DEPARTMENT` and `LINKED` SHALL not be selectable.
+  - AC-009.3: THE header checkbox SHALL select every selectable row shown, or clear the selection when all of them are
+    selected; a "Search" field SHALL filter the rows by key or name, ignoring case, without a request, keeping the
+    selection, and an empty result SHALL show MSG04 in the table.
+  - AC-009.4: THE first step SHALL show "<n> selected" and a "Next" button that is disabled while nothing is selected and
+    reads "Next (<n>)" otherwise, and a Cancel button.
+  - AC-009.5: IF the list cannot be loaded, THEN THE web app SHALL show in the popup the message of the returned code and
+    a "Try again" action that sends the list request again; IF the list is empty, THEN it SHALL show MSG04.
+  - AC-009.6: WHEN the Project Manager clicks Next, THE web app SHALL show the second step, "Settings", with one row per
+    selected project in key order, and SHALL send one `POST /api/v1/projects/connection-test` per row with its key.
+  - AC-009.7: WHEN a row's connection test answers 200, THE row SHALL show the project's key and name, a "Done statuses"
+    multi-select of every returned status by name (name and id when names repeat) preselected from `doneStatusIds`,
+    and a "Review range" field prefilled from `reviewRange`; WHILE its test runs, the row SHALL show the loading state.
+  - AC-009.8: IF a row's connection test fails, THEN THE row SHALL show the message of the returned code with its
+    params and no settings, and that project SHALL not be saved; the other rows are not affected.
+  - AC-009.9: THE second step SHALL offer a "Review range" field with an "Apply to all" button that copies its value
+    into the Review range of every row that has settings.
+  - AC-009.10: THE second step SHALL give each row a remove action that takes the project out of the selection;
+    removing the last row SHALL return to the first step. "Back" SHALL return to the first step keeping the selection.
+  - AC-009.11: IF a row has no Done status, an empty Review range, or a Review range that is not a whole number from 1 through 2,147,483,647 when Save is clicked, THEN THE web app SHALL show below that row's field MSG01 with params `{field_name: "Done statuses"}`, MSG01 with params `{field_name: "Review range"}` or MSG44 respectively, and send no request.
+  - AC-009.12: WHEN Save is clicked and every row that has settings passes the checks of AC-009.11, THE web app SHALL send one `POST /api/v1/projects` per such row, one at a time in row order, with the row's tested canonical `jiraProjectKey`, selected `doneStatusIds` and numeric `reviewRange`, however often Save is clicked while they run; the button SHALL read "Save <n> projects" with n those rows.
+  - AC-009.13: WHEN every Save request answers 201 or 200, THE web app SHALL close the popup, show MSG05 as a toast and
+    invalidate the generated `listProjects` query key.
+  - AC-009.14: IF one or more Save requests fail, THEN THE web app SHALL keep the popup open on the second step, take
+    the saved rows out, show on each failed row the message of its returned code with its params, and, when at least
+    one row was saved, show MSG05 as a toast and invalidate `listProjects`.
+  - AC-009.15: WHILE the list request, a connection test or a Save request runs, THE web app SHALL prevent Next, Back,
+    Save, removals and field edits, and SHALL ignore Cancel, the close icon, Escape and mask dismissal.
+  - AC-009.16: WHEN the Project Manager dismisses the idle popup, THE web app SHALL close it without a request and
+    clear its selection, search, settings, messages and test results before the next opening.
+  - AC-009.17: THE popup SHALL have no "Project key" text field, and no token, service-account email, credential or
+    field mapping editor.
+  - AC-009.18: THE second step SHALL send no connection test for a project already tested in this opening of the popup
+    unless it was removed and selected again.
 
 ### STORY-010: Restrict Project operations to the caller's Workspace and Department
 - As the Workspace, I want all three Project endpoints restricted to eligible Project Managers so that Project links cannot cross Departments or Workspaces.
 - Acceptance:
-  - AC-010.1: THE handlers for `POST /api/v1/projects/connection-test`, `POST /api/v1/projects` and `GET /api/v1/projects` SHALL each declare `@PreAuthorize` using `Roles.PROJECT_MANAGER`.
+  - AC-010.1: THE handlers for `POST /api/v1/projects/connection-test`, `POST /api/v1/projects`, `GET /api/v1/projects` and `GET /api/v1/projects/jira-projects` SHALL each declare `@PreAuthorize` using `Roles.PROJECT_MANAGER`.
   - AC-010.2: IF the caller has no signed-in session, THEN THE system SHALL answer 401 MSG07 with params `{}` and no field error, without a write or Jira call.
   - AC-010.3: IF a signed-in caller without the Project Manager role sends a request with a valid body, THEN THE system SHALL answer 403 MSG08 with params `{}` and no field error, without a write or Jira call.
   - AC-010.4: IF an authenticated Project Manager has no Department, the Department is not Active, or the caller account is not Active or no longer holds that role, THEN THE system SHALL answer 403 MSG08 with params `{}` and no field error, without a write or Jira call.
   - AC-010.5: IF no Workspace is bound for an authenticated Project Manager, THEN THE system SHALL answer 500 MSG06 with params `{}` and no field error, without a write or Jira call.
   - AC-010.6: WHILE any of the three endpoints runs in a bound Workspace, THE system SHALL read and write Project, Department, membership and audit data only in that Workspace's database, allowing the same Jira key in a different Workspace database.
   - AC-010.7: THE system SHALL derive the Workspace from `TenantScope` and the caller's own Department from `app_user.department_id` joined to `department`, without accepting either scope from request content.
-  - AC-010.8: THE system SHALL check the bound Workspace and the caller's eligibility (AC-010.4) before the key format check, the link check and any Jira call, for all three endpoints.
+  - AC-010.8: THE system SHALL check the bound Workspace and the caller's eligibility (AC-010.4) before the key format check, the link check and any Jira call, for all four endpoints.
 
 ### STORY-011: Suggest members from the Jira project's roles
 - As a Project Manager, I want the Add member popup to list the people of my Jira project's team role so that I do not search again for people I already added in Jira (RESEARCH-007).
@@ -266,6 +283,25 @@ These are known limits of the current dependencies, not defects of this story.
   - AC-011.9: WHERE the role has group actors, THE "From Jira" tab SHALL show `This role also contains {groups}; their members are not listed.` with the group names, comma-separated, in place of `{groups}` (a web app label — user, 2026-11-18).
   - AC-011.10: IF the role has no role person, THEN THE "From Jira" tab SHALL show MSG04; IF loading the roles or the people fails, THEN THE tab SHALL show "Suggestions from Jira are not available for this Project." (a web app label — user, 2026-11-18) and THE "Search" tab SHALL keep working.
   - AC-011.11: WHEN the Project Manager clicks Add, THE web app SHALL send every ticked person of both tabs in one `POST /api/v1/projects/{projectId}/members` (AC-002.4), with the result and errors of AC-002.13 and AC-002.14.
+
+### STORY-012: List the Jira site's projects for Add projects (KAN-495)
+- As a Project Manager, I want the Jira projects T-Solve can read, each with whether it is already in T-Solve, so that
+  I pick the ones to add.
+- Acceptance:
+  - AC-012.1: WHEN an authorised caller sends `GET /api/v1/projects/jira-projects`, THE system SHALL read the projects
+    only through `TrackerProjectService.listProjects()` (tracker STORY-015) and answer 200 with `projects`, each
+    `{jiraProjectKey, name, link}`, ordered by `jiraProjectKey` with `COLLATE "C"` ordering.
+  - AC-012.2: THE `link` of a project SHALL be `AVAILABLE` when no Project of the bound Workspace holds its key,
+    `THIS_DEPARTMENT` when an Active Project of the caller's Department holds it, `REMOVED` when a Removed Project of the
+    caller's Department holds it and the caller may reconnect it (AC-004.7 does not refuse it), and `LINKED` in every
+    other case.
+  - AC-012.3: THE answer SHALL contain no Department id or name, no Project id and no Project Manager of any Project.
+  - AC-012.4: IF the tracker returns `DENIED` or `UNAVAILABLE`, THEN THE system SHALL answer 503 MSG06 with params `{}`
+    and no field error, with no partial list.
+  - AC-012.5: WHEN the tracker returns `FOUND` with no project, THE system SHALL answer 200 with an empty `projects`.
+  - AC-012.6: THE endpoint SHALL apply STORY-010 (role, session, eligible Department, bound Workspace) before the Jira
+    call, and SHALL write no Project, membership, audit entry or other persisted data.
+  - AC-012.7: THE system SHALL exclude the Jira App token and Jira response bodies from the answer and the logs.
 
 ## Out of Scope
 
@@ -560,6 +596,11 @@ Changeset `036-project-done-statuses.sql`, author `project`, id `036-project-don
 | worker | Existing Workspace execution boundary | Retained module dependency; UC-16 schedules no job and makes no worker call. |
 
 Tracker already calls `ProjectService.findActivePublicIdByJiraProjectKey` for issue-created events. This existing read remains compatible; the new tracker lookup only calls Jira and never calls Project, so the new lookup path does not recurse through that existing flow.
+
+### `GET /api/v1/projects/jira-projects` (KAN-495)
+operationId `listJiraProjects`, tag `projects`, role Project Manager. Response 200 `JiraProjectList`:
+`{projects: [{jiraProjectKey: string, name: string, link: "AVAILABLE" | "REMOVED" | "THIS_DEPARTMENT" | "LINKED"}]}`.
+Errors 401 MSG07, 403 MSG08, 500 MSG06 (no Workspace bound), 503 MSG06 (Jira App unavailable or refused).
 
 ## Definition of Done
 

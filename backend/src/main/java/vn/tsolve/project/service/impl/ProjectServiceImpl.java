@@ -1,6 +1,7 @@
 package vn.tsolve.project.service.impl;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,6 +26,9 @@ import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.dto.CreateProjectRequest;
+import vn.tsolve.project.dto.JiraProjectLink;
+import vn.tsolve.project.dto.JiraProjectListResponse;
+import vn.tsolve.project.dto.JiraProjectResponse;
 import vn.tsolve.project.dto.ProjectConnectionTestRequest;
 import vn.tsolve.project.dto.ProjectConnectionTestResponse;
 import vn.tsolve.project.dto.ProjectListResponse;
@@ -39,6 +43,7 @@ import vn.tsolve.project.repository.ProjectLinkRepository.CallerDepartment;
 import vn.tsolve.project.repository.ProjectLinkRepository.Link;
 import vn.tsolve.project.repository.ProjectRepository;
 import vn.tsolve.project.service.ProjectService;
+import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
 import vn.tsolve.tracker.dto.TrackerStatus;
@@ -294,6 +299,44 @@ public class ProjectServiceImpl implements ProjectService {
     private BusinessRuleException conflict(String departmentName) {
         return new BusinessRuleException(
                 "MSG49", Map.of("tracker_name", TRACKER_NAME, "department_name", departmentName), "jiraProjectKey");
+    }
+
+    // No transaction: the Jira read must not hold a connection (AC-005.18), and the link read is one statement.
+    @Override
+    public JiraProjectListResponse listJiraProjects() {
+        CallerScope checked = checkScope(); // AC-012.6: STORY-010 before the Jira call
+        TrackerProjectList jira = tracker.listProjects();
+        if (jira.outcome() != Outcome.FOUND) {
+            throw new ProjectTrackerUnavailableException(); // AC-012.4: 503 MSG06, no partial list
+        }
+        Map<String, Link> byKey = new LinkedHashMap<>();
+        for (Link link : links.allLinks()) {
+            byKey.put(link.jiraProjectKey(), link);
+        }
+        // String order is UTF-16 code-unit order, the same as COLLATE "C" for Jira keys (AC-012.1).
+        List<JiraProjectResponse> projects = jira.projects().stream()
+                .sorted(Comparator.comparing(project -> project.key()))
+                .map(project -> new JiraProjectResponse(
+                        project.key(),
+                        project.name(),
+                        linkOf(byKey.get(project.key()), checked.department(), checked.caller())))
+                .toList();
+        return new JiraProjectListResponse(projects);
+    }
+
+    // AC-012.2: the reconnect rule of refuseIfLinked decides between REMOVED and LINKED.
+    private static JiraProjectLink linkOf(Link link, CallerDepartment department, UUID caller) {
+        if (link == null) {
+            return JiraProjectLink.AVAILABLE;
+        }
+        boolean ownDepartment = link.departmentId() == department.departmentId();
+        if (ownDepartment && "ACTIVE".equals(link.status())) {
+            return JiraProjectLink.THIS_DEPARTMENT;
+        }
+        boolean reconnectable = ownDepartment
+                && "REMOVED".equals(link.status())
+                && !(link.managerProtected() && !caller.equals(link.managerId()));
+        return reconnectable ? JiraProjectLink.REMOVED : JiraProjectLink.LINKED;
     }
 
     // Like testConnection, no transaction: two independent reads, and READ COMMITTED would not join their snapshots.
