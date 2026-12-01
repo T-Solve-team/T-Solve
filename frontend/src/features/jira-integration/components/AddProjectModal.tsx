@@ -1,4 +1,4 @@
-import { Button, Flex, Input, InputNumber, Select, Spin, Steps, Typography } from 'antd';
+import { Button, Flex, Input, InputNumber, Spin, Steps, Typography } from 'antd';
 import { useState } from 'react';
 import {
   useListJiraProjects,
@@ -6,7 +6,6 @@ import {
   type JiraProject,
   type JiraProjectLink,
   type ProjectConnectionTest,
-  type TrackerStatus,
 } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { AppForm, DataTable, DetailModal, FormField, type DataTableColumn } from '@/shared/ui';
@@ -19,6 +18,11 @@ import {
 /** The `INT` column's maximum (AC-009.11). */
 const RANGE_MAX = 2_147_483_647;
 
+/** AC-009.7, AC-009.9: the clearer name of `reviewRange` and what it means (GBR-10, KAN-496). */
+const DEADLINE_LABEL = 'Review deadline (days)';
+const DEADLINE_HELP =
+  'Days the Project Manager has to review a Solution before the ticket expires.';
+
 /** AC-009.2: what the "In T-Solve" column says for each link state. */
 const LINK_LABELS: Record<JiraProjectLink, string> = {
   AVAILABLE: '—',
@@ -30,7 +34,7 @@ const LINK_LABELS: Record<JiraProjectLink, string> = {
 const isSelectable = (project: JiraProject) =>
   project.link === 'AVAILABLE' || project.link === 'REMOVED';
 
-type RowErrors = { doneStatusIds?: string; reviewRange?: string };
+type RowErrors = { reviewRange?: string };
 
 /** One chosen project on the Settings step: its connection test, then its settings or message. */
 type Row =
@@ -39,7 +43,6 @@ type Row =
   | {
       phase: 'ready';
       test: ProjectConnectionTest;
-      doneStatusIds: string[];
       reviewRange: number | null;
       errors: RowErrors;
       saveMessage?: string;
@@ -50,12 +53,12 @@ type ReadyRow = Extract<Row, { phase: 'ready' }>;
 /** A Settings-step table row: the chosen project's key. */
 type ChosenRow = { key: string };
 
-/** Value = status id, label = name; statuses that share a name show `name (id)` (AC-009.7). */
-function statusOptions(statuses: TrackerStatus[]) {
-  return statuses.map((s) => ({
-    value: s.id,
-    label: statuses.filter((o) => o.name === s.name).length > 1 ? `${s.name} (${s.id})` : s.name,
-  }));
+/**
+ * AC-009.12: T-Solve decides Done from Jira's Done status category, so the popup does not ask; it sends the test's
+ * Done-category ids, or every status when the project has none in that category (KAN-496).
+ */
+function doneStatusIdsOf(test: ProjectConnectionTest): string[] {
+  return test.doneStatusIds.length > 0 ? test.doneStatusIds : test.statuses.map((s) => s.id);
 }
 
 const messageOf = (error: ApiError) => msg(error.code, error.params);
@@ -63,9 +66,7 @@ const messageOf = (error: ApiError) => msg(error.code, error.params);
 /** AC-009.11: the checks of one row before any Save request. */
 function checkRow(row: ReadyRow): RowErrors {
   const errors: RowErrors = {};
-  if (row.doneStatusIds.length === 0)
-    errors.doneStatusIds = msg('MSG01', { field_name: 'Done statuses' });
-  if (row.reviewRange === null) errors.reviewRange = msg('MSG01', { field_name: 'Review range' });
+  if (row.reviewRange === null) errors.reviewRange = msg('MSG01', { field_name: DEADLINE_LABEL });
   else if (!Number.isInteger(row.reviewRange) || row.reviewRange < 1 || row.reviewRange > RANGE_MAX)
     errors.reviewRange = msg('MSG44');
   return errors;
@@ -124,7 +125,6 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
         setRow(key, () => ({
           phase: 'ready',
           test: result,
-          doneStatusIds: result.doneStatusIds,
           reviewRange: result.reviewRange,
           errors: {},
         })),
@@ -169,7 +169,7 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
     for (const key of readyKeys) {
       const row = rows[key] as ReadyRow;
       const errors = checkRow(row);
-      if (errors.doneStatusIds || errors.reviewRange) isValid = false;
+      if (errors.reviewRange) isValid = false;
       checked[key] = { ...row, errors, saveMessage: undefined };
     }
     setRows((current) => ({ ...current, ...checked }));
@@ -186,7 +186,7 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
         await save.mutateAsync({
           data: {
             jiraProjectKey: row.test.jiraProjectKey,
-            doneStatusIds: row.doneStatusIds,
+            doneStatusIds: doneStatusIdsOf(row.test),
             reviewRange: row.reviewRange ?? 0,
           },
         });
@@ -229,54 +229,37 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
     {
       key: 'project',
       title: 'Project',
-      width: 220,
-      render: (_, { key }) => (
-        <Flex vertical>
-          <Typography.Text strong>{key}</Typography.Text>
-          <Typography.Text type="secondary">{names.get(key)}</Typography.Text>
-        </Flex>
-      ),
-    },
-    {
-      key: 'doneStatusIds',
-      title: 'Done statuses',
       ellipsis: false,
       render: (_, { key }) => {
         const row = rows[key];
-        if (row === undefined || row.phase === 'testing')
-          return <Spin size="small" aria-label={`Testing ${key}`} />;
-        if (row.phase === 'failed')
-          return <Typography.Text type="danger">{row.message}</Typography.Text>;
         return (
           <Flex vertical gap="small">
-            <FormField
-              validateStatus={row.errors.doneStatusIds ? 'error' : undefined}
-              help={row.errors.doneStatusIds}
-            >
-              <Select
-                mode="multiple"
-                virtual={false}
-                aria-label={`Done statuses of ${key}`}
-                value={row.doneStatusIds}
-                options={statusOptions(row.test.statuses)}
-                disabled={isBusy}
-                onChange={(ids: string[]) =>
-                  updateReady(key, {
-                    doneStatusIds: ids,
-                    errors: { ...row.errors, doneStatusIds: undefined },
-                  })
-                }
-              />
-            </FormField>
-            {row.saveMessage && <Typography.Text type="danger">{row.saveMessage}</Typography.Text>}
+            <Flex vertical>
+              <Typography.Text strong>{key}</Typography.Text>
+              <Typography.Text type="secondary">{names.get(key)}</Typography.Text>
+            </Flex>
+            {(row === undefined || row.phase === 'testing') && (
+              <Spin size="small" aria-label={`Testing ${key}`} />
+            )}
+            {row?.phase === 'failed' && (
+              <Typography.Text type="danger">{row.message}</Typography.Text>
+            )}
+            {row?.phase === 'ready' && row.saveMessage && (
+              <Typography.Text type="danger">{row.saveMessage}</Typography.Text>
+            )}
           </Flex>
         );
       },
     },
     {
       key: 'reviewRange',
-      title: 'Review range',
-      width: 170,
+      title: (
+        <Flex vertical>
+          <span>{DEADLINE_LABEL}</span>
+          <Typography.Text type="secondary">{DEADLINE_HELP}</Typography.Text>
+        </Flex>
+      ),
+      width: 320,
       ellipsis: false,
       render: (_, { key }) => {
         const row = rows[key];
@@ -287,15 +270,10 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
             help={row.errors.reviewRange}
           >
             <InputNumber
-              aria-label={`Review range of ${key}`}
+              aria-label={`Review deadline of ${key}`}
               value={row.reviewRange}
               disabled={isBusy}
-              onChange={(value) =>
-                updateReady(key, {
-                  reviewRange: value,
-                  errors: { ...row.errors, reviewRange: undefined },
-                })
-              }
+              onChange={(value) => updateReady(key, { reviewRange: value, errors: {} })}
             />
           </FormField>
         );
@@ -391,9 +369,9 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
           <AppForm component={false}>
             <Flex vertical gap="middle">
               <Flex gap="small" align="center">
-                <Typography.Text>Review range</Typography.Text>
+                <Typography.Text>{DEADLINE_LABEL}</Typography.Text>
                 <InputNumber
-                  aria-label="Review range for all"
+                  aria-label="Review deadline for all"
                   value={rangeForAll}
                   disabled={isBusy}
                   onChange={(value) => setRangeForAll(value)}
