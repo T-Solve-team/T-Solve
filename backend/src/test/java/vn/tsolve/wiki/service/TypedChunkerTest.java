@@ -12,7 +12,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 
 class TypedChunkerTest {
-    private final TypedChunker chunker = new TypedChunker();
+    private final TypedChunker chunker = new TypedChunker(new MarkdownStripper());
 
     @ParameterizedTest
     @EnumSource(
@@ -54,7 +54,7 @@ class TypedChunkerTest {
     }
 
     @Test
-    void splitsBoldPolicyArticles_AC_007_4() {
+    void splitsBoldPolicyArticlesAndStripsTheMarks_AC_007_4_AC_008_7() {
         assertThat(chunker.split(WikiDocumentType.POLICY, "Policy", """
                 **Điều 1.** Access
                 Request access.
@@ -62,8 +62,8 @@ class TypedChunkerTest {
                 Revoke access.
                 """))
                 .containsExactly(
-                        "[policy] Policy\n**Điều 1.** Access\nRequest access.",
-                        "[policy] Policy\n__Article 2:__ Removal\nRevoke access.");
+                        "[policy] Policy\nĐiều 1. Access\nRequest access.",
+                        "[policy] Policy\nArticle 2: Removal\nRevoke access.");
     }
 
     @Test
@@ -122,11 +122,62 @@ class TypedChunkerTest {
     @ParameterizedTest
     @EnumSource(
             value = WikiDocumentType.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = {"REFERENCE", "OTHER"})
+    void linearizesTableRowsInPlaceForEveryOtherTypedUnit_AC_008_6(WikiDocumentType type) {
+        String markdown = """
+                Introduction before the table.
+                | Code | Description |
+                | --- | :---: |
+                | A | **Alpha** |
+                | B | One \\| two |
+                Final text after table.""";
+        String prefix = "[" + type.name().toLowerCase(Locale.ROOT) + "] Manual\n";
+
+        assertThat(chunker.split(type, "Manual", markdown)).containsExactly(prefix + """
+                        Introduction before the table.
+                        Code: A; Description: Alpha
+                        Code: B; Description: One | two
+                        Final text after table.""");
+    }
+
+    @Test
+    void stripsSyntaxEvenWhenAnInlineSpanOrFenceCrossesACut_AC_008_7() {
+        String nearLimit = "word ".repeat(300).strip();
+        var emphasized = chunker.split(WikiDocumentType.GUIDE, "Manual", "**" + nearLimit + "**");
+        assertThat(emphasized).hasSize(2).allSatisfy(passage -> assertThat(passage)
+                .startsWith("[guide] Manual\n")
+                .doesNotContain("**")
+                .hasSizeLessThanOrEqualTo(1500));
+        var fenced = chunker.split(WikiDocumentType.GUIDE, "Manual", "```txt\n" + nearLimit + "\n# code\n```");
+        assertThat(fenced).hasSize(2).allSatisfy(passage -> assertThat(passage).doesNotContain("```"));
+        assertThat(fenced.getLast()).endsWith("# code");
+    }
+
+    @Test
+    void removesMultilineCommentsThatContainHeadingAndQuestionMarkers_AC_008_7() {
+        String markdown = """
+                # Actual section
+                First visible answer.
+                <!-- internal notes
+                ## Hidden section
+                Q: Hidden question?
+                -->
+                Final visible answer.""";
+
+        assertThat(chunker.split(WikiDocumentType.FAQ, "Manual", markdown))
+                .containsExactly("[faq] Manual > Actual section\nFirst visible answer.\n\nFinal visible answer.");
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = WikiDocumentType.class,
             names = {"ANNOUNCEMENT", "FORM"})
     void keepsTheWholeDocumentAsOneUnit_AC_007_4(WikiDocumentType type) {
         String markdown = "# First\nSome content.\n## Second\nMore content.";
         assertThat(chunker.split(type, "Title", markdown))
-                .containsExactly("[" + type.name().toLowerCase(Locale.ROOT) + "] Title\n" + markdown);
+                .containsExactly("[" + type.name().toLowerCase(Locale.ROOT)
+                        + "] Title\nFirst\nSome content.\nSecond\nMore content.");
     }
 
     @Test
@@ -161,14 +212,23 @@ class TypedChunkerTest {
                 .isEmpty();
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = WikiDocumentType.class,
+            names = {"ANNOUNCEMENT", "FORM"})
+    void skipsWholeDocumentUnitsWithOnlyHeadingsAndFormatting_AC_007_5(WikiDocumentType type) {
+        String markdown = "# Administrative updates\n\n<!-- layout -->\n\n---\n\n" + "```java\n```";
+        assertThat(chunker.split(type, "Manual", markdown)).isEmpty();
+    }
+
     @Test
-    void retainsOnlyTheFirstTwoHundredPassages_AC_007_6() {
+    void producesCandidatesBeyondTwoHundredBeforeTheIndexCap_AC_007_6() {
         String markdown = IntStream.range(0, 201)
                 .mapToObj(i -> "# Heading " + i + "\nText " + i)
                 .collect(Collectors.joining("\n"));
         List<String> passages = chunker.split(WikiDocumentType.GUIDE, "Manual", markdown);
-        assertThat(passages).hasSize(200);
+        assertThat(passages).hasSize(201);
         assertThat(passages.getFirst()).isEqualTo("[guide] Manual > Heading 0\nText 0");
-        assertThat(passages.getLast()).isEqualTo("[guide] Manual > Heading 199\nText 199");
+        assertThat(passages.getLast()).isEqualTo("[guide] Manual > Heading 200\nText 200");
     }
 }
