@@ -247,7 +247,9 @@
         "wiki-document-type": "pending",
         "wiki-typed-chunking": "pending",
         "wiki-document-type-ui": "pending",
-        "wiki-preview-file": "passing"
+        "wiki-preview-file": "passing",
+        "wiki-text-cleaning": "passing",
+        "wiki-passage-cleaning": "passing"
       },
       "lastUpdated": "2026-11-23T08:12:44.152Z",
       "branch": "feat/wiki",
