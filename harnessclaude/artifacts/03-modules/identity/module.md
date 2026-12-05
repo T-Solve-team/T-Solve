@@ -29,9 +29,11 @@ Role-Based Access Control (UC-01–09, UC-59): sign in with the company account 
 
 ## Responsibilities
 - OIDC sign-in (Google in the MVP) on the central `login.` site for a Workspace site, the Platform Console on `admin.` (allow-listed Platform Operators) and the Jira account link; logout; the session cookie and the sessions in Redis (HLA, 3/11).
-- User accounts: add by email, Active / Deactivated, roles, the Department of a Project Manager, the Spaces of a Knowledge Manager.
-- Hand Over Responsibilities (Projects and Spaces) before a role change or deactivation (D3).
-- UC-59 Link ticket tracker account: tie the Account to its Jira account, used as a sign-in target by the Jira App (KAN-234, GBR-19).
+- User accounts: synchronised from Jira every 15 minutes and on "Sync now", matched by email (Issue Assist redesign, STORY-012..016, ADR-0005); Active / Deactivated (also "Removed from Jira"); Admin and Knowledge Manager assigned by hand, Project Manager and Resolver derived from Jira project roles; the Department from Jira groups; the Spaces of a Knowledge Manager. Adding an account by hand is retired.
+- The Jira mapping: Jira project role → Project role, Jira group → Department, Jira project category → Department.
+- Project roles: who the Project Managers and Resolvers of a Project are (`ProjectRoles`), and the hand-over and notice when a Project Manager changes (`ProjectHandedOver`, `NotificationService.notify` PROJECT_HANDED_OVER).
+- Hand Over Responsibilities (Spaces) before a role change or deactivation (D3), and the hand-over a synchronisation opens.
+- UC-59 Link ticket tracker account: tie the Account to its Jira account (recorded by the Jira synchronisation since 05/12; the manual confirmation is retired).
 - Screens 1.1.1, 1.2.1, 1.3.1–1.3.3.
 
 ## Interfaces
@@ -40,6 +42,9 @@ Role-Based Access Control (UC-01–09, UC-59): sign in with the company account 
 | Interface | Type | Description |
 |-----------|------|-------------|
 | Users | Service interface + REST | User accounts, roles, status |
+| ProjectRoles | Service interface | Project Managers and Resolvers of a Project (Active Accounts); `project-integration` builds `ProjectResolvers` from it |
+| ProjectCategoryDepartments | Service interface | The Department a Jira project category maps to, for Project discovery |
+| ProjectHandedOver | Spring event | A Project Manager change: Project, previous Project Manager, recipients |
 | FirstAdminCreator | Service interface (declared by `platform`, implemented here) | `UUID createFirstAdmin(UUID workspaceId, String email)`: creates the first Admin Account of a new Workspace, Active, and returns its id (platform AC-013.14; identity STORY-010) |
 
 ### Consumed
@@ -47,7 +52,10 @@ Role-Based Access Control (UC-01–09, UC-59): sign in with the company account 
 |------------|-----------|-------------|
 | platform | Tenant Context, Registry, Database Router | The Workspace record and status, `runIn` in a Workspace's own database, the Registry database for sign-in states and hand-off codes, `workspace_email` (HLA, 3/11) |
 | be-foundation | Roles, session, errors | Security and `/me` |
-| workspace | Departments | The Department of a Project Manager |
+| workspace | Departments, `JiraServiceAccount`, `WorkspaceLookup` | The Departments; the Jira App token and site for the synchronisation; the company domain |
+| worker | Tenant jobs | The recurring synchronisation and "Sync now" |
+| notification | `NotificationService.notify` | PROJECT_HANDED_OVER |
+| project-integration | Projects | The Active Projects and their Jira projects, read by the synchronisation |
 
 ## Target Repos
 - default: backend/ (`identity`), frontend/ (`auth`, `my-profile`, `users`).

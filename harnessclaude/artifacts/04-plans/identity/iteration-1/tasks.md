@@ -264,16 +264,16 @@ runs before `WebSessionFilter`).
 **Estimated size:** medium
 **Verification:** to be set when planned; at least the AC-001.7 and AC-001.15 tests on the router, design risk rows 92 to 99 (94 to 99: the first Admin), the tests of AC-010.1…AC-010.8, and the platform convention guard test, then the full `mvn verify`. identity cannot reach `completed` before this task is done.
 
-## Task 13: Verify and complete included Project handover — KAN-111 (draft)
+## Task 13: Verify and complete included Project handover — KAN-111 (retired)
 
-**Story:** STORY-008
+**Story:** none — retired 2026-12-05 (KAN-508, identity decision ID2: Project roles come from Jira, so Admins no longer hand over Projects). Its story and criteria AC-008.1–AC-008.9 are retired in the spec; removing the code is planned in the design and tasks of the Issue Assist change (Change Mode step 5).
 **Feature:** project-handover
 **Acceptance criteria:** AC-008.1–AC-008.9
 **Description:** After the current spec is approved, update the issue branch from main with merged KAN-109 and map the existing included handover to the nine criteria. Reuse its popup, generated hooks, eligibility lookup, status/role mutations and atomic MSW handling. Add only missing tests or fixes; if every behavior already exists, deliver verification and traceability rather than duplicate code. Preserve AC-006/007 tests and Space handover behavior.
 **Files:** Existing `frontend/src/features/users/components/HandOverResponsibilitiesModal.tsx`, `UserStatusActions.tsx`, `hooks/useRoleUpdateFlow.ts`, `hooks/useUserMutations.ts`, `mocks/state.ts`, `mocks/handover.ts`, `mocks/status-handlers.ts`, `mocks/roles-handler.ts`, and relevant tests in `pages/`, `mocks/` or `components/`. `docs/bug-log.md` only for reproduced defects. No new endpoint, route, dependency or manual generated-code edit.
-**Dependencies:** User approval of STORY-008; KAN-109 merged into main for the first caller slice, KAN-110 merged before its caller and final completion; branch `feat/KAN-111-identity-project-handover` refreshed from that main. User decision 2026-10-29: wait, do not import dependency branches now. Do not mark the feature in-progress or approve the spec automatically during preparation.
+**Dependencies:** User approval of the (now retired) Project handover story; KAN-109 merged into main for the first caller slice, KAN-110 merged before its caller and final completion; branch `feat/KAN-111-identity-project-handover` refreshed from that main. User decision 2026-10-29: wait, do not import dependency branches now. Do not mark the feature in-progress or approve the spec automatically during preparation.
 **Estimated size:** small verification/gap-filling slice, reassess after examining the merged dependencies.
-**Verification:** Map each AC-008 criterion to tests; run `bun harnessclaude/hooks/sdd.ts trace identity STORY-008`; run frontend `format:check`, `lint`, `typecheck`, `test`, `build`, and `generate:api` with no generated diff. Browser-check caller flows, errors, cancellation and recipients at 1366 × 768. These checks are pending. Report actual changed files and results; propose `feat(identity): complete project handover (KAN-111)` only if implementation changes are needed, or `test(identity): verify project handover (KAN-111)` for a tests-only result. Ask for commit approval before committing or starting KAN-112; never push or merge main without the user's instruction.
+**Verification:** Map each AC-008 criterion to tests; run the identity trace for that story; run frontend `format:check`, `lint`, `typecheck`, `test`, `build`, and `generate:api` with no generated diff. Browser-check caller flows, errors, cancellation and recipients at 1366 × 768. These checks are pending. Report actual changed files and results; propose `feat(identity): complete project handover (KAN-111)` only if implementation changes are needed, or `test(identity): verify project handover (KAN-111)` for a tests-only result. Ask for commit approval before committing or starting KAN-112; never push or merge main without the user's instruction.
 
 ## Task 22: Verify and complete included Space handover — KAN-112
 
