@@ -1,11 +1,15 @@
 ---
 date: 2026-11-01
-total_modules: 17
+total_modules: 19
 ---
 
 # Module Map
 
 ## Overview
+> **05/12/2026, Issue Assist redesign (KAN-499).** Two new modules from the brief `02-discovery/issue-assist-redesign.md`:
+> `notification` (bell, list, action emails; Phạm Tùng Dương) and `knowledge-gap` (topics without knowledge; Trần
+> Trung Hiếu). Status `decomposed`; their specs are work packages WP-13 and WP-14 of `02-discovery/issue-assist-spec-handoff.md`.
+>
 > **Sync of 01/11 with Jira (export of 01/11, KAN-1…244) and Report3 (split files of 31/10).** Added the
 > `ticket-review` folder (it was only on PR #26). Recorded the decisions of 29–31/10: one database per Workspace plus
 > a catalog DB (KAN-98; RLS KAN-100 cancelled), no PII masking (KAN-138 cancelled), FE-10 is AI Solution Suggestion with no Simple / Complex
@@ -47,6 +51,8 @@ owner (see "Stories → module"). Owners can change: edit the Owner column and t
 | `triage` | AI Solution Suggestion · UC-36–37 (no Simple / Complex) | Trần Hải Anh | medium | default | search, wiki, ai, worker |
 | `chatbot` | Knowledge Chatbot · UC-51–53, UC-58 | Trần Trung Hiếu (web app) · Trần Hải Anh (backend) | medium | default | search, wiki, ai, project-integration |
 | `jira-app` | The Forge app: Solution Form (UC-19), Issue Panel, suggested solution comment (UC-36), sign-in link, install on several Jira sites | Đặng Tấn Bình | large | default | project-integration, ticket-repository, search, triage, ai |
+| `notification` | Notifications (F12): bell, list, action emails through the `worker` outbox; shared event table to settle in its spec | Phạm Tùng Dương | medium | default | platform, identity, worker, fe-foundation |
+| `knowledge-gap` | Knowledge gaps: topics from Chatbot questions without a source and Issues without a suggestion | Trần Trung Hiếu | medium | default | platform, identity, ai, worker, fe-foundation, chatbot, triage, notification |
 | `dashboard-audit` | Dashboard & Audit · UC-34–35 | Trần Hải Anh (UC-34) · Phạm Tùng Dương (UC-35) | medium | default | ticket-review, search, triage, chatbot |
 
 `ticket-review` retains the full module roadmap from main. PR #100 delivers the approved frontend/MSW KAN-24 slice with Department filtering; Ticket Detail is pending. PR #26 and live backend integration remain separate; its old spec is not imported.
@@ -94,7 +100,20 @@ graph TD
     SE --> DA
     TG --> DA
     CB --> DA
+    PL --> NF[notification]
+    ID --> NF
+    WR --> NF
+    FE --> NF
+    NF --> TR
+    NF --> RV
+    NF --> DA
+    CB --> KG[knowledge-gap]
+    TG --> KG
+    AI --> KG
+    NF --> KG
 ```
+
+`notification` is also used by `tracker` (hand-over, failed close or reopen), which this graph does not draw.
 
 An arrow means "is used by". The graph has no cycles. A module can be built before its dependencies are done,
 against a mocked interface (MSW mocks in the web app, a port with a test double in the backend). A module that must
@@ -144,6 +163,8 @@ not exist yet are marked *proposed*; the backend lead confirms them when the mod
 | `ticket-review` | `review/**` *(proposed; PR #26 moves its classes there)* | `features/review/**` | — |
 | `triage` | `triage/**` *(proposed)* | `features/triage/**` | — |
 | `chatbot` | `chatbot/**` *(proposed)* | `features/chatbot/**` | — |
+| `notification` | `notification/**` *(proposed)* | `features/notifications/**` | — |
+| `knowledge-gap` | `knowledgegap/**` *(proposed)* | `features/knowledge-gap/**` | — |
 | `jira-app` | — | `jira-app/**` (the Forge app) | — |
 | `dashboard-audit` | `analytics/**` | `features/knowledge-dashboard/**`, `features/audit-log/**` | — |
 

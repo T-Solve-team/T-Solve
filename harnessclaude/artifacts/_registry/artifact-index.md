@@ -4,6 +4,8 @@ Master registry of all artifacts in this workspace.
 
 | ID | Type | Module | Status | Path |
 |----|------|--------|--------|------|
+| — | glossary | (all) | draft | artifacts/03-modules/glossary.md |
+| — | change-brief | (many) | draft | artifacts/02-discovery/issue-assist-redesign.md |
 | — | spec | wiki | approved | artifacts/03-modules/wiki/spec.md |
 | — | design | wiki | approved | artifacts/04-plans/wiki/design.md |
 | — | design | wiki | approved | artifacts/04-plans/wiki/iteration-1/design.md |
@@ -57,6 +59,8 @@ Master registry of all artifacts in this workspace.
 | — | module | platform | draft | artifacts/03-modules/platform/module.md |
 | — | module | platform-console | cancelled | artifacts/03-modules/platform-console/module.md |
 | — | module | worker | draft | artifacts/03-modules/worker/module.md |
+| — | module | notification | draft | artifacts/03-modules/notification/module.md |
+| — | module | knowledge-gap | draft | artifacts/03-modules/knowledge-gap/module.md |
 | — | spec | worker | draft | artifacts/03-modules/worker/spec.md |
 | — | design | worker | draft | artifacts/04-plans/worker/design.md |
 | — | design | worker | draft | artifacts/04-plans/worker/iteration-1/design.md |

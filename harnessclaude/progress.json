@@ -667,6 +667,18 @@
       "lastCommit": {
         "default": "980c5116550bcd8d7e7ce1a54b0cf2940d6607ca"
       }
+    },
+    "notification": {
+      "status": "decomposed",
+      "currentPhase": "decompose",
+      "features": {},
+      "lastUpdated": "2026-12-05T10:47:58.955Z"
+    },
+    "knowledge-gap": {
+      "status": "decomposed",
+      "currentPhase": "decompose",
+      "features": {},
+      "lastUpdated": "2026-12-05T10:47:58.982Z"
     }
   },
   "dependencies": {},

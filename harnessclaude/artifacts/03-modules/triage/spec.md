@@ -17,6 +17,21 @@ owner: BA
 | 2026-11-07 | STORY-005 (new) | **Backend.** New STORY-005: a `triage-suggestion` tenant job, queued when the tracker records a new issue, embeds the issue summary and description, retrieves the Published tickets of the Project's Department (search STORY-011) and Company-wide Wiki documents (port `WikiSourceRetrieval`, stand-in `NoWikiSources`), keeps at most 5 sources at or above `SUGGESTION_MIN_SIMILARITY` (default 0.7) and fills the existing `suggestion_result` row. Builder check: issue text capped at 8000 characters, AC-005.6/005.9 worded on what a test can see, single-Workspace queueing until Jira App requests are bound to a Workspace (user, 07/11). Functional 5, Non-Functional 4 and 5, Out of Scope, Interface Contracts and Required from other modules follow | KAN-47 backend service only (user, 07/11): API-06 is in tracker (KAN-22); tuning the threshold on KAN-49 data is a later round; on AI failure JobRunr retries and the row stays NULL/[] with a log, no status column |
 | 2026-11-08 | STORY-005 | **Triage builds the suggestion; the tracker runs the job.** Triage implements the tracker's port `SuggestionSearch.suggest(projectId, summary, description)` and returns an `IssueSuggestion`; it queues, reads and writes nothing. Removed AC-005.1, AC-005.2, AC-005.9 and AC-005.10 (covered by tracker AC-011.1, 011.2, 011.6, 011.7, 011.9). Reworded AC-005.3 to AC-005.8 to the port (`projectId` is the Project's `public_id`; sources as `SuggestionSource`; failures throw without text). Added AC-005.13 (blank summary, no model call) and AC-005.14 (the only `SuggestionSearch` bean; the tracker's stand-in `StubSuggestionSearch` and `TSOLVE_STUB_SUGGESTION` are deleted). Functional 5, Non-Functional 4 and 5, Out of Scope, Interface Contracts, Required from other modules and Definition of Done follow | main already has the job (KAN-22, #160): it stores the issue text, queues the job on the worker, stores the answer and posts it (KAN-131), and declares `SuggestionSearch` for KAN-47 with a stand-in; the planned `IssueRecordedEvent` and triage job would duplicate it (user, 08/11) |
 | 2026-11-17 | STORY-003, STORY-004 | AC-003.1 narrowed: only Projects that are `ACTIVE`, in an `ACTIVE` Department, managed by an `ACTIVE` account that holds the PROJECT_MANAGER Role (the import access rule). "Required from other modules": `ManagedProjects` and `JiraSite` are now read from `project_membership` and the Workspace's `jira_site_address`; the stand-ins `NoManagedProjects` and `NoJiraSite` are deleted (KAN-347, KAN-348) | User 17/11: a Removed Project's results leave the history; `project_membership` (identity) and `workspace.jira_site_address` (KAN-344/349) are on main |
+| 2026-12-05 | STORY-005, new STORY-006..010 | **Issue Assist redesign.** AC-005.4, AC-005.7 and AC-005.11 reworded: only Published Tickets within their Solution scope are sources; the threshold is the Project's confidence threshold (default `SUGGESTION_MIN_SIMILARITY`); with no Ticket at or above it there is no suggestion, Wiki or not. New STORY-006 (Confidence and the Project settings, AC-006.1–006.6), STORY-007 (Simple or Complex, Possible duplicate, AC-007.1–007.9), STORY-008 (mark a suggestion wrong, AC-008.1–008.7), STORY-009 (Issue Assist list and detail, AC-009.1–009.11), STORY-010 (accuracy by threshold, AC-010.1–010.4). Decisions T1–T9; Requirements 6–9, Non-Functional 4, Out of Scope, Interface Contracts follow | Grill session 05/12/2026 (Q6, Q14, Q16, Q21, Q29–Q31), change brief `02-discovery/issue-assist-redesign.md`, ticket-repository STORY-011 (Solution scope) and ticket-review D-R5 (`SuggestionWrongMarks`); user decision 05/12: the suggestion keeps using Wiki pages, while the Confidence counts Tickets only |
+
+## Decisions of the Issue Assist redesign (2026-12-05)
+
+| # | Question | Decision |
+|---|----------|----------|
+| T1 | Confidence | The highest cosine similarity between the issue and a Published Ticket within scope (T2). No LLM confirmation (Q6). Wiki pages never count toward it. |
+| T2 | Tickets within scope for a Project | Published Tickets of scope DEPARTMENT in the Project's Department, of scope COMPANY in any Department, and of scope PROJECT in this Project only (ticket-repository D52). |
+| T3 | The threshold | Per Project, from the port `AssistSettings` (`project-integration`, Project Detail); a Project with no value, and every Project while the stand-in is in place, uses `SUGGESTION_MIN_SIMILARITY` (default 0.7). Below it: no suggestion at all (Q16). At or above it, Tickets and Company-wide Wiki pages at or above the same threshold are the sources, at most 5 (user decision 2026-12-05). |
+| T4 | Simple | Assist is on for the Project, the Confidence reaches the threshold, the best Ticket's scope is not PROJECT (a Jira security level is never sent automatically, Q30), and there is no Possible duplicate (Q14). Otherwise Complex, with the first reason that applies: ASSIST_OFF, BELOW_THRESHOLD, RESTRICTED_SOURCE, POSSIBLE_DUPLICATE. |
+| T5 | Possible duplicate | An issue of the same Project that is still open (no close recorded by the tracker) whose stored embedding has similarity at or above `TRIAGE_DUPLICATE_SIMILARITY` (default 0.85) with the new issue; the most similar one is reported. Triage stores each new issue's embedding for this (table `issue_embedding`) and marks it closed on the tracker's "issue closed" event. |
+| T6 | Who marks a suggestion wrong, and the reasons | A Ticket Resolver who is a member of the issue's Project, once per issue, with one reason NOT_RELEVANT, OUTDATED, INCORRECT or OTHER (OTHER needs a text of at most 500 characters). Stored in `suggestion_wrong_mark` and served to `ticket-review` through `SuggestionWrongMarks` (one mark per Ticket of the suggestion). |
+| T7 | Who sees the Issue Assist screen | A Project Manager: the issues of the Projects they manage; a Ticket Resolver: the issues of the Projects they are a member of; an Employee: the issues they reported (their account's email equals the reporter's Jira email). |
+| T8 | Outcome of an issue | Read from the tracker (port `IssueOutcomes`): WAITING_FOR_REPORTER, SOLVED_AUTOMATICALLY, CLOSED_NO_RESPONSE, HANDED_TO_PERSON, REOPENED or NO_SUGGESTION, and its timeline. Triage only shows them. |
+| T9 | Sources a viewer may not see | A Ticket the viewer may not open (ticket-repository AC-008.1/008.2) or a Wiki page not available to them is not listed; the screen shows "N restricted sources" instead. |
 
 ## Requirements
 
@@ -26,12 +41,16 @@ owner: BA
 3. History and detail use the existing Workspace site and role model. The server decides Project access; the web app never supplies a Workspace selector.
 4. The backend serves the history and detail from the tenant `suggestion_result` table, scoped to the Projects the signed-in user manages.
 5. When the tracker's suggestion job asks for the AI Solution Suggestion of a new Jira issue (tracker STORY-011), the backend builds it from the Published tickets of the Project's Department and Company-wide Wiki documents that pass the relevance threshold and returns it for the tracker to store; otherwise it returns none (STORY-005).
+6. The suggestion carries a Confidence: the best Published Ticket within its Solution scope; below the Project's threshold there is no suggestion (STORY-006).
+7. Every new issue is classified Simple or Complex with a reason, and a Possible duplicate among the open issues of its Project is reported (STORY-007).
+8. A Ticket Resolver marks a suggestion wrong with a reason; the marks feed the Needs update signal of `ticket-review` (STORY-008).
+9. The Issue Assist screen shows, to Project Managers, Resolvers and Reporters, what T-Solve did with each issue, and Project Detail shows the suggestion accuracy at each threshold (STORY-009, STORY-010).
 
 ### Non-Functional
 1. Each acceptance criterion has a test named with its id, and `sdd.ts trace triage` passes.
 2. The frontend checks `format:check`, `lint`, `typecheck`, `test`, `build` and deterministic `generate:api` pass; the backend `mvn verify` (tests and `spotless:check`) passes.
 3. Use the existing UI kit, generated API client, TanStack Query and MSW; add no npm dependency or shared/app source edit.
-4. The backend code lives in `vn.tsolve.triage` and adds no Maven dependency. It never changes the tracker's entity or table, and STORY-005 writes nothing: it returns the suggestion and the tracker stores it.
+4. The backend code lives in `vn.tsolve.triage` and adds no Maven dependency. It never changes the tracker's entity or table. STORY-005 returns the suggestion and the tracker stores it; triage writes only its own tables `issue_embedding` (STORY-007) and `suggestion_wrong_mark` (STORY-008).
 5. STORY-005 calls the embedding and chat models outside any database transaction, runs only inside the tracker's suggestion job, and never logs, or puts in an exception message, the issue text, source text or suggested solution.
 
 ## User Stories
@@ -86,15 +105,72 @@ owner: BA
 - As a reporter, I want T-Solve to prepare a suggested solution from the knowledge of my Department when I create an issue, so that I may solve it without waiting for Staff (KAN-47, UC-36).
 - Acceptance:
   - AC-005.3: WHEN the tracker asks `SuggestionSearch.suggest(projectId, summary, description)` with a non-blank summary, THE backend SHALL embed the issue text: the summary, a blank line and the description (summary alone when the description is blank), cut to its first 8000 characters.
-  - AC-005.4: WHEN the issue is embedded, THE backend SHALL retrieve the Department Solutions of the Project whose `public_id` is `projectId` through `SolutionRetrieval.nearestInProjectDepartment` and the Company-wide Wiki documents through `WikiSourceRetrieval`, each at or above `SUGGESTION_MIN_SIMILARITY`, and SHALL keep at most 5 of them together, most similar first.
+  - AC-005.4: WHEN the issue is embedded, THE backend SHALL retrieve the Published Tickets within scope of the Project whose `public_id` is `projectId` (T2) and the Company-wide Wiki documents through `WikiSourceRetrieval`, each at or above the Project's threshold (T3), and SHALL keep at most 5 of them together, most similar first.
   - AC-005.5: WHEN at least one source is kept, THE backend SHALL ask the chat model for a plain-text suggested solution built only from the issue text of AC-005.3 and the kept sources, and SHALL return the kept sources and that text as the `IssueSuggestion`.
   - AC-005.6: THE backend SHALL return each kept ticket as `SuggestionSource("TICKET", <ticket public_id>, null, <s>)` and each kept Wiki document as `SuggestionSource("WIKI", <document id>, <title>, <s>)`, and SHALL give the chat model no ticket id, ticket Jira key or ticket title (only the five Solution sections), and Wiki documents by title only.
-  - AC-005.7: IF no source reaches `SUGGESTION_MIN_SIMILARITY`, THEN THE backend SHALL call no chat model and return no suggestion.
+  - AC-005.7: IF no Ticket within scope reaches the Project's threshold, THEN THE backend SHALL call no chat model and return no suggestion, even when Wiki documents reach it (T3).
   - AC-005.8: IF the embedding or chat model fails or answers a blank text, THEN THE backend SHALL throw an exception whose message holds no issue, source or model text, so that the tracker's job fails and is retried (tracker AC-011.6).
-  - AC-005.11: THE backend SHALL read `SUGGESTION_MIN_SIMILARITY` (default 0.7); IF it is not a number from 0 to 1, THEN THE backend SHALL fail to start.
+  - AC-005.11: THE backend SHALL read `SUGGESTION_MIN_SIMILARITY` (default 0.7) as the threshold of every Project that has none (T3); IF it is not a number from 0 to 1, THEN THE backend SHALL fail to start.
   - AC-005.12: WHILE the wiki module provides no `WikiSourceRetrieval`, THE stand-in `NoWikiSources` SHALL return no document, so the sources are tickets only.
   - AC-005.13: IF the summary is blank (a result recorded before the issue text was stored), THEN THE backend SHALL call no model and return no suggestion.
   - AC-005.14: THE backend SHALL provide the only `SuggestionSearch` bean; the tracker's stand-in `StubSuggestionSearch` and its setting `TSOLVE_STUB_SUGGESTION` SHALL no longer exist.
+
+### STORY-006: Confidence and the Project settings
+- As a Project Manager, I want each suggestion to carry how close the best approved Solution is, judged against my Project's threshold, so that only confident answers go out.
+- Acceptance:
+  - AC-006.1: WHEN the backend builds a suggestion, THE backend SHALL return as its Confidence the highest similarity between the issue and a Published Ticket within scope (T1, T2), rounded to 3 decimals, and the id and scope of that Ticket.
+  - AC-006.2: THE backend SHALL read the Project's Assist switch and confidence threshold through `AssistSettings(projectId)`; WHILE `project-integration` provides none, THE stand-in SHALL answer Assist on and no threshold, so that `SUGGESTION_MIN_SIMILARITY` applies (T3).
+  - AC-006.3: WHEN a Ticket is in Needs update, Unpublished, Draft or any status other than Published, THE backend SHALL not use it as a source nor count it toward the Confidence.
+  - AC-006.4: WHEN the best Ticket's scope is PROJECT, THE backend SHALL use it only for an issue of that same Project.
+  - AC-006.5: IF `AssistSettings` fails, THEN THE backend SHALL throw as in AC-005.8, so that the tracker's job retries.
+  - AC-006.6: IF the Project's threshold is not a number from 0 to 1, THEN THE backend SHALL use `SUGGESTION_MIN_SIMILARITY` and log a warning with the Project id only.
+
+### STORY-007: Simple or Complex, and Possible duplicates
+- As a Resolver, I want each new issue classified, and warned when it resembles an issue that is still open, so that T-Solve answers only safe repeats and two people do not handle one incident.
+- Acceptance:
+  - AC-007.1: WHEN the backend builds a suggestion, THE backend SHALL return a classification SIMPLE or COMPLEX and, for COMPLEX, the first reason of T4 that applies.
+  - AC-007.2: WHEN a new issue is embedded (AC-005.3), THE backend SHALL store its issue key, Project and embedding in `issue_embedding`, open, before it searches for duplicates.
+  - AC-007.3: WHEN the backend builds a suggestion, THE backend SHALL compare the issue with the open issues of the same Project in `issue_embedding` and, IF one reaches `TRIAGE_DUPLICATE_SIMILARITY`, return the key and similarity of the most similar one as the Possible duplicate (T5).
+  - AC-007.4: THE backend SHALL never report the issue itself, an issue of another Project, or a closed issue as a Possible duplicate.
+  - AC-007.5: WHEN the tracker publishes an "issue closed" event for an issue key, THE backend SHALL mark that issue closed in `issue_embedding`; WHEN it publishes "issue reopened", THE backend SHALL mark it open again.
+  - AC-007.6: WHEN the Confidence is below the threshold, THE backend SHALL still return the classification COMPLEX with reason BELOW_THRESHOLD and the Possible duplicate, with no suggestion.
+  - AC-007.7: THE backend SHALL read `TRIAGE_DUPLICATE_SIMILARITY` (default 0.85); IF it is not a number from 0 to 1, THEN THE backend SHALL fail to start.
+  - AC-007.8: IF storing the embedding fails, THEN THE backend SHALL throw as in AC-005.8 and return nothing.
+  - AC-007.9: IF the issue key already has a row in `issue_embedding` (a retried job), THEN THE backend SHALL replace its embedding instead of adding a second row.
+
+### STORY-008: Mark a suggestion wrong
+- As a Resolver, I want to mark a suggestion as wrong with a reason, so that its quality is measured and a wrong Solution gets updated.
+- Acceptance:
+  - AC-008.1: WHEN a Ticket Resolver who is a member of the issue's Project marks the suggestion of an issue wrong with a reason (T6), THE backend SHALL store one mark per Ticket source of that suggestion with the issue key, the Ticket id, the Resolver, the reason, its text and the time, and return HTTP 201.
+  - AC-008.2: WHEN a mark is stored, THE backend SHALL publish one "suggestion marked wrong" event per Ticket, for `ticket-review` to check its signal (ticket-review AC-017.2).
+  - AC-008.3: THE backend SHALL implement `SuggestionWrongMarks`, answering for a Ticket the distinct Resolvers who marked it wrong since a given time, and SHALL replace the `ticket-review` stand-in (D-R5).
+  - AC-008.4: IF the Resolver already marked this issue's suggestion wrong, THEN THE backend SHALL refuse with 409 (MSG06) and store nothing.
+  - AC-008.5: IF the issue has no suggestion, THEN THE backend SHALL refuse with 409 (MSG06); IF the reason is not one of T6, or OTHER comes without a text or with more than 500 characters, THEN with 400 (MSG01 or MSG02).
+  - AC-008.6: IF the caller is not a Ticket Resolver member of the issue's Project, THEN THE backend SHALL refuse with 403 (MSG08) and store nothing.
+  - AC-008.7: WHEN the Issue Assist detail shows an issue with a suggestion to a Resolver allowed by AC-008.1 who has not marked it, THE frontend SHALL offer "Mark as wrong" with the reasons of T6; WHEN it succeeds, THE frontend SHALL show the mark and hide the action.
+
+### STORY-009: The Issue Assist screen
+- As a Reporter, a Resolver or a Project Manager, I want to see what T-Solve did with each issue, so that I know which issues it answered, closed or handed over, and why.
+- Acceptance:
+  - AC-009.1: WHEN a signed-in user calls `GET /api/v1/issue-assist`, THE backend SHALL return the issues the user may see under T7, newest first, paged with page 0 and size 20 by default.
+  - AC-009.2: WHEN the backend returns an issue in the list, THE backend SHALL include its key, Jira link (as AC-003.5), Project key, created time, classification and reason, Confidence, Possible duplicate key, outcome (T8) and the Resolver's name when the tracker has one.
+  - AC-009.3: WHEN `outcome`, `classification`, `projectId` or a `from`/`to` pair is given, THE backend SHALL combine them with AND, with the date rules of AC-003.2.
+  - AC-009.4: WHEN a user may see an issue and calls `GET /api/v1/issue-assist/{issueKey}`, THE backend SHALL return the fields of AC-009.2 plus the full suggested solution, the sources the user may see with their similarity, the number of restricted sources (T9), the Possible duplicate with its similarity, the wrong marks, and the timeline from the tracker (T8).
+  - AC-009.5: IF the user may not see the issue, or it has no result, THEN THE backend SHALL return 404 (MSG04) without saying whether it exists.
+  - AC-009.6: IF the caller has no session, THEN THE backend SHALL return 401 (MSG07); IF a filter is malformed, THEN 400 (MSG06 or MSG39 as AC-003.4); IF `projectId` names a Project the user may not see, THEN 403 (MSG08).
+  - AC-009.7: WHEN a Resolver of the Project confirms the Possible duplicate on the detail, THE backend SHALL ask the tracker to link the two issues as Duplicate (port `IssueAssistActions.confirmDuplicate`); WHEN they choose "Not a duplicate", THE backend SHALL ask the tracker to send the Automatic comment as for a Simple issue (`dismissDuplicate`) when the Confidence reaches the threshold (Q21).
+  - AC-009.8: IF the duplicate action is asked by someone who is not a Ticket Resolver member of the Project, or the issue has no Possible duplicate, THEN THE backend SHALL refuse with 403 (MSG08) or 409 (MSG06) and ask the tracker nothing.
+  - AC-009.9: WHEN the web app opens Issue Assist, THE frontend SHALL show the list with the filters Outcome, Classification, Project (the Projects the user may see) and Date, keep them in the URL, and render every text as plain text.
+  - AC-009.10: WHEN the user opens an issue, THE frontend SHALL show its detail with the classification reason in words, the Confidence as a percentage, the sources, "N restricted sources" when N > 0, the duplicate warning with Confirm and Not a duplicate for a Resolver, the wrong marks, and the timeline oldest first.
+  - AC-009.11: WHILE the list or detail loads, THE frontend SHALL show LoadingState; IF none match, THEN MSG04; IF a request fails, THEN ErrorState with retry.
+
+### STORY-010: Accuracy by threshold
+- As a Project Manager, I want to see how accurate suggestions would have been at each threshold, so that I choose my Project's threshold on evidence (Q31).
+- Acceptance:
+  - AC-010.1: WHEN a Project Manager calls `GET /api/v1/projects/{projectId}/suggestion-accuracy` for a Project they manage, THE backend SHALL return, for each threshold from 0.50 to 0.95 in steps of 0.05, the number of issues with a Reporter answer whose Confidence reached it, and the share of them answered Solved.
+  - AC-010.2: IF the Project has fewer than 30 issues with a Reporter answer, THEN THE backend SHALL return `enoughData` false and no figures.
+  - AC-010.3: IF the caller does not manage the Project, THEN THE backend SHALL return 403 (MSG08).
+  - AC-010.4: WHEN the figures are returned, THE backend SHALL count only issues whose Confidence was recorded (results before this change have none).
 
 ## Out of Scope
 - Queueing, running, retrying and storing the suggestion job, posting the MSG80 comment, the Issue Panel, recomputing suggestions (API-06) and recording the reporter answer: the tracker (KAN-22, KAN-131).
@@ -106,6 +182,9 @@ owner: BA
 - The old SRS class, reason, Sensitive, route-to-handler and correction controls, removed by the current AI Suggestion decision on 29/10 and the KAN-149 update on 01/11.
 - Linking to or showing the text of Published tickets used as AI sources.
 - Editing the existing `/triage-history` route title or application shell.
+- Retiring screen 10.1 (STORY-001 to STORY-004) once Issue Assist ships — a later Change.
+- Posting or not posting the Automatic comment, the answer page, the countdown, closing, reopening, the Duplicate link in Jira, reassigning the Resolver and the timeline records — `tracker`; the Issue Panel — `jira-app`; the Project Detail fields for Assist and the threshold — `project-integration`.
+- An AI summary of the issue on Issue Assist (the issue text itself is shown).
 
 ## Interface Contracts
 
@@ -136,7 +215,9 @@ public interface WikiSourceRetrieval {
 public record WikiSource(String documentId, String title, String content, double similarity) {}
 ```
 
-Configuration: `tsolve.triage.min-similarity` from `SUGGESTION_MIN_SIMILARITY`, default 0.7; at most 5 sources (fixed).
+Configuration: `tsolve.triage.min-similarity` from `SUGGESTION_MIN_SIMILARITY`, default 0.7 (the threshold of a Project with none); `TRIAGE_DUPLICATE_SIMILARITY`, default 0.85; at most 5 sources (fixed).
+
+Change 2026-12-05: `IssueSuggestion` gains `confidence` (0..1), `bestTicketId`, `classification` (SIMPLE, COMPLEX), `complexReason` (ASSIST_OFF, BELOW_THRESHOLD, RESTRICTED_SOURCE, POSSIBLE_DUPLICATE, nullable) and `possibleDuplicate` (`issueKey`, `similarity`, nullable); a Complex issue below the threshold returns these with no suggestion. New endpoints: `GET /api/v1/issue-assist` (query `outcome`, `classification`, `projectId`, `from`, `to`, `page`, `size`) → `IssueAssistPage`; `GET /api/v1/issue-assist/{issueKey}` → `IssueAssistDetail`; `POST /api/v1/issue-assist/{issueKey}/wrong-mark` `{reason, text?}` → 201; `POST /api/v1/issue-assist/{issueKey}/duplicate` `{decision: CONFIRM | DISMISS}` → 204; `GET /api/v1/projects/{projectId}/suggestion-accuracy` → `{enoughData, points[{threshold, answered, solvedShare}]}`. New tables `issue_embedding` (issue key unique, project, vector, open flag) and `suggestion_wrong_mark`.
 
 ### Required from other modules
 - fe-foundation: route/role guard, session managed Projects, URL state, UI kit, message catalog, generated transport and MSW registration.
@@ -147,6 +228,8 @@ Configuration: `tsolve.triage.min-similarity` from `SUGGESTION_MIN_SIMILARITY`, 
 - identity: the signed-in user and the PROJECT_MANAGER role (KAN-117), and the Projects the user manages in `project_membership`, through the triage port `ManagedProjects`, implemented in triage by reading `project_membership`, `project`, `department`, `app_user` and `user_role` (KAN-347).
 - wiki: the triage port `WikiDocumentAccess`, answering for the caller whether a Wiki document id is available; until the wiki module implements it, `NoWikiDocumentAccess` answers none (AC-004.3).
 - workspace: the Workspace's Jira site through the triage port `JiraSite`, read from the one row of `workspace.jira_site_address`; none or blank gives `jiraIssueUrl` null (AC-003.6, KAN-348).
+
+- Change 2026-12-05: `project-integration` — `AssistSettings(projectId)` → Assist on/off and the confidence threshold (stand-in: on, none); `tracker` — `IssueOutcomes` (outcome, Resolver and timeline of an issue key), `IssueAssistActions` (`confirmDuplicate`, `dismissDuplicate`), the "issue closed" and "issue reopened" events, and the reporter's Jira email on the result; `ticket-repository` — the Solution scope and status of a Ticket and whether a viewer may open it; `ticket-review` — the port `SuggestionWrongMarks` this module implements.
 
 ## Definition of Done
 - [ ] The current spec is approved through `sdd.ts approve triage` before code is written.

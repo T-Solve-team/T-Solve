@@ -2547,3 +2547,9 @@
 {"ts":"2026-11-22T19:24:21.681Z","type":"spec-approved","module":"wiki","specHash":"6672af01b22a14a407c5d6d773f4b5bf78093d34a63d3bd37897ee6f0b3d716d"}
 {"ts":"2026-11-30T19:54:12.311Z","type":"spec-approved","module":"wiki","specHash":"723ff836c92b011c8fc9b774577be721f944cbb64a36df9b76bc293a6e409ec8"}
 {"ts":"2026-12-01T05:41:04.943Z","type":"spec-approved","module":"tracker","specHash":"8734c2a3329c58d3ef42443540b90fbfdaf0721f175b14a5a6a9658ed7b39911"}
+{"ts":"2026-12-05T09:41:45.258Z","type":"spec-approved","module":"ticket-repository","specHash":"7d3b93cc3b297e4aa8d9f0ed3c8ca83c90774e1b086ce36ce71fb96be27483da"}
+{"ts":"2026-12-05T10:05:09.850Z","type":"spec-approved","module":"ticket-review","specHash":"2667ec04853e9447c07e77dbe6c2bfca74ab359e953d52e1a6b998d33259d67e"}
+{"ts":"2026-12-05T10:08:12.978Z","type":"spec-approved","module":"triage","specHash":"de790503075fcfc09d2a0ee925e41af6dd5a7a3927a9e876577d3ce4c15221bb"}
+{"ts":"2026-12-05T10:15:07.713Z","type":"spec-approved","module":"tracker","specHash":"bfa439c47145a4b79aff1cb7e17dc1a35980d595ac4f59dc03043042d9ddd124"}
+{"ts":"2026-12-05T10:47:58.956Z","type":"module-status","module":"notification","from":null,"to":"decomposed"}
+{"ts":"2026-12-05T10:47:58.984Z","type":"module-status","module":"knowledge-gap","from":null,"to":"decomposed"}
