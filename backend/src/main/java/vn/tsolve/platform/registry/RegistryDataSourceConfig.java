@@ -14,6 +14,8 @@ import org.springframework.core.env.Profiles;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.platform.client.RestTenantInfoClient;
+import vn.tsolve.platform.client.TenantInfoClient;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.platform.service.impl.WorkspaceCatalogImpl;
 
@@ -92,7 +94,13 @@ public class RegistryDataSourceConfig {
     }
 
     @Bean
-    WorkspaceCatalog workspaceCatalog(RegistryRepository registryRepository, TenantContext tenantContext) {
-        return new WorkspaceCatalogImpl(registryRepository, tenantContext);
+    RestTenantInfoClient tenantInfoClient() {
+        return new RestTenantInfoClient();
+    }
+
+    @Bean
+    WorkspaceCatalog workspaceCatalog(
+            RegistryRepository registryRepository, TenantContext tenantContext, TenantInfoClient tenantInfoClient) {
+        return new WorkspaceCatalogImpl(registryRepository, tenantContext, tenantInfoClient);
     }
 }

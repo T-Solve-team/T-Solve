@@ -310,7 +310,7 @@ describe('KnowledgeChatbotPage', () => {
     expect(sent[1]?.chatSessionId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('AC-001.7 shows the answer text with its numbered markers', async () => {
+  it('AC-001.7 shows the answer text with its numbered markers joined to the word before them (BUG-424)', async () => {
     const { user, box } = await openChatbot();
 
     await enter(user, box, `${VPN_QUESTION}{Enter}`);
@@ -318,8 +318,8 @@ describe('KnowledgeChatbotPage', () => {
     const answer = await within(
       await screen.findByRole('region', { name: 'Conversation' }),
     ).findByText(/Install GlobalProtect/);
-    expect(answer).toHaveTextContent('with your company account [1].');
-    expect(answer).toHaveTextContent('Power Options [2].');
+    expect(answer).toHaveTextContent('with your company account[1].');
+    expect(answer).toHaveTextContent('Power Options[2].');
   });
 
   it('AC-001.7 keeps a question typed while the answer was written', async () => {
@@ -544,7 +544,7 @@ describe('KnowledgeChatbotPage', () => {
     await enter(user, box, `${VPN_QUESTION}{Enter}`);
 
     const answer = await within(thread()).findByText(/<b>Bold<\/b>/);
-    expect(answer).toHaveTextContent('<b>Bold</b> <script>window.hacked = true</script> [1]');
+    expect(answer).toHaveTextContent('<b>Bold</b> <script>window.hacked = true</script>[1]');
     expect(thread().querySelector('b, script')).toBeNull();
   });
 

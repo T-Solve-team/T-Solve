@@ -12,6 +12,8 @@ Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Updat
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-01 | STORY-010, STORY-015 | **Ticket trackers section on 2.2 (KAN-494).** AC-010.1 no longer shows the Jira site address and the Jira App line in company information; AC-010.10 moves that status to the new STORY-015 (AC-015.1 to AC-015.6): a "Ticket trackers" table with one row for the Workspace's Jira site, and a read-only Tracker Detail popup kept as `?tracker=jira`. Frontend only, from the existing `GET /api/v1/workspace`; the API and the backend do not change | User, 2026-12-01: Jira only, existing data only (no Projects count, no Connected by), detail as a popup (KAN-494) |
+| 2026-12-01 | STORY-004, STORY-013 | **2.3 Department Detail becomes a popup on 2.2 (KAN-493).** Reworded AC-004.1, AC-004.2, AC-004.4, AC-004.5, AC-004.9, AC-004.12, AC-004.13 and AC-004.14; added AC-004.15 (the open popup lives in the address as `/workspace-settings?department=<departmentId>`) and AC-004.16 (no page route `/workspace-settings/departments/:departmentId`). STORY-013 means the popup where it says 2.3. Frontend only: the API, the backend and every other criterion stay | User, 2026-12-01: the popup is kept in the URL; it opens in view mode, then Edit (KAN-493) |
 | 2026-11-11 | STORY-001, STORY-002 | Initial spec: UC-12 Create Department | KAN-120 |
 | 2026-11-11 | STORY-001, STORY-002 | Builder check: blank wins over length (AC-001.6, AC-002.7); Cancel is ignored during a save (AC-002.12, new AC-002.14); AC-002.9 names the shared query; whitespace and character defined; interim limits 4 and 5 added | Codex builder check |
 | 2026-11-12 | STORY-005..STORY-011 | Initial spec for KAN-119 (UC-10 Workspace Setup, UC-11 Workspace Settings: company information and the Jira service account). Departments (KAN-120..KAN-123) are out of scope | KAN-119; decisions Q1–Q8 of 12/11 (user) and the self-made decisions listed in design.md "Decisions made without the user" (user delegated them, 12/11) |
@@ -151,23 +153,25 @@ These are known limits of the code this story builds on. They are not defects of
   - AC-003.21: IF no Workspace is bound to a read or rename request, THEN THE system SHALL answer 500 with code MSG06 and write no Department, Space or audit entry.
   - AC-003.22: WHERE a Department is renamed, THE system SHALL keep earlier audit entries of that Department unchanged.
 
-### STORY-004: Rename on 2.3 Department Detail
-- As an Admin, I want to open a Department from Workspace Settings and rename it there so that I can fix its name where I see it.
+### STORY-004: Rename in the 2.3 Department Detail popup
+- As an Admin, I want to open a Department from Workspace Settings and rename it there, without leaving the screen, so that I can fix its name where I see it.
 - Acceptance:
-  - AC-004.1: WHEN an Admin opens 2.2 Workspace Settings, THE web app SHALL show each Department name in the Departments table as a link to 2.3 Department Detail of that Department.
-  - AC-004.2: WHEN an Admin opens 2.3 Department Detail of an Active Department, THE web app SHALL show its name from `GET /api/v1/departments/{departmentId}`, an "Edit" button and a link "Back to Workspace Settings".
+  - AC-004.1: WHEN an Admin opens 2.2 Workspace Settings, THE web app SHALL show each Department name in the Departments table as a link that opens the 2.3 Department Detail popup of that Department on 2.2.
+  - AC-004.2: WHEN the 2.3 Department Detail popup opens for an Active Department, THE web app SHALL show in it, titled "Department Detail", its name from `GET /api/v1/departments/{departmentId}`, an "Edit" button and a "Close" button.
   - AC-004.3: WHILE the Department is loading, THE web app SHALL show the loading state.
-  - AC-004.4: IF the Department cannot be loaded, THEN THE web app SHALL show the error state with the message of the returned code (MSG04 for 404) and a retry action, and no "Edit" button.
-  - AC-004.5: WHEN the Admin clicks "Edit", THE web app SHALL show the required field "Department name" holding the current name, and the buttons Save and Cancel in place of "Edit".
+  - AC-004.4: IF the Department cannot be loaded, THEN THE web app SHALL show in the popup the error state with the message of the returned code (MSG04 for 404) and a retry action, and no "Edit" button.
+  - AC-004.5: WHEN the Admin clicks "Edit", THE web app SHALL show in the same popup the required field "Department name" holding the current name, and the buttons Save and Cancel in place of "Edit" and "Close".
   - AC-004.6: IF the field is empty or only whitespace when the Admin clicks Save, THEN THE web app SHALL show "The Department name field is required." (MSG01) below the field, send no request and keep the form open.
   - AC-004.7: IF the field is not only whitespace and holds more than 50 characters when the Admin clicks Save, THEN THE web app SHALL show "Department name must not exceed 50 characters." (MSG02) below the field, send no request, keep the form open and keep every character typed.
   - AC-004.8: WHEN the Admin clicks Save with an allowed name, THE web app SHALL send it with leading and trailing whitespace removed in `PUT /api/v1/departments/{departmentId}` and SHALL send one request however many times Save is clicked while it runs.
-  - AC-004.9: WHEN the server answers 200, THE web app SHALL close the form, show "Changes saved successfully." (MSG05), show the stored name on 2.3, and refresh every cached query so that 2.2 and the other screens show the new name.
+  - AC-004.9: WHEN the server answers 200, THE web app SHALL close the form, show "Changes saved successfully." (MSG05), show the stored name in the popup, and refresh every cached query so that 2.2 and the other screens show the new name.
   - AC-004.10: IF the server answers 409 with MSG43 on field `name`, THEN THE web app SHALL show "A Department with this name already exists." below the field and keep the form open with the typed name.
   - AC-004.11: IF the server answers any other error, THEN THE web app SHALL show the message of the returned code and keep the form open with the typed name.
-  - AC-004.12: WHEN the Admin clicks Cancel while no save is running, THE web app SHALL close the form, send no request and show the current name, and the next "Edit" SHALL show the current name in the field.
-  - AC-004.13: WHILE a save is running, THE web app SHALL ignore Cancel.
-  - AC-004.14: IF a user without the Admin role opens 2.3 Department Detail, THEN THE web app SHALL show the no-permission page with MSG08 and no "Edit" button.
+  - AC-004.12: WHEN the Admin clicks Cancel while no save is running, THE web app SHALL close the form, send no request and show the current name, and the next "Edit" SHALL show the current name in the field. WHEN the Admin closes the popup (Close, the close icon or Esc) while no save is running, THE web app SHALL discard any typed change, and the next opening SHALL show the popup without the form.
+  - AC-004.13: WHILE a save is running, THE web app SHALL ignore Cancel and every way of closing the popup.
+  - AC-004.14: IF a user without the Admin role opens `/workspace-settings?department=<departmentId>`, THEN THE web app SHALL show the no-permission page with MSG08, no popup and no "Edit" button.
+  - AC-004.15: WHILE the popup is open, THE address SHALL be `/workspace-settings?department=<departmentId>`: opening that address SHALL show 2.2 with the popup open, closing the popup SHALL remove the `department` parameter, and the browser Back button after opening it SHALL close it. Saving SHALL not change the address.
+  - AC-004.16: THE web app SHALL have no route `/workspace-settings/departments/:departmentId`; that path SHALL show the not-found page.
 
 ### STORY-005: Set up the Workspace (UC-10, backend)
 - As the first Admin, I want to enter the company information and the Jira site once, so that users can work and
@@ -267,18 +271,17 @@ These are known limits of the code this story builds on. They are not defects of
 ### STORY-010: Screen 2.2 Workspace Settings, company information section
 - As the Admin, I want to see and edit the Workspace information, so that I keep it correct.
 - Acceptance:
-  - AC-010.1: WHEN an Admin opens 2.2 Workspace Settings, THE screen SHALL load `GET /api/v1/workspace` and show the
-    company name as an editable field, the Jira site address as read-only text and the Jira App status of AC-010.10,
-    and no service account field.
+  - AC-010.1: WHEN an Admin opens 2.2 Workspace Settings, THE screen SHALL load `GET /api/v1/workspace` and show in
+    "Company information" the company name as an editable field, and no Jira site address, Jira App line or service
+    account field (the Jira site is shown in the Ticket trackers section, STORY-015).
   - AC-010.3: WHEN the Admin saves a valid company name, THE screen SHALL send `PUT /api/v1/workspace` with
     `companyName` only and show `MSG05`.
   - AC-010.4: WHEN the backend answers with a field error, THE screen SHALL show it under that field and keep the
     values entered.
   - AC-010.5: WHEN the Admin cancels, THE screen SHALL restore the loaded values and send nothing.
   - AC-010.6: IF loading fails, THEN THE screen SHALL show the shared error state with a retry.
-  - AC-010.10: THE screen SHALL show a read-only "Jira App" line: WHILE `jiraAppConnected` is true, "Connected" with
-    `jiraAppTokenReceivedAt` as the last update in the Workspace's local time; otherwise "Not connected" with the text
-    "Install the T-Solve Jira App on this Jira site."
+  - AC-010.10: THE Jira App status SHALL be shown in the Ticket trackers section and its Tracker Detail popup
+    (AC-015.2, AC-015.4), not in "Company information".
 
 ### STORY-011: Site rule and cloud id
 - As the operations team, I want the outbound calls kept safe, so that a Workspace cannot make the backend call an
@@ -357,6 +360,31 @@ These are known limits of the code this story builds on. They are not defects of
     Workspace as holding no token, log an error without the value and delete the entry.
   - AC-014.8: THE endpoint SHALL accept only Jira App callers (role `JIRA_APP` of tracker STORY-001); a web session or
     an anonymous call SHALL get 401 with `code` `MSG08` as the other Jira App endpoints.
+
+### STORY-015: Ticket trackers on 2.2 Workspace Settings (KAN-494)
+- As the Admin, I want to see the ticket trackers my Workspace reads tickets from, each with its connection status,
+  so that I know where tickets come from and whether the connection works.
+- In this story the Workspace has exactly one tracker, its Jira Cloud site; the section is laid out for more. All data
+  comes from `GET /api/v1/workspace` (AC-010.1); no other request is sent.
+- Acceptance:
+  - AC-015.1: WHEN an Admin opens 2.2 Workspace Settings and the Workspace has loaded, THE screen SHALL show, below
+    "Company information" and above the Departments, a section "Ticket trackers" with a table of the columns
+    "Tracker", "Status" and "Last update", and one row for the Workspace's Jira site: "Jira Cloud" with `jiraSiteUrl`
+    below it.
+  - AC-015.2: THE row SHALL show in Status "Connected" WHILE `jiraAppConnected` is true, otherwise "Not connected", and
+    in Last update `jiraAppTokenReceivedAt` in the Workspace's local time, or "—" WHILE it is null.
+  - AC-015.3: WHEN the Admin clicks the tracker in the row, THE screen SHALL open the read-only "Tracker Detail" popup
+    of that tracker on 2.2.
+  - AC-015.4: THE Tracker Detail popup SHALL show "Tracker" ("Jira Cloud"), "Site address" (`jiraSiteUrl` as a link
+    opening in a new tab, shown as plain text when it does not start with `https://`), "Jira App" ("Connected", or "Not
+    connected" with the text "Install the T-Solve Jira App on this Jira site.") and "Last update" as AC-015.2, and one
+    "Close" button.
+  - AC-015.5: WHILE the popup is open, THE address SHALL be `/workspace-settings?tracker=jira`: opening that address
+    SHALL show 2.2 with the popup open, closing the popup (Close, the close icon or Esc) SHALL remove the `tracker`
+    parameter, and the browser Back button after opening it SHALL close it. Any other `tracker` value SHALL open no
+    popup.
+  - AC-015.6: IF the Workspace cannot be loaded, THEN THE screen SHALL show no Ticket trackers section and no popup;
+    the error state of AC-010.6 stands for both sections.
 
 ## Out of Scope
 - UC-14 and UC-15: Delete and Restore Department. Each comes through Change Mode when its Jira story starts (KAN-122, KAN-123).

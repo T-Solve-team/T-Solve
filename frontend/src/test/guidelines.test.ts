@@ -67,7 +67,7 @@ describe('frontend guidelines', () => {
       expect(text, file).toMatch(/\b34 (web )?screens\b/);
     }
     expect(guideline('09')).not.toMatch(/\b35 screens\b/);
-    expect(guideline('01')).toMatch(/26 with a path, 8 popups/);
+    expect(guideline('01')).toMatch(/25 with a path, 9 popups/);
   });
 
   it('AC-010.1 no doc lists 9.3 Audit Entry Detail', () => {

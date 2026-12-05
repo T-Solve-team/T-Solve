@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.exception.MessageCodeException;
 
 /** Records the link of a tracker account to an Account (AC-001.71, AC-001.38). */
@@ -24,10 +25,12 @@ public class JiraAccountLinkService {
     }
 
     /**
-     * Links the tracker account to the Account, replacing an earlier link of the same tracker account.
+     * Links the tracker account to the Account, replacing an earlier link of the same tracker account and the Account's
+     * link to another one (AC-001.79), in one transaction.
      *
      * @throws LinkNotRecordedException 500 MSG06 when the database refuses the write; no SQL text leaves this method
      */
+    @Transactional
     public void link(String trackerAccountId, UUID accountId, Instant linkedAt) {
         try {
             links.upsert(new JiraAccountLink(trackerAccountId, accountId, linkedAt));
