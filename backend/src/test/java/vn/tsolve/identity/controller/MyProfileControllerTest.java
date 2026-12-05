@@ -51,7 +51,7 @@ import vn.tsolve.identity.service.MyProfileService;
 
 /**
  * GET /api/v1/me/spaces and GET /api/v1/me/solutions. The per-request Role re-read is tested by
- * RoleChangeTest, the cookie by WebSessionFilterTest and the Workspace binding by WorkspaceBindingTest
+ * RoleChangeIT, the cookie by WebSessionFilterIT and the Workspace binding by WorkspaceBindingIT
  * (aSessionReadsOnlyItsWorkspace_AC_001_76), all on main. They are not repeated here.
  */
 @WebMvcTest(MyProfileController.class)
@@ -240,7 +240,7 @@ class MyProfileControllerTest {
     @ParameterizedTest
     @MethodSource("rolesWithoutTicketResolver")
     void refusesASignedInUserWithoutTheRole_AC_003_17(Set<Role> roles) throws Exception {
-        // The per-request Role re-read between two calls is RoleChangeTest on main.
+        // The per-request Role re-read between two calls is RoleChangeIT on main.
         var user = new TSolveUser(UUID.fromString(USER_A), "user@example.test", "Test User", roles);
 
         mvc.perform(get(SOLUTIONS)

@@ -28,7 +28,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  * a request (Callable, DeferredResult, SseEmitter), where the web chain reloads the context from the request.
  */
 @Import(AsyncDispatchTestController.class)
-class SessionAsyncDispatchTest extends AbstractSessionIT {
+class SessionAsyncDispatchIT extends AbstractSessionIT {
 
     private static final WorkspaceRef ACME = InMemoryWorkspaceLookup.ACME;
     private static final String EMAIL = "alice@acme.example";

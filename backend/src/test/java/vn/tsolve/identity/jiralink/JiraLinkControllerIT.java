@@ -51,7 +51,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  * AC-002.5 for the logout that keeps the links).
  */
 @TestPropertySource(properties = "TSOLVE_SITE_ORIGIN_TEMPLATE=http://{slug}.localhost:8080")
-class JiraLinkControllerTest extends AbstractSessionIT {
+class JiraLinkControllerIT extends AbstractSessionIT {
 
     private static final WorkspaceRef ACME = InMemoryWorkspaceLookup.ACME;
     private static final WorkspaceRef BETA = InMemoryWorkspaceLookup.BETA;

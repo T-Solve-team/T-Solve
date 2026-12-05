@@ -20,7 +20,7 @@ import vn.tsolve.identity.signin.SignInTestFixtures;
 
 /**
  * The shape of {@code jira_account_links} in a company database (AC-001.71). The writes and the replace rule are
- * driven end to end in {@code JiraLinkControllerTest}; this class guards what only the database can enforce.
+ * driven end to end in {@code JiraLinkControllerIT}; this class guards what only the database can enforce.
  */
 @SpringBootTest
 @Import(TwoTenantDatabases.class)

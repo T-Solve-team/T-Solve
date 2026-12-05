@@ -50,7 +50,7 @@ import vn.tsolve.identity.signin.port.InMemoryWorkspaceLookup;
  * purpose: spaces, upper case, empty items). No test imports a production type that is new in 29b.
  */
 @ExtendWith(OutputCaptureExtension.class)
-class OperatorSignInTest extends AbstractSessionIT {
+class OperatorSignInIT extends AbstractSessionIT {
 
     private static final FakeKeycloakRealm FAKE = new FakeKeycloakRealm();
     private static boolean fakeStarted;
@@ -62,7 +62,7 @@ class OperatorSignInTest extends AbstractSessionIT {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         SessionTestFixtures.registerRedis(registry);
-        synchronized (OperatorSignInTest.class) {
+        synchronized (OperatorSignInIT.class) {
             if (!fakeStarted) {
                 FAKE.start();
                 fakeStarted = true;

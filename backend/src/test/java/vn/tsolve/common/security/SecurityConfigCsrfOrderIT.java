@@ -25,7 +25,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  * The session filter runs before the CSRF filter, so a signed-in POST without a CSRF token is refused as a CSRF
  * failure (403), not as "nobody is signed in" (401) (AC-001.72, be-foundation AC-002.11).
  */
-class SecurityConfigCsrfOrderTest extends AbstractSessionIT {
+class SecurityConfigCsrfOrderIT extends AbstractSessionIT {
 
     private static final WorkspaceRef ACME = InMemoryWorkspaceLookup.ACME;
 

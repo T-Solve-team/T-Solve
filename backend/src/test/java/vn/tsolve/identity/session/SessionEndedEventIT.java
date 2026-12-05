@@ -20,7 +20,7 @@ import vn.tsolve.identity.TwoTenantDatabases;
  * Task 27b: the filter's limit path and its deactivation path publish exactly one {@link SessionEnded}, after the
  * session is gone (AC-002.3), on the whole chain with real Redis.
  */
-class SessionEndedEventTest extends AbstractExpiryIT {
+class SessionEndedEventIT extends AbstractExpiryIT {
 
     @Autowired
     private SessionExpiryPublisher sweeper;

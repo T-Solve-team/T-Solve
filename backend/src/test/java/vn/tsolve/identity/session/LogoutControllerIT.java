@@ -53,7 +53,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  * The expiry paths (EXPIRED, DEACTIVATED, sweep) belong to Task 27b.
  */
 @Import({WhoAmITestController.class, SessionEndedRecorder.class})
-class LogoutControllerTest extends AbstractSessionIT {
+class LogoutControllerIT extends AbstractSessionIT {
 
     private static final WorkspaceRef ACME = InMemoryWorkspaceLookup.ACME;
     private static final String LOGOUT = "/api/v1/auth/logout";

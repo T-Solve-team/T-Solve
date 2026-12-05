@@ -43,7 +43,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  * afterwards. MockMvc runs on the calling thread, so the test thread stands in for a pooled Tomcat thread.
  */
 @Import({WorkspaceProbeTestController.class, EscapingFailureTestFilter.class})
-class WorkspaceBindingTest extends AbstractSessionIT {
+class WorkspaceBindingIT extends AbstractSessionIT {
 
     private static final WorkspaceRef ACME = InMemoryWorkspaceLookup.ACME;
     private static final WorkspaceRef BETA = InMemoryWorkspaceLookup.BETA;
