@@ -54,13 +54,13 @@ describe('WorkspaceSettingsPage company information', () => {
     );
   });
 
-  it('AC-010.1 loads the Workspace: editable company name, read-only Jira site, no email field', async () => {
+  it('AC-010.1 loads the Workspace: editable company name, no Jira site line, no email field', async () => {
     renderApp(paths.workspaceSettings, { role: 'ADMIN' });
     await findSave();
     expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(INFO.companyName);
     expect(screen.getByLabelText(LABELS.companyName)).toBeEnabled();
     expect(screen.queryByLabelText('Service account email')).not.toBeInTheDocument();
-    expect(screen.getByText(INFO.jiraSiteUrl)).toBeInTheDocument();
+    expect(screen.queryByText('Jira site address')).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue(INFO.jiraSiteUrl)).not.toBeInTheDocument();
     expect(getCalls).toBe(1);
   });
@@ -72,24 +72,21 @@ describe('WorkspaceSettingsPage company information', () => {
     expect(screen.queryByText('Leave empty to keep the current token.')).not.toBeInTheDocument();
   });
 
-  it('AC-010.10 shows the Jira App as connected with the time of its last update', async () => {
-    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
-    await findSave();
-    expect(screen.getByText(/^Connected — last update /)).toBeInTheDocument();
-    expect(screen.queryByText(INSTALL_HINT)).not.toBeInTheDocument();
-  });
-
-  it('AC-010.10 shows the Jira App as not connected with the install hint', async () => {
-    server.use(
-      http.get('*/api/v1/workspace', () =>
-        HttpResponse.json({ ...INFO, jiraAppConnected: false, jiraAppTokenReceivedAt: null }),
-      ),
-    );
-    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
-    await findSave();
-    expect(screen.getByText('Not connected')).toBeInTheDocument();
-    expect(screen.getByText(INSTALL_HINT)).toBeInTheDocument();
-  });
+  it.each([
+    ['connected', INFO],
+    ['not connected', { ...INFO, jiraAppConnected: false, jiraAppTokenReceivedAt: null }],
+  ])(
+    'AC-010.10 shows no Jira App line in company information while %s (it is in Ticket trackers)',
+    async (_state, info) => {
+      server.use(http.get('*/api/v1/workspace', () => HttpResponse.json(info)));
+      renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+      await findSave();
+      expect(screen.queryByText('Jira App')).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Connected — last update /)).not.toBeInTheDocument();
+      expect(screen.queryByText(INSTALL_HINT)).not.toBeInTheDocument();
+      expect(screen.getAllByText('Ticket trackers').length).toBeGreaterThan(0);
+    },
+  );
 
   it('AC-010.3 sends only the company name, shows MSG05 and refreshes the Workspace', async () => {
     const user = userEvent.setup();

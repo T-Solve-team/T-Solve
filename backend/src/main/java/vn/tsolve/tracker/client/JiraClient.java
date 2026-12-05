@@ -21,6 +21,8 @@ import org.springframework.web.client.RestClientResponseException;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerComment;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerProjectPage;
+import vn.tsolve.tracker.dto.TrackerProjectRef;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.dto.TrackerStatus;
@@ -141,6 +143,20 @@ public class JiraClient implements TicketTrackerClient {
             }
             throw e;
         }
+    }
+
+    @Override
+    public TrackerProjectPage searchProjects(JiraAccount account, int startAt) {
+        JsonNode page = call(() -> http(account)
+                .get()
+                .uri("/rest/api/3/project/search?orderBy=key&startAt={startAt}&maxResults=50", startAt)
+                .retrieve()
+                .body(JsonNode.class));
+        List<TrackerProjectRef> projects = new ArrayList<>();
+        for (JsonNode project : items(page, "values")) {
+            projects.add(new TrackerProjectRef(requiredString(project, "key"), requiredString(project, "name")));
+        }
+        return new TrackerProjectPage(projects, page.path("isLast").asBoolean(true));
     }
 
     @Override

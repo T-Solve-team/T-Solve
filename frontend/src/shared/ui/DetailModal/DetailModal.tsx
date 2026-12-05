@@ -9,6 +9,8 @@ type DetailModalProps = {
   /** Figma frame width; antd's default is 520 (guideline 07, decision FE-35: the screen wins). */
   width?: number;
   onClose: () => void;
+  /** Footer buttons in place of the single Close button, e.g. Close and Edit of a view-then-edit popup. */
+  footer?: ReactNode;
   children: ReactNode;
 };
 
@@ -16,7 +18,7 @@ type DetailModalProps = {
  * A read-only popup (D15): Figma "Web/Modal Header" (Form kind) + content + one Close button.
  * For a popup that submits something, use FormModal.
  */
-export function DetailModal({ isOpen, title, width, onClose, children }: DetailModalProps) {
+export function DetailModal({ isOpen, title, width, onClose, footer, children }: DetailModalProps) {
   return (
     <Modal
       open={isOpen}
@@ -24,7 +26,7 @@ export function DetailModal({ isOpen, title, width, onClose, children }: DetailM
       title={<ModalTitle kind="form">{title}</ModalTitle>}
       width={width}
       onCancel={onClose}
-      footer={<Button onClick={onClose}>Close</Button>}
+      footer={footer ?? <Button onClick={onClose}>Close</Button>}
       destroyOnHidden
     >
       {children}

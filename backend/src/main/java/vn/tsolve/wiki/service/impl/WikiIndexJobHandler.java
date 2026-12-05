@@ -22,6 +22,7 @@ import vn.tsolve.wiki.repository.WikiChunkRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
 import vn.tsolve.wiki.service.DoclingClient;
 import vn.tsolve.wiki.service.PassageSplitter;
+import vn.tsolve.wiki.service.TextCleaner;
 import vn.tsolve.wiki.service.TypedChunker;
 import vn.tsolve.worker.service.TenantJobHandler;
 
@@ -33,6 +34,7 @@ public class WikiIndexJobHandler implements TenantJobHandler {
     private final WikiChunkRepository chunks;
     private final PassageSplitter splitter;
     private final TypedChunker typedChunker;
+    private final TextCleaner textCleaner;
     private final DoclingClient docling;
     private final ObjectProvider<FileStorage> storage;
     private final EmbeddingClient embeddings;
@@ -46,6 +48,7 @@ public class WikiIndexJobHandler implements TenantJobHandler {
             WikiChunkRepository chunks,
             PassageSplitter splitter,
             TypedChunker typedChunker,
+            TextCleaner textCleaner,
             DoclingClient docling,
             ObjectProvider<FileStorage> storage,
             EmbeddingClient embeddings,
@@ -55,6 +58,7 @@ public class WikiIndexJobHandler implements TenantJobHandler {
         this.chunks = chunks;
         this.splitter = splitter;
         this.typedChunker = typedChunker;
+        this.textCleaner = textCleaner;
         this.docling = docling;
         this.storage = storage;
         this.embeddings = embeddings;
@@ -118,7 +122,8 @@ public class WikiIndexJobHandler implements TenantJobHandler {
             try {
                 String markdown = docling.convert(
                         () -> storage.getObject().read(document.getFileKey()), document.getContentType());
-                var typed = typedChunker.split(type, title, markdown);
+                var typed = splitter.keepForIndex(
+                        type, title, typedChunker.split(type, title, textCleaner.clean(markdown)));
                 if (typed.isEmpty()) throw new IllegalStateException("Docling produced no passages");
                 return typed;
             } catch (RuntimeException failure) {
@@ -128,7 +133,7 @@ public class WikiIndexJobHandler implements TenantJobHandler {
                         failure.getClass().getSimpleName());
             }
         }
-        return splitter.split(type, title, document.getContent());
+        return splitter.keepForIndex(type, title, splitter.split(type, title, document.getContent()));
     }
 
     private List<float[]> embed(List<String> passages) {

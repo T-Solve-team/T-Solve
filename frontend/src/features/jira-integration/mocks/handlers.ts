@@ -4,6 +4,8 @@ import {
   isApiError,
   type CurrentUser,
   type DepartmentRef,
+  type JiraProject,
+  type JiraProjectList,
   type Project,
   type ProjectConnectionTest,
   type ProjectList,
@@ -56,6 +58,15 @@ const JIRA_STATUSES: TrackerStatus[] = [
 ];
 /** The key mock Jira does not find, or the service account cannot browse (MSG48). */
 const MISSING_KEY = 'MISSING';
+/** The Jira site's projects the Jira App can see, by key (STORY-012); MISSING fails its connection test. */
+export const MOCK_JIRA_PROJECTS: readonly { key: string; name: string }[] = [
+  { key: 'HR', name: 'People requests' },
+  { key: MISSING_KEY, name: 'Archived board' },
+  { key: 'NEW', name: 'New intake' },
+  { key: 'OLD', name: 'Legacy support' },
+  { key: 'OPS', name: 'Operations' },
+  { key: 'SUP', name: 'Customer support' },
+];
 const KEY_FORMAT = /^[A-Z][A-Z0-9_]*$/;
 const MAX_KEY_LENGTH = 20;
 const MAX_REVIEW_RANGE = 2_147_483_647;
@@ -220,6 +231,27 @@ function checkSettings(body: Record<string, unknown>): { ids: string[]; range: n
 }
 
 const projectHandlers: HttpHandler[] = [
+  // Before '/api/v1/projects/:projectId', which would also match this path.
+  http.get('*/api/v1/projects/jira-projects', async () => {
+    await delay(MOCK_DELAY_MS);
+    const user = await projectManager();
+    if (user instanceof Response) return user;
+    // AC-012.2: own Active → THIS_DEPARTMENT, own Removed → REMOVED, any other holder → LINKED.
+    const projects = MOCK_JIRA_PROJECTS.map(({ key, name }): JiraProject => {
+      const held = store.projects.find((p) => p.jiraProjectKey === key);
+      const own = held?.department.departmentId === OWN.departmentId;
+      const link = !held
+        ? 'AVAILABLE'
+        : own && held.status === 'ACTIVE'
+          ? 'THIS_DEPARTMENT'
+          : own
+            ? 'REMOVED'
+            : 'LINKED';
+      return { jiraProjectKey: key, name, link };
+    });
+    return HttpResponse.json<JiraProjectList>({ projects });
+  }),
+
   http.get('*/api/v1/projects', async () => {
     await delay(MOCK_DELAY_MS);
     const user = await projectManager();

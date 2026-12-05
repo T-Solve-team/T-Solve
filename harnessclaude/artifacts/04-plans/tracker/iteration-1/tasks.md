@@ -306,3 +306,18 @@ returns oldest first, and an empty list on any failure.
 - Test: `JiraClientTest`, `TrackerIssueServiceImplTest`
 **Dependencies:** none
 **Estimated size:** small
+
+## Task 23: List the Jira site's projects for the Project module (KAN-495)
+
+**Story:** STORY-015
+**Feature:** list-jira-projects
+**Description:** `TicketTrackerClient.searchProjects(account, startAt)` reads one page of `GET /rest/api/3/project/search?orderBy=key&startAt=..&maxResults=50` into `TrackerProjectPage(projects, isLast)`; `TrackerProjectService.listProjects()` reads pages until `isLast` or 20 pages and returns `TrackerProjectList(outcome, projects)` with the outcomes of `findProject` (no account → DENIED; 4xx except 429 → DENIED; 5xx, 429, timeout, unreadable or blank key/name → UNAVAILABLE).
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/tracker/client/TicketTrackerClient.java`, `JiraClient.java`
+- Modify: `backend/src/main/java/vn/tsolve/tracker/service/TrackerProjectService.java`, `impl/TrackerProjectServiceImpl.java`
+- Create: `backend/src/main/java/vn/tsolve/tracker/dto/TrackerProjectRef.java`, `TrackerProjectPage.java`, `TrackerProjectList.java`
+- Test: `backend/src/test/java/vn/tsolve/tracker/service/impl/TrackerProjectListTest.java`, `backend/src/test/java/vn/tsolve/tracker/client/JiraClientProjectSearchTest.java`
+**Tests:** AC-015.1 two pages read in order; AC-015.2 stops after 20 pages; AC-015.3 no account, no call; AC-015.4 403 → DENIED, 503 and blank name → UNAVAILABLE; AC-015.5 Bearer gateway path; AC-015.6 no body in logs.
+**Verify:** targeted unit tests locally; full `mvn verify` on the PR's CI.
+**Dependencies:** none
+**Estimated size:** small

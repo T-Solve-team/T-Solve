@@ -16,6 +16,7 @@ import {
   UnorderedListOutlined,
 } from '@ant-design/icons';
 import type { ComponentType } from 'react';
+import { TRIAGE_HISTORY_ENABLED } from '@/features/triage';
 import type { Role } from '@/shared/auth';
 import { paths } from '@/shared/routing';
 
@@ -84,12 +85,13 @@ export const MENUS: Record<Role, readonly MenuEntry[]> = {
     TICKET_LIST,
     IMPORT_TICKETS,
     IMPORT_HISTORY,
-    TRIAGE_HISTORY,
+    // AC-004.5: no Triage History item while it is hidden (KAN-491)
+    ...(TRIAGE_HISTORY_ENABLED ? [TRIAGE_HISTORY] : []),
     DASHBOARD,
     JIRA_INTEGRATION,
   ],
   KNOWLEDGE_MANAGER: [WIKI, KNOWLEDGE_CHATBOT],
-  ADMIN: [USER_LIST, WORKSPACE_SETTINGS, JIRA_INTEGRATION, DASHBOARD, AUDIT_LOG],
+  ADMIN: [USER_LIST, WORKSPACE_SETTINGS, DASHBOARD, AUDIT_LOG],
 };
 
 /** The order in which a user's role menus are joined (D4): the landing role first, Employee items last. */

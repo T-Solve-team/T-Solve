@@ -42,7 +42,9 @@ import vn.tsolve.wiki.repository.AccessRepository;
 import vn.tsolve.wiki.repository.WikiChunkRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
 import vn.tsolve.wiki.service.DoclingClient;
+import vn.tsolve.wiki.service.MarkdownStripper;
 import vn.tsolve.wiki.service.PassageSplitter;
+import vn.tsolve.wiki.service.TextCleaner;
 import vn.tsolve.wiki.service.TypedChunker;
 import vn.tsolve.wiki.service.impl.WikiIndexJobHandler;
 
@@ -158,7 +160,8 @@ class WikiIndexIT extends WikiReadTestSupport {
                     context.getBean(WikiDocumentRepository.class),
                     context.getBean(WikiChunkRepository.class),
                     new PassageSplitter(),
-                    new TypedChunker(),
+                    new TypedChunker(new MarkdownStripper()),
+                    new TextCleaner(),
                     new DoclingClient(server.baseUrl(), result.equals("timeout") ? "1s" : "120s"),
                     beans.getBeanProvider(FileStorage.class),
                     embeddings,
@@ -181,8 +184,10 @@ class WikiIndexIT extends WikiReadTestSupport {
 
     @Test
     void lateEmbeddingFailureRetainsOldChunksAndKeywordSearch_AC_004_15() {
-        UUID id = document(
-                space, null, "Guide", "COMPANY_WIDE", "PENDING", ("repair " + "x".repeat(980) + "\n\n").repeat(17));
+        String content = IntStream.range(0, 17)
+                .mapToObj(i -> "repair " + i + " " + "x".repeat(980))
+                .collect(java.util.stream.Collectors.joining("\n\n"));
+        UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", content);
         chunk(id, 0, 1, 0);
         var old = jdbc.queryForList("SELECT * FROM wiki_chunk WHERE wiki_document_id = ?", id);
         when(embeddings.embed(anyList()))
@@ -211,6 +216,19 @@ class WikiIndexIT extends WikiReadTestSupport {
     }
 
     @Test
+    void removesPriorChunksAndMarksIndexedWhenThePlainBodyHasOnlyNoise_AC_008_9() {
+        UUID id = document(space, null, "Guide with a long title", "COMPANY_WIDE", "PENDING", " 1. --- ");
+        chunk(id, 0, 1, 0);
+
+        handler.execute(id);
+
+        assertState(id, "PUBLISHED", "INDEXED");
+        assertThat(jdbc.queryForList("SELECT text FROM wiki_chunk WHERE wiki_document_id = ?", id))
+                .isEmpty();
+        verifyNoInteractions(embeddings);
+    }
+
+    @Test
     void readsOnlyCompanyWideDocumentsForAJiraQuestion_AC_001_12_AC_007_10() {
         long other = department("Finance");
         long otherSpace = space(other, "Finance Wiki");
@@ -231,7 +249,7 @@ class WikiIndexIT extends WikiReadTestSupport {
 
     @Test
     void insertFailureRollsBackDeletionAndAllNewChunks_AC_004_14() {
-        UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", "a".repeat(1001));
+        UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", "a".repeat(1000) + "\n\nSecond passage");
         chunk(id, 0, 1, 0);
         var old = jdbc.queryForList("SELECT * FROM wiki_chunk WHERE wiki_document_id = ?", id);
         when(embeddings.embed(anyList())).thenReturn(List.of(vector(1, 0), vector(0, 1)));
@@ -274,7 +292,7 @@ class WikiIndexIT extends WikiReadTestSupport {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void trashCommittedWhileEmbeddingPreventsEveryWrite_AC_004_16(boolean embeddingFails) {
-        UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", "repair");
+        UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", "repair instructions");
         when(embeddings.embed(anyList())).thenAnswer(call -> {
             jdbc.update("UPDATE wiki_document SET status = 'DELETED' WHERE wiki_document_id = ?", id);
             if (embeddingFails) throw new AiUnavailableException();
@@ -325,7 +343,8 @@ class WikiIndexIT extends WikiReadTestSupport {
                     documents,
                     chunks,
                     new PassageSplitter(),
-                    new TypedChunker(),
+                    new TypedChunker(new MarkdownStripper()),
+                    new TextCleaner(),
                     new DoclingClient("", "120s"),
                     new org.springframework.beans.factory.support.StaticListableBeanFactory()
                             .getBeanProvider(FileStorage.class),
