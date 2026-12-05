@@ -14,7 +14,9 @@ import java.util.List;
  */
 public record IssueCreatedPayload(@NotNull @Valid Issue issue) {
 
-    public record Issue(@NotBlank @Size(max = 50) String key, @NotNull @Valid Fields fields) {}
+    public record Issue(
+            @NotBlank @Size(max = 50) String key,
+            @NotNull @Valid Fields fields) {}
 
     public record Fields(@NotNull @Valid Project project, String summary, JsonNode description, List<String> labels) {}
 
@@ -32,6 +34,12 @@ public record IssueCreatedPayload(@NotNull @Valid Issue issue) {
     public String summary() {
         String summary = issue.fields().summary();
         return summary == null ? "" : summary;
+    }
+
+    /** True when the issue carries exactly this label; an event without labels has none. */
+    public boolean hasLabel(String label) {
+        List<String> labels = issue.fields().labels();
+        return labels != null && labels.contains(label);
     }
 
     /** The description as ADF, or {@code null} when the event has none. */

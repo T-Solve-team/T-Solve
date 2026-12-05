@@ -18,6 +18,6 @@ export type IssueCreatedPayloadIssueFields = {
    * @nullable
    */
   description?: IssueCreatedPayloadIssueFieldsDescription;
-  /** The issue labels; `tsolve-chatbot` marks an issue created by the Chatbot (AC-011.8). */
+  /** The issue labels; an issue with `tsolve-asked` (created from Ask T-Solve) gets no suggestion (AC-011.8). */
   labels?: string[];
 };
