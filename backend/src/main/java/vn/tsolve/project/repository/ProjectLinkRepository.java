@@ -3,6 +3,8 @@ package vn.tsolve.project.repository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,34 +58,40 @@ public class ProjectLinkRepository {
                 .findFirst();
     }
 
+    // Every Project with its Department and its Project Manager's protection (AC-004.7), for one key or for all.
+    private static final String LINKS = """
+            SELECT p.public_id, p.department_id, d.name AS department_name,
+                   p.jira_project_key, p.status, p.done_status::text AS done_status,
+                   p.review_range, m.user_id AS manager_id,
+                   COALESCE(u.status = 'ACTIVE' AND u.department_id = p.department_id AND EXISTS (
+                       SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role = 'PROJECT_MANAGER'
+                   ), false) AS manager_protected
+            FROM project p JOIN department d ON d.department_id = p.department_id
+            LEFT JOIN project_membership m ON m.project_id = p.public_id AND m.role_in_project = 'PROJECT_MANAGER'
+            LEFT JOIN app_user u ON u.id = m.user_id
+            """;
+
     public Optional<Link> findLink(String jiraProjectKey) {
-        return jdbc
-                .query(
-                        """
-                        SELECT p.public_id, p.department_id, d.name AS department_name,
-                               p.jira_project_key, p.status, p.done_status::text AS done_status,
-                               p.review_range, m.user_id AS manager_id,
-                               COALESCE(u.status = 'ACTIVE' AND u.department_id = p.department_id AND EXISTS (
-                                   SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role = 'PROJECT_MANAGER'
-                               ), false) AS manager_protected
-                        FROM project p JOIN department d ON d.department_id = p.department_id
-                        LEFT JOIN project_membership m ON m.project_id = p.public_id AND m.role_in_project = 'PROJECT_MANAGER'
-                        LEFT JOIN app_user u ON u.id = m.user_id
-                        WHERE p.jira_project_key = :key
-                        """,
-                        Map.of("key", jiraProjectKey),
-                        (rs, rowNum) -> new Link(
-                                rs.getObject("public_id", UUID.class),
-                                rs.getLong("department_id"),
-                                rs.getString("department_name"),
-                                rs.getString("jira_project_key"),
-                                rs.getString("status"),
-                                readDoneStatusIds(rs.getString("done_status")),
-                                rs.getObject("review_range", Integer.class),
-                                rs.getObject("manager_id", UUID.class),
-                                rs.getBoolean("manager_protected")))
-                .stream()
+        return jdbc.query(LINKS + "WHERE p.jira_project_key = :key", Map.of("key", jiraProjectKey), this::link).stream()
                 .findFirst();
+    }
+
+    /** Every Project of the bound Workspace, whatever its status, for the Add projects list (AC-012.2). */
+    public List<Link> allLinks() {
+        return jdbc.query(LINKS, Map.of(), this::link);
+    }
+
+    private Link link(ResultSet rs, int rowNum) throws SQLException {
+        return new Link(
+                rs.getObject("public_id", UUID.class),
+                rs.getLong("department_id"),
+                rs.getString("department_name"),
+                rs.getString("jira_project_key"),
+                rs.getString("status"),
+                readDoneStatusIds(rs.getString("done_status")),
+                rs.getObject("review_range", Integer.class),
+                rs.getObject("manager_id", UUID.class),
+                rs.getBoolean("manager_protected"));
     }
 
     /** Row lock for the write transaction; a caller re-reads the link afterwards, since joined rows are not re-read. */

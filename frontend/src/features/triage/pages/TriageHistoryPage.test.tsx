@@ -7,6 +7,9 @@ import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 
+// Triage History is hidden as shipped (fe-foundation AC-004.5, KAN-491); these tests cover it switched on.
+vi.mock('../lib/triageHistoryEnabled', () => ({ TRIAGE_HISTORY_ENABLED: true }));
+
 const ITSUP_ID = '00000000-0000-4000-8000-000000000101';
 const VPN_SUGGESTION = 'Check the VPN configuration, then retry the connection.';
 const SCRIPT_SUGGESTION = '<script>alert(1)</script> Follow the documented VPN reset steps.';

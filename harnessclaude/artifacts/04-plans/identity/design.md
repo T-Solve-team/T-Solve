@@ -281,6 +281,8 @@ replaces the interim `workspace_id` columns of KAN-231 Q10. The per-database RLS
 - `user_role` (T10, not T9b; Java `AccountRole`): `id`, `user_id`, `role` (the four stored Roles; Employee is implicit, as the DDL says), unique per pair, plus `assigned_at` (the PDF). Moved to Task 10, where Roles are first read (Hiếu 04/11); Task 9b only reads Accounts and writes no role row (decided KAN-235 Q1 = A); the Admin role row is written by the `FirstAdminCreator` (STORY-010) and STORY-005.
 - `jira_account_links` (T12): `id`, `tracker_account_id` (unique in the company database), `account_id`, `linked_at`.
   A new link of the same tracker account replaces the row (AC-001.36).
+  `account_id` is unique too (changeset 059, AC-001.79, Task 42): a new link of the Account to another tracker account
+  removes its earlier link in the same transaction (`JiraAccountLinkService.link` is `@Transactional`).
 
 ### Ports (Q11)
 

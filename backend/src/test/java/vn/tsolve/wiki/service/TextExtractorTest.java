@@ -3,22 +3,147 @@ package vn.tsolve.wiki.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.xwpf.model.XWPFHeaderFooterPolicy;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.common.exception.CodedException;
 
 class TextExtractorTest {
-    private final TextExtractor extractor = new TextExtractor();
+    private final TextCleaner cleaner = new TextCleaner();
+    private final TextExtractor extractor = new TextExtractor(cleaner);
 
     @Test
     void extractsPdfAndDocxIgnoringExtensionCase_AC_004_1() throws IOException {
         assertThat(extractor.extract(fixture("guide.pdf"), "GUIDE.PDF")).contains("Wiki guide with readable text.");
         assertThat(extractor.extract(fixture("guide.docx"), "GUIDE.DOCX")).contains("DOCX guide with readable text.");
+    }
+
+    @Test
+    void removesPdfEdgeNoiseWithoutDroppingInteriorOrRareLines_AC_008_4() throws IOException {
+        byte[] bytes = pdf(
+                new String[] {
+                    "Wiki Build 91", "Rare edge", "First body", "Wiki Build 91", "1", "Legal 12", "Page - 1 - of 5"
+                },
+                new String[] {"WIKI BUILD 82", "Special title", "Second body", "Extra detail", "legal 18", "Trang 2 / 5"
+                },
+                new String[] {"Wiki Build 73", "Unique title", "Third body", "Extra steps", "Legal 34", "- 3 -"},
+                new String[] {"Fourth title", "Rare edge", "Fourth body", "Extra steps", "Footer four", "4"},
+                new String[] {"Fifth title", "Last section", "Fifth body", "Extra steps", "Footer five", "PAGE 5"});
+
+        assertThat(extractor.extract(bytes, "manual.pdf").lines())
+                .containsExactly(
+                        "Rare edge",
+                        "First body",
+                        "Wiki Build 91",
+                        "1",
+                        "Special title",
+                        "Second body",
+                        "Extra detail",
+                        "Unique title",
+                        "Third body",
+                        "Extra steps",
+                        "Fourth title",
+                        "Rare edge",
+                        "Fourth body",
+                        "Extra steps",
+                        "Footer four",
+                        "Fifth title",
+                        "Last section",
+                        "Fifth body",
+                        "Extra steps",
+                        "Footer five");
+    }
+
+    @Test
+    @DisplayName("Does not mistake PDF text for a page break (BUG-425)")
+    void preservesPhysicalPageEdgesWhenTextContainsFormFeed_BUG_425_AC_008_4() throws IOException {
+        byte[] source = pdf(
+                new String[] {"Heading", "First", "1~9", "Details", "Footer"},
+                new String[0],
+                new String[] {"Heading", "Second", "Other text", "Details", "Footer"},
+                new String[] {"Heading", "Third", "Final text", "Details", "Footer"});
+        var bytes = new ByteArrayOutputStream();
+        try (var document = Loader.loadPDF(source)) {
+            var fonts = document.getPage(0).getResources();
+            var font = fonts.getFont(fonts.getFontNames().iterator().next());
+            String cmap = """
+                    begincmap
+                    1 begincodespacerange
+                    <00> <FF>
+                    endcodespacerange
+                    1 beginbfchar
+                    <7E> <000C>
+                    endbfchar
+                    endcmap
+                    """;
+            var stream = new PDStream(document, new ByteArrayInputStream(cmap.getBytes(StandardCharsets.US_ASCII)));
+            font.getCOSObject().setItem(COSName.TO_UNICODE, stream);
+            document.save(bytes);
+        }
+        try (var document = Loader.loadPDF(bytes.toByteArray())) {
+            assertThat(new PDFTextStripper().getText(document)).contains("1\f9");
+        }
+        assertThat(extractor.extract(bytes.toByteArray(), "form-feed.pdf").lines())
+                .containsExactly("First", "19", "", "Second", "Other text", "Third", "Final text");
+    }
+
+    @Test
+    void retainsRepeatedEdgeLinesAndNumbersInTwoPagePdf_AC_008_4() throws IOException {
+        byte[] bytes = pdf(
+                new String[] {"Repeated heading", "First body", "1"},
+                new String[] {"Repeated heading", "Second body", "2"});
+
+        assertThat(extractor.extract(bytes, "short.pdf").lines())
+                .containsExactly("Repeated heading", "First body", "1", "Repeated heading", "Second body", "2");
+    }
+
+    @Test
+    void readsDocxBodyAndTableWithoutDefaultOrSectionHeadersAndFooters_AC_008_4() throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var document = new XWPFDocument()) {
+            var body = document.createParagraph();
+            body.createRun().setText("Body text");
+            var section = new XWPFHeaderFooterPolicy(
+                    document, body.getCTP().addNewPPr().addNewSectPr());
+            section.createHeader(XWPFHeaderFooterPolicy.DEFAULT)
+                    .createParagraph()
+                    .createRun()
+                    .setText("Section header");
+            section.createFooter(XWPFHeaderFooterPolicy.DEFAULT)
+                    .createParagraph()
+                    .createRun()
+                    .setText("Section footer");
+            var defaults = document.createHeaderFooterPolicy();
+            defaults.createHeader(XWPFHeaderFooterPolicy.DEFAULT)
+                    .createParagraph()
+                    .createRun()
+                    .setText("Default header");
+            defaults.createFooter(XWPFHeaderFooterPolicy.DEFAULT)
+                    .createParagraph()
+                    .createRun()
+                    .setText("Default footer");
+            document.createTable(1, 2).getRow(0).getCell(0).setText("Table value");
+            document.write(bytes);
+        }
+
+        assertThat(extractor.extract(bytes.toByteArray(), "manual.docx").strip())
+                .isEqualTo("Body text\nTable value");
     }
 
     @ParameterizedTest
@@ -76,8 +201,8 @@ class TextExtractorTest {
 
     @Test
     void stripsNulThatPdfBoxEmitsForUnmappedGlyphs_BUG_293() {
-        assertThat(TextExtractor.readable("Wiki\u0000 guide\u0000")).isEqualTo("Wiki guide");
-        assertThat(TextExtractor.readable("\u0000 \u0000")).isEmpty();
+        assertThat(cleaner.clean("Wiki\u0000 guide\u0000")).isEqualTo("Wiki guide");
+        assertThat(cleaner.clean("\u0000 \u0000")).isEmpty();
     }
 
     @Test
@@ -96,5 +221,29 @@ class TextExtractorTest {
         try (var input = getClass().getResourceAsStream("/wiki/" + name)) {
             return input.readAllBytes();
         }
+    }
+
+    private byte[] pdf(String[]... pages) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var document = new PDDocument()) {
+            var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            for (String[] lines : pages) {
+                var page = new PDPage();
+                document.addPage(page);
+                try (var stream = new PDPageContentStream(document, page)) {
+                    stream.beginText();
+                    stream.setFont(font, 12);
+                    stream.setLeading(18);
+                    stream.newLineAtOffset(45, 740);
+                    for (String line : lines) {
+                        stream.showText(line);
+                        stream.newLine();
+                    }
+                    stream.endText();
+                }
+            }
+            document.save(bytes);
+        }
+        return bytes.toByteArray();
     }
 }

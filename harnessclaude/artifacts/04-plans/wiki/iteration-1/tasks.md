@@ -1,7 +1,7 @@
 ---
 module: wiki
 date: 2026-11-13
-total_tasks: 20
+total_tasks: 22
 owner: Dev
 ---
 
@@ -290,3 +290,36 @@ Also: Delete folder popup disables Delete after a 409 MSG87 answer (AC-003.16 sh
 **Tests:** `it('AC-002.24 ...')` the pane shows the file view; `it('AC-002.27 ...')` the first 420 characters when the file download fails.
 **Estimated size:** small
 **Verification:** frontend `format:check`, `lint`, `typecheck`, `test`, `build`, `generate:api` no diff; `sdd.ts trace wiki`.
+
+## Task 21: Clean extracted text (STORY-008)
+
+**Story:** STORY-008, STORY-004
+**Feature:** wiki-text-cleaning
+**Branch:** `feat/KAN-387-wiki-text-cleaning`
+**Decisions owned:** `artifacts/04-plans/wiki/text-cleaning-decisions.md` (C1, C2, C4 to C7, C15)
+**Acceptance criteria:** AC-008.1 to AC-008.4, AC-008.10
+**Description:** New `TextCleaner` (concrete `@Component` in `wiki/service`) with `clean(String)` for AC-008.2 and AC-008.3. `TextExtractor` extracts a PDF page by page (PDFBox `setStartPage`/`setEndPage`), removes page numbers and repeated headers and footers by AC-008.4 when the PDF has at least 3 pages, joins the pages and applies `TextCleaner.clean`; a DOCX is read from the body only (no `XWPFHeaderFooterPolicy` text), then cleaned. The existing NUL rule (BUG-293) is kept inside the cleaner. No changeset: existing rows are untouched (AC-008.10).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/wiki/service/TextCleaner.java`
+- Modify: `backend/src/main/java/vn/tsolve/wiki/service/TextExtractor.java`, `WikiUploadServiceImpl.java` only if the extractor's construction changes
+- Test: `backend/src/test/java/vn/tsolve/wiki/service/TextCleanerTest.java`, `TextExtractorTest.java` (PDF with a running header, footer and page numbers built with PDFBox in the test; DOCX with a header and footer built with POI), `WikiUploadIT.java` (excerpt and wordCount from cleaned text)
+**Tests:** AC-008.1 to AC-008.4, AC-008.10, each test name suffixed with its AC id (`_AC_008_2`).
+**Estimated size:** medium
+**Verification:** backend `mvn verify` (includes `spotless:check`); `sdd.ts trace wiki`.
+
+## Task 22: Clean passages before embedding (STORY-008)
+
+**Story:** STORY-008, STORY-007, STORY-004
+**Feature:** wiki-passage-cleaning
+**Branch:** `feat/KAN-387-wiki-text-cleaning`
+**Decisions owned:** C3, C8 to C14
+**Dependencies:** Task 21 (`TextCleaner`)
+**Acceptance criteria:** AC-008.5 to AC-008.9, AC-004.14, AC-007.6
+**Description:** `WikiIndexJobHandler.passages` applies `TextCleaner.clean` to docling Markdown before `TypedChunker.split` (AC-008.5). `TypedChunker` writes table rows of non-`REFERENCE` types as `header: cell` lines (AC-008.6) and no longer stops at 200 itself. New `MarkdownStripper` (concrete class) strips Markdown from each typed passage body and the heading names of its prefix, never from the title (AC-008.7). One shared step after both paths drops passages with fewer than 10 letters or digits after the prefix and later repeats (case and whitespace ignored), then keeps the first 200 (AC-008.8). Zero typed passages → existing fallback with WARN log; zero plain passages → delete old chunks, store none, `INDEXED` (AC-008.9).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/wiki/service/MarkdownStripper.java`
+- Modify: `TypedChunker.java`, `PassageSplitter.java`, `WikiIndexJobHandler.java`
+- Test: `MarkdownStripperTest.java`, `TypedChunkerTest.java`, `WikiIndexJobHandlerTest.java`, `WikiIndexIT.java`
+**Tests:** AC-008.5 to AC-008.9, AC-004.14, AC-007.6, each test name suffixed with its AC id.
+**Estimated size:** medium
+**Verification:** backend `mvn verify`; `sdd.ts trace wiki`.
