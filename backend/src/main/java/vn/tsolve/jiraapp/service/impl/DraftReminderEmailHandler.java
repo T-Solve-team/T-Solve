@@ -8,7 +8,6 @@ import org.jobrunr.jobs.annotations.Job;
 import org.jobrunr.jobs.lambdas.JobRequestHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import vn.tsolve.common.security.TSolveUser;
@@ -16,6 +15,8 @@ import vn.tsolve.identity.account.service.AccountLookupService;
 import vn.tsolve.jiraapp.dto.DraftReminderEmailRequest;
 import vn.tsolve.ticket.dto.OpenDraft;
 import vn.tsolve.ticket.service.SolutionDraftService;
+import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.worker.dto.OutboundEmail;
 import vn.tsolve.worker.exception.InvalidOutboundEmailException;
 import vn.tsolve.worker.service.EmailOutboxService;
@@ -37,7 +38,7 @@ public class DraftReminderEmailHandler implements JobRequestHandler<DraftReminde
     private final SolutionDraftService drafts;
     private final AccountLookupService accounts;
     private final EmailOutboxService outbox;
-    private final String jiraSiteUrl;
+    private final JiraServiceAccount trackerAccount;
 
     public DraftReminderEmailHandler(
             WorkerTenantService tenants,
@@ -45,13 +46,13 @@ public class DraftReminderEmailHandler implements JobRequestHandler<DraftReminde
             SolutionDraftService drafts,
             AccountLookupService accounts,
             EmailOutboxService outbox,
-            @Value("${JIRA_SITE_URL:}") String jiraSiteUrl) {
+            JiraServiceAccount trackerAccount) {
         this.tenants = tenants;
         this.execution = execution;
         this.drafts = drafts;
         this.accounts = accounts;
         this.outbox = outbox;
-        this.jiraSiteUrl = jiraSiteUrl;
+        this.trackerAccount = trackerAccount;
     }
 
     @Override
@@ -105,8 +106,10 @@ public class DraftReminderEmailHandler implements JobRequestHandler<DraftReminde
         if (open.isEmpty()) {
             return Optional.empty();
         }
+        // Runs inside the Workspace, so this is the Workspace's own tracker site (AC-011.3).
+        String site = trackerAccount.current().map(JiraAccount::siteUrl).orElse("");
         DraftReminderMessage message =
-                DraftReminderMessage.of(open, jiraSiteUrl, account.get().fullName());
+                DraftReminderMessage.of(open, site, account.get().fullName());
         return Optional.of(new Mail(
                 new OutboundEmail(account.get().email(), message.subject(), message.body(), message.html()),
                 open.size()));

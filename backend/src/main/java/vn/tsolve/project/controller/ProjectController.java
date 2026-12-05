@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.project.dto.CreateProjectRequest;
+import vn.tsolve.project.dto.JiraProjectListResponse;
 import vn.tsolve.project.dto.ProjectConnectionTestRequest;
 import vn.tsolve.project.dto.ProjectConnectionTestResponse;
 import vn.tsolve.project.dto.ProjectListResponse;
@@ -52,6 +53,17 @@ public class ProjectController {
     @PreAuthorize("hasRole('" + Roles.PROJECT_MANAGER + "')")
     public ResponseEntity<ProjectListResponse> list() {
         return ResponseEntity.ok(service.list());
+    }
+
+    @GetMapping("/jira-projects")
+    @Operation(
+            operationId = "listJiraProjects",
+            summary = "List the Jira projects the Workspace's Jira App can see (Project Manager only).")
+    @ApiResponse(responseCode = "403", description = "Access denied")
+    @ApiResponse(responseCode = "503", description = "Tracker unavailable")
+    @PreAuthorize("hasRole('" + Roles.PROJECT_MANAGER + "')")
+    public ResponseEntity<JiraProjectListResponse> listJiraProjects() {
+        return ResponseEntity.ok(service.listJiraProjects());
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

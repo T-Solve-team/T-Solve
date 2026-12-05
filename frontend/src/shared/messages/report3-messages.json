@@ -172,7 +172,7 @@
   "MSG35": {
     "type": "Inline",
     "context": "After pulling 100 issues from the ticket tracker, more issues still match the date range",
-    "text": "Showing the first 100 issues. {count} more match this date range; finish this import, then pull again."
+    "text": "Showing the first 100 issues. More issues match this date range; finish this import, then pull again."
   },
   "MSG36": {
     "type": "Confirmation dialog",

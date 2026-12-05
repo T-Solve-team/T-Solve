@@ -3,6 +3,7 @@ package vn.tsolve.wiki.service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeSet;
 import java.util.function.IntFunction;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
@@ -11,22 +12,35 @@ import vn.tsolve.wiki.entity.WikiDocumentType;
 @Component
 public class PassageSplitter {
     private static final int MAX_CHARACTERS = 1000;
-    static final int MAX_PASSAGES = 200;
+    private static final int MAX_PASSAGES = 200;
+    private static final int MIN_LETTERS_OR_DIGITS = 10;
     private static final Pattern PARAGRAPH_BREAK = Pattern.compile("\\R\\h*\\R");
     private static final Pattern LIST_ITEM = Pattern.compile("(?m)^\\h*(?:[-+*]|\\d{1,9}[.)])\\h+");
-
-    public List<String> split(String content) {
-        return split(content, "");
-    }
+    private static final Pattern WHITESPACE = Pattern.compile("(?U)\\s+");
 
     public List<String> split(WikiDocumentType type, String title, String content) {
-        return split(content, prefix(type, title, List.of()));
+        String prefix = prefix(type, title, List.of());
+        List<String> passages = new ArrayList<>();
+        append(passages, content, content, MAX_CHARACTERS, false, offset -> prefix);
+        return List.copyOf(passages);
     }
 
-    private List<String> split(String content, String prefix) {
-        List<String> passages = new ArrayList<>();
-        append(passages, content, MAX_CHARACTERS, false, offset -> prefix);
-        return List.copyOf(passages);
+    public List<String> keepForIndex(WikiDocumentType type, String title, List<String> candidates) {
+        int titleEnd = prefix(type, title, List.of()).length() - 1;
+        var seen = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        var kept = new ArrayList<String>();
+        for (String candidate : candidates) {
+            String body = candidate.substring(candidate.indexOf('\n', titleEnd) + 1);
+            long lettersOrDigits = body.codePoints()
+                    .filter(Character::isLetterOrDigit)
+                    .limit(MIN_LETTERS_OR_DIGITS)
+                    .count();
+            if (lettersOrDigits < MIN_LETTERS_OR_DIGITS) continue;
+            if (!seen.add(WHITESPACE.matcher(body).replaceAll(""))) continue;
+            kept.add(candidate);
+            if (kept.size() == MAX_PASSAGES) break;
+        }
+        return List.copyOf(kept);
     }
 
     static String prefix(WikiDocumentType type, String title, List<String> headings) {
@@ -35,9 +49,14 @@ public class PassageSplitter {
     }
 
     static void append(
-            List<String> passages, String content, int maxCharacters, boolean typed, IntFunction<String> prefixAt) {
+            List<String> passages,
+            String content,
+            String projected,
+            int maxCharacters,
+            boolean typed,
+            IntFunction<String> prefixAt) {
         int start = 0;
-        while (start < content.length() && passages.size() < MAX_PASSAGES) {
+        while (start < content.length()) {
             if (Character.isWhitespace(content.charAt(start))) {
                 start++;
                 continue;
@@ -53,7 +72,8 @@ public class PassageSplitter {
                 if (Character.isLowSurrogate(content.charAt(end))) end--;
                 if (end == start) throw new IllegalArgumentException("Heading path leaves no space for text");
             }
-            passages.add(prefix + content.substring(start, end).stripTrailing());
+            String body = projected.substring(start, end);
+            passages.add(prefix + (typed ? body.replace("\0", "").strip() : body.stripTrailing()));
             start = end;
         }
     }

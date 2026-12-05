@@ -2,9 +2,13 @@ package vn.tsolve.chatbot.answer.service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
+import vn.tsolve.chatbot.answer.dto.CitedSolution;
 import vn.tsolve.chatbot.answer.dto.TicketSolutionCitation;
 import vn.tsolve.chatbot.answer.service.impl.ChatbotSource;
 import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
@@ -13,6 +17,9 @@ import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
 
 @Component
 public class ChatbotRetrieval {
+
+    /** AC-005.2: tickets are fetched this many times the source limit, so merged duplicates leave room for others. */
+    public static final int TICKET_CANDIDATES = 3;
 
     public List<ChatbotSource> rank(List<RetrievedSolution> solutions, List<WikiPassage> passages, int limit) {
         return rankSources(solutions.stream().map(ChatbotSource::of), passages, limit);
@@ -30,10 +37,32 @@ public class ChatbotRetrieval {
         candidates.sort(Comparator.comparingDouble(ChatbotSource::similarity)
                 .reversed()
                 .thenComparingInt(source -> source.citation() instanceof TicketSolutionCitation ? 0 : 1));
+        // AC-005.2: a ticket whose Solution repeats a kept one (same root cause and steps) is skipped.
+        Set<String> seen = new HashSet<>();
         List<ChatbotSource> kept = new ArrayList<>();
-        for (int index = 0; index < Math.min(limit, candidates.size()); index++) {
-            kept.add(candidates.get(index).numbered(index + 1));
+        for (ChatbotSource source : candidates) {
+            if (kept.size() == limit) {
+                break;
+            }
+            if (source.citation() instanceof TicketSolutionCitation ticket && !seen.add(key(ticket.solution()))) {
+                continue;
+            }
+            kept.add(source.numbered(kept.size() + 1));
         }
         return kept;
+    }
+
+    /**
+     * Root cause and steps, lower case, spaces collapsed. Symptoms and scope stay out ("8 orders" and "5 orders" wait,
+     * same fix); digits stay in, so "HTTP 401" and "HTTP 500" are two Solutions.
+     */
+    static String key(CitedSolution solution) {
+        return normalize(solution.rootCause()) + "\n" + normalize(solution.resolutionSteps());
+    }
+
+    private static String normalize(String text) {
+        return text == null
+                ? ""
+                : text.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 }

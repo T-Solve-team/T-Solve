@@ -148,15 +148,17 @@
         "jira-account-link-lookup": "evaluating",
         "multi-km-per-space-backend": "passing",
         "multi-km-per-space-frontend": "passing",
-        "jira-linked-account-ids": "evaluating"
+        "jira-linked-account-ids": "evaluating",
+        "my-solutions-hidden": "evaluating",
+        "one-jira-link-per-account": "in-progress"
       },
-      "lastUpdated": "2026-11-17T18:54:26.293Z",
+      "lastUpdated": "2026-11-30T14:59:31.246Z",
       "branch": "feat/identity",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "674754748cee4b19bf11c92633f8ea166548ce67"
+        "default": "1cca1e01d1ffffd19f538ccfabc289202b419235"
       }
     },
     "workspace": {
@@ -245,7 +247,9 @@
         "wiki-document-type": "pending",
         "wiki-typed-chunking": "pending",
         "wiki-document-type-ui": "pending",
-        "wiki-preview-file": "passing"
+        "wiki-preview-file": "passing",
+        "wiki-text-cleaning": "passing",
+        "wiki-passage-cleaning": "passing"
       },
       "lastUpdated": "2026-11-23T08:12:44.152Z",
       "branch": "feat/wiki",
@@ -400,15 +404,16 @@
         "marker-only-answer": "evaluating",
         "answer-sources": "passing",
         "rag-eval-runner": "passing",
-        "nullable-cited-sections": "passing"
+        "nullable-cited-sections": "passing",
+        "answer-quality-kan-492": "evaluating"
       },
-      "lastUpdated": "2026-11-27T12:08:59.309Z",
+      "lastUpdated": "2026-11-30T20:06:00.306Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "04930221812bdcb46b8f21472fe17b9c8df175b2"
+        "default": "6277172b4ad06907d75c649c6c4b36fd8f5661e4"
       }
     },
     "jira-app": {
@@ -454,9 +459,10 @@
         "issue-updated-trigger": "evaluating",
         "draft-reminder-done-only": "evaluating",
         "optional-form-sections": "passing",
-        "ai-draft-on-done": "passing"
+        "ai-draft-on-done": "passing",
+        "draft-reminder-open-issue": "evaluating"
       },
-      "lastUpdated": "2026-11-27T12:50:32.877Z",
+      "lastUpdated": "2026-11-30T13:44:05.264Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
@@ -513,7 +519,7 @@
         "invitation-job-queue": "pending",
         "ops-script": "pending",
         "signed-url-route": "pending",
-        "jira-site-link": "pending",
+        "jira-site-link": "evaluating",
         "forge-token": "pending",
         "jira-tenant-resolver": "pending",
         "ai-vps": "pending",
@@ -534,7 +540,7 @@
         "web-tenant-isolation": "passing",
         "startup-migrator": "passing"
       },
-      "lastUpdated": "2026-11-27T15:07:11.118Z",
+      "lastUpdated": "2026-11-30T19:24:11.536Z",
       "branch": "feat/platform",
       "repos": [
         "default"
