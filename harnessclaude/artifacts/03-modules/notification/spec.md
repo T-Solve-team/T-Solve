@@ -1,4 +1,4 @@
---- Issue handed to you | Action failed in Jira | Solution waiting for your review | Review deadline is near | Changes requested | Solution rejected | Solution approved | Solution needs update | Solution update assigned to you | Knowledge gap assigned to you | Project handed over | Issue handed to you | Action failed in Jira | Solution waiting for your review | Review deadline is near | Changes requested | Solution rejected | Solution approved | Solution needs update | Solution update assigned to you | Knowledge gap assigned to you | Project handed over |
+---
 module: notification
 date: 2026-12-05
 owner: BA
@@ -11,16 +11,17 @@ owner: BA
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
 | 2026-12-05 | STORY-001..STORY-007 | Initial spec (WP-14, KAN-513): `NotificationService.notify` and the shared catalogue of ten notification types (N2), the in-app bell, the notification list, opening the target, action emails for seven types through the `worker` outbox, retention, access and privacy. Decisions N1–N10 (N10 from the builder check) | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 35, 43, 57, 61–64, 77, 96 and `module.md`; user decisions 05/12 (N1 no shared event table, N2 catalogue, N3 notification sends the review emails, N4 deadline notice from JOB-02 with N working days, N5 polling, N6 list filter and retention, N7 links and English emails) |
+| 2026-12-05 | STORY-002, STORY-007 | N5: the bell is updated in real time over Server-Sent Events fed by PostgreSQL `LISTEN/NOTIFY` instead of 60-second polling; AC-002.3 and AC-002.5 reworded; AC-002.7 to AC-002.10 and AC-007.6 added; `GET /api/v1/notifications/stream` added; real-time push removed from Out of Scope; Caddy timeout exemption proposed to `platform`. N2 says eleven types | PO review of PR #398 (Hiếu, "realtime"); user decision 05/12 (SSE + `LISTEN/NOTIFY`) |
 
 ## Decisions (2026-12-05)
 
 | # | Question | Decision |
 |---|----------|----------|
 | N1 | The "shared event table" of the brief | No shared table (user decision 05/12). Each module keeps its own history: the Issue timeline in `issue_assist_event` (tracker TR8), review history in `ticket_decision` (ticket-review), the Audit Log in `audit_log_entry` (dashboard-audit). This module owns only the table `notification` and receives events by a direct call to `NotificationService.notify` from the sender. The shared part is the **catalogue of notification types** (N2), which every sender uses by name. The brief's wording goes to "Proposed shared changes". |
-| N2 | The notification types | The ten types of the table "Notification types" below, with their target, recipients and whether an email is sent (user decision 05/12). The sender picks the recipients; this module never computes them. |
+| N2 | The notification types | The eleven types of the table "Notification types" below, with their target, recipients and whether an email is sent (user decision 05/12). The sender picks the recipients; this module never computes them. |
 | N3 | The existing review email (ticket-review STORY-010, KAN-155) | This module sends every email of the catalogue, the Reject and Request Changes emails included, with one shared layout taken from the KAN-155 email (user decision 05/12). ticket-review stops composing them and calls `notify` with SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED instead ("Proposed shared changes"). |
 | N4 | Who detects REVIEW_DEADLINE_NEAR | ticket-review's nightly JOB-02 calls `notify` for each Ticket in Pending review whose review due date is N working days away, N = `REVIEW_DEADLINE_NOTICE_DAYS` (default 1), once per Ticket and due date (user decision 05/12; "Proposed shared changes"). This module has no job reading another module's table. |
-| N5 | How the bell refreshes | Polling of the unread count every 60 seconds, when the browser tab becomes visible again and right after a mark-as-read (user decision 05/12). No SSE. |
+| N5 | How the bell refreshes | Real time (PO review of PR #398; user decision 05/12): the browser keeps one Server-Sent Events stream open to the web process, `GET /api/v1/notifications/stream`. Whatever process changes an Account's notifications (web or worker) runs `pg_notify` on the Workspace database after its transaction commits, naming only the recipient Account UUIDs; each web replica `LISTEN`s on the database of every Workspace that has at least one open stream on it, and pushes the new unread count to that Account's open streams. No WebSocket, no new Maven or npm dependency (Spring MVC `SseEmitter`, the PostgreSQL JDBC driver, the browser `EventSource`). The stream carries the unread count only; the dropdown and the list reload through the REST endpoints. |
 | N6 | List filter, read state and retention | Filter Unread / All only, no type filter; newest first; mark one as read (opening it also marks it read) and mark all as read; a nightly job deletes notifications older than `NOTIFICATION_RETENTION_DAYS` (default 90); the bell's dropdown shows the 5 newest and "See all" (user decision 05/12). |
 | N7 | Where a notification leads, and the email language | The in-app item and the email both open the T-Solve screen of the target (table "Targets and links"); emails of an Issue type also carry "Open in Jira". Emails are in English (user decision 05/12). |
 | N8 | Access (brief story 63) | From `module.md`: the sender passes only recipients who may see the target; this module drops recipients who are not Active Accounts of the bound Workspace; the target's own screen checks access again when the notification is opened. A notification stores only the target's title and the short text the sender passes, never the target's content. |
@@ -104,10 +105,14 @@ Jira link request builds it) followed by the in-app path.
 - Acceptance:
   - AC-002.1: WHEN a signed-in user calls `GET /api/v1/notifications/unread-count`, THE backend SHALL return `{count}`, the number of their unread notifications in the signed-in Workspace.
   - AC-002.2: WHEN the app shell loads for a signed-in user, THE frontend SHALL show the bell in the header slot with the unread count as a badge, no badge at 0 and "99+" above 99.
-  - AC-002.3: WHILE the app is open, THE frontend SHALL request the unread count again every 60 seconds, when the browser tab becomes visible again, and right after a mark-as-read succeeds (N5).
+  - AC-002.3: WHILE the app is open, THE frontend SHALL keep one stream `GET /api/v1/notifications/stream` open and SHALL show each unread count it receives as the badge, reloading the open dropdown, without a page reload (N5).
   - AC-002.4: WHEN the user opens the bell, THE frontend SHALL show their 5 newest notifications (read and unread, unread ones marked), each with its text of AC-003.4 and its age, and a link "See all" to `/notifications`; IF they have none, THEN it SHALL show MSG04.
-  - AC-002.5: IF the unread count request fails, THEN THE frontend SHALL keep the last count shown (none at first load) and try again at the next refresh of AC-002.3, without an error message.
+  - AC-002.5: IF the unread count request fails, THEN THE frontend SHALL keep the last count shown (none at first load) and try again when the stream next connects (AC-002.9), without an error message.
   - AC-002.6: IF the caller has no session, THEN THE backend SHALL return 401 (MSG07).
+  - AC-002.7: WHEN a signed-in user opens `GET /api/v1/notifications/stream`, THE backend SHALL answer `text/event-stream`, send at once an event `unread-count` with `{count}`, and send a comment line every 25 seconds while the stream is open.
+  - AC-002.8: WHEN the unread count of an Account changes because a notification is stored (AC-001.1), marked as read (AC-003.5) or all are marked as read (AC-003.6), in the web or the worker process, THE backend SHALL send an event `unread-count` with the new `{count}` to every open stream of that Account, on any web replica, within 5 seconds of the commit (N5).
+  - AC-002.9: IF the stream closes or fails, THEN THE frontend SHALL open it again after 3 seconds, then after doubling waits up to 60 seconds, without an error message, and SHALL show the count the new stream sends first.
+  - AC-002.10: IF the stream is opened or reopened without a valid session, THEN THE backend SHALL return 401 (MSG07) and THE frontend SHALL stop opening it and follow the app's signed-out handling; WHEN the session of an open stream ends, THE backend SHALL close that stream.
 
 ### STORY-003: List my notifications and mark them as read
 - As any signed-in user, I want a list of my notifications that I can filter and mark as read, so that I keep track
@@ -163,12 +168,14 @@ Jira link request builds it) followed by the in-app path.
   - AC-007.3: THE backend SHALL store of the target only its type, id, title and the sender's text, and SHALL not copy the Solution, Issue or Knowledge gap content (N8).
   - AC-007.4: WHEN an Account is deactivated, THE backend SHALL keep its notifications but queue no new email to it (AC-001.4).
   - AC-007.5: IF a request names a notification of another Account or another Workspace, THEN THE backend SHALL answer as for a missing one (AC-003.7) without saying whether it exists.
+  - AC-007.6: THE backend SHALL send on a stream only the unread count of the signed-in Account of that stream's Workspace, and its `pg_notify` payload SHALL carry only recipient Account UUIDs, never a title, a text or an email address (N5, N8).
 
 ## Out of Scope
 - A shared event table for notifications, Audit Log, review history and the Issue timeline (N1): each sender module
   keeps its own history.
 - Choosing recipients or checking their access to the target: the sender does it (N8, `module.md`).
-- Real-time push (SSE or WebSocket) of new notifications (N5).
+- WebSocket, and pushing the notification itself on the stream: the stream carries the unread count only (N5).
+- Operating-system or mobile push notifications.
 - A type filter on the list (N6); deleting a single notification by hand.
 - Daily email digests and per-type notification settings (brief Out of Scope).
 - Email in Vietnamese or per-user language; notification channels other than in-app and email (Slack, push).
@@ -192,6 +199,10 @@ Jira link request builds it) followed by the in-app path.
   `targetType`, `targetId`, `targetTitle`, `text` nullable, `createdAt`, `readAt` nullable, `link`} (AC-003.1,
   AC-003.2).
 - `GET /api/v1/notifications/unread-count` → `{count}` (AC-002.1).
+- `GET /api/v1/notifications/stream` → `text/event-stream`: event `unread-count`, data `{count}`; a comment line every
+  25 seconds (AC-002.7, AC-002.8).
+- PostgreSQL channel `notification_changed` on each Workspace database; payload: the changed recipient Account UUIDs
+  only (N5, AC-007.6).
 - `POST /api/v1/notifications/{notificationId}/read` → 204 (AC-003.5).
 - `POST /api/v1/notifications/read-all` → `{count}` (AC-003.6).
 - Errors follow the existing Problem contract: 400 MSG06, 401 MSG07, 404 MSG04.
@@ -226,6 +237,8 @@ Jira link request builds it) followed by the in-app path.
   event key (N4).
 - tracker: the `notification` port of "Required from other modules" is `NotificationService.notify` with
   ISSUE_HANDED_OVER and ISSUE_ACTION_FAILED.
+- platform (Caddy, AC-014.11): exempt `GET /api/v1/notifications/stream` from the request timeout and response
+  buffering, so a stream stays open (N5).
 - fe-foundation: add `notifications: '/notifications'` to `shared/routing/paths.ts`, its route and the header slot
   for the bell.
 - knowledge-gap (WP-13) and identity / project-integration (WP-09, WP-07): call `notify` with KNOWLEDGE_GAP_ASSIGNED
