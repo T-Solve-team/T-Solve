@@ -41,9 +41,7 @@ describe('CsvUpload', () => {
 
     await user.click(screen.getByRole('button', { name: /remove/i }));
     // antd plays a leave animation; jsdom never ends it, so the item goes at the motion deadline (2 s)
-    await waitFor(() => expect(screen.queryByText('tickets.csv')).not.toBeInTheDocument(), {
-      timeout: 3000,
-    });
+    await waitFor(() => expect(screen.queryByText('tickets.csv')).not.toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: 'Upload' }));
     expect(await screen.findByText(msg('MSG01', { field_name: 'CSV file' }))).toBeInTheDocument();

@@ -21,7 +21,7 @@ const OUTCOMES = {
 async function openMockSignIn(returnTo?: string) {
   const search = returnTo === undefined ? '' : `?${new URLSearchParams({ returnTo }).toString()}`;
   const rendered = renderApp(`/dev/sign-in${search}`, { user: null });
-  await screen.findByRole('button', { name: OUTCOMES.cancel }, { timeout: 2500 });
+  await screen.findByRole('button', { name: OUTCOMES.cancel });
   return { ...rendered, user: userEvent.setup() };
 }
 

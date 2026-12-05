@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import type { WikiDocumentDetail, WikiDocumentSummary, WikiSpace } from '@/shared/api';
 import {
+  getCreateWikiFolderMockHandler,
   getDeleteWikiFolderMockHandler,
   getGetWikiDocumentMockHandler,
   getListCompanyWideDocumentsMockHandler,
@@ -133,7 +134,7 @@ describe('WikiHomePage', () => {
     await waitFor(() => expect(rowLink('VPN guide')).toHaveTextContent('Indexed'), {
       timeout: 6000,
     });
-  }, 15000);
+  });
 
   it('AC-002.14 shows the navigator, the list pane with document rows and the preview pane (BUG-254, BUG-255)', async () => {
     const { box } = await openHome();
@@ -629,6 +630,29 @@ describe('WikiHomePage', () => {
     );
     expect(deleted).toHaveBeenCalledExactlyOnceWith(CHILD);
     expect(search().has('folder')).toBe(false);
+  });
+
+  it('AC-003.15 shows a new folder in the Space tree at once, without a reload (BUG-386)', async () => {
+    let folders: { folderId: string; parentId: string | null; name: string; level: number }[] = [];
+    server.use(
+      getListWikiFoldersMockHandler(() => folders),
+      getCreateWikiFolderMockHandler(() => {
+        const created = { folderId: CHILD, parentId: null, name: 'ST2 Network', level: 1 };
+        folders = [created];
+        return created;
+      }),
+    );
+    const { user } = await openHome(`?space=${IT}`);
+    expect(screen.getByRole('tree', { name: 'Folders' })).not.toHaveTextContent('ST2 Network');
+    await user.click(screen.getByRole('button', { name: 'New folder' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Folder' });
+    await user.click(within(dialog).getByRole('textbox', { name: 'Name' }));
+    await user.paste('ST2 Network');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('tree', { name: 'Folders' })).toHaveTextContent('ST2 Network'),
+    );
   });
 
   it('AC-003.16 keeps a nonempty folder, shows MSG87 with the server counts and disables Delete', async () => {
