@@ -1,7 +1,7 @@
 ---
 module: ticket-review
 date: 2026-11-01
-total_tasks: 21
+total_tasks: 30
 owner: Dev
 ---
 
@@ -259,3 +259,201 @@ The footer and every other part of the email stay as they are.
 **Dependencies:** none
 **Estimated size:** small
 **Verification:** targeted unit tests; `sdd.ts trace ticket-review STORY-010`.
+
+## Task 25: Review new versions like Solution Form tickets (Issue Assist)
+
+**Story:** STORY-016
+**Feature:** review-update-version
+**Description:** AC-016.1, AC-016.2, AC-016.6 and the rollback half of AC-016.7 (master "Issue Assist redesign",
+STORY-016). `TicketSource.isReviewed()` (SOLUTION_FORM or UPDATE) replaces every SOLUTION_FORM check of STORY-009..015
+in Java, JPQL and native SQL (queue, eligible ids, detail `canDecide`, decisions, send-back, Expired list, JOB-02, review
+email query, Jira feedback — highest version first —, Review History, AI check). Changeset `0NN-review-update-source.sql`
+replaces the trigger functions of 009 and 019 with `source IN ('SOLUTION_FORM', 'UPDATE')`. Reject of an UPDATE Ticket
+calls ticket-repository's AC-013.8 step in the same transaction; its failure rolls the Reject back. Contract:
+`ReviewQueueItem` and `ReviewTicketDetail` gain `version` and `replacesTicketId`; frontend `VersionTag` ("v2" + link to
+the replaced version) in the queue row and the Ticket Detail header; MSW fixtures gain an Update ticket. Test first.
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/0NN-review-update-source.sql`,
+  `frontend/src/features/review/components/VersionTag.tsx`
+- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`,
+  `backend/src/main/java/vn/tsolve/ticket/entity/TicketSource.java`,
+  `backend/src/main/java/vn/tsolve/ticket/repository/TicketRepository.java`,
+  `backend/src/main/java/vn/tsolve/ticket/repository/TicketDecisionRepository.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/impl/TicketDecisionServiceImpl.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/impl/TicketReviewReadServiceImpl.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/impl/ReviewNotificationServiceImpl.java`,
+  `backend/src/main/java/vn/tsolve/ticket/dto/TicketReviewView.java`,
+  `backend/src/main/java/vn/tsolve/ticket/mapper/TicketReviewMapper.java`,
+  `backend/src/main/java/vn/tsolve/review/repository/ReviewExpiryRepository.java`,
+  `backend/src/main/java/vn/tsolve/review/service/impl/AiReviewServiceImpl.java`,
+  `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/**` (regenerated),
+  `frontend/src/features/review/components/ReviewQueueTable.tsx`,
+  `frontend/src/features/review/components/ReviewTicketDetail.tsx`, `frontend/src/features/review/mocks/data.ts`,
+  `frontend/src/features/review/mocks/state.ts`
+- Test: `backend/src/test/java/vn/tsolve/review/ReviewUpdateVersionIT.java` (E1, E2, E6: queue, decisions, send-back,
+  JOB-02, History, email row, Jira feedback of the latest version, trigger entry time and NOTIFY for an Update ticket,
+  rollback when the replaced Ticket cannot move), `frontend/src/features/review/components/VersionTag.test.tsx`
+**Covers:** AC-016.1, AC-016.2, AC-016.6, AC-016.7
+**Dependencies:** ticket-repository STORY-013 storage (`version`, `replaces`, source UPDATE, AC-013.8 step) on main
+**Estimated size:** medium
+**Verification:** tests named AC-016.1, AC-016.2, AC-016.6, AC-016.7; `mvn verify`; frontend `format:check`, `lint`,
+`typecheck`, `test`, `build`, `generate:api` with no diff; `sdd.ts trace ticket-review STORY-016`.
+
+## Task 26: "Use for the whole company" on Approve (Issue Assist)
+
+**Story:** STORY-016
+**Feature:** review-whole-company
+**Description:** AC-016.3, AC-016.4, AC-016.5 and the 400 half of AC-016.7 (master STORY-016). `ApproveRequest` gains
+`useForWholeCompany` (`StrictBooleanDeserializer`: only JSON true/false/null; null = false). `decide(APPROVED, …,
+wholeCompany)` sets COMPANY on each approved Ticket of scope DEPARTMENT in the approval's transaction; PROJECT and COMPANY
+stay. `ReviewQueueItem` gains `solutionScope`. Frontend `ApproveDialog` replaces the Approve ConfirmDialog in the queue
+and Ticket Detail: checkbox unchecked on every open, disabled with "Restricted in Jira: this Project only" while every
+selected Ticket on the page has scope PROJECT. Test first.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/review/controller/StrictBooleanDeserializer.java`,
+  `frontend/src/features/review/components/ApproveDialog.tsx`
+- Modify: `backend/src/main/java/vn/tsolve/review/controller/ReviewDecisionController.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/TicketDecisionService.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/impl/TicketDecisionServiceImpl.java`,
+  `backend/src/main/java/vn/tsolve/ticket/repository/TicketRepository.java`,
+  `backend/src/main/java/vn/tsolve/ticket/dto/TicketReviewView.java`, `frontend/openapi/tsolve-api.yaml`,
+  `frontend/src/shared/api/generated/**` (regenerated), `frontend/src/features/review/hooks/useReviewDecisions.ts`,
+  `frontend/src/features/review/pages/ReviewQueuePage.tsx`,
+  `frontend/src/features/review/components/ReviewTicketDetail.tsx`, `frontend/src/features/review/mocks/handlers.ts`,
+  `frontend/src/features/review/mocks/data.ts`
+- Test: `backend/src/test/java/vn/tsolve/review/ReviewWholeCompanyIT.java` (E3 mixed scopes, E4 `"true"`/`1`/null, E5
+  stale batch rolls back the scope), `backend/src/test/java/vn/tsolve/review/controller/StrictBooleanDeserializerTest.java`,
+  `frontend/src/features/review/components/ApproveDialog.test.tsx` (E24)
+**Covers:** AC-016.3, AC-016.4, AC-016.5, AC-016.7
+**Dependencies:** ticket-repository STORY-011 (`ticket.scope`) on main
+**Estimated size:** small–medium
+**Verification:** tests named AC-016.3–AC-016.5, AC-016.7; `mvn verify`; frontend checks and `generate:api` with no
+diff; `sdd.ts trace ticket-review STORY-016`.
+
+## Task 27: Needs update from ratings and wrong marks (Issue Assist)
+
+**Story:** STORY-017
+**Feature:** review-needs-update-signals
+**Description:** AC-017.1–AC-017.8 (master STORY-017). Events `TicketRatingChangedEvent(ticketId)` and
+`SuggestionMarkedWrongEvent(ticketId)` in `review/event` (published later by `search` and `triage`).
+`NeedsUpdateSignalListener` (AFTER_COMMIT, catches and logs the Ticket UUID only) → `NeedsUpdateSignalService.check`
+(REQUIRES_NEW): lock, Published only, counts since the last STILL_RIGHT (ratings by `updated_at`; distinct wrong-mark
+Resolvers within the window), thresholds per Project over the environment defaults, on a signal the ticket-repository
+transition step to NEEDS_UPDATE and one decision NEEDS_UPDATE with `reviewer_id` null, `reviewer = 'T-Solve'` (P1) and the
+signal text. `NeedsUpdateDefaults` reads and validates the four variables at start. Ports `NeedsUpdateThresholds` and
+`SuggestionWrongMarks` with empty stand-ins. `.env.example` gains the four variables. Test first.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/review/event/TicketRatingChangedEvent.java`,
+  `review/event/SuggestionMarkedWrongEvent.java`, `review/config/NeedsUpdateDefaults.java`,
+  `review/service/NeedsUpdateSignalService.java`, `review/service/NeedsUpdateThresholds.java`,
+  `review/service/SuggestionWrongMarks.java`, `review/dto/ProjectThresholds.java`,
+  `review/service/impl/NeedsUpdateSignalServiceImpl.java`, `review/service/impl/NeedsUpdateSignalListener.java`,
+  `review/service/impl/StandInNeedsUpdateThresholds.java`, `review/service/impl/StandInSuggestionWrongMarks.java`
+  (all under `backend/src/main/java/vn/tsolve/`)
+- Modify: `backend/src/main/java/vn/tsolve/ticket/repository/TicketRepository.java` (rating counts, last STILL_RIGHT
+  time), `backend/src/main/resources/application.yml` (the four `${REVIEW_NEEDS_UPDATE_…:}` keys), `.env.example`
+- Test: `backend/src/test/java/vn/tsolve/review/NeedsUpdateSignalIT.java` (E7 concurrent ratings, E8 failing check keeps
+  the rating, E9 old ratings and marks, E11 not Published, the stored decision and its reason text),
+  `backend/src/test/java/vn/tsolve/review/service/impl/NeedsUpdateSignalServiceImplTest.java` (E10 boundaries, E13
+  partial Project values, E14 distinct Resolvers, AC-017.6 stand-in),
+  `backend/src/test/java/vn/tsolve/review/config/NeedsUpdateDefaultsTest.java` (E12)
+**Covers:** AC-017.1, AC-017.2, AC-017.3, AC-017.4, AC-017.5, AC-017.6, AC-017.7, AC-017.8
+**Dependencies:** ticket-repository STORY-012 (NEEDS_UPDATE status, transition step, NEEDS_UPDATE/STILL_RIGHT in
+`ck_ticket_decision`) on main; `search` (rating event) and `triage` (mark event, `SuggestionWrongMarks`) are later
+publishers — this task works and is tested without them
+**Estimated size:** medium
+**Verification:** tests named AC-017.1–AC-017.8; `mvn verify`; `sdd.ts trace ticket-review STORY-017`.
+
+## Task 28: Needs update list, assignment and Still right API (Issue Assist)
+
+**Story:** STORY-018
+**Feature:** review-needs-update-api
+**Description:** AC-018.1–AC-018.7 (master STORY-018). `GET /api/v1/needs-update-tickets` (Department filter, page,
+size, sort `enteredAt` asc by default) → `NeedsUpdateTicketPage` with signals counted since the last STILL_RIGHT, the
+assignee's name and the open new version's status; `GET /api/v1/needs-update-tickets/{ticketId}/assignees` (D-R6:
+ACTIVE TICKET_RESOLVER or PROJECT_MANAGER accounts that pass `ScopeAccessService.canAccessDepartment` for the Ticket's
+Department); `POST /api/v1/reviews/assign-update` → 204 (404 → 403 → 409 → 400; sets `update_assignee_id`, audit
+`ASSIGN_UPDATE` with `assigneeId`); `POST /api/v1/reviews/still-right` → `{count}` (whole batch or none; 409 for a Ticket
+not in Needs update or with an open new version; transition to PUBLISHED and one STILL_RIGHT decision each). Review
+History maps and filters NEEDS_UPDATE and STILL_RIGHT, actor "T-Solve" when `reviewer_id` is null. Changeset
+`0NN-review-audit-assign-update.sql` widens `ck_audit_log_entry_action`. OpenAPI first, client regenerated. Test first.
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/0NN-review-audit-assign-update.sql`
+- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`,
+  `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java` (dashboard-audit path: waits for its approval, WP-06),
+  `backend/src/main/java/vn/tsolve/review/controller/ReviewReadController.java`,
+  `backend/src/main/java/vn/tsolve/review/controller/ReviewDecisionController.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/TicketReviewReadService.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/impl/TicketReviewReadServiceImpl.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/TicketDecisionService.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/impl/TicketDecisionServiceImpl.java`,
+  `backend/src/main/java/vn/tsolve/ticket/repository/TicketRepository.java`,
+  `backend/src/main/java/vn/tsolve/ticket/repository/TicketDecisionRepository.java`,
+  `backend/src/main/java/vn/tsolve/ticket/dto/TicketReviewView.java`, `frontend/openapi/tsolve-api.yaml`,
+  `frontend/src/shared/api/generated/**` (regenerated)
+- Test: `backend/src/test/java/vn/tsolve/review/NeedsUpdateApiIT.java` (E15 Workspace/Project/role scope, E16 every
+  refused assignee, E17 assign racing Still right, E18 open new version, E19 reason limits, list fields, sort, Department
+  filter, empty page), `backend/src/test/java/vn/tsolve/review/ReviewHistoryApiIT.java` (AC-018.6, E20)
+**Covers:** AC-018.1, AC-018.2, AC-018.3, AC-018.4, AC-018.5, AC-018.6, AC-018.7
+**Dependencies:** Task 27 (decision NEEDS_UPDATE and P1); ticket-repository STORY-012 report table and STORY-013
+`update_assignee_id` / `replaces` on main; dashboard-audit spec approved (for `AuditAction.java`)
+**Estimated size:** medium–large
+**Verification:** tests named AC-018.1–AC-018.7; `mvn verify`; `generate:api` with no diff; `sdd.ts trace ticket-review
+STORY-018`.
+
+## Task 29: The Needs update tab in the web app (Issue Assist)
+
+**Story:** STORY-018
+**Feature:** review-needs-update-tab
+**Description:** AC-018.8–AC-018.10 (master STORY-018 "Frontend"). `NeedsUpdateTab` with the queue's Department filter,
+`NeedsUpdateTable` (fields of AC-018.1, link to Ticket Detail, MSG04 when empty, multi-select) and the actions Assign
+update (`AssignUpdateModal`, one row, picker from `/assignees`), Still right (`StillRightModal`, required reason ≤ 1,000)
+and Withdraw (generated `unpublishTickets` after MSG21). Success: MSG_NEW_REVIEW_3, MSG_NEW_REVIEW_4 or MSG22 (P5), then
+refresh; a refusal: its message (MSG06 when none), then refresh. Hooks call the generated client; MSW handlers on the
+review store. Until Task 30 the tab is reached only through tests (no route of its own). Test first.
+**Files:**
+- Create: `frontend/src/features/review/pages/NeedsUpdateTab.tsx`,
+  `frontend/src/features/review/components/NeedsUpdateTable.tsx`,
+  `frontend/src/features/review/components/AssignUpdateModal.tsx`,
+  `frontend/src/features/review/components/StillRightModal.tsx`,
+  `frontend/src/features/review/hooks/useNeedsUpdateTickets.ts`,
+  `frontend/src/features/review/hooks/useNeedsUpdateAssignees.ts`,
+  `frontend/src/features/review/hooks/useNeedsUpdateActions.ts`,
+  `frontend/src/features/review/mocks/needs-update-handlers.ts`
+- Modify: `frontend/src/features/review/mocks/handlers.ts`, `frontend/src/features/review/mocks/data.ts`,
+  `frontend/src/features/review/mocks/state.ts`, `frontend/src/shared/messages/catalog.ts` (MSG_NEW_REVIEW_3,
+  MSG_NEW_REVIEW_4; `workspace` path)
+- Test: `frontend/src/features/review/pages/NeedsUpdateTab.test.tsx` (rows and empty state, each action's success and
+  refusal, E19 HTML reason rendered as text, E21 refused Withdraw, double-submit guard),
+  `frontend/src/features/review/components/AssignUpdateModal.test.tsx`
+**Covers:** AC-018.8, AC-018.9, AC-018.10
+**Dependencies:** Task 28's contract in `tsolve-api.yaml` (the MSW mock is enough to build and test)
+**Estimated size:** medium
+**Verification:** tests named AC-018.8–AC-018.10; frontend `format:check`, `lint`, `typecheck`, `test`, `build`,
+`generate:api` with no diff; `sdd.ts trace ticket-review STORY-018`.
+
+## Task 30: One Review screen with tabs (Issue Assist)
+
+**Story:** STORY-019
+**Feature:** review-tabs
+**Description:** AC-019.1–AC-019.3 (master STORY-019, P2). `paths.review = '/review'`; `ReviewPage` with antd Tabs
+`queue` (Waiting for review, default), `expired`, `needs-update`, `history`, the key in `?tab=` (Back/Forward move between
+tabs, unknown or missing → `queue`); the four existing bodies render unchanged inside, only the active tab mounted (the
+queue SSE closes off its tab). `/review-queue`, `/expired-tickets` and `/review-history` redirect to their tab keeping
+their other parameters. The Project Manager menu shows one "Review" entry. Route-table, menu and guard tests updated.
+Test first.
+**Files:**
+- Create: `frontend/src/features/review/pages/ReviewPage.tsx`
+- Modify: `frontend/src/features/review/routes.ts`, `frontend/src/features/review/index.ts`,
+  `frontend/src/features/review/pages/ReviewQueuePage.tsx`, `frontend/src/features/review/pages/ExpiredTicketsPage.tsx`,
+  `frontend/src/features/review/pages/ReviewHistoryPage.tsx`, `frontend/src/shared/routing/paths.ts`,
+  `frontend/src/app/layout/menu-config.ts` (fe-foundation path), and the tests that name the old entries:
+  `frontend/src/app/layout/menu-config.test.ts`, `frontend/src/app/router/route-table.test.tsx`,
+  `frontend/src/app/router/routes.test.tsx`, `frontend/src/app/router/guards.test.tsx`
+- Test: `frontend/src/features/review/pages/ReviewPage.test.tsx` (default tab, each tab's content, E22 unknown tab and
+  old routes with filters, E23 Back/Forward and the stream only on the queue tab)
+**Covers:** AC-019.1, AC-019.2, AC-019.3
+**Dependencies:** Task 29 (the Needs update tab body)
+**Estimated size:** small–medium
+**Verification:** tests named AC-019.1–AC-019.3; full frontend checks; existing review page tests still pass unchanged
+apart from their route; `sdd.ts trace ticket-review STORY-019`.
