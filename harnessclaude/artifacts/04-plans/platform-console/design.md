@@ -1,0 +1,182 @@
+---
+module: platform-console
+date: 2026-12-06
+---
+
+# Design: platform-console
+
+Spec: `artifacts/03-modules/platform-console/spec.md` (decisions C1–C14) · Decision record:
+`artifacts/03-modules/platform-console/grilling-decisions.md` · ADR-0006.
+
+## Architecture Overview
+
+Two faces, one backend package `vn.tsolve.console`, both bound to **no Workspace**:
+
+```
+ tsolve.io.vn (base domain, public)                 admin.tsolve.io.vn (Operator session)
+ features/signup  ──►  /api/v1/signups/**           features/platform-console ──► /api/v1/console/**
+                         │                                                          │
+                SignupController                              ConsoleWorkspaceController
+                SignupCodeService / SignupService             SignupReviewController · OperatorAuditController
+                 │        │         │                                 │            │
+          Turnstile   MxLookup   RateLimiter(Redis)          WorkspaceLoadService  SignupReviewService
+                 │                                             │       │                │
+                 └── catalog DB: workspace_signup,        Prometheus  WorkspaceCatalog  WorkspaceProvisioning
+                     signup_email_code, operator_audit_entry  (HTTP)  (platform)        (platform)
+                                                                         │
+                                            identity ports (users count, Admin emails), dashboard-audit
+                                            AuditService (runIn Workspace), worker email outbox (no Workspace)
+```
+
+- **Sign-up side (STORY-001–003):** stateless REST, no cookie, no session; served only when `HostClassifier` says
+  "base domain" (platform change). Its own `SecurityFilterChain` for `/api/v1/signups/**`: permit all, CSRF off
+  (no cookie is read), host check first.
+- **Console side (STORY-004–011):** the identity Operator session on `admin.`; every `/api/v1/console/**` path is in
+  identity's Console list (AC-001.29) and needs the CSRF token on state changes.
+- **Catalog only.** This module's tables live in the catalog database (catalog changelog). It never opens a
+  Workspace database itself: users count, Admin emails and the Workspace Audit Log entry go through the owning
+  module's port inside `TenantContext.runIn` (platform STORY-002).
+
+### Approve flow (STORY-004) — claim, saga, settle
+
+1. `claim`: one transaction, `UPDATE workspace_signup SET status='PROVISIONING', version=version+1, acted_by, acted_at
+   WHERE id=? AND status='PENDING_APPROVAL' AND version=?` → 0 rows = 409 (AC-004.4).
+2. Outside any transaction: `WorkspaceProvisioning.create(...)` — platform's saga with its own undo (AC-013.6).
+3. `settle`: one transaction, PROVISIONING → APPROVED (+ workspace id) or → PENDING_APPROVAL, and the Operator Audit
+   entry in the same transaction (AC-010.1).
+4. `ProvisioningTimeoutJob` (every minute): PROVISIONING older than the timeout → reconcile against the catalog
+   (AC-004.7).
+
+Reject, suspend and reactivate are single transactions with the same optimistic version check.
+
+### Sign-up flow (STORY-001–002)
+
+```
+POST /codes ─(Turnstile, free-mail, rate limits)─► code row (hash) + link token (hash) ─► outbox email
+POST /codes/verify | GET /links/<t> | GET /attempts/<id> ─► verified ─► verification token (JWT-less: random
+                                                                        256-bit, hash stored on the code row)
+GET /site-names/<n> (token, 30/min/token) ─► POST / (token) ─► workspace_signup PENDING_APPROVAL (+ hold)
+```
+
+## Data Model
+
+Catalog changeset `C003-console-signup-audit.sql` (number to be agreed with `platform`, which also adds catalog
+changesets in WP-11).
+
+```sql
+workspace_signup (
+  id uuid PK, version int NOT NULL DEFAULT 0,
+  status varchar NOT NULL CHECK (status IN ('PENDING_APPROVAL','PROVISIONING','APPROVED','REJECTED','REPLACED')),
+  company_name varchar(200) NOT NULL, site_name varchar(63) NOT NULL, google_domain varchar(253) NOT NULL,
+  email varchar(320) NOT NULL,            -- masked after SIGNUP_PERSONAL_DATA_DAYS (AC-002.14)
+  mx_not_google boolean NOT NULL,
+  submitted_at timestamptz NOT NULL, acted_by varchar(320), acted_at timestamptz,
+  reject_reason varchar(500), failure_step varchar(100), workspace_id uuid, masked_at timestamptz
+);
+CREATE UNIQUE INDEX ux_signup_open_site   ON workspace_signup (lower(site_name))     WHERE status IN ('PENDING_APPROVAL','PROVISIONING');
+CREATE UNIQUE INDEX ux_signup_open_domain ON workspace_signup (lower(google_domain)) WHERE status IN ('PENDING_APPROVAL','PROVISIONING');
+
+signup_email_code (
+  attempt_id uuid PK,                     -- 128-bit secret held by the browser (AC-001.11)
+  email varchar(320) NOT NULL, code_hash varchar NOT NULL, link_token_hash varchar NOT NULL,
+  verification_token_hash varchar, wrong_tries int NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL, expires_at timestamptz NOT NULL,
+  state varchar NOT NULL CHECK (state IN ('SENT','VERIFIED','CONSUMED','LOCKED','REPLACED','EXPIRED')),
+  verified_until timestamptz, mx_not_google boolean
+);
+
+operator_audit_entry (                    -- append-only: app user has INSERT, SELECT only (AC-010.2)
+  id bigserial PK, at timestamptz NOT NULL, operator_email varchar(320) NOT NULL,
+  action varchar(40) NOT NULL, target_type varchar(20) NOT NULL, target_id uuid NOT NULL,
+  company_name varchar(200), site_name varchar(63), signup_email_masked varchar(320),
+  reason_code varchar(40), note varchar(500), share_reason boolean, result varchar(20) NOT NULL, detail varchar(500)
+);
+```
+
+The "no Workspace with the same site name / domain" half of AC-002.8 is checked against `WorkspaceCatalog` in the
+submit transaction and again by platform's own unique constraints at `create` (AC-004.6); the partial unique
+indexes cover Sign-up against Sign-up.
+
+Rate-limit counters (AC-001.5, AC-001.18, AC-002.4) live in Redis (already in the stack): sliding-window sorted sets
+keyed `signup:rl:<kind>:<key>` with TTL = window.
+
+## Key Decisions
+
+| Decision | Choice | Alternatives Considered | Rationale |
+|----------|--------|------------------------|-----------|
+| Concurrency on Operator actions | Optimistic: `version` column + conditional UPDATE, 409 | Pessimistic `SELECT … FOR UPDATE` | Conflicts are rare; no lock held during the long `create` (C9) |
+| Approve across systems | Claim → platform saga → settle, plus timeout reconcile | One transaction | `create` spans DB, Keycloak, catalog, email — cannot be one transaction (C14) |
+| Code and token storage | SHA-256 hashes only, constant-time compare | Plain values | NFR 4: a DB leak gives no usable code or token |
+| Verification token | Random 256-bit opaque token, hash on the code row, 30 min | Signed JWT | Revocable (single use on submit), nothing to sign or rotate |
+| Rate limiting | Redis sliding window | In-memory bucket; Caddy only | Works across web replicas; values tunable in `.env` (NFR 5) |
+| Bot check | Cloudflare Turnstile `siteverify` via Spring `RestClient`, 3 s timeout, degraded IP limit | reCAPTCHA, hCaptcha | Free, invisible, Cloudflare already used (C13) |
+| MX lookup | JDK JNDI DNS provider (`com.sun.jndi.dns`), 3 s timeout | dnsjava | No new Maven dependency |
+| Load figures | Prometheus HTTP API `/api/v1/query` via `RestClient`, one query per column for all Workspaces at once, 5 s timeout | Own metrics store | Same source as Grafana (brief 90); N Workspaces cost one query per column, not N |
+| Users per Workspace | identity port inside `runIn`, cached 60 s per Workspace | Query on every refresh | Table refreshes every 30 s; avoids opening every Workspace DB each time |
+| Flags and sort | Computed in the backend, reasons returned with values and thresholds | Frontend | One place for thresholds (`.env`); the UI only renders (AC-007.3, AC-007.4) |
+| CSV export | Streamed `text/csv` with a row cap | Async job + download | Volume is tiny (C12); cap protects the server |
+| Sign-up emails | `worker` outbox with no Workspace (contract change) | Direct SMTP | One email path; retries and logs already handled by `worker` |
+| Frontend split | `features/signup` (base domain), `features/platform-console` (`admin.`) | One feature | Different host trees and guards (FE-44) |
+
+## File Structure
+
+```
+backend/src/main/java/vn/tsolve/console/
+  config/      ConsoleProperties, SignupSecurityConfig, ConsoleRestClients
+  controller/  SignupController, ConsoleOverviewController, ConsoleWorkspaceController,
+               SignupReviewController, OperatorAuditController
+  service/     SignupCodeService, SignupService, SignupReviewService, WorkspaceLoadService,
+               WorkspaceActionService, OperatorAuditService, ConsoleOverviewService
+  service/impl/ …ServiceImpl, TurnstileVerifier, MxLookup, SignupRateLimiter, SiteNameSuggester,
+               ProvisioningTimeoutJob, SignupMaskingJob, SignupCodeCleanupJob, SignupEmails
+  repository/  WorkspaceSignupRepository, SignupEmailCodeRepository, OperatorAuditEntryRepository
+  entity/      WorkspaceSignup, SignupStatus, SignupEmailCode, CodeState, OperatorAuditEntry, AuditAction
+  dto/         request/response records of the two REST tables of the spec
+  mapper/      MapStruct mappers
+  exception/   ConflictException (409 with actor), …
+backend/src/main/resources/db/changelog/catalog/C003-console-signup-audit.sql (+ catalog-master.xml include)
+backend/src/test/java/vn/tsolve/console/  (mirrors main; *IT on the catalog test database)
+frontend/openapi/tsolve-api.yaml           (+ the endpoints of the spec)
+frontend/src/features/signup/              routes.ts, pages/ (Email, Code, Company, Done, LinkResult), components/, hooks/, mocks/
+frontend/src/features/platform-console/    routes.ts, pages/ (Overview, Workspaces, Signups, Audit), components/, hooks/, mocks/
+.env.example                               (+ the configuration names of the spec)
+```
+
+## External Dependencies
+- Cloudflare Turnstile (`siteverify`): bot check on the code request (C13).
+- Prometheus HTTP API: load figures (provided by `platform`).
+- Redis: rate-limit counters (already used for sessions).
+- No new Maven or npm dependency (Turnstile script tag; JDK DNS; Spring `RestClient`).
+
+## Edge Cases & Risks
+
+Risk review (inline, 06/12): module touches a public unauthenticated API, personal data and multi-tenant provisioning
+→ **CAUTION**. Mitigations are the rows marked Critical/High below, each with a test task.
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| E1 | 004 | Concurrency | Two Operators approve the same Sign-up at once | Critical | One claim wins, the other 409, one `create` call | 13 |
+| E2 | 004 | Failure | App crashes after `create` succeeded, before settle | Critical | Timeout job finds the Workspace, marks APPROVED (AC-004.7) | 13 |
+| E3 | 002 | Concurrency | Two submits of the same site name at once | Critical | Partial unique index lets one in, the other 409 `MSG125` | 10 |
+| E4 | 001 | Security | Brute force of a 6-digit code | Critical | Locked after 5 wrong tries; constant-time compare | 9 |
+| E5 | 001 | Security | Account enumeration via code request | High | Identical 202 for every domain (AC-001.2) | 9 |
+| E6 | 001 | Abuse | Bot floods code requests to spam inboxes | High | Turnstile + per-email/per-IP limits; degraded limit when Turnstile is down | 9 |
+| E7 | 002 | Abuse | Verified user scripts site-name enumeration | Medium | 30 checks / min / token (AC-002.4) | 10 |
+| E8 | 001 | Privacy | Email, code or token in logs or error bodies | High | Log filter test asserts none appear (NFR 4) | 9, 10 |
+| E9 | 010 | Integrity | Someone updates or deletes an audit row | High | DB grants deny it; IT proves UPDATE/DELETE fail | 2 |
+| E10 | 007 | Dependency | Prometheus down or slow | High | Catalog columns still shown, "—" + banner, actions usable | 4, 5 |
+| E11 | 008 | Failure | Suspend succeeds, email or tenant audit write fails | Medium | Suspend stays, warning shown (AC-008.7) | 6 |
+| E12 | 008 | Concurrency | Suspend clicked twice by two Operators | Medium | Second gets 409 | 6 |
+| E13 | 002 | Time | Verification token expires during the company step | Medium | 401, values kept, back to email step | 10, 12 |
+| E14 | 001 | Multi-device | Link opened on phone while laptop polls | Medium | Both continue; first submit wins, second replaces or 409 | 9, 12 |
+| E15 | 002 | Data lifecycle | Masking job misses a night | Low | Next run masks all due rows (AC-002.15) | 10 |
+| E16 | 011 | Security | Workspace session or anonymous call to `/api/v1/console/**` | Critical | 401/403, endpoint not run | 1 |
+| E17 | 011 | Host | `/api/v1/signups/**` called on a Workspace site or `admin.` | High | Not served (404) | 1 |
+| E18 | 007 | Scale | 200 Workspaces, users count per refresh | Medium | 60 s cache; one Prometheus query per column | 4 |
+
+## Decided in planning (builder check, 06/12)
+- Verification token sent as header `X-Signup-Token`; kept in `sessionStorage`, never a cookie.
+- One Operator Audit action enum shared by write and filter; CSV columns = table columns in that order.
+- `ConflictException` → 409 problem body with `status`, `actedBy`, `actedAt`.
+- Grafana URL: `CONSOLE_GRAFANA_TENANT_URL` with the literal `${workspaceId}` replaced.
+- `features/signup` added to `module.md` paths.
