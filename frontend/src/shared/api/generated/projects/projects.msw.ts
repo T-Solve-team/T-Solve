@@ -15,6 +15,7 @@ import { ProjectRole, ProjectStatus } from '../model';
 import type {
   AddProjectMembersRequest,
   CreateProjectRequest,
+  JiraProjectList,
   JiraProjectRoleResponse,
   JiraRolePeopleResponse,
   MemberCandidateResponse,
@@ -44,6 +45,24 @@ export const getTestProjectConnectionResponseMock = (
     () => faker.string.alpha({ length: { min: 10, max: 20 } }),
   ),
   reviewRange: faker.number.int(),
+  ...overrideResponse,
+});
+
+export const getListJiraProjectsResponseMock = (
+  overrideResponse: Partial<Extract<JiraProjectList, object>> = {},
+): JiraProjectList => ({
+  projects: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      link: faker.helpers.arrayElement([
+        'AVAILABLE',
+        'REMOVED',
+        'THIS_DEPARTMENT',
+        'LINKED',
+      ] as const),
+    }),
+  ),
   ...overrideResponse,
 });
 
@@ -220,6 +239,28 @@ export const getTestProjectConnectionMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getTestProjectConnectionResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListJiraProjectsMockHandler = (
+  overrideResponse?:
+    | JiraProjectList
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<JiraProjectList> | JiraProjectList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/projects/jira-projects',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListJiraProjectsResponseMock(),
         { status: 200 },
       );
     },
@@ -444,6 +485,7 @@ export const getListProjectJiraRolePeopleMockHandler = (
 };
 export const getProjectsMock = () => [
   getTestProjectConnectionMockHandler(),
+  getListJiraProjectsMockHandler(),
   getCreateProjectMockHandler(),
   getListProjectsMockHandler(),
   getGetProjectMockHandler(),

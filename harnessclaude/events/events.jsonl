@@ -2490,6 +2490,8 @@
 {"ts":"2026-11-30T13:13:39.454Z","type":"quick-closed","what":"BUG-417 drop short explicit test waits batch 1 of 2 (KAN-481)","files":["frontend/src/app/dev/MockSignInPage.test.tsx","frontend/src/features/auth/pages/JiraLinkPage.test.tsx","frontend/src/features/auth/pages/LoginPage.test.tsx","frontend/src/features/jira-integration/components/AddMemberModal.test.tsx","frontend/src/features/jira-integration/pages/ProjectDetailPage.test.tsx"]}
 {"ts":"2026-11-30T13:59:42.247Z","type":"quick-opened","what":"BUG-417 drop short explicit test waits batch 2 of 2 (KAN-481)","files":["frontend/src/shared/ui/CsvUpload/CsvUpload.test.tsx","frontend/src/features/wiki/pages/WikiHomePage.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-11-30T14:20:22.453Z","type":"quick-closed","what":"BUG-417 drop short explicit test waits batch 2 of 2 (KAN-481)","files":["frontend/src/shared/ui/CsvUpload/CsvUpload.test.tsx","frontend/src/features/wiki/pages/WikiHomePage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-11-29T19:47:55.756Z","type":"quick-opened","what":"BUG-396 MSG35 shows literal count placeholder (KAN-458)","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/report3-messages.json","frontend/src/features/ticket-import/pages/JiraImportPreviewPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-11-29T20:04:42.457Z","type":"quick-closed","what":"BUG-396 MSG35 shows literal count placeholder (KAN-458)","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/report3-messages.json","frontend/src/features/ticket-import/pages/JiraImportPreviewPage.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-11-30T14:07:11.840Z","type":"spec-approved","module":"identity","specHash":"445ac31c4f4b11bb8ed96411699831445d90082a38f94c54f05af1022ee2e0f5"}
 {"ts":"2026-11-30T14:14:42.235Z","type":"feature-status","module":"identity","feature":"my-solutions-hidden","from":null,"to":"pending"}
 {"ts":"2026-11-30T14:14:42.474Z","type":"feature-status","module":"identity","feature":"my-solutions-hidden","from":"pending","to":"in-progress"}
@@ -2501,3 +2503,33 @@
 {"ts":"2026-11-30T13:44:05.265Z","type":"feature-status","module":"jira-app","feature":"draft-reminder-open-issue","from":"in-progress","to":"evaluating"}
 {"ts":"2026-11-30T13:30:23.711Z","type":"quick-opened","what":"Fix the MockMvc header race in the WikiUploadControllerTest download test (BUG-418)","files":["backend/src/test/java/vn/tsolve/wiki/controller/WikiUploadControllerTest.java","docs/bug-log.md"]}
 {"ts":"2026-11-30T13:50:48.649Z","type":"quick-closed","what":"Fix the MockMvc header race in the WikiUploadControllerTest download test (BUG-418)","files":["backend/src/test/java/vn/tsolve/wiki/controller/WikiUploadControllerTest.java","docs/bug-log.md"]}
+{"ts":"2026-11-30T14:54:42.527Z","type":"spec-approved","module":"identity","specHash":"f322ad7aae068e34b8d05498a72d3fa49d585a18e930c59479d176a760df2e71"}
+{"ts":"2026-11-30T14:54:59.733Z","type":"feature-status","module":"identity","feature":"one-jira-link-per-account","from":null,"to":"pending"}
+{"ts":"2026-11-30T14:55:58.831Z","type":"feature-status","module":"identity","feature":"one-jira-link-per-account","from":null,"to":"pending"}
+{"ts":"2026-11-30T14:56:07.110Z","type":"spec-approved","module":"identity","specHash":"534870bd24eb554c229172bffd54313d2bc951eb59a1df603c74e01436a213d9"}
+{"ts":"2026-11-30T14:59:31.252Z","type":"feature-status","module":"identity","feature":"one-jira-link-per-account","from":"pending","to":"in-progress"}
+{"ts":"2026-11-30T19:24:11.207Z","type":"feature-status","module":"platform","feature":"jira-site-link","from":"pending","to":"in-progress"}
+{"ts":"2026-11-30T19:24:11.537Z","type":"feature-status","module":"platform","feature":"jira-site-link","from":"in-progress","to":"evaluating"}
+{"ts":"2026-11-30T18:57:37.460Z","type":"spec-approved","module":"fe-foundation","specHash":"675675c3cd36e8e9630c6c07e28318fae9e96b8523c7734b84f1d8bf340944f7"}
+{"ts":"2026-11-30T19:25:54.916Z","type":"spec-approved","module":"chatbot","specHash":"9810d0615794075a1605f9ba8a995e11f5afb74f11a53533397ffae8b2b71dd6"}
+{"ts":"2026-11-30T19:26:52.423Z","type":"feature-status","module":"chatbot","feature":"answer-quality-kan-492","from":null,"to":"pending"}
+{"ts":"2026-11-30T19:26:52.693Z","type":"feature-status","module":"chatbot","feature":"answer-quality-kan-492","from":"pending","to":"in-progress"}
+{"ts":"2026-11-30T20:04:48.772Z","type":"commit-recorded","module":"chatbot","repo":"default","sha":"6277172b4ad06907d75c649c6c4b36fd8f5661e4"}
+{"ts":"2026-11-30T20:06:00.308Z","type":"feature-status","module":"chatbot","feature":"answer-quality-kan-492","from":"in-progress","to":"evaluating"}
+{"ts":"2026-11-30T19:41:10.393Z","type":"spec-approved","module":"workspace","specHash":"94f49803bd80fa148c3bd96bb46d9cc51dd1e59000fbfc79f495f6100e8ce566"}
+{"ts":"2026-11-30T19:41:13.463Z","type":"spec-approved","module":"fe-foundation","specHash":"dce16feba429e86e5961edc9b3bccc7af3171cc56c4989d4b60edcd1969e7b54"}
+{"ts":"2026-12-01T00:03:21.673Z","type":"spec-approved","module":"workspace","specHash":"acd5de39865d6a724261471affaaefa318c79d9a1d5eeb29907fa51e028ed2b3"}
+{"ts":"2026-12-01T01:13:16.882Z","type":"spec-approved","module":"tracker","specHash":"5cbaf047d1053ffcf03873abaaab8ba14964952dd1214f8fb18512dd0ddf51e2"}
+{"ts":"2026-12-01T01:13:19.715Z","type":"spec-approved","module":"project-integration","specHash":"f2baba64fc9603ec100ebd1f546706a3137af40ea3405dfb5ae360c68435f8d9"}
+{"ts":"2026-12-01T04:41:21.982Z","type":"spec-approved","module":"project-integration","specHash":"b0316d2a09413a6fc5ec2f28a80b0f25b7afa970c5274dc096aa0fb1e0fadced"}
+{"ts":"2026-11-22T18:05:46.959Z","type":"feature-status","module":"wiki","feature":"wiki-text-cleaning","from":null,"to":"pending"}
+{"ts":"2026-11-22T18:05:47.246Z","type":"feature-status","module":"wiki","feature":"wiki-passage-cleaning","from":null,"to":"pending"}
+{"ts":"2026-11-22T18:06:16.358Z","type":"feature-status","module":"wiki","feature":"wiki-text-cleaning","from":"pending","to":"in-progress"}
+{"ts":"2026-11-22T18:06:16.638Z","type":"feature-status","module":"wiki","feature":"wiki-passage-cleaning","from":"pending","to":"in-progress"}
+{"ts":"2026-11-22T18:42:40.964Z","type":"feature-status","module":"wiki","feature":"wiki-text-cleaning","from":"in-progress","to":"evaluating"}
+{"ts":"2026-11-22T18:42:41.319Z","type":"feature-status","module":"wiki","feature":"wiki-passage-cleaning","from":"in-progress","to":"evaluating"}
+{"ts":"2026-11-22T18:51:26.148Z","type":"feature-status","module":"wiki","feature":"wiki-text-cleaning","from":"evaluating","to":"passing"}
+{"ts":"2026-11-22T18:51:26.510Z","type":"feature-status","module":"wiki","feature":"wiki-passage-cleaning","from":"evaluating","to":"passing"}
+{"ts":"2026-11-22T19:24:21.681Z","type":"spec-approved","module":"wiki","specHash":"6672af01b22a14a407c5d6d773f4b5bf78093d34a63d3bd37897ee6f0b3d716d"}
+{"ts":"2026-11-30T19:54:12.311Z","type":"spec-approved","module":"wiki","specHash":"723ff836c92b011c8fc9b774577be721f944cbb64a36df9b76bc293a6e409ec8"}
+{"ts":"2026-12-01T05:41:04.943Z","type":"spec-approved","module":"tracker","specHash":"8734c2a3329c58d3ef42443540b90fbfdaf0721f175b14a5a6a9658ed7b39911"}

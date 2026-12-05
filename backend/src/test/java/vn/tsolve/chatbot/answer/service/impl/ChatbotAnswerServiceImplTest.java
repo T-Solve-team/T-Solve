@@ -299,7 +299,7 @@ class ChatbotAnswerServiceImplTest {
         ordered.verify(llm).chat(prompt.capture(), eq(ClassifierPrompt.CLASSIFIER_SCHEMA));
         assertThat(prompt.getValue().getLast().content()).isEqualTo("<question>hi, how do I reset my VPN?</question>");
         ordered.verify(embeddings).embed(List.of("hi, how do I reset my VPN?"));
-        ordered.verify(solutions).nearest(vector, 0.7, 5);
+        ordered.verify(solutions).nearest(vector, 0.7, 15);
         ordered.verify(wiki).nearest(USER, vector, 0.7, 5, Set.of());
         ordered.verify(llm).chat(any(), isNull());
         ordered.verifyNoMoreInteractions();
@@ -340,7 +340,7 @@ class ChatbotAnswerServiceImplTest {
         service.ask(USER, followUp());
         verify(embeddings).embed(List.of("rewritten query"));
         verifyNoMoreInteractions(embeddings);
-        verify(solutions).nearest(vector, 0.7, 5);
+        verify(solutions).nearest(vector, 0.7, 15);
         verify(wiki).nearest(USER, vector, 0.7, 5, Set.of());
     }
 
@@ -367,7 +367,7 @@ class ChatbotAnswerServiceImplTest {
             assertThat(Thread.currentThread()).isNotSameAs(requestThread);
             return List.of(vector);
         });
-        when(solutions.nearest(vector, 0.7, 5)).thenAnswer(invocation -> {
+        when(solutions.nearest(vector, 0.7, 15)).thenAnswer(invocation -> {
             assertThat(Thread.currentThread()).isSameAs(requestThread);
             return List.of(solution("solution", 0.9));
         });
@@ -382,7 +382,7 @@ class ChatbotAnswerServiceImplTest {
         var response = service.ask(USER, new ChatbotAskRequest("  question  ", null));
         assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
         verify(embeddings).embed(List.of("question"));
-        verify(solutions).nearest(vector, 0.7, 5);
+        verify(solutions).nearest(vector, 0.7, 15);
         verify(wiki).nearest(USER, vector, 0.7, 5, Set.of());
         ArgumentCaptor<List<ChatMessage>> prompt = ArgumentCaptor.forClass(List.class);
         verify(llm).chat(prompt.capture(), isNull());
@@ -441,7 +441,7 @@ class ChatbotAnswerServiceImplTest {
         service = service(Duration.ofSeconds(2), 3);
         UUID document = UUID.randomUUID();
         when(embeddings.embed(any())).thenReturn(List.of(vector));
-        when(solutions.nearest(vector, 0.7, 3))
+        when(solutions.nearest(vector, 0.7, 9))
                 .thenReturn(List.of(solution("best", 0.99), solution("tie", 0.9), solution("low", 0.8)));
         when(wiki.nearest(USER, vector, 0.7, 3, Set.of()))
                 .thenReturn(List.of(new WikiPassage(document, "Wiki", "passage", 0.9)));
@@ -522,7 +522,7 @@ class ChatbotAnswerServiceImplTest {
         assertThat(retryMessages.get(firstMessages.size())).isEqualTo(new ChatMessage(Role.ASSISTANT, firstReply));
         assertThat(retryMessages.getLast().role()).isEqualTo(Role.USER);
         assertThat(retryMessages.getLast().content())
-                .contains("numbered sources", "cite each source you use as [n]", "say so without citing");
+                .contains("numbered sources", "cite each source you use as [n]", "reply exactly NO_ANSWER");
         // AC-014.1: `cited` follows the stored text, so a source cited only on the retry is stored as cited.
         ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
         verify(answers).save(saved.capture());
@@ -578,6 +578,36 @@ class ChatbotAnswerServiceImplTest {
 
         assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
         assertThat(response.text()).isEmpty();
+        assertThat(response.citations()).isEmpty();
+        verify(llm, times(2)).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NO_ANSWER", " NO_ANSWER.", "NO_ANSWER [1][2]"})
+    @DisplayName(
+            "AC-005.5 answers NO_SOURCE without a retry when the first reply says the sources do not answer (BUG-421)")
+    void answersNoSourceWithoutRetryWhenTheModelRefuses_AC_005_5_BUG_421(String firstReply) {
+        withSolution();
+        when(llm.chat(any(), isNull())).thenReturn(firstReply);
+
+        var response = service.ask(USER, newAsk());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
+        assertThat(response.text()).isEmpty();
+        assertThat(response.citations()).isEmpty();
+        verify(llm).chat(any(), isNull());
+    }
+
+    @Test
+    @DisplayName(
+            "AC-005.5 answers NO_SOURCE when the reply after the reminder says the sources do not answer, even citing (BUG-421)")
+    void answersNoSourceWhenTheRetryRefusesWhileCiting_AC_005_5_BUG_421() {
+        withSolution();
+        when(llm.chat(any(), isNull())).thenReturn("Reconnect the VPN.", "NO_ANSWER [1]");
+
+        var response = service.ask(USER, newAsk());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
         assertThat(response.citations()).isEmpty();
         verify(llm, times(2)).chat(any(), isNull());
     }
@@ -804,7 +834,7 @@ class ChatbotAnswerServiceImplTest {
         UUID project = UUID.randomUUID();
         var service = projectService(project, true);
         when(embeddings.embed(List.of("question"))).thenReturn(List.of(vector));
-        when(solutions.nearestInProjectDepartment(project, vector, 0.7, 5))
+        when(solutions.nearestInProjectDepartment(project, vector, 0.7, 15))
                 .thenReturn(List.of(new RetrievedTicketSolution(
                         UUID.randomUUID(), "vpn drops", "cause", "steps", " ", "scope", 0.9)));
         UUID document = UUID.randomUUID();
@@ -855,7 +885,7 @@ class ChatbotAnswerServiceImplTest {
         UUID project = UUID.randomUUID();
         var service = projectService(project, true);
         when(embeddings.embed(List.of("question"))).thenReturn(List.of(vector));
-        when(solutions.nearestInProjectDepartment(project, vector, 0.7, 5)).thenReturn(List.of());
+        when(solutions.nearestInProjectDepartment(project, vector, 0.7, 15)).thenReturn(List.of());
         UUID document = UUID.randomUUID();
         when(wiki.nearest(USER, vector, 0.7, 5, Set.of()))
                 .thenReturn(List.of(new WikiPassage(document, "Department runbook", "Reconnect", 0.8)));
@@ -1038,7 +1068,8 @@ class ChatbotAnswerServiceImplTest {
     }
 
     private static RetrievedSolution solution(String symptoms, double similarity) {
-        return new RetrievedSolution(ticketId(symptoms), symptoms, "cause", "steps", null, "scope", similarity);
+        return new RetrievedSolution(
+                ticketId(symptoms), symptoms, "cause of " + symptoms, "steps", null, "scope", similarity);
     }
 
     private static UUID ticketId(String symptoms) {
@@ -1093,7 +1124,7 @@ class ChatbotAnswerServiceImplTest {
         UUID project = UUID.randomUUID();
         UUID ticket = UUID.randomUUID();
         var service = projectService(project, true);
-        when(solutions.nearestInProjectDepartment(project, vector, 0.7, 5))
+        when(solutions.nearestInProjectDepartment(project, vector, 0.7, 15))
                 .thenReturn(List.of(
                         new RetrievedTicketSolution(ticket, "vpn drops", "cause", "steps", null, "scope", 0.9)));
         when(llm.chat(any(), isNull())).thenReturn("Restart the client [1]");

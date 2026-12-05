@@ -192,7 +192,8 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                 request.question(),
                 history,
                 (vector, wikiTypes, deadline) -> {
-                    var tickets = solutions.nearest(vector, minSimilarity, sourceLimit);
+                    var tickets =
+                            solutions.nearest(vector, minSimilarity, sourceLimit * ChatbotRetrieval.TICKET_CANDIDATES);
                     var passages = wiki.nearest(user, vector, minSimilarity, sourceLimit, wikiTypes);
                     remaining(deadline);
                     return retrieval.rank(tickets, passages, sourceLimit);
@@ -221,7 +222,8 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                 request.question(),
                 request.history(),
                 (vector, wikiTypes, deadline) -> {
-                    var tickets = solutions.nearestInProjectDepartment(projectId, vector, minSimilarity, sourceLimit);
+                    var tickets = solutions.nearestInProjectDepartment(
+                            projectId, vector, minSimilarity, sourceLimit * ChatbotRetrieval.TICKET_CANDIDATES);
                     // AC-012.1: a linked asker reads what they may view on the web; anyone else Company-wide only.
                     List<WikiPassage> passages = reader.isPresent()
                             ? wiki.nearest(reader.get(), vector, minSimilarity, sourceLimit, wikiTypes)
@@ -312,14 +314,18 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         String text = callAi(() -> llm.chat(messages, null), deadline);
         remaining(deadline);
         var cited = Citations.of(text, kept);
-        if (!cited.answers()) {
+        // The reminder pushes a small model to cite, so a reply saying the sources do not answer is final:
+        // a retry made it cite every source while saying none fits.
+        boolean noAnswer = AnswerPrompt.refuses(text);
+        if (!noAnswer && !cited.answers()) {
             var retryMessages = AnswerPrompt.retryMessages(messages, text);
             String retryText = callAi(() -> llm.chat(retryMessages, null), deadline);
             remaining(deadline);
+            noAnswer = AnswerPrompt.refuses(retryText);
             cited = Citations.of(retryText, kept);
         }
         // AC-014.1: `cited` means the marker is in the stored text, and a NO_SOURCE stores no text.
-        boolean answered = cited.answers();
+        boolean answered = !noAnswer && cited.answers();
         var citedNumbers =
                 cited.citations().stream().map(ChatbotCitation::number).collect(Collectors.toSet());
         List<AnswerSource> stored = kept.stream()

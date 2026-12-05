@@ -32,7 +32,7 @@ edit these files.
 |---|---|---|
 | `app/router/feature-routes.ts` | one line per feature: `...reviewRoutes,` | export `<feature>Routes` from your `index.ts` |
 | `app/layout/menu-config.ts` | the menu of each role and `menuFor(roles)` for a user with several roles (D4) | nothing — menus are fixed by design |
-| `shared/routing/paths.ts` | paths and builders for the 26 routed screens (popups have none) | use `paths.reviewQueue`, `paths.ticketDetail(id)` |
+| `shared/routing/paths.ts` | paths and builders for the 25 routed screens (popups have none) | use `paths.reviewQueue`, `paths.ticketDetail(id)` |
 | `mocks/handlers.ts` | one line per feature's `mocks/handlers.ts` | write handlers in your feature's `mocks/handlers.ts` |
 
 Every feature folder already exists with its `index.ts`, its `routes.ts` (all its screens) and a placeholder

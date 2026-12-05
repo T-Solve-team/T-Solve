@@ -297,3 +297,19 @@ AC-011.6 to AC-011.11; AC-002.10 keeps working on the Search tab.
 `components/JiraRolePeople.tsx`, modify `mocks/handlers.ts`; tests `AddMemberModal.test.tsx`, `JiraRolePeople.test.tsx`.
 **Dependencies:** Task 12
 **Estimated size:** medium
+
+## Task 14: Jira project list API and the Add projects popup (KAN-495)
+
+**Story:** STORY-012, STORY-009, STORY-010
+**Feature:** pick-jira-projects
+**Description:** Backend: `GET /api/v1/projects/jira-projects` in `ProjectController` (`@PreAuthorize` Project Manager); `ProjectServiceImpl.listJiraProjects()` checks scope (STORY-010), calls `TrackerProjectService.listProjects()`, maps DENIED/UNAVAILABLE to 503 MSG06, reads the Workspace's Project links by key in one query and sets `link` with the rule of `refuseIfLinked` (AVAILABLE, THIS_DEPARTMENT, REMOVED, LINKED), ordered by key. OpenAPI: add `listJiraProjects` and `JiraProjectList` to `frontend/openapi/tsolve-api.yaml`, run `npm run generate:api`. Web app: rewrite `AddProjectModal` as the two-step "Add projects" popup of STORY-009, reusing `useProjectConnectionTest` per row and `useAddProject` per save; MSW handler for the list.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/project/controller/ProjectController.java`, `service/ProjectService.java`, `service/impl/ProjectServiceImpl.java`, `repository/ProjectLinkRepository.java`
+- Create: `backend/src/main/java/vn/tsolve/project/dto/JiraProjectListResponse.java`
+- Modify: `frontend/openapi/tsolve-api.yaml`, generated client
+- Modify: `frontend/src/features/jira-integration/components/AddProjectModal.tsx`, `hooks/useProjectMutations.ts`, `mocks/handlers.ts`
+- Test: backend `ProjectJiraListTest` (service), `ProjectControllerTest`; frontend `AddProjectModal.test.tsx`, `AddProjectModalErrors.test.tsx`
+**Tests:** names start with the AC id: AC-012.1 to AC-012.7, AC-010.1, AC-009.1 to AC-009.18.
+**Verify:** backend targeted unit tests locally; frontend format, lint, typecheck; full tests on the PR's CI.
+**Dependencies:** tracker Task 23
+**Estimated size:** large
