@@ -2559,3 +2559,8 @@
 {"ts":"2026-12-05T13:28:02.115Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":null,"to":"pending"}
 {"ts":"2026-12-05T13:28:02.181Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-tab","from":null,"to":"pending"}
 {"ts":"2026-12-05T13:28:02.242Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":null,"to":"pending"}
+{"ts":"2026-12-05T18:26:51.169Z","type":"feature-status","module":"triage","feature":"issue-classification","from":null,"to":"pending"}
+{"ts":"2026-12-05T18:26:51.475Z","type":"feature-status","module":"triage","feature":"suggestion-wrong-mark","from":null,"to":"pending"}
+{"ts":"2026-12-05T18:26:51.800Z","type":"feature-status","module":"triage","feature":"issue-assist-api","from":null,"to":"pending"}
+{"ts":"2026-12-05T18:26:52.079Z","type":"feature-status","module":"triage","feature":"issue-assist-screen","from":null,"to":"pending"}
+{"ts":"2026-12-05T18:26:52.408Z","type":"feature-status","module":"triage","feature":"suggestion-accuracy","from":null,"to":"pending"}
