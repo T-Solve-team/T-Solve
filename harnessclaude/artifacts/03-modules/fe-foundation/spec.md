@@ -10,6 +10,8 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-01 | STORY-005 | **2.3 Department Detail is a popup (workspace KAN-493).** AC-005.1 drops the 2.3 row; AC-005.2 adds the popup 2.3 Department Detail (no path of its own; it is kept as `?department=<id>` on 2.2) | User, 2026-12-01 (KAN-493) |
+| 2026-12-01 | STORY-004, STORY-005 | **Jira Integration for Project Managers only; Triage History hidden (KAN-491).** AC-004.1: the Admin menu drops Jira Integration. AC-005.1: 3.1 Jira Integration allows Project Manager only. Add AC-004.5: Triage History is temporarily hidden for every Role — no menu item and no `/triage-history` route (the not-found page), so no Triage History request; the 10.1 row of AC-005.1 and the Triage History item of AC-004.1 apply again once it is shown. Frontend only: the backend and the API contract do not change | User, 2026-12-01 (KAN-491) |
 | 2026-11-17 | STORY-006 | **MSG117 text (identity KAN-362).** AC-006.1 adds one exception: MSG117 holds "`{space_name}` already has the maximum of 3 Knowledge Managers." instead of the Report3 text, because a Space may now have up to three Knowledge Managers. No criterion added or removed | User (Dương), 2026-11-17 |
 | 2026-10-22 | STORY-001..STORY-010 | Initial spec from Report3 and decisions D1–D6 | Bring the web app base in line with Report3 (KAN-57, KAN-58) |
 | 2026-10-23 | STORY-005 | AC-005.3: a placeholder only while its module has not built the screen | 12.1 is built by `chatbot` (KAN-71); later modules remove their test row with a quick change (FE Lead, 23/10) |
@@ -113,13 +115,18 @@ owner: BA
     Project Manager: Review Queue, Expired Tickets, Review History, Search, Ticket List, Import Tickets, Import
     History, Triage History, Knowledge Dashboard, Jira Integration ·
     Knowledge Manager: Wiki, Knowledge Chatbot ·
-    Admin: User List, Workspace Settings, Jira Integration, Knowledge Dashboard, Audit Log.
+    Admin: User List, Workspace Settings, Knowledge Dashboard, Audit Log.
   - AC-004.2: WHEN a user has several roles, THE menu SHALL list the menu of each role in the order Admin, Project
     Manager, Knowledge Manager, Ticket Resolver, Employee, keeping only the first entry of an item that appears more
     than once (D4).
   - AC-004.3: WHEN the current path is a detail screen, THE menu SHALL highlight the item whose path is the longest
     prefix of the current path.
   - AC-004.4: IF no menu item matches the current path, THEN THE menu SHALL highlight no item.
+  - AC-004.5: WHILE Triage History is temporarily hidden (KAN-491), THE web app SHALL show no Triage History menu
+    item for any Role and SHALL have no `/triage-history` route, so the path shows the not-found page and no Triage
+    History request is sent.
+    - Temporary: while hidden, this replaces the Triage History item of AC-004.1 and the 10.1 row of AC-005.1; both
+      apply again once it is shown. The triage feature's code, the backend and the API contract do not change.
 
 ### STORY-005: Route map with placeholders
 - As a feature owner, I want my screen's route, path, title, roles and menu entry to exist already so that I only
@@ -135,8 +142,7 @@ owner: BA
     | 1.3.2 | User Detail | `/users/new`, `/users/:userId` | Admin |
     | 2.1 | Workspace Setup | `/workspace-setup` | Admin |
     | 2.2 | Workspace Settings | `/workspace-settings` | Admin |
-    | 2.3 | Department Detail | `/workspace-settings/departments/:departmentId` | Admin |
-    | 3.1 | Jira Integration | `/jira-integration` | Admin, Project Manager |
+    | 3.1 | Jira Integration | `/jira-integration` | Project Manager |
     | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | Project Manager |
     | 5.1 | Import Tickets | `/import` | Project Manager |
     | 5.2 | Import Preview | `/import/preview` | Project Manager |
@@ -149,7 +155,7 @@ owner: BA
     | 7.5 | Expired Tickets | `/expired-tickets` | Project Manager |
     | 9.1 | Knowledge Dashboard | `/dashboard` | Project Manager, Admin |
     | 9.2 | Audit Log | `/audit-log` | Admin |
-    | 10.1 | Triage History | `/triage-history` | Project Manager |
+    | 10.1 | Triage History | `/triage-history` | Project Manager (hidden while AC-004.5 applies) |
     | 11.1 | Wiki Home | `/wiki` | Employee |
     | 11.2 | Wiki Document | `/wiki/documents/:documentId` | Employee |
     | 11.4 | Upload Documents | `/wiki/upload` | Knowledge Manager |
@@ -157,7 +163,7 @@ owner: BA
     | 12.1 | Knowledge Chatbot | `/chatbot` | Employee |
 
   - AC-005.2: THE web app SHALL give these popups no path and SHALL name each in the `routes.ts` of its feature:
-    1.3.3 Hand Over Responsibilities, 2.4 Delete Department, 5.3 Import Ticket Preview, 7.2 Request Changes, 7.3
+    1.3.3 Hand Over Responsibilities, 2.3 Department Detail, 2.4 Delete Department, 5.3 Import Ticket Preview, 7.2 Request Changes, 7.3
     Reject Ticket, 8.1 Give Feedback, 10.2 Triage Result Detail, 11.5 Folder (9.3 Audit Entry Detail is deleted,
     D18).
   - AC-005.3: WHILE a placeholder screen is not built by its module, THE web app SHALL show a placeholder with the

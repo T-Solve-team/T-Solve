@@ -3,6 +3,7 @@ package vn.tsolve.tracker.service;
 import java.util.List;
 import java.util.Optional;
 import vn.tsolve.tracker.dto.ChatbotProjectCheck;
+import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
@@ -11,6 +12,9 @@ import vn.tsolve.tracker.dto.TrackerRoleActors;
 public interface TrackerProjectService {
 
     TrackerProjectLookup findProject(String projectKey);
+
+    /** The projects the Workspace's Jira App can see, ordered by key, at most 1,000 (STORY-015). */
+    TrackerProjectList listProjects();
 
     /** Whether the Chatbot can create Task issues in the project as the service account (workspace AC-012.7). */
     ChatbotProjectCheck checkChatbotProject(String projectKey);

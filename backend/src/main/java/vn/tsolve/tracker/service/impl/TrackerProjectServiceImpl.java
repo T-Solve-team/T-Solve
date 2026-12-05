@@ -1,5 +1,6 @@
 package vn.tsolve.tracker.service.impl;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -12,8 +13,11 @@ import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ChatbotProjectCheck;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
+import vn.tsolve.tracker.dto.TrackerProjectPage;
+import vn.tsolve.tracker.dto.TrackerProjectRef;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.dto.TrackerStatus;
@@ -27,6 +31,9 @@ public class TrackerProjectServiceImpl implements TrackerProjectService {
 
     private static final Logger log = LoggerFactory.getLogger(TrackerProjectServiceImpl.class);
 
+    /** At most 20 pages of 50 projects (AC-015.2). */
+    static final int MAX_PROJECT_PAGES = 20;
+
     private static final List<String> CHATBOT_PERMISSIONS = List.of("CREATE_ISSUES", "MODIFY_REPORTER");
     // What the Chatbot issue form (UC-58) will send; any other required field without a default blocks it (K121-D34).
     private static final Set<String> CHATBOT_FIELDS =
@@ -38,6 +45,42 @@ public class TrackerProjectServiceImpl implements TrackerProjectService {
     public TrackerProjectServiceImpl(JiraServiceAccount serviceAccount, TicketTrackerClient jira) {
         this.serviceAccount = serviceAccount;
         this.jira = jira;
+    }
+
+    @Override
+    public TrackerProjectList listProjects() {
+        int page = 0;
+        try {
+            Optional<JiraAccount> account = serviceAccount.current();
+            if (account.isEmpty()) {
+                log.warn("Jira project list: {} (no Jira App token)", Outcome.DENIED);
+                return TrackerProjectList.failed(Outcome.DENIED);
+            }
+            List<TrackerProjectRef> projects = new ArrayList<>();
+            for (; page < MAX_PROJECT_PAGES; page++) {
+                TrackerProjectPage read = jira.searchProjects(account.get(), projects.size());
+                projects.addAll(read.projects());
+                if (read.isLast() || read.projects().isEmpty()) {
+                    break;
+                }
+            }
+            log.info("Jira project list: FOUND ({} projects)", projects.size());
+            return TrackerProjectList.found(projects);
+        } catch (JiraRejectedException e) {
+            Outcome outcome = e.getStatus() == 404 ? Outcome.NOT_FOUND : Outcome.DENIED;
+            log.warn("Jira project list page {}: {} (Jira answered {})", page, outcome, e.getStatus());
+            return TrackerProjectList.failed(outcome == Outcome.NOT_FOUND ? Outcome.DENIED : outcome);
+        } catch (JiraUnavailableException e) {
+            log.warn("Jira project list page {}: {} (status {})", page, Outcome.UNAVAILABLE, e.getStatus());
+            return TrackerProjectList.failed(Outcome.UNAVAILABLE);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Jira project list page {}: {} ({})",
+                    page,
+                    Outcome.UNAVAILABLE,
+                    e.getClass().getSimpleName());
+            return TrackerProjectList.failed(Outcome.UNAVAILABLE);
+        }
     }
 
     @Override

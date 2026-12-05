@@ -62,6 +62,7 @@ import vn.tsolve.wiki.repository.FolderRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
 import vn.tsolve.wiki.repository.WikiSearchRepository;
 import vn.tsolve.wiki.service.DocumentTypeClassifier;
+import vn.tsolve.wiki.service.TextCleaner;
 import vn.tsolve.wiki.service.TextExtractor;
 import vn.tsolve.wiki.service.WikiUploadService;
 import vn.tsolve.wiki.service.impl.WikiUploadServiceImpl;
@@ -182,6 +183,39 @@ class WikiUploadIT extends WikiReadTestSupport {
         jdbc.update("UPDATE wiki_document SET status = 'DELETED' WHERE folder_id IS NULL");
         publish("Guide", null);
         assertThat(storage.files).hasSize(3);
+    }
+
+    @Test
+    void usesCleanedTextForPreviewAndPublishedContent_AC_008_1() throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var document = new org.apache.poi.xwpf.usermodel.XWPFDocument()) {
+            document.createParagraph().createRun().setText("Contents . . . . 11");
+            document.createParagraph().createRun().setText("Tie\u0302\u0301ng\u00a0  Vi\u200bệt");
+            document.createParagraph().createRun().setText("infor-");
+            document.createParagraph().createRun().setText("mation");
+            document.write(bytes);
+        }
+        MultipartFile file =
+                new MockMultipartFile("files", "manual.docx", "application/octet-stream", bytes.toByteArray());
+
+        var preview = service.extract(user, spaceId, List.of(file)).getFirst();
+        assertThat(preview.excerpt().strip()).isEqualTo("Tiếng Việt\ninformation");
+        assertThat(preview.wordCount()).isEqualTo(3);
+        assertThat(preview.result()).isEqualTo("READY");
+
+        UUID id = publishBatch(
+                        user,
+                        spaceId,
+                        List.of(file),
+                        new WikiPublishMetadata(null, List.of(row("Manual", Visibility.DEPARTMENT))))
+                .getFirst()
+                .documentId();
+        var stored = jdbc.queryForMap("SELECT content, word_count FROM wiki_document WHERE wiki_document_id = ?", id);
+        assertThat(stored.get("content").toString().strip()).isEqualTo("Tiếng Việt\ninformation");
+        assertThat(stored).containsEntry("word_count", 3);
+        assertThat(repository.search(user, "information", null, 0.55))
+                .extracting(vn.tsolve.wiki.dto.WikiDocumentSummary::documentId)
+                .containsExactly(id);
     }
 
     @Test
@@ -419,7 +453,7 @@ class WikiUploadIT extends WikiReadTestSupport {
                     folders,
                     access,
                     search,
-                    new TextExtractor(),
+                    new TextExtractor(new TextCleaner()),
                     new DocumentTypeClassifier(mock(LlmClient.class), new ObjectMapper(), "3s", "60s"),
                     storage,
                     audit,
