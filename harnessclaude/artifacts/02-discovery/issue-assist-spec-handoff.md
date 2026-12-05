@@ -35,6 +35,9 @@ Shared inputs, read-only for every work package:
 
 ## 4. Work packages
 
+Owners = the module's owner in its `module.md` (for `tracker` and `import-ticket-list`, whose `module.md` names none, the
+assignee of the module's Jira issues); new modules chosen by the PO on 05/12. Jira issue per WP: see the table in section 9.
+
 All packages of one wave run in parallel. Wave A has no dependency between packages: where a module needs another,
 the consumer already declared the port with a stand-in, and the provider adopts that name (section 5).
 
@@ -42,24 +45,25 @@ the consumer already declared the port with a stand-in, and the provider adopts 
 
 | WP | Module | What changes (from the brief) | Must provide (contracts) | Owner |
 |----|--------|------------------------------|--------------------------|-------|
-| WP-01 | jira-app | Issue Panel: Possible duplicate, outcome, review feedback; Ask T-Solve unchanged | — (consumes tracker `IssueOutcomes`, triage) | |
-| WP-02 | ai | Draft on resolve with the no-draft cases (story 30), merge suggestion at similarity ≥ 0.9 (32), secret/PII scan (33); batch AI fill for import | a batch "AI fill" operation that `import-ticket-list` calls | |
-| WP-03 | import-ticket-list | AI fill on the preview (background batch per preview); "N AI-drafted rows not opened" warning | — (consumes WP-02) | |
-| WP-04 | search | One Solutions screen merging search, list and "mine"; Solution scope and Needs update warning in results | — | |
-| WP-05 | chatbot | "Create issue" only for users matched to a Jira account; questions without a source become Knowledge gap signals | — (produces signals for WP-13) | |
-| WP-06 | dashboard-audit | The Dashboard numbers and formulas of the brief (solved automatically, Closed for no response, handed to a person, MTTR, MTTR reduction, Needs update count); settle the "changed since approval" state from #275 first | — | |
-| WP-07 | project-integration | Project Detail fields: Assist on/off, confidence threshold (0.50–0.95, default 0.7), automatic closing (on/off, X, Y with X ≥ 2, X + Y ≤ 40), default Resolver, the four Needs update thresholds; Project discovery and activation; hand-over | `AssistSettings` (triage), `AutoCloseSettings` + `ProjectResolvers` (tracker), `NeedsUpdateThresholds` (ticket-review) | |
-| WP-08 | workspace | Working hours (hours, weekdays, time zone; default 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh) in setup and settings; Suspended state readable | `WorkingHours`, "is Suspended" (tracker) | |
-| WP-09 | identity | Jira user / role / group sync; Resolver and Project Manager roles per Project as the other specs use them | users and roles for `ProjectResolvers` (with WP-07) | |
-| WP-10 | wiki | Confluence as a Knowledge source: a linked Space is read-only, read from Confluence | — | |
-| WP-11 | platform | Sign-up, approval, Workspace table, suspend/reactivate, Grafana, Operator Audit; tenant metrics labelled by Workspace | `WorkspaceProvisioning` shared with WP-12 | |
+| WP-01 | jira-app | Issue Panel: Possible duplicate, outcome, review feedback; Ask T-Solve unchanged | — (consumes tracker `IssueOutcomes`, triage) || Đặng Tấn Bình |
+| WP-02 | ai | Draft on resolve with the no-draft cases (story 30), merge suggestion at similarity ≥ 0.9 (32), secret/PII scan (33); batch AI fill for import | a batch "AI fill" operation that `import-ticket-list` calls || Trần Hải Anh |
+| WP-03 | import-ticket-list | AI fill on the preview (background batch per preview); "N AI-drafted rows not opened" warning | — (consumes WP-02) || Đặng Nhật Minh |
+| WP-04 | search | One Solutions screen merging search, list and "mine"; Solution scope and Needs update warning in results | — || Trần Hải Anh |
+| WP-05 | chatbot | "Create issue" only for users matched to a Jira account; questions without a source become Knowledge gap signals | — (publishes gap events for WP-13) || Trần Hải Anh |
+| WP-06 | dashboard-audit | The Dashboard numbers and formulas of the brief (solved automatically, Closed for no response, handed to a person, MTTR, MTTR reduction, Needs update count); settle the "changed since approval" state from #275 first | — || Trần Hải Anh |
+| WP-07 | project-integration | Project Detail fields: Assist on/off, confidence threshold (0.50–0.95, default 0.7), automatic closing (on/off, X, Y with X ≥ 2, X + Y ≤ 40), default Resolver, the four Needs update thresholds; Project discovery and activation; hand-over | `AssistSettings` (triage), `AutoCloseSettings` + `ProjectResolvers` (tracker), `NeedsUpdateThresholds` (ticket-review) || Đặng Tấn Bình |
+| WP-08 | workspace | Working hours (hours, weekdays, time zone; default 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh) in setup and settings; Suspended state readable | `WorkingHours`, "is Suspended" (tracker) || Đặng Tấn Bình |
+| WP-09 | identity | Jira user / role / group sync; Resolver and Project Manager roles per Project as the other specs use them | users and roles for `ProjectResolvers` (with WP-07) || Phạm Tùng Dương |
+| WP-10 | wiki | Confluence as a Knowledge source: a linked Space is read-only, read from Confluence | — || Đặng Nhật Minh |
+| WP-11 | platform | Sign-up, approval, Workspace table, suspend/reactivate, Grafana, Operator Audit; tenant metrics labelled by Workspace | `WorkspaceProvisioning` shared with WP-12 || Trần Trung Hiếu |
 
 ### Wave A — new spec from scratch
 
 | WP | Module | What | Owner |
 |----|--------|------|-------|
-| WP-12 | platform-console | Status `decomposed` → **plan** skill: write the full spec (ADR-0006); calls `WorkspaceProvisioning` from WP-11 | |
-| WP-13 | knowledge-gap + notification | **New modules: discover → decompose**, then a spec for each. One person, because decompose edits `manifest.yaml`. knowledge-gap: topics from Chatbot questions without a source and Issues without a suggestion, joined at similarity ≥ 0.8, reopened on 3 new signals in 14 days. notification: in-app bell and list, action emails, one shared event table also feeding Audit Log, review history and the Issue timeline; implements the "tell a person" port of tracker, ticket-repository and ticket-review | |
+| WP-12 | platform-console | Status `decomposed` → **plan** skill: write the full spec (ADR-0006); calls `WorkspaceProvisioning` from WP-11 || Đặng Tấn Bình |
+| WP-13 | knowledge-gap | Status `decomposed` (module.md written 05/12) → **plan** skill: write the spec. Topics from Chatbot questions without a source and Issues without a suggestion, joined at similarity ≥ 0.8, reopened on 3 new signals in 14 days; listens to gap events of `chatbot` and `triage` | Trần Trung Hiếu |
+| WP-14 | notification | Status `decomposed` (module.md written 05/12) → **plan** skill: write the spec. In-app bell and list, action emails through the `worker` outbox; `NotificationService` implements the "tell a person" ports of tracker, ticket-review and ticket-repository; settle the shared event table with dashboard-audit, ticket-review and tracker (TR8 `issue_assist_event`) | Phạm Tùng Dương |
 
 ### Wave B — design and tasks for the approved modules (Change Mode step 5)
 
@@ -67,10 +71,10 @@ Can start right after step 0, in parallel with wave A.
 
 | WP | Module | What | Owner |
 |----|--------|------|-------|
-| WP-15 | ticket-repository | design.md + tasks.md for STORY-011..013; `sdd.ts feature … pending` | |
-| WP-16 | ticket-review | design.md + tasks.md for STORY-016..019 | |
-| WP-17 | triage | design.md + tasks.md for STORY-006..010 | |
-| WP-18 | tracker | design.md + tasks.md for STORY-016..021 | |
+| WP-15 | ticket-repository | design.md + tasks.md for STORY-011..013; `sdd.ts feature … pending` || Đặng Nhật Minh |
+| WP-16 | ticket-review | design.md + tasks.md for STORY-016..019 || Phạm Tùng Dương |
+| WP-17 | triage | design.md + tasks.md for STORY-006..010 || Trần Hải Anh |
+| WP-18 | tracker | design.md + tasks.md for STORY-016..021 || Đặng Tấn Bình |
 
 ## 5. Contracts between packages
 
@@ -79,7 +83,7 @@ Can start right after step 0, in parallel with wave A.
   owner instead of changing it silently.
 - Pairs that must agree on one contract while both are being written — talk once at the start:
   WP-02 ↔ WP-03 (batch AI fill), WP-07 ↔ WP-09 (who owns Project roles), WP-11 ↔ WP-12 (`WorkspaceProvisioning`),
-  WP-05 ↔ WP-13 (gap signal shape).
+  WP-05 and WP-17 ↔ WP-13 (gap event shape), WP-14 ↔ WP-06, WP-16, WP-18 (shared event table).
 
 ## 6. Rules for every session (quality bar)
 
@@ -119,3 +123,28 @@ Write the spec change for <module> only, following HarnessClaude Change Mode.
 Ask me open decisions one at a time (2–3 options + recommendation) before writing them.
 Stop after `sdd.ts check` passes and show me the diff for review.
 ```
+
+## 9. Jira issues (created 05/12/2026)
+
+Branch of each package: `docs/KAN-<n>-<module>-issue-assist-spec` from the base branch.
+
+| WP | Jira | Module | Owner |
+|----|------|--------|-------|
+| WP-01 | KAN-500 | jira-app | Đặng Tấn Bình |
+| WP-02 | KAN-501 | ai | Trần Hải Anh |
+| WP-03 | KAN-502 | import-ticket-list | Đặng Nhật Minh |
+| WP-04 | KAN-503 | search | Trần Hải Anh |
+| WP-05 | KAN-504 | chatbot | Trần Hải Anh |
+| WP-06 | KAN-505 | dashboard-audit | Trần Hải Anh |
+| WP-07 | KAN-506 | project-integration | Đặng Tấn Bình |
+| WP-08 | KAN-507 | workspace | Đặng Tấn Bình |
+| WP-09 | KAN-508 | identity | Phạm Tùng Dương |
+| WP-10 | KAN-509 | wiki | Đặng Nhật Minh |
+| WP-11 | KAN-510 | platform | Trần Trung Hiếu |
+| WP-12 | KAN-511 | platform-console | Đặng Tấn Bình |
+| WP-13 | KAN-512 | knowledge-gap | Trần Trung Hiếu |
+| WP-14 | KAN-513 | notification | Phạm Tùng Dương |
+| WP-15 | KAN-514 | ticket-repository (design + tasks) | Đặng Nhật Minh |
+| WP-16 | KAN-515 | ticket-review (design + tasks) | Phạm Tùng Dương |
+| WP-17 | KAN-516 | triage (design + tasks) | Trần Hải Anh |
+| WP-18 | KAN-517 | tracker (design + tasks) | Đặng Tấn Bình |
