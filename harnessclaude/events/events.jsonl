@@ -2551,3 +2551,5 @@
 {"ts":"2026-12-05T10:05:09.850Z","type":"spec-approved","module":"ticket-review","specHash":"2667ec04853e9447c07e77dbe6c2bfca74ab359e953d52e1a6b998d33259d67e"}
 {"ts":"2026-12-05T10:08:12.978Z","type":"spec-approved","module":"triage","specHash":"de790503075fcfc09d2a0ee925e41af6dd5a7a3927a9e876577d3ce4c15221bb"}
 {"ts":"2026-12-05T10:15:07.713Z","type":"spec-approved","module":"tracker","specHash":"bfa439c47145a4b79aff1cb7e17dc1a35980d595ac4f59dc03043042d9ddd124"}
+{"ts":"2026-12-05T10:47:58.956Z","type":"module-status","module":"notification","from":null,"to":"decomposed"}
+{"ts":"2026-12-05T10:47:58.984Z","type":"module-status","module":"knowledge-gap","from":null,"to":"decomposed"}

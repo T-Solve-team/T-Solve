@@ -59,6 +59,8 @@ Master registry of all artifacts in this workspace.
 | — | module | platform | draft | artifacts/03-modules/platform/module.md |
 | — | module | platform-console | cancelled | artifacts/03-modules/platform-console/module.md |
 | — | module | worker | draft | artifacts/03-modules/worker/module.md |
+| — | module | notification | draft | artifacts/03-modules/notification/module.md |
+| — | module | knowledge-gap | draft | artifacts/03-modules/knowledge-gap/module.md |
 | — | spec | worker | draft | artifacts/03-modules/worker/spec.md |
 | — | design | worker | draft | artifacts/04-plans/worker/design.md |
 | — | design | worker | draft | artifacts/04-plans/worker/iteration-1/design.md |
