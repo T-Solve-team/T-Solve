@@ -1003,5 +1003,20 @@ retire AC-003.24 in the spec and drop the switch mocks in the tests.
 **Acceptance criteria:** AC-003.24
 **Files:** Create `frontend/src/features/my-profile/lib/mySolutionsEnabled.ts`; modify
 `frontend/src/features/my-profile/pages/MyProfilePage.tsx`, its test and the three section tests.
+
+## Task 42: One Jira account link per Account
+
+**Story:** STORY-001
+**Feature:** one-jira-link-per-account
+**Acceptance criteria:** AC-001.79
+**Description:** A Liquibase change on the tenant changelog deletes, for each `account_id` with several rows in
+`jira_account_links`, every row but the latest `linked_at` (ties: the greatest `id`), then adds
+`uq_jira_account_links_account_id UNIQUE (account_id)` and drops the now redundant index
+`idx_jira_account_links_account_id`. `JiraAccountLinkRepository.upsert` first deletes the Account's link to another
+tracker account, then upserts on `tracker_account_id`, both in one transaction (`JiraAccountLinkService.link` is
+`@Transactional`), so a failed write keeps the earlier link and answers 500 `MSG06`.
+**Files:** Create `db/changelog/changes/059-identity-jira-account-links-one-per-account.sql`; modify
+`db.changelog-master.xml`, `identity/jiralink/JiraAccountLinkRepository.java`,
+`identity/jiralink/JiraAccountLinkService.java`; tests `JiraAccountLinkRepositoryIT`, `JiraAccountLinkServiceTest`.
 **Dependencies:** none
 **Estimated size:** small

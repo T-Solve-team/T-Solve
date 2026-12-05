@@ -1,8 +1,8 @@
 /**
- * Every web screen path (guideline 08 §1): all 26 routed screens of the 34 — features never add paths elsewhere.
+ * Every web screen path (guideline 08 §1): all 25 routed screens of the 34 — features never add paths elsewhere.
  * Detail builders return the route pattern when called without an id, e.g. `paths.ticketDetail()` →
  * '/tickets/:ticketId', and a real link with one: `paths.ticketDetail(42)` → '/tickets/42'.
- * Popups (1.3.3, 2.4, 5.3, 7.2, 7.3, 8.1, 10.2, 11.5) have no path.
+ * Popups (1.3.3, 2.3, 2.4, 5.3, 7.2, 7.3, 8.1, 10.2, 11.5) have no path; 2.3 is kept as `?department=` on 2.2.
  */
 type Id = string | number;
 
@@ -15,8 +15,7 @@ export const paths = {
   userDetail: (userId: Id = ':userId') => `/users/${userId}`, // 1.3.2
   workspaceSetup: '/workspace-setup', // 2.1
   workspaceSettings: '/workspace-settings', // 2.2
-  departmentDetail: (departmentId: Id = ':departmentId') =>
-    `/workspace-settings/departments/${departmentId}`, // 2.3
+  departmentDetail: (departmentId: Id) => `/workspace-settings?department=${departmentId}`, // 2.3 popup on 2.2
   jiraIntegration: '/jira-integration', // 3.1
   projectDetail: (projectId: Id = ':projectId') => `/jira-integration/projects/${projectId}`, // 3.2
   importTickets: '/import', // 5.1 (?tab=jira|csv|manual)

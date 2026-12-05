@@ -97,7 +97,7 @@ export const MESSAGES = {
   },
   MSG35: {
     type: 'inline',
-    text: 'Showing the first 100 issues. {count} more match this date range; finish this import, then pull again.',
+    text: 'Showing the first 100 issues. More issues match this date range; finish this import, then pull again.',
   },
   MSG36: {
     type: 'confirm',

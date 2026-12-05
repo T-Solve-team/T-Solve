@@ -1,488 +1,350 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import type { ProjectConnectionTest } from '@/shared/api';
-import { getTestProjectConnectionMockHandler } from '@/shared/api/generated/projects/projects.msw';
+import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
-import { MOCK_PROJECT_IDS } from '../mocks/handlers';
 
-/** Add project popup on 3.1 (spec STORY-009): the normal flow. Errors are in AddProjectModalErrors.test.tsx. */
+/** Add projects popup on 3.1 (project-integration STORY-009, KAN-495), against the feature's mocks. */
 
 type User = ReturnType<typeof userEvent.setup>;
-const PROJECTS = '/api/v1/projects';
+const LIST = '/api/v1/projects/jira-projects';
 const TEST = '/api/v1/projects/connection-test';
-const MAX_RANGE = 2_147_483_647;
+const PROJECTS = '/api/v1/projects';
 
-/** Records every Projects request the app sends; the feature's mocks still answer them. */
-function spyOnProjects() {
-  const seen = { lists: 0, tests: [] as unknown[], creates: [] as unknown[] };
+/** Records the Add projects requests the app sends; the mocks still answer them. */
+function spyOnRequests() {
+  const seen = { lists: 0, tests: [] as string[], creates: [] as unknown[] };
   server.events.on('request:start', async ({ request }) => {
     const path = new URL(request.url).pathname;
-    if (request.method === 'GET' && path === PROJECTS) seen.lists += 1;
+    if (request.method === 'GET' && path === LIST) seen.lists += 1;
     if (request.method !== 'POST') return;
-    if (path === TEST) seen.tests.push(await request.clone().json());
-    if (path === PROJECTS) seen.creates.push(await request.clone().json());
+    const body: unknown = await request.clone().json();
+    if (path === TEST) seen.tests.push((body as { jiraProjectKey: string }).jiraProjectKey);
+    if (path === PROJECTS) seen.creates.push(body);
   });
   return seen;
 }
 
-/** Holds the next POST to `path` until the returned function is called, then lets the mocks answer it. */
-function holdNext(path: string) {
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  server.use(
-    http.post(
-      `*${path}`,
-      async () => {
-        await held;
-        return undefined;
-      },
-      { once: true },
-    ),
-  );
-  return () => release();
-}
-
-async function openPopup(user: User) {
-  await user.click(await screen.findByRole('button', { name: 'Add project' }, { timeout: 5000 }));
-  return screen.findByRole('dialog', { name: 'Add project' });
-}
-
 async function renderPopup() {
   const user = userEvent.setup();
-  const spy = spyOnProjects();
+  const spy = spyOnRequests();
   renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
-  const dialog = await openPopup(user);
+  await user.click(await screen.findByRole('button', { name: 'Add project' }, { timeout: 5000 }));
+  const dialog = await screen.findByRole('dialog', { name: 'Add projects' });
+  await within(dialog).findByRole('checkbox', { name: 'Select HR' }, { timeout: 5000 });
   return { user, spy, dialog };
 }
 
-const keyInput = (dialog: HTMLElement) =>
-  within(dialog).getByRole('textbox', { name: 'Project key' });
-const statuses = (dialog: HTMLElement) =>
-  within(dialog).queryByRole('combobox', { name: 'Done statuses' });
-const range = (dialog: HTMLElement) =>
-  within(dialog).getByRole('spinbutton', { name: 'Review range' });
-const button = (dialog: HTMLElement, name: string) =>
-  within(dialog).queryByRole('button', { name });
+const select = (dialog: HTMLElement, key: string) =>
+  within(dialog).getByRole('checkbox', { name: `Select ${key}` });
+const button = (dialog: HTMLElement, name: string | RegExp) =>
+  within(dialog).getByRole('button', { name });
 
-async function enterKey(user: User, dialog: HTMLElement, key: string) {
-  await user.clear(keyInput(dialog));
-  await user.click(keyInput(dialog));
-  await user.paste(key);
+async function choose(user: User, dialog: HTMLElement, ...keys: string[]) {
+  for (const key of keys) await user.click(select(dialog, key));
+  await user.click(button(dialog, /^Next/));
 }
 
-async function click(user: User, dialog: HTMLElement, name: string) {
-  const target = button(dialog, name);
-  if (!target) throw new Error(`No ${name} button`);
-  await user.click(target);
-}
-
-/** Tests `key` and waits for the settings to appear. */
-async function testKey(user: User, dialog: HTMLElement, key: string) {
-  await enterKey(user, dialog, key);
-  await click(user, dialog, 'Test connection');
-  await within(dialog).findByRole('combobox', { name: 'Done statuses' });
-}
-
-async function setRange(user: User, dialog: HTMLElement, value: string) {
-  await user.clear(range(dialog));
-  if (value) await user.type(range(dialog), value);
-}
-
-/** Opens Done statuses and answers its options as label → selected. */
-async function readOptions(user: User, dialog: HTMLElement) {
-  const select = statuses(dialog);
-  if (!select) throw new Error('No Done statuses');
-  await user.click(select);
-  const options = await screen.findAllByRole('option');
-  return Object.fromEntries(
-    options.map((o) => [o.textContent ?? '', o.getAttribute('aria-selected') === 'true']),
+/** Waits until every chosen row has finished its connection test. */
+async function settled(dialog: HTMLElement) {
+  await waitFor(
+    () => expect(within(dialog).queryByLabelText(/^Testing /)).not.toBeInTheDocument(),
+    {
+      timeout: 5000,
+    },
   );
 }
 
-async function toggleOption(user: User, label: string) {
-  await user.click(await screen.findByRole('option', { name: label }));
-}
-
-/** The popup's leave animation ran (jsdom never ends a CSS animation, so the test fires the end event). */
-async function expectClosed(dialog: HTMLElement) {
-  await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave-active'));
-  fireEvent(dialog, new Event('webkitAnimationEnd'));
-  await waitFor(() =>
-    expect(screen.queryByRole('dialog', { name: 'Add project' })).not.toBeInTheDocument(),
-  );
-}
-
-function cellsOf(row: HTMLElement): string[] {
-  return within(row)
-    .getAllByRole('cell')
-    .map((cell) => cell.textContent ?? '');
-}
-
-const projectKeyRequired = msg('MSG01', { field_name: 'Project key' });
-
-describe('AddProjectModal', () => {
-  beforeAll(async () => {
-    await import('../pages/JiraIntegrationPage');
-  });
-  afterEach(() => {
-    server.events.removeAllListeners();
-  });
-
-  it('AC-009.1 AC-009.24 opens "Add project" with a required empty Project key, Test connection and Cancel only', async () => {
+describe('Add projects popup', () => {
+  it('AC-009.1 opens at Choose projects and sends one list request', async () => {
     const { dialog, spy } = await renderPopup();
-
-    expect(keyInput(dialog)).toHaveValue('');
-    expect(within(dialog).getByText('Project key')).toHaveClass('ant-form-item-required');
-    expect(button(dialog, 'Test connection')).toBeInTheDocument();
-    expect(button(dialog, 'Cancel')).toBeInTheDocument();
-    expect(button(dialog, 'Save')).not.toBeInTheDocument();
-    expect(statuses(dialog)).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('spinbutton')).not.toBeInTheDocument();
-    // Row 3: the key is the only input; no token, service-account or field mapping field.
-    expect(within(dialog).getAllByRole('textbox')).toHaveLength(1);
-    expect(dialog).not.toHaveTextContent(/token|service account|e-?mail|credential|mapping/i);
-    expect(spy.tests).toHaveLength(0);
-  });
-
-  it('AC-009.2 shows MSG01 for an empty, whitespace-only or 21-space key and sends no request', async () => {
-    const { user, dialog, spy } = await renderPopup();
-
-    await click(user, dialog, 'Test connection');
-    expect(await within(dialog).findByText(projectKeyRequired)).toBeInTheDocument();
-    for (const blank of ['   ', ' '.repeat(21)]) {
-      await enterKey(user, dialog, blank);
-      await click(user, dialog, 'Test connection');
-      expect(await within(dialog).findByText(projectKeyRequired)).toBeInTheDocument();
-      expect(
-        within(dialog).queryByText(msg('MSG02', { field_name: 'Project key', max_length: 20 })),
-      ).not.toBeInTheDocument();
-      expect(keyInput(dialog)).toHaveValue(blank);
-    }
-    expect(spy.tests).toHaveLength(0);
-  });
-
-  it('AC-009.3 shows MSG02 for 21 UTF-16 code units, keeps the pasted value and sends no request; 20 are sent', async () => {
-    const { user, dialog, spy } = await renderPopup();
-    const tooLong = `${'A'.repeat(19)}😀`; // 20 characters, 21 UTF-16 code units
-
-    await enterKey(user, dialog, tooLong);
-    await click(user, dialog, 'Test connection');
-    expect(
-      await within(dialog).findByText(msg('MSG02', { field_name: 'Project key', max_length: 20 })),
-    ).toBeInTheDocument();
-    expect(keyInput(dialog)).toHaveValue(tooLong);
-    expect(spy.tests).toHaveLength(0);
-
-    const longest = `${'A'.repeat(18)}😀`;
-    await enterKey(user, dialog, longest);
-    await click(user, dialog, 'Test connection');
-    await waitFor(() => expect(spy.tests).toEqual([{ jiraProjectKey: longest }]));
-  });
-
-  it('AC-009.4 AC-009.5 sends one connection test with the original key and shows MSG47 once', async () => {
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, ' new1 ');
-    expect(spy.tests).toEqual([{ jiraProjectKey: ' new1 ' }]);
-    expect(await screen.findByText(msg('MSG47', { tracker_name: 'Jira' }))).toBeInTheDocument();
-    expect(screen.getAllByText(msg('MSG47', { tracker_name: 'Jira' }))).toHaveLength(1);
-    expect(spy.creates).toHaveLength(0);
-  });
-
-  it('AC-009.6 AC-009.7 reveals every status preselected from doneStatusIds, the prefilled Review range and Save', async () => {
-    const { user, dialog } = await renderPopup();
-
-    await testKey(user, dialog, 'new1');
-    expect(range(dialog)).toHaveValue('3');
-    expect(button(dialog, 'Save')).toBeInTheDocument();
-    expect(button(dialog, 'Test connection')).not.toBeInTheDocument();
-    expect(await readOptions(user, dialog)).toEqual({
-      'To Do': false,
-      'In Progress': false,
-      Done: true,
-      Closed: true,
-    });
-  });
-
-  it('AC-009.6 AC-009.7 prefills the reconnect settings of a Removed Project', async () => {
-    const { user, dialog } = await renderPopup();
-
-    await testKey(user, dialog, 'old');
-    expect(range(dialog)).toHaveValue('7');
-    expect(await readOptions(user, dialog)).toEqual({
-      'To Do': false,
-      'In Progress': false,
-      Done: false,
-      Closed: true,
-    });
-  });
-
-  it('AC-009.6 labels statuses that share a name as name (id)', async () => {
-    const answer: ProjectConnectionTest = {
-      jiraProjectKey: 'TWIN',
-      statuses: [
-        { id: '20001', name: 'Done', done: true },
-        { id: '20002', name: 'Done', done: true },
-        { id: '20003', name: 'Waiting', done: false },
-      ],
-      reconnect: false,
-      doneStatusIds: ['20002'],
-      reviewRange: 3,
-    };
-    server.use(getTestProjectConnectionMockHandler(answer));
-    const { user, dialog } = await renderPopup();
-
-    await testKey(user, dialog, 'twin');
-    expect(await readOptions(user, dialog)).toEqual({
-      'Done (20001)': false,
-      'Done (20002)': true,
-      Waiting: false,
-    });
-  });
-
-  it('AC-009.6 AC-009.9 asks for a Done status when Jira returns no statuses (row 14)', async () => {
-    server.use(
-      getTestProjectConnectionMockHandler({
-        jiraProjectKey: 'EMPTY',
-        statuses: [],
-        reconnect: false,
-        doneStatusIds: [],
-        reviewRange: 3,
-      }),
-    );
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, 'empty');
-    await click(user, dialog, 'Save');
-    expect(
-      await within(dialog).findByText(msg('MSG01', { field_name: 'Done statuses' })),
-    ).toBeInTheDocument();
-    expect(spy.creates).toHaveLength(0);
-  });
-
-  it('AC-009.7 AC-009.11 requires a legacy invalid prefilled range to be corrected before Save (row 37)', async () => {
-    server.use(
-      getTestProjectConnectionMockHandler({
-        jiraProjectKey: 'NEW1',
-        statuses: [{ id: '10002', name: 'Done', done: true }],
-        reconnect: false,
-        doneStatusIds: ['10002'],
-        reviewRange: 0,
-      }),
-    );
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, 'new1');
-    expect(range(dialog)).toHaveValue('0');
-    await click(user, dialog, 'Save');
-    expect(await within(dialog).findByText(msg('MSG44'))).toBeInTheDocument();
-    expect(spy.creates).toHaveLength(0);
-
-    await setRange(user, dialog, '5');
-    await click(user, dialog, 'Save');
-    await waitFor(() =>
-      expect(spy.creates).toEqual([
-        { jiraProjectKey: 'NEW1', doneStatusIds: ['10002'], reviewRange: 5 },
-      ]),
-    );
-  });
-
-  it('AC-009.8 hides the settings and Save when the key is edited after a test, until the next test (row 18)', async () => {
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, 'new1');
-    await user.type(keyInput(dialog), '2');
-    expect(statuses(dialog)).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('spinbutton')).not.toBeInTheDocument();
-    expect(button(dialog, 'Save')).not.toBeInTheDocument();
-    expect(button(dialog, 'Test connection')).toBeInTheDocument();
-
-    await click(user, dialog, 'Test connection');
-    expect(
-      await within(dialog).findByRole('combobox', { name: 'Done statuses' }),
-    ).toBeInTheDocument();
-    expect(spy.tests).toEqual([{ jiraProjectKey: 'new1' }, { jiraProjectKey: 'new12' }]);
-  });
-
-  it('AC-009.9 shows MSG01 below Done statuses when none is selected and sends no Save', async () => {
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, 'new1');
-    await readOptions(user, dialog);
-    await toggleOption(user, 'Done');
-    await toggleOption(user, 'Closed');
-    await click(user, dialog, 'Save');
-    expect(
-      await within(dialog).findByText(msg('MSG01', { field_name: 'Done statuses' })),
-    ).toBeInTheDocument();
-    expect(spy.creates).toHaveLength(0);
-  });
-
-  it('AC-009.10 shows MSG01 below Review range when it is empty and sends no Save', async () => {
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, 'new1');
-    await setRange(user, dialog, '');
-    await click(user, dialog, 'Save');
-    expect(
-      await within(dialog).findByText(msg('MSG01', { field_name: 'Review range' })),
-    ).toBeInTheDocument();
-    expect(spy.creates).toHaveLength(0);
-  });
-
-  it('AC-009.11 shows MSG44 for 0, -1, 2.5 and 2147483648 without rounding, then saves 2147483647', async () => {
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, 'new1');
-    for (const value of ['0', '-1', '2.5', String(MAX_RANGE + 1)]) {
-      await setRange(user, dialog, value);
-      await click(user, dialog, 'Save');
-      expect(await within(dialog).findByText(msg('MSG44'))).toBeInTheDocument();
-      expect(range(dialog)).toHaveValue(value);
-      expect(spy.creates).toHaveLength(0);
-    }
-    await setRange(user, dialog, String(MAX_RANGE));
-    await click(user, dialog, 'Save');
-    await waitFor(() =>
-      expect(spy.creates).toEqual([
-        { jiraProjectKey: 'NEW1', doneStatusIds: ['10002', '10003'], reviewRange: MAX_RANGE },
-      ]),
-    );
-  });
-
-  it('AC-009.12 saves once with the tested canonical key, the selected ids including a non-Done status and a numeric range', async () => {
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, ' new1 ');
-    await readOptions(user, dialog);
-    await toggleOption(user, 'To Do');
-    const release = holdNext(PROJECTS);
-    await click(user, dialog, 'Save');
-    await click(user, dialog, 'Save');
-    release();
-    await expectClosed(dialog);
-    expect(spy.creates).toEqual([
-      { jiraProjectKey: 'NEW1', doneStatusIds: ['10002', '10003', '10000'], reviewRange: 3 },
-    ]);
-  });
-
-  it('AC-009.13 AC-009.14 AC-009.15 closes, shows MSG05 once and refreshes the table after a new Project (201)', async () => {
-    const { user, dialog, spy } = await renderPopup();
+    expect(within(dialog).getByText('Choose projects')).toBeInTheDocument();
     expect(spy.lists).toBe(1);
-
-    await testKey(user, dialog, 'new1');
-    await click(user, dialog, 'Save');
-    await expectClosed(dialog);
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect(screen.getAllByText(msg('MSG05'))).toHaveLength(1);
-    const row = await screen.findByRole('row', { name: /\bNEW1\b/ });
-    expect(cellsOf(row).slice(1)).toEqual(['NEW1', 'Đỗ Minh Quân', '1', 'Active']);
-    expect(spy.lists).toBe(2);
   });
 
-  it('AC-009.13 AC-009.14 AC-009.15 reconnects OLD (200) and keeps its Project ID and member count (row 19)', async () => {
-    const { user, dialog, spy } = await renderPopup();
-
-    await testKey(user, dialog, 'old');
-    await click(user, dialog, 'Save');
-    await expectClosed(dialog);
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    const row = await screen.findByRole('row', { name: /\bOLD\b/ });
-    await waitFor(() => expect(cellsOf(row)).toEqual(['1', 'OLD', 'Đỗ Minh Quân', '2', 'Active']));
-    expect(within(row).getByRole('link', { name: 'OLD' })).toHaveAttribute(
-      'href',
-      `/jira-integration/projects/${MOCK_PROJECT_IDS.OLD}`,
-    );
-    expect(spy.lists).toBe(2);
+  it('AC-009.2 lists the projects with their state and disables the linked ones', async () => {
+    const { dialog } = await renderPopup();
+    const table = within(dialog).getByRole('table', { name: 'Jira projects' });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['Key', 'Name', 'In T-Solve']));
+    expect(within(table).getByText('This Department')).toBeInTheDocument();
+    expect(within(table).getByText('Removed')).toBeInTheDocument();
+    expect(within(table).getByText('Already linked')).toBeInTheDocument();
+    expect(select(dialog, 'OPS')).toBeDisabled();
+    expect(select(dialog, 'SUP')).toBeDisabled();
+    expect(select(dialog, 'OLD')).toBeEnabled();
+    expect(select(dialog, 'HR')).toBeEnabled();
   });
 
-  it('AC-009.4 AC-009.21 AC-009.22 locks the popup while the connection test runs (rows 12, 20)', async () => {
-    const { user, dialog, spy } = await renderPopup();
-    await enterKey(user, dialog, 'new1');
-    const release = holdNext(TEST);
+  it('AC-009.3 filters by key or name ignoring case, keeps the selection and shows MSG04 for no match', async () => {
+    const { user, dialog } = await renderPopup();
+    await user.click(select(dialog, 'NEW'));
+    const search = within(dialog).getByRole('searchbox', { name: 'Search' });
+    await user.type(search, 'PEOPLE');
+    expect(select(dialog, 'HR')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Select OPS' })).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, 'zzz');
+    expect(within(dialog).getByText(msg('MSG04'))).toBeInTheDocument();
+    await user.clear(search);
+    expect(select(dialog, 'NEW')).toBeChecked();
+  });
 
-    await click(user, dialog, 'Test connection');
-    await waitFor(() => expect(spy.tests).toHaveLength(1));
-    expect(keyInput(dialog)).toBeDisabled();
-    await user.click(within(dialog).getByRole('button', { name: /Test connection/ }));
-    await click(user, dialog, 'Cancel');
-    await click(user, dialog, 'Close');
-    await user.keyboard('{Escape}');
-    expect(dialog).not.toHaveClass('ant-zoom-leave-active');
+  it('AC-009.3 the header checkbox selects every selectable row shown', async () => {
+    const { user, dialog } = await renderPopup();
+    const table = within(dialog).getByRole('table', { name: 'Jira projects' });
+    const [all] = within(table).getAllByRole('checkbox');
+    if (all === undefined) throw new Error('no header checkbox');
+    await user.click(all);
+    for (const key of ['HR', 'MISSING', 'NEW', 'OLD']) expect(select(dialog, key)).toBeChecked();
+    expect(select(dialog, 'OPS')).not.toBeChecked();
+    expect(within(dialog).getByText('4 selected')).toBeInTheDocument();
+  });
 
-    release();
+  it('AC-009.4 shows the count and enables Next only with a selection', async () => {
+    const { user, dialog } = await renderPopup();
+    expect(within(dialog).getByText('0 selected')).toBeInTheDocument();
+    expect(button(dialog, 'Next')).toBeDisabled();
+    await user.click(select(dialog, 'HR'));
+    await user.click(select(dialog, 'NEW'));
+    expect(within(dialog).getByText('2 selected')).toBeInTheDocument();
+    expect(button(dialog, 'Next (2)')).toBeEnabled();
+  });
+
+  it('AC-009.5 shows the error of the list with Try again', async () => {
+    server.use(http.get(`*${LIST}`, () => problem(503, 'MSG06'), { once: true }));
+    const user = userEvent.setup();
+    renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
+    await user.click(await screen.findByRole('button', { name: 'Add project' }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add projects' });
     expect(
-      await within(dialog).findByRole('combobox', { name: 'Done statuses' }),
+      await within(dialog).findByText(msg('MSG06'), {}, { timeout: 5000 }),
     ).toBeInTheDocument();
-    expect(spy.tests).toHaveLength(1);
-    expect(keyInput(dialog)).toBeEnabled();
+    await user.click(button(dialog, 'Try again'));
+    expect(
+      await within(dialog).findByRole('checkbox', { name: 'Select HR' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
-  it('AC-009.12 AC-009.21 AC-009.22 locks the popup while Save runs, including a mask click (rows 12, 20)', async () => {
+  it('AC-009.6 AC-009.7 tests each chosen project and shows its settings in key order', async () => {
     const { user, dialog, spy } = await renderPopup();
-    await testKey(user, dialog, 'new1');
-    const release = holdNext(PROJECTS);
+    await choose(user, dialog, 'OLD', 'HR');
+    expect(within(dialog).getByText('Settings')).toBeInTheDocument();
+    await settled(dialog);
+    expect([...spy.tests].sort()).toEqual(['HR', 'OLD']);
+    const table = within(dialog).getByRole('table', { name: 'Project settings' });
+    const keys = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.textContent ?? '');
+    expect(keys[0]).toContain('HR');
+    expect(keys[1]).toContain('OLD');
+    // OLD reconnects with its stored Review deadline 7; HR is new with 3.
+    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of OLD' })).toHaveValue(
+      '7',
+    );
+    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of HR' })).toHaveValue(
+      '3',
+    );
+  });
 
-    await click(user, dialog, 'Save');
-    await waitFor(() => expect(spy.creates).toHaveLength(1));
-    expect(keyInput(dialog)).toBeDisabled();
-    expect(range(dialog)).toBeDisabled();
-    expect(statuses(dialog)).toBeDisabled();
-    await user.click(within(dialog).getByRole('button', { name: /Save/ }));
-    await click(user, dialog, 'Cancel');
-    await click(user, dialog, 'Close');
+  it('AC-009.8 shows the message of a failed test on its row and leaves it out of Save', async () => {
+    const { user, dialog } = await renderPopup();
+    await choose(user, dialog, 'MISSING', 'NEW');
+    await settled(dialog);
+    expect(within(dialog).getByText(msg('MSG48', { tracker_name: 'Jira' }))).toBeInTheDocument();
+    expect(button(dialog, 'Save 1 projects')).toBeEnabled();
+  });
+
+  it('AC-009.9 Apply to all copies the Review deadline into every row', async () => {
+    const { user, dialog } = await renderPopup();
+    await choose(user, dialog, 'HR', 'NEW');
+    await settled(dialog);
+    const forAll = within(dialog).getByRole('spinbutton', { name: 'Review deadline for all' });
+    await user.clear(forAll);
+    await user.type(forAll, '9');
+    await user.click(button(dialog, 'Apply to all'));
+    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of HR' })).toHaveValue(
+      '9',
+    );
+    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of NEW' })).toHaveValue(
+      '9',
+    );
+  });
+
+  it('AC-009.10 removes a row, returns to step 1 after the last, and Back keeps the selection', async () => {
+    const { user, dialog } = await renderPopup();
+    await choose(user, dialog, 'HR', 'NEW');
+    await settled(dialog);
+    await user.click(button(dialog, 'Back'));
+    expect(select(dialog, 'HR')).toBeChecked();
+    expect(select(dialog, 'NEW')).toBeChecked();
+    await user.click(button(dialog, 'Next (2)'));
+    await user.click(button(dialog, 'Remove HR'));
+    expect(within(dialog).queryByRole('button', { name: 'Remove HR' })).not.toBeInTheDocument();
+    await user.click(button(dialog, 'Remove NEW'));
+    expect(within(dialog).getByText('0 selected')).toBeInTheDocument();
+  });
+
+  it('AC-009.7 shows the Review deadline with its help text and no Done statuses field (KAN-496)', async () => {
+    const { user, dialog } = await renderPopup();
+    await choose(user, dialog, 'HR');
+    await settled(dialog);
+    expect(within(dialog).getAllByText('Review deadline (days)').length).toBeGreaterThan(0);
+    expect(
+      within(dialog).getByText(
+        'Days the Project Manager has to review a Solution before the ticket expires.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText('Done statuses')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('AC-009.11 checks the Review deadline before any Save request', async () => {
+    const { user, dialog, spy } = await renderPopup();
+    await choose(user, dialog, 'HR', 'NEW');
+    await settled(dialog);
+    const newRange = within(dialog).getByRole('spinbutton', { name: 'Review deadline of NEW' });
+    await user.clear(newRange);
+    await user.type(newRange, '0');
+    await user.click(button(dialog, 'Save 2 projects'));
+    expect(await within(dialog).findByText(msg('MSG44'))).toBeInTheDocument();
+    await user.clear(newRange);
+    await user.click(button(dialog, 'Save 2 projects'));
+    expect(
+      await within(dialog).findByText(msg('MSG01', { field_name: 'Review deadline (days)' })),
+    ).toBeInTheDocument();
+    expect(spy.creates).toHaveLength(0);
+  });
+
+  it('AC-009.12 sends every status of a project that has none in the Done category (KAN-496)', async () => {
+    server.use(
+      http.post(`*${TEST}`, async ({ request }) => {
+        const { jiraProjectKey } = (await request.json()) as { jiraProjectKey: string };
+        return HttpResponse.json<ProjectConnectionTest>({
+          jiraProjectKey,
+          statuses: [
+            { id: '1', name: 'Open', done: false },
+            { id: '2', name: 'Shipped', done: false },
+          ],
+          reconnect: false,
+          doneStatusIds: [],
+          reviewRange: 3,
+        });
+      }),
+    );
+    const { user, dialog, spy } = await renderPopup();
+    await choose(user, dialog, 'HR');
+    await settled(dialog);
+    await user.click(button(dialog, 'Save 1 projects'));
+    await waitFor(() => expect(spy.creates).toHaveLength(1), { timeout: 5000 });
+    expect(spy.creates[0]).toEqual({
+      jiraProjectKey: 'HR',
+      doneStatusIds: ['1', '2'],
+      reviewRange: 3,
+    });
+  });
+
+  it('AC-009.12 AC-009.13 saves each row in order, closes, shows MSG05 once and refreshes the Projects', async () => {
+    const { user, dialog, spy } = await renderPopup();
+    await choose(user, dialog, 'NEW', 'HR');
+    await settled(dialog);
+    await user.click(button(dialog, 'Save 2 projects'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    expect(spy.creates).toEqual([
+      { jiraProjectKey: 'HR', doneStatusIds: ['10002', '10003'], reviewRange: 3 },
+      { jiraProjectKey: 'NEW', doneStatusIds: ['10002', '10003'], reviewRange: 3 },
+    ]);
+    expect(await screen.findAllByText(msg('MSG05'))).toHaveLength(1);
+    expect(await screen.findByText('NEW', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it('AC-009.14 keeps failed rows with their message and takes the saved ones out', async () => {
+    server.use(
+      http.post(
+        `*${PROJECTS}`,
+        () =>
+          problem(409, 'MSG49', {
+            params: { tracker_name: 'Jira', department_name: 'Customer Support' },
+            fieldErrors: [
+              {
+                field: 'jiraProjectKey',
+                code: 'MSG49',
+                params: { tracker_name: 'Jira', department_name: 'Customer Support' },
+              },
+            ],
+          }),
+        { once: true },
+      ),
+    );
+    const { user, dialog } = await renderPopup();
+    await choose(user, dialog, 'HR', 'NEW');
+    await settled(dialog);
+    await user.click(button(dialog, 'Save 2 projects'));
+    expect(
+      await within(dialog).findByText(
+        msg('MSG49', { tracker_name: 'Jira', department_name: 'Customer Support' }),
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Remove HR' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Remove NEW' })).not.toBeInTheDocument();
+    expect(await screen.findAllByText(msg('MSG05'))).toHaveLength(1);
+  });
+
+  it('AC-009.15 ignores Cancel and Escape while a connection test runs', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(
+        `*${TEST}`,
+        async () => {
+          await held;
+          return undefined;
+        },
+        { once: true },
+      ),
+    );
+    const { user, dialog } = await renderPopup();
+    await choose(user, dialog, 'HR');
+    expect(within(dialog).getByLabelText('Testing HR')).toBeInTheDocument();
+    expect(button(dialog, 'Back')).toBeDisabled();
     await user.keyboard('{Escape}');
-    const wrap = dialog.closest('.ant-modal-wrap');
-    if (!(wrap instanceof HTMLElement)) throw new Error('No modal mask');
-    await user.click(wrap);
-    expect(dialog).not.toHaveClass('ant-zoom-leave-active');
-
+    expect(screen.getByRole('dialog', { name: 'Add projects' })).toBeInTheDocument();
     release();
-    await expectClosed(dialog);
-    expect(spy.creates).toHaveLength(1);
+    await settled(dialog);
   });
 
-  it('AC-009.23 closes the idle popup by Cancel and the close icon without a request and reopens empty (row 18)', async () => {
-    const { user, dialog, spy } = await renderPopup();
-    await click(user, dialog, 'Test connection');
-    expect(await within(dialog).findByText(projectKeyRequired)).toBeInTheDocument();
-    await enterKey(user, dialog, 'draft');
-    await click(user, dialog, 'Cancel');
-    await expectClosed(dialog);
-
-    let reopened = await openPopup(user);
-    expect(keyInput(reopened)).toHaveValue('');
-    expect(within(reopened).queryByText(projectKeyRequired)).not.toBeInTheDocument();
-    await testKey(user, reopened, 'new1');
-    await click(user, reopened, 'Close');
-    await expectClosed(reopened);
-
-    reopened = await openPopup(user);
-    expect(keyInput(reopened)).toHaveValue('');
-    expect(statuses(reopened)).not.toBeInTheDocument();
-    expect(button(reopened, 'Test connection')).toBeInTheDocument();
-    expect(spy.tests).toHaveLength(1);
-    expect(spy.creates).toHaveLength(0);
+  it('AC-009.16 AC-009.17 reopens empty after an idle Cancel and has no Project key field', async () => {
+    const { user, dialog } = await renderPopup();
+    expect(within(dialog).queryByRole('textbox', { name: 'Project key' })).not.toBeInTheDocument();
+    await user.click(select(dialog, 'HR'));
+    await user.click(button(dialog, 'Cancel'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Add project' }));
+    const again = await screen.findByRole('dialog', { name: 'Add projects' });
+    await within(again).findByRole('checkbox', { name: 'Select HR' }, { timeout: 5000 });
+    expect(within(again).getByText('0 selected')).toBeInTheDocument();
+    expect(select(again, 'HR')).not.toBeChecked();
   });
 
-  it('AC-009.23 closes the idle popup by Escape and a mask click without a request (row 20)', async () => {
+  it('AC-009.18 does not test a project again after Back and Next', async () => {
     const { user, dialog, spy } = await renderPopup();
-    await enterKey(user, dialog, 'draft');
-    await user.keyboard('{Escape}');
-    await expectClosed(dialog);
-
-    const reopened = await openPopup(user);
-    expect(keyInput(reopened)).toHaveValue('');
-    const wrap = reopened.closest('.ant-modal-wrap');
-    if (!(wrap instanceof HTMLElement)) throw new Error('No modal mask');
-    await user.click(wrap);
-    await expectClosed(reopened);
-    expect(spy.tests).toHaveLength(0);
-    expect(spy.creates).toHaveLength(0);
+    await choose(user, dialog, 'HR');
+    await settled(dialog);
+    await user.click(button(dialog, 'Back'));
+    await user.click(button(dialog, 'Next (1)'));
+    await settled(dialog);
+    expect(spy.tests).toEqual(['HR']);
   });
 });
