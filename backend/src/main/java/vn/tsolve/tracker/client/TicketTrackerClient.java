@@ -5,6 +5,7 @@ import java.util.Optional;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerComment;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.dto.TrackerStatus;
@@ -31,6 +32,12 @@ public interface TicketTrackerClient {
 
     /** Returns the canonical project key, or empty when Jira answers 404. */
     Optional<String> findProject(JiraAccount account, String projectKey);
+
+    /**
+     * One page of the projects this account can see, ordered by key, from {@code startAt} with at most 50 projects
+     * (STORY-015).
+     */
+    TrackerProjectPage searchProjects(JiraAccount account, int startAt);
 
     /** Returns statuses across the project's issue types in encounter order, including duplicates. */
     List<TrackerStatus> projectStatuses(JiraAccount account, String projectKey);

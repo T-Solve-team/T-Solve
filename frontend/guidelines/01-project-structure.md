@@ -146,7 +146,7 @@ imports each feature's `mocks/handlers.ts` directly so mock code never ships in 
 
 ## 5. The 15 features
 
-34 web screens: 26 with a path, 8 popups. Roles are Report3's Permission Matrix; "Employee" means every
+34 web screens: 25 with a path, 9 popups. Roles are Report3's Permission Matrix; "Employee" means every
 signed-in user (every user has the Employee role).
 
 | Feature folder | Screens (SRS III) | Roles | May import (via index) |

@@ -286,6 +286,8 @@ class ChatbotIssueIT {
     }
 
     private void link(TSolveUser user, String reporter, String linkedAt) {
+        // one link per Account (identity AC-001.79): a new link replaces the user's earlier one
+        jdbc.update("DELETE FROM jira_account_links WHERE account_id = ?", user.id());
         jdbc.update(
                 "INSERT INTO jira_account_links (account_id, tracker_account_id, linked_at) VALUES (?, ?, ?::timestamptz)",
                 user.id(),

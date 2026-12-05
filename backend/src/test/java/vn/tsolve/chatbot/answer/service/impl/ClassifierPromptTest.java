@@ -68,6 +68,20 @@ class ClassifierPromptTest {
     }
 
     @Test
+    void judgesCategoryFromNewMessageNotHistory_AC_009_2_BUG_420() {
+        var system = ClassifierPrompt.messages("làm toán được ko", List.of())
+                .getFirst()
+                .content();
+
+        assertThat(system)
+                .contains(
+                        "about the chatbot itself or what it can do",
+                        "Decide the category from the new message",
+                        "stays OFF_TOPIC, whatever the earlier turns were about",
+                        "such a follow-up is QUESTION");
+    }
+
+    @Test
     void asksForTitleOnFirstQuestion_AC_009_9() {
         var messages = ClassifierPrompt.messages("question", List.of());
 

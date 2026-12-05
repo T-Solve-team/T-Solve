@@ -25,6 +25,7 @@ import type {
 import type {
   AddProjectMembersRequest,
   CreateProjectRequest,
+  JiraProjectList,
   JiraProjectRoleResponse,
   JiraRolePeopleResponse,
   MemberCandidateResponse,
@@ -165,6 +166,122 @@ export const useTestProjectConnection = <TError = ErrorType<ProblemResponse>, TC
 > => {
   return useMutation(getTestProjectConnectionMutationOptions(options), queryClient);
 };
+export const getListJiraProjectsUrl = () => {
+  return `/api/v1/projects/jira-projects`;
+};
+
+/**
+ * project-integration STORY-012 (KAN-495). Every project the Jira App can read (at most 1,000), ordered by key, each with its link state for the caller: AVAILABLE (no Project holds the key), REMOVED (a Removed Project of the caller's Department the caller may reconnect), THIS_DEPARTMENT (an Active Project of the caller's Department) or LINKED (any other); no other Department is named. Writes nothing. 401 MSG07; 403 MSG08 for non-Project Managers, inactive callers or a missing/inactive own Department; 500 MSG06 for an unbound Workspace; 503 MSG06 when the Jira App holds no token or Jira refuses or does not answer.
+ * @summary List the Jira projects the Workspace's Jira App can see (Project Manager only).
+ */
+export const listJiraProjects = async (
+  options?: Parameters<typeof http>[1],
+): Promise<JiraProjectList> => {
+  return http<JiraProjectList>(getListJiraProjectsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListJiraProjectsQueryKey = () => {
+  return [`/api/v1/projects/jira-projects`] as const;
+};
+
+export const getListJiraProjectsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listJiraProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJiraProjects>>, TError, TData>>;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListJiraProjectsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listJiraProjects>>> = ({ signal }) =>
+    listJiraProjects({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listJiraProjects>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListJiraProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listJiraProjects>>>;
+export type ListJiraProjectsQueryError = ErrorType<ProblemResponse>;
+
+export function useListJiraProjects<
+  TData = Awaited<ReturnType<typeof listJiraProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJiraProjects>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listJiraProjects>>,
+          TError,
+          Awaited<ReturnType<typeof listJiraProjects>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListJiraProjects<
+  TData = Awaited<ReturnType<typeof listJiraProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJiraProjects>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listJiraProjects>>,
+          TError,
+          Awaited<ReturnType<typeof listJiraProjects>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListJiraProjects<
+  TData = Awaited<ReturnType<typeof listJiraProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJiraProjects>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List the Jira projects the Workspace's Jira App can see (Project Manager only).
+ */
+
+export function useListJiraProjects<
+  TData = Awaited<ReturnType<typeof listJiraProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listJiraProjects>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListJiraProjectsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getCreateProjectUrl = () => {
   return `/api/v1/projects`;
 };

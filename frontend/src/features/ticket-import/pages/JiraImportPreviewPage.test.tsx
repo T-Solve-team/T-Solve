@@ -122,7 +122,7 @@ describe('Import Preview of a Jira pull', () => {
       }
     });
 
-    it('AC-001.3 shows MSG35 when more issues match the date range', async () => {
+    it('AC-001.3 shows MSG35 without a count placeholder (BUG-396)', async () => {
       const preview = previewResponse(seedJiraImport(1, 'p', '2026-10-01', '2026-10-15'));
       server.use(
         http.get('*/api/v1/imports/previews/1', () =>
@@ -130,7 +130,9 @@ describe('Import Preview of a Jira pull', () => {
         ),
       );
       await openPreview();
-      expect(screen.getByText(msg('MSG35'))).toBeInTheDocument();
+      const warning = screen.getByText(msg('MSG35'));
+      expect(warning).toBeInTheDocument();
+      expect(warning).not.toHaveTextContent('{count}');
     });
   });
 

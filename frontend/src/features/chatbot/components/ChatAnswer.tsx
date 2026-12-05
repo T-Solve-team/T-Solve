@@ -73,6 +73,8 @@ export function ChatAnswer({
       <p className={styles.text}>
         {isAnswered
           ? answer.text
+              // The chip sits on the word it cites, so "7 năm [1]." does not read "7 năm ." around it.
+              .replace(/[ \t]+(?=\[\d+\])/g, '')
               .split(/\[(\d+)\]/)
               .map((part, index) => (index % 2 === 0 ? part : renderMarker(part, index)))
           : msg(ANSWER_MESSAGES[outcome])}

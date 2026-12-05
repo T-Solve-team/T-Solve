@@ -1,6 +1,7 @@
 package vn.tsolve.wiki.service;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -12,12 +13,16 @@ public class TypedChunker {
     private static final int MAX_CHARACTERS = 1500;
     private static final Pattern ATX_HEADING = Pattern.compile("^ {0,3}(#{1,6})(?:\\h+|$)(.*)");
     private static final Pattern SETEXT_HEADING = Pattern.compile("^ {0,3}(=+|-+)\\h*$");
-    private static final Pattern FENCE = Pattern.compile("^ {0,3}(\\x60{3,}|~{3,})(.*)");
     private static final Pattern POLICY_ARTICLE =
             // Plain or bold only: a list item that cites an article stays with its article (AC-007.4).
             Pattern.compile("^(?:\\*\\*|__)?(?:Điều|Article)\\h+\\d+\\b");
     private static final Pattern FAQ_QUESTION = Pattern.compile("^(?:Q:|Hỏi:|Câu hỏi\\b)");
     private static final Pattern TABLE_SEPARATOR = Pattern.compile(":?-+:?");
+    private final MarkdownStripper markdownStripper;
+
+    public TypedChunker(MarkdownStripper markdownStripper) {
+        this.markdownStripper = markdownStripper;
+    }
 
     public List<String> split(WikiDocumentType type, String title, String markdown) {
         if (type == WikiDocumentType.OTHER) throw new IllegalArgumentException("OTHER uses plain text");
@@ -26,25 +31,31 @@ public class TypedChunker {
         var passages = new ArrayList<String>();
         var body = new StringBuilder();
         var prefixes = new TreeMap<Integer, String>();
+        var headingCharacters = new BitSet();
         boolean wholeDocument = type == WikiDocumentType.ANNOUNCEMENT || type == WikiDocumentType.FORM;
         String prefix = PassageSplitter.prefix(type, title, List.of());
         prefixes.put(0, prefix);
-        boolean hasText = false;
         boolean previousQuestion = false;
+        boolean inComment = false;
         String fence = "";
 
-        for (int i = 0; i < lines.size() && passages.size() < PassageSplitter.MAX_PASSAGES; i++) {
+        for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
             if (!fence.isEmpty()) {
-                var end = FENCE.matcher(line);
+                var end = MarkdownStripper.FENCE.matcher(line);
                 if (end.matches()
                         && end.group(1).startsWith(fence)
                         && end.group(2).isBlank()) fence = "";
                 appendLine(body, line);
-                hasText |= !line.isBlank();
                 continue;
             }
-            var opening = FENCE.matcher(line);
+            boolean commentContinues = MarkdownStripper.commentContinues(line, inComment);
+            if (inComment || commentContinues) {
+                appendLine(body, line);
+                inComment = commentContinues;
+                continue;
+            }
+            var opening = MarkdownStripper.FENCE.matcher(line);
             if (opening.matches()) {
                 fence = opening.group(1);
                 appendLine(body, line);
@@ -54,6 +65,7 @@ public class TypedChunker {
 
             Heading heading = heading(lines, i);
             if (heading != null) {
+                int headingStart = body.length();
                 if (!wholeDocument) flush(passages, body, prefix);
                 if (wholeDocument) appendLine(body, line);
                 if (heading.setext()) {
@@ -63,26 +75,40 @@ public class TypedChunker {
                 headings.removeIf(parent -> parent.level() >= heading.level());
                 if (!heading.title().isEmpty()) headings.add(heading);
                 prefix = PassageSplitter.prefix(
-                        type, title, headings.stream().map(Heading::title).toList());
-                if (wholeDocument) prefixes.put(body.length(), prefix);
+                        type,
+                        title,
+                        headings.stream()
+                                .map(Heading::title)
+                                .map(markdownStripper::strip)
+                                .toList());
+                if (wholeDocument) {
+                    headingCharacters.set(headingStart, body.length());
+                    prefixes.put(body.length(), prefix);
+                }
                 previousQuestion = line.stripTrailing().endsWith("?");
                 continue;
             }
 
-            if (type == WikiDocumentType.REFERENCE && i + 1 < lines.size()) {
+            if (i + 1 < lines.size()) {
                 List<String> headers = cells(line);
                 List<String> separator = cells(lines.get(i + 1));
                 if (!headers.isEmpty()
                         && headers.size() == separator.size()
                         && separator.stream()
                                 .allMatch(cell -> TABLE_SEPARATOR.matcher(cell).matches())) {
-                    flush(passages, body, prefix);
+                    boolean reference = type == WikiDocumentType.REFERENCE;
+                    if (reference) flush(passages, body, prefix);
                     i++;
-                    while (i + 1 < lines.size() && passages.size() < PassageSplitter.MAX_PASSAGES) {
+                    while (i + 1 < lines.size()) {
                         List<String> row = cells(lines.get(i + 1));
                         if (row.isEmpty()) break;
                         i++;
-                        splitUnit(passages, tableRow(headers, row), prefix);
+                        String pairs = tableRow(headers, row);
+                        if (reference) {
+                            splitUnit(passages, pairs, prefix);
+                        } else {
+                            appendLine(body, pairs);
+                        }
                     }
                     continue;
                 }
@@ -97,20 +123,31 @@ public class TypedChunker {
                 flush(passages, body, prefix);
             }
             appendLine(body, line);
-            hasText |= !trimmed.isEmpty();
             previousQuestion = question;
         }
 
         if (wholeDocument) {
-            if (hasText) {
+            String unit = body.toString();
+            String projected = markdownStripper.project(unit);
+            if (hasBodyText(projected, headingCharacters)) {
                 PassageSplitter.append(
-                        passages, body.toString(), MAX_CHARACTERS, true, offset -> prefixes.floorEntry(offset)
+                        passages, unit, projected, MAX_CHARACTERS, true, offset -> prefixes.floorEntry(offset)
                                 .getValue());
             }
         } else {
             flush(passages, body, prefix);
         }
         return List.copyOf(passages);
+    }
+
+    private static boolean hasBodyText(String projected, BitSet headingCharacters) {
+        for (int i = headingCharacters.nextClearBit(0);
+                i < projected.length();
+                i = headingCharacters.nextClearBit(i + 1)) {
+            char character = projected.charAt(i);
+            if (character != '\0' && !Character.isWhitespace(character)) return true;
+        }
+        return false;
     }
 
     private static Heading heading(List<String> lines, int index) {
@@ -171,15 +208,15 @@ public class TypedChunker {
         body.append(line).append('\n');
     }
 
-    private static void flush(List<String> passages, StringBuilder body, String prefix) {
+    private void flush(List<String> passages, StringBuilder body, String prefix) {
         if (!body.isEmpty()) {
             splitUnit(passages, body.toString(), prefix);
             body.setLength(0);
         }
     }
 
-    private static void splitUnit(List<String> passages, String body, String prefix) {
-        PassageSplitter.append(passages, body, MAX_CHARACTERS, true, offset -> prefix);
+    private void splitUnit(List<String> passages, String body, String prefix) {
+        PassageSplitter.append(passages, body, markdownStripper.project(body), MAX_CHARACTERS, true, offset -> prefix);
     }
 
     private record Heading(int level, String title, boolean setext) {}

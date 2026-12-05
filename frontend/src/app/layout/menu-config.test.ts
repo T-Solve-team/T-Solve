@@ -14,7 +14,6 @@ describe('MENUS', () => {
       'Ticket List',
       'Import Tickets',
       'Import History',
-      'Triage History',
       'Knowledge Dashboard',
       'Jira Integration',
     ]);
@@ -22,7 +21,6 @@ describe('MENUS', () => {
     expect(labels(MENUS.ADMIN)).toEqual([
       'User List',
       'Workspace Settings',
-      'Jira Integration',
       'Knowledge Dashboard',
       'Audit Log',
     ]);
@@ -39,7 +37,6 @@ describe('menuFor', () => {
       'Ticket List',
       'Import Tickets',
       'Import History',
-      'Triage History',
       'Knowledge Dashboard',
       'Jira Integration',
       'Wiki',
@@ -48,7 +45,6 @@ describe('menuFor', () => {
     expect(labels(menuFor(['EMPLOYEE', 'ADMIN', 'TICKET_RESOLVER']))).toEqual([
       'User List',
       'Workspace Settings',
-      'Jira Integration',
       'Knowledge Dashboard',
       'Audit Log',
       'Search',
@@ -56,6 +52,22 @@ describe('menuFor', () => {
       'Knowledge Chatbot',
       'Wiki',
     ]);
+  });
+
+  it('AC-004.5 shows no Triage History item for any role while it is hidden (KAN-491)', () => {
+    const everyRole = [
+      'ADMIN',
+      'PROJECT_MANAGER',
+      'KNOWLEDGE_MANAGER',
+      'TICKET_RESOLVER',
+      'EMPLOYEE',
+    ] as const;
+    expect(labels(menuFor(everyRole))).not.toContain('Triage History');
+  });
+
+  it('AC-004.1 shows Jira Integration to a Project Manager only (KAN-491)', () => {
+    expect(labels(menuFor(['ADMIN', 'EMPLOYEE']))).not.toContain('Jira Integration');
+    expect(labels(menuFor(['PROJECT_MANAGER']))).toContain('Jira Integration');
   });
 
   it('AC-004.2 gives an Employee-only user the Employee menu', () => {

@@ -241,6 +241,15 @@ class IssueCreatedServiceImplTest {
         verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
     }
 
+    @Test
+    void storesNothingAndEnqueuesNoJobForAnIssueCreatedFromAskTsolve_AC_011_8() {
+        service()
+                .receive(
+                        SITE, payload("VPN drops every hour", adf("Reconnect fails."), List.of("vpn", "tsolve-asked")));
+
+        verifyNoInteractions(projectService, repository, jobQueue);
+    }
+
     // The database gives the row its UUID key on insert; the job is queued with that id.
     private void savesRowWithId(UUID id) {
         SuggestionResult row = mock(SuggestionResult.class);

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,9 @@ import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.repository.WikiChunkRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
 import vn.tsolve.wiki.service.DoclingClient;
+import vn.tsolve.wiki.service.MarkdownStripper;
 import vn.tsolve.wiki.service.PassageSplitter;
+import vn.tsolve.wiki.service.TextCleaner;
 import vn.tsolve.wiki.service.TypedChunker;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -54,6 +57,7 @@ class WikiIndexJobHandlerTest {
     private final WikiChunkRepository chunks = mock(WikiChunkRepository.class);
     private final EmbeddingClient embeddings = mock(EmbeddingClient.class);
     private final FileStorage storage = mock(FileStorage.class);
+    private final DoclingClient docling = mock(DoclingClient.class);
     private final Transactions transactions = new Transactions();
     private final UUID id = UUID.randomUUID();
     private WikiIndexJobHandler handler;
@@ -66,8 +70,9 @@ class WikiIndexJobHandlerTest {
                 documents,
                 chunks,
                 new PassageSplitter(),
-                new TypedChunker(),
-                new DoclingClient("", "120s"),
+                new TypedChunker(new MarkdownStripper()),
+                new TextCleaner(),
+                docling,
                 beans.getBeanProvider(FileStorage.class),
                 embeddings,
                 transactions,
@@ -133,6 +138,8 @@ class WikiIndexJobHandlerTest {
         ReflectionTestUtils.setField(document, "documentType", WikiDocumentType.GUIDE);
         when(documents.findById(id)).thenReturn(Optional.of(document));
         when(documents.findForIndexing(id)).thenReturn(Optional.of(document));
+        when(docling.convert(any(), eq("application/pdf")))
+                .thenAnswer(call -> new DoclingClient("", "120s").convert(call.getArgument(0), call.getArgument(1)));
         when(embeddings.embed(List.of("[guide] Guide\nPrivate text"))).thenReturn(List.of(vector(1)));
 
         handler.execute(id);
@@ -146,20 +153,122 @@ class WikiIndexJobHandlerTest {
     }
 
     @Test
+    void cleansMarkdownBeforeRecognizingFaqQuestions_AC_008_5() {
+        typed(WikiDocumentType.FAQ, "Guide", """
+                Contents . . . . 14
+                Q\u200b: First question?
+                Contact infor-
+                mation is here.
+                Q\u200b: Second question?
+                Re\u0301sume\u0301 details follow.""");
+
+        assertThat(embedAndCapture())
+                .containsExactly(
+                        "[faq] Guide\nQ: First question?\nContact information is here.",
+                        "[faq] Guide\nQ: Second question?\nRésumé details follow.");
+    }
+
+    @Test
+    void keepsIndentedCodeOutOfHeadingPaths_BUG_428_AC_008_5() {
+        typed(WikiDocumentType.GUIDE, "Guide", "# Instructions\nFollow these steps.\n    # step\nContinue here.");
+
+        assertThat(embedAndCapture())
+                .containsExactly("[guide] Guide > Instructions\nFollow these steps.\n    # step\nContinue here.");
+    }
+
+    @Test
+    void stripsTypedHeadingNamesAndBodyButKeepsDocumentTitle_AC_008_7() {
+        String title = "**Literal title**\nwith_markdown";
+        typed(
+                WikiDocumentType.GUIDE,
+                title,
+                "# **First section**\n## [Second](https://example.test)\n**Typed body text**");
+
+        assertThat(embedAndCapture())
+                .containsExactly("[guide] " + title + " > First section > Second\nTyped body text");
+    }
+
+    @Test
+    void dropsTypedBodiesByUnicodeLengthAndCaseIndependentWhitespaceIgnoringEquality_AC_008_8() {
+        typed(WikiDocumentType.GUIDE, "Guide", """
+                # Long heading is not body text
+                **abc 123 456**
+                # First retained heading
+                **Été ١٢٣ Việt**
+                # Repeated under a separate heading
+                éTÉ١٢٣\u2003VIỆT
+                # Another passage
+                Another useful body""");
+
+        assertThat(embedAndCapture())
+                .containsExactly(
+                        "[guide] Guide > First retained heading\nÉté ١٢٣ Việt",
+                        "[guide] Guide > Another passage\nAnother useful body");
+    }
+
+    @Test
+    void capsTypedPassagesAfterDroppingDuplicatesAndNoise_AC_007_6() {
+        String noise = "# Empty\n123\n".repeat(205);
+        String distinct = IntStream.range(0, 201)
+                .mapToObj(i -> "# Item " + i + "\nPassage body " + i)
+                .collect(Collectors.joining("\n"));
+        typed(
+                WikiDocumentType.GUIDE,
+                "Guide",
+                "# First\nFirst retained\n# Duplicate\nFIRST RETAINED\n" + noise + distinct);
+
+        assertThat(embedAndCapture())
+                .containsExactlyElementsOf(java.util.stream.Stream.concat(
+                                java.util.stream.Stream.of("[guide] Guide > First\nFirst retained"),
+                                IntStream.range(0, 199)
+                                        .mapToObj(i -> "[guide] Guide > Item " + i + "\nPassage body " + i))
+                        .toList());
+    }
+
+    @Test
+    void capsPlainPassagesAfterDroppingDuplicatesAndKeepsLiteralMarkdown_AC_004_14() {
+        String repeat = ("x".repeat(1000) + "\n\n").repeat(202);
+        List<String> distinct = IntStream.range(0, 200)
+                .mapToObj(i -> "**Body %03d** ".formatted(i) + "z".repeat(982))
+                .toList();
+        published(repeat + String.join("\n\n", distinct));
+
+        var embedded = embedAndCapture();
+        assertThat(embedded).hasSize(200);
+        assertThat(embedded.getFirst()).isEqualTo(plainPassage("x".repeat(1000)));
+        assertThat(embedded.subList(1, 200))
+                .containsExactlyElementsOf(distinct.subList(0, 199).stream()
+                        .map(WikiIndexJobHandlerTest::plainPassage)
+                        .toList());
+    }
+
+    @Test
+    void fallsBackWhenMarkdownPassagesAllDropAndWarnsWithIdAndCause_AC_008_9(CapturedOutput output) {
+        typed(WikiDocumentType.GUIDE, "Guide", "# Useful private heading\n![Private image](https://example.test)");
+
+        assertThat(embedAndCapture()).containsExactly("[guide] Guide\nStored plain text");
+        assertThat(output)
+                .contains("WARN", "document=" + id, "cause=IllegalStateException")
+                .doesNotContain("Useful private heading", "Private image", "Stored plain text");
+    }
+
+    @Test
     void repeatedDeliveryReplacesChunks_AC_004_14() {
-        published("Guide");
-        when(embeddings.embed(List.of(plainPassage("Guide")))).thenReturn(List.of(vector(1)));
+        published("Guide content");
+        when(embeddings.embed(List.of(plainPassage("Guide content")))).thenReturn(List.of(vector(1)));
         handler.execute(id);
         handler.execute(id);
         verify(chunks, times(2)).deleteByDocumentId(id);
-        verify(chunks, times(2)).insert(id, 0, plainPassage("Guide"), Arrays.toString(vector(1)), "bge-m3");
+        verify(chunks, times(2)).insert(id, 0, plainPassage("Guide content"), Arrays.toString(vector(1)), "bge-m3");
         verify(documents, times(2)).updateIndexStatus(id, IndexStatus.INDEXED);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void embeddingFailureKeepsNoNewPassagesAndRecordsFailure_AC_004_15(boolean late, CapturedOutput output) {
-        published(("private document " + "x".repeat(980) + "\n\n").repeat(17));
+        published(IntStream.range(0, 17)
+                .mapToObj(i -> "private document " + i + " " + "x".repeat(980))
+                .collect(Collectors.joining("\n\n")));
         RuntimeException failure =
                 late ? new IllegalStateException("private exception text") : new AiUnavailableException();
         when(embeddings.embed(anyList()))
@@ -188,7 +297,7 @@ class WikiIndexJobHandlerTest {
     @ParameterizedTest
     @ValueSource(strings = {"count", "dimensions", "nonfinite", "null"})
     void unusableEmbeddingIsAFailedRun_AC_004_15(String problem) {
-        published("Guide");
+        published("Guide content");
         float[] vector = vector(1);
         if (problem.equals("nonfinite")) vector[0] = Float.NaN;
         when(embeddings.embed(anyList()))
@@ -236,7 +345,7 @@ class WikiIndexJobHandlerTest {
 
     @Test
     void storageFailureRollsBackAndPropagatesToTheWorker_AC_004_14() {
-        published("Guide");
+        published("Guide content");
         when(embeddings.embed(anyList())).thenReturn(List.of(vector(1)));
         doThrow(new IllegalStateException("storage unavailable"))
                 .when(chunks)
@@ -253,7 +362,7 @@ class WikiIndexJobHandlerTest {
                 .isEqualTo("An unexpected error stopped the embedding.");
     }
 
-    private void published(String content) {
+    private WikiDocument published(String content) {
         WikiDocument document = document(content);
         when(documents.findById(id)).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly())
@@ -264,6 +373,25 @@ class WikiIndexJobHandlerTest {
             assertWriteTransaction();
             return Optional.of(document);
         });
+        return document;
+    }
+
+    private void typed(WikiDocumentType type, String title, String markdown) {
+        WikiDocument document = published("Stored plain text");
+        ReflectionTestUtils.setField(document, "documentType", type);
+        ReflectionTestUtils.setField(document, "title", title);
+        when(docling.convert(any(), eq("application/pdf"))).thenReturn(markdown);
+    }
+
+    private List<String> embedAndCapture() {
+        List<String> passages = new ArrayList<>();
+        when(embeddings.embed(anyList())).thenAnswer(call -> {
+            List<String> batch = call.getArgument(0);
+            passages.addAll(batch);
+            return batch.stream().map(text -> vector(1)).toList();
+        });
+        handler.execute(id);
+        return passages;
     }
 
     private WikiDocument document(String content) {

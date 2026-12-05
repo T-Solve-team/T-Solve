@@ -1,7 +1,6 @@
-import { Button, Flex, Form, Input, Typography } from 'antd';
+import { Button, Flex, Form, Input } from 'antd';
 import type { WorkspaceInfo, WorkspaceUpdateRequest } from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
-import { formatDateTime } from '@/shared/lib/date';
 import { showMessage } from '@/shared/messages';
 import { AppForm, FormField, SectionCard } from '@/shared/ui';
 import { useUpdateWorkspaceInfo } from '../hooks/useWorkspace';
@@ -12,7 +11,7 @@ type WorkspaceInfoFormProps = { workspace: WorkspaceInfo };
 export function WorkspaceInfoForm({ workspace }: WorkspaceInfoFormProps) {
   const [form] = Form.useForm<WorkspaceUpdateRequest>();
   const update = useUpdateWorkspaceInfo();
-  // Only the company name is edited (AC-010.3); T-Solve holds no Jira credential to show (KAN-349).
+  // Only the company name is edited (AC-010.3); the Jira site is in the Ticket trackers section (AC-010.1, KAN-494).
   const loaded = { companyName: workspace.companyName };
 
   function submit(values: WorkspaceUpdateRequest) {
@@ -40,23 +39,6 @@ export function WorkspaceInfoForm({ workspace }: WorkspaceInfoFormProps) {
           rules={[rules.required('Company name'), rules.maxLength('Company name', 100)]}
         >
           <Input autoComplete="organization" count={{ show: true, max: 100 }} />
-        </FormField>
-        <FormField<WorkspaceUpdateRequest> label="Jira site address">
-          <Typography.Text>{workspace.jiraSiteUrl}</Typography.Text>
-        </FormField>
-        <FormField<WorkspaceUpdateRequest>
-          label="Jira App"
-          extra={
-            workspace.jiraAppConnected
-              ? undefined
-              : 'Install the T-Solve Jira App on this Jira site.'
-          }
-        >
-          <Typography.Text>
-            {workspace.jiraAppConnected
-              ? `Connected — last update ${formatDateTime(workspace.jiraAppTokenReceivedAt)}`
-              : 'Not connected'}
-          </Typography.Text>
         </FormField>
         <Flex justify="end" gap="small">
           <Button onClick={() => form.resetFields()}>Cancel</Button>

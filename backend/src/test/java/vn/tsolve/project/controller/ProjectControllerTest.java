@@ -45,6 +45,9 @@ import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.project.dto.CreateProjectRequest;
+import vn.tsolve.project.dto.JiraProjectLink;
+import vn.tsolve.project.dto.JiraProjectListResponse;
+import vn.tsolve.project.dto.JiraProjectResponse;
 import vn.tsolve.project.dto.ProjectConnectionTestRequest;
 import vn.tsolve.project.dto.ProjectConnectionTestResponse;
 import vn.tsolve.project.dto.ProjectListResponse;
@@ -133,6 +136,43 @@ class ProjectControllerTest {
         PreAuthorize access = method.getAnnotation(PreAuthorize.class);
         assertThat(access).isNotNull();
         assertThat(access.value()).contains(Roles.PROJECT_MANAGER).isEqualTo("hasRole('PROJECT_MANAGER')");
+    }
+
+    @Test
+    void declaresProjectManagerAccessOnTheJiraProjectList_AC_010_1() throws Exception {
+        PreAuthorize access =
+                ProjectController.class.getMethod("listJiraProjects").getAnnotation(PreAuthorize.class);
+        assertThat(access).isNotNull();
+        assertThat(access.value()).isEqualTo("hasRole('PROJECT_MANAGER')");
+    }
+
+    @Test
+    @WithTSolveUser
+    void refusesTheJiraProjectListToAnEmployee_AC_010_3() throws Exception {
+        assertNoFieldProblem(mvc.perform(get("/api/v1/projects/jira-projects")), 403, "MSG08");
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void answersTheJiraProjectsWithTheirLinkState_AC_012_1() throws Exception {
+        when(service.listJiraProjects())
+                .thenReturn(new JiraProjectListResponse(List.of(
+                        new JiraProjectResponse("HR", "People", JiraProjectLink.AVAILABLE),
+                        new JiraProjectResponse("OPS", "Operations", JiraProjectLink.LINKED))));
+        mvc.perform(get("/api/v1/projects/jira-projects"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projects[0].jiraProjectKey").value("HR"))
+                .andExpect(jsonPath("$.projects[0].name").value("People"))
+                .andExpect(jsonPath("$.projects[0].link").value("AVAILABLE"))
+                .andExpect(jsonPath("$.projects[1].link").value("LINKED"));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void rendersTheJiraProjectListUnavailable_AC_012_4() throws Exception {
+        when(service.listJiraProjects()).thenThrow(new ProjectTrackerUnavailableException());
+        assertNoFieldProblem(mvc.perform(get("/api/v1/projects/jira-projects")), 503, "MSG06");
     }
 
     @Test
