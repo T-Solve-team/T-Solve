@@ -4,6 +4,8 @@ Master registry of all artifacts in this workspace.
 
 | ID | Type | Module | Status | Path |
 |----|------|--------|--------|------|
+| — | glossary | (all) | draft | artifacts/03-modules/glossary.md |
+| — | change-brief | (many) | draft | artifacts/02-discovery/issue-assist-redesign.md |
 | — | spec | wiki | approved | artifacts/03-modules/wiki/spec.md |
 | — | design | wiki | approved | artifacts/04-plans/wiki/design.md |
 | — | design | wiki | approved | artifacts/04-plans/wiki/iteration-1/design.md |
