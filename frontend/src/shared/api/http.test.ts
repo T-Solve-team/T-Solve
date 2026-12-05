@@ -1,6 +1,10 @@
 import { http as mock, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { markBackground } from '@/shared/api';
+import {
+  downloadWikiDocumentFile,
+  getDownloadWikiDocumentFileUrl,
+  markBackground,
+} from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { env } from '@/shared/config/env';
 import { ApiError } from './errors';
@@ -37,17 +41,29 @@ describe('http (fetch wrapper)', () => {
     await expect(http<{ count: number }>(URL)).resolves.toEqual({ count: 3 });
   });
 
-  it('returns a binary file as an intact Blob (wiki AC-002.19)', async () => {
-    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00, 0x80]);
-    server.use(
-      mock.get(
-        `*${URL}`,
-        () => new HttpResponse(bytes, { headers: { 'Content-Type': 'application/pdf' } }),
-      ),
-    );
-    const body = await http<Blob>(URL);
-    // undici's Blob, not jsdom's: compare the bytes, not the class.
-    expect(new Uint8Array(await body.arrayBuffer())).toEqual(bytes);
+  it.each(['application/pdf', 'application/pdf; name="report.json.pdf"', undefined])(
+    'AC-002.19 returns intact PDF bytes as a Blob for Content-Type %s (BUG-275)',
+    async (contentType) => {
+      const documentId = 'test-document';
+      const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00, 0x80]);
+      const headers = contentType === undefined ? undefined : { 'Content-Type': contentType };
+      server.use(
+        mock.get(
+          `*${getDownloadWikiDocumentFileUrl(documentId)}`,
+          () => new HttpResponse(bytes, { headers }),
+        ),
+      );
+
+      const body = await downloadWikiDocumentFile(documentId);
+
+      expect(Object.prototype.toString.call(body)).toBe('[object Blob]');
+      expect(new Uint8Array(await body.arrayBuffer())).toEqual(bytes);
+    },
+  );
+
+  it('returns undefined for an empty 201 without Content-Type (BUG-275)', async () => {
+    server.use(mock.post(`*${URL}`, () => new HttpResponse(null, { status: 201 })));
+    await expect(http(URL, { method: 'POST' })).resolves.toBeUndefined();
   });
 
   it('returns undefined for 204 No Content', async () => {
