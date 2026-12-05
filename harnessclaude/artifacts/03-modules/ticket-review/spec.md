@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-05 | new STORY-016..019 | **Issue Assist redesign (ADR-0004).** New STORY-016 (a new version of source Update is reviewed as a Solution Form ticket; the Approve dialog can widen the Solution scope to the whole company, AC-016.1–016.7), STORY-017 (Needs update from feedback and wrong marks, AC-017.1–017.8; thresholds per Project on Project Detail, environment defaults), STORY-018 (the Needs update tab: assign the update, Still right, Withdraw, AC-018.1–018.10), STORY-019 (one Review screen with tabs, AC-019.1–019.3). Decisions D-R1–D-R7 below; Requirements 6–8, Out of Scope, Interface Contracts and Required from other modules follow. Earlier criteria unchanged | Grill session 05/12/2026 (Q10, Q29, Q30, Q33–Q38, Q42), change brief `02-discovery/issue-assist-redesign.md`, ticket-repository STORY-011..013 (approved 05/12). Module owner Phạm Tùng Dương to be told; written by the user's request |
 | 2026-11-26 | STORY-010 | AC-010.8 reworded: the email button links to the ticket's Jira issue (`<Jira site>/browse/<source ticket key>`) instead of Ticket Detail on the Workspace site; no button without a usable https Jira site or a key. AC-010.7: the button reads "Open in Jira" (Reject) or "Update in Jira" (Request Changes) | Staging review (26/11): the writer edits the Solution in the Jira Solution Form, so a link to T-Solve Ticket Detail left them nowhere to act. Only Solution Form tickets are reviewed, so every reviewed ticket has a Jira issue key. Made by the user on behalf of the module owner (Phạm Tùng Dương) for the 01/12 demo |
 | 2026-11-25 | STORY-015 (new) | **Backend and frontend change.** New STORY-015 AI review assist: an on-demand "AI check" on Ticket Detail of a Pending review ticket returns advisory findings (field, severity, issue, suggestion) from `LlmClient`; nothing stored; AI failure → 503 MSG_NEW_AI_REVIEW_1, decisions unaffected. Interface Contracts (new POST route), Required from other modules (ai `LlmClient`), Out of Scope and Definition of Done follow. Earlier criteria unchanged | User, 2026-11-25: the AI reads the Solution and points out what is unsound to the PM. Decisions D1–D10 in `artifacts/04-plans/ticket-review/ai-review-assist-decisions.md` |
 | 2026-11-18 | STORY-014 | AC-014.1: JOB-02's run time comes from `REVIEW_EXPIRY_CRON` (default `0 0 * * *`, also when blank; an invalid value stops the start with an error naming the variable); the time zone stays Asia/Ho_Chi_Minh. AC-014.6: after the third failed attempt, overdue tickets wait for the next scheduled run instead of the next 00:00 | User 18/11 (KAN-336 branch): job schedules go in env so a customer changes them without a code change; the expiry compares due dates with today's Vietnam date, so any run time keeps the same result |
@@ -34,6 +35,18 @@ owner: BA
 
 Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/guidelines and current shared contracts; FE Lead D1/D2 and PR #26 review feedback. User decisions on this date settle scope and filter precedence. The old PR's approved backend specification is not imported as an authorization to change backend or shared infrastructure. D1 keeps multi-ticket Request Changes with one comment; D2 removes the impossible empty-Solution check and MSG20. Existing 1,000-character form limits and the previously agreed 500-ticket batch limit are retained. Production canonical Ticket integration, audit, Jira delivery and backend security remain future work.
 
+## Decisions of the Issue Assist redesign (2026-12-05)
+
+| # | Question | Decision |
+|---|----------|----------|
+| D-R1 | Is a new version (source Update, ticket-repository D46) reviewed like a Solution Form ticket | Yes, everywhere in this spec: Review Queue, Approve, Reject, Request Changes, Expired, send-back, JOB-02, emails, Jira feedback and Review History. Rejecting it returns the Ticket it replaces to Needs update in the same transaction (ticket-repository AC-013.8). |
+| D-R2 | Where the Solution scope COMPANY is set | In the Approve dialog: a box "Use for the whole company", off by default, applied to every Ticket of that Approve; ignored for a Ticket whose scope is PROJECT (ticket-repository D52). |
+| D-R3 | Needs update signals (ADR-0004) and their thresholds | (1) helpful rate under the helpful-rate threshold (default 0.5) with at least the minimum number of ratings (default 5); (2) at least the wrong-mark threshold (default 2) of different Ticket Resolvers marking a suggestion of it wrong within the window (default 30 days). The four thresholds are per Project: the Project Manager sets them on Project Detail (`project-integration`, port `NeedsUpdateThresholds`); the environment variables `REVIEW_NEEDS_UPDATE_HELPFUL_RATE`, `REVIEW_NEEDS_UPDATE_MIN_RATINGS`, `REVIEW_NEEDS_UPDATE_WRONG_MARKS` and `REVIEW_NEEDS_UPDATE_WRONG_DAYS` are the defaults for a Project with no value (user decision 2026-12-05). The third signal, a report, is ticket-repository AC-012.1. Only ratings, marks and reports made after the Ticket's last STILL_RIGHT decision count. |
+| D-R4 | When the signals are checked | When a rating is recorded or changed (`search` feedback) and when a suggestion is marked wrong (`triage`), for that Ticket only; no scheduled scan. |
+| D-R5 | Where the wrong marks come from | A port `SuggestionWrongMarks` that `triage` implements; until then the stand-in returns no mark, so signal (2) never fires. |
+| D-R6 | Who may be assigned an update | An Active account of the Workspace with the Ticket Resolver or Project Manager role that may open the Ticket (ticket-repository AC-008.1); stored as `update_assignee_id` on the Ticket in Needs update, replacing any earlier one. |
+| D-R7 | Telling the writer, the assignee and the Project Manager | Not in this module: the `notification` module sends it on the "tickets need update" event and on assignment. |
+
 ## Requirements
 
 ### Functional
@@ -43,6 +56,9 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
 3. Preserve the current Department filter and sortable Project column; no Project filter.
 4. Treat the OpenAPI changes in STORY-001 through STORY-008 as proposals. STORY-009 covers production integration for the KAN-24 operations.
 5. Implement the production queue, eligible ids, Ticket Detail and three review decisions under STORY-009. Use the Department filter agreed for the merged queue.
+6. A new version of a Solution (source Update) is reviewed exactly like a Solution Form ticket, and the Project Manager may widen a Solution to the whole company when approving it (STORY-016).
+7. A Published Solution that people rate poorly or that Resolvers mark wrong moves to Needs update by itself; the Project Manager assigns its update, confirms it is still right, or withdraws it (STORY-017, STORY-018, ADR-0004).
+8. Review Queue, Expired, Needs update and Review History are tabs of one Review screen (STORY-019).
 
 ### Non-Functional
 
@@ -226,11 +242,61 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
   - AC-015.7: IF the caller is unauthenticated, does not manage the ticket's Project, the ticket is in another Workspace, or the ticket is not a Pending review Solution Form ticket, THEN THE API SHALL return 401, 403, 404 or 409 respectively without calling the AI.
   - AC-015.8: THE backend SHALL store no finding, record no review decision and no audit entry, and log no ticket text or AI answer; findings SHALL not be shown to the writer.
 
+### STORY-016: Review new versions and widen the Solution scope
+
+- As a Project Manager, I want a new version of a Solution reviewed like any submitted Solution, and to choose on approval whether a Solution serves the whole company, so that updates are checked and good knowledge travels.
+- Acceptance:
+  - AC-016.1: THE system SHALL treat a Ticket of source Update as a Solution Form ticket in every criterion of STORY-009 to STORY-015 (D-R1).
+  - AC-016.2: WHEN a Project Manager rejects a Ticket of source Update, THE backend SHALL, in the same transaction, move the Ticket it replaces back to Needs update (ticket-repository AC-013.8).
+  - AC-016.3: WHEN a Project Manager approves Tickets with "Use for the whole company" checked, THE backend SHALL, in the same transaction as the approval, set the Solution scope of each approved Ticket whose scope is DEPARTMENT to COMPANY, and SHALL leave a Ticket of scope PROJECT unchanged (D-R2).
+  - AC-016.4: WHEN a Project Manager approves Tickets without that box checked, THE backend SHALL leave their Solution scope unchanged.
+  - AC-016.5: WHEN the Approve dialog opens, THE frontend SHALL show "Use for the whole company" unchecked; WHILE every selected Ticket has scope PROJECT, THE frontend SHALL show the box disabled with the explanation "Restricted in Jira: this Project only".
+  - AC-016.6: WHEN Review Queue or Ticket Detail shows a Ticket of source Update, THE frontend SHALL show its version ("v2") and a link to the version it replaces.
+  - AC-016.7: IF `useForWholeCompany` is not a boolean, THEN THE API SHALL refuse the Approve with 400 and change no Ticket; IF moving the replaced Ticket back to Needs update fails, THEN THE backend SHALL roll back the Reject and change no Ticket.
+
+### STORY-017: Needs update from feedback and wrong marks
+
+- As a Reporter, I want a Solution that people find unhelpful or wrong to stop being sent automatically, so that I am not answered with bad knowledge.
+- Acceptance:
+  - AC-017.1: WHEN a rating of a Published Ticket is recorded or changed, THE backend SHALL count the HELPFUL and NOT_HELPFUL ratings of that Ticket made after its last STILL_RIGHT decision; IF there are at least the minimum number of ratings of the Ticket's Project and HELPFUL ÷ all is below its helpful-rate threshold (D-R3), THEN THE backend SHALL move the Ticket to Needs update (D-R3, D-R4).
+  - AC-017.2: WHEN a suggestion of a Published Ticket is marked wrong, THE backend SHALL count the different Ticket Resolvers who marked a suggestion of that Ticket wrong within the window of the Ticket's Project and after its last STILL_RIGHT decision; IF there are at least the wrong-mark threshold of that Project (D-R3), THEN THE backend SHALL move the Ticket to Needs update (D-R3, D-R4).
+  - AC-017.3: WHEN the backend moves a Ticket to Needs update under AC-017.1 or AC-017.2, THE backend SHALL use the ticket-repository transition step (AC-012.4) and store one NEEDS_UPDATE decision with no user and the signal as its reason ("Low helpful rate: 2 of 6" or "Marked wrong by 2 Resolvers in 30 days").
+  - AC-017.4: IF the Ticket is not Published when a signal is checked, THEN THE backend SHALL change nothing.
+  - AC-017.5: THE backend SHALL read the four environment defaults of D-R3 at start (0.5, 5, 2 and 30 when unset or blank) and SHALL use them for a Project whose threshold is not set; IF a value is not a number in its range (rate 0–1, counts and days whole numbers of at least 1), THEN THE backend SHALL fail to start with an error naming the variable.
+  - AC-017.8: WHILE `project-integration` provides no `NeedsUpdateThresholds`, THE stand-in SHALL return no Project value, so the environment defaults apply to every Project.
+  - AC-017.6: WHILE no module provides `SuggestionWrongMarks`, THE stand-in SHALL return no mark (D-R5).
+  - AC-017.7: IF checking a signal fails, THEN THE rating or mark that triggered it SHALL still be saved, and THE backend SHALL log the failure with the Ticket UUID only.
+
+### STORY-018: The Needs update tab
+
+- As a Project Manager, I want one list of the Solutions in Needs update of my Projects, with why they are there, so that I get each one updated, confirmed or withdrawn.
+- Acceptance:
+  - AC-018.1: WHEN a Project Manager queries GET `/api/v1/needs-update-tickets`, THE API SHALL use the signed-in Workspace and return only Tickets in Needs update of Projects they manage, each with ticket UUID, source key, version, title, Project, writer name, the time it entered Needs update, its signals (number of reports, helpful rate with its number of ratings, number of wrong marks in the window), the assignee's name and the status of its open new version if any, paged with the existing conventions, oldest entry first by default, with the same Department filter as the Review Queue.
+  - AC-018.2: WHEN a Project Manager assigns the update of a Ticket in Needs update of a Project they manage to an account allowed by D-R6, THE backend SHALL store that account as the Ticket's update assignee, replacing any earlier one, and record one audit entry with the caller and the assignee.
+  - AC-018.3: IF the assignee is not allowed by D-R6, THEN THE API SHALL refuse the assignment with 400 and change nothing; IF the Ticket is not in Needs update, THEN with 409.
+  - AC-018.4: WHEN a Project Manager confirms "Still right" on Tickets in Needs update of Projects they manage with one nonblank reason of at most 1,000 characters, THE backend SHALL, in one transaction, move each Ticket to Published through the ticket-repository transition step and store one STILL_RIGHT decision per Ticket with the caller and the reason (D-R3).
+  - AC-018.5: IF a Ticket of a Still right request is not in Needs update or has an open new version, THEN THE API SHALL refuse the whole request with 409 and change no Ticket.
+  - AC-018.6: WHEN Review History returns a NEEDS_UPDATE or STILL_RIGHT decision, THE API SHALL report it with that value and its stored text as reason, and the decision filter SHALL accept both values; a NEEDS_UPDATE decision with no user SHALL have actorName "T-Solve".
+  - AC-018.7: IF the caller is unauthenticated, lacks Project Manager, or a Ticket belongs to a Project they do not manage or to another Workspace, THEN THE API SHALL refuse the list, the assignment and Still right with 401, 403 or 404 and expose no Ticket.
+  - AC-018.8: WHEN the Needs update tab loads, THE frontend SHALL show one row per Ticket with the fields of AC-018.1 and a link to its Ticket Detail; IF there is none, THEN it SHALL show MSG04.
+  - AC-018.9: WHILE a row is selected, THE frontend SHALL offer Assign update (a picker of the allowed accounts), Still right (a dialog with a required reason) and Withdraw (the existing Unpublish, ticket-repository AC-009.1, with MSG21); WHEN an action succeeds, THE frontend SHALL show its message and refresh the tab.
+  - AC-018.10: IF an action is refused, THEN THE frontend SHALL show the message of the error (MSG06 when it names none) and refresh the tab.
+
+### STORY-019: One Review screen with tabs
+
+- As a Project Manager, I want the Review Queue, Expired tickets, Needs update and Review History as tabs of one Review screen, so that all review work is in one place.
+- Acceptance:
+  - AC-019.1: WHEN a Project Manager opens Review, THE frontend SHALL show the tabs Waiting for review, Expired, Needs update and History, the first selected by default, each tab with the content and behaviour of STORY-001 to STORY-013 and STORY-018.
+  - AC-019.2: WHEN the user changes tab, THE frontend SHALL keep the tab in the URL, and the old routes of Review Queue, Expired Tickets and Review History SHALL open Review on their tab.
+  - AC-019.3: IF the URL names an unknown tab, THEN THE frontend SHALL open Waiting for review.
+
 ## Out of Scope
 
 - General audit writer, notification channels other than STORY-010 email, and real-time updates of screens other than the Review Queue (STORY-012). STORY-009 stores Review decisions and exposes Request Changes feedback to the writer in Jira. The KAN-162 retry limit of three attempts in one hour, a logo image, a Vietnamese or per-user language email, and email for decisions other than Reject and Request Changes are not part of STORY-010.
 - A WebSocket channel (STORY-012 uses SSE only). STORY-013 (KAN-156) serves and sends back tickets that are already EXPIRED; it does not move tickets to EXPIRED (STORY-014, KAN-157, does), rename `project.review_range`, or offer send-back on Ticket Detail. STORY-014 does not serve the Expired list, notify the writer or a Project Manager of an expiry, register JOB-02 per Workspace on provisioning (KAN-161), or retry beyond 3 attempts per night. KAN-158 delivers frontend, a proposed API and in-memory fixtures. KAN-159 displays historical Unpublish/Republish records without adding those mutation workflows; STORY-011 and STORY-013 serve the stored Approve, Reject, Request Changes and Send back decisions, so the UNPUBLISH and REPUBLISH filters return an empty page.
 - STORY-015 does not run on submit, store or cache findings, read Evidence files, prefill the Reject or Request Changes comment from findings, or show findings to the writer.
+- The Project Detail fields that set the four thresholds and where they are stored — `project-integration` (D-R3).
+- STORY-016 to STORY-019 do not send notifications (the `notification` module does, D-R7), mark suggestions wrong (`triage`), record ratings (`search`), create or edit a new version (ticket-repository STORY-013), or offer COMPANY scope at import.
 - Importing PR #26 or changing/closing it; creating or pushing the replacement PR still requires the user to request that action.
 
 ## Interface Contracts
@@ -248,7 +314,11 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
 
 - STORY-015 adds POST `/api/v1/tickets/{ticketId}/ai-review` (no body, Project Manager) → 200 `AiReviewResult` `{findings: AiReviewFinding[]}`, `AiReviewFinding` = `{field, severity, issue, suggestion}` with the enums of AC-015.4; errors 401/403/404/409 as the review Problem contract and 503 `MSG_NEW_AI_REVIEW_1`. New message ids MSG_NEW_AI_REVIEW_1 (AI check unavailable) and MSG_NEW_AI_REVIEW_2 (no issues found); their texts go to System_Messages.
 
+- STORY-016 to STORY-019 (Change 2026-12-05): the Approve request gains optional `useForWholeCompany` (boolean, default false). New GET `/api/v1/needs-update-tickets` (Department filter, page, size, sort) → `NeedsUpdateTicketPage`; POST `/api/v1/reviews/assign-update` `{ticketId, assigneeId}` → 204; POST `/api/v1/reviews/still-right` `{ticketIds (1–500), reason}` → `{count}`; GET `/api/v1/needs-update-tickets/{ticketId}/assignees` → the accounts of D-R6. The Review History `decision` enum gains NEEDS_UPDATE and STILL_RIGHT. Settings `REVIEW_NEEDS_UPDATE_HELPFUL_RATE`, `REVIEW_NEEDS_UPDATE_MIN_RATINGS`, `REVIEW_NEEDS_UPDATE_WRONG_MARKS`, `REVIEW_NEEDS_UPDATE_WRONG_DAYS` go to `.env.example`.
+
 ### Required from other modules
+
+STORY-016 to STORY-018 require ticket-repository STORY-011 to STORY-013 (Solution scope, the Needs update transition step, `update_assignee_id`, source Update and the version chain); `search` to publish an event when a rating is recorded or changed; `triage` to implement `SuggestionWrongMarks` (stand-in until then); `project-integration` to implement `NeedsUpdateThresholds(projectId)` → the four Project thresholds, each optional (stand-in until then).
 
 STORY-015 requires ai `LlmClient` chat with a JSON schema (ai STORY-001) and its `AiUnavailableException` on failure.
 
