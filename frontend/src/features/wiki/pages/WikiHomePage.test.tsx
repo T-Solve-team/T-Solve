@@ -134,7 +134,7 @@ describe('WikiHomePage', () => {
     await waitFor(() => expect(rowLink('VPN guide')).toHaveTextContent('Indexed'), {
       timeout: 6000,
     });
-  }, 15000);
+  });
 
   it('AC-002.14 shows the navigator, the list pane with document rows and the preview pane (BUG-254, BUG-255)', async () => {
     const { box } = await openHome();

@@ -192,7 +192,7 @@ describe('ProjectDetailPage', () => {
     await user.click(await screen.findByRole('tab', { name: 'Search' })); // opens on From Jira (AC-011.6)
     const candidates = await screen.findByRole('table', { name: 'Member candidates' });
     expect(
-      await within(candidates).findByRole('row', { name: /Trần Thị Lan/ }, { timeout: 3000 }),
+      await within(candidates).findByRole('row', { name: /Trần Thị Lan/ }),
     ).toBeInTheDocument();
   });
 

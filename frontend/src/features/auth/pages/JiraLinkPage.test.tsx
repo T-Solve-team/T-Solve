@@ -32,8 +32,6 @@ function findText(...parts: string[]) {
       Array.from(element.children).every(
         (child) => !parts.every((part) => child.textContent.includes(part)),
       ),
-    {},
-    { timeout: 2500 },
   );
 }
 
@@ -54,7 +52,7 @@ describe('Jira link confirm page', () => {
     const fullUrl = '/jira-link?request=Ab-_9xYz0123456789abcdefghijKLMNOPQRSTuvwxy&x=1';
     renderApp(fullUrl, { user: null });
 
-    await waitFor(() => expect(navigateTo).toHaveBeenCalledTimes(1), { timeout: 2500 });
+    await waitFor(() => expect(navigateTo).toHaveBeenCalledTimes(1));
 
     const url = signInTarget();
     expect(url.pathname).toBe('/api/v1/auth/sign-in');
