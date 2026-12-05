@@ -28,7 +28,7 @@ Shared inputs, read-only for every work package:
 
 ## 3. Step 0 — before anyone starts (PO)
 
-1. Commit the shared inputs and the four approved specs on `docs/KAN-<n>-issue-assist-specs-base` and push it.
+1. Commit the shared inputs and the four approved specs on `docs/KAN-499-harnessclaude-issue-assist-specs-base` (Jira KAN-499) and push it — done 05/12.
 2. Every work package branches **from that branch** (not from `main`):
    `docs/KAN-<m>-<module>-issue-assist-spec`, one Jira issue per work package.
 3. Fill in the owner column of section 4 and create the Jira issues.
