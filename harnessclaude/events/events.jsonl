@@ -2553,3 +2553,9 @@
 {"ts":"2026-12-05T10:15:07.713Z","type":"spec-approved","module":"tracker","specHash":"bfa439c47145a4b79aff1cb7e17dc1a35980d595ac4f59dc03043042d9ddd124"}
 {"ts":"2026-12-05T10:47:58.956Z","type":"module-status","module":"notification","from":null,"to":"decomposed"}
 {"ts":"2026-12-05T10:47:58.984Z","type":"module-status","module":"knowledge-gap","from":null,"to":"decomposed"}
+{"ts":"2026-12-05T13:28:01.953Z","type":"feature-status","module":"ticket-review","feature":"review-update-version","from":null,"to":"pending"}
+{"ts":"2026-12-05T13:28:02.001Z","type":"feature-status","module":"ticket-review","feature":"review-whole-company","from":null,"to":"pending"}
+{"ts":"2026-12-05T13:28:02.059Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-signals","from":null,"to":"pending"}
+{"ts":"2026-12-05T13:28:02.115Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":null,"to":"pending"}
+{"ts":"2026-12-05T13:28:02.181Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-tab","from":null,"to":"pending"}
+{"ts":"2026-12-05T13:28:02.242Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":null,"to":"pending"}

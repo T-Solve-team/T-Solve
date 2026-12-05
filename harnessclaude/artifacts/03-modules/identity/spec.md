@@ -13,6 +13,8 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-05 | STORY-005, STORY-006, STORY-007, STORY-013, STORY-014 | **Review of PR #399 (Hiếu, 05/12): Add user kept as a fallback; a Project's only Project Manager cannot be deactivated.** Decision ID12 revised and ID19 added. Un-retired (retired only in this unmerged change): AC-005.1 to AC-005.13 and AC-005.16; STORY-005 is "Add a user account" again. Reworded: AC-005.4, .5, .9, .12 (an Account added by hand has source T_SOLVE and only the Roles Admin and Knowledge Manager; its Department is optional), AC-005.17 (back to the creation audit event), AC-006.2, .5, .6, .14 (a deactivation is refused with 409 `MSG_NEW_IDENTITY_2` while the Account is the only Active Project Manager of an `ACTIVE` Project; the Project Manager is changed in Jira), AC-007.9 (lists those Projects with no recipient), AC-007.10 and .13 (the Department of a T_SOLVE Account stays editable), AC-014.2, .4, .5 (Add user and its take-over by the synchronisation instead of its removal). New catalog message `MSG_NEW_IDENTITY_2` | Review comments of trhieudev1309 on PR #399; user (Dương), 05/12: a hand-added Account is taken over by the synchronisation when its email appears in Jira; the Project Manager check blocks the deactivation and the change is made in Jira |
+| 2026-12-05 | new STORY-012..016; STORY-001, 005, 006, 007, 008 | **Issue Assist redesign, WP-09 (KAN-508): Jira user, role and group synchronisation (ADR-0005).** Decisions ID1–ID18. New STORY-012 (the Jira mapping: Jira project role → Project role, Jira group → Department, Project category → Department, AC-012.1–012.10), STORY-013 (the synchronisation every 15 minutes and on "Sync now", matched by email, AC-013.1–013.22), STORY-014 (synchronised fields read-only "From Jira"; Admin assigns only Admin and Knowledge Manager by hand, AC-014.1–014.7), STORY-015 (ports `ProjectRoles`, `ProjectCategoryDepartments` and the Account lookup, AC-015.1–015.7), STORY-016 (a Project Manager change hands over and tells both people through `NotificationService.notify` PROJECT_HANDED_OVER, AC-016.1–016.6). Retired: STORY-005 Add user except AC-005.14 and .15 (AC-005.1–.13, .16; AC-005.17 reworded), STORY-008 Project handover (AC-008.1–.9), the manual Jira link (AC-001.38, .69–.72, .75), AC-007.5 and AC-007.18 (Resolver removal). Reworded: AC-001.16 (the Google name only for an Account not from Jira), AC-001.79 (the synchronisation keeps one link per Account), AC-005.17, AC-006.2, AC-006.5, .6, .14, .15, AC-007.2, .9, .10, .12, .13, .16, .17, .19, .20 (no Project handover and no editing of Project Manager, Resolver or Department; several Project Managers per Project). Requirements, Out of Scope, Interface Contracts and "Proposed shared changes" follow; tasks.md Task 13 (KAN-111) marked retired | Brief `02-discovery/issue-assist-redesign.md` stories 71–75, 77, 78; handoff WP-09; user decisions 05/12 (Q1–Q18, Decisions ID1–ID18) |
 | 2026-11-30 | STORY-003 | Add AC-003.24: My Solutions is temporarily hidden on My Profile for every Role and sends no request. AC-003.11 to .14 and .20 to .23 are kept and apply again when it is shown | KAN-489; its backend is not ready for the demo (Hiếu, 30/11) |
 | 2026-11-30 | STORY-001 | **Add AC-001.79: one Jira account link per Account.** An Account is linked to at most one ticket tracker account in a Workspace; confirming a link to another one replaces the Account's earlier link (MSG75, no new message), and the database change keeps only each Account's most recent link. AC-001.71 is unchanged (a tracker account still has one link) | User, 30/11: one person should be linked to only one T-Solve account and the reverse; chose "replace the old link" over "refuse with a new message" |
 | 2026-11-17 | STORY-005, STORY-006, STORY-007, STORY-009 | **Up to three Knowledge Managers per Space.** A Space may have one to three Knowledge Managers instead of at most one. Reworded AC-005.6, AC-005.13, AC-005.14, AC-007.2 and AC-007.14 (MSG117 now means the Space already has three; its text becomes "`{space_name}` already has the maximum of 3 Knowledge Managers."); AC-006.2, AC-006.5, AC-006.14, AC-007.9, AC-007.16, AC-009.1 and AC-009.2 (a Space needs a handover only when the outgoing Account is its only Active Knowledge Manager; affected Spaces are decided with the Space rows locked); AC-006.15 and AC-007.19 (the outgoing Account's `space_manager` rows are removed). Store: the `space_manager` key becomes (`space_id`, `user_id`), as in the Database Tables baseline. No criterion added or removed. The wiki module's "the Space's Knowledge Manager" (GBR-32) means any Knowledge Manager of the Space | User (Dương), 2026-11-17: several Knowledge Managers per Space; handover only for the last Active one; at most 3; MSG117 text "already has the maximum of 3" |
@@ -60,6 +62,34 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 | 2026-11-12 | STORY-002 | AC-002.3: one sentence added, the reason is also `DEACTIVATED` when the Account no longer exists (the session filter's Account-row-gone path, which answers 401 `MSG07`). No criterion is added or removed | KAN-312 Task 27b QA plan Q3 = B (Hiếu, 12/11) |
 | 2026-11-18 | STORY-001 | **Add AC-001.78 (KAN-367, project-integration STORY-011).** `JiraAccountLinkLookup.linkedAccountIds` answers, for given ticket tracker account ids, the account each is linked to in the bound Workspace, whatever the account's status. No other criterion changed | project-integration STORY-011 must say why a linked person cannot be added (not Active, not a Ticket Resolver) |
 
+## Decisions (Issue Assist redesign, WP-09, 05/12/2026)
+
+User decisions of 05/12 (Q1–Q18, each the recommendation unless marked; ID12 revised and ID19 added after the review of PR #399). Terms: a **Project role** is an Account's
+role in one Project, `PROJECT_MANAGER` or `MEMBER` in `project_membership`; a Project's **Resolvers** are its
+Active Accounts with a `MEMBER` row; a **synchronised Account** is one whose source is Jira.
+
+| Id | Topic | Decision |
+|----|-------|----------|
+| ID1 | Who owns Project roles (Q1) | `identity` owns who is a Project Manager or a Resolver of a Project and offers the port `ProjectRoles`; `project-integration` implements the tracker's `ProjectResolvers` from `ProjectRoles` plus its own default Resolver (to be confirmed with WP-07, Đặng Tấn Bình, on the PR). |
+| ID2 | Source of Project roles (Q2) | Jira project roles. The Admin maps a Jira project role to a Project role; the synchronisation writes `project_membership`, read-only, labelled "From Jira" (ADR-0005). Adding and removing members by hand in Project Detail ends (shared change for WP-07). |
+| ID3 | Project Managers per Project (Q3) | Several: every person of a role mapped to Project Manager is a Project Manager of the Project. The rule "at most one `PROJECT_MANAGER` row per Project" is dropped. |
+| ID4 | Workspace Roles PROJECT_MANAGER and TICKET_RESOLVER (Q4) | Derived: an Account holds PROJECT_MANAGER while it is a Project Manager of at least one Project and TICKET_RESOLVER while it is a Resolver of at least one Project; both read-only. The Admin assigns only ADMIN and KNOWLEDGE_MANAGER by hand (story 74). |
+| ID5 | Department of an Account (Q5) | From the Jira groups mapped to Departments, read-only. One mapped Department → that Department; mapped groups naming two or more Departments → no Department and the mark "Department conflict"; none → no Department. |
+| ID6 | Who is synchronised (Q6) | A Jira user of account type `atlassian`, active, whose email Jira returns, on the Workspace's company domain, and that no other Workspace holds (`workspace_email`). Every other user is skipped and listed with its reason. |
+| ID7 | When (Q7, Q8; Q7 not the recommendation) | Every 15 minutes (`IDENTITY_JIRA_SYNC_INTERVAL_MINUTES`, default 15) and on the Admin's "Sync now". No Jira event: "locked at once" means at the next run, at most one interval later. |
+| ID8 | Locked state (Q9) | A user who leaves the synchronised set becomes `DEACTIVATED` with the reason `REMOVED_FROM_JIRA`; the Admin cannot reactivate it while it is still outside the set; the synchronisation reactivates it when it comes back. No new status. |
+| ID9 | Hand-over on lock (Q10) | The synchronisation opens a hand-over of the Spaces of which the user was the only Active Knowledge Manager; the Admin completes it with the existing Hand Over Responsibilities popup. No recipient is guessed. Projects need no hand-over (ID2). |
+| ID10 | The last Active Admin (Q11) | Never locked by the synchronisation: it stays Active, the run reports a warning and records it in the Audit Log, and it is locked by the first run that finds another Active Admin. |
+| ID11 | Project Manager change (Q12, story 77) | When a run removes a Project Manager from a Project, the recipients are the Project Managers added by that run, else the Project Managers who remain. identity publishes `ProjectHandedOver` (for `knowledge-gap`) and calls `NotificationService.notify` with PROJECT_HANDED_OVER for the previous Project Manager and the recipients. The review queue is per Project and follows by itself. A Project left with no Project Manager is handed over when a later run gives it one. |
+| ID12 | Add user (Q13, revised 05/12 after the review of PR #399) | Kept as a fallback for a person the synchronisation cannot add. An Account added by hand has source T_SOLVE, the Roles Employee plus Admin and Knowledge Manager as chosen (never Project Manager or Resolver, ID4) and an optional Department, all editable. WHEN its email later appears in the synchronised set, the run matches it by email and takes it over (source JIRA, its synchronised fields read-only); until then the run never deactivates it. |
+| ID13 | Full name (Q14) | From Jira's display name for a synchronised Account; Google no longer overwrites it. An Account not yet matched (the first Admin) keeps the Google name. |
+| ID14 | Category mapping (Q15) | Owned here, on the same Jira mapping screen; `project-integration` reads it through `ProjectCategoryDepartments`. |
+| ID15 | Jira account link (Q16; not the recommendation) | The synchronisation records the link of every matched user; the manual link confirmation (UC-59 flow) is retired. `JiraAccountLinkLookup` is unchanged. |
+| ID16 | Audit (Q17) | One `ROLE_CHANGE` audit event per Account the run creates or changes, actor "Jira sync", with the values before and after; one per mapping change; nothing for a run that changes nothing. |
+| ID17 | Groups inside a Jira project role (Q18) | Expanded: the members of a group actor of a mapped role get the Project role, as Jira grants it. |
+| ID18 | Both roles in one Project | A person mapped to Project Manager and to Resolver in the same Project is its Project Manager only. While no Jira project role is mapped, the synchronisation changes no `project_membership` row, so a Workspace is not emptied before its Admin maps the roles. |
+| ID19 | Deactivating a Project Manager (05/12, review of PR #399) | An Admin cannot deactivate an Account while it is the only Active Project Manager of an `ACTIVE` Project: the backend answers 409 `MSG_NEW_IDENTITY_2` naming those Projects. The Project Manager is changed in Jira and synchronised ("Sync now"); T-Solve hands over no Project itself (ID2). A deactivation by the synchronisation (ID8) is not blocked: the person has left Jira's roles in the same run. |
+
 ## Requirements
 
 Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to merge into `main`, while preparing KAN-111 scope and spec now. STORY-008 requires approval of this version. On 2026-10-30 the user requested continuing KAN-111 while KAN-110 approaches main: verify the KAN-109 caller first on merged main; the KAN-110 caller and final completion still require KAN-110 on main. It does not authorize backend work or advancing KAN-112.
@@ -71,13 +101,11 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
    and no hand-off code, and has no hand-written OIDC client (K1, K7, K12; ADR-0003). Each Workspace site is an OIDC
    client of Keycloak (the confidential client `tsolve-web`, PKCE `S256`, the site's own redirect URI) and the sign-in
    ends on that site's own callback (GBR-03, GBR-37, D9).
-2. Sign-in has three targets:
+2. Sign-in has two targets (the third, a Jira account link confirmed on the Workspace site, is retired: the Jira synchronisation records the link, decision ID15):
    - a Workspace, started from its Workspace site, through the realm `tsolve`, one Keycloak Organization and one Google
      identity provider per Workspace (K2, K3);
    - the Platform Console, started from `admin.` through the separate realm `tsolve-ops`, with a second factor, and
      allowed only for an allow-listed email (D13, D36, Q1);
-   - a Jira account link, requested by the T-Solve app through `api.` and confirmed by the person on the Workspace
-     site (GBR-19, D1, Q2).
 3. After a Workspace sign-in the callback on the Workspace site creates the session itself; there is no hand-off. The
    session is valid only on that Workspace site and never on `admin.`; an Operator session is valid only on `admin.`
    (GBR-03, D13). A session ends after 8 hours, or after 60 minutes without activity (MSG07); Keycloak's own SSO
@@ -101,6 +129,13 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
 10. Follow KAN-107, KAN-108, KAN-109 and KAN-110 as read from the signed-in user's Jira board on 2026-10-25. KAN-111, inspected in Jira on 2026-10-29, extends that frontend/MSW delivery with explicit Project-handover criteria in STORY-008. KAN-112, inspected in Jira on 2026-10-31, adds Space handover in STORY-009 using MSW and the proposed OpenAPI contract pending backend integration; STORY-001–003 keep their separately specified backend and authentication scope.
 11. Use the existing English screen names, shared UI kit, message catalog, role guards, form validation and registered routes.
 12. Use generated API hooks with TanStack Query and realistic, mutable MSW handlers. Mock checks demonstrate business rules; they do not establish production security guarantees.
+13. Users, Project roles and Departments come from Jira, one way (ADR-0005, decisions ID1–ID18): the Admin maps Jira
+    project roles, Jira groups and Jira project categories (STORY-012); a synchronisation every 15 minutes and on
+    "Sync now" creates, updates, locks and reactivates Accounts matched by email (STORY-013); the synchronised fields
+    are read-only and labelled "From Jira", and only Admin and Knowledge Manager are assigned by hand (STORY-014);
+    "Add user" stays as a fallback for a person the synchronisation cannot add (decision ID12).
+14. identity tells other modules who the Project Managers and Resolvers of a Project are, and which Department a
+    Jira project category maps to (STORY-015), and hands a Project over when its Project Manager changes (STORY-016).
 
 ### Non-Functional
 1. Every acceptance criterion has a test whose name cites its id. Backend: JUnit `…_AC_001_1`. Web app: `it`
@@ -155,7 +190,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-001.15: THE callback SHALL look up the Account only in the database of the callback's Workspace, reached through that Workspace's tenant context bound before the transaction, so an Account of another Workspace is never found or changed (GBR-37).
   - AC-001.16: WHEN every check of AC-001.14 passes, THE backend SHALL:
     - match the Account by `sub`, or, on a first sign-in only, by the verified email, and bind the token's `sub` to that Account (AC-001.12, D14);
-    - set the Account's full name from the `name` claim (unchanged when the claim is empty);
+    - set the Account's full name from the `name` claim (unchanged when the claim is empty) only WHILE the Account's source is T-Solve; a synchronised Account keeps its full name from Jira (decision ID13, AC-013.6);
     - record the sign-in time, and the first sign-in time when the Account has none;
     - create the session of AC-001.18 at once, with no hand-off code.
   - AC-001.18: WHEN the sign-in of AC-001.16 succeeds, THE backend SHALL:
@@ -177,7 +212,6 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-001.32: IF a request to a Workspace site carries an Operator session, THEN THE backend SHALL answer 401 with `code` `MSG123` and not run the endpoint (D13).
   - AC-001.33: IF a request carries an Operator session whose email is no longer in the allow-list, THEN THE backend SHALL end the session and answer 401 with `code` `MSG135`.
   - AC-001.34: THE backend SHALL apply the limits of AC-001.23 to AC-001.25 to Operator sessions as well.
-  - AC-001.38: THE backend SHALL take the Workspace and the ticket tracker account of a Jira account link only from the verified link request of AC-001.69, never from a request parameter, header or cookie (GBR-19).
   - AC-001.40: THE Login screen (1.1.1) SHALL show one button "Sign in with Google" and a message area, and no email, password or sign-up field.
   - AC-001.41: WHEN the user clicks "Sign in with Google", THE Login screen SHALL start the sign-in through fe-foundation's `startSignIn` with the `returnTo` of the Login URL.
   - AC-001.42: WHEN the Login URL has `error` set to MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE Login screen SHALL show that message's catalog text in its message area, as given by fe-foundation's `useSignInMessage` (AC-012.3), with `{google_domain}` filled in from `google_domain` for MSG122. MSG122 SHALL be shown only with a valid `google_domain` (fe-foundation AC-012.4). `error=MSG120` SHALL leave the message area empty; on a suspended Workspace the web app shows the MSG120 full page instead (fe-foundation AC-011.4).
@@ -201,15 +235,10 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-001.66: THE Keycloak realm `tsolve-ops` SHALL have one Google identity provider without `hd`, no tenant identity provider, no self-registration, no username/password login form, brute-force detection on, an SSO Session Max of at most 8 hours and an SSO Session Idle of at most 60 minutes, a required second factor (TOTP or WebAuthn) for every user, and the confidential client `tsolve-console` with PKCE `S256` and the exact redirect URI `TSOLVE_ADMIN_ORIGIN` + `/api/v1/auth/callback` (Q1).
   - AC-001.67: THE Keycloak login and error pages SHALL use the minimal T-Solve theme, and WHERE Keycloak cannot hand a failure back to the callback (an expired Keycloak login session, an unknown identity provider hint, a Keycloak internal error, the person cancelled at Google), THE themed page SHALL show the MSG06 text "Something went wrong. Please try again later." and a "Back to sign-in" link to the base URL of the client that started the request, or to the neutral T-Solve base URL kept in the theme when Keycloak does not know the client (K13, Q6). Google's own `redirect_uri_mismatch` page is never reached by Keycloak or the callback and is not a themed-page case.
   - AC-001.68: THE Keycloak theme SHALL load no script and no resource from a host other than Keycloak's own and SHALL show no link to any Workspace site except that "Back to sign-in" link (K13).
-  - AC-001.69: WHEN `jira-app` asks `JiraLinkRequestService` for a link with a Workspace, a ticket tracker account, the Jira display name and the Jira site name, all taken from a verified Forge Invocation Token, THE backend SHALL store a link request in Redis (random 32-byte id, 10 minutes, usable once, under the key `tsolve:jiralink:<SHA-256 hex of the id>`) holding all four values and return `<the Workspace site origin>/jira-link?request=<id>`, where the origin comes from the configured template `TSOLVE_SITE_ORIGIN_TEMPLATE` (production `https://{slug}.tsolve.io.vn`; dev and tests `http://{slug}.localhost:8080`) (GBR-19, D1, Q2).
-  - AC-001.70: WHEN a browser opens `/jira-link?request=<id>` on that Workspace site and has no session, THE web app SHALL send the person through the sign-in of AC-001.1 with that URL as `returnTo`; WHEN the person is signed in as an Account of that Workspace, THE web app SHALL read the link request with the `GET` of AC-001.75 and show "Link Jira user X (site S) to your account Y?" with a "Link" button and a "Cancel" button, where X and S come from that answer and Y is the name and email of the session's Account, and SHALL record nothing. The route `/jira-link` SHALL sit outside the guest-only, sign-in-required and Workspace-setup guards of the web app: the page checks the session itself and starts the sign-in through `startSignIn`. WHEN the person clicks "Cancel", THE web app SHALL go to the landing page `/`, record nothing and show no new message. IF the `request` query value is missing or bad, THEN THE page SHALL show the MSG141 text and no "Link" button. IF the confirm answers 401, THEN THE page SHALL start the sign-in again through `startSignIn` with the same `returnTo`; IF it answers 403, THEN THE page SHALL show the MSG06 text and offer "Link" again after the CSRF cookie is refreshed.
-  - AC-001.71: WHEN a signed-in person of that Workspace sends `POST /api/v1/auth/jira-link/confirm` with the request id and a valid CSRF token, THE backend SHALL consume the link request, record in that Workspace the Jira account link between the request's ticket tracker account and the session's Account, replacing any earlier link of that ticket tracker account in the Workspace, and answer with MSG75 (`{tracker_name}` = Jira), creating no new session.
-  - AC-001.72: IF the link request is missing, expired, already used or made for another Workspace, THEN THE backend SHALL record no link and answer 400 with `code` `MSG141`, on the confirm POST and on the `GET` of AC-001.75 alike; IF the request has no valid session, THEN THE backend SHALL answer 401 with `code` `MSG07`, and IF the confirm POST has no valid CSRF token, THEN 403 (be-foundation AC-002.11); the checks SHALL run in the order session, then CSRF token, then link request (401 before 403 before 400), so the session filter SHALL run before the CSRF filter; the confirm POST SHALL read and delete the link request in one step whatever the outcome, so a confirm for another Workspace's request uses it up; in every case no link SHALL be recorded.
-  - AC-001.75: WHEN a signed-in person of a Workspace sends `GET /api/v1/auth/jira-link/{requestId}` for a link request made for that Workspace, THE backend SHALL answer 200 with `{ jiraUserName, jiraSiteName }` (the Jira site's name, not the Workspace's) taken from the stored link request, SHALL leave the request in Redis (the GET does not consume it) and SHALL record nothing.
   - AC-001.76: WHEN a request carries a valid Workspace session, THE backend SHALL bind the Workspace of that session (the Workspace id the session holds, after the host check of AC-001.20 has passed) through `TenantScope` for the rest of that request and SHALL remove the binding when the request ends, also when the endpoint throws, so the endpoint reads only that Workspace's database. A request with no valid Workspace session (anonymous, an Operator session, or the hosts `api.` and `login.`) SHALL get no binding, and no default Workspace is ever bound. IF a signed-in request reaches code that needs the Workspace and none is bound, THEN THE backend SHALL answer 500 with `code` `MSG06`, never another Workspace's data (decision of KAN-298: `WebSessionFilter` makes the binding; AC-004.16 states the same 500 for the user list).
   - AC-001.77: WHEN another module asks `JiraAccountLinkLookup` for the Account linked to a ticket tracker account, THE backend SHALL answer, in the Workspace bound by `TenantScope`, the Account of that ticket tracker account's `jira_account_links` row when the Account is Active, and nothing when there is no row or the Account is not Active.
   - AC-001.78: WHEN another module asks `JiraAccountLinkLookup.linkedAccountIds` for a set of ticket tracker account ids, THE backend SHALL answer, in the Workspace bound by `TenantScope`, the account id that each linked one is linked to, whatever the account's status, and nothing for the ids that are not linked.
-  - AC-001.79: THE backend SHALL keep at most one Jira account link per Account in a Workspace (`account_id` unique in `jira_account_links`). WHEN the confirm of AC-001.71 links the session's Account to a ticket tracker account while that Account is linked to another ticket tracker account, THE backend SHALL remove the earlier link and record the new one in one transaction and answer with MSG75; IF the new link cannot be recorded, THEN THE backend SHALL keep the earlier link and answer 500 with `code` `MSG06`. WHEN the database change that adds this rule runs on a company database where one Account has several links, THE backend SHALL keep only that Account's most recent link (latest `linked_at`) and remove the others.
+  - AC-001.79: THE backend SHALL keep at most one Jira account link per Account in a Workspace (`account_id` unique in `jira_account_links`) and one per ticket tracker account. WHEN the Jira synchronisation records the link of a matched Account (AC-013.6) while that Account or that ticket tracker account has another link, THE backend SHALL remove the earlier link and record the new one in one transaction; IF the new link cannot be recorded, THEN THE backend SHALL keep the earlier link and report the user as skipped in that run. WHEN the database change that adds this rule runs on a company database where one Account has several links, THE backend SHALL keep only that Account's most recent link (latest `linked_at`) and remove the others.
 
 ### STORY-002: Log out
 - As an Employee, I want to log out so that my session ends and the next person at this computer sees nothing of
@@ -286,21 +315,21 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-004.18: WHEN the backend starts with the `identity-mock` profile, THE backend SHALL ensure, in the configured Workspace's database, the mock Admin Account, two Active Departments and at least six demo Accounts with mixed Roles, Departments and statuses, adding only the rows that are missing; WHILE the profile is not active, THE backend SHALL seed no such row.
 
 ### STORY-005: Add a user account (KAN-108 / UC-05)
-- As an Admin, I want to add an account using a company email so that the employee can sign in.
+- As an Admin, I want to add an account using a company email so that an employee the Jira synchronisation cannot add can still sign in (fallback, decision ID12).
 - Acceptance:
   - AC-005.1: WHEN an Admin chooses to add a user, THE frontend SHALL open the creation mode of User Detail at `/users/new`.
   - AC-005.2: WHEN an Admin submits a new account, THE frontend SHALL validate required inputs, email format and the SRS email limit of 100 characters using catalog messages.
   - AC-005.3: IF an email is outside the Workspace domain or already belongs to an account, THEN THE mock API SHALL reject creation and THE frontend SHALL display the corresponding catalog validation message without losing form input.
-  - AC-005.4: WHEN a new account is created, THE mock API SHALL include the Employee role and THE frontend SHALL prevent removing that baseline role.
-  - AC-005.5: IF the Project Manager role is selected without a Department, THEN THE frontend SHALL prevent submission and identify the missing field.
+  - AC-005.4: WHEN a new account is created, THE mock API SHALL include the Employee role and THE frontend SHALL prevent removing that baseline role; THE creation mode SHALL offer only the Admin and Knowledge Manager Roles besides Employee (decision ID4).
+  - AC-005.5: THE creation mode SHALL offer the Department as optional and SHALL not offer the Project Manager or Ticket Resolver Role, which come from Jira project roles (decisions ID4, ID12).
   - AC-005.6: WHEN an Admin assigns Knowledge Manager Spaces, THE frontend SHALL use API-provided options and THE mock API SHALL allow up to three Knowledge Managers per Space, returning MSG117 when a requested Space already has three.
   - AC-005.7: WHEN creation succeeds, THE frontend SHALL invalidate affected user queries and display the catalog success feedback.
   - AC-005.8: IF the email belongs to a Deactivated account, THEN THE mock API SHALL reject duplicate creation with MSG111 so the Admin can reactivate the existing account.
 - Acceptance, backend (KAN-108, 2026-11-07):
-  - AC-005.9: WHEN a signed-in Admin sends a valid `POST /api/v1/users`, THE backend SHALL create, in the bound Workspace's database and in one transaction, an Active Account with the trimmed lower-cased email, no full name and no sign-in time, its `user_role` rows for the requested Roles other than EMPLOYEE, its Department and its managed Spaces, and SHALL answer 201 with the `UserAccount` (EMPLOYEE always included).
+  - AC-005.9: WHEN a signed-in Admin sends a valid `POST /api/v1/users`, THE backend SHALL create, in the bound Workspace's database and in one transaction, an Active Account with source T_SOLVE, the trimmed lower-cased email, no full name and no sign-in time, its `user_role` rows for the requested Roles other than EMPLOYEE, its Department (or none) and its managed Spaces, and SHALL answer 201 with the `UserAccount` (EMPLOYEE always included).
   - AC-005.10: IF the email is missing or blank, THEN THE backend SHALL answer 400 MSG01 (`field_name: Email`, field `email`); IF it is longer than 100 characters, THEN 400 MSG02 (`field_name: Email`, `max_length: 100`); IF it is not a valid email or its domain is not the Workspace's company domain (ignoring case), THEN 400 MSG03 (field `email`); in each case THE backend SHALL create nothing.
   - AC-005.11: IF an Account with that email already exists in the bound Workspace, THEN THE backend SHALL answer 409 with MSG11 (field `email`) for an Active Account or MSG111 for a Deactivated one, and SHALL create nothing.
-  - AC-005.12: IF `roles` is missing or holds a value that is not a Role, THEN THE backend SHALL answer 400 MSG01 (`field_name: Roles`, field `roles`); IF `departmentId` names no Active Department of the Workspace, or the Roles include PROJECT_MANAGER without a Department, THEN 400 MSG01 (`field_name: Department`, field `departmentId`); in each case THE backend SHALL create nothing.
+  - AC-005.12: IF `roles` is missing, holds a value that is not a Role, or holds PROJECT_MANAGER or TICKET_RESOLVER, THEN THE backend SHALL answer 400 MSG01 (`field_name: Roles`, field `roles`); IF `departmentId` is present and names no Active Department of the Workspace, THEN 400 MSG01 (`field_name: Department`, field `departmentId`); in each case THE backend SHALL create nothing (decision ID12).
   - AC-005.13: IF `spaceIds` names a Space that is not an Active Space of the Workspace, or the Roles include KNOWLEDGE_MANAGER with no Space, or Spaces are given without KNOWLEDGE_MANAGER, THEN THE backend SHALL answer 400 MSG01 (`field_name: Spaces`, field `spaceIds`); IF a requested Space already has three Knowledge Managers (`space_manager` rows), THEN 409 MSG117 with `space_name` (field `spaceIds`); in each case THE backend SHALL create nothing, and two creations racing for the last free place of a Space SHALL never leave it with more than three.
   - AC-005.14: WHEN a signed-in Admin requests `GET /api/v1/users/creation-options`, THE backend SHALL return the Workspace's company domain and its Active Spaces as `SpaceRef` (UUID public id, name), Spaces that already have Knowledge Managers included, ordered by name ignoring case.
   - AC-005.15: THE backend SHALL take the company domain from `WorkspaceLookup` for the bound Workspace; WHILE the `identity-mock` profile is active and the lookup gives no domain, THE backend SHALL use `tsolve.identity.mock.company-domain`; IF there is still no domain, THEN THE backend SHALL answer 500 MSG06 and create nothing.
@@ -311,11 +340,11 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
 - As an Admin, I want to deactivate departed employees while retaining their account history.
 - Acceptance:
   - AC-006.1: WHEN an Admin activates a Deactivated account, THE frontend SHALL submit the change and refresh its detail and affected list queries after success.
-  - AC-006.2: WHEN an Admin deactivates an account with no Active Project and no Space requiring handover (AC-006.14), THE frontend SHALL request confirmation using MSG57 before submitting the change.
+  - AC-006.2: WHEN an Admin deactivates an account that is the only Active Project Manager of no `ACTIVE` Project and has no Space requiring handover (AC-006.14), THE frontend SHALL request confirmation using MSG57 before submitting the change.
   - AC-006.3: IF the target is the last Active Admin, THEN THE mock API SHALL reject deactivation and THE frontend SHALL display MSG56.
   - AC-006.4: IF the target is the current Admin, THEN THE frontend SHALL disable self-deactivation with MSG112.
-  - AC-006.5: WHEN a Project Manager with Active Projects, or a Knowledge Manager who is the only Active Knowledge Manager (no other Active Account holding KNOWLEDGE_MANAGER has a `space_manager` row for it) of at least one Space, is deactivated, THE frontend SHALL open Hand Over Responsibilities with MSG_NEW_2 and require eligible recipients for every such responsibility before completion; Spaces that keep another Active Knowledge Manager need no handover.
-  - AC-006.6: IF no eligible replacement exists, THEN THE frontend SHALL block completion and display MSG59 for Project Managers or MSG118 for Knowledge Managers.
+  - AC-006.5: WHEN a Knowledge Manager who is the only Active Knowledge Manager (no other Active Account holding KNOWLEDGE_MANAGER has a `space_manager` row for it) of at least one Space is deactivated, THE frontend SHALL open Hand Over Responsibilities with MSG_NEW_2 and require an eligible recipient for every such Space before completion; Spaces that keep another Active Knowledge Manager need no handover, and no Project is handed over in T-Solve (decisions ID2, ID19).
+  - AC-006.6: IF no eligible replacement exists for an affected Space, THEN THE frontend SHALL block completion and display MSG118; IF the Account is the only Active Project Manager of at least one `ACTIVE` Project (the `projects` of AC-007.9), THEN THE frontend SHALL block the deactivation before any handover and display `MSG_NEW_IDENTITY_2` naming those Projects (decision ID19).
   - AC-006.7: WHEN deactivation succeeds, THE mock API SHALL retain the account and its responsibility/history references rather than delete the user.
   - AC-006.8: IF a status update fails or is cancelled, THEN THE frontend SHALL retain the last confirmed status and allow retry without reporting success.
 - Acceptance, backend (KAN-109, 2026-11-10). Sources: `PUT /api/v1/users/{userId}/status` in `tsolve-api.yaml` and the MSW mock (`status-handlers.ts`, `handover.ts`); the eligibility of AC-007.9 and the handover writes of AC-007.19 (KAN-110). A Deactivated Account is refused at sign-in and loses its session under AC-001.13 and AC-001.27, which this change does not alter.
@@ -324,8 +353,8 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-006.11: IF the request is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller lacks the Admin role, THEN 403 MSG08; IF `userId` is not a UUID or names no Account of the bound Workspace, THEN 404 MSG04; in each case it SHALL change nothing.
   - AC-006.12: IF the body is not a JSON object, `status` is missing or is neither `ACTIVE` nor `DEACTIVATED`, `projectHandovers` / `spaceHandovers` is present and not a list of `{projectId | spaceId, recipientId}` strings, or `status` is `ACTIVE` and either list is not empty, THEN THE backend SHALL answer 400 MSG06 and change nothing.
   - AC-006.13: IF the request deactivates the Workspace's only Active Admin, THEN THE backend SHALL answer 409 MSG56; otherwise, IF it deactivates the caller's own Account, THEN 409 MSG112; in both cases it SHALL change nothing, also when two Admins deactivate each other, or one deactivates while another removes an Admin Role under AC-007.15, at the same time (status and role updates are serialized and the Admin rows are locked in the transaction).
-  - AC-006.14: WHEN `status` is `DEACTIVATED`, THE backend SHALL treat as affected every Active Project the Account manages and every Space it manages of which it is the only Active Knowledge Manager (no other Active Account holding KNOWLEDGE_MANAGER has a `space_manager` row for it); IF an affected Project has no eligible recipient under AC-007.9 at submission, THEN it SHALL answer 409 MSG59 with that Project's `department_name`; IF an affected Space has none, THEN 409 MSG118; IF `projectHandovers` / `spaceHandovers` do not name each affected Project / Space exactly once with a currently eligible recipient, or name anything else, THEN 400 MSG01 (`field_name: Hand Over Responsibilities`); in each case it SHALL change nothing. Affected Spaces SHALL be decided with the Space rows locked, so two Knowledge Managers of one Space removed at the same time never leave it without an Active Knowledge Manager.
-  - AC-006.15: WHEN a deactivation is applied, THE backend SHALL make each Project recipient that Project's `PROJECT_MANAGER` (adding or upgrading its membership), turn the Account's row of each handed-over Project into `MEMBER` WHEN the Account holds TICKET_RESOLVER and otherwise remove it, give each Space recipient that Space, remove the Account's `space_manager` rows of every Space it managed, and keep the Account's `PROJECT_MANAGER` rows of non-Active Projects; at most one `PROJECT_MANAGER` row per Project SHALL exist, enforced by the database.
+  - AC-006.14: WHEN `status` is `DEACTIVATED`, IF the Account is the only Active Project Manager (AC-015.2) of at least one `ACTIVE` Project, THEN THE backend SHALL answer 409 `MSG_NEW_IDENTITY_2` with `project_names` (those Projects' Jira project keys, ordered by name ignoring case, comma-separated) (decision ID19); otherwise it SHALL treat as affected every Space the Account manages of which it is the only Active Knowledge Manager (no other Active Account holding KNOWLEDGE_MANAGER has a `space_manager` row for it); IF an affected Space has no eligible recipient under AC-007.9 at submission, THEN 409 MSG118; IF `spaceHandovers` does not name each affected Space exactly once with a currently eligible recipient, names anything else, or `projectHandovers` is not empty, THEN 400 MSG01 (`field_name: Hand Over Responsibilities`); in each case it SHALL change nothing. The Project Manager check SHALL be decided with the Project's `project_membership` rows locked, so a synchronisation run removing another Project Manager at the same time never leaves an `ACTIVE` Project without an Active Project Manager because of this deactivation; affected Spaces SHALL be decided with the Space rows locked, so two Knowledge Managers of one Space removed at the same time never leave it without an Active Knowledge Manager.
+  - AC-006.15: WHEN a deactivation is applied, THE backend SHALL give each Space recipient that Space, remove the Account's `space_manager` rows of every Space it managed, and keep the Account's `project_membership` rows, which the Jira synchronisation alone changes (decision ID2); a Deactivated Account counts as no Project Manager and no Resolver (AC-015.2).
   - AC-006.16: THE backend SHALL check, in this order, AC-006.11, AC-006.12, then for a deactivation AC-006.13 and AC-006.14, answer with the first failure, and commit nothing unless all pass; a database failure after the first write SHALL roll back the whole change. WHEN the Account already has the requested status and no handover is due, THE backend SHALL answer 200 with its `UserDetail` and change nothing.
   - AC-006.17: WHEN a request changes the status or applies a handover, THE backend SHALL record one `ROLE_CHANGE` audit event through `AuditService` (target the Account; details: the status before and after, and the Project and Space handovers with their recipients), which is the only kept history of the former manager; a request that changes nothing SHALL record no event.
   - AC-006.18: THE backend SHALL read and write the rows of AC-006.9 to AC-006.17 only in the Workspace bound by `TenantScope`, so a recipient, Project or Space of another Workspace is never accepted; IF no Workspace is bound, THEN 500 MSG06.
@@ -335,43 +364,27 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
 - As an Admin, I want to update a user's roles and assignments so that their responsibilities match their work.
 - Acceptance:
   - AC-007.1: WHEN an Admin opens an existing User Detail, THE frontend SHALL load the selected user's roles, status, Department and managed Spaces from the API.
-  - AC-007.2: WHEN an Admin saves role and assignment changes, THE mock API SHALL retain Employee, require a Department for Project Managers and allow up to three Knowledge Managers per Space (MSG117 beyond that).
+  - AC-007.2: WHEN an Admin saves role and assignment changes, THE mock API SHALL retain Employee, accept changes only to Admin, Knowledge Manager and managed Spaces, and allow up to three Knowledge Managers per Space (MSG117 beyond that).
   - AC-007.3: WHEN a role or assignment change removes managed responsibilities, THE frontend SHALL require the existing D3 handover flow before submitting the completed change.
   - AC-007.4: IF an Admin attempts to remove their own Admin role, THEN THE frontend SHALL disable that action with MSG113.
-  - AC-007.5: WHEN removing a Ticket Resolver role affects Project membership, THE frontend SHALL request confirmation with MSG78 before submitting the change.
   - AC-007.6: WHEN a role update succeeds, THE frontend SHALL invalidate affected list, detail and session queries so subsequent mock requests use the updated permissions.
   - AC-007.7: IF updating roles or assignments fails, THEN THE frontend SHALL preserve the unsaved form and display the API's catalog error without committing partial changes.
 - Acceptance, backend (KAN-110, 2026-11-07):
   - AC-007.8: WHEN a signed-in Admin requests `GET /api/v1/users/{userId}` for an Account of the bound Workspace, THE backend SHALL return its `UserDetail`: the `UserAccount` fields of AC-004.9; `isCurrentUser` (true when the Account is the caller); `ticketResolverProjectIds` (the Projects where the Account is a `MEMBER`, only WHILE it holds TICKET_RESOLVER, else empty); `projects` (each Project with a `project_membership` row of the Account and a Project Manager, as `UserProject` with the Project's UUID public id, its Jira project key as `name`, its `DepartmentRef`, `isActive` = status `ACTIVE`, and its Project Manager's id; a Project without a Project Manager is left out); `managedSpaces` (the Spaces it manages, as `SpaceRef`).
-  - AC-007.9: WHEN a signed-in Admin requests `GET /api/v1/users/{userId}/handover-options`, THE backend SHALL return one `projects` entry per Active Project the Account manages, whose `recipients` are the other Active Accounts holding PROJECT_MANAGER in that Project's Department, and one `spaces` entry per Space the Account manages of which it is the only Active Knowledge Manager (no other Active Account holding KNOWLEDGE_MANAGER has a `space_manager` row for it), whose `recipients` are the other Active Accounts holding KNOWLEDGE_MANAGER; entries and recipients ordered by name ignoring case.
-  - AC-007.10: WHEN a signed-in Admin sends a valid `PUT /api/v1/users/{userId}`, THE backend SHALL, in one transaction in the bound Workspace's database, replace the Account's `user_role` rows with the requested Roles other than EMPLOYEE, set its Department to `departmentId` as sent, set its managed Spaces to `spaceIds`, apply the handovers and membership changes of AC-007.19, and answer 200 with the updated `UserDetail` (EMPLOYEE always included).
+  - AC-007.9: WHEN a signed-in Admin requests `GET /api/v1/users/{userId}/handover-options`, THE backend SHALL return one `projects` entry per `ACTIVE` Project of which the Account is the only Active Project Manager (AC-015.2), each with an empty `recipients` list (the Project Manager is changed in Jira, decision ID19), and one `spaces` entry per Space the Account manages of which it is the only Active Knowledge Manager (no other Active Account holding KNOWLEDGE_MANAGER has a `space_manager` row for it), whose `recipients` are the other Active Accounts holding KNOWLEDGE_MANAGER; entries and recipients ordered by name ignoring case.
+  - AC-007.10: WHEN a signed-in Admin sends a valid `PUT /api/v1/users/{userId}`, THE backend SHALL, in one transaction in the bound Workspace's database, set the Account's ADMIN and KNOWLEDGE_MANAGER `user_role` rows to the requested ones, keep its PROJECT_MANAGER and TICKET_RESOLVER Roles as the Jira synchronisation set them, keep its Department WHILE its source is JIRA and set it to `departmentId` (or none) WHILE its source is T_SOLVE, set its managed Spaces to `spaceIds`, apply the Space handovers of AC-007.19, and answer 200 with the updated `UserDetail` (EMPLOYEE always included).
   - AC-007.11: IF a request to `GET /api/v1/users/{userId}`, its `handover-options` or `PUT /api/v1/users/{userId}` is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller lacks the Admin role, THEN 403 MSG08; IF `userId` is not a UUID or names no Account of the bound Workspace, THEN 404 MSG04; in each case it SHALL change nothing.
-  - AC-007.12: IF the `PUT` body is not a JSON object, THEN THE backend SHALL answer 400 MSG06 and change nothing; IF `confirmTicketResolverRemoval` is present and not a boolean, or `projectHandovers` / `spaceHandovers` is present and not a list of `{projectId | spaceId, recipientId}` strings, THEN THE backend SHALL answer 400 MSG06 and change nothing, checked after AC-007.15 and before AC-007.16, as the MSW mock does.
-  - AC-007.13: IF `roles` is missing or holds a value that is not a Role, THEN THE backend SHALL answer 400 MSG01 (`field_name: Roles`, field `roles`); IF `departmentId` is missing, is not null and names no Active Department of the Workspace, or the Roles include PROJECT_MANAGER with a null `departmentId`, THEN 400 MSG01 (`field_name: Department`, field `departmentId`); in each case it SHALL change nothing.
+  - AC-007.12: IF the `PUT` body is not a JSON object, THEN THE backend SHALL answer 400 MSG06 and change nothing; IF `projectHandovers` / `spaceHandovers` is present and not a list of `{projectId | spaceId, recipientId}` strings, THEN THE backend SHALL answer 400 MSG06 and change nothing, checked after AC-007.15 and before AC-007.16, as the MSW mock does.
+  - AC-007.13: IF `roles` is missing or holds a value that is not a Role, THEN THE backend SHALL answer 400 MSG01 (`field_name: Roles`, field `roles`); IF `roles` adds or drops PROJECT_MANAGER or TICKET_RESOLVER against the Account's current Roles, THEN 400 MSG01 (`field_name: Roles`, field `roles`); IF the Account's source is JIRA and `departmentId` is present and differs from its current Department, or its source is T_SOLVE and `departmentId` names no Active Department of the Workspace, THEN 400 MSG01 (`field_name: Department`, field `departmentId`); in each case it SHALL change nothing (decisions ID4, ID5, ID12).
   - AC-007.14: IF `spaceIds` names a Space of no Workspace Space, names a HIDDEN Space the Account does not already manage, repeats a Space, is empty while the Roles include KNOWLEDGE_MANAGER, or is not empty while they do not, THEN THE backend SHALL answer 400 MSG01 (`field_name: Spaces`, field `spaceIds`); IF a requested Space the Account does not already manage already has three Knowledge Managers, THEN 409 MSG117 with `space_name` (field `spaceIds`), also when two updates race for its last free place; in each case it SHALL change nothing.
   - AC-007.15: IF the request removes ADMIN from the Workspace's only Active Admin, THEN THE backend SHALL answer 409 MSG56; otherwise, IF it removes ADMIN from the caller's own Account, THEN 409 MSG113; in both cases it SHALL change nothing, also when two Admins remove each other's Admin role at the same time (the Admin rows are locked in the transaction).
-  - AC-007.16: THE backend SHALL treat as affected every Active Project the Account manages WHEN the request drops PROJECT_MANAGER or changes the Department, and every Space the Account manages that is not in `spaceIds` and of which it is the only Active Knowledge Manager (no other Active Account holding KNOWLEDGE_MANAGER has a `space_manager` row for it); affected Spaces SHALL be decided with the Space rows locked, as in AC-006.14.
-  - AC-007.17: IF an affected Project has no eligible recipient under AC-007.9 at submission, THEN THE backend SHALL answer 409 MSG59 with that Project's `department_name`; IF an affected Space has none, THEN 409 MSG118; IF `projectHandovers` / `spaceHandovers` do not name each affected Project / Space exactly once with a currently eligible recipient, or name anything else, THEN 400 MSG01 (`field_name: Hand Over Responsibilities`); in each case it SHALL change nothing.
-  - AC-007.18: IF the Account holds TICKET_RESOLVER, the request drops it and at least one current Project membership would be removed (its `MEMBER` Projects plus the handed-over Projects), THEN WHILE `confirmTicketResolverRemoval` is not true THE backend SHALL answer 409 MSG78 with `user_name` (full name, else email) and `count`, and change nothing.
-  - AC-007.19: WHEN the update is applied, THE backend SHALL make each Project recipient that Project's `PROJECT_MANAGER` (adding or upgrading its membership), give each Space recipient that Space, remove the Account's `space_manager` rows of the Spaces not in `spaceIds`, remove the Account's `MEMBER` rows WHEN TICKET_RESOLVER is dropped, turn the Account's row of a handed-over Project into `MEMBER` WHEN it holds TICKET_RESOLVER after the update and otherwise remove it, and keep its `PROJECT_MANAGER` rows of non-Active Projects and of Projects it still manages; at most one `PROJECT_MANAGER` row per Project SHALL exist, enforced by the database.
-  - AC-007.20: THE backend SHALL check, in this order, AC-007.11, the JSON-object check of AC-007.12, AC-007.13, AC-007.14, AC-007.15, the confirmation and handover shape checks of AC-007.12, then AC-007.16 to AC-007.18, answer with the first failure, and commit nothing unless all pass; a database failure after the first write SHALL roll back the whole update.
+  - AC-007.16: THE backend SHALL treat as affected every Space the Account manages that is not in `spaceIds` and of which it is the only Active Knowledge Manager (no other Active Account holding KNOWLEDGE_MANAGER has a `space_manager` row for it); affected Spaces SHALL be decided with the Space rows locked, as in AC-006.14.
+  - AC-007.17: IF an affected Space has no eligible recipient under AC-007.9 at submission, THEN THE backend SHALL answer 409 MSG118; IF `spaceHandovers` does not name each affected Space exactly once with a currently eligible recipient, names anything else, or `projectHandovers` is not empty, THEN 400 MSG01 (`field_name: Hand Over Responsibilities`); in each case it SHALL change nothing.
+  - AC-007.19: WHEN the update is applied, THE backend SHALL give each Space recipient that Space, remove the Account's `space_manager` rows of the Spaces not in `spaceIds`, and change no `project_membership` row, which the Jira synchronisation alone changes (decision ID2).
+  - AC-007.20: THE backend SHALL check, in this order, AC-007.11, the JSON-object check of AC-007.12, AC-007.13, AC-007.14, AC-007.15, the handover shape checks of AC-007.12, then AC-007.16 and AC-007.17, answer with the first failure, and commit nothing unless all pass; a database failure after the first write SHALL roll back the whole update.
   - AC-007.21: WHEN an update is applied, THE backend SHALL record one `ROLE_CHANGE` audit event through `AuditService` (target the Account; details: Roles, Department and Spaces before and after, the Project and Space handovers with their recipients, and the removed memberships), which is the only kept history of former managers and memberships.
   - AC-007.22: THE backend SHALL read and write the rows of AC-007.8 to AC-007.21 only in the Workspace bound by `TenantScope`, so a recipient, Project or Space of another Workspace is never offered or accepted; IF no Workspace is bound, THEN 500 MSG06.
   - AC-007.23: WHEN the backend starts with the `identity-mock` profile, THE backend SHALL ensure in the configured Workspace's database at least two Active Projects and one non-Active Project of a demo Department managed by a seeded Project Manager, a second eligible Project Manager for one of them only, and `MEMBER` rows for a seeded Ticket Resolver, adding only the missing rows.
-
-### STORY-008: Hand over Active Projects (KAN-111 / Jira UC-08)
-- As an Admin, I want to assign every Active Project managed by a departing or reassigned Project Manager to an eligible replacement so that the including account change leaves no Active Project without its manager.
-- Sources: Jira KAN-111 inspected on 2026-10-29 (same-Department Project Managers; called from KAN-109/UC-06 and KAN-110/UC-07); existing AC-006.5–006.8 and AC-007.3, AC-007.6–007.7. Report3 v3460 calls this included use case UC-65; its numbering is not substituted for Jira's UC ids and its unrelated changes are not adopted here.
-- Acceptance:
-  - AC-008.1: WHEN an Admin deactivates a user who manages Active Projects, THE frontend SHALL open the existing Hand Over Responsibilities popup for those Projects before submitting the deactivation, through the KAN-109 flow.
-  - AC-008.2: WHEN an Admin removes the Project Manager role or changes the Department of a user who manages Active Projects, THE frontend SHALL require handover of those Projects in their existing Departments before submitting the role or Department change, through the KAN-110 flow.
-  - AC-008.3: WHEN Project handover choices are loaded, THE frontend and mock API SHALL offer only other Active accounts of the current Workspace that hold Project Manager and belong to the respective Project's Department, excluding the outgoing manager.
-  - AC-008.4: WHEN an Admin confirms Project handover, THE frontend and mock API SHALL require exactly one eligible recipient for every affected Active Project and SHALL leave Removed Projects and Projects managed by other users unchanged.
-  - AC-008.5: IF a Project has no eligible recipient, THEN THE frontend SHALL display MSG59 with that Project's Department name and prevent completion of the including change without altering account data or Project assignments.
-  - AC-008.6: IF the Admin cancels the popup or the including mutation fails, THEN THE frontend and mock API SHALL leave the last confirmed account and Project assignments unchanged; a failed mutation SHALL show its catalog error and keep the entered handover selections available for retry.
-  - AC-008.7: WHEN the including mutation succeeds, THE mock API SHALL transfer all affected Projects to their selected recipients and include those recipients in their Project memberships, retaining Project ids and tracker references; THE frontend SHALL refresh affected account list, detail and session queries using the existing mutation hooks.
-  - AC-008.8: WHILE the recipient lookup is pending or failed, THE frontend SHALL show the existing loading or error-with-retry state and prevent submission of the including change; WHILE the mutation is pending, THE frontend SHALL prevent duplicate submission.
-  - AC-008.9: WHEN a previously deactivated account is reactivated, THE mock API SHALL retain the confirmed Project handovers rather than return the Projects to the former manager.
 
 ### STORY-009: Hand over Spaces (KAN-112 / Jira UC-09)
 - As an Admin, I want to transfer every Space managed by a departing or reassigned Knowledge Manager to eligible replacements before completing the including account change.
@@ -429,9 +442,98 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-011.10: IF a `require…` check is false, THEN THE service SHALL throw `ScopeAccessDeniedException` (in `vn.tsolve.identity.exception`, extending `MessageCodeException`), rendered 403 with `code` MSG08, the same for an unknown id as for a refused one.
   - AC-011.11: THE service SHALL only read: it SHALL change no row, record no audit event and log no Account, Department, Project or Space id.
 
+### STORY-012: Map Jira project roles, groups and project categories (brief story 73)
+- As an Admin, I want to map Jira project roles to Project roles, Jira groups to Departments and Jira project
+  categories to Departments, so that people and Projects land in the right place.
+- Sources: brief stories 73, 74; decisions ID2, ID3, ID5, ID14, ID16, ID18. A Jira project role is identified by its
+  id, which is the same in every Jira project of the site; a group by its group id; a category by its id.
+- Acceptance:
+  - AC-012.1: WHEN a signed-in Admin requests `GET /api/v1/identity/jira-mapping`, THE backend SHALL answer 200 with the stored mapping of the bound Workspace: `projectRoles` (Jira project role id and name, and `PROJECT_MANAGER` or `RESOLVER`), `groups` (Jira group id and name, and a `DepartmentRef`) and `categories` (Jira project category id and name, and a `DepartmentRef`), each list ordered by the Jira name ignoring case.
+  - AC-012.2: WHEN a signed-in Admin requests `GET /api/v1/identity/jira-mapping/options`, THE backend SHALL read with the Workspace's Jira App token (workspace `JiraServiceAccount`) the site's project roles, groups and project categories, and answer 200 with them (id and name, ordered by name ignoring case, without the role `atlassian-addons-project-access`) and the Workspace's Active Departments as `DepartmentRef`.
+  - AC-012.3: IF there is no Jira App token for the Workspace, or Jira answers an error or does not answer within 10 seconds, THEN THE backend SHALL answer 503 with `code` `MSG06` to AC-012.2, log the Jira status code only and change nothing.
+  - AC-012.4: WHEN a signed-in Admin sends a valid `PUT /api/v1/identity/jira-mapping` with the three lists, THE backend SHALL replace the stored mapping of the bound Workspace in one transaction and answer 200 with the stored mapping in the form of AC-012.1; the new mapping SHALL apply from the next synchronisation run (STORY-013).
+  - AC-012.5: IF the body is not a JSON object with the three lists, a list names one Jira project role, group or category twice, a role maps to a value other than `PROJECT_MANAGER` or `RESOLVER`, or a Department is not an Active Department of the bound Workspace, THEN THE backend SHALL answer 400 MSG01 (`field_name: Jira mapping`) and change nothing.
+  - AC-012.6: IF a request of AC-012.1, AC-012.2 or AC-012.4 is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller lacks the Admin role, THEN 403 MSG08; in both cases it SHALL read no mapping, call no Jira API and change nothing.
+  - AC-012.7: WHEN a `PUT` changes the stored mapping, THE backend SHALL record one `ROLE_CHANGE` audit event through `AuditService` (target the Jira mapping; details: the three lists before and after); a `PUT` that changes nothing SHALL record no event (decision ID16).
+  - AC-012.8: WHILE a mapped Department is not Active, THE synchronisation SHALL treat the mapping rows that name it as absent.
+  - AC-012.9: WHEN an Admin opens "Jira mapping" (`/users/jira-mapping`, a tab of the User List area, Admin only like AC-004.7), THE web app SHALL show three sections, "Jira project roles" (a Project role selector per role: Project Manager, Resolver or not mapped), "Jira groups" and "Jira project categories" (a Department selector per group or category, or not mapped), filled from AC-012.1 and AC-012.2, with a Save button that sends AC-012.4 and shows MSG05 on success.
+  - AC-012.10: IF loading the options of AC-012.2 fails, THEN THE web app SHALL show the stored mapping read-only with the catalog error and a retry action and no Save button; IF saving fails, THEN it SHALL keep the unsaved choices and show the API's catalog error.
+
+### STORY-013: Synchronise users, Project roles and Departments from Jira (brief stories 71, 75, 78)
+- As an Admin, I want users, Jira project roles and Jira groups synchronised from Jira and matched by email, and a user
+  removed from Jira locked with a hand-over opened, so that I do not create accounts by hand, nobody keeps access and
+  no work is lost.
+- Sources: brief stories 71, 72, 75, 78; ADR-0005; decisions ID2–ID10, ID13, ID15–ID18. The synchronised set is
+  defined by AC-013.4. The run reads Jira only; it never writes to Jira (ADR-0005).
+- Acceptance:
+  - AC-013.1: THE backend SHALL run the Jira synchronisation of every Active Workspace every `IDENTITY_JIRA_SYNC_INTERVAL_MINUTES` minutes (default 15, at least 5) as a recurring tenant job of `worker`, with at most one run per Workspace at a time.
+  - AC-013.2: WHEN a signed-in Admin sends `POST /api/v1/identity/jira-sync` ("Sync now"), THE backend SHALL queue one run for the bound Workspace and answer 202; WHILE a run of that Workspace is queued or running, THE backend SHALL answer 202 and queue no second run.
+  - AC-013.3: WHEN a run starts, THE backend SHALL read with the Workspace's Jira App token the site's users with their account type, active state and email, the members of every mapped group, and, for every `ACTIVE` Project, the actors of each mapped Jira project role of its Jira project, expanding each group actor into its members (decision ID17).
+  - AC-013.4: THE run SHALL put into the synchronised set only the users of account type `atlassian` that are active in Jira and whose email Jira returns on the Workspace's company domain (ignoring case, the domain of AC-005.15), and SHALL list every other user it read as skipped with one reason: `NOT_A_PERSON`, `INACTIVE`, `EMAIL_HIDDEN` or `OUTSIDE_DOMAIN`.
+  - AC-013.5: WHEN a user of the synchronised set matches no Account of the Workspace by email (ignoring case), THE run SHALL claim the email through the `WorkspaceEmailRegistry` port and create an Active Account with source JIRA, the email in lower case and the full name of AC-013.6; IF the registry refuses the email, THEN THE run SHALL create no Account and list the user as skipped with the reason `OTHER_WORKSPACE` (brief story 78).
+  - AC-013.6: WHEN a user of the synchronised set matches an Account, THE run SHALL set the Account's source to JIRA, its full name to the first 100 characters of the Jira display name, and record the Jira account link between the user's Jira account id and the Account under AC-001.79.
+  - AC-013.7: WHEN a run computes an Account's mapped groups, THE run SHALL set its Department to the one Active Department its mapped groups name, clear it and set the mark "Department conflict" WHEN they name two or more Departments, and clear both WHEN they name none (decision ID5).
+  - AC-013.8: WHILE at least one Jira project role is mapped, THE run SHALL make the `project_membership` rows of each `ACTIVE` Project equal to: a `PROJECT_MANAGER` row for every synchronised Account that is an actor of a role mapped to Project Manager, and a `MEMBER` row for every other synchronised Account that is an actor of a role mapped to Resolver (decision ID18), removing every other row of that Project; a Project may have several `PROJECT_MANAGER` rows (decision ID3), and the rows of a Project that is not `ACTIVE` SHALL stay unchanged.
+  - AC-013.9: WHILE no Jira project role is mapped, THE run SHALL change no `project_membership` row.
+  - AC-013.10: WHEN a run has set the memberships, THE run SHALL give every Account the Role PROJECT_MANAGER exactly WHILE it has a `PROJECT_MANAGER` row and TICKET_RESOLVER exactly WHILE it has a `MEMBER` row, and SHALL keep its ADMIN and KNOWLEDGE_MANAGER Roles unchanged (decision ID4).
+  - AC-013.11: WHEN an Active Account with source JIRA is no longer in the synchronised set, THE run SHALL set its status to `DEACTIVATED` with the reason `REMOVED_FROM_JIRA`, so it loses its session at its next request (AC-001.27) and is refused at sign-in (AC-001.13), and SHALL open its hand-over (AC-013.13).
+  - AC-013.12: IF the Account of AC-013.11 is the Workspace's only Active Admin, THEN THE run SHALL leave it Active, add the warning `LAST_ADMIN_REMOVED_FROM_JIRA` to the run result and to its audit event, and deactivate it at the first later run that finds another Active Admin (decision ID10).
+  - AC-013.13: WHEN a run deactivates an Account, THE run SHALL open a hand-over that lists every Space the Account manages that has no other Active Account holding KNOWLEDGE_MANAGER with a `space_manager` row for it; a hand-over with no Space SHALL not be opened, and it SHALL close WHEN none of its Spaces is left without another Active Knowledge Manager.
+  - AC-013.14: WHEN a signed-in Admin sends `PUT /api/v1/users/{userId}/status` with `status` `DEACTIVATED` and `spaceHandovers` for an Account with an open hand-over, THE backend SHALL apply the Space handovers with the checks and writes of AC-006.14 to AC-006.17 and close the hand-over; the web app SHALL offer this through the existing Hand Over Responsibilities popup from User Detail.
+  - AC-013.15: WHEN a `DEACTIVATED` Account with the reason `REMOVED_FROM_JIRA` is in the synchronised set again, THE run SHALL set it `ACTIVE` and clear the reason; an Account an Admin deactivated (reason `ADMIN`) SHALL stay `DEACTIVATED`.
+  - AC-013.16: IF an Admin sends `PUT /api/v1/users/{userId}/status` with `status` `ACTIVE` for an Account whose reason is `REMOVED_FROM_JIRA`, THEN THE backend SHALL answer 409 `MSG_NEW_IDENTITY_1` and change nothing, checked after AC-006.12.
+  - AC-013.17: THE run SHALL never deactivate, rename or relink an Account with source T_SOLVE that no synchronised user matches (the first Admin of STORY-010 before it is matched).
+  - AC-013.18: IF the Workspace has no Jira App token, or a Jira read fails, answers an error or does not answer within 10 seconds after 3 attempts, THEN THE run SHALL commit none of its changes, record the result `FAILED` with the Jira status code, and leave every Account, Role, Department, membership and link as before; the next run SHALL start again from the beginning.
+  - AC-013.19: WHEN a signed-in Admin requests `GET /api/v1/identity/jira-sync`, THE backend SHALL answer 200 with the last run of the bound Workspace: start and end time, `RUNNING`, `SUCCEEDED` or `FAILED`, the numbers of Accounts created, updated, deactivated and reactivated, the skipped users (Jira display name and reason) and the warnings; the Jira mapping screen (AC-012.9) SHALL show it with a "Sync now" button that sends AC-013.2.
+  - AC-013.20: WHEN a run creates or changes an Account (status, reason, full name, Roles, Department, memberships or link), THE run SHALL record one `ROLE_CHANGE` audit event per Account through `AuditService`, actor "Jira sync", with the values before and after; a run that changes nothing SHALL record no event (decision ID16).
+  - AC-013.21: THE run SHALL read and write only the database of its Workspace and use only that Workspace's Jira App token, so a user, Project or Account of another Workspace is never read or changed.
+  - AC-013.22: IF a request of AC-013.2 or AC-013.19 is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller lacks the Admin role, THEN 403 MSG08; in both cases it SHALL queue no run and return no run result.
+
+### STORY-014: Synchronised fields are read-only, labelled "From Jira" (brief stories 72, 74)
+- As an Admin, I want synchronised fields read-only and labelled "From Jira", and to assign Knowledge Managers and
+  Admins by hand, so that Jira stays the single source and roles Jira does not know still exist.
+- Sources: brief stories 72, 74; ADR-0005; decisions ID4, ID5, ID8, ID12 (revised), ID13.
+- Acceptance:
+  - AC-014.1: THE backend SHALL add to every `UserAccount` and `UserDetail` (AC-004.9, AC-007.8) the fields `source` (`JIRA` or `T_SOLVE`), `deactivationReason` (`ADMIN`, `REMOVED_FROM_JIRA` or null), `departmentConflict` (boolean) and `handoverOpen` (boolean, AC-013.13).
+  - AC-014.2: WHILE User Detail shows an Account with source JIRA, THE web app SHALL show its email, full name, Department and the Roles Project Manager and Resolver read-only, each labelled "From Jira", and SHALL let the Admin change only Admin, Knowledge Manager, the managed Spaces and the status; WHILE it shows an Account with source T_SOLVE, THE web app SHALL also let the Admin change its Department, and SHALL show the Roles Project Manager and Resolver as not assignable by hand.
+  - AC-014.3: WHILE the User List or User Detail shows an Account with `departmentConflict`, `handoverOpen` or the reason `REMOVED_FROM_JIRA`, THE web app SHALL show the mark "Department conflict", "Hand-over open" or "Removed from Jira" beside it.
+  - AC-014.4: THE web app SHALL keep the "Add user" action and the `/users/new` route of STORY-005 as the fallback for a person the synchronisation cannot add, with the label "Added by hand" on the Accounts whose source is T_SOLVE in the User List and User Detail (decision ID12).
+  - AC-014.5: WHEN a run matches by email an Account with source T_SOLVE (one added under STORY-005), THE run SHALL take it over under AC-013.6 and from then on THE web app SHALL show its synchronised fields read-only under AC-014.2; WHILE no synchronised user matches it, the run SHALL leave it as AC-013.17 says (decision ID12).
+  - AC-014.6: WHILE User Detail shows an Account with the reason `REMOVED_FROM_JIRA`, THE web app SHALL disable the Activate action and show `MSG_NEW_IDENTITY_1` beside it.
+  - AC-014.7: IF a role update is refused with 400 MSG01 because it changes a synchronised field (AC-007.13), THEN THE web app SHALL keep the unsaved form and show the catalog error.
+
+### STORY-015: Project roles and category Departments for other modules (WP-07, tracker, notification)
+- As a developer of `project-integration`, `tracker`, `ticket-review` or `notification`, I want one identity service
+  that says who the Project Managers and Resolvers of a Project are and which Department a Jira project category
+  maps to, so that every module uses the synchronised roles.
+- Sources: tracker "Required from other modules" (`ProjectResolvers`: Resolvers, Project Managers, default Resolver;
+  TR7); notification "Required from other modules" (the Account of a UUID); handoff WP-07 ↔ WP-09; decisions ID1,
+  ID3, ID14.
+- Acceptance:
+  - AC-015.1: THE identity module SHALL offer the Spring bean `ProjectRoles` (interface in `vn.tsolve.identity.service`) with `Set<UUID> projectManagers(UUID projectId)`, `Set<UUID> resolvers(UUID projectId)`, `boolean isProjectManager(UUID accountId, UUID projectId)` and `boolean isResolver(UUID accountId, UUID projectId)`, where `projectId` is `project.public_id` and the answers are Account ids.
+  - AC-015.2: THE service SHALL count as Project Managers of a Project only the `ACTIVE` Accounts with a `PROJECT_MANAGER` row for it, and as Resolvers only the `ACTIVE` Accounts with a `MEMBER` row for it, so a Project Manager is never also listed as a Resolver of the same Project.
+  - AC-015.3: IF an argument is null or names no Project or Account of the bound Workspace, THEN THE service SHALL return an empty set or false and not throw; IF no Workspace is bound, THEN it SHALL throw the exception `TenantScope` throws.
+  - AC-015.4: THE identity module SHALL offer the Spring bean `ProjectCategoryDepartments` with `Optional<UUID> departmentOf(String jiraCategoryId)`, answering the public id of the Active Department the stored mapping gives that category in the bound Workspace, and empty for an unmapped category or one whose Department is not Active.
+  - AC-015.5: WHEN another module asks `AccountDirectory` for an Account by id, THE service SHALL answer, in the bound Workspace, its id, email, full name and whether it is Active, and nothing for an unknown id.
+  - AC-015.6: THE services of AC-015.1, AC-015.4 and AC-015.5 SHALL only read: they SHALL change no row, record no audit event and log no Account, Project or Department id.
+  - AC-015.7: WHEN an Account has a `PROJECT_MANAGER` row for a Project that has several Project Managers, THE `ScopeAccessService` SHALL count that Project among the Account's Projects as Project Manager (AC-011.2, AC-011.4) like any other.
+
+### STORY-016: Hand over a Project when its Project Manager changes (brief story 77)
+- As an Admin, I want a Project Manager change to hand over their review queue and Knowledge gaps and tell both
+  people, so that nothing is orphaned.
+- Sources: brief story 77; notification spec (WP-14, KAN-513) catalogue N2 PROJECT_HANDED_OVER and
+  `NotificationService.notify`; decisions ID11, ID3.
+- Acceptance:
+  - AC-016.1: WHEN a committed run removes an Account's `PROJECT_MANAGER` row of an `ACTIVE` Project, or deactivates an Account that has one, and the Project has at least one Project Manager after the run (AC-015.2), THE backend SHALL publish the Spring application event `ProjectHandedOver` (Project public id, previous Project Manager's Account id, recipient Account ids, time), whose recipients are the Project Managers that run added to the Project, else every Project Manager the Project still has.
+  - AC-016.2: WHEN `ProjectHandedOver` is published, THE backend SHALL call `NotificationService.notify` with the previous Project Manager and the recipients, the type `PROJECT_HANDED_OVER`, the target `PROJECT` (the Project public id, its Jira project key as title, its Department name as `projectName`), the text "Handed over from <previous full name, else email> to <recipients' full names, else emails, comma-separated>", and the event key `<run id>:<previous Account id>`.
+  - AC-016.3: WHILE a Project whose Project Manager was removed has no Project Manager, THE backend SHALL keep a pending hand-over of that Project and that previous Project Manager, and SHALL publish AC-016.1 and call AC-016.2 at the first later run that gives the Project a Project Manager, with those Project Managers as recipients.
+  - AC-016.4: IF the `notify` call or a listener of `ProjectHandedOver` throws, THEN THE backend SHALL keep the run's committed changes, keep the hand-over pending and repeat the event and the call at the next run with the same event key, so nobody is told twice (notification AC-001.3).
+  - AC-016.5: WHEN a run only adds Project Managers to a Project and removes none, THE backend SHALL publish no `ProjectHandedOver` and call no `notify`.
+  - AC-016.6: WHEN a Project is handed over, THE backend SHALL move no Solution, review or decision row: the review queue of a Project follows its Project Managers through `ProjectRoles`, and the Knowledge gaps assigned to the previous Project Manager are moved by `knowledge-gap` on `ProjectHandedOver`.
+
 ## Retired ids
 
-These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2, AC-001.4, AC-001.5, AC-001.17, AC-001.19, AC-001.35, AC-001.36, AC-001.37, AC-001.39, AC-001.44, AC-001.45, AC-001.46, AC-001.47, AC-001.49, AC-001.50, AC-001.51 (K1–K14, Changelog 2026-11-05), AC-001.73 (Q4 revised: a Workspace is Active at creation; no `PENDING_SIGN_IN` status).
+These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2, AC-001.4, AC-001.5, AC-001.17, AC-001.19, AC-001.35, AC-001.36, AC-001.37, AC-001.39, AC-001.44, AC-001.45, AC-001.46, AC-001.47, AC-001.49, AC-001.50, AC-001.51 (K1–K14, Changelog 2026-11-05), AC-001.73 (Q4 revised: a Workspace is Active at creation; no `PENDING_SIGN_IN` status). Issue Assist redesign, WP-09 (Changelog 2026-12-05): AC-001.38, AC-001.69, AC-001.70, AC-001.71, AC-001.72, AC-001.75 (the manual Jira link, decision ID15); AC-007.5 and AC-007.18 (Resolver removal, decision ID4); STORY-008 and all its ids AC-008.1 to AC-008.9 (Project handover, decision ID2).
 
 ## Out of Scope
 - The invitation email, the job that carries it (`InvitationJobQueue`) and its retries → `platform` (the queue) and `worker` (the handler); the Platform Console screen and endpoint that start a creation → `platform-console` (platform AC-013.17, AC-013.18, AC-013.20).
@@ -439,8 +541,8 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
 - The Tenant Resolver, MSG119 and MSG120 on ordinary requests, the Forge Invocation Token check, the Tenant
   Context and Database Router, the per-database RLS guard, the Platform / Tenant Registry → `platform` (KAN-196). A Suspended Workspace's site is refused there; its sessions are not ended by this
   module.
-- The T-Solve app's panel states MSG62 and MSG74, and the `api.` endpoint that asks `JiraLinkRequestService` for a
-  link request → `jira-app` (Đặng Tấn Bình, KAN-124).
+- The T-Solve app's panel states MSG62 and MSG74 → `jira-app` (Đặng Tấn Bình, KAN-124); its `api.` endpoint that asked
+  `JiraLinkRequestService` for a link request is retired with that service (decision ID15; shared change for WP-01).
 - Keycloak itself: its upgrade, its health check and restart, its database backup and the pinned image → DevOps
   (`docs/runbooks/onboard-company.md` for the per-company steps; ADR-0003 for the hosting).
 - Adding the Google redirect URI of a company in Google Cloud Console: a manual step of the runbook, not code (K4).
@@ -471,6 +573,11 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
 - "My Wiki documents" and the review decision of each Solution (v3460 screen 1.2.1). They are not in UC-03 or
   TS-127, and the Solution list has no filters (decision Q12).
 - Managing the Platform Operator allow-list (D36: no use case manages it).
+- Issue Assist redesign (WP-09): writing users, roles, groups or Departments back to Jira (ADR-0005); Jira events
+  (webhooks or Forge triggers) for user changes — the run of every 15 minutes is the only trigger (decision ID7);
+  GitHub and GitLab users; Project Manager or Resolver Roles for an Account added by hand (decision ID12); a Department per user taken from anything but
+  Jira groups; several Departments per Account; moving Knowledge gaps (`knowledge-gap`); Project discovery,
+  activation and "waiting to complete" (`project-integration`, brief story 76).
 
 ### UC-04–08 frontend delivery exclusions
 - For STORY-004–008 only: real backend identity endpoints, authentication, session invalidation, audit persistence and production authorization remain unimplemented by this frontend/MSW delivery. The real guarantees belong to the separately specified backend/authentication slices; mock behavior is not evidence of production enforcement.
@@ -487,7 +594,6 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
 |------|----------|--------|
 | Workspace site, `admin.` | `GET /api/v1/auth/sign-in?returnTo=<path>` (full-page navigation, no session needed) | 302 to Keycloak's authorization endpoint (realm `tsolve`; `tsolve-ops` on `admin.`) with `Set-Cookie: __Host-TSOLVE_AUTHREQ` (AC-001.1, AC-001.28, AC-001.53); a Workspace with no Google domain, no Organization id or not ready: 302 `/login?error=MSG141` (AC-001.48) |
 | Workspace site, `admin.` | `GET /api/v1/auth/callback?code=…&state=…` (needs the `__Host-TSOLVE_AUTHREQ` cookie, AC-001.6) | the session is created here: sets `__Host-TSOLVE_SESSION`, 302 to `returnTo` or `/` (AC-001.18, AC-001.29); failure 302 `/login?error=…`; every answer expires `__Host-TSOLVE_AUTHREQ` (AC-001.53). On `login.` (Keycloak's host) the backend serves nothing |
-| Workspace site | `GET /jira-link?request=<id>` (web app route), `GET /api/v1/auth/jira-link/{requestId}` (session required, does not consume the request) and `POST /api/v1/auth/jira-link/confirm` (CSRF) | the confirm page (AC-001.70); 200 `{ jiraUserName, jiraSiteName }` (AC-001.75); the answer with MSG75 or its failures (AC-001.71, AC-001.72) |
 | Workspace site, `admin.` | `POST /api/v1/auth/logout` (CSRF) | 200 `{ logoutUrl }` (AC-002.1); the endpoints `GET /api/v1/auth/authorize` and `GET /api/v1/auth/complete` no longer exist (K12) |
 | Workspace site | `GET /api/v1/me/solutions?page&size&status&projectId&from&to` (`operationId` `getMySolutions`; 403 `MSG08` without the role) | `MySolutionPage` |
 | Workspace site | `GET /api/v1/me/solutions/summary` (`operationId` `getMySolutionSummary`; 403 `MSG08` without the role) | `MySolutionSummary` |
@@ -521,7 +627,6 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
   `google_domain`) and MSG141.
 - Sent back on `admin.`: MSG06 and MSG135.
 - Shown on Keycloak's themed pages (AC-001.67): MSG06 text, for the failures Keycloak cannot hand back to the callback.
-- On the confirm page of a Jira link: MSG75, MSG141 and the 401 and 403 of AC-001.72.
 
 **Security:**
 - identity adds its own `SecurityFilterChain` for the sign-in start and the callback, ordered before be-foundation's
@@ -533,8 +638,6 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
   the five Roles. `platform-console` checks for it.
 
 **Services:**
-- `JiraLinkRequestService`: for `jira-app`, a single-use link request for a Workspace, a ticket tracker account, the Jira display name and the
-  Jira site name (AC-001.69).
 - `WorkspaceSignInProvisioner`: `provision`, `check` and `remove` of the Keycloak objects of a Workspace (AC-001.57),
   called by `platform`'s `WorkspaceProvisioning`.
 - `JiraAccountLinkLookup`: the Account linked to a ticket tracker account in a Workspace, for `jira-app`. The
@@ -542,7 +645,8 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
 - `AccountDirectory`:
   - for `platform-console`: the number of Active and Deactivated Accounts of a Workspace (UC-54), and whether
     any Admin of a Workspace has signed in (D14, UC-56);
-  - for every module: an Account by id (a `UUID`), in the caller's Workspace.
+  - for every module: an Account by id (a `UUID`), in the caller's Workspace, with its email, full name and whether
+    it is Active (AC-015.5; `notification` reads the recipient's email from it).
 - `FirstAdminCreator` (the port is declared by `platform`, implemented here; STORY-010): `UUID createFirstAdmin(UUID
   workspaceId, String email)`, called by `platform`'s `WorkspaceProvisioning` inside `TenantContext.runIn(workspaceId)`
   after the email is claimed (platform AC-013.14, AC-013.19). It creates the Account Active with the Role Admin and
@@ -553,6 +657,55 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
 - The Department lookup of be-foundation (`common`): the Department of a Project Manager.
 - `SessionEnded` (Spring application event): Account id, Workspace id, session id, reason `LOGOUT` /
   `EXPIRED` / `DEACTIVATED`.
+- `ProjectRoles` (STORY-015, decision ID1): `projectManagers(projectId)`, `resolvers(projectId)`,
+  `isProjectManager(accountId, projectId)`, `isResolver(accountId, projectId)` — Active Accounts only, a Project may
+  have several Project Managers. `project-integration` builds the tracker's port `ProjectResolvers` (Resolvers,
+  Project Managers, default Resolver; tracker TR7) from it and its own default Resolver; `notification` senders take
+  "the Project Managers of the Project" from it.
+- `ProjectCategoryDepartments` (STORY-015, decision ID14): `departmentOf(jiraCategoryId)`, for the Project
+  discovery of `project-integration` (brief story 76).
+- `ProjectHandedOver` (Spring application event, STORY-016): Project public id, previous Project Manager's Account
+  id, recipient Account ids, time; for `knowledge-gap`, which moves the previous Project Manager's Knowledge gaps.
+- Calls `NotificationService.notify` (notification, WP-14) with `PROJECT_HANDED_OVER` (catalogue N2), target
+  `PROJECT` (AC-016.2).
+
+**REST (Issue Assist redesign, STORY-012..014).** Each endpoint goes into `frontend/openapi/tsolve-api.yaml` with its code; tag `identity`, Admin only (401 MSG07, 403 MSG08).
+
+| Endpoint | Answer |
+|----------|--------|
+| `GET /api/v1/identity/jira-mapping` (`getJiraMapping`) | `JiraMapping` (AC-012.1) |
+| `GET /api/v1/identity/jira-mapping/options` (`getJiraMappingOptions`) | `JiraMappingOptions` (AC-012.2); 503 MSG06 (AC-012.3) |
+| `PUT /api/v1/identity/jira-mapping` (`updateJiraMapping`, CSRF) | `JiraMapping`; 400 MSG01 (AC-012.5) |
+| `POST /api/v1/identity/jira-sync` (`startJiraSync`, CSRF) | 202 (AC-013.2) |
+| `GET /api/v1/identity/jira-sync` (`getJiraSyncRun`) | `JiraSyncRun` (AC-013.19) |
+
+```yaml
+JiraMapping:
+  projectRoles: { jiraRoleId: string, jiraRoleName: string, projectRole: enum [PROJECT_MANAGER, RESOLVER] }[]
+  groups:       { jiraGroupId: string, jiraGroupName: string, department: DepartmentRef }[]
+  categories:   { jiraCategoryId: string, jiraCategoryName: string, department: DepartmentRef }[]
+JiraMappingOptions:
+  projectRoles: { id: string, name: string }[]
+  groups:       { id: string, name: string }[]
+  categories:   { id: string, name: string }[]
+  departments:  DepartmentRef[]
+JiraSyncRun:   # null fields before the first run
+  status: enum [RUNNING, SUCCEEDED, FAILED]
+  startedAt: date-time
+  finishedAt: date-time | null
+  created, updated, deactivated, reactivated: integer
+  skipped: { jiraDisplayName: string, reason: enum [NOT_A_PERSON, INACTIVE, EMAIL_HIDDEN, OUTSIDE_DOMAIN, OTHER_WORKSPACE] }[]
+  warnings: string[]   # e.g. LAST_ADMIN_REMOVED_FROM_JIRA
+UserAccount / UserDetail add:   # AC-014.1
+  source: enum [JIRA, T_SOLVE]
+  deactivationReason: enum [ADMIN, REMOVED_FROM_JIRA] | null
+  departmentConflict: boolean
+  handoverOpen: boolean
+```
+
+New catalog message `MSG_NEW_IDENTITY_1` (AC-013.16, AC-014.6): "This user was removed from Jira. Add them back in Jira; T-Solve reactivates them at the next synchronisation."
+
+New catalog message `MSG_NEW_IDENTITY_2` (AC-006.6, AC-006.14): "This user is the only Project Manager of `{project_names}`. Change the Project Manager in Jira and run Sync now, then deactivate this user."
 
 **Stores.** The HLA gives each company its own PostgreSQL database (database per company, ADR-0002), so the account
 tables below have no `workspace_id`; the Workspace is the database the tenant context is bound to. Three places:
@@ -567,12 +720,18 @@ tables below have no `workspace_id`; the Workspace is the database the tenant co
     before it calls `FirstAdminCreator`, AC-010.6); no index can span the company databases.
   - `user_role` (Java `AccountRole`): the Account's Roles, the four Roles besides Employee, since Employee is implied
     (be-foundation AC-002.2).
-  - `jira_account_links` (the D1 name).
+  - `jira_account_links` (the D1 name); written by the Jira synchronisation (AC-013.6, AC-001.79).
+  - Issue Assist redesign (STORY-012..016): `app_user` gains `source` (`JIRA` / `T_SOLVE`, existing rows `T_SOLVE`),
+    `deactivation_reason` (`ADMIN` / `REMOVED_FROM_JIRA`, null) and `department_conflict` (boolean); the Department
+    is that of any Account (decision ID5), not only of a Project Manager. New tables: `jira_role_mapping`,
+    `jira_group_mapping`, `jira_category_mapping` (STORY-012); `jira_sync_run` with its skipped users (AC-013.19);
+    `account_handover` (the open hand-over of AC-013.13, its Spaces) and `project_handover_pending` (AC-016.3,
+    AC-016.4). The database rule "at most one `PROJECT_MANAGER` row per Project" is dropped (decision ID3).
 - **Keycloak** (its own database `keycloak` on the PostgreSQL server; ADR-0003): the realms `tsolve` and `tsolve-ops`,
   one Organization and one Google identity provider per Workspace, the users it creates at first sign-in, and the
   clients. The tables `sign_in_states` and `hand_off_code` of the earlier design are dropped (K12).
 - **Redis** (the shared session store of the HLA): the Workspace and Operator sessions, the in-flight authorization
-  requests (AC-001.53) and the Jira link requests (AC-001.69), so no API replica keeps a session of its own.
+  requests (AC-001.53), so no API replica keeps a session of its own.
 
 **Header.** `X-TSolve-Background: 1` marks a request that is not user activity (AC-001.25).
 
@@ -616,6 +775,39 @@ tables below have no `workspace_id`; the Workspace is the database the tenant co
 - `jira-app` (Đặng Tấn Bình): asks for sign-in links only after verifying the Forge Invocation Token, and opens
   the returned URL in a new tab.
 - `chatbot` (Trần Hải Anh): listens to `SessionEnded` for its server-side retention (chatbot Requirement 7).
+- Issue Assist redesign (STORY-012..016):
+  - `workspace`: the Workspace's Jira App token and site (`JiraServiceAccount`) for the Jira reads of AC-012.2 and
+    AC-013.3, and the company domain (`WorkspaceLookup`, AC-005.15).
+  - `jira-app` (Đặng Tấn Bình): the Forge scopes the reads need — users with their email, groups and their members,
+    project roles and their actors, project categories, with the Forge scopes and the email permission these reads
+    need (to be agreed on WP-01).
+  - `worker`: a recurring tenant job per Active Workspace (AC-013.1) and the queue for "Sync now" (AC-013.2).
+  - `platform`: `WorkspaceEmailRegistry` (`workspace_email`, AC-013.5); a Jira site belongs to one Workspace only
+    (platform AC-004.20, brief story 78).
+  - `notification` (WP-14, KAN-513): `NotificationService.notify` with `PROJECT_HANDED_OVER` (AC-016.2).
+  - `project-integration` (WP-07): the `ACTIVE` Projects and their Jira project keys and ids, read by the run; it
+    consumes `ProjectRoles` and `ProjectCategoryDepartments`.
+  - `knowledge-gap` (WP-13): listens to `ProjectHandedOver`.
+
+### Proposed shared changes (for the PO; not edited in this work package)
+- `project-integration` (WP-07, Đặng Tấn Bình): implement the tracker's `ProjectResolvers` from identity's
+  `ProjectRoles` plus its default Resolver (decision ID1); Project Detail shows members read-only "From Jira" and
+  drops "Add member", "Remove" and the "From Jira" suggestion tab (STORY-002, STORY-003, STORY-011, decision ID2);
+  a saved Project no longer inserts the caller's `PROJECT_MANAGER` row (AC-005.9, AC-005.11) and a Project may have
+  several Project Managers (ID3); "only the Project Manager opens Project Detail" becomes "a Project Manager";
+  Project discovery takes the Department of a category from `ProjectCategoryDepartments` (ID14).
+- `tracker`: "Required from other modules" — the `identity` row "Find the T-Solve user for a Jira accountId" is
+  `JiraAccountLinkLookup`, filled by the synchronisation (ID15).
+- `ticket-review`, `ticket-repository`, `triage`: "the Project Manager of the Project" is any Project Manager from
+  `ProjectRoles` (ID3); triage's `ManagedProjects` reads `project_membership` with several `PROJECT_MANAGER` rows.
+- `notification` (WP-14): the PROJECT_HANDED_OVER row names `identity` (STORY-016) as its sender;
+  `AccountDirectory` gives the recipient's email, full name and active state (AC-015.5).
+- `knowledge-gap` (WP-13): listen to `ProjectHandedOver` and move the previous Project Manager's Knowledge gaps to
+  the recipients.
+- `jira-app` (WP-01): retire the "Link account" request to `JiraLinkRequestService` and the panel state that offers
+  it (identity AC-001.69–.72 retired, ID15); add the Forge scopes above.
+- fe-foundation message catalog: add `MSG_NEW_IDENTITY_1` and `MSG_NEW_IDENTITY_2`; the `/users/new` route and its menu entry stay (ID12, revised).
+- Glossary: no new term; "Project role" is used here only as defined in "Decisions" above.
 
 ### UC-04–07 frontend/MSW dependencies
 - `fe-foundation`: Admin route guards, `useSession`, shared UI kit, form rules, message catalog, generated API infrastructure and pre-registered feature mocks.
@@ -627,6 +819,8 @@ tables below have no `workspace_id`; the Workspace is the database the tenant co
       passes for STORY-001…003
 - [ ] `mvn verify` and the frontend `verify` pass
 - [ ] The YAML contract has the endpoints and schemas above; `generate:api` leaves no diff
+- [ ] For STORY-012..016: the owners of `project-integration` (WP-07), `jira-app`, `notification`, `knowledge-gap`,
+      `tracker` and `ticket-review` have agreed the ports and the shared changes above
 - [ ] The owners of `platform`, `platform-console`, `jira-app`, `ticket-repository`, `wiki`, `chatbot` and
       `fe-foundation` have been told what they call or implement
 

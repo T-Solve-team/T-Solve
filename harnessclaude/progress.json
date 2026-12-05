@@ -657,9 +657,15 @@
         "review-email-link-fallback": "passing",
         "jira-rejected-feedback": "passing",
         "ai-review-assist": "passing",
-        "review-email-jira-link": "in-progress"
+        "review-email-jira-link": "in-progress",
+        "review-update-version": "pending",
+        "review-whole-company": "pending",
+        "review-needs-update-signals": "pending",
+        "review-needs-update-api": "pending",
+        "review-needs-update-tab": "pending",
+        "review-tabs": "pending"
       },
-      "lastUpdated": "2026-11-25T21:16:00.739Z",
+      "lastUpdated": "2026-12-05T13:28:02.241Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"

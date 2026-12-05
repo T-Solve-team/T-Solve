@@ -363,3 +363,204 @@ Decided with the user on 2026-11-10: read `ticket.expired_at` and `ticket.status
 - **Sort** — unchanged code: the in-memory comparator already orders `ExpiredItem::expiredAt`, which is now the reported value, so stored and fallback rows sort together (AC-013.4).
 - **Contract** — the `getExpiredTickets` description drops "previousStatus is always PENDING_REVIEW" and describes the stored values with the fallback; shapes unchanged; regenerate the client. The web page already shows CHANGES_REQUESTED (enum has it).
 - **Tests** — `ExpiredTicketsApiIT`: a ticket expired from CHANGES_REQUESTED with a stored `expired_at` that differs from its due date reports both stored values; a null-columns ticket keeps the derived values; `sort=expiredAt` orders by the stored time across both kinds.
+
+## Issue Assist redesign: new versions, Needs update and the Review screen (STORY-016..019, KAN-515)
+
+Spec: STORY-016..019 and decisions D-R1–D-R7 (approved 2026-12-05). Decisions taken in planning with the module owner
+(Phạm Tùng Dương, 2026-12-05): **P1** a NEEDS_UPDATE decision made by T-Solve stores `reviewer_id` null and
+`reviewer = 'T-Solve'`, so `ck_ticket_decision_reviewer` stays as it is; **P2** the Review screen is a new route
+`/review?tab=queue|expired|needs-update|history`, the three old routes redirect to their tab, and the Project Manager
+menu shows one entry "Review" in place of three; **P3** the assignment is audited with a new action `ASSIGN_UPDATE`
+(the `audit_log_entry` CHECK is widened); **P4** six features, one per task (iteration-1 Tasks 25–30); **P5** the
+success messages of Assign update and Still right (STORY-018 below).
+
+### Provided by other modules (not built here)
+
+ticket-review builds on ticket-repository STORY-011..013 (WP-15, KAN-514) and only reads or calls what it provides:
+
+| From | What ticket-review uses |
+|------|-------------------------|
+| ticket-repository | `Ticket.scope` (DEPARTMENT, COMPANY, PROJECT), `version`, `replaces`, `update_assignee_id` columns and their entity fields; `TicketStatus.NEEDS_UPDATE` and `DRAFT` with the allowed moves Published ⇄ Needs update; `TicketSource.UPDATE`; `ck_ticket_decision` widened with NEEDS_UPDATE and STILL_RIGHT; the report table (AC-012.1); the "tickets need update" event published by the transition step (AC-012.8); the step that moves the replaced Ticket back to Needs update when a new version is Rejected (AC-013.8); unpublish from Needs update (AC-009.1) |
+| search | publishes `review.event.TicketRatingChangedEvent(ticketId)` inside the transaction that records or changes a rating (spec "Required from other modules") |
+| triage | publishes `review.event.SuggestionMarkedWrongEvent(ticketId)` per Ticket (triage AC-008.2) and implements `SuggestionWrongMarks` (triage AC-008.3) |
+| project-integration | implements `NeedsUpdateThresholds` (WP-07) |
+| notification | D-R7: telling the writer, the Project Managers and the assignee is not planned here. The notification spec (PR #398) proposes that ticket-review call `NotificationService.notify` with SOLUTION_NEEDS_UPDATE (AC-017.3) and SOLUTION_UPDATE_ASSIGNED (AC-018.2); those calls need a ticket-review spec change first and are a dependency only |
+
+The two events are records in `vn.tsolve.review.event`: the consumer names the port (handoff §5), and `review` never
+imports `search` or `triage`, so there is no module cycle (`triage` already depends on `review` for
+`SuggestionWrongMarks`). Until a publisher exists, nothing triggers a check; the tests publish the events directly.
+
+### STORY-016 — new versions and the whole company
+
+- **One rule for "reviewed source"** — `TicketSource.isReviewed()` is true for SOLUTION_FORM and UPDATE. Every Java
+  check and JPQL/native query of STORY-009..015 that names SOLUTION_FORM uses it or `source IN ('SOLUTION_FORM',
+  'UPDATE')`: queue and eligible ids, Ticket Detail `canDecide`, the three decisions, send-back, the Expired list,
+  JOB-02 (`ReviewExpiryRepository`), the review email query, the Jira feedback reads, Review History
+  (`TicketDecisionRepository`), the AI check (AC-016.1). Alternatives: a stored "reviewed" flag; a second code path for
+  Update. Rationale: one predicate, so no criterion can treat the two sources differently.
+- **Triggers** — changeset `0NN-review-update-source.sql` (author `review`, next free number) replaces the functions of
+  changesets 009 (`review_queue_entered_at`) and 019 (`pg_notify('review_queue', …)`) with `NEW.source IN
+  ('SOLUTION_FORM', 'UPDATE')`; the rollback restores the old bodies. Applied changesets are never edited.
+- **Jira feedback of a version** — the writer of a new version is the person who started it (ticket-repository D48),
+  and every version keeps the same Ticket ID. `jiraFeedback` / `jiraRejection` filter on writer, issue key and status
+  as today and take the highest `version`, so the Issue Panel shows the decision on the latest version.
+- **Reject of a new version (AC-016.2)** — `TicketDecisionServiceImpl.decide(REJECTED)` calls, inside its transaction
+  and after `transitions.move`, the ticket-repository step for the Tickets whose source is UPDATE (AC-013.8). A
+  failure there is an exception of the same transaction, so the Reject rolls back and no Ticket changes (AC-016.7).
+  The Reject email and the Jira feedback of the version follow STORY-010 / AC-009.13 unchanged.
+- **Approve "Use for the whole company" (AC-016.3, 016.4, 016.7)** — `ApproveRequest` gains `Boolean
+  useForWholeCompany` (null = false). Jackson coerces `"true"` and `1` to a Boolean by default, so the field carries
+  `@JsonDeserialize(using = StrictBooleanDeserializer.class)` (`review/controller/`), which accepts only JSON `true`,
+  `false` and `null` and otherwise throws, giving the existing 400 Problem before any Ticket is read.
+  `decide(..., boolean wholeCompany)`: after the batch passes validation and moves to Published, each approved Ticket
+  of scope DEPARTMENT gets COMPANY; PROJECT and COMPANY stay. Same transaction, so a rollback leaves the scope.
+  Alternatives: a separate "widen scope" endpoint (two requests, not atomic with the approval).
+- **Contract** — `ReviewQueueItem` and `ReviewTicketDetail` gain `version` (integer) and `replacesTicketId` (uuid,
+  nullable); `ApproveRequest` gains `useForWholeCompany`; `ReviewQueueItem` gains `solutionScope` so the dialog can
+  disable the box (AC-016.5). OpenAPI first, then `npm run generate:api`.
+- **Frontend** — `ApproveDialog` (new, in `features/review/components/`, replacing the bare ConfirmDialog of Approve
+  in the queue and Ticket Detail) holds the checkbox "Use for the whole company", unchecked on every open; when every
+  selected Ticket has scope PROJECT the box is disabled with "Restricted in Jira: this Project only". The queue only
+  knows the scope of rows on the current page; for an off-page selection (Select all) the box stays enabled and the
+  backend ignores PROJECT Tickets (AC-016.3). A `VersionTag` ("v2" + link to `/tickets/<replacesTicketId>`) shows in
+  the queue row and Ticket Detail header for a Ticket of source Update (AC-016.6). MSW fixtures gain an Update ticket
+  and scopes.
+
+### STORY-017 — Needs update signals
+
+- **Trigger (D-R4)** — `NeedsUpdateSignalListener` (`review/service/impl/`) has two
+  `@TransactionalEventListener(phase = AFTER_COMMIT)` methods, one per event, each calling
+  `NeedsUpdateSignalService.check(ticketId)`. After commit the rating or mark is already saved, so a failing check
+  cannot lose it (AC-017.7); the listener catches `RuntimeException` and logs `Needs update check failed for ticket
+  <uuid>` with the exception class only. The tenant binding of the request is still active after commit (the request
+  thread), as for `ReviewNotificationEnqueuer`. Alternatives: check inside the rating transaction (a failure would
+  mark it rollback-only); a scheduled scan (D-R4 forbids it).
+- **Check** — `NeedsUpdateSignalServiceImpl.check(ticketId)`, `@Transactional(propagation = REQUIRES_NEW)`:
+  1. lock the Ticket (`FOR UPDATE`); if missing or not PUBLISHED → return, no change (AC-017.4);
+  2. `since` = the time of its latest STILL_RIGHT decision, else the epoch;
+  3. thresholds = `NeedsUpdateThresholds.of(projectId)` field by field over the environment defaults (D-R3);
+  4. ratings: `count(*)`, `count(*) filter (rating = 'HELPFUL')` from `ticket_feedback` where `ticket_id` = the Ticket
+     and `updated_at > since` (a changed rating counts with its current value); signal 1 when count ≥ min ratings and
+     helpful ÷ count < rate;
+  5. wrong marks: `SuggestionWrongMarks.distinctResolvers(ticketId, max(since, now − window days))`; signal 2 when its
+     size ≥ the wrong-mark threshold;
+  6. on the first signal that fires (1 before 2): move the Ticket through the ticket-repository transition step to
+     NEEDS_UPDATE and store one `ticket_decision` NEEDS_UPDATE with `reviewer_id` null, `reviewer = 'T-Solve'` (P1)
+     and the reason `Low helpful rate: <helpful> of <count>` or `Marked wrong by <n> Resolvers in <days> days`
+     (AC-017.3). The step publishes the "tickets need update" event (ticket-repository AC-012.8).
+  Two checks at once serialise on the row lock; the second sees NEEDS_UPDATE and changes nothing.
+- **Reads** — the counts are native queries in `TicketRepository` (it already reads `app_user` and `project` the same
+  way); `ticket_feedback` belongs to `search` and is only read.
+- **Thresholds (AC-017.5, 017.8)** — `NeedsUpdateDefaults` (`review/config/`), built at start from the environment
+  through `Environment.getProperty`: `REVIEW_NEEDS_UPDATE_HELPFUL_RATE` (decimal 0–1, default 0.5),
+  `REVIEW_NEEDS_UPDATE_MIN_RATINGS` (whole ≥ 1, default 5), `REVIEW_NEEDS_UPDATE_WRONG_MARKS` (whole ≥ 1, default 2),
+  `REVIEW_NEEDS_UPDATE_WRONG_DAYS` (whole ≥ 1, default 30); unset or blank → default; anything else throws
+  `IllegalStateException("<VARIABLE> must be …")` so the context fails to start. Port `NeedsUpdateThresholds`
+  (`review/service/`) → `ProjectThresholds(Optional<BigDecimal> helpfulRate, Optional<Integer> minRatings,
+  Optional<Integer> wrongMarks, Optional<Integer> wrongDays)`; stand-in `StandInNeedsUpdateThresholds`
+  (`@ConditionalOnMissingBean`) returns all empty. Port `SuggestionWrongMarks` (`review/service/`) →
+  `Set<UUID> distinctResolvers(UUID ticketId, Instant since)`; stand-in `StandInSuggestionWrongMarks` returns an empty
+  set (AC-017.6). The four variables go to `.env.example` with their defaults.
+
+### STORY-018 — the Needs update tab
+
+- **List (AC-018.1, 018.7)** — `GET /api/v1/needs-update-tickets` in `ReviewReadController` (Project Manager) resolves
+  managed Projects through `ReviewWorkspaceAccess` and the Department filter as the queue does (no managed Project in
+  the Department → empty page, no query), then `TicketReviewReadService.needsUpdate(...)` loads the NEEDS_UPDATE
+  Tickets of those Projects with: entry time = the latest NEEDS_UPDATE decision's `decided_at`; signals counted since
+  the latest STILL_RIGHT (reports from the ticket-repository report table, ratings as in the check, wrong marks through
+  `SuggestionWrongMarks` with the Project's window); assignee name (`coalesce(full_name, email)` of
+  `update_assignee_id`); the status of the open new version (`replaces` = the Ticket, status in DRAFT, PENDING_REVIEW,
+  CHANGES_REQUESTED, EXPIRED). Paged in memory in the queue's comparator style (same data scale). Sort keys
+  `enteredAt` (default ascending), `sourceTicketId`, `title`, `project`, UUID as tie-breaker; bad sort or paging → the
+  MSG06 400 of history. Response `NeedsUpdateTicketPage` of `NeedsUpdateTicketItem {ticketId, sourceTicketId,
+  version, title, project {id, name}, writerName, enteredNeedsUpdateAt, reportCount, helpfulRate (nullable),
+  ratingCount, wrongMarkCount, assigneeName (nullable), openVersionStatus (nullable)}`.
+- **Assignees (D-R6)** — `GET /api/v1/needs-update-tickets/{ticketId}/assignees` → `[{accountId, name}]`: the Ticket
+  must be NEEDS_UPDATE in a managed Project (else 404/403/409 as below); candidates are the ACTIVE `app_user` rows
+  holding TICKET_RESOLVER or PROJECT_MANAGER (native query in `TicketRepository`), kept only when
+  `ScopeAccessService.canAccessDepartment(account, ticket's Department)` — the AC-008.1 rule; ordered by name.
+- **Assign (AC-018.2, 018.3)** — `POST /api/v1/reviews/assign-update {ticketId, assigneeId}` → 204, in
+  `ReviewDecisionController`; `TicketDecisionService.assignUpdate(caller, managed, ticketId, assigneeId)`,
+  `@Transactional`: lock → missing in this Workspace 404 (MSG04) → Project not managed 403 → not NEEDS_UPDATE 409
+  (MSG06) → assignee not among the D-R6 candidates 400 (MSG06); then set `update_assignee_id` (replacing any) and
+  `audit.record(ASSIGN_UPDATE, "TICKET", ticketId, Map.of("assigneeId", assigneeId))`. The ticket is checked before
+  the assignee because the candidate rule needs its Department.
+- **Still right (AC-018.4, 018.5)** — `POST /api/v1/reviews/still-right {ticketIds, reason}` → `{count}`;
+  `TicketDecisionService.stillRight(...)`, `@Transactional`, in the order of the other batch decisions (AC-009.7):
+  request shape 400 (ids as `validatedIds`, reason trimmed 1–1,000) → lock → 404 → 403 → any Ticket not NEEDS_UPDATE or
+  with an open new version → 409, nothing changed; then the transition step to PUBLISHED (it publishes
+  `TicketsPublishedEvent`, so search sees it again) and one STILL_RIGHT decision per Ticket with the caller and the
+  trimmed reason. The STILL_RIGHT time is what resets the signals (D-R3). `update_assignee_id` is left as it is;
+  D47 only lets the assignee act while the Ticket is in Needs update.
+- **History (AC-018.6)** — stored NEEDS_UPDATE and STILL_RIGHT map to the same API values; the `decision` filter
+  accepts both; `reason` = the stored text; `actorName` = "T-Solve" when `reviewer_id` is null (P1: `reviewer` holds
+  "T-Solve", read through the existing `coalesce`). The History query's source filter becomes "reviewed source or a
+  NEEDS_UPDATE / STILL_RIGHT decision", because an imported Ticket can be Published and so reach Needs update.
+- **Audit (P3)** — `AuditAction.ASSIGN_UPDATE` and changeset `0NN-review-audit-assign-update.sql` dropping and
+  re-adding `ck_audit_log_entry_action` with every current value plus ASSIGN_UPDATE. `common/audit/**` is in
+  `dashboard-audit`'s paths, whose spec is "changed since approval": the code gate opens that file only once WP-06
+  settles it; the Audit Log label for the new action is a proposed shared change for dashboard-audit.
+- **Frontend (AC-018.8–018.10)** — `pages/NeedsUpdateTab.tsx` with `NeedsUpdateTable` (DataTable: source key + "vN",
+  title link to Ticket Detail, Project, writer, entered (date-time cell), signals, assignee, open version status;
+  multi-select), the Department filter of the queue, MSG04 when empty. Toolbar: Assign update (one row selected;
+  `AssignUpdateModal` loads `/assignees` into a Select), Still right (one or more rows; `StillRightModal` = FormModal
+  with a required reason ≤ 1,000), Withdraw (one or more rows; the generated `unpublishTickets` after MSG21). Success
+  → its message toast and invalidate the tab's queries; a Problem → its message (MSG06 when none) and refresh. Hooks
+  `useNeedsUpdateTickets`, `useNeedsUpdateAssignees`, `useNeedsUpdateActions` call generated operations through
+  `@/shared/api`; MSW handlers in `mocks/needs-update-handlers.ts` on the review store.
+- **Success messages (P5, user 2026-12-05)** — Withdraw: MSG21 to confirm, MSG22 on success. Assign update: new
+  MSG_NEW_REVIEW_3 "Update assigned to {name}." Still right: new MSG_NEW_REVIEW_4 "{count} Solution(s) confirmed still
+  right and published again." Both are toast/success entries in `frontend/src/shared/messages/catalog.ts` with interim
+  ids, like MSG_NEW_AI_REVIEW_1/2, until System_Messages numbers them (proposed shared change; `shared/messages/**` is
+  in `workspace`'s paths).
+
+### STORY-019 — one Review screen
+
+- **Route (P2)** — `paths.review = '/review'`; `reviewRoutes` registers `ReviewPage` (title "Review", role
+  PROJECT_MANAGER). `ReviewPage` renders antd `Tabs` with keys `queue`, `expired`, `needs-update`, `history`
+  (labels Waiting for review, Expired, Needs update, History), the active key read from and written to `?tab=` with
+  `replace: false` so Back moves between tabs; an unknown or missing value shows `queue` (AC-019.3). Each tab renders
+  the existing page body unchanged (`ReviewQueuePage`, `ExpiredTicketsPage`, `NeedsUpdateTab`, `ReviewHistoryPage`
+  become tab bodies without their own page title); their own query parameters (filters, page, selection) keep their
+  current names and live beside `tab`. Only the active tab mounts, so the queue's SSE stream (STORY-012) is open only
+  on the queue tab.
+- **Old routes** — `/review-queue`, `/expired-tickets`, `/review-history` stay registered and redirect
+  (`<Navigate replace>`) to `/review?tab=…`, keeping their other query parameters (AC-019.2), so bookmarks, the email
+  and Jira links that point at them keep working.
+- **Menu** — `menu-config.ts` replaces REVIEW_QUEUE, REVIEW_HISTORY and EXPIRED_TICKETS with one `REVIEW` entry
+  (`/review`); `selectedMenuPath` maps the old paths to it. `app/**` belongs to fe-foundation; the route-table, menu and
+  guard tests that name the old entries are updated in the same feature.
+
+### Edge cases (STORY-016..019)
+
+| # | Case | Severity | Handling | Test |
+|---|------|----------|----------|------|
+| E1 | Reject of a new version whose replaced Ticket cannot move back (wrong status, row missing) | Critical | Exception inside the Reject transaction → whole Reject rolled back, 409, no decision, no email event | `ReviewUpdateVersionIT` AC-016.7 |
+| E2 | Batch Reject mixing Solution Form and Update Tickets | High | Each Update Ticket's replaced Ticket returns to Needs update; Solution Form Tickets unaffected; one transaction | `ReviewUpdateVersionIT` AC-016.2 |
+| E3 | Approve with the box on, batch mixing DEPARTMENT, COMPANY and PROJECT scopes | High | Only DEPARTMENT → COMPANY; others unchanged | `ReviewWholeCompanyIT` AC-016.3 |
+| E4 | `useForWholeCompany` = `"true"`, `1` or `null` | High | String/number → 400, nothing changed; null/absent → false | `ReviewWholeCompanyIT` AC-016.7, AC-016.4 |
+| E5 | Approve with the box on fails for a stale Ticket (409) | High | Whole batch rolled back, no scope changed | `ReviewWholeCompanyIT` AC-016.3 |
+| E6 | Update Ticket in the queue, JOB-02, send-back, History, email, Jira feedback | High | Same as Solution Form (one predicate); Jira feedback picks the highest version | `ReviewUpdateVersionIT` AC-016.1 |
+| E7 | Two ratings commit at once and both cross the threshold | Critical | Row lock serialises; one NEEDS_UPDATE decision only | `NeedsUpdateSignalIT` AC-017.3 |
+| E8 | Signal check throws (DB error, port failure) | Critical | Rating/mark already committed and kept; log with the Ticket UUID only, no text | `NeedsUpdateSignalIT` AC-017.7 |
+| E9 | Ratings or marks older than the last STILL_RIGHT, or marks outside the window | High | Not counted | `NeedsUpdateSignalIT` AC-017.1, AC-017.2 |
+| E10 | Exactly at the threshold (rate = 0.5, count = min − 1, marks = threshold) | High | Rate must be below; count and marks "at least" | `NeedsUpdateSignalServiceImplTest` AC-017.1, AC-017.2 |
+| E11 | Ticket not Published (Unpublished, Needs update, Draft) when an event arrives | High | No change, no decision | `NeedsUpdateSignalIT` AC-017.4 |
+| E12 | Environment value blank, `abc`, `1.5`, `0`, `2.5` days | High | Blank → default; others → start fails naming the variable | `NeedsUpdateDefaultsTest` AC-017.5 |
+| E13 | Project threshold partly set | Medium | Field by field over the defaults | `NeedsUpdateSignalServiceImplTest` AC-017.8 |
+| E14 | Same Resolver marks wrong twice (two issues) | Medium | Distinct Resolvers counted | `NeedsUpdateSignalServiceImplTest` AC-017.2 |
+| E15 | Needs update list across Workspaces / unmanaged Project / Resolver caller | Critical | 404 / empty / 403; no Ticket exposed | `NeedsUpdateApiIT` AC-018.7 |
+| E16 | Assign to an inactive account, an Employee, an account without access to the Department, or an id of another Workspace | Critical | 400, nothing stored, no audit | `NeedsUpdateApiIT` AC-018.3 |
+| E17 | Assign while a concurrent Still right publishes the Ticket | High | Row lock; the later one sees the new status → 409 | `NeedsUpdateApiIT` AC-018.3 |
+| E18 | Still right batch with one Ticket having an open new version | Critical | Whole request 409, no Ticket changed, no decision | `NeedsUpdateApiIT` AC-018.5 |
+| E19 | Still right reason blank, 1,001 chars, HTML | High | 400 for the first two; HTML stored as text and rendered as text | `NeedsUpdateApiIT` AC-018.4, `NeedsUpdateTab.test.tsx` AC-018.9 |
+| E20 | NEEDS_UPDATE of an imported (non-reviewed) Ticket in History | Medium | Listed with actor "T-Solve" | `ReviewHistoryApiIT` AC-018.6 |
+| E21 | Withdraw refused (Ticket left Needs update meanwhile) | High | Problem message shown, tab refreshed | `NeedsUpdateTab.test.tsx` AC-018.10 |
+| E22 | `?tab=foo`, no `tab`, old route with filters | High | Queue tab; old route keeps its other parameters | `ReviewPage.test.tsx` AC-019.2, AC-019.3 |
+| E23 | Back/Forward between tabs; the queue SSE when another tab is active | Medium | History entries per tab; stream closed off the queue tab | `ReviewPage.test.tsx` AC-019.2 |
+| E24 | Approve dialog reopened after a check | Medium | Box unchecked again | `ApproveDialog.test.tsx` AC-016.5 |
+
+Risk review: CAUTION. The data model and the transition step are ticket-repository's (WP-15, not yet designed);
+Tasks 25, 27 and 28 start only after its storage lands. The audit file waits for dashboard-audit's approval (WP-06).
+No new dependency; no change to `search` or `triage` code here (their publishers are their tasks).
