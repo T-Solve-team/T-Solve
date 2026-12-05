@@ -25,11 +25,11 @@ paths:
 **Owner:** Trần Trung Hiếu (UC-01–03) · Phạm Tùng Dương (UC-04–09, RBAC rules)
 
 ## Description
-Role-Based Access Control (UC-01–09, UC-59): sign in with the company account through the OIDC Provider and log out, my profile, linking the user's Jira account, the user list, adding users, account status, roles and Department, and handing over Projects and Spaces.
+Role-Based Access Control (UC-01–09, UC-59): sign in with the company account through the OIDC Provider and log out, my profile, linking the user's Jira account, the user list, adding users (fallback to the Jira synchronisation), account status, roles and Department, and handing over Spaces.
 
 ## Responsibilities
 - OIDC sign-in (Google in the MVP) on the central `login.` site for a Workspace site, the Platform Console on `admin.` (allow-listed Platform Operators) and the Jira account link; logout; the session cookie and the sessions in Redis (HLA, 3/11).
-- User accounts: synchronised from Jira every 15 minutes and on "Sync now", matched by email (Issue Assist redesign, STORY-012..016, ADR-0005); Active / Deactivated (also "Removed from Jira"); Admin and Knowledge Manager assigned by hand, Project Manager and Resolver derived from Jira project roles; the Department from Jira groups; the Spaces of a Knowledge Manager. Adding an account by hand is retired.
+- User accounts: synchronised from Jira every 15 minutes and on "Sync now", matched by email (Issue Assist redesign, STORY-012..016, ADR-0005); Active / Deactivated (also "Removed from Jira"); Admin and Knowledge Manager assigned by hand, Project Manager and Resolver derived from Jira project roles; the Department from Jira groups; the Spaces of a Knowledge Manager. "Add user" stays as a fallback; an Account added by hand is taken over by the synchronisation when its email appears in Jira. A Project's only Active Project Manager cannot be deactivated until the change is made in Jira.
 - The Jira mapping: Jira project role → Project role, Jira group → Department, Jira project category → Department.
 - Project roles: who the Project Managers and Resolvers of a Project are (`ProjectRoles`), and the hand-over and notice when a Project Manager changes (`ProjectHandedOver`, `NotificationService.notify` PROJECT_HANDED_OVER).
 - Hand Over Responsibilities (Spaces) before a role change or deactivation (D3), and the hand-over a synchronisation opens.
