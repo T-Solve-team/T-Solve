@@ -11,7 +11,7 @@ import { noteFailedResponse } from './site-state';
  * - sends the decoded `XSRF-TOKEN` cookie as `X-XSRF-TOKEN` on unsafe methods unless the caller set it
  *   (be-foundation AC-002.11);
  * - adds `X-TSolve-Background: 1` for a request marked as background (AC-012.6);
- * - returns the parsed JSON body (undefined for 204 / empty bodies);
+ * - returns parsed JSON, text, or a Blob by media type (undefined for 204 and for an empty body);
  * - rejects with ApiError for every non-2xx response and for network errors; MSG119 / MSG120 / 401 MSG123 are
  *   also noted in the site state (site-state.ts).
  */
@@ -52,17 +52,20 @@ export async function http<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 async function readBody(response: Response): Promise<unknown> {
   if (response.status === 204) return undefined;
-  const type = response.headers.get('Content-Type') ?? '';
-  // A file (PDF, DOCX…) stays binary; reading it as text would corrupt it.
-  if (type !== '' && !type.includes('json') && !type.startsWith('text/')) return response.blob();
-  const text = await response.text();
-  if (!text) return undefined;
-  if (!type.includes('json')) return text;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
+  const type = response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+  if (type === 'application/json' || type?.endsWith('+json')) {
+    try {
+      const body: unknown = await response.json();
+      return body;
+    } catch (error) {
+      if (error instanceof SyntaxError) return undefined;
+      throw error;
+    }
   }
+  if (type?.startsWith('text/')) return (await response.text()) || undefined;
+  const blob = await response.blob();
+  // A body-less 200/201 (no Content-Type) stays undefined for Promise<void> endpoints.
+  return type === undefined && blob.size === 0 ? undefined : blob;
 }
 
 /** Read by orval: the error type of every generated hook is ApiError (whatever the spec declares). */
