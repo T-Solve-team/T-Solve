@@ -19,6 +19,25 @@ status: draft
 | 2026-11-09 | STORY-004, STORY-005 | AC-004.7: an Admin's `projectId` outside the given `departmentId` answers 400 MSG06; AC-004.10: "given in the period" is the time of the latest rating (`ticket_feedback.updated_at`) and the 5 lowest leave out the 5 highest; new AC-005.11: the page says that Knowledge gaps ignore the chosen Project | Review of PR #178 (trhieudev1309) and the user's decisions 09/11: "400 MSG06", "Loại trùng", "updated_at", and a note on the page for Project-independent gaps |
 | 2026-11-12 | STORY-004 | AC-004.7: a Project Manager gets 403 MSG08 for an unknown id (own Department checked first); AC-004.6, AC-004.9: tickets whose Project does not exist are left out of every figure; Interface Contracts errors list the Admin cross-Department 400 MSG06 | Low items of the PR #178 re-review (trhieudev1309, 12/11) |
 | 2026-11-17 | STORY-004 | AC-004.11: a Chatbot question asked in Jira (chatbot STORY-012, no user) counts in the Department of its Project | KAN-294 (user, 17/11): Ask T-Solve needs no sign-in but its questions still show as knowledge gaps |
+| 2026-11-17 | STORY-004 | Out of Scope: greetings and refused questions need no dashboard change, because chatbot KAN-243 stores them as `GREETING`, `OFF_TOPIC` or `INJECTION`, never `NO_SOURCE` (edited in PR #275 with no Changelog row; recorded here on 06/12). No criterion changed | KAN-243 built the classification; user decision 06/12: keep the text and have it approved again with the WP-06 change below |
+| 2026-12-06 | STORY-004, STORY-005, new STORY-006..STORY-008 | **Issue Assist redesign (WP-06, KAN-505).** Decisions DA1–DA12. New STORY-006 the Issue Assist, MTTR, Chatbot deflection and Knowledge figures of the brief with their numerators and denominators (AC-006.1–006.19); STORY-007 a nightly read model of Jira Issues and daily Chatbot session counts (AC-007.1–007.10); STORY-008 the page shows them with the formula beside each number and the time of the figures (AC-008.1–008.10). AC-004.11 and AC-004.12 replaced by AC-006.15 and AC-006.2–006.6; AC-004.1, AC-005.1, AC-005.6 and AC-005.11 reworded; Requirements 8–10, Out of Scope, Interface Contracts (`KnowledgeDashboard`, `Rate`, read model, formulas, messages), Required from other modules, Proposed shared changes, Sources and Definition of Done follow | Brief `02-discovery/issue-assist-redesign.md` stories 65–69, "Dashboard formulas" and "Dashboard also counts Solutions in Needs update"; handoff WP-06; notification N1 (no shared event table). User decisions 06/12 (grill Q1–Q12, R1–R4): one endpoint; outcomes now, waiting shown; MTTR from a nightly read model, Closed for no response left out; baseline from the first time Assist was turned on, at least 10 Issues; accuracy = Solved and not reopened; Knowledge gap topics replace the old gaps; the old Suggestion results go; deflection counted nightly against any Issue the asker reported; coverage only with Assist on, with threshold history; formulas in the frontend catalog with numerator ÷ denominator; "as of" time and a warning after a failed run; Resolver use of suggestions left to the PO |
+
+## Decisions (Issue Assist redesign, 06/12/2026)
+
+| Id | Decision |
+|----|----------|
+| DA1 | **No shared event table** (notification N1, merged): the dashboard reads the tracker's suggestion results and outcomes, the chatbot's answers and sessions and the other modules' tables read-only, as STORY-004 does; the Audit Log keeps `audit_log_entry`. |
+| DA2 | **One endpoint** (Q1): the Issue Assist, MTTR and Chatbot figures are new groups of `KnowledgeDashboard` on `GET /api/v1/dashboard`. Every rate is a `Rate` with its numerator, denominator and value. |
+| DA3 | **Issue Assist rates** (Q2, R2): an Issue counts in the period of its Automatic comment, with its outcome at the time of the request. Solved automatically = SOLVED_AUTOMATICALLY (counted at once; a later reopen moves it to REOPENED); Closed for no response = CLOSED_NO_RESPONSE; handed to a person = HANDED_TO_PERSON + REOPENED; waiting = WAITING_FOR_REPORTER; the four add up to the Issues with an Automatic comment. |
+| DA4 | **Suggestion accuracy** (Q6): Reporter answered Solved and the outcome is not REOPENED ÷ Reporter answered Solved or I need a person; Closed for no response is in neither. |
+| DA5 | **Coverage** (Q11, R3): new Issues classified Simple ÷ new Issues, leaving out Issues that are Complex because Issue Assist was off; shown with the accuracy, each Project's current threshold and the threshold changes of the period. |
+| DA6 | **MTTR source** (Q3): a nightly job of the `worker` reads the Jira Issues of each active Project through a new tracker read port and keeps a read model of created and resolved times; the figures are as of its latest successful run. |
+| DA7 | **MTTR** (Q4): mean(resolved − created) in the Workspace's current Working hours, over the Issues resolved in the period, leaving out Closed for no response. |
+| DA8 | **Baseline** (Q5): per Project, the same mean over the Issues resolved in the 3 months before Issue Assist was first turned on; fewer than 10 such Issues → no baseline ("not enough data"). Several Projects: baseline MTTR and the MTTR it is compared with pool the Issues of the Projects with a baseline; hours saved = Σ per Project (Issues solved automatically × that Project's baseline MTTR). |
+| DA9 | **Chatbot deflection** (Q9): per web conversation (`chat_session`) with a question; deflected = at least one answer rated Helpful and no Issue reported by the asker (through their linked Jira account) within 3 days of the conversation's last question. Counted per day and asker's Department by the nightly job once 3 days have passed, before conversations are deleted after 30 days; the Jira App's Ask T-Solve answers (no user, no conversation) are not counted; `projectId` does not apply. |
+| DA10 | **Knowledge figures** (Q7, Q8): the current number of Solutions in Needs update joins Pending review and Expired; the Knowledge gaps group becomes the number of open Knowledge gap topics (`knowledge-gap`), replacing the no-result searches and the `NO_SOURCE` questions; the old Suggestion results group (MSG80 and the YES answer) is replaced by the Issue Assist group. |
+| DA11 | **Formulas** (Q12): the formula text lives in the frontend catalog; beside each number the page shows the formula and the real numerator ÷ denominator; the API returns numbers only. |
+| DA12 | **Freshness** (R4): the response carries the time of the latest successful nightly run and whether the latest run failed; after a failed run the page keeps the earlier figures and shows a warning. |
 
 ## Requirements
 
@@ -32,6 +51,15 @@ status: draft
 6. Serve the Knowledge Dashboard figures (UC-34, GBR-18) through one read-only `GET /api/v1/dashboard`: Project
    Managers see their Department, the Admin the whole Workspace; last 30 days by default (KAN-150).
 7. Show them on screen 9.1 `/knowledge-dashboard` as charts with a period, Department and Project filter (KAN-151).
+8. Add the Issue Assist figures of the brief (stories 65–68): Issues solved automatically, Closed for no response,
+   handed to a person and waiting; suggestion accuracy; coverage with the thresholds; MTTR, MTTR reduction against
+   the 3-month baseline and hours saved; Chatbot deflection; Solutions in Needs update; open Knowledge gaps
+   (STORY-006).
+9. Keep a nightly read model of the Jira Issues of each active Project and of the daily Chatbot conversation counts,
+   so that MTTR and deflection do not depend on Jira at request time or on conversations that were deleted
+   (STORY-007).
+10. Show the formula beside each number, with its numerator and denominator, and the time the nightly figures were
+    computed (brief story 69, STORY-008).
 
 ### Non-Functional
 1. Keep list filters, page and sort in the URL, using the existing routing conventions.
@@ -118,8 +146,8 @@ status: draft
   period, so that I can manage the quality and reuse of the knowledge (UC-34, GBR-18).
 - Acceptance:
   - AC-004.1: WHEN a Project Manager or an Admin sends `GET /api/v1/dashboard`, THE backend SHALL answer
-    `KnowledgeDashboard` with the period, the filter options and the five groups of Interface Contracts, for the
-    period and scope asked, in one response.
+    `KnowledgeDashboard` with the period, the filter options and the groups of Interface Contracts, for the period
+    and scope asked, in one response.
   - AC-004.2: WHEN `from` and `to` are both absent, THE backend SHALL use the last 30 days in `Asia/Ho_Chi_Minh`
     (from 29 days before today through today, GBR-18) and SHALL return that period.
   - AC-004.3: IF the date pair is invalid, THEN THE backend SHALL answer 400 with MSG39; invalid means only one date
@@ -149,11 +177,11 @@ status: draft
     rate (null when none), and the 5 highest and the 5 lowest rated tickets by helpful rate among the tickets with
     feedback in the period (ties: more feedback first, then title); the 5 lowest SHALL leave out the tickets already
     among the 5 highest.
-  - AC-004.11: THE backend SHALL return as Knowledge gaps the 10 most frequent searches of the period with no result
+  - AC-004.11 (replaced 2026-12-06 by AC-006.15, DA10): THE backend SHALL return as Knowledge gaps the 10 most frequent searches of the period with no result
     (query trimmed and grouped case-insensitively, every channel) and the number and the 10 most frequent questions
     of Knowledge Chatbot answers with outcome `NO_SOURCE` in the period; a Department scope counts by the asker's
     Department (`search_log.department_id`, `app_user.department_id` for the Chatbot and, for a question asked on the Jira App's Ask T-Solve page, which has no user, the Department of its `chatbot_answer.project_id`); `projectId` does not apply.
-  - AC-004.12: THE backend SHALL return as Suggestion results the suggestions posted in Jira in the period (by
+  - AC-004.12 (replaced 2026-12-06 by AC-006.2 to AC-006.6, DA10): THE backend SHALL return as Suggestion results the suggestions posted in Jira in the period (by
     `commented_at`) for Projects of the scope, how many of them the reporter answered YES, and the solved share
     (null when none).
   - AC-004.13: THE backend SHALL return as filter options the Departments and the Projects the user may choose:
@@ -168,7 +196,7 @@ status: draft
   so that I can see trends at a glance (UC-34, screen 9.1).
 - Acceptance:
   - AC-005.1: WHEN a Project Manager or an Admin opens `/knowledge-dashboard`, THE web app SHALL show screen 9.1 with
-    the sections Solution outcomes, Knowledge coverage, Reuse & feedback, Knowledge gaps and Suggestion results,
+    the sections Solution outcomes, Knowledge coverage, Reuse & feedback, Knowledge gaps, Issue Assist and Chatbot,
     filled from one `getKnowledgeDashboard` request.
   - AC-005.2: THE web app SHALL offer the periods Last 7 days, Last 30 days (default), Last 90 days and a custom
     range, and SHALL request the figures again with `from` and `to` when the period changes.
@@ -179,9 +207,9 @@ status: draft
     Department fixed and offer its Projects; the options come from the response (AC-004.13).
   - AC-005.5: THE web app SHALL keep the period, the dates, the Department and the Project in the URL, so they stay
     across reload and browser Back.
-  - AC-005.6: THE web app SHALL draw the outcomes per day and per Project as bars, the approval, helpful, Published
-    and solved shares as progress bars, the totals as statistics, and the top and bottom 5 tickets and the gaps as
-    tables, using antd and CSS only (no new npm dependency).
+  - AC-005.6: THE web app SHALL draw the outcomes per day and per Project as bars, the approval, helpful and
+    Published shares and the rates of STORY-008 as progress bars, the totals as statistics, and the top and bottom 5
+    tickets and the thresholds per Project as tables, using antd and CSS only (no new npm dependency).
   - AC-005.7: WHILE the request is pending, THE web app SHALL show the existing LoadingState; IF it fails, THEN THE
     web app SHALL show the existing ErrorState (MSG06) with a retry that keeps the filters.
   - AC-005.8: IF a section has nothing to show for the period, THEN THE web app SHALL show MSG04 in that section.
@@ -190,8 +218,63 @@ status: draft
   - AC-005.10: WHEN mock mode is on, THE feature's MSW handler SHALL answer `getKnowledgeDashboard` with data for
     every section, the requested period and 400 MSG39 for an invalid range; with `VITE_API_MOCKING=false` the page
     SHALL work against the real backend with no change in the feature other than its `mocks/` folder.
-  - AC-005.11: WHERE a Project is chosen, THE web app SHALL say in the Knowledge gaps section that its figures count
-    the whole Department, or the whole Workspace when no Department is chosen (AC-004.11).
+  - AC-005.11: WHERE a Project is chosen, THE web app SHALL say in the Knowledge gaps and Chatbot sections that their
+    figures count the whole Department, or the whole Workspace when no Department is chosen (AC-006.13, AC-006.15).
+
+### STORY-006: Serve the Issue Assist and redesign figures (KAN-505)
+- As a Project Manager or an Admin, I want to see what Issue Assist did, how much time it saved and how well the
+  knowledge answers, with every number broken into its parts, so that I can prove T-Solve reduces work and the
+  numbers cannot be inflated (brief stories 65–68).
+- Acceptance:
+  - AC-006.1: THE backend SHALL return every rate of the `issueAssist` and `chatbot` groups as a `Rate` with its `numerator`, its `denominator` and its `value` (numerator ÷ denominator, null when the denominator is 0).
+  - AC-006.2: THE backend SHALL count as Issues with an Automatic comment the Issues of Projects of the scope whose Automatic comment was posted in the period (by the comment time in `Asia/Ho_Chi_Minh`), each with its tracker outcome at the time of the request (DA3).
+  - AC-006.3: THE backend SHALL return, over the Issues with an Automatic comment, the rates solved automatically (outcome SOLVED_AUTOMATICALLY), Closed for no response (CLOSED_NO_RESPONSE), handed to a person (HANDED_TO_PERSON or REOPENED) and waiting (WAITING_FOR_REPORTER), whose four numerators add up to their common denominator.
+  - AC-006.4: THE backend SHALL return the suggestion accuracy over the Issues with an Automatic comment: numerator the Issues whose Reporter answered Solved and whose outcome is not REOPENED, denominator the Issues whose Reporter answered Solved or I need a person (DA4).
+  - AC-006.5: THE backend SHALL return the coverage: numerator the new Issues of Projects of the scope created in the period (by the time the tracker recorded them) that triage classified Simple, denominator the same new Issues except those classified Complex with the reason ASSIST_OFF (DA5).
+  - AC-006.6: THE backend SHALL return for each Project of the scope its current confidence threshold (`AssistSettings`) and the threshold changes of the period, oldest first, each with its time, old and new value (`AssistSettingsHistory`); WHILE `project-integration` provides no history, THE stand-in SHALL answer no change, and a Project with no threshold SHALL show `SUGGESTION_MIN_SIMILARITY`.
+  - AC-006.7: THE backend SHALL return as `mttrHours` the mean of resolved − created, counted in the Workspace's current Working hours (`WorkingHours`), over the Issues of Projects of the scope whose resolved time in the read model (STORY-007) falls in the period, leaving out Issues whose tracker outcome is CLOSED_NO_RESPONSE, in hours with one decimal, null when there is none (DA7).
+  - AC-006.8: THE backend SHALL take as a Project's baseline the Issues of that Project resolved in the 3 months before the time Issue Assist was first turned on for it (`AssistSettingsHistory`), leaving out CLOSED_NO_RESPONSE, and SHALL return as `baselineMttrHours` the mean of resolved − created in Working hours over the baseline Issues of all Projects of the scope that have a baseline (DA8).
+  - AC-006.9: IF a Project was never turned on or has fewer than 10 baseline Issues, THEN THE backend SHALL treat it as having no baseline; IF no Project of the scope has a baseline, THEN THE backend SHALL return `baselineStatus` NOT_ENOUGH_DATA and null `baselineMttrHours`, `mttrReduction` and `hoursSaved`; otherwise `baselineStatus` SHALL be AVAILABLE.
+  - AC-006.10: THE backend SHALL return `mttrReduction` = (baseline − current) ÷ baseline, where baseline is `baselineMttrHours` and current is the mean of AC-006.7 over the Projects of the scope that have a baseline only; it MAY be negative and SHALL be null when either mean is null.
+  - AC-006.11: THE backend SHALL return `hoursSaved` = the sum, over the Projects of the scope that have a baseline, of that Project's Issues solved automatically in the period (AC-006.3) × that Project's own baseline MTTR, in hours with one decimal.
+  - AC-006.12: THE backend SHALL return the number of Issues behind each MTTR figure (`resolvedIssues`, `baselineIssues`) and the Projects of the scope that have no baseline, so that the page can show what each figure counts.
+  - AC-006.13: THE backend SHALL return the Chatbot deflection from the daily counts of STORY-007 for the days of the period up to `countedThrough` (the latest counted day): numerator the deflected conversations, denominator the conversations with a question, counted by the asker's Department for a Department scope; `projectId` SHALL not apply (DA9).
+  - AC-006.14: THE backend SHALL return as `needsUpdate` the current number of Solutions in Needs update of the scope, next to `pendingReview` and `expired` (DA10).
+  - AC-006.15: THE backend SHALL return as `knowledgeGaps.openTopics` the number of open Knowledge gap topics of the Departments of the scope from `KnowledgeGapTopics`; `projectId` SHALL not apply; WHILE `knowledge-gap` provides none, THE stand-in SHALL answer null.
+  - AC-006.16: THE backend SHALL return `freshness` with `lastSuccessAt` (the start time of the latest successful run of the STORY-007 job, null when none) and `lastRunFailed` (true when the latest run failed).
+  - AC-006.17: IF no run of the STORY-007 job has succeeded yet, THEN THE backend SHALL return null `mttrHours`, baseline figures, `hoursSaved`, `countedThrough` and deflection value, with `baselineStatus` NOT_ENOUGH_DATA.
+  - AC-006.18: THE backend SHALL apply to these groups the period, scope, validation, access and logging rules of AC-004.2 to AC-004.7, AC-004.14 and AC-004.15 unchanged, and SHALL write nothing while answering.
+  - AC-006.19: IF a port of another module fails while the figures are computed, THEN THE backend SHALL answer 500 with MSG06 and return no partial figures.
+
+### STORY-007: Keep the nightly read model (KAN-505)
+- As a Project Manager or an Admin, I want MTTR and the Chatbot deflection computed from data T-Solve keeps, so that
+  they do not depend on Jira at request time and do not change when conversations are deleted (DA6, DA9).
+- Acceptance:
+  - AC-007.1: THE backend SHALL register a nightly recurring tenant job on the `worker` module that refreshes the dashboard read model of each Workspace once a night and records each run's start time and whether it succeeded.
+  - AC-007.2: WHEN the job runs, THE job SHALL read, for each ACTIVE Project, through the tracker port `TrackerIssueHistory`, the Issues created or resolved since the start of the Project's previous successful run (the overlap is read again) and SHALL store per issue key the Project, the created time, the resolved time and the Reporter's Jira accountId, replacing the stored row of the same key.
+  - AC-007.3: WHEN a Project has no stored Issue yet, THE job SHALL first read its Issues created or resolved from 366 days before today, or from 3 months before Issue Assist was first turned on for it when that is earlier.
+  - AC-007.4: THE job SHALL take as the resolved time the Jira resolution date, or, when it is empty and the Issue is in the Done status category, the time of the last status category change; an Issue that is no longer in the Done status category SHALL have no resolved time.
+  - AC-007.5: WHEN the job runs, THE job SHALL count each day from the day after the latest counted day (on the first run, 30 days before today) through 3 days before today, in `Asia/Ho_Chi_Minh`, and store per day and Department of the asker the conversations whose first question was on that day and the deflected ones among them (DA9).
+  - AC-007.6: THE job SHALL count a web conversation (`chat_session`) as a conversation with a question when it has at least one `ANSWERED` or `NO_SOURCE` answer, and as deflected when at least one of its answers is rated Helpful and the read model holds no Issue reported by the asker's linked Jira account (`jira_account_links`) created within 3 days after the conversation's last question; an asker with no linked Jira account SHALL count as having reported no Issue.
+  - AC-007.7: THE job SHALL take the asker's Department from `app_user.department_id` at the time of counting, SHALL count a day only once, and SHALL leave out the Jira App's Ask T-Solve answers, which belong to no conversation.
+  - AC-007.8: IF the tracker read fails for a Project, THEN THE job SHALL keep that Project's stored rows unchanged, record the run as failed and read the Project again from its previous successful run at the next run; IF the job fails as a whole, THEN THE worker SHALL retry it as other tenant jobs and the read model SHALL stay as it was.
+  - AC-007.9: THE read model tables SHALL be written only by this job, SHALL hold no question, answer or Issue text, and the job's logs SHALL carry only Project keys, counts, the run outcome and HTTP status, never a Jira accountId or a question.
+  - AC-007.10: WHILE the Workspace is Suspended, THE job SHALL skip that Workspace and record no run, so that the next run reads from the previous successful run.
+
+### STORY-008: Show the redesign figures with their formulas (KAN-505)
+- As a Project Manager or an Admin, I want the formula shown beside each number, with its parts and the time it was
+  computed, so that the numbers are transparent (brief story 69).
+- Acceptance:
+  - AC-008.1: WHEN the figures are loaded, THE web app SHALL show in the Issue Assist section the rates solved automatically, Closed for no response, handed to a person and waiting, the suggestion accuracy, the coverage with each Project's threshold and threshold changes, MTTR, baseline MTTR, MTTR reduction and hours saved, and in the Chatbot section the deflection rate.
+  - AC-008.2: THE web app SHALL show beside every rate its formula text from the frontend catalog (Interface Contracts, "Formulas") and its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and hours saved their formula and the number of Issues they count (AC-006.12).
+  - AC-008.3: THE web app SHALL show the current numbers of Solutions in Pending review, Expired and Needs update together, and the number of open Knowledge gap topics in the Knowledge gaps section.
+  - AC-008.4: IF `baselineStatus` is NOT_ENOUGH_DATA, THEN THE web app SHALL show MSG_NEW_DASHBOARD_1 in place of baseline MTTR, MTTR reduction and hours saved, and SHALL list the Projects of the scope with no baseline.
+  - AC-008.5: THE web app SHALL show beside MTTR and the Chatbot deflection MSG_NEW_DASHBOARD_2 with `lastSuccessAt`, and beside the deflection the day `countedThrough` with the note that the last 3 days are not counted yet.
+  - AC-008.6: IF `lastRunFailed` is true, THEN THE web app SHALL keep showing the figures of the latest successful run and show the warning MSG_NEW_DASHBOARD_3.
+  - AC-008.7: IF `lastSuccessAt` is null, THEN THE web app SHALL show MSG_NEW_DASHBOARD_4 in place of MTTR, the baseline figures, hours saved and the deflection.
+  - AC-008.8: IF a rate's value is null or `knowledgeGaps.openTopics` is null, THEN THE web app SHALL show MSG04 in its place with no formula parts.
+  - AC-008.9: THE web app SHALL show a negative MTTR reduction as an increase of the mean time to resolve, with the same formula.
+  - AC-008.10: WHEN mock mode is on, THE feature's MSW handler SHALL answer the new groups for every section, including a scope with NOT_ENOUGH_DATA, a failed latest run and no run yet.
 
 ## Out of Scope
 - Frontend changes: the screen of STORY-001 already calls the contract; it reads the backend once mocks are off.
@@ -204,6 +287,15 @@ status: draft
   Ticket List from an outcome number. Greetings and refused questions need no dashboard change: chatbot KAN-243
   stores them as `GREETING`, `OFF_TOPIC` or `INJECTION`, never `NO_SOURCE`, so the gaps leave them out.
 - A chart npm dependency (user 09/11: antd and CSS only).
+- Issue Assist figures (STORY-006..008): "Resolver use of suggestions" (brief story 67) — the brief gives no formula
+  and no module records that a Resolver used a suggested Solution; open question for the PO (PR "Open for PO
+  review"): which signal counts as a use, and what it is divided by (user decision 06/12, R1). Holidays in Working
+  hours (brief Out of Scope) and a history of the Working hours setting: past figures use the current setting.
+  Recounting a Chatbot day after a later rating change (a counted day is final). The Jira App's Ask T-Solve answers
+  in the deflection. Searches with no result as a Knowledge gap (brief Out of Scope; DA10 drops them here). The list
+  of Knowledge gap topics and assigning them (`knowledge-gap`). Opening a filtered Issue Assist list from a number.
+  Triage's suggestion accuracy at each threshold on Project Detail (triage STORY-010), which this page does not
+  repeat.
 - Popup 9.3 Audit Entry Detail, removed by D18/CR-15 and fe-foundation AC-005.2.
 - The keyword filter mentioned by the older SRS field table: this slice follows KAN-153's three requested filters.
 - Claiming that MSW or frontend routing enforces authorization or Workspace isolation on the real server.
@@ -285,7 +377,7 @@ options:
   departments: [{ departmentId: uuid, name: string }]
   projects:    [{ projectId: uuid, name: string, departmentId: uuid }]   # name = Jira project key
 outcomes:
-  approved, rejected, changesRequested, approvalRate, pendingReview, expired
+  approved, rejected, changesRequested, approvalRate, pendingReview, expired, needsUpdate   # needsUpdate: AC-006.14
   perDay:     [{ date, approved, rejected, changesRequested }]           # every day of the period
   perProject: [{ projectId, name, approved, rejected, changesRequested }]
 coverage:
@@ -294,15 +386,68 @@ coverage:
 feedback:
   helpful, notHelpful, helpfulRate
   topRated, lowestRated: [{ ticketId: uuid, title, helpful, notHelpful, helpfulRate }]   # at most 5 each
-gaps:
-  noResultSearches:  [{ query, count }]      # at most 10, most frequent first
-  chatbotNoSource:   count
-  chatbotQuestions:  [{ question, count }]   # at most 10, most frequent first
-suggestions:
-  posted, solved, solvedShare
+knowledgeGaps:                               # replaces `gaps` (AC-004.11 replaced, AC-006.15)
+  openTopics: count | null
+issueAssist:                                 # replaces `suggestions` (AC-004.12 replaced, STORY-006)
+  withAutomaticComment: count
+  solvedAutomatically, closedNoResponse, handedToPerson, waiting: Rate
+  accuracy, coverage: Rate
+  thresholds: [{ projectId, name, threshold: number,
+                 changes: [{ at: datetime, from: number, to: number }] }]   # changes of the period, oldest first
+  mttrHours: number | null
+  resolvedIssues: count
+  baselineStatus: AVAILABLE | NOT_ENOUGH_DATA
+  baselineMttrHours: number | null
+  baselineIssues: count
+  mttrReduction: number | null              # may be negative
+  hoursSaved: number | null
+  projectsWithoutBaseline: [{ projectId, name }]
+chatbot:
+  deflection: Rate
+  countedThrough: date | null
+freshness:
+  lastSuccessAt: datetime | null
+  lastRunFailed: boolean
 ```
 
+`Rate` = `{ numerator: integer, denominator: integer, value: number 0..1 | null }` (null when the denominator is 0).
+
 Errors: 400 MSG39 (date range), 400 MSG06 (malformed id, or an Admin's `projectId` outside the given `departmentId`), 401 MSG07, 403 MSG08 (a Project Manager outside their Department, unknown ids included), 404 MSG04 (unknown id, Admin only).
+
+### Formulas (STORY-008, DA11)
+
+The formula texts are entries of the feature's frontend catalog; the page shows each beside its number together with
+the real numerator ÷ denominator (or the Issue counts for the MTTR figures).
+
+| Number | Formula shown |
+|--------|---------------|
+| Solved automatically | Issues solved by the Reporter's "Solved" and not reopened ÷ Issues with an Automatic comment |
+| Closed for no response | Issues Closed for no response ÷ Issues with an Automatic comment |
+| Handed to a person | Issues handed to a person or reopened ÷ Issues with an Automatic comment |
+| Waiting | Issues still waiting for the Reporter ÷ Issues with an Automatic comment |
+| Suggestion accuracy | Answered "Solved" and not reopened ÷ answered "Solved" or "I need a person" |
+| Coverage | New Issues that were Simple ÷ new Issues with Issue Assist on |
+| MTTR | Mean of (resolved − created) in Working hours, Issues resolved in the period, Closed for no response left out |
+| Baseline MTTR | The same over the 3 months before Issue Assist was first turned on, same Project (at least 10 Issues) |
+| MTTR reduction | (baseline MTTR − MTTR) ÷ baseline MTTR |
+| Hours saved | Issues solved automatically × baseline MTTR, per Project |
+| Chatbot deflection | Conversations with an answer rated Helpful and no Issue from the asker within 3 days ÷ conversations with a question |
+
+### Messages (STORY-008; catalog entries proposed to fe-foundation)
+
+| Id | Meaning |
+|----|---------|
+| MSG_NEW_DASHBOARD_1 | Not enough data: fewer than 10 resolved Issues in the 3 months before Issue Assist was turned on. |
+| MSG_NEW_DASHBOARD_2 | Figures from Jira and the Chatbot as of <the time of the latest successful run>. |
+| MSG_NEW_DASHBOARD_3 | The last update of these figures failed; the figures shown are from <the time of the latest successful run>. |
+| MSG_NEW_DASHBOARD_4 | These figures are computed every night and are not available yet. |
+
+### Read model (STORY-007)
+
+Tables of the Workspace database written only by the nightly job (`vn.tsolve.analytics`): the Jira Issues of active
+Projects (issue key, Project, created time, resolved time, the Reporter's Jira accountId), the daily Chatbot counts
+(day, Department, conversations with a question, deflected conversations) and the job runs (start time, Project,
+succeeded). No question, answer or Issue text. The column layout is decided in the design.
 
 ### Required from other modules
 - fe-foundation: session/role guard, same-origin API transport, global session/site errors, list URL state,
@@ -310,6 +455,34 @@ Errors: 400 MSG39 (date range), 400 MSG06 (malformed id, or an Admin's `projectI
 - be-foundation: `TSolveUser`, `Roles.ADMIN`, `@PreAuthorize`, `GlobalExceptionHandler` (MSG06/07/08/39).
 - ticket-review and import-ticket-list: `TicketDecisionServiceImpl.decide` and `ImportConfirmServiceImpl.confirm`
   each call `AuditService.record` on success (STORY-002).
+
+Change 2026-12-06 (STORY-006..008). Read-only SQL reads, as STORY-004 does, unless a port is named; ports are
+declared with a stand-in until their owner provides them.
+
+| Owner | Needed | Stand-in |
+|-------|--------|----------|
+| `tracker` | The suggestion result of each Issue: Project, the time it was recorded, the Automatic comment time, the Reporter's answer, the outcome (TR8) | — (its tables) |
+| `tracker` | New port `TrackerIssueHistory.issues(projectKey, since)`: the Issues of a Jira project created or resolved since a time, each with key, created time, resolution date, status category, last status category change time and the Reporter's accountId (STORY-007) | none: the job records a failed run |
+| `triage` | The classification and Complex reason of each new Issue (`IssueSuggestion`, triage AC-007.1) | — |
+| `project-integration` | `AssistSettings(projectId)` (the threshold) and new `AssistSettingsHistory(projectId)`: the time Issue Assist was first turned on, and the threshold changes with time, old and new value | triage's stand-in for the threshold; no history (no baseline, no change) |
+| `workspace` | `WorkingHours` of the Workspace (as tracker TR4) | 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh |
+| `ticket-repository` | The Needs update status of a Solution (ADR-0004) | — |
+| `knowledge-gap` | New port `KnowledgeGapTopics.openCount(departmentIds)` | null |
+| `chatbot` | `chat_session`, `chatbot_answer` outcome and rating (STORY-013, STORY-008 there) | — |
+| `identity` | `jira_account_links`: the Jira accountId linked to a T-Solve account (identity ID15) | — |
+| `worker` | A nightly recurring tenant job with retries (as JOB-02) | — |
+
+### Proposed shared changes (for the PO; not edited in this work package)
+- tracker: add `TrackerIssueHistory.issues(projectKey, since)` to "Exposed by this module" (a Jira search through the
+  existing `JiraClient` gateway), with the fields above.
+- project-integration (WP-07): store when Issue Assist was first turned on for a Project and each confidence
+  threshold change, and expose them as `AssistSettingsHistory(projectId)`.
+- knowledge-gap (WP-13): expose `KnowledgeGapTopics.openCount(departmentIds)`.
+- fe-foundation: catalog entries MSG_NEW_DASHBOARD_1 to MSG_NEW_DASHBOARD_4 (System Messages).
+- Brief `issue-assist-redesign.md`, "Dashboard formulas": handed to a person counts the outcomes HANDED_TO_PERSON and
+  REOPENED (not only the "I need a person" answer); MTTR leaves out Closed for no response; coverage counts new
+  Issues with Issue Assist on; the baseline needs at least 10 Issues (DA3, DA5, DA7, DA8). The "shared event table"
+  wording is already proposed by WP-14 (notification N1).
 
 ## Sources
 - SRS v3460 III.9.1 Knowledge Dashboard field table, UC-34, GBR-18; Jira KAN-150, KAN-151 (read 09/11); user
@@ -323,6 +496,9 @@ Errors: 400 MSG39 (date range), 400 MSG06 (malformed id, or an Admin's `projectI
 - `frontend/guidelines/05-react-components.md`, `06-data-layer.md`, `07-ui-and-styling.md`, `10-testing.md`.
 - Jira KAN-152 (read 07/11) and its 03/11 comment; `backend/AGENTS.md` §5 Audit; team DDL `database/02_tenant.sql`
   (`audit_log_entry`); user decisions 07/11 in this chat (scope, table, read API, be-foundation note).
+- Brief `02-discovery/issue-assist-redesign.md` (stories 65–69, "Dashboard formulas"), handoff
+  `issue-assist-spec-handoff.md` WP-06, glossary, ADR-0004; the approved specs of tracker (TR3–TR8, STORY-016..021),
+  triage (STORY-006..010), notification (N1); the WP-05 chatbot spec (KAN-504); user decisions 06/12 (DA1–DA12).
 
 ## Definition of Done
 - [ ] All clarification markers resolved and the current spec approved through sdd.ts.
@@ -336,3 +512,6 @@ Errors: 400 MSG39 (date range), 400 MSG06 (malformed id, or an Admin's `projectI
 - [ ] STORY-004 and STORY-005: every criterion has a test named with its id (`…_AC_004_1`, `AC-005.1 …`);
       `sdd.ts trace dashboard-audit STORY-004 STORY-005` passes; `mvn verify` and the frontend verify pass; the page
       works with `VITE_API_MOCKING=false` against the real backend.
+- [ ] STORY-006..STORY-008: every criterion has a test named with its id; `sdd.ts trace dashboard-audit STORY-006
+      STORY-007 STORY-008` passes; the nightly job runs in a real tenant Workspace against a fake `TrackerIssueHistory`
+      and a fixed clock; the PO has answered the "Resolver use of suggestions" question (Out of Scope).
