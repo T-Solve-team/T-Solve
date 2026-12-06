@@ -186,9 +186,13 @@
         "jira-check-reason-screen": "evaluating",
         "jira-app-token": "evaluating",
         "workspace-without-service-account": "evaluating",
-        "workspace-jira-app-status-screen": "evaluating"
+        "workspace-jira-app-status-screen": "evaluating",
+        "working-hours-calculator": "pending",
+        "working-hours-api": "pending",
+        "working-hours-ports": "pending",
+        "working-hours-screen": "pending"
       },
-      "lastUpdated": "2026-11-17T04:06:47.852Z",
+      "lastUpdated": "2026-12-06T10:33:28.782Z",
       "branch": "feat/workspace",
       "repos": [
         "default"

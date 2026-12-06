@@ -2561,3 +2561,8 @@
 {"ts":"2026-12-05T13:28:02.242Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":null,"to":"pending"}
 {"ts":"2026-12-06T09:09:51.920Z","type":"spec-approved","module":"platform","specHash":"82fb0f3cff258f4b26f86905f3576dcbaef1efdd40526e0c69b514cc7cf098c3"}
 {"ts":"2026-12-06T09:53:28.801Z","type":"spec-approved","module":"knowledge-gap","specHash":"5238adb61d10eb2ef5b2f1874eac32ef18c506660bd2014ca11adeda6d019861"}
+{"ts":"2026-12-06T10:31:13.412Z","type":"spec-approved","module":"workspace","specHash":"4584851d1e7608fa83d067c324ddfe867eb97276e4cbea370323f36e27fa833c"}
+{"ts":"2026-12-06T10:33:28.076Z","type":"feature-status","module":"workspace","feature":"working-hours-calculator","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:33:28.304Z","type":"feature-status","module":"workspace","feature":"working-hours-api","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:33:28.543Z","type":"feature-status","module":"workspace","feature":"working-hours-ports","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:33:28.783Z","type":"feature-status","module":"workspace","feature":"working-hours-screen","from":null,"to":"pending"}
