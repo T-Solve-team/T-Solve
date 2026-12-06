@@ -326,9 +326,9 @@ create ticket" with nothing prefilled (AC-010.2). MSG62 is no longer used on the
 
 ---
 
-## Task 19: Read the linked Account instead of the stub (STORY-014)
+## Task 19: Read the linked Account instead of the stub (STORY-008, was the account link story)
 
-**Story:** STORY-014
+**Story:** STORY-008 (AC-008.16; was AC-014.11 before KAN-500)
 **Feature:** linked-asker-lookup
 **Description:** Design "Change 2026-11-17: link the Jira account". `LinkedJiraAskerLookup implements JiraAskerLookup`
 over identity's `JiraAccountLinkLookup` (identity Task 37); delete `ConfigJiraAskerLookup`, its test and the
@@ -341,9 +341,9 @@ and the existing callers' tests.
 
 ---
 
-## Task 20: Account link endpoints (STORY-014)
+## Task 20: Account link endpoints (retired 2026-12-06 by KAN-500)
 
-**Story:** STORY-014
+**Story:** retired — the account link story, removed by KAN-500 (identity ID15)
 **Feature:** account-link-endpoints
 **Description:** Contract first: `GET` and `POST /api/v1/jira-app/account-link` in `frontend/openapi/tsolve-api.yaml`
 (`JiraAccountLinkStatus { status, fullName?, email?, linkedAt? }`, `JiraAccountLinkStart { url }`), then
@@ -359,9 +359,9 @@ and the existing callers' tests.
 
 ---
 
-## Task 21: T-Solve account page and the panel link (STORY-014)
+## Task 21: T-Solve account page and the panel link (retired 2026-12-06 by KAN-500)
 
-**Story:** STORY-014
+**Story:** retired — the account link story, removed by KAN-500 (identity ID15)
 **Feature:** account-settings-page
 **Description:** Manifest: `jira:personalSettingsPage` "T-Solve account" (AC-014.1) and scope `read:jira-user`
 (AC-013.2). The page: states of AC-014.3 to AC-014.5, the click of AC-014.6 and AC-014.7, polling of AC-014.8,
@@ -374,9 +374,9 @@ failures of AC-014.9. The panel's MSG62 state adds "Open T-Solve account setting
 
 ---
 
-## Task 22: Move the T-Solve account page to the Apps section (STORY-014)
+## Task 22: Move the T-Solve account page to the Apps section (retired 2026-12-06 by KAN-500)
 
-**Story:** STORY-014
+**Story:** retired — the account link story, removed by KAN-500 (identity ID15)
 **Feature:** account-page-global
 **Description:** Manifest: replace `jira:personalSettingsPage` with `jira:globalPage` (same key, resource, resolver and
 title) (AC-014.1). `settingsPagePath` builds `/jira/apps/{appId}/{envId}` for the panel's MSG62 link (AC-008.1).
