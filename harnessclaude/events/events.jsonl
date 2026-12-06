@@ -2561,5 +2561,15 @@
 {"ts":"2026-12-05T13:28:02.242Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":null,"to":"pending"}
 {"ts":"2026-12-06T09:09:51.920Z","type":"spec-approved","module":"platform","specHash":"82fb0f3cff258f4b26f86905f3576dcbaef1efdd40526e0c69b514cc7cf098c3"}
 {"ts":"2026-12-06T09:53:28.801Z","type":"spec-approved","module":"knowledge-gap","specHash":"5238adb61d10eb2ef5b2f1874eac32ef18c506660bd2014ca11adeda6d019861"}
+{"ts":"2026-12-06T10:46:51.695Z","type":"feature-status","module":"platform","feature":"provisioning-rules","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:51.917Z","type":"feature-status","module":"platform","feature":"catalog-company-name","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:52.148Z","type":"feature-status","module":"platform","feature":"resend-invitation","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:52.414Z","type":"feature-status","module":"platform","feature":"ops-operator-audit","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:52.667Z","type":"feature-status","module":"platform","feature":"base-domain-host","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:52.917Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:53.152Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:53.382Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:53.646Z","type":"feature-status","module":"platform","feature":"tenant-alerts","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:46:53.908Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":null,"to":"pending"}
 {"ts":"2026-12-06T10:53:52.049Z","type":"spec-approved","module":"platform","specHash":"9bfb96c3527a0b63b09855d7d3cb626894226862326f3fd18902ad109d35dbae"}
 {"ts":"2026-12-06T10:53:54.243Z","type":"spec-approved","module":"dashboard-audit","specHash":"df3d5bd6bf0bd7967096310f57d962a0654431696d7751343df1d8e84709419d"}

@@ -1,7 +1,7 @@
 ---
 module: platform
 date: 2026-11-04
-total_tasks: 31
+total_tasks: 32
 owner: Dev
 iteration: 1
 ---
@@ -56,7 +56,7 @@ Items of one wave run in parallel; "after" names the items that must be on `main
   bluefin's runtime user and update the row (password re-encrypted) before the guard is switched on.
 - **Before wave 5** (Hiếu; KAN-475). Task 11a, the startup migrator, split out of Task 11: before Tasks 7 – 10 and 12
   (provisioning, KAN-255 – 257 and 260, is cut for now); it blocks the second staging Workspace `northwind` (KAN-97).
-- **Wave 5.** (8) Task 7, provisioning, in parallel with the rest of `identity` KAN-247 (identity Task 14) — plumbing
+- **Wave 5.** (8) Task 7 (7a and 7b since 06/12; WP-11 order: Task 27 first, see iteration 2), provisioning, in parallel with the rest of `identity` KAN-247 (identity Task 14) — plumbing
   for items 9 and 10; (9) Task 8, the invitation queue; (10) Task 9, the ops script — create a Workspace by hand on
   staging; then Task 12, the demo seed — a second Workspace on staging.
 - **Separate lane:** the Jira App Tasks 18–21, after items 4 and 5. Not reordered: Tasks 1, 2, 11, 13–17 and 22–24.
@@ -983,36 +983,42 @@ a superuser.
 
 ---
 
-## Task 7: Provisioning service: create a Workspace in one all-or-nothing saga
+## Task 7a: Provisioning service: create a Workspace in one all-or-nothing saga
 
 **Story:** STORY-013, STORY-001, STORY-004
 **Feature:** provisioning-core
-**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-255
-**After this task you can:** (plumbing, serves Task 9) call `WorkspaceProvisioning.create` in `WorkspaceProvisioningIT` and see
-a new database, its runtime user, the applied changelog, `tenant_identity`, the Registry rows and the first Admin
-Account; and see a forced failure leave nothing behind.
-**Covers:** AC-013.1 (steps 1–5 and the print of the address, via the service), AC-013.2 – AC-013.6, AC-013.11 (resolution is
-tested again in Task 10), AC-013.13, AC-013.14, AC-013.15 (the check; the real queue is Task 8), AC-013.16, AC-013.17 and AC-013.18 (with a double port; the real queue is Task 8),
-AC-013.19, AC-013.20, AC-001.26 (the Workspace runtime user reaches only its database), AC-001.28 (the row is written, then writes revoked),
-AC-001.32 (Workspace users), AC-004.28 (no REST endpoint creates a Workspace: source scan).
-**Design:** Provisioning; Roles and grants; Key Decisions R9, R10, R6.
-**Description:** `WorkspaceProvisioning` (interface), `WorkspaceProvisioningService` (`create` only; steps and compensation of the
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-255 (with Task 7b, one PR; its WP-11 parts belong to KAN-518)
+**After this task you can:** (plumbing, serves Task 9 and the Console's approval) call `WorkspaceProvisioning.create` in
+`WorkspaceProvisioningIT` and see a new database, its runtime user, the applied changelog, `tenant_identity`, the
+Registry rows with the company name and `first_admin_account_id`, and the first Admin Account; and see a forced failure
+leave nothing behind.
+**Covers:** AC-013.1 (steps 1–6, the company name and the first Admin's id recorded, and the print of the address, via
+the service), AC-013.6, AC-013.11 (resolution is tested again in Task 10), AC-013.13 (`create`; its refusals are Task 7b),
+AC-013.14, AC-013.15 (the check; the real queue is Task 8), AC-013.16, AC-013.17 and AC-013.18 (with a double port; the
+real queue is Task 8), AC-013.20, AC-013.22, AC-013.23, AC-013.24, AC-001.26 (the Workspace runtime user reaches only its
+database), AC-001.28 (the row is written, then writes revoked), AC-001.32 (Workspace users), AC-001.35 (`company_name`
+and `first_admin_account_id` written; the columns are Task 27), AC-004.28 (no REST endpoint creates a Workspace: source
+scan).
+**Design:** Provisioning; Issue Assist redesign (WP-11) — Provisioning; Roles and grants; Key Decisions R9, R10, R6.
+**Description:** `WorkspaceProvisioning` (interface, `create(siteName, adminEmail, googleDomain, companyName)`; the other
+methods come with Tasks 9 and 28), `WorkspaceProvisioningService` (`create` only; steps and compensation of the
 design), `TenantDatabaseProvisioner` (role, `CREATE DATABASE … TEMPLATE tsolve_template`, grants, drop `WITH (FORCE)`),
 `TenantMigrator.apply(workspace)` (added to Task 11a's class; owner user; returns the last changeset id for
 `schema_version`), `FirstAdminCreator` and `InvitationJobQueue` (ports, no implementation
-here), `WorkspaceRuleException` (extends `BusinessRuleException`). A start-up check refuses the `ops` and Console profiles
-without a bean for each port (AC-013.15). This task also adds `insert(row)` (password already encrypted) and
-`updateStatus` to `RegistryRepository` (left out of Task 4a-1), with their tests.
+here), `WorkspaceRuleException` (extends `BusinessRuleException`). Step 4 stores the company name trimmed; step 6 stores
+the Account id that `createFirstAdmin` returns in `first_admin_account_id` (WP-11). A start-up check refuses the `ops`
+and Console profiles without a bean for each port (AC-013.15). This task also adds `insert(row)` (password already
+encrypted) and `updateStatus` to `RegistryRepository` (left out of Task 4a-1), with their tests.
 **Edge rows (Critical/High):** #57 (any step or
-`createFirstAdmin` fails → compensation, nothing visible), #58 (two creations for the same email or site name),
-#62 (no password or email in logs or the Jobs database), #64 (no port bean → refuses to start). Medium: #60, #61.
+`createFirstAdmin` fails → compensation, nothing visible), #62 (no password or email in logs or the Jobs database), #64
+(no port bean → refuses to start). Medium: #60, #61.
 **Tests (about 12; ports are doubles in test sources):** happy path (every step, `schema_version` set, the pool of the
-new Workspace opens); each validation (label, reserved names including `grafana`, taken name, invalid email, email of
-another Workspace before step 1); compensation after a failure at each of steps 2–6 and the failing step is named;
-`createFirstAdmin` receives the lower-case email inside `runIn`; race for one email → one `MSG155` (AC-013.19);
-invitation queued once after the commit with ids only, a queue failure keeps the Workspace (AC-013.17, AC-013.18);
-log capture (Edge #62); a source scan fails when a class outside the Console, `ops` and `seed` calls the service
-(AC-013.20, AC-004.28).
+new Workspace opens, the company name stored trimmed, `first_admin_account_id` = the id the double returned,
+AC_001_35); compensation after a failure at each of steps 2–6 and the failing step is named, with
+`WorkspaceSignInProvisioner.remove` called once step 5 was reached (AC_013_23); `createFirstAdmin` receives the
+lower-case email inside `runIn`; invitation queued once after the commit with ids only, a queue failure keeps the
+Workspace (AC-013.17, AC-013.18); log capture (Edge #62); a source scan fails when a class outside the Console, `ops`
+and `seed` calls the service (AC-013.20, AC-004.28).
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceProvisioning.java`, `FirstAdminCreator.java`,
   `InvitationJobQueue.java`
@@ -1022,10 +1028,10 @@ log capture (Edge #62); a source scan fails when a class outside the Console, `o
 - Create: `backend/src/main/java/vn/tsolve/platform/exception/WorkspaceRuleException.java`
 - Modify: `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java` (`insert`, `updateStatus`)
 - Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceProvisioningIT.java`, `ProvisioningSourceScanTest.java`
-**Dependencies:** Tasks 3a, 4, 5, 6-2, 11a; `be-foundation` Task 1. The real `FirstAdminCreator` (`identity`, KAN-247) and
-`InvitationJobQueue` (`platform`, JobRunr; Task 8) are needed from Task 9 on.
+**Dependencies:** Tasks 3a, 4, 5, 6-2, 11a, 27 (the WP-11 columns); `be-foundation` Task 1. The real `FirstAdminCreator`
+(`identity`, KAN-247) and `InvitationJobQueue` (`platform`, JobRunr; Task 8) are needed from Task 9 on.
 **Estimated size:** medium
-**Done when:** `WorkspaceProvisioningIT` passes including the compensation at every step and the race.
+**Done when:** `WorkspaceProvisioningIT` passes including the compensation at every step.
 
 **Note (from the Task 6-2 review, KAN-254):**
 - `ProvisioningLock` takes the primary DataSource unbound and throws `NoTenantException` with routing on. Move it to the Registry pool (bound; its lock would cover one Workspace database only).
@@ -1034,6 +1040,44 @@ log capture (Edge #62); a source scan fails when a class outside the Console, `o
 **Note (from the Task 11a review, KAN-475):**
 - Fix the `schema_version` bug (BUG-414): the column must hold the newest non-runAlways changeset, in `TenantMigrator` and `registry-adopt-workspace.sh`.
 - Add `!ops` to the startup migrator runner only; keep the bean.
+
+---
+
+## Task 7b: Provisioning rules: the refusals of `create`, with the field the Console needs
+
+**Story:** STORY-013
+**Feature:** provisioning-rules
+**Assignee:** Trần Trung Hiếu (KAN-240; WP-11 parts KAN-518); Jira sub-task KAN-255 (one PR with Task 7a)
+**After this task you can:** (plumbing, serves Task 9 and the Console's approval screen) call `create` with a taken site
+name, an email of another Workspace, a Google domain of another Workspace or a blank company name in
+`WorkspaceProvisioningRulesIT`, and see each refused before anything is created, with the field (`siteName`, `email`,
+`googleDomain`, `companyName`) and `MSG155` / `MSG138` where the spec gives a code.
+**Covers:** AC-013.2, AC-013.3, AC-013.4, AC-013.5, AC-013.13 (each refusal a `BusinessRuleException` with its field),
+AC-013.19, AC-013.21, AC-013.25, AC-013.26.
+**Design:** Provisioning (step 1); Issue Assist redesign (WP-11) — Provisioning.
+**Description:** `WorkspaceRules` checks before step 1, in this order: site name (RFC 1123 label, reserved names
+`admin`, `login`, `api`, `www`, `grafana`, `staging`, taken), email (format; another Workspace → `MSG155` on `email`,
+GBR-16 in the script message), Google domain (missing or invalid, AC-013.21; another Workspace's, compared lower-case
+→ `MSG138` on `googleDomain`), company name (missing, blank after trimming or over 200 characters → `companyName`). At
+step 4 a unique violation on `workspace_email.email` maps to `MSG155`, on `tenant_workspace.google_domain` to `MSG138`
+and on `site_name` to the taken-name refusal, before step 5 (no Keycloak object), and the saga undoes steps 1–3
+(AC-013.19, AC-013.25). Two Workspaces may share a company name.
+**Edge rows (Critical/High):** #58 (two creations for the same email or site name), #118 (two creations for the same
+Google domain). Medium: #119 (company name of exactly 200 characters after trimming is accepted; 201 refused).
+**Tests (about 11):** `WorkspaceRulesTest`: label, each reserved name, invalid email, invalid domain, company name blank,
+200 and 201 characters, one field per refusal (AC_013_2, AC_013_3, AC_013_4, AC_013_21, AC_013_26);
+`WorkspaceProvisioningRulesIT`: taken site name, email of another Workspace → `MSG155` (AC_013_5), Google domain of
+another Workspace in another case → `MSG138` (AC_013_25), two Workspaces with one company name both created
+(AC_013_26), race for one email and race for one Google domain → one created, the other refused at step 4 with no
+`WorkspaceSignInProvisioner.provision` call and nothing left (AC_013_19, AC_013_25).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceRules.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`,
+  `backend/src/main/java/vn/tsolve/platform/exception/WorkspaceRuleException.java`
+- Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceRulesTest.java`, `WorkspaceProvisioningRulesIT.java`
+**Dependencies:** Tasks 7a, 27 (the unique Google domain).
+**Estimated size:** small
+**Done when:** both test classes pass, including the two races.
 
 ---
 
@@ -1094,13 +1138,14 @@ replaces the placeholder handler and starts the background job server; it does n
 **Story:** STORY-013
 **Feature:** ops-script
 **Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-257
-**After this task you can:** run `infra/ops/workspace.sh create --site acme --admin-email admin@acme.test` on the local stack,
+**After this task you can:** run `infra/ops/workspace.sh create --site acme --admin-email admin@acme.test --google-domain acme.test
+--company-name "Acme Ltd"` on the local stack,
 see the address printed and the database and the Registry row in `psql`; suspend and reactivate it.
-**Covers:** AC-013.1 (the script and its printed address), AC-013.2 – AC-013.4 (script messages), AC-013.7, AC-013.8,
+**Covers:** AC-013.1 (the script with its four options and its printed address), AC-013.2 – AC-013.4 (script messages), AC-013.7, AC-013.8,
 AC-013.9, AC-013.10, AC-013.11 (the next request after a create, with Task 10), AC-013.12, AC-013.13 (the script holds no logic).
 **Design:** Provisioning; Security chains; Key Decisions R9.
-**Description:** `OpsRunner` (profile `ops`, `web-application-type: none`, parses `create`/`suspend`/`reactivate` and the
-two options, prints the address or the refusal, exit codes), `application-ops.yml`, `infra/ops/workspace.sh` (starts
+**Description:** `OpsRunner` (profile `ops`, `web-application-type: none`, parses `create`/`suspend`/`reactivate` and their
+options (`create`: `--site`, `--admin-email`, `--google-domain`, `--company-name`; WP-11), prints the address or the refusal, exit codes), `application-ops.yml`, `infra/ops/workspace.sh` (starts
 the backend image's `ops` profile with the arguments; owner credentials from `.env`; prints no password), `suspend` and
 `reactivate` in `WorkspaceProvisioningService` and the events `WorkspaceSuspended`, `WorkspaceReactivated` published after
 the commit; the runbook paragraph for orphan databases (Edge #59) in `infra/README.md`.
@@ -1117,7 +1162,7 @@ on the local stack: create → resolves → suspend → refused → reactivate �
 - Create: `backend/src/main/resources/application-ops.yml`, `infra/ops/workspace.sh`
 - Modify: `infra/README.md`
 - Test: `backend/src/test/java/vn/tsolve/platform/OpsRunnerIT.java`, `infra/tests/ops-script.test.sh`
-**Dependencies:** Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs), 7, 8; `identity` KAN-247 (the real `FirstAdminCreator`). `infra/tests/ops-script.test.sh` needs Tasks 10 and 11 and runs once they
+**Dependencies:** Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs), 7a, 7b, 8; `identity` KAN-247 (the real `FirstAdminCreator`). `infra/tests/ops-script.test.sh` needs Tasks 10 and 11 and runs once they
 exist; they are not build dependencies of this task (Task 11 depends on Task 9)
 **Estimated size:** medium
 **Done when:** the walkthrough above works on the local stack and `OpsRunnerIT` passes.
@@ -1301,7 +1346,8 @@ see "already exists, skipped".
 **Covers:** AC-012.1, AC-012.3, AC-012.4, AC-012.5 (skip part), AC-012.6 (provisioning failures).
 **Design:** Seed data; Key Decisions P7.
 **Description:** `SeedRunner` (profile `seed`, no web server) reads `infra/seed/demo-workspaces.json` (`TSOLVE_SEED_FILE`),
-refuses unless `TSOLVE_ENVIRONMENT` is `dev` or `staging`, creates each Workspace through `WorkspaceProvisioning.create`,
+refuses unless `TSOLVE_ENVIRONMENT` is `dev` or `staging`, creates each Workspace through `WorkspaceProvisioning.create`
+(each entry of the seed file has `siteName`, `adminEmail`, `googleDomain` and `companyName`; WP-11),
 skips existing site names, exits non-zero naming the Workspace on a rule failure. `DemoSeedContributor` and
 `SeedWorkspace` exist but no contributor is called yet (Task 23). `infra/seed/run-seed.sh` without `--reset`.
 **Edge rows:** #54 (production or unset → non-zero, nothing written), #55 (a second run skips both).
@@ -1313,7 +1359,7 @@ skips and says so (AC-012.5); a provisioning failure names the Workspace (AC-012
 - Create: `backend/src/main/java/vn/tsolve/platform/service/DemoSeedContributor.java`, `backend/src/main/java/vn/tsolve/platform/dto/SeedWorkspace.java`
 - Create: `backend/src/main/resources/application-seed.yml`, `infra/seed/demo-workspaces.json`, `infra/seed/run-seed.sh`
 - Test: `backend/src/test/java/vn/tsolve/platform/SeedRunnerTest.java`
-**Dependencies:** Tasks 7, 8, 9, 11; the real `FirstAdminCreator` (`identity` KAN-247) and `InvitationJobQueue` (Task 8) (AC-013.15)
+**Dependencies:** Tasks 7a, 7b, 8, 9, 11; the real `FirstAdminCreator` (`identity` KAN-247) and `InvitationJobQueue` (Task 8) (AC-013.15)
 **Estimated size:** small
 **Done when:** the walkthrough above works on the local stack.
 
