@@ -12,6 +12,8 @@ owner: BA
 |------|-------|--------|--------|
 | 2026-12-06 | STORY-001..STORY-011 | Initial spec v2 (WP-12, KAN-511): company sign-up on `tsolve.io.vn/signup` with an emailed 6-digit code, Operator approval through `WorkspaceProvisioning`, overview counts, Workspace load table read from Prometheus with a Grafana link, suspend / reactivate with a reason and a customer email, resending the first-Admin invitation, Operator Audit, Console access. Decisions C1–C12 | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 83–89 and 93, handoff WP-12, ADR-0006; user decisions 06/12 recorded in `grilling-decisions.md` (Q1–Q26) |
 
+| 2026-12-06 | STORY-001, STORY-004 | AC-001.14 reworded (plain warning that T-Solve signs in with Google Workspace only); new AC-004.9 (Operator warning and prefilled Reject reason for a Sign-up whose email is not on Google); C15; Microsoft sign-in added to Out of Scope and proposed to the PO | Business-flow review: `fpt.com` runs on Microsoft 365; user decision 06/12 (Q30) |
+
 ## Decisions (2026-12-06)
 
 The full question-by-question record is `grilling-decisions.md` in this folder. Guiding rule of the user (06/12):
@@ -31,6 +33,7 @@ security rules.
 | C9 | Two Operators at once | Optimistic locking: the first action wins, the second gets 409 with who acted and when; nothing is changed or audited for the loser (Q14). |
 | C10 | Load table | Refreshed every 30 seconds while the tab is visible; "Failing" and "Heavy" flags from configured thresholds; problem rows first; Prometheus down leaves the catalog columns working (Q6, Q13). |
 | C11 | Suspend / reactivate | Preset reason plus note, both actions; every Admin of the Workspace gets an email; the Operator may withhold the reason from the customer (Q5). |
+| C15 | Companies not on Google Workspace (e.g. `fpt.com`, whose MX is Microsoft 365) | Known product limit: T-Solve signs in with Google only (ADR-0003). The sign-up warns in plain words and is not refused; the Operator sees the warning and a prefilled Reject reason (AC-001.14, AC-004.9). Sign-in with Microsoft is proposed to the PO for a later version; no change to WP-12 scope (Q30, user decision 06/12). |
 | C13 | Bots on the code request | Cloudflare Turnstile, invisible mode, on the code request only (not on the site-name check); if Turnstile is down the request passes with a tighter IP limit (Q8, revised 06/12). |
 | C14 | Builder check (06/12) | AC-001.11: the polling page receives its own verification token when the email is verified on another device. AC-004.7: a timed-out PROVISIONING whose Workspace was in fact created becomes APPROVED, not PENDING_APPROVAL, so a re-approve never collides with its own Workspace. |
 | C12 | Operator Audit | Append-only, kept forever, filterable, exportable as CSV; suspend and reactivate also appear in the Workspace's own Audit Log (Q9). |
@@ -84,7 +87,7 @@ security rules.
   - AC-001.11: WHILE the sign-up page waits on the code step, THE page SHALL ask `GET /api/v1/signups/attempts/` + attempt id every 3 seconds; once the email was verified on another device, THE backend SHALL answer with a verification token for that attempt (the attempt id is a random 128-bit secret known only to the browser that requested the code) and THE page SHALL move to the company step by itself.
   - AC-001.12: WHEN a code is correct and the email's domain already belongs to an Active or Suspended Workspace, THE backend SHALL answer 200 with that Workspace's site address instead of a verification token, and THE page SHALL show "Your company already has a T-Solve Workspace at `<site address>`." with the button "Open Workspace" and no way to continue the sign-up.
   - AC-001.13: THE code input SHALL accept a pasted 6-digit code into its six boxes and SHALL verify by itself once six digits are entered; THE "Resend code" button SHALL show the seconds left before it can be used.
-  - AC-001.14: WHEN the email has been verified, THE backend SHALL look up the MX records of its domain; IF none of them is a Google mail server (`aspmx.l.google.com` or `*.googlemail.com` / `*.google.com`), or the lookup fails, THEN THE page SHALL show the warning "Your company does not seem to use Google Workspace. T-Solve signs people in with Google, so you may not be able to sign in after approval." and THE Sign-up SHALL carry the flag `mxNotGoogle`; the sign-up is not refused (C7).
+  - AC-001.14: WHEN the email has been verified, THE backend SHALL look up the MX records of its domain; IF none of them is a Google mail server (`aspmx.l.google.com` or `*.googlemail.com` / `*.google.com`), or the lookup fails, THEN THE page SHALL show the warning "T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in." and THE Sign-up SHALL carry the flag `mxNotGoogle`; the sign-up is not refused (C7, C15).
   - AC-001.15: THE verification token of AC-001.6 SHALL stay valid for `SIGNUP_VERIFIED_MINUTES` (default 30) and THE company step SHALL show "You have 30 minutes to finish your sign-up."; THE backend SHALL delete codes and link tokens 24 hours after they stop being valid.
   - AC-001.16: WHEN a visitor requests a code, THE sign-up page SHALL send the Cloudflare Turnstile token of its invisible widget, and THE backend SHALL check it with Turnstile `siteverify` (secret `TURNSTILE_SECRET_KEY`) before AC-001.1 sends anything (C13).
   - AC-001.17: IF the Turnstile token is missing or Turnstile answers that it is not valid, THEN THE backend SHALL answer 403 "We could not confirm you are not a robot. Please try again." and send nothing.
@@ -132,6 +135,7 @@ security rules.
   - AC-004.6: IF `create` fails because the site name or the Google domain is taken by a Workspace (for example one made by the ops script), THEN THE answer SHALL say which one, and THE Console SHALL offer Reject with the reason prefilled "The site name `<name>` is no longer available. Please sign up again with another site name." (or the Google-domain wording).
   - AC-004.7: IF a Sign-up stays in PROVISIONING longer than `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (default 10), THEN a recurring check SHALL look up the catalog: WHERE a Workspace with the Sign-up's site name and Google domain exists, it SHALL move the Sign-up to APPROVED with that Workspace id and record `SIGNUP_APPROVED`; otherwise it SHALL move it back to PENDING_APPROVAL and record `SIGNUP_APPROVE_FAILED` with the step "timeout".
   - AC-004.8: WHILE a Sign-up is PROVISIONING, THE Console SHALL disable its Approve and Reject buttons.
+  - AC-004.9: WHERE a Sign-up carries `mxNotGoogle`, THE Console SHALL show "This company's email does not seem to run on Google Workspace; its people may not be able to sign in." next to Approve, and its Reject dialog SHALL open with the reason prefilled "T-Solve can only sign people in with Google Workspace for now, and your company's email does not run on Google. We will contact you when other sign-in options are available." (C15).
 
 ### STORY-005: Reject a Sign-up (brief 85)
 - As a Platform Operator, I want to reject a Sign-up with a reason, so that the company knows what to fix.
@@ -210,6 +214,8 @@ security rules.
 - "Another Operator is viewing" presence; automatic retry of a failed approval.
 - The metrics themselves, the Grafana dashboard, alerts and restores (`platform`, brief 90–92).
 - Plans, billing and usage limits (brief Out of Scope).
+- Sign-in for companies whose email is not on Google Workspace, such as Microsoft 365 (C15): proposed to the PO
+  under "Required from other modules".
 
 ## Interface Contracts
 
@@ -276,6 +282,9 @@ texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG1
 - `fe-foundation`: the route tree of the base domain (`features/signup`); the page shown to users of a Suspended
   Workspace (`MSG150`, C11 / Q5d).
 - `jira-app` (Đặng Tấn Bình): the Issue Panel shows `MSG150` for a Suspended Workspace.
+- PO, proposal for a later version (C15): sign-in with Microsoft Entra ID next to Google, so that companies on
+  Microsoft 365 (for example `fpt.com`, `fpt.com.vn`) can use T-Solve; it changes ADR-0003, `identity` and the
+  Workspace creation of `platform`.
 - Glossary (PO): add **Sign-up** ("a company's request for a Workspace, waiting for a Platform Operator's
   approval") and **Operator Audit**.
 

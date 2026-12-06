@@ -235,7 +235,8 @@ back to PENDING_APPROVAL with step; taken-name failure with prefilled reject rea
 **Feature:** signup-review-screen
 **Description:** Sign-ups page: open list and history tab, company · site · domain · email together, "MX is not
 Google" and "Being approved by …" labels, Approve (toast `MSG128`, failure message with step, prefilled Reject on
-taken name), Reject dialog with reason, buttons disabled while PROVISIONING, 409 message.
+taken name), Reject dialog with reason, buttons disabled while PROVISIONING, 409 message; for a Sign-up not on
+Google Workspace the warning next to Approve and the prefilled Reject reason (AC-004.9).
 **Files:**
 - Create: `frontend/src/features/platform-console/pages/SignupsPage.tsx`, `components/RejectSignupDialog.tsx`, `hooks/useSignups.ts`
 - Modify: `frontend/src/features/platform-console/routes.ts`, `mocks/handlers.ts`

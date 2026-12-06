@@ -36,6 +36,7 @@ dùng cho v2 (sẽ vẽ lại).
 | Q23 | Bước 1 luôn trả lời "Đã gửi mã" (chống dò tài khoản). Domain đã có Workspace → báo **sau khi nhập đúng mã**: "Công ty bạn đã có Workspace tại …" + nút "Mở Workspace". |
 | Q25a | Email miễn phí (gmail, yahoo, outlook, hotmail, live, icloud — danh sách cấu hình) bị chặn ngay khi gõ: "Vui lòng dùng email công ty". |
 | Q25b | Tra MX: không phải Google → **cảnh báo, không chặn**; màn hình duyệt hiện nhãn "MX không phải Google". |
+| Q30 | Công ty không dùng Google Workspace (ví dụ `fpt.com` chạy Microsoft 365): **giữ cảnh báo, nói rõ hơn** ("T-Solve hiện chỉ đăng nhập được bằng Google Workspace…"); màn hình duyệt hiện cảnh báo và gợi ý Reject với lý do soạn sẵn; ghi giới hạn vào spec; đề xuất PO làm đăng nhập Microsoft ở bản sau. Không đổi phạm vi WP-12. |
 | Q26 | Tên công ty: bắt buộc, 1–200 ký tự, cắt khoảng trắng, cho tiếng Việt và ký tự thông thường, **được trùng tên**. Subdomain gợi ý từ tên (bỏ dấu, chữ thường, `-`, bỏ "công ty / TNHH / cổ phần / JSC / Co., Ltd"); trùng thì gợi ý tên khác; khách sửa thì ngừng tự điền. |
 | Q26b | Subdomain 1–63 ký tự theo luật hiện có (RFC 1123, platform AC-002.4, MSG126); tên dành riêng MSG139. Form ghi "Subdomain không thể thay đổi sau khi tạo". |
 | Q20 | Kiểm tra subdomain ngay khi gõ (còn trống / MSG125 / MSG126 / MSG139), hiện trước `https://<subdomain>.tsolve.io.vn`. |
