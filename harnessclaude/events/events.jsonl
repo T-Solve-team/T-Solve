@@ -2621,3 +2621,9 @@
 {"ts":"2026-12-06T12:20:48.384Z","type":"feature-status","module":"platform","feature":"base-domain-host","from":"pending","to":"in-progress"}
 {"ts":"2026-12-06T12:20:48.666Z","type":"feature-status","module":"platform","feature":"base-domain-host","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-06T12:20:48.925Z","type":"feature-status","module":"platform","feature":"base-domain-host","from":"evaluating","to":"passing"}
+{"ts":"2026-12-06T17:35:39.773Z","type":"feature-status","module":"ticket-repository","feature":"issue-assist-ticket-schema","from":null,"to":"pending"}
+{"ts":"2026-12-06T17:35:40.073Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope","from":null,"to":"pending"}
+{"ts":"2026-12-06T17:35:40.373Z","type":"feature-status","module":"ticket-repository","feature":"needs-update-report","from":null,"to":"pending"}
+{"ts":"2026-12-06T17:35:40.666Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-backend","from":null,"to":"pending"}
+{"ts":"2026-12-06T17:35:40.959Z","type":"feature-status","module":"ticket-repository","feature":"solution-versions-detail","from":null,"to":"pending"}
+{"ts":"2026-12-06T17:35:41.261Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-web","from":null,"to":"pending"}

@@ -11,6 +11,7 @@ paths:
   - backend/src/test/java/vn/tsolve/ticket/**/ImportPreviewIssue*
   - backend/src/test/java/vn/tsolve/ticket/**/SolutionRules*
   - backend/src/test/java/vn/tsolve/ticket/jira/**
+  - backend/src/test/java/vn/tsolve/ticket/assist/**
   - backend/src/test/java/vn/tsolve/ticket/**/TicketStatus*
   - backend/src/test/java/vn/tsolve/ticket/**/Manual*
   - backend/src/test/java/vn/tsolve/ticket/**/TicketDecision*
