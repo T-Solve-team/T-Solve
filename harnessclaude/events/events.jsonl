@@ -2614,3 +2614,6 @@
 {"ts":"2026-12-06T11:41:04.379Z","type":"spec-approved","module":"dashboard-audit","specHash":"b49bab5dc6ede0e5f0de0e3df22fc025dbe973d1ae4d8979e8f9c757cbb7fb0c"}
 {"ts":"2026-12-06T11:41:04.613Z","type":"spec-approved","module":"ai","specHash":"e94f6de8adc7a2c93c858f2f31ee2f17c5e912154181fca6a55f4859fa8bf2cd"}
 {"ts":"2026-12-06T11:41:04.862Z","type":"spec-approved","module":"project-integration","specHash":"d9ba7c6f6550acd19cb30c8396ad685140815602326dc4daffb9548aa61bc357"}
+{"ts":"2026-12-06T12:25:36.393Z","type":"feature-status","module":"platform","feature":"catalog-company-name","from":"pending","to":"in-progress"}
+{"ts":"2026-12-06T12:25:36.665Z","type":"feature-status","module":"platform","feature":"catalog-company-name","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-06T12:25:36.927Z","type":"feature-status","module":"platform","feature":"catalog-company-name","from":"evaluating","to":"passing"}
