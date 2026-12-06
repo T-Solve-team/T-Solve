@@ -576,10 +576,25 @@
       }
     },
     "platform-console": {
-      "status": "decomposed",
-      "currentPhase": "decompose",
-      "features": {},
-      "lastUpdated": "2026-10-24T23:56:42.775Z"
+      "status": "planned",
+      "currentPhase": "plan",
+      "features": {
+        "console-foundation": "pending",
+        "operator-audit": "pending",
+        "console-overview": "pending",
+        "workspace-load-api": "pending",
+        "workspace-load-screen": "pending",
+        "workspace-suspend": "pending",
+        "workspace-actions-screen": "pending",
+        "operator-audit-screen": "pending",
+        "signup-email-code": "pending",
+        "signup-submit": "pending",
+        "signup-emails": "pending",
+        "signup-screens": "pending",
+        "signup-review-api": "pending",
+        "signup-review-screen": "pending"
+      },
+      "lastUpdated": "2026-12-06T11:25:17.020Z"
     },
     "worker": {
       "status": "implementing",
