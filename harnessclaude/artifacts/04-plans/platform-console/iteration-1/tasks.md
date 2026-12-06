@@ -16,7 +16,7 @@ diff from `npm run generate:api`.
 
 **Blocked by other modules** (contract in spec "Required from other modules"): Tasks 3–7 need `platform` WP-11
 (Workspace-labelled metrics, `WorkspaceCatalog` counts, `create` with company name, invitation port); Task 6 needs
-`identity` (Admin emails) and `dashboard-audit` (`AuditService` for a given Workspace); Tasks 9–11 need `worker`
+`identity` (Admin emails); Tasks 9–11 need `worker`
 (outbox without a Workspace) and `platform` (base-domain host); Task 12 needs `fe-foundation` (base-domain route
 tree). Until a port exists, the task codes against the port interface with a test fake and leaves the wiring
 note in its session log.
@@ -42,12 +42,12 @@ AC-011.2, AC-011.4, AC-011.5.
 
 ---
 
-## Task 2: Operator Audit — write, read, CSV
+## Task 2: Operator Audit — write and read
 
 **Story:** STORY-010
 **Feature:** operator-audit
 **Description:** `OperatorAuditService.record(...)` used inside each action's transaction; list with filters and
-paging; streamed CSV with the row cap. Prove UPDATE and DELETE are refused by the database (E9) and that refused
+paging and the 400 on a bad filter. Prove UPDATE and DELETE are refused by the database (E9) and that refused
 actions write nothing (AC-010.3).
 **Files:**
 - Create: `console/service/OperatorAuditService.java`, `console/service/impl/OperatorAuditServiceImpl.java`, `console/controller/OperatorAuditController.java`, `console/dto/AuditEntryResponse.java`, `console/mapper/OperatorAuditMapper.java`
@@ -108,8 +108,7 @@ paused when the tab is hidden, "Updated at", Refresh, banner when load is unavai
 **Feature:** workspace-suspend
 **Description:** Validate preset reason / note; optimistic version (E12); call `WorkspaceProvisioning.suspend` /
 `reactivate`; audit in the same transaction; after commit, email every Active Admin (shared or withheld reason)
-and write the Workspace Audit Log entry inside `runIn`; failures of those two keep the action and return the
-warning (E11, AC-008.7).
+(identity port inside `runIn`); a queue failure keeps the action and returns the warning (E11, AC-008.7).
 **Files:**
 - Create: `console/service/WorkspaceActionService.java`, `console/service/impl/WorkspaceActionServiceImpl.java`, `console/dto/WorkspaceActionRequest.java`
 - Modify: `console/controller/ConsoleWorkspaceController.java`
@@ -141,7 +140,7 @@ signed in.
 **Story:** STORY-010
 **Feature:** operator-audit-screen
 **Description:** Audit page: newest first, 50 per page, filters (action, Operator, Workspace / Sign-up, time range),
-prefilter from a Workspace row, Export CSV with the cap message.
+prefilter from a Workspace row, the field error of a bad time range.
 **Files:**
 - Create: `frontend/src/features/platform-console/pages/AuditPage.tsx`, `hooks/useOperatorAudit.ts`
 - Test: `pages/AuditPage.test.tsx`
@@ -150,34 +149,34 @@ prefilter from a Workspace row, Export CSV with the cap message.
 
 ---
 
-## Task 9: Sign-up — email code, link, Turnstile, MX
+## Task 9: Sign-up — email code, link, MX
 
 **Story:** STORY-001
 **Feature:** signup-email-code
-**Description:** `POST /codes` (free-mail refusal, Turnstile with 3 s timeout and degraded limit, per-email and
-per-IP sliding-window limits in Redis, identical answer for every domain), hashed code and link token, outbox
+**Description:** `POST /codes` (free-mail refusal, per-email and per-IP sliding-window limits in Redis, identical
+answer for every domain), hashed code and link token, outbox
 email; `POST /codes/verify`, `GET /links/<t>`, `GET /attempts/<id>` with every refusal reason; existing-Workspace
 answer after a correct code; MX lookup flag; cleanup job. Tests E4, E5, E6, E8, E14.
 **Files:**
-- Create: `console/controller/SignupController.java`, `console/service/SignupCodeService.java`, `console/service/impl/SignupCodeServiceImpl.java`, `console/service/impl/TurnstileVerifier.java`, `console/service/impl/MxLookup.java`, `console/service/impl/SignupRateLimiter.java`, `console/service/impl/SignupCodeCleanupJob.java`
+- Create: `console/controller/SignupController.java`, `console/service/SignupCodeService.java`, `console/service/impl/SignupCodeServiceImpl.java`, `console/service/impl/MxLookup.java`, `console/service/impl/SignupRateLimiter.java`, `console/service/impl/SignupCodeCleanupJob.java`
 - Test: `console/SignupCodeIT.java`, `console/service/impl/SignupCodeServiceImplTest.java`, `console/service/impl/SignupRateLimiterIT.java`, `console/SignupLogPrivacyTest.java`
 **Dependencies:** Task 1
 **Estimated size:** medium
 
 ---
 
-## Task 10: Sign-up — site name, submit, hold, masking
+## Task 10: Sign-up — site name, submit, hold
 
 **Story:** STORY-002
 **Feature:** signup-submit
 **Description:** `GET /site-names/<n>` with token and 30 / min / token limit, rule and reserved checks, catalog and
 open-Sign-up check, suggestions; `POST /` with hold, replacement of the same email's pending Sign-up, PROVISIONING
-refusal, races (E3), expired token (E13); nightly masking job and its catch-up (E15). Suggest-from-name helper
+refusal, races (E3), expired token (E13). Suggest-from-name helper
 shared with the frontend rules (AC-002.1) as test vectors.
 **Files:**
-- Create: `console/service/SignupService.java`, `console/service/impl/SignupServiceImpl.java`, `console/service/impl/SiteNameSuggester.java`, `console/service/impl/SignupMaskingJob.java`
+- Create: `console/service/SignupService.java`, `console/service/impl/SignupServiceImpl.java`, `console/service/impl/SiteNameSuggester.java`
 - Modify: `console/controller/SignupController.java`
-- Test: `console/SignupSubmitIT.java`, `console/SignupHoldRaceIT.java`, `console/service/impl/SiteNameSuggesterTest.java`, `console/SignupMaskingIT.java`
+- Test: `console/SignupSubmitIT.java`, `console/SignupHoldRaceIT.java`, `console/service/impl/SiteNameSuggesterTest.java`
 **Dependencies:** Task 9
 **Estimated size:** medium
 
@@ -201,8 +200,7 @@ commit, no Workspace bound; no email on approval or failed provisioning; queue f
 
 **Story:** STORY-001, STORY-002
 **Feature:** signup-screens
-**Description:** `features/signup`: `/` → `/signup`; email step (free-mail check on blur, Turnstile widget, masked
-email), code step (six boxes, paste, auto-verify, resend countdown, polling every 3 s, all refusal texts), link
+**Description:** `features/signup`: `/` → `/signup`; email step (free-mail check on blur, masked email), code step (six boxes, paste, auto-verify, resend countdown, polling every 3 s, all refusal texts), link
 result page per reason, existing-Workspace page with "Open Workspace", company step (name, suggested site name
 until edited, live check after 300 ms with preview and suggestions, "cannot be changed" note, 30-minute note,
 MX warning), done page; values kept on 401 and 409. MSW handlers.

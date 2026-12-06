@@ -105,6 +105,12 @@ dùng cho v2 (sẽ vẽ lại).
 | dashboard-audit (Hải Anh) | Hiện suspend / reactivate trong Audit Log của Workspace |
 | worker | Gửi email mới: mã xác minh, đã nhận đăng ký, bị từ chối, suspend, reactivate |
 
+## Thu gọn phạm vi (06/12, C16)
+
+Nguyên tắc: giữ mọi tính năng hội đồng hỏi và mọi điểm tiện cho khách; cắt những gì khách không thấy. Đã cắt
+(để bản sau): **Cloudflare Turnstile** (Q8 quay về "không CAPTCHA"), **job che email sau 90 ngày** (Q29),
+**Export CSV audit** (Q9c), **ghi suspend/reactivate vào Audit Log của tenant** (Q9d; email báo Admin vẫn giữ).
+
 ## Ngoài phạm vi
 Form Operator tự tạo Workspace · trang giới thiệu sản phẩm ở `tsolve.io.vn/` · CAPTCHA ngoài bước gửi mã · bật/tắt worker, AI, job
 theo Workspace (chỉ suspend/reactivate) · xoá hoặc export Workspace · đổi subdomain · "Operator khác đang xem" ·

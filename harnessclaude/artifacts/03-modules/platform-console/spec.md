@@ -14,6 +14,8 @@ owner: BA
 
 | 2026-12-06 | STORY-001, STORY-004 | AC-001.14 reworded (plain warning that T-Solve signs in with Google Workspace only); new AC-004.9 (Operator warning and prefilled Reject reason for a Sign-up whose email is not on Google); C15; Microsoft sign-in added to Out of Scope and proposed to the PO | Business-flow review: `fpt.com` runs on Microsoft 365; user decision 06/12 (Q30) |
 
+| 2026-12-06 | STORY-001, STORY-002, STORY-008, STORY-010 | Scope trim C16: removed AC-001.16–AC-001.18 (Turnstile), AC-002.14–AC-002.15 (masking job), AC-008.4 (Workspace Audit Log entry), AC-010.5–AC-010.6 (CSV export); AC-008.7 reworded; new AC-010.7 (failure path of the audit list); their configuration and the `dashboard-audit` request removed; C13 and C12 reworded; the four items added to Out of Scope | User decision 06/12: keep the scope lean, keep every customer convenience |
+
 ## Decisions (2026-12-06)
 
 The full question-by-question record is `grilling-decisions.md` in this folder. Guiding rule of the user (06/12):
@@ -34,9 +36,10 @@ security rules.
 | C10 | Load table | Refreshed every 30 seconds while the tab is visible; "Failing" and "Heavy" flags from configured thresholds; problem rows first; Prometheus down leaves the catalog columns working (Q6, Q13). |
 | C11 | Suspend / reactivate | Preset reason plus note, both actions; every Admin of the Workspace gets an email; the Operator may withhold the reason from the customer (Q5). |
 | C15 | Companies not on Google Workspace (e.g. `fpt.com`, whose MX is Microsoft 365) | Known product limit: T-Solve signs in with Google only (ADR-0003). The sign-up warns in plain words and is not refused; the Operator sees the warning and a prefilled Reject reason (AC-001.14, AC-004.9). Sign-in with Microsoft is proposed to the PO for a later version; no change to WP-12 scope (Q30, user decision 06/12). |
-| C13 | Bots on the code request | Cloudflare Turnstile, invisible mode, on the code request only (not on the site-name check); if Turnstile is down the request passes with a tighter IP limit (Q8, revised 06/12). |
+| C13 | Bots on the code request | No CAPTCHA: the per-email and per-IP limits and the emailed code are the protection (Q8; Turnstile was chosen, then cut on 06/12 because the customer gains nothing from it). |
+| C16 | Scope trim (06/12) | Keep every feature the defence board asked for and every one that makes the customer's life easier; cut what the customer never sees: Turnstile, masking Sign-up emails after 90 days, CSV export of the Operator Audit, the Workspace Audit Log entry on suspend (the Admin email already tells the company). All four are listed under Out of Scope. |
 | C14 | Builder check (06/12) | AC-001.11: the polling page receives its own verification token when the email is verified on another device. AC-004.7: a timed-out PROVISIONING whose Workspace was in fact created becomes APPROVED, not PENDING_APPROVAL, so a re-approve never collides with its own Workspace. |
-| C12 | Operator Audit | Append-only, kept forever, filterable, exportable as CSV; suspend and reactivate also appear in the Workspace's own Audit Log (Q9). |
+| C12 | Operator Audit | Append-only, kept forever, filterable on screen; a Sign-up's email is stored masked in it (Q9, trimmed by C16). |
 
 ## Requirements
 
@@ -89,9 +92,6 @@ security rules.
   - AC-001.13: THE code input SHALL accept a pasted 6-digit code into its six boxes and SHALL verify by itself once six digits are entered; THE "Resend code" button SHALL show the seconds left before it can be used.
   - AC-001.14: WHEN the email has been verified, THE backend SHALL look up the MX records of its domain; IF none of them is a Google mail server (`aspmx.l.google.com` or `*.googlemail.com` / `*.google.com`), or the lookup fails, THEN THE page SHALL show the warning "T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in." and THE Sign-up SHALL carry the flag `mxNotGoogle`; the sign-up is not refused (C7, C15).
   - AC-001.15: THE verification token of AC-001.6 SHALL stay valid for `SIGNUP_VERIFIED_MINUTES` (default 30) and THE company step SHALL show "You have 30 minutes to finish your sign-up."; THE backend SHALL delete codes and link tokens 24 hours after they stop being valid.
-  - AC-001.16: WHEN a visitor requests a code, THE sign-up page SHALL send the Cloudflare Turnstile token of its invisible widget, and THE backend SHALL check it with Turnstile `siteverify` (secret `TURNSTILE_SECRET_KEY`) before AC-001.1 sends anything (C13).
-  - AC-001.17: IF the Turnstile token is missing or Turnstile answers that it is not valid, THEN THE backend SHALL answer 403 "We could not confirm you are not a robot. Please try again." and send nothing.
-  - AC-001.18: IF Turnstile cannot be reached or does not answer within 3 seconds, THEN THE backend SHALL accept the request but apply `SIGNUP_CODE_MAX_PER_IP_HOUR_DEGRADED` (default 3) instead of the limit of AC-001.5 to that IP for that hour, and log the outage without the email address.
 
 ### STORY-002: Choose the site and submit the Sign-up (brief 83, 84)
 - As a company, I want to choose my company name and site name with instant feedback, so that I learn of a mistake
@@ -110,8 +110,6 @@ security rules.
   - AC-002.11: WHEN the email already has a Sign-up in PENDING_APPROVAL, THE new submit SHALL replace it: the earlier Sign-up becomes REPLACED (its hold released) in the same transaction as the new one is stored (C5).
   - AC-002.12: IF the email's earlier Sign-up is in PROVISIONING, THEN THE backend SHALL answer 409 "Your workspace is being created. Check your email in a few minutes." and store nothing.
   - AC-002.13: WHEN the Sign-up has been stored, THE page SHALL show "Thanks! Your sign-up is waiting for approval. We will email `<email>` when it is done."
-  - AC-002.14: WHEN a Sign-up has been REJECTED or REPLACED for `SIGNUP_PERSONAL_DATA_DAYS` (default 90) days, a nightly job SHALL replace its email with the masked form (first letter, `***`, `@domain`) and keep only the company name, site name, Google domain, status, reason and times; an APPROVED Sign-up SHALL keep its email with its Workspace (Decree 13/2023, data minimisation).
-  - AC-002.15: IF a run of the job of AC-002.14 fails, THEN THE next run SHALL mask every Sign-up that is due, and THE failure SHALL be logged without email addresses.
 
 ### STORY-003: Sign-up emails to the company (brief 85)
 - As a company, I want an email at each step of my Sign-up, so that I always know where it stands without
@@ -172,10 +170,9 @@ security rules.
   - AC-008.1: WHEN an Operator confirms Suspend on an Active Workspace (dialog `MSG129`) with a preset reason (Load affecting other Workspaces, Security incident, Requested by the company, Terms violation, Other), a note (required for Other, at most 500 characters) and the box "Share the reason with the company" (ticked by default), THE backend SHALL call `WorkspaceProvisioning.suspend`, record `WORKSPACE_SUSPENDED` with reason, note and the box in the Operator Audit, and answer 200; THE Console SHALL show `MSG130`.
   - AC-008.2: WHEN an Operator confirms Reactivate on a Suspended Workspace (dialog `MSG131`) with the same fields, THE backend SHALL call `WorkspaceProvisioning.reactivate`, record `WORKSPACE_REACTIVATED`, and answer 200; THE Console SHALL show `MSG132`.
   - AC-008.3: WHEN a suspend or reactivate succeeds, THE backend SHALL queue one email to every Active Admin of the Workspace: "Your T-Solve workspace `<site>` was suspended" (or "is active again") with the time and, when the box was ticked, the reason and note; otherwise "for operational reasons"; both with how to contact T-Solve.
-  - AC-008.4: WHEN a suspend or reactivate succeeds, THE backend SHALL write one entry to the Workspace's own Audit Log ("T-Solve suspended / reactivated this workspace") with the reason only when the box was ticked (brief 92 spirit, C12).
   - AC-008.5: IF the reason is missing, Other has no note, or the note is longer than 500 characters, THEN THE backend SHALL answer 400 on the field and change nothing.
   - AC-008.6: IF the Workspace is already in the target status or the version differs, THEN THE backend SHALL answer 409 as AC-004.4 says; IF `suspend` or `reactivate` throws, THEN THE backend SHALL answer 502, record nothing as done and send no email.
-  - AC-008.7: IF queueing an email or writing the Workspace Audit Log entry fails, THEN THE suspend or reactivate SHALL stay done, the failure SHALL be logged without addresses, and THE Console SHALL show "Done, but the company could not be emailed."
+  - AC-008.7: IF queueing an email fails, THEN THE suspend or reactivate SHALL stay done, the failure SHALL be logged without addresses, and THE Console SHALL show "Done, but the company could not be emailed."
 
 ### STORY-009: Resend the first-Admin invitation (C2)
 - As a Platform Operator, I want to resend the first-Admin invitation, so that a company whose email was lost does
@@ -192,8 +189,7 @@ security rules.
   - AC-010.2: THE Operator Audit SHALL be append-only: the database user of the application SHALL have no UPDATE or DELETE right on `operator_audit_entry`, and entries SHALL never expire.
   - AC-010.3: THE backend SHALL write no entry for sign-in, page views, or an action refused by AC-004.4 (C9).
   - AC-010.4: WHEN an Operator opens Operator Audit, THE Console SHALL list entries newest first, 50 per page, filterable by action, Operator, Workspace or Sign-up, and time range; opening it from a Workspace row SHALL prefilter that Workspace.
-  - AC-010.5: WHEN an Operator chooses Export CSV, THE backend SHALL return every entry of the current filter as UTF-8 CSV with a header row, the time in ISO 8601 with offset.
-  - AC-010.6: IF the export filter matches more than `CONSOLE_AUDIT_EXPORT_MAX_ROWS` (default 100000) entries, THEN THE backend SHALL answer 422 "Narrow the filter to export at most 100000 entries." and return no file.
+  - AC-010.7: IF the time range ends before it starts, or the page size is above 50, THEN THE backend SHALL answer 400 on the field and list nothing.
 
 ### STORY-011: Console access and hosts (ADR-0006)
 - As the T-Solve operations team, we want only Platform Operators to reach the Console and anyone to reach the
@@ -214,6 +210,9 @@ security rules.
 - "Another Operator is viewing" presence; automatic retry of a failed approval.
 - The metrics themselves, the Grafana dashboard, alerts and restores (`platform`, brief 90–92).
 - Plans, billing and usage limits (brief Out of Scope).
+- Cut by C16 for a later version: a CAPTCHA (Cloudflare Turnstile) on the code request; masking a rejected or
+  replaced Sign-up's email after 90 days; CSV export of the Operator Audit; an entry in the Workspace's own Audit Log
+  when T-Solve suspends or reactivates it.
 - Sign-in for companies whose email is not on Google Workspace, such as Microsoft 365 (C15): proposed to the PO
   under "Required from other modules".
 
@@ -242,7 +241,7 @@ security rules.
 | `POST /workspaces/<id>/invitation` | 200 · 409 `MSG140` (STORY-009) |
 | `GET /signups?status=` | Sign-ups (AC-004.1) |
 | `POST /signups/<id>/approve` `{version}` · `/reject` `{reason, version}` | 200 · 400 · 409 · 502 (STORY-004, STORY-005) |
-| `GET /audit` · `GET /audit.csv` | entries, CSV (STORY-010) |
+| `GET /audit` | entries (STORY-010) |
 
 **Tables (catalog database):** `workspace_signup` (status, version, company name, site name, email, Google domain,
 `mx_not_google`, Operator, times, reason, Workspace id; partial unique indexes on lower site name and Google domain
@@ -250,12 +249,11 @@ where status is PENDING_APPROVAL or PROVISIONING), `signup_email_code` (attempt 
 tries, created, expires, consumed, replaced), `operator_audit_entry` (append-only).
 
 **Configuration:** `SIGNUP_FREE_EMAIL_DOMAINS`, `SIGNUP_CODE_TTL_MINUTES` (10), `SIGNUP_CODE_MAX_ATTEMPTS` (5),
-`SIGNUP_CODE_RESEND_SECONDS` (60), `SIGNUP_CODE_MAX_PER_EMAIL_HOUR` (5), `SIGNUP_CODE_MAX_PER_IP_HOUR` (10), `SIGNUP_CODE_MAX_PER_IP_HOUR_DEGRADED` (3), `TURNSTILE_SITE_KEY`,
-`TURNSTILE_SECRET_KEY` (Cloudflare's always-pass / always-fail test keys in dev and tests),
-`SIGNUP_VERIFIED_MINUTES` (30), `SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE` (30), `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (10), `SIGNUP_PERSONAL_DATA_DAYS` (90),
+`SIGNUP_CODE_RESEND_SECONDS` (60), `SIGNUP_CODE_MAX_PER_EMAIL_HOUR` (5), `SIGNUP_CODE_MAX_PER_IP_HOUR` (10),
+`SIGNUP_VERIFIED_MINUTES` (30), `SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE` (30), `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (10),
 `CONSOLE_FAILING_ERROR_RATE` (0.05), `CONSOLE_STALE_SYNC_HOURS` (24), `CONSOLE_HEAVY_RPM` (300),
 `CONSOLE_HEAVY_JOBS_WAITING` (100), `CONSOLE_REFRESH_SECONDS` (30), `CONSOLE_GRAFANA_TENANT_URL`,
-`CONSOLE_PROMETHEUS_URL`, `CONSOLE_AUDIT_EXPORT_MAX_ROWS` (100000).
+`CONSOLE_PROMETHEUS_URL`.
 
 **Messages:** existing `MSG01`, `MSG08`, `MSG125`, `MSG126`, `MSG128`–`MSG132`, `MSG138`–`MSG140`, `MSG150`; new
 texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG134`, `MSG136`, `MSG137`.
@@ -277,8 +275,6 @@ texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG1
   of Active Accounts of a Workspace and its Active Admins' emails (AC-007.1, AC-008.3).
 - `worker` (Phạm Tùng Dương): the email outbox accepts a platform email with no Workspace bound (AC-003.1;
   worker AC-004.2 refuses it today).
-- `dashboard-audit` (Trần Hải Anh): `AuditService.record` callable for a given Workspace from the Console with the
-  actions "workspace suspended / reactivated by T-Solve" (AC-008.4).
 - `fe-foundation`: the route tree of the base domain (`features/signup`); the page shown to users of a Suspended
   Workspace (`MSG150`, C11 / Q5d).
 - `jira-app` (Đặng Tấn Bình): the Issue Panel shows `MSG150` for a Suspended Workspace.
