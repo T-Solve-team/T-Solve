@@ -6,6 +6,8 @@ owner: BA
 
 # Spec: platform-console
 
+> **Platform asks (06/12, KAN-518 / KAN-528):** criteria AC-007.9 (reworded), AC-007.10, AC-010.8, AC-010.9, AC-010.10 and AC-010.11 were added or reworded by the platform owner. Plan and implement them; do not drop or reword them without Hiếu's OK.
+
 ## Changelog
 
 | Date | Story | Change | Reason |
@@ -17,6 +19,8 @@ owner: BA
 | 2026-12-06 | STORY-001, STORY-002, STORY-008, STORY-010 | Scope trim C16: removed AC-001.16–AC-001.18 (Turnstile), AC-002.14–AC-002.15 (masking job), AC-008.4 (Workspace Audit Log entry), AC-010.5–AC-010.6 (CSV export); AC-008.7 reworded; new AC-010.7 (failure path of the audit list); their configuration and the `dashboard-audit` request removed; C13 and C12 reworded; the four items added to Out of Scope | User decision 06/12: keep the scope lean, keep every customer convenience |
 
 | 2026-12-06 | STORY-001, STORY-008 | AC-001.14: the Google Workspace (MX) check moves from after the code to the email step, through the new `GET /api/v1/signups/email-checks`, with "Continue anyway" / "Change the email"; new AC-001.19 (its rate limit); the verify answer no longer carries `mxNotGoogle`; C17. AC-008.6 names the exact 409 and error texts | Business-flow review: MX data is public, so warning before the code is easier for the customer; user decision 06/12 |
+
+| 2026-12-06 | STORY-007, STORY-010 | AC-007.9 reworded (`GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` replaces `CONSOLE_GRAFANA_TENANT_URL` with the Workspace id); new AC-007.10 (no link when the variable is unset); new AC-010.8–AC-010.11 (`OperatorAuditTrail.record(actor, action, siteName, result)` for the ops script, offered in the `ops` profile, listed with the Console's own entries); Configuration and "Required from other modules" updated | Platform design "Ports owed by other modules" (WP-11), Hiếu 06/12 (KAN-518 / KAN-528); answers Q8 = A, Q9 = A |
 
 ## Decisions (2026-12-06)
 
@@ -165,7 +169,8 @@ security rules.
   - AC-007.6: THE table SHALL offer the filters All, Has a problem, Active, Suspended and a search on company name or site name.
   - AC-007.7: WHILE the browser tab is visible, THE Console SHALL refresh the table every `CONSOLE_REFRESH_SECONDS` (default 30) and show "Updated at `<time>`"; WHILE it is hidden, THE Console SHALL not refresh; a Refresh button SHALL refresh at once.
   - AC-007.8: IF Prometheus cannot be reached or a query fails, THEN THE table SHALL still show the catalog columns, status and users, show "—" in each load column, show the banner "Load figures are unavailable. Try again later.", and keep Suspend and Reactivate usable.
-  - AC-007.9: THE row of each Workspace SHALL link to its Grafana "Tenant load" dashboard, `CONSOLE_GRAFANA_TENANT_URL` with the Workspace id filled in, opened in a new tab.
+  - AC-007.9: THE row of each Workspace SHALL link to its Grafana "Tenant load" dashboard, `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` replaced by the Workspace's site name (no encoding needed: a site name is an RFC 1123 label), opened in a new tab (platform WP-11).
+  - AC-007.10: IF `GRAFANA_TENANT_DASHBOARD_URL` is not set or holds no `{siteName}`, THEN THE Console SHALL show no Grafana link and THE backend SHALL log one WARN at start-up naming the variable, and the Console SHALL work as before (platform WP-11).
 
 ### STORY-008: Suspend and reactivate a Workspace (brief 88)
 - As a Platform Operator, I want to suspend and reactivate a Workspace with a reason, and the company to be told, so
@@ -194,6 +199,10 @@ security rules.
   - AC-010.3: THE backend SHALL write no entry for sign-in, page views, or an action refused by AC-004.4 (C9).
   - AC-010.4: WHEN an Operator opens Operator Audit, THE Console SHALL list entries newest first, 50 per page, filterable by action, Operator, Workspace or Sign-up, and time range; opening it from a Workspace row SHALL prefilter that Workspace.
   - AC-010.7: IF the time range ends before it starts, or the page size is above 50, THEN THE backend SHALL answer 400 on the field and list nothing.
+  - AC-010.8: WHEN `platform` calls `OperatorAuditTrail.record(actor, action, siteName, result)`, THE platform-console module SHALL append one Operator Audit entry with the actor, the action and the result as given, the site name, the Workspace id and company name when the catalog has that site name, and the time, in its own transaction on the catalog database (platform WP-11).
+  - AC-010.9: IF an argument is blank or the entry cannot be written, THEN `record` SHALL throw and store nothing (platform AC-013.31) (platform WP-11).
+  - AC-010.10: THE platform-console module SHALL offer the `OperatorAuditTrail` bean in the `ops` profile and in the profile that serves the Console (platform WP-11).
+  - AC-010.11: THE entries of AC-010.8 SHALL be append-only as in AC-010.2 and listed by AC-010.4, with their actor in the Operator filter and their action in the action filter; the entry of AC-010.8 SHALL show the actor and the action as given (for example `ops-script:<os user>` and `suspend`) and never an email (platform WP-11).
 
 ### STORY-011: Console access and hosts (ADR-0006)
 - As the T-Solve operations team, we want only Platform Operators to reach the Console and anyone to reach the
@@ -257,8 +266,13 @@ tries, created, expires, consumed, replaced), `operator_audit_entry` (append-onl
 `SIGNUP_CODE_RESEND_SECONDS` (60), `SIGNUP_CODE_MAX_PER_EMAIL_HOUR` (5), `SIGNUP_CODE_MAX_PER_IP_HOUR` (10), `SIGNUP_EMAIL_CHECK_MAX_PER_IP_MINUTE` (30),
 `SIGNUP_VERIFIED_MINUTES` (30), `SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE` (30), `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (10),
 `CONSOLE_FAILING_ERROR_RATE` (0.05), `CONSOLE_STALE_SYNC_HOURS` (24), `CONSOLE_HEAVY_RPM` (300),
-`CONSOLE_HEAVY_JOBS_WAITING` (100), `CONSOLE_REFRESH_SECONDS` (30), `CONSOLE_GRAFANA_TENANT_URL`,
+`CONSOLE_HEAVY_JOBS_WAITING` (100), `CONSOLE_REFRESH_SECONDS` (30), `GRAFANA_TENANT_DASHBOARD_URL`
+(`https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; renamed from `CONSOLE_GRAFANA_TENANT_URL`, platform WP-11),
 `CONSOLE_PROMETHEUS_URL`.
+
+**Port implemented for `platform` (WP-11):** `OperatorAuditTrail.record(actor, action, siteName, result)`, declared in
+`vn.tsolve.platform.service`; the actor is `ops-script:<os user>`, the action is the ops command name, the result is
+`DONE`, `REFUSED: <rule>` or `FAILED: <step>`; a failure reaches the caller as an exception (AC-010.8–AC-010.10).
 
 **Messages:** existing `MSG01`, `MSG08`, `MSG125`, `MSG126`, `MSG128`–`MSG132`, `MSG138`–`MSG140`, `MSG150`; new
 texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG134`, `MSG136`, `MSG137`.
@@ -270,8 +284,8 @@ texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG1
     AC-004.6 can tell which one is taken;
   - `suspend(siteName)` / `reactivate(siteName)` as today; the reason stays in this module's Operator Audit;
   - a port to queue the first-Admin invitation again and to tell whether an Admin has signed in (AC-009.1–AC-009.3);
-  - Prometheus metrics per Workspace for every load column of AC-007.1 (label agreed with WP-11), the Grafana
-    "Tenant load" dashboard taking the Workspace id;
+  - Prometheus metrics per Workspace for every load column of AC-007.1 (label `workspace` = site name), the Grafana
+    "Tenant load" dashboard taking the site name (`var-workspace`);
   - Caddy and `HostClassifier` serving the base domain (`/api/*` to the backend, the rest to the web app);
   - a new Workspace site reachable at once after `create` (wildcard certificate or on-demand TLS; a wildcard also keeps
     site names out of Certificate Transparency logs);
