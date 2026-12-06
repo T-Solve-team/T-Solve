@@ -16,6 +16,8 @@ owner: BA
 
 | 2026-12-06 | STORY-001, STORY-002, STORY-008, STORY-010 | Scope trim C16: removed AC-001.16–AC-001.18 (Turnstile), AC-002.14–AC-002.15 (masking job), AC-008.4 (Workspace Audit Log entry), AC-010.5–AC-010.6 (CSV export); AC-008.7 reworded; new AC-010.7 (failure path of the audit list); their configuration and the `dashboard-audit` request removed; C13 and C12 reworded; the four items added to Out of Scope | User decision 06/12: keep the scope lean, keep every customer convenience |
 
+| 2026-12-06 | STORY-001, STORY-008 | AC-001.14: the Google Workspace (MX) check moves from after the code to the email step, through the new `GET /api/v1/signups/email-checks`, with "Continue anyway" / "Change the email"; new AC-001.19 (its rate limit); the verify answer no longer carries `mxNotGoogle`; C17. AC-008.6 names the exact 409 and error texts | Business-flow review: MX data is public, so warning before the code is easier for the customer; user decision 06/12 |
+
 ## Decisions (2026-12-06)
 
 The full question-by-question record is `grilling-decisions.md` in this folder. Guiding rule of the user (06/12):
@@ -36,6 +38,7 @@ security rules.
 | C10 | Load table | Refreshed every 30 seconds while the tab is visible; "Failing" and "Heavy" flags from configured thresholds; problem rows first; Prometheus down leaves the catalog columns working (Q6, Q13). |
 | C11 | Suspend / reactivate | Preset reason plus note, both actions; every Admin of the Workspace gets an email; the Operator may withhold the reason from the customer (Q5). |
 | C15 | Companies not on Google Workspace (e.g. `fpt.com`, whose MX is Microsoft 365) | Known product limit: T-Solve signs in with Google only (ADR-0003). The sign-up warns in plain words and is not refused; the Operator sees the warning and a prefilled Reject reason (AC-001.14, AC-004.9). Sign-in with Microsoft is proposed to the PO for a later version; no change to WP-12 scope (Q30, user decision 06/12). |
+| C17 | When to check Google Workspace | On the email step, before the code is sent, through a public email check: MX records are public DNS data, so checking early reveals nothing new, and a company on Microsoft 365 learns of the limit before it reads any email. Whether a domain already has a Workspace stays hidden until the code is right (C6) (user decision 06/12). |
 | C13 | Bots on the code request | No CAPTCHA: the per-email and per-IP limits and the emailed code are the protection (Q8; Turnstile was chosen, then cut on 06/12 because the customer gains nothing from it). |
 | C16 | Scope trim (06/12) | Keep every feature the defence board asked for and every one that makes the customer's life easier; cut what the customer never sees: Turnstile, masking Sign-up emails after 90 days, CSV export of the Operator Audit, the Workspace Audit Log entry on suspend (the Admin email already tells the company). All four are listed under Out of Scope. |
 | C14 | Builder check (06/12) | AC-001.11: the polling page receives its own verification token when the email is verified on another device. AC-004.7: a timed-out PROVISIONING whose Workspace was in fact created becomes APPROVED, not PENDING_APPROVAL, so a re-approve never collides with its own Workspace. |
@@ -90,7 +93,8 @@ security rules.
   - AC-001.11: WHILE the sign-up page waits on the code step, THE page SHALL ask `GET /api/v1/signups/attempts/` + attempt id every 3 seconds; once the email was verified on another device, THE backend SHALL answer with a verification token for that attempt (the attempt id is a random 128-bit secret known only to the browser that requested the code) and THE page SHALL move to the company step by itself.
   - AC-001.12: WHEN a code is correct and the email's domain already belongs to an Active or Suspended Workspace, THE backend SHALL answer 200 with that Workspace's site address instead of a verification token, and THE page SHALL show "Your company already has a T-Solve Workspace at `<site address>`." with the button "Open Workspace" and no way to continue the sign-up.
   - AC-001.13: THE code input SHALL accept a pasted 6-digit code into its six boxes and SHALL verify by itself once six digits are entered; THE "Resend code" button SHALL show the seconds left before it can be used.
-  - AC-001.14: WHEN the email has been verified, THE backend SHALL look up the MX records of its domain; IF none of them is a Google mail server (`aspmx.l.google.com` or `*.googlemail.com` / `*.google.com`), or the lookup fails, THEN THE page SHALL show the warning "T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in." and THE Sign-up SHALL carry the flag `mxNotGoogle`; the sign-up is not refused (C7, C15).
+  - AC-001.14: WHEN the email field loses focus on a company email, THE sign-up page SHALL call `GET /api/v1/signups/email-checks` with the email, and THE backend SHALL look up the MX records of its domain (3-second timeout); IF none of them is a Google mail server (`aspmx.l.google.com` or `*.googlemail.com` / `*.google.com`), or the lookup fails, THEN THE page SHALL show, before any code is sent, the warning "T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in." with the buttons "Continue anyway" and "Change the email"; the sign-up is not refused, and the code request (AC-001.1) SHALL record the flag `mxNotGoogle` on the attempt, which the Sign-up carries (C7, C15, C17).
+  - AC-001.19: IF one IP calls the email check of AC-001.14 more than `SIGNUP_EMAIL_CHECK_MAX_PER_IP_MINUTE` (default 30) times within the last 60 seconds, THEN THE backend SHALL answer 429 and THE page SHALL let the visitor request the code without the warning; the code request still records `mxNotGoogle`.
   - AC-001.15: THE verification token of AC-001.6 SHALL stay valid for `SIGNUP_VERIFIED_MINUTES` (default 30) and THE company step SHALL show "You have 30 minutes to finish your sign-up."; THE backend SHALL delete codes and link tokens 24 hours after they stop being valid.
 
 ### STORY-002: Choose the site and submit the Sign-up (brief 83, 84)
@@ -225,7 +229,8 @@ security rules.
 | Endpoint | Answer |
 |----------|--------|
 | `POST /codes` `{email}` | 202 `{attemptId, maskedEmail}` · 400 · 422 · 429 (AC-001.1–AC-001.5) |
-| `POST /codes/verify` `{attemptId, code}` | 200 `{verificationToken, mxNotGoogle}` or `{existingWorkspaceSite}` · 422 (AC-001.6–AC-001.8, AC-001.12, AC-001.14) |
+| `GET /email-checks?email=` | 200 `{freeMail, mxNotGoogle}` · 429 (AC-001.4, AC-001.14, AC-001.19) |
+| `POST /codes/verify` `{attemptId, code}` | 200 `{verificationToken}` or `{existingWorkspaceSite}` · 422 (AC-001.6–AC-001.8, AC-001.12) |
 | `GET /links/<token>` | 302 to `/signup` with the state of AC-001.9 / AC-001.10 |
 | `GET /attempts/<attemptId>` | 200 `{verified, verificationToken}` (AC-001.11) |
 | `GET /site-names/<name>` with the verification token | 200 `{available, code, suggestions}` · 401 · 429 (AC-002.2–AC-002.4) |
@@ -249,7 +254,7 @@ where status is PENDING_APPROVAL or PROVISIONING), `signup_email_code` (attempt 
 tries, created, expires, consumed, replaced), `operator_audit_entry` (append-only).
 
 **Configuration:** `SIGNUP_FREE_EMAIL_DOMAINS`, `SIGNUP_CODE_TTL_MINUTES` (10), `SIGNUP_CODE_MAX_ATTEMPTS` (5),
-`SIGNUP_CODE_RESEND_SECONDS` (60), `SIGNUP_CODE_MAX_PER_EMAIL_HOUR` (5), `SIGNUP_CODE_MAX_PER_IP_HOUR` (10),
+`SIGNUP_CODE_RESEND_SECONDS` (60), `SIGNUP_CODE_MAX_PER_EMAIL_HOUR` (5), `SIGNUP_CODE_MAX_PER_IP_HOUR` (10), `SIGNUP_EMAIL_CHECK_MAX_PER_IP_MINUTE` (30),
 `SIGNUP_VERIFIED_MINUTES` (30), `SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE` (30), `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (10),
 `CONSOLE_FAILING_ERROR_RATE` (0.05), `CONSOLE_STALE_SYNC_HOURS` (24), `CONSOLE_HEAVY_RPM` (300),
 `CONSOLE_HEAVY_JOBS_WAITING` (100), `CONSOLE_REFRESH_SECONDS` (30), `CONSOLE_GRAFANA_TENANT_URL`,

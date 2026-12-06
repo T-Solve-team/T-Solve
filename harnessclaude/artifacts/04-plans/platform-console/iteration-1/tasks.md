@@ -156,7 +156,8 @@ prefilter from a Workspace row, the field error of a bad time range.
 **Description:** `POST /codes` (free-mail refusal, per-email and per-IP sliding-window limits in Redis, identical
 answer for every domain), hashed code and link token, outbox
 email; `POST /codes/verify`, `GET /links/<t>`, `GET /attempts/<id>` with every refusal reason; existing-Workspace
-answer after a correct code; MX lookup flag; cleanup job. Tests E4, E5, E6, E8, E14.
+answer after a correct code; `GET /email-checks` (free-mail and MX flags, 30 / min / IP) and the MX flag stored on
+the attempt (AC-001.14, AC-001.19); cleanup job. Tests E4, E5, E6, E8, E14.
 **Files:**
 - Create: `console/controller/SignupController.java`, `console/service/SignupCodeService.java`, `console/service/impl/SignupCodeServiceImpl.java`, `console/service/impl/MxLookup.java`, `console/service/impl/SignupRateLimiter.java`, `console/service/impl/SignupCodeCleanupJob.java`
 - Test: `console/SignupCodeIT.java`, `console/service/impl/SignupCodeServiceImplTest.java`, `console/service/impl/SignupRateLimiterIT.java`, `console/SignupLogPrivacyTest.java`
@@ -200,10 +201,11 @@ commit, no Workspace bound; no email on approval or failed provisioning; queue f
 
 **Story:** STORY-001, STORY-002
 **Feature:** signup-screens
-**Description:** `features/signup`: `/` → `/signup`; email step (free-mail check on blur, masked email), code step (six boxes, paste, auto-verify, resend countdown, polling every 3 s, all refusal texts), link
+**Description:** `features/signup`: `/` → `/signup`; email step (email check on blur: free-mail refusal, Google Workspace warning with "Continue anyway" / "Change
+the email"; masked email), code step (six boxes, paste, auto-verify, resend countdown, polling every 3 s, all refusal texts), link
 result page per reason, existing-Workspace page with "Open Workspace", company step (name, suggested site name
 until edited, live check after 300 ms with preview and suggestions, "cannot be changed" note, 30-minute note,
-MX warning), done page; values kept on 401 and 409. MSW handlers.
+no MX warning here), done page; values kept on 401 and 409. MSW handlers.
 **Files:**
 - Create: `frontend/src/features/signup/routes.ts`, `pages/*`, `components/CodeInput.tsx`, `components/SiteNameField.tsx`, `hooks/*`, `lib/suggestSiteName.ts`, `mocks/handlers.ts`, `index.ts`
 - Test: `pages/*.test.tsx`, `lib/suggestSiteName.test.ts`
