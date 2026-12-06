@@ -2559,3 +2559,15 @@
 {"ts":"2026-12-05T13:28:02.115Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":null,"to":"pending"}
 {"ts":"2026-12-05T13:28:02.181Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-tab","from":null,"to":"pending"}
 {"ts":"2026-12-05T13:28:02.242Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:51.174Z","type":"feature-status","module":"project-integration","feature":"project-settings-schema","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:51.401Z","type":"feature-status","module":"project-integration","feature":"project-people-and-state","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:51.640Z","type":"feature-status","module":"project-integration","feature":"project-sync-listener","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:51.879Z","type":"feature-status","module":"project-integration","feature":"project-assist-ports","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:52.132Z","type":"feature-status","module":"project-integration","feature":"project-site-list-api","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:52.399Z","type":"feature-status","module":"project-integration","feature":"project-activation-api","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:52.668Z","type":"feature-status","module":"project-integration","feature":"project-detail-api","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:52.947Z","type":"feature-status","module":"project-integration","feature":"project-settings-api","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:53.194Z","type":"feature-status","module":"project-integration","feature":"jira-integration-admin-ui","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:53.433Z","type":"feature-status","module":"project-integration","feature":"project-detail-readonly-ui","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:53.684Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:11:53.921Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":null,"to":"pending"}
