@@ -292,19 +292,19 @@ and names it (AC_013_31), the web profile starts without it; `WorkspaceProvision
 **Story:** STORY-002, STORY-009
 **Feature:** base-domain-host
 **Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-519
-**After this task you can:** open `https://staging.tsolve.io.vn/actuator/health` and a `/api/v1/…` path on the bare staging
-domain and reach the backend with no Workspace bound (404 `MSG06` for an unknown path, not `MSG151`); open
-`https://www.staging.tsolve.io.vn/x?y=1` and land on `https://staging.tsolve.io.vn/x?y=1` (308); see the bare domain ask
-for the staging basic authentication.
+**After this task you can:** open a `/api/v1/…` path on the bare staging domain (`https://staging.tsolve.io.vn/api/v1/x`)
+and reach the backend with no Workspace bound (404 `MSG06` for an unknown path, not `MSG151`); open
+`https://www.staging.tsolve.io.vn/x?y=1` and land on `https://staging.tsolve.io.vn/x?y=1` (308).
 **Covers:** AC-002.6 (the bare base domain is no longer refused), AC-002.26, AC-009.1 (bare and `www.` served),
-AC-009.7, AC-009.10 (the bare staging domain behind basic authentication), AC-009.12.
+AC-009.7, AC-009.12.
 **Design:** Issue Assist redesign (WP-11) — The bare base domain.
 **Description:** `HostKind.BaseDomain` in `HostClassifier` (host equals the base domain, without case and port);
 `TenantResolverFilter` lets it through with no catalog lookup and nothing bound, like `admin.` (AC-002.10). `www.`,
 `staging.` under a production base domain, deep hosts and foreign hosts stay `NotASite` (404 `MSG151`, AC-002.6).
 Caddy: the block `{$TSOLVE_DOMAIN}` sends `/api/*` to the backend with the original `Host` (the `proxy_headers` snippet)
-and every other path to the web app; `www.{$TSOLVE_DOMAIN}` answers `redir https://{$TSOLVE_DOMAIN}{uri} 308`; the
-staging basic authentication covers the bare domain. The web app's sign-up routes are `platform-console` /
+and every other path to the web app; `www.{$TSOLVE_DOMAIN}` answers `redir https://{$TSOLVE_DOMAIN}{uri} 308`.
+Staging has no basic authentication on any host (accepted KAN-317 deviation; a public sign-up page must not ask for a
+password), so AC-009.10 is not part of this task. The web app's sign-up routes are `platform-console` /
 `fe-foundation` work; until they exist the bare domain shows the web app's 404 page.
 **Edge rows:** #99 (Host with a port or upper case), #100 (`www.` must not reach the backend), #101 (on `localhost` the
 bare host `localhost` is the base domain).
@@ -312,7 +312,7 @@ bare host `localhost` is the base domain).
 unchanged (AC_002_6, AC_002_26); `TenantResolverFilterTest`: the bare domain binds nothing, looks nothing up, reaches the
 handler (AC_002_26); `infra/tests/caddy-hosts.test.sh` (`caddy adapt` + requests to a stub backend and web app):
 `www.` → 308 with path and query, nothing proxied (AC_009_7); bare `/api/*` → backend with the original `Host`, `/` →
-web app (AC_009_12); staging basic authentication on the bare domain (AC_009_10).
+web app (AC_009_12).
 **Files:**
 - Modify: `backend/src/main/java/vn/tsolve/platform/web/HostKind.java`, `HostClassifier.java`, `TenantResolverFilter.java`
 - Modify: `infra/caddy/Caddyfile`

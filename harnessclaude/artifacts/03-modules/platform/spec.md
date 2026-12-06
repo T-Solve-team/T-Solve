@@ -225,7 +225,7 @@ owner: BA
   - AC-005.5: WHEN a token is verified, THE backend SHALL make its claims available to the handler for that request only, through `ForgeCallContext`: the `cloudId`, and the Atlassian account id of the principal when the call has one.
   - AC-005.6: THE requests to `api.` SHALL use a security chain of this module that creates no session and sets no cookie. It SHALL need no CSRF token, because the Forge token authenticates each call (decision Q10).
   - AC-005.7: IF a request to `api.` goes to any path other than `/api/v1/jira-app/` paths and `/actuator/health`, THEN THE backend SHALL answer 404 with `code` `MSG06`, as be-foundation AC-001.8 answers an unknown path (decision Q10).
-  - AC-005.8: IF a request to a Workspace site, `login.` or `admin.` goes to a path under `/api/v1/jira-app/`, THEN THE backend SHALL answer 404 with `code` `MSG06`. A Forge token SHALL never authenticate a request on those hosts (GBR-37).
+  - AC-005.8: IF a request to a Workspace site, `login.`, `admin.` or the bare base domain goes to a path under `/api/v1/jira-app/`, THEN THE backend SHALL answer 404 with `code` `MSG06`. A Forge token SHALL never authenticate a request on those hosts (GBR-37).
 
 ### STORY-006: Tenant Resolver of the Jira App (KAN-101)
 - Owner: Trần Trung Hiếu. Sprint S1.

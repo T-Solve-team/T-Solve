@@ -559,7 +559,7 @@
         "catalog-company-name": "passing",
         "resend-invitation": "pending",
         "ops-operator-audit": "pending",
-        "base-domain-host": "pending",
+        "base-domain-host": "passing",
         "tenant-metrics-tag": "pending",
         "workspace-gauges": "pending",
         "grafana-tenant-dashboard": "pending",
