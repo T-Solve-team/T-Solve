@@ -1,7 +1,7 @@
 ---
 module: project-integration
 date: 2026-11-15
-total_tasks: 11
+total_tasks: 26
 owner: Dev
 ---
 
@@ -315,3 +315,170 @@ AC-011.6 to AC-011.11; AC-002.10 keeps working on the Search tab.
 **Verify:** backend targeted unit tests locally; frontend format, lint, typecheck; full tests on the PR's CI.
 **Dependencies:** tracker Task 23
 **Estimated size:** large
+
+## Issue Assist redesign (WP-07, KAN-506): Tasks 15–26
+
+Spec STORY-001, STORY-013..022; master design section "Issue Assist redesign design (WP-07)". Branch: one per Jira
+issue from up-to-date `main` (`feat/KAN-<n>-project-integration-<desc>`), one feature per code commit plus its harness
+commit. Code is locked until the spec is approved (`sdd.ts approve project-integration`). Every test name carries its
+AC id. Backend tasks add their operations to `frontend/openapi/tsolve-api.yaml` and run `npm run generate:api`.
+
+## Task 15: Settings columns and nullable Department
+
+- **Story:** STORY-015, STORY-018, STORY-019, STORY-020, STORY-021
+- **Feature:** `project-settings-schema`
+- **Covers:** Persistence contract; design W1, W-E12
+- **Description:** Changeset 060 of the design's data model with its CHECKs; existing rows get the defaults. Find every
+  SQL that `JOIN`s `department` from `project` (project, identity scope, analytics, ticket queries) and make a null
+  Department safe (`LEFT JOIN`, or excluded where "no Department" means no access). IT on the full changelog: defaults
+  on an existing row, each CHECK refusing an out-of-range value, a Project with null Department readable.
+- **Files:** create `backend/src/main/resources/db/changelog/changes/060-project-issue-assist-settings.sql`,
+  `project/repository/ProjectSettingsRepository.java` (read and write the settings columns); modify
+  `db.changelog-master.xml`, `project/repository/ProjectMemberRepository.java` and the readers found; tests under
+  `backend/src/test/java/vn/tsolve/project/`.
+- **Verify:** targeted tests; `mvn verify` on the PR's CI.
+- **Depends on:** spec approval.
+
+## Task 16: People, sync request and state of a Project
+
+- **Story:** STORY-015, STORY-001
+- **Feature:** `project-people-and-state`
+- **Covers:** AC-015.2 (rule), AC-015.5, AC-015.6, AC-001.3; design W2, W3
+- **Description:** Ports `ProjectPeople` and `JiraSyncRequests` with the stand-ins `MembershipProjectPeople` and
+  `LoggingJiraSyncRequests` (`@ConditionalOnMissingBean`); record `common/event/JiraSyncFinished`;
+  `ProjectStateResolver` (state and waiting reason in the order of AC-015.6); `DepartmentDecider` (category Department,
+  else the one Department of every Project Manager, else none). Unit tests for every branch of AC-015.2 and AC-015.6.
+- **Files:** create `project/service/{ProjectPeople,JiraSyncRequests}.java`,
+  `project/service/impl/{MembershipProjectPeople,LoggingJiraSyncRequests,ProjectStateResolver,DepartmentDecider}.java`,
+  `common/event/JiraSyncFinished.java`, tests.
+- **Depends on:** Task 15.
+
+## Task 17: Department and default Resolver after each synchronisation
+
+- **Story:** STORY-015, STORY-020
+- **Feature:** `project-sync-listener`
+- **Covers:** AC-015.1, AC-015.3, AC-015.4, AC-015.8, AC-020.3, AC-020.4; W-E3, W-E4, W-E5, W-E13
+- **Description:** `ProjectSyncListener` on `JiraSyncFinished` (after commit, binds the event's Workspace): read
+  `listProjects()` outside a transaction (keep everything on DENIED/UNAVAILABLE), decide each `ACTIVE` Project's
+  Department, clear a default Resolver who is no longer a Resolver, write the changes and their audit entries (actor
+  "Jira sync") in one transaction, then call `NotificationService.notify` per cleared Project (key `<run id>:<project id>`;
+  a failure is logged with the Project id only). Two-tenant IT for isolation.
+- **Files:** create `project/service/impl/ProjectSyncListener.java`; modify `project/repository/ProjectSettingsRepository.java`; tests.
+- **Depends on:** Task 16; tracker category fields (design W4) for the category branch — without them the branch is
+  tested with a fake `TrackerProjectService`.
+
+## Task 18: Ports for triage, tracker and ticket-review
+
+- **Story:** STORY-022, STORY-015, STORY-020
+- **Feature:** `project-assist-ports`
+- **Covers:** AC-022.1–AC-022.7, AC-015.7, AC-020.5; W5, W8, W9, W-E10
+- **Description:** `ProjectAssistPorts` implementing the
+  consumers' interfaces `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers` and `NeedsUpdateThresholds` with the
+  state rule; no Jira call; a database failure throws. Contract tests through each consumer interface; a context test
+  that the consumers' stand-ins are no longer the beans in use.
+- **Files:** create `project/service/impl/ProjectAssistPorts.java`; modify `project/repository/ProjectSettingsRepository.java`; tests.
+- **Depends on:** Task 16; each consumer's port interface (triage WP-17, tracker WP-18, ticket-review WP-16) — implement
+  those that exist, add the others when they land.
+
+## Task 19: The Jira site's projects for the Admin — API
+
+- **Story:** STORY-013
+- **Feature:** `project-site-list-api`
+- **Covers:** AC-013.1–AC-013.6
+- **Description:** `GET /api/v1/projects/site` (`listSiteProjects`, Admin): `listProjects()`, join the Workspace's
+  Projects by key, add `NOT_IN_JIRA` rows, state and waiting reason from Task 16, order by key `COLLATE "C"`; 503 MSG06
+  on DENIED/UNAVAILABLE; no write.
+- **Files:** create `project/controller/ProjectSiteController.java`, `project/service/ProjectSiteService.java` + impl,
+  `project/dto/{SiteProjectRow,SiteProjectList,WaitingReason}.java`; modify the OpenAPI YAML; tests.
+- **Depends on:** Task 16.
+
+## Task 20: Activate and deactivate — API
+
+- **Story:** STORY-014, STORY-016
+- **Feature:** `project-activation-api`
+- **Covers:** AC-014.1–AC-014.9, AC-016.1, AC-016.2; W-E1, W-E2
+- **Description:** `POST /api/v1/projects/activations` (`activateProject`): validate the key, `findProject` outside the
+  transaction, insert with `ON CONFLICT DO NOTHING RETURNING` or reactivate the Removed row, audit `ACTIVATE`, then
+  `JiraSyncRequests.requestRun()` after commit (failure logged, activation kept). `POST …/{projectId}/deactivation`
+  (`deactivateProject`), audit `DEACTIVATE`. Race IT and two-tenant IT.
+- **Files:** modify `ProjectSiteController`, `ProjectSiteService` + impl; create `dto/ActivateProjectRequest.java`;
+  modify OpenAPI; tests.
+- **Depends on:** Task 19.
+
+## Task 21: My Projects, Project and members for every Project Manager or an Admin — API
+
+- **Story:** STORY-001, STORY-017
+- **Feature:** `project-detail-api`
+- **Covers:** AC-001.1–AC-001.4, AC-017.1, AC-017.2; W-E11
+- **Description:** `GET /api/v1/projects` becomes `listMyProjects` (Projects where the caller is a Project Manager);
+  `GET /{projectId}` and `/members` allow any Project Manager of the Project (`ProjectPeople.isProjectManager`) or an
+  Active Admin, return several Project Managers, the Jira name, nullable Department, state and reason.
+- **Files:** modify `project/controller/ProjectController.java`, `project/service/ProjectMemberService.java` + impl,
+  `project/repository/ProjectMemberRepository.java`, `project/dto/{ProjectSummaryResponse,MyProjectRow}.java`; modify OpenAPI; tests.
+- **Depends on:** Task 16.
+
+## Task 22: Settings — API
+
+- **Story:** STORY-018, STORY-019, STORY-020, STORY-021
+- **Feature:** `project-settings-api`
+- **Covers:** AC-018.1–AC-018.6, AC-018.9, AC-018.10, AC-019.1–AC-019.5, AC-020.2, AC-021.1, AC-021.2, AC-021.4;
+  W6, W7, W-E6–W-E9
+- **Description:** `GET` / `PUT /api/v1/projects/{projectId}/settings` (`getProjectSettings`, `updateProjectSettings`):
+  defaults from `SUGGESTION_MIN_SIMILARITY` and ticket-review's environment defaults; every check of the spec with its
+  code and field; the Done-status read only when automatic closing is turned on, before the transaction; one
+  transaction for the row and the `SETTINGS` audit entry with the changed fields; 409 for a Removed Project.
+- **Files:** create `project/service/ProjectSettingsService.java` + impl, `project/dto/{ProjectSettingsRequest,ProjectSettingsResponse}.java`;
+  modify `ProjectController`, `ProjectSettingsRepository`, OpenAPI; tests.
+- **Depends on:** Task 18.
+
+## Task 23: Admin Jira Integration screen
+
+- **Story:** STORY-013, STORY-014, STORY-016
+- **Feature:** `jira-integration-admin-ui`
+- **Covers:** AC-013.7–AC-013.9, AC-014.10, AC-014.11, AC-015.6 (web app), AC-016.3, AC-016.4; W10
+- **Description:** Admin view of `/jira-integration`: the site table with state, reason (`MSG_NEW_PI_8`–`10`),
+  Activate (then "Reading people from Jira…", reload when the run ends or after 60 s) and Deactivate with
+  `MSG_NEW_PI_6`; MSW for list, activate, deactivate; catalog entries `MSG_NEW_PI_1`–`MSG_NEW_PI_10`.
+- **Files:** modify `frontend/src/features/jira-integration/pages/JiraIntegrationPage.tsx`; create
+  `components/{SiteProjectsTable,DeactivateConfirm}.tsx`, `hooks/useSiteProjects.ts`; modify `mocks/*`,
+  `frontend/src/shared/messages/catalog.ts`; tests.
+- **Verify:** `npm run format:check`, `lint`, `typecheck`, `test`, `build` in `frontend/`; no diff after `generate:api`.
+- **Depends on:** Tasks 19, 20.
+
+## Task 24: My Projects and read-only Project Detail
+
+- **Story:** STORY-001, STORY-017
+- **Feature:** `project-detail-readonly-ui`
+- **Covers:** AC-001.5–AC-001.7, AC-017.3, AC-017.4
+- **Description:** Project Manager view of `/jira-integration` (My Projects table); Project Detail header with several
+  Project Managers, state and reason; Members tab read-only "From Jira" with no Add or Remove; tabs Members and Settings.
+- **Files:** modify `pages/{JiraIntegrationPage,ProjectDetailPage}.tsx`, `components/{ProjectHeader,MembersTable}.tsx`;
+  create `components/MyProjectsTable.tsx`; modify `hooks/useProjects.ts`, `mocks/*`; tests.
+- **Depends on:** Task 21.
+
+## Task 25: Settings tab
+
+- **Story:** STORY-018, STORY-019, STORY-020, STORY-021
+- **Feature:** `project-settings-tab`
+- **Covers:** AC-018.7, AC-018.8, AC-019.6, AC-020.1, AC-021.3
+- **Description:** The Settings tab of the spec: Issue Assist switch, threshold list with "Workspace default ({value})",
+  automatic closing with X and Y and the help text, default Resolver list from the Members of role `MEMBER`, the four
+  Needs update fields with default placeholders, review deadline with its help text; Save with field errors kept;
+  read-only for a Removed Project.
+- **Files:** create `components/ProjectSettingsTab.tsx`, `hooks/useProjectSettings.ts`; modify `pages/ProjectDetailPage.tsx`,
+  `mocks/*`; tests.
+- **Depends on:** Tasks 22, 24.
+
+## Task 26: Remove the retired code
+
+- **Story:** STORY-001 (what remains of Project Detail)
+- **Feature:** `project-retired-code-removal`
+- **Covers:** Retired ids (no test may name a retired AC id afterwards); design W11
+- **Description:** Remove the connection test, create/reconnect, the PM's Department list, `listJiraProjects`, member
+  add/remove and candidates, Jira role suggestions: their controller handlers, services, repository methods, DTOs,
+  OpenAPI operations, generated client, hooks, components (`AddProjectModal`, `AddMemberModal`, `JiraRolePeople`,
+  `DepartmentProjects`, `ProjectsTable`), MSW handlers and tests. Keep `ProjectService.findActivePublicIdByJiraProjectKey`
+  (tracker uses it). Mark the retired features in progress.json only through `sdd.ts`.
+- **Files:** the files above under `backend/src/main/java/vn/tsolve/project/`, `backend/src/test/java/vn/tsolve/project/`,
+  `frontend/src/features/jira-integration/`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/`.
+- **Depends on:** Tasks 23–25.
