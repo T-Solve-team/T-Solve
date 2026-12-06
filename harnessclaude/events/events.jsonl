@@ -2571,3 +2571,5 @@
 {"ts":"2026-12-06T10:46:53.382Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":null,"to":"pending"}
 {"ts":"2026-12-06T10:46:53.646Z","type":"feature-status","module":"platform","feature":"tenant-alerts","from":null,"to":"pending"}
 {"ts":"2026-12-06T10:46:53.908Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":null,"to":"pending"}
+{"ts":"2026-12-06T10:53:52.049Z","type":"spec-approved","module":"platform","specHash":"9bfb96c3527a0b63b09855d7d3cb626894226862326f3fd18902ad109d35dbae"}
+{"ts":"2026-12-06T10:53:54.243Z","type":"spec-approved","module":"dashboard-audit","specHash":"df3d5bd6bf0bd7967096310f57d962a0654431696d7751343df1d8e84709419d"}

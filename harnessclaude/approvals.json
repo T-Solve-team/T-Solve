@@ -602,8 +602,8 @@
     }
   },
   "platform": {
-    "specHash": "82fb0f3cff258f4b26f86905f3576dcbaef1efdd40526e0c69b514cc7cf098c3",
-    "approvedAt": "2026-12-06T09:09:51.918Z",
+    "specHash": "9bfb96c3527a0b63b09855d7d3cb626894226862326f3fd18902ad109d35dbae",
+    "approvedAt": "2026-12-06T10:53:52.046Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -766,7 +766,7 @@
       "AC-013.15": "IF the backend starts in the  profile or in a profile that serves the Platform Console and no bean implements  or no bean implements , THEN THE backend SHALL refuse to start and name the missing port.",
       "AC-013.16": "IF  throws, THEN THE service SHALL undo as AC-013.6 says, so that no Workspace is left without its first Admin Account.",
       "AC-013.17": "WHEN the creation has been committed, THE service SHALL queue, through  (JobRunr), one invitation-email job for the new Workspace in the Jobs database, for  to run, and the job SHALL carry only the Workspace id and the id of the first Admin Account. The email SHALL tell the Admin the address of the Workspace site and to sign in with Google (decision Q2, Q4).",
-      "AC-013.18": "IF queueing the job fails, or the mail cannot be sent, THEN THE service SHALL keep the Workspace and its Admin Account, THE failure SHALL be logged without the email address, and  SHALL retry the job. The MVP has no command to send the invitation again.",
+      "AC-013.18": "IF queueing the job fails, or the mail cannot be sent, THEN THE service SHALL keep the Workspace and its Admin Account, THE failure SHALL be logged without the email address, and  SHALL retry the job. The invitation can be queued again while the first Admin has not signed in (AC-013.27).",
       "AC-013.19": "IF two creations race for the same email, THEN THE unique constraint on  SHALL let only one claim it, and the other SHALL fail at step 4 of AC-013.1 (before step 5, so no Keycloak object is created for it) with the  refusal and be undone as AC-013.6 says (decision Q3).",
       "AC-013.20": "THE Platform Console SHALL be the only caller of  over HTTP, and only on  for an allow-listed Platform Operator (AC-004.28); no other module SHALL call , ,  or , except the seed ( only) through AC-012.1.",
       "AC-013.21": "IF the Google domain is missing or not a valid domain name, THEN THE service SHALL refuse with a  on field  and create nothing; the domain is stored in lower case (ADR-0003, K2, K3).",
@@ -942,8 +942,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "fd64454109b0d41b0e86a12cfbed8e75bc23f9d8f45b0047c4cd309e182b1b39",
-    "approvedAt": "2026-11-17T10:13:02.469Z",
+    "specHash": "df3d5bd6bf0bd7967096310f57d962a0654431696d7751343df1d8e84709419d",
+    "approvedAt": "2026-12-06T10:53:54.241Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
