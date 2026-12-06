@@ -24,6 +24,7 @@ SCRIPT="$INFRA/scripts/registry-adopt-workspace.sh"
 COMPOSE_FIXTURE="$HERE/fixtures/registry-adopt.compose.yml"
 C001_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C001-registry-tenant-workspace.sql"
 C002_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C002-registry-workspace-email.sql"
+C003_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C003-registry-company-name.sql"
 
 JAR_PATH=""
 for candidate in "$REPO_ROOT"/backend/target/t-solve-backend-*.jar; do
@@ -272,6 +273,7 @@ sql_su postgres "CREATE DATABASE \"$REG_DB\" OWNER \"$REG_USER\";" >/dev/null ||
 
 dc exec -T db psql -U "$REG_USER" -d "$REG_DB" -v ON_ERROR_STOP=1 -q <"$C001_SQL" >/dev/null || exit 2
 dc exec -T db psql -U "$REG_USER" -d "$REG_DB" -v ON_ERROR_STOP=1 -q <"$C002_SQL" >/dev/null || exit 2
+dc exec -T db psql -U "$REG_USER" -d "$REG_DB" -v ON_ERROR_STOP=1 -q <"$C003_SQL" >/dev/null || exit 2
 
 sql_tenant "
   CREATE TABLE databasechangelog (
@@ -419,6 +421,28 @@ if [[ $a2_ok -eq 1 ]]; then
   pass "A2 AC-001.15 AC-001.24 writes the bluefin row with an encrypted password and prints no password"
 else
   bad "A2 AC-001.15 AC-001.24 writes the bluefin row with an encrypted password and prints no password"
+fi
+
+# ---- A2b AC-001.35 ---------------------------------------------------------------------------------------------------
+# Q1 -> A: company_name is the site slug (the same value as the backfill), never the tenant company name.
+a2b_ok=1
+company_a2b="$(sql_reg "SELECT company_name || '|' || (first_admin_account_id IS NULL) FROM tenant_workspace WHERE workspace_id = '$WS_ID';")"
+if [[ "$company_a2b" != "$SLUG|true" ]]; then
+  a2b_ok=0
+  note "A2b company_name|first_admin_account_id is null=[$company_a2b], want=[$SLUG|true]"
+fi
+out="$(run_script)"
+rc=$?
+company_a2b_again="$(sql_reg "SELECT company_name FROM tenant_workspace WHERE workspace_id = '$WS_ID';")"
+if [[ $rc -ne 0 ]] || [[ "$company_a2b_again" != "$SLUG" ]] || ! no_secrets_in "$out"; then
+  a2b_ok=0
+  note "A2b rerun: rc=$rc or company_name=[$company_a2b_again] changed, want=[$SLUG]"
+fi
+
+if [[ $a2b_ok -eq 1 ]]; then
+  pass "A2b AC-001.35 adopt writes company_name (the site slug) and leaves first_admin_account_id empty"
+else
+  bad "A2b AC-001.35 adopt writes company_name (the site slug) and leaves first_admin_account_id empty"
 fi
 
 # ---- A3 edge 77 ------------------------------------------------------------------------------------------------------

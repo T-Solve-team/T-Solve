@@ -541,6 +541,7 @@ class TenantResolverFilterTest {
                     new WorkspaceSummary(
                             id,
                             siteName,
+                            siteName + " Co",
                             status,
                             siteName + ".example",
                             Optional.empty(),
@@ -577,6 +578,16 @@ class TenantResolverFilterTest {
 
         @Override
         public List<WorkspaceSummary> findActive() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<WorkspaceSummary> findAll() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Map<WorkspaceStatus, Long> countByStatus() {
             throw new UnsupportedOperationException();
         }
 

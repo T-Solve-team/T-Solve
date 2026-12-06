@@ -556,7 +556,7 @@
         "web-tenant-isolation": "passing",
         "startup-migrator": "passing",
         "provisioning-rules": "pending",
-        "catalog-company-name": "pending",
+        "catalog-company-name": "passing",
         "resend-invitation": "pending",
         "ops-operator-audit": "pending",
         "base-domain-host": "passing",
@@ -566,7 +566,7 @@
         "tenant-alerts": "pending",
         "workspace-restore": "pending"
       },
-      "lastUpdated": "2026-12-06T12:20:48.924Z",
+      "lastUpdated": "2026-12-06T12:25:36.926Z",
       "branch": "feat/platform",
       "repos": [
         "default"
