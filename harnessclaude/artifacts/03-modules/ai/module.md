@@ -32,6 +32,8 @@ callers (`search`, `wiki`, `triage`, `chatbot`) keep their own Workspace-scoped 
   Finish themselves) (KAN-142, KAN-143). `tracker` calls it from its FIT-secured Jira App endpoints (decision Q3,
   05/11); `ai` has no REST endpoint of its own.
 - The benchmark of the models on CPU; its result goes to the team notes (KAN-140, assignee Đặng Nhật Minh).
+- Issue Assist redesign (KAN-501): the draft on resolve with its no-draft cases, the merge suggestion through
+  `search`'s `SimilarSolutions`, the sensitive-data warning, and the batch AI fill for Import.
 
 ## Interfaces
 
@@ -40,13 +42,15 @@ callers (`search`, `wiki`, `triage`, `chatbot`) keep their own Workspace-scoped 
 |-----------|------|-------------|
 | LlmClient | Java (`ai/client`) | Chat completion on the Ollama LLM |
 | EmbeddingClient | Java (`ai/client`) | bge-m3 embeddings, 1024 dimensions |
-| SolutionAiService | Java (`ai/service`) | Draft or rewrite a Solution for the Solution Form (UC-19); called by `tracker` |
+| SolutionAiService | Java (`ai/service`) | Draft or rewrite a Solution for the Solution Form (UC-19); draft on resolve, merge suggestion, batch AI fill; called by `tracker`, `jira-app`, `import-ticket-list` |
+| SensitiveDataScanner | Java (`ai/service`) | Warnings for passwords, secrets and personal data in a Solution |
 
 ### Consumed
 | Dependency | Interface | Description |
 |------------|-----------|-------------|
 | platform | deployment | `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL` and the Ollama on the AI VPS (no Workspace: `ai` stores nothing) |
 | be-foundation | errors | `MessageCodeException` and the global `ProblemDetail` handler |
+| search | SimilarSolutions | Port declared by `ai`: the closest Published or Needs update Solution a viewer may see (merge suggestion) |
 
 ## Target Repos
 - default: backend/ (`ai`, proposed).
