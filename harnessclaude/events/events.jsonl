@@ -2559,3 +2559,4 @@
 {"ts":"2026-12-05T13:28:02.115Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":null,"to":"pending"}
 {"ts":"2026-12-05T13:28:02.181Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-tab","from":null,"to":"pending"}
 {"ts":"2026-12-05T13:28:02.242Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":null,"to":"pending"}
+{"ts":"2026-12-06T09:09:51.920Z","type":"spec-approved","module":"platform","specHash":"82fb0f3cff258f4b26f86905f3576dcbaef1efdd40526e0c69b514cc7cf098c3"}
