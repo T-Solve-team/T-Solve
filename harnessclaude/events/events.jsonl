@@ -2614,3 +2614,7 @@
 {"ts":"2026-12-06T11:41:04.379Z","type":"spec-approved","module":"dashboard-audit","specHash":"b49bab5dc6ede0e5f0de0e3df22fc025dbe973d1ae4d8979e8f9c757cbb7fb0c"}
 {"ts":"2026-12-06T11:41:04.613Z","type":"spec-approved","module":"ai","specHash":"e94f6de8adc7a2c93c858f2f31ee2f17c5e912154181fca6a55f4859fa8bf2cd"}
 {"ts":"2026-12-06T11:41:04.862Z","type":"spec-approved","module":"project-integration","specHash":"d9ba7c6f6550acd19cb30c8396ad685140815602326dc4daffb9548aa61bc357"}
+{"ts":"2026-12-06T12:20:15.394Z","type":"spec-approved","module":"platform","specHash":"01c46151255374425648b8cddc376b19a12c007d490c057f6b0d1ff44d9e0d54"}
+{"ts":"2026-12-06T12:20:48.384Z","type":"feature-status","module":"platform","feature":"base-domain-host","from":"pending","to":"in-progress"}
+{"ts":"2026-12-06T12:20:48.666Z","type":"feature-status","module":"platform","feature":"base-domain-host","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-06T12:20:48.925Z","type":"feature-status","module":"platform","feature":"base-domain-host","from":"evaluating","to":"passing"}
