@@ -644,8 +644,8 @@
     }
   },
   "platform": {
-    "specHash": "df0bb301314e261c18c84b709209cbc8dd7d0d8da63945284e1893f0102864aa",
-    "approvedAt": "2026-12-06T11:41:00.140Z",
+    "specHash": "01c46151255374425648b8cddc376b19a12c007d490c057f6b0d1ff44d9e0d54",
+    "approvedAt": "2026-12-06T12:20:15.390Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -717,7 +717,7 @@
       "AC-005.5": "WHEN a token is verified, THE backend SHALL make its claims available to the handler for that request only, through : the , and the Atlassian account id of the principal when the call has one.",
       "AC-005.6": "THE requests to  SHALL use a security chain of this module that creates no session and sets no cookie. It SHALL need no CSRF token, because the Forge token authenticates each call (decision Q10).",
       "AC-005.7": "IF a request to  goes to any path other than  paths and , THEN THE backend SHALL answer 404 with  , as be-foundation AC-001.8 answers an unknown path (decision Q10).",
-      "AC-005.8": "IF a request to a Workspace site,  or  goes to a path under , THEN THE backend SHALL answer 404 with  . A Forge token SHALL never authenticate a request on those hosts (GBR-37).",
+      "AC-005.8": "IF a request to a Workspace site, ,  or the bare base domain goes to a path under , THEN THE backend SHALL answer 404 with  . A Forge token SHALL never authenticate a request on those hosts (GBR-37).",
       "AC-006.1": "WHEN a verified call (STORY-005) carries a  that the catalog links to an Active Workspace, THE backend SHALL bind that Workspace for the whole request (GBR-14, GBR-37).",
       "AC-006.2": "THE backend SHALL take the  only from the verified token's claims, never from a header, a parameter or the body (GBR-19).",
       "AC-006.3": "IF the verified  is linked to no Workspace, THEN THE backend SHALL answer 403 with a  with   and   = , and run no handler (decision Q8).",

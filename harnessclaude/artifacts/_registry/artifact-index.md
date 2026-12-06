@@ -347,3 +347,6 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-11-startup-migrator.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-11-startup-migrator-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-11-startup-migrator-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-30-base-domain-host.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-30-base-domain-host-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-30-base-domain-host-test-report.md |

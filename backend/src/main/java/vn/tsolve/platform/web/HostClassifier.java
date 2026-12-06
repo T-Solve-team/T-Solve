@@ -48,6 +48,9 @@ public final class HostClassifier {
             return new HostKind.NotASite();
         }
         String host = PORT.matcher(rawHost.toLowerCase(Locale.ROOT)).replaceFirst("");
+        if (host.equals(baseDomain)) {
+            return new HostKind.BaseDomain();
+        }
         String suffix = "." + baseDomain;
         if (!host.endsWith(suffix)) {
             return new HostKind.NotASite();

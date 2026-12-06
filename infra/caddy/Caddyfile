@@ -133,9 +133,34 @@ api.{$TSOLVE_DOMAIN} {
 	}
 }
 
-# ---- apex and www: nothing served -------------------------------------------
+# ---- www: permanent redirect to the bare domain ------------------------------
 
-{$TSOLVE_DOMAIN}, www.{$TSOLVE_DOMAIN} {
+www.{$TSOLVE_DOMAIN} {
 	import common
-	respond 404
+	redir https://{$TSOLVE_DOMAIN}{uri} 308
+}
+
+# ---- bare base domain: /api -> backend, everything else -> web (sign-up pages) ----
+
+{$TSOLVE_DOMAIN} {
+	import common
+
+	handle /api/* {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy backend:8080 {
+			import proxy_headers
+			lb_try_duration 30s
+			lb_try_interval 1s
+		}
+	}
+
+	handle {
+		reverse_proxy web:8080 {
+			import proxy_headers
+			lb_try_duration 30s
+			lb_try_interval 1s
+		}
+	}
 }
