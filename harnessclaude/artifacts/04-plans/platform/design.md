@@ -1063,7 +1063,7 @@ leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says
 | D4 | Restore: the shell runs `restic`, `pg_restore`, the bucket copy; the `ops` profile runs the checks, the migration and the audit entries | All in Java with a PostgreSQL client in the backend image | User, 06/12 (4A) |
 | D5 | Grafana keeps the Caddy basic authentication from Task 25 until Task 33 replaces it | Grafana not public until Task 33 | User, 06/12 (5A) |
 | D6 | Task 33 adds the `grafana` client to `realm-tsolve-ops.json`; the identity owner reviews it | An `identity` task | User, 06/12 (6A) |
-| D7 | Alert conditions are recording rules tested with `promtool test rules`; Grafana alerts fire on them | Grafana alerts only, checked by one live fire | Recommended option; the user left question 7 unanswered on 06/12 — **to confirm** |
+| D7 | Alert conditions are recording rules tested with `promtool test rules`; Grafana alerts fire on them | Grafana alerts only, checked by one live fire | User, 06/12 (7A), with one live fire per alert on staging as the final check |
 | D8 | WP-11 tasks in `iteration-2/tasks.md`, numbered from 27 | A new `iteration-3/` folder | User, 06/12 (8A) |
 | D9 | Lanes, priority and PR split as in `iteration-2/tasks.md` (WP-11 header) | — | User, 06/12 (9A) |
 | D10 | The HTTP label comes from a request attribute set by the resolver, read by a custom observation convention | Read `TenantContext` in the convention (already unbound) | Design (the observation outlives the binding) |
