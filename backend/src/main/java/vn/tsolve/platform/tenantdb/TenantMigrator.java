@@ -1,8 +1,14 @@
 package vn.tsolve.platform.tenantdb;
 
+import java.util.List;
 import java.util.regex.Pattern;
+import javax.sql.DataSource;
+import liquibase.changelog.ChangeLogParameters;
+import liquibase.changelog.ChangeSet;
 import liquibase.exception.LiquibaseException;
 import liquibase.integration.spring.SpringLiquibase;
+import liquibase.parser.ChangeLogParserFactory;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -82,9 +88,36 @@ public class TenantMigrator {
         } catch (LiquibaseException failure) {
             throw new IllegalStateException("the tenant changelog failed", failure);
         }
-        // The latest executed changeset, as infra/scripts/registry-adopt-workspace.sh reads it.
-        return JdbcClient.create(database)
-                .sql("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1")
+        return latestSchemaVersion(database, runAlwaysChangeSetIds(changeLog));
+    }
+
+    private static List<String> runAlwaysChangeSetIds(String changeLog) {
+        String path = changeLog.startsWith("classpath:") ? changeLog.substring("classpath:".length()) : changeLog;
+        try (var resources = new ClassLoaderResourceAccessor()) {
+            return ChangeLogParserFactory.getInstance()
+                    .getParser(path, resources)
+                    .parse(path, new ChangeLogParameters(), resources)
+                    .getChangeSets()
+                    .stream()
+                    .filter(ChangeSet::isAlwaysRun)
+                    .map(ChangeSet::getId)
+                    .toList();
+        } catch (Exception failure) {
+            throw new IllegalStateException("could not read the tenant changelog", failure);
+        }
+    }
+
+    private static String latestSchemaVersion(DataSource database, List<String> runAlwaysIds) {
+        // The latest executed non-runAlways changeset, as infra/scripts/registry-adopt-workspace.sh reads it (BUG-414).
+        var jdbc = JdbcClient.create(database);
+        if (runAlwaysIds.isEmpty()) {
+            return jdbc.sql("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1")
+                    .query(String.class)
+                    .single();
+        }
+        return jdbc.sql(
+                        "SELECT id FROM databasechangelog WHERE id NOT IN (:excluded) ORDER BY orderexecuted DESC LIMIT 1")
+                .param("excluded", runAlwaysIds)
                 .query(String.class)
                 .single();
     }

@@ -185,10 +185,19 @@ if [[ "$(wc -l <<<"$encrypted_pw")" -ne 1 || "$encrypted_pw" != v1:* ]]; then
     exit 1
 fi
 
+master_xml="$root/backend/src/main/resources/db/changelog/db.changelog-master.xml"
+run_always_sql=""
+if [[ -f "$master_xml" ]]; then
+    run_always_ids="$(grep -o 'id="[^"]*"[^>]*runAlways="true"' "$master_xml" | sed "s/id=\"\([^\"]*\)\".*/'\1'/" | paste -sd, - || true)"
+    if [[ -n "$run_always_ids" ]]; then
+        run_always_sql="WHERE id NOT IN ($run_always_ids)"
+    fi
+fi
+
 export PGPASSWORD="$db_password"
 schema_version="$("${compose[@]}" exec -T -e PGPASSWORD db \
-    psql -X -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" -Atq <<'SQL'
-SELECT id FROM databasechangelog ORDER BY orderexecuted DESC, dateexecuted DESC LIMIT 1;
+    psql -X -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" -Atq <<SQL
+SELECT id FROM databasechangelog $run_always_sql ORDER BY orderexecuted DESC, dateexecuted DESC LIMIT 1;
 SQL
 )"
 unset PGPASSWORD
