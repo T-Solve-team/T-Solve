@@ -2562,3 +2562,4 @@
 {"ts":"2026-12-06T09:09:51.920Z","type":"spec-approved","module":"platform","specHash":"82fb0f3cff258f4b26f86905f3576dcbaef1efdd40526e0c69b514cc7cf098c3"}
 {"ts":"2026-12-06T09:53:28.801Z","type":"spec-approved","module":"knowledge-gap","specHash":"5238adb61d10eb2ef5b2f1874eac32ef18c506660bd2014ca11adeda6d019861"}
 {"ts":"2026-12-06T10:53:52.049Z","type":"spec-approved","module":"platform","specHash":"9bfb96c3527a0b63b09855d7d3cb626894226862326f3fd18902ad109d35dbae"}
+{"ts":"2026-12-06T10:53:54.243Z","type":"spec-approved","module":"dashboard-audit","specHash":"df3d5bd6bf0bd7967096310f57d962a0654431696d7751343df1d8e84709419d"}

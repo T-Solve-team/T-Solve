@@ -942,8 +942,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "fd64454109b0d41b0e86a12cfbed8e75bc23f9d8f45b0047c4cd309e182b1b39",
-    "approvedAt": "2026-11-17T10:13:02.469Z",
+    "specHash": "df3d5bd6bf0bd7967096310f57d962a0654431696d7751343df1d8e84709419d",
+    "approvedAt": "2026-12-06T10:53:54.241Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
