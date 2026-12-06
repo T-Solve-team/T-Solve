@@ -171,7 +171,7 @@ security rules.
   - AC-008.2: WHEN an Operator confirms Reactivate on a Suspended Workspace (dialog `MSG131`) with the same fields, THE backend SHALL call `WorkspaceProvisioning.reactivate`, record `WORKSPACE_REACTIVATED`, and answer 200; THE Console SHALL show `MSG132`.
   - AC-008.3: WHEN a suspend or reactivate succeeds, THE backend SHALL queue one email to every Active Admin of the Workspace: "Your T-Solve workspace `<site>` was suspended" (or "is active again") with the time and, when the box was ticked, the reason and note; otherwise "for operational reasons"; both with how to contact T-Solve.
   - AC-008.5: IF the reason is missing, Other has no note, or the note is longer than 500 characters, THEN THE backend SHALL answer 400 on the field and change nothing.
-  - AC-008.6: IF the Workspace is already in the target status or the version differs, THEN THE backend SHALL answer 409 as AC-004.4 says; IF `suspend` or `reactivate` throws, THEN THE backend SHALL answer 502, record nothing as done and send no email.
+  - AC-008.6: IF the Workspace is already in the target status or the version differs, THEN THE backend SHALL answer 409 with the current status, Operator and time, and THE Console SHALL show "This workspace was already `<suspended / reactivated>` by `<Operator>` at `<time>`." and reload the row; IF `suspend` or `reactivate` throws, THEN THE backend SHALL answer 502, record nothing as done and send no email, and THE Console SHALL show `MSG06`.
   - AC-008.7: IF queueing an email fails, THEN THE suspend or reactivate SHALL stay done, the failure SHALL be logged without addresses, and THE Console SHALL show "Done, but the company could not be emailed."
 
 ### STORY-009: Resend the first-Admin invitation (C2)
