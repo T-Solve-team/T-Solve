@@ -509,6 +509,7 @@ class ObjectFileStorageIT extends GarageTestBase {
         return new WorkspaceSummary(
                 id,
                 site,
+                site + " Co",
                 WorkspaceStatus.ACTIVE,
                 site + ".example",
                 Optional.empty(),
@@ -627,6 +628,16 @@ class ObjectFileStorageIT extends GarageTestBase {
         @Override
         public java.util.List<WorkspaceSummary> findActive() {
             return java.util.List.copyOf(workspaces.values());
+        }
+
+        @Override
+        public java.util.List<WorkspaceSummary> findAll() {
+            return java.util.List.copyOf(workspaces.values());
+        }
+
+        @Override
+        public Map<WorkspaceStatus, Long> countByStatus() {
+            throw new UnsupportedOperationException();
         }
 
         @Override

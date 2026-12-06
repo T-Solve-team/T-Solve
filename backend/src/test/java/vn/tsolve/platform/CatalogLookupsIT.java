@@ -216,19 +216,21 @@ class CatalogLookupsIT {
             throws SQLException {
         UUID id = UUID.randomUUID();
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO tenant_workspace (workspace_id, site_name, status, db_name, db_user, db_password, "
-                        + "schema_version, jira_site_url, jira_cloud_id, google_domain, keycloak_organization_id, "
-                        + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '1', ?, ?, ?, ?, now(), now())")) {
+                "INSERT INTO tenant_workspace (workspace_id, site_name, company_name, status, db_name, db_user, "
+                        + "db_password, schema_version, jira_site_url, jira_cloud_id, google_domain, "
+                        + "keycloak_organization_id, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, '1', ?, ?, ?, ?, now(), now())")) {
             statement.setObject(1, id);
             statement.setString(2, siteName);
-            statement.setString(3, status);
-            statement.setString(4, "db_marker_" + n);
-            statement.setString(5, "user_marker_" + n);
-            statement.setString(6, "v1:secret_marker_" + n);
-            statement.setString(7, jiraSiteUrl);
-            statement.setString(8, jiraCloudId);
-            statement.setString(9, googleDomain);
-            statement.setString(10, organizationId);
+            statement.setString(3, siteName);
+            statement.setString(4, status);
+            statement.setString(5, "db_marker_" + n);
+            statement.setString(6, "user_marker_" + n);
+            statement.setString(7, "v1:secret_marker_" + n);
+            statement.setString(8, jiraSiteUrl);
+            statement.setString(9, jiraCloudId);
+            statement.setString(10, googleDomain);
+            statement.setString(11, organizationId);
             statement.executeUpdate();
         }
         return id;
