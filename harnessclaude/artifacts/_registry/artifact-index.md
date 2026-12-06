@@ -348,3 +348,4 @@ Master registry of all artifacts in this workspace.
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-11-startup-migrator-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-11-startup-migrator-test-report.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-27-catalog-company-name-review.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-27-catalog-company-name.md |
