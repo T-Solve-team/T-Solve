@@ -760,3 +760,106 @@ Decided in planning (builder check): the scoped token's scopes are not checked s
 Decided in planning (builder check): a field error under the select clears when the Admin picks another value (antd's default).
 
 Decided in planning: the `module.md` `paths` of workspace gain the tracker files this feature changes (K121-D39); `TrackerProjectServiceImplTest` and `JiraClientTest` get the tracker tests.
+
+## Issue Assist redesign design (WP-08, KAN-507): Working hours and the Suspended state
+
+Change Mode of 06/12 for STORY-016 to STORY-018 (spec approved 06/12, version `4584851d`). Tasks 16 to 19 in
+`iteration-1/tasks.md`. Brief story 70 and "Working hours"; tracker TR4, TR5.
+
+### Architecture
+
+```
+WorkspaceController (/api/v1/workspace)                       unchanged paths
+   └─ WorkspaceServiceImpl
+        ├─ WorkingHoursRule        static: parse + validate workingHours JSON (AC-016.3..016.7), default (AC-016.2)
+        ├─ WorkspaceInfoRepository table workspace (+ 4 columns)
+        └─ AuditService            TRACKER_CONFIGURATION_CHANGE, details + workingHours (AC-005.12, AC-007.8, AC-016.12)
+
+vn.tsolve.common.workspace                                     ports (consumers: tracker, ticket-review,
+   WorkingHours, WorkingHoursSettings, WorkspaceSuspension      dashboard-audit, notification)
+
+vn.tsolve.workspace.hours
+   WorkingTimeCalculator      pure functions plus/between over WorkingHoursSettings (AC-018.4..018.8); no Spring
+   WorkspaceWorkingHours      implements WorkingHours: BoundWorkspace → repository row → settings → calculator
+   WorkspaceSuspensionImpl    implements WorkspaceSuspension: BoundWorkspace → WorkspaceCatalog.findById
+vn.tsolve.workspace.service.impl.BoundWorkspace
+   the worker job's Workspace (WorkerTenantService) else the request's (TenantScope); none → IllegalStateException
+   (AC-018.3); WorkspaceJiraServiceAccount moves onto it (same behaviour, AC-008.1)
+```
+
+### Data model
+
+Changeset `060-workspace-working-hours.sql` (author `workspace`; next free number after `059`):
+
+```sql
+--liquibase formatted sql
+--changeset workspace:060-workspace-working-hours
+ALTER TABLE workspace ADD COLUMN work_start     TIME        NOT NULL DEFAULT '08:00';
+ALTER TABLE workspace ADD COLUMN work_end       TIME        NOT NULL DEFAULT '17:00';
+ALTER TABLE workspace ADD COLUMN work_weekdays  VARCHAR(62) NOT NULL DEFAULT 'MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY';
+ALTER TABLE workspace ADD COLUMN work_time_zone VARCHAR(64) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh';
+ALTER TABLE workspace ADD CONSTRAINT ck_workspace_work_window CHECK (work_start < work_end);
+--rollback ALTER TABLE workspace DROP CONSTRAINT ck_workspace_work_window;
+--rollback ALTER TABLE workspace DROP COLUMN work_time_zone; ALTER TABLE workspace DROP COLUMN work_weekdays;
+--rollback ALTER TABLE workspace DROP COLUMN work_end; ALTER TABLE workspace DROP COLUMN work_start;
+```
+
+The defaults fill every existing row (AC-016.11) and keep an insert that names no column valid. `WorkspaceInfo` gains
+the four fields, a `WorkingHoursSettings workingHours()` getter and `changeWorkingHours(WorkingHoursSettings)`; the
+weekdays are written as `DayOfWeek` names joined by commas, Monday first.
+
+### Contract
+
+`frontend/openapi/tsolve-api.yaml` first, then `npm run generate:api`:
+
+```
+WorkingHours { start: string (pattern ^\d{2}:\d{2}$), end: string, weekdays: DayOfWeek[] (minItems 1, uniqueItems),
+               timeZone: string }  all required
+DayOfWeek    enum MONDAY … SUNDAY
+WorkspaceSetupRequest  + workingHours (WorkingHours, optional)
+WorkspaceUpdateRequest + workingHours (WorkingHours, optional)
+WorkspaceInfo          + workingHours (WorkingHours, required)
+```
+
+The backend keeps its JSON-node parsing (`WorkspaceSetupRequest.body()`), so the schema is documentation and the
+field errors come from `WorkingHoursRule`, in the order MSG01 → `MSG_NEW_WS_1` → `MSG_NEW_WS_2` (start, end) →
+`MSG_NEW_WS_3` (weekdays) → `MSG_NEW_WS_4` (time zone); every failing field is reported (AC-016.3..016.7). Setup runs
+`WorkingHoursRule` with the other field checks, before `JiraSiteRule` and the cloud id read (AC-016.8).
+
+### Key decisions
+
+| # | Decision | Chosen | Alternatives | Rationale |
+|---|----------|--------|--------------|-----------|
+| WH1 | Where the hours live | Four columns on the one-row `workspace` table | A `workspace_setting` key/value table; JSON column | One row, typed columns, a CHECK for start < end; nothing else needs a settings table yet |
+| WH2 | Weekdays column | Comma-joined `DayOfWeek` names | Bitmask `SMALLINT`; `TEXT[]` | Readable in SQL and the audit; JPA converter is trivial; order fixed Monday first (AC-016.10) |
+| WH3 | Port package | `vn.tsolve.common.workspace` | `vn.tsolve.tracker.service` (as `JiraServiceAccount`) | Four consumer modules; `common` is the shared layer, so no module depends on `tracker` for it |
+| WH4 | Arithmetic | Pure `WorkingTimeCalculator` with the settings as argument; the bean reads the row on each call | Cache the settings per Workspace | One primary-key read per call is cheap; no cache means AC-018.9 (new hours apply after commit) holds without invalidation |
+| WH5 | Day walk | Walk local dates from `from`'s date in the zone; each working day's window is `ZonedDateTime.of(date, start/end, zone)` → instants; intersect with the period; stop when the remaining time is used | Minute-by-minute stepping | Exact, O(days); `ZonedDateTime.of` moves a time in a DST gap forward and picks the earlier offset in an overlap, so the window's real length is counted (AC-018.7) |
+| WH6 | Loop bound | At most `7 × ceil(workingTime ÷ window) + 7` days for `plus`, and the date span of the period for `between` | No bound | A window is ≥ 30 min and ≥ 1 weekday is stored, so the bound always suffices and a bug cannot loop forever |
+| WH7 | No Workspace bound | `BoundWorkspace` throws `IllegalStateException` when the worker has none and `TenantScope.currentWorkspaceId()` throws or returns null | Default hours | AC-018.3: counting in a default for an unknown Workspace hides a binding bug |
+| WH8 | Suspended state source | `WorkspaceCatalog.findById` (registry, binds nothing); unknown or a `RuntimeException` → true, `log.error("… workspace {}", id)` | A copy of the status in the tenant DB; listen to `WorkspaceSuspended` | The catalog is the one source (platform AC-004.17); fail-safe toward pausing (AC-018.11) |
+| WH9 | Audit details | `workingHours` as `{start, end, weekdays, timeZone}` strings, `before`/`after` only when changed | Separate audit action | The existing `TRACKER_CONFIGURATION_CHANGE` / `WORKSPACE` entry already records Workspace settings |
+| WH10 | Time zone list (web) | `Intl.supportedValuesOf('timeZone')`, plus the stored zone when missing; if the API is absent, the stored zone and `Asia/Ho_Chi_Minh` only | A list shipped with the app | No upkeep; the backend's `ZoneId` check (AC-016.7) stays the authority |
+| WH11 | Form | One `WorkingHoursFields` component used by `WorkspaceSetupForm` and `WorkspaceInfoForm`, values nested under `workingHours` | Two copies | Same rules and labels on 2.1 and 2.2 (STORY-017) |
+| WH12 | Valid time zone | `ZoneId.getAvailableZoneIds().contains(id)` | `ZoneId.of` succeeds | `ZoneId.of` also accepts `+07:00` and `UTC+7`, which AC-016.7 refuses; the available set holds only region ids (`UTC`, `Etc/GMT-7` included) |
+
+### Edge cases (rows WH-E1 to WH-E14)
+
+| Row | Story | Dimension | Case | Severity | Expected |
+|-----|-------|-----------|------|----------|----------|
+| WH-E1 | STORY-016 | Input | `start` `08:15`, `8:00`, `24:00` | High | `MSG_NEW_WS_1` on that field |
+| WH-E2 | STORY-016 | Input | `start` = `end` | High | `MSG_NEW_WS_2` on `workingHours.end` |
+| WH-E3 | STORY-016 | Input | weekdays `[]`, `["MON"]`, `["MONDAY","MONDAY"]` | High | `MSG_NEW_WS_3` |
+| WH-E4 | STORY-016 | Input | `timeZone` `+07:00`, `UTC+7`, `Mars/Olympus` | High | `MSG_NEW_WS_4`; `UTC` and `Etc/GMT-7` are region ids and pass |
+| WH-E5 | STORY-016 | Input | `workingHours` is a string or array | Medium | MSG03 as any malformed body |
+| WH-E6 | STORY-016 | Integration | Invalid hours with a good site at Setup | High | refused before the cloud id read; no outbound call (AC-016.8) |
+| WH-E7 | STORY-016 | Data | Existing row before the changeset | High | gets the default; GET returns it |
+| WH-E8 | STORY-018 | Time | `from` on Saturday, or 18:00 on a weekday | High | counting starts at the next window start |
+| WH-E9 | STORY-018 | Time | `from` exactly at `end` | Medium | nothing counted that day (end excluded) |
+| WH-E10 | STORY-018 | Time | Zone with DST (`Europe/Berlin`, window 01:00–04:00 on the change days) | High | real elapsed time counted (AC-018.7) |
+| WH-E11 | STORY-018 | Time | `plus` ending exactly at a window end | Medium | returns that end instant, not the next start |
+| WH-E12 | STORY-018 | State | Workspace not set up | Medium | default hours (AC-018.2) |
+| WH-E13 | STORY-018 | Failure | Catalog throws | High | `isSuspended()` true, error log with id only |
+| WH-E14 | STORY-017 | UI | Browser without `Intl.supportedValuesOf` | Low | select offers the stored zone and the default |
+
+Open questions for the spec owner: none.
