@@ -11,9 +11,11 @@ Spec: `artifacts/03-modules/project-integration/spec.md` · Master design: `arti
 
 Branch: `feat/KAN-128-project-integration-add-ticket-resolver`. One commit per task (team rules in the root `CLAUDE.md`).
 
+> **Issue Assist redesign (2026-12-06, KAN-506):** stories 002 to 012 of the spec are retired (decisions P1: members come from Jira; P3: the Admin activates Projects). Tasks 1–14 are kept as history; removing their code and the tasks for STORY-013..022 are planned in the design and tasks of the Issue Assist change (Change Mode step 5).
+
 ## Task 1: Project members API
 
-- **Story:** STORY-001, STORY-002
+- **Story:** STORY-001, retired story 002
 - **Feature:** `project-members-api`
 - **Covers:** AC-001.1–AC-001.4, AC-002.1–AC-002.8
 - **Description:** The four endpoints of the spec's Interface Contracts, the manager check (design D3, D4), all-or-nothing add with audit in one transaction (D5, D6), candidate search (D8), `AuditAction.PROJECT_MEMBER_CHANGE` + migration 030 (029 is identity's, KAN-310). Tests first; every test name starts with its AC id. Edge cases E1–E9, E11 each have a test.
@@ -30,7 +32,7 @@ Branch: `feat/KAN-128-project-integration-add-ticket-resolver`. One commit per t
 
 ## Task 2: Project Detail Members tab
 
-- **Story:** STORY-001, STORY-002
+- **Story:** STORY-001, retired story 002
 - **Feature:** `project-members-tab`
 - **Covers:** AC-001.5–AC-001.7, AC-002.9–AC-002.16
 - **Description:** Pull the OpenAPI from Task 1's backend into `frontend/openapi/tsolve-api.yaml`, regenerate the client, replace the 3.2 placeholder with header + Members tab + Add member popup (design D10, D11), MSW handlers, audit-log label for `PROJECT_MEMBER_CHANGE`. Tests first; every test name starts with its AC id.
@@ -45,7 +47,7 @@ Branch: `feat/KAN-128-project-integration-add-ticket-resolver`. One commit per t
 
 ## Task 3: Remove member API (KAN-129)
 
-- **Story:** STORY-003
+- **Story:** retired story 003
 - **Feature:** `project-member-remove-api`
 - **Covers:** AC-003.1–AC-003.5
 - **Description:** `DELETE /api/v1/projects/{projectId}/members/{userId}` with the manager check (D3, D4), the one-statement delete of the `MEMBER` row (D14), 409 for a Removed Project (D15), audit `{"removed": [id]}` in the same transaction (D16). An IT proves a ticket by the removed member is unchanged (D17). Branch `feat/KAN-129-project-integration-remove-member`. Tests first; every test name starts with its AC id; E12–E13 have a test.
@@ -59,7 +61,7 @@ Branch: `feat/KAN-128-project-integration-add-ticket-resolver`. One commit per t
 
 ## Task 4: Remove button on the Members tab (KAN-129)
 
-- **Story:** STORY-001, STORY-003
+- **Story:** STORY-001, retired story 003
 - **Feature:** `project-member-remove-tab`
 - **Covers:** AC-001.7, AC-003.6–AC-003.10
 - **Description:** Add the DELETE to `frontend/openapi/tsolve-api.yaml`, regenerate, a Remove button on `MEMBER` rows while the Project is Active, MSG55 confirm (D18), MSG05 / MSG06, MSW handler. Tests first; every test name starts with its AC id.
@@ -71,9 +73,9 @@ Branch: `feat/KAN-128-project-integration-add-ticket-resolver`. One commit per t
 - **Verify:** in `frontend/`: `npm run format:check`, `lint`, `typecheck`, `test`, `build`; `npm run generate:api` leaves no diff.
 - **Depends on:** Task 3
 
-## KAN-127: Tasks 5–11 (STORY-004..010)
+## KAN-127: Tasks 5–11 (retired stories 004..010)
 
-The KAN-127 tasks follow the merged KAN-128/KAN-129 Tasks 1–4. They were Tasks 1–7 on the KAN-127 branch and are renumbered here after main (Task n becomes Task n+4); the artifact files under `05-implementation/` and `06-evaluation/` follow the new numbers. Their stories were STORY-001..007 and are now STORY-004..010.
+The KAN-127 tasks follow the merged KAN-128/KAN-129 Tasks 1–4. They were Tasks 1–7 on the KAN-127 branch and are renumbered here after main (Task n becomes Task n+4); the artifact files under `05-implementation/` and `06-evaluation/` follow the new numbers. Their stories were STORY-001..007 and are now retired stories 004..010.
 
 
 Spec: `artifacts/03-modules/project-integration/spec.md` · Design: `artifacts/04-plans/project-integration/iteration-1/design.md` · Master: `artifacts/04-plans/project-integration/design.md`
@@ -93,7 +95,7 @@ Dependency before Project Task 6: **tracker Task 19**, `jira-project-read`, modu
 
 ## Task 5: Preserve legacy Done statuses as JSONB
 
-**Story:** STORY-005
+**Story:** retired story 005
 **Feature:** project-done-statuses-schema
 **Description:** First write an IT against real PostgreSQL demonstrating the pre-036 VARCHAR → JSONB upgrade with a scalar and SQL NULL. Add the exact master changeset 036 (author project, id 036-project-done-statuses) and include it LAST after current 026; do not alter applied changesets. Preserve all other values/references and add no range CHECK/default/backfill. Reuse the `TwoTenantDatabases` server: create a random scratch schema holding a `project` table with the pre-036 columns of `002-tenant-project-suggestion.sql` plus `public_id UUID` (`done_status VARCHAR(100)`), insert the legacy fixtures, execute the changeset's statement and then its rollback statement read from `036-project-done-statuses.sql`, and drop the schema in `finally` (D61). Do not touch the shared tenant schemas or their migration history. Document the rollback's element-zero loss for several values. Notify the main session that the external DDL owner must change `done_status` to JSONB; do not edit the DDL.
 **Files:**
@@ -110,7 +112,7 @@ Dependency before Project Task 6: **tracker Task 19**, `jira-project-read`, modu
 
 ## Task 6: Test a Project connection and prefill settings
 
-**Story:** STORY-004, STORY-005 (request validation), STORY-010
+**Story:** retired story 004, retired story 005 (request validation), retired story 010
 **Feature:** project-connection-test
 **Description:** Contract first: add `projects` tag, all three operations (`testProjectConnection`, `createProject`, `listProjects`), request/response schemas and exact success/error tables from the spec to `tsolve-api.yaml`. Reuse DepartmentRef/Problem; `reviewRange` request is number, multipleOf 1, min 1, max 2147483647; ids are public UUIDs. Run `npm run generate:api` and check generated names, including `getListProjectsQueryKey`; do not edit generated output. Then failing MVC/service tests, module exceptions and DTOs, JDBC eligible-own-Department/link reads, testConnection service and controller. No create/list implementation yet. Do not put @Transactional on the Jira path. Respect canonical conflict checks, prefill retained exact status ids and NULL-only range fallback. Add shared IT configuration with a deterministic tracker service double; no per-class container or varying MockBean contexts.
 **Files:**
@@ -143,7 +145,7 @@ Dependency before Project Task 6: **tracker Task 19**, `jira-project-read`, modu
 
 ## Task 7: Create a Project with membership and audit atomically
 
-**Story:** STORY-005, STORY-010
+**Story:** retired story 005, retired story 010
 **Feature:** project-create
 **Description:** Write failing direct-Save, race and rollback tests, then extend ProjectService.create with the master flow and TransactionTemplate. Validate BigDecimal integrality/bounds without truncation, missing/empty/invalid selections, fresh status membership and ordered deduplication. Recheck eligibility and requested/canonical links in the write transaction; insert new only using ON CONFLICT DO NOTHING RETURNING. Do not implicitly reconnect on a lost insert. Insert caller membership, record the exact audit, read the saved projection and answer 201. Existing lookup resolves the committed canonical key. Controller uses ProjectSaveResult for HTTP status. Reconnect remains the next feature, with no path pretending it succeeded yet. Build the recheck helper now for reuse in Task 8.
 **Files:**
@@ -171,7 +173,7 @@ Dependency before Project Task 6: **tracker Task 19**, `jira-project-read`, modu
 
 ## Task 8: Reconnect the same Removed Project safely
 
-**Story:** STORY-006, STORY-005 (fresh validation), STORY-010
+**Story:** retired story 006, retired story 005 (fresh validation), retired story 010
 **Feature:** project-reconnect
 **Description:** First add reconnect preservation/race/rollback tests; then complete create's Removed branch. Lock and re-read the Project/manager after Jira. Run the conditional UPDATE (zero rows → MSG49); persist canonical key if changed in the same transaction. Same previous PM leaves all memberships unchanged. Another eligible caller deletes previous PM row before caller upsert, preserving MEMBER rows and handling a caller already MEMBER. Keep public id/Department/tickets/field_mapping; save validated settings; record one RECONNECT audit and return 200. Do not edit identity or the JPA entity/repository.
 **Files:**
@@ -188,14 +190,14 @@ Dependency before Project Task 6: **tracker Task 19**, `jira-project-read`, modu
 - AC-006.7: foreign Department or other protected Active same-Department PM gets exact MSG49, with zero Jira calls for pre-existing conflict and no writes; Active links refused (row 36).
 - AC-006.8: two reconnect/direct-create requests compete on same Removed row, plus alias/canonical overlap; one 200, one MSG49, one audit and one manager. Prove waiter re-reads membership/state after lock (row 10).
 - AC-006.9: inject membership and audit failures separately after conditional update, assert complete original Removed/settings/membership restoration including former PM and MEMBER caller and no audit (row 23). Use the AC-005.12 technique (repository mock in Mockito, cleared security context in the IT), not new containers.
-- Reuse STORY-005's table of invalid selections/ranges and tracker failures for reconnect, AC-005.2/AC-005.3/AC-005.17/AC-005.18. Reconnect calls Jira outside tx and rechecks eligibility, respects AC-010.6 across two databases (rows 11/27/32).
+- Reuse retired story 005's table of invalid selections/ranges and tracker failures for reconnect, AC-005.2/AC-005.3/AC-005.17/AC-005.18. Reconnect calls Jira outside tx and rechecks eligibility, respects AC-010.6 across two databases (rows 11/27/32).
 **Verify:** BE.
 **Dependencies:** Task 7.
 **Estimated size:** medium.
 
 ## Task 9: List the caller's Department Projects
 
-**Story:** STORY-007, STORY-010
+**Story:** retired story 007, retired story 010
 **Feature:** project-list
 **Description:** Write failing DTO/query/access tests, then extend ProjectService.list and GET handler. Query exact own Department, all Active/Removed Projects key ASC without paging, active-account manager display and all-membership count. Department is returned even when projects is empty. No Jira/no writes, no connection-status fan-out. Reuse identity's existing DepartmentRefResponse record.
 **Files:**
@@ -219,7 +221,7 @@ Dependency before Project Task 6: **tracker Task 19**, `jira-project-read`, modu
 
 ## Task 10: Show Department and Projects on Jira Integration
 
-**Story:** STORY-008
+**Story:** retired story 008
 **Feature:** jira-integration-projects-table
 **Description:** First add page/MSW behaviour tests, then mount PM-only DepartmentProjects, query wrapper and ProjectsTable from the existing page. Keep Admin-only ScreenPlaceholder with no mounted query or Add button; the existing route guard handles other roles. Read Department from list response; implement all five columns, MSG54 null manager, Active/Removed StatusTag and loading/error-retry/empty states. Build feature-owned stateful MSW GET plus the test/save handlers needed for the next task (no UI mutation yet), with OPS Active, OLD Removed of IT Operations, SUP foreign conflict and MISSING → MSG48. State is local and resetMockData fully restores it. No routes/app/shared/registration edits.
 **Files:**
@@ -241,7 +243,7 @@ Dependency before Project Task 6: **tracker Task 19**, `jira-project-read`, modu
 
 ## Task 11: Test and add or reconnect a Project in the popup
 
-**Story:** STORY-009
+**Story:** retired story 009
 **Feature:** jira-integration-add-project
 **Description:** Write popup tests against MSW first, then add AddProjectModal and mutation wrappers, wire the Add button in DepartmentProjects. Use generated shapes and hooks, FormModal/FormField and existing ModalTitle via FormModal. Test action starts as the primary button, becomes Save after success; settings are mounted only for tested key. Share a synchronous submitting ref for both requests and all dismiss actions. Key edit clears test/settings; Save sends canonical key. Use field errors, inline MSG48, MSG47/MSG05 success toasts, owned generic error handling, and generated list-key invalidation. Browser key/range validators are local where shared rules do not implement UTF-16/INT maximum semantics. Do not add native maxLength, integer rounding, raw Modal or credentials. Retain input/tested settings on failure; reset on idle dismiss/reopen. Split tests by normal/error behaviour to stay below ~30 tests/file.
 **Files:**
@@ -270,7 +272,7 @@ Dependency before Project Task 6: **tracker Task 19**, `jira-project-read`, modu
 
 ## Task 12: Jira role suggestions — contract and backend (KAN-367)
 
-**Story:** STORY-011
+**Story:** retired story 011
 **Feature:** jira-role-suggestions-backend
 **Description:** Design "KAN-367: Suggest members from Jira project roles". Contract first: `GET
 /api/v1/projects/{projectId}/jira-roles`, `GET …/jira-roles/{roleId}/people` in `frontend/openapi/tsolve-api.yaml`, then
@@ -289,7 +291,7 @@ in its IT.
 
 ## Task 13: "From Jira" tab in Add member (KAN-367)
 
-**Story:** STORY-011
+**Story:** retired story 011
 **Feature:** jira-role-suggestions-ui
 **Description:** `AddMemberModal` with two tabs and one shared selection; `JiraRolePeople` component; MSW handlers.
 AC-011.6 to AC-011.11; AC-002.10 keeps working on the Search tab.
@@ -300,9 +302,9 @@ AC-011.6 to AC-011.11; AC-002.10 keeps working on the Search tab.
 
 ## Task 14: Jira project list API and the Add projects popup (KAN-495)
 
-**Story:** STORY-012, STORY-009, STORY-010
+**Story:** retired story 012, retired story 009, retired story 010
 **Feature:** pick-jira-projects
-**Description:** Backend: `GET /api/v1/projects/jira-projects` in `ProjectController` (`@PreAuthorize` Project Manager); `ProjectServiceImpl.listJiraProjects()` checks scope (STORY-010), calls `TrackerProjectService.listProjects()`, maps DENIED/UNAVAILABLE to 503 MSG06, reads the Workspace's Project links by key in one query and sets `link` with the rule of `refuseIfLinked` (AVAILABLE, THIS_DEPARTMENT, REMOVED, LINKED), ordered by key. OpenAPI: add `listJiraProjects` and `JiraProjectList` to `frontend/openapi/tsolve-api.yaml`, run `npm run generate:api`. Web app: rewrite `AddProjectModal` as the two-step "Add projects" popup of STORY-009, reusing `useProjectConnectionTest` per row and `useAddProject` per save; MSW handler for the list.
+**Description:** Backend: `GET /api/v1/projects/jira-projects` in `ProjectController` (`@PreAuthorize` Project Manager); `ProjectServiceImpl.listJiraProjects()` checks scope (retired story 010), calls `TrackerProjectService.listProjects()`, maps DENIED/UNAVAILABLE to 503 MSG06, reads the Workspace's Project links by key in one query and sets `link` with the rule of `refuseIfLinked` (AVAILABLE, THIS_DEPARTMENT, REMOVED, LINKED), ordered by key. OpenAPI: add `listJiraProjects` and `JiraProjectList` to `frontend/openapi/tsolve-api.yaml`, run `npm run generate:api`. Web app: rewrite `AddProjectModal` as the two-step "Add projects" popup of retired story 009, reusing `useProjectConnectionTest` per row and `useAddProject` per save; MSW handler for the list.
 **Files:**
 - Modify: `backend/src/main/java/vn/tsolve/project/controller/ProjectController.java`, `service/ProjectService.java`, `service/impl/ProjectServiceImpl.java`, `repository/ProjectLinkRepository.java`
 - Create: `backend/src/main/java/vn/tsolve/project/dto/JiraProjectListResponse.java`
