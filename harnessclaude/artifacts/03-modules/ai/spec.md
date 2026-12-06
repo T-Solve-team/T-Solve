@@ -6,6 +6,8 @@ owner: BA
 
 # Spec: ai
 
+> **Platform asks (06/12, KAN-518 / KAN-528):** criteria AC-003.9 and AC-003.10 were added by the platform owner. Plan and implement them; do not drop or reword them without Hiếu's OK.
+
 ## Changelog
 
 | Date | Story | Change | Reason |
@@ -13,6 +15,7 @@ owner: BA
 | 2026-11-05 | STORY-001..STORY-005 | Initial spec: the Ollama chat and embedding clients with their limits (KAN-139), the AI draft (KAN-142) and the AI rewrite (KAN-143) of a Solution as a Java service | Plan the `ai` module (KAN-139, KAN-142, KAN-143). Hải Anh 05/11: one spec for all three (Q1); plain `RestClient` to Ollama's own API, no Spring AI (Q2); draft and rewrite are a Java service that `tracker` calls from its FIT-secured Jira App endpoints, `ai` has no REST of its own (Q3); connect 2 s, chat 60 s, embed 10 s, one retry on a connection error or 5xx only, 2 calls at a time per process with a 1 s wait for a slot, failures thrown as an unchecked exception that ends as 503 MSG06 when nobody catches it (Q4) |
 | 2026-11-06 | STORY-004 | AC-004.2 reworded: the fallback draft's Symptoms is cut to 10,000 characters and its Resolution steps to what remains of the 10,000, without splitting a character, so the fallback fits the Solution template | PR #122 review (Trần Trung Hiếu, 05/11): a description over 10,000 characters made a fallback the Solution form rejects (GBR-33), breaking AC-004.3 at the caller; Hải Anh 06/11 chose one 10,000 total, Symptoms first |
 | 2026-11-27 | STORY-004 | AC-004.1: the LLM fills only what the issue and its comments say and leaves the other sections empty; AC-004.2: an empty section no longer causes the fallback draft. | User decision 2026-11-27 (KAN-474): when an issue moves to Done, AI fills the whole Solution form from the issue title, description and comment conversation, and leaves empty what it cannot tell; the job runs in the background so nobody waits for it. |
+| 2026-12-06 | STORY-003 | Added AC-003.9 (counter `tsolve_ai_calls_total{workspace, status}`, once per `LlmClient` / `EmbeddingClient` call, retries in one count, a refused slot counts as `failure`) and AC-003.10 (no other label, no content); Non-Functional 3 reads the bound Workspace only for the metric label; "Required from other modules" gains a `platform` row (`TenantMetrics`, registry, `WorkspaceCatalog.findAll()`) (platform WP-11) | Platform design "Ports owed by other modules" (WP-11); Hiếu 06/12 (KAN-518 / KAN-528, KAN-532): Q11 → A |
 
 ## Sources
 
@@ -39,8 +42,8 @@ cancelled on 29/10 (KAN-138): the SRS lines that still say "PII masked" are supe
 ### Non-Functional
 1. No content leaves T-Solve's servers: the only AI host is `OLLAMA_BASE_URL` (D41, GBR-12).
 2. No prompt, issue text, Solution text, answer or vector appears in any log line.
-3. The `ai` module stores nothing: no table, no file, no cache; it needs no Workspace (the callers keep their own
-   Workspace-scoped data).
+3. The `ai` module stores nothing: no table, no file, no cache; it needs no Workspace; it reads the bound one only
+   for the metric label of AC-003.9 (the callers keep their own Workspace-scoped data).
 4. Timeouts, retry and concurrency come from environment variables with defaults, so they can be tuned after the
    benchmark (KAN-140) without a code change.
 
@@ -74,6 +77,8 @@ cancelled on 29/10 (KAN-138): the SRS lines that still say "PII masked" are supe
   - AC-003.6: THE ai module SHALL log no message text, issue text, Solution text, answer or vector; the log line of a call SHALL hold only the operation (`chat` or `embed`), the model, the duration, the outcome and, on a failure, the class of the error.
   - AC-003.7: WHEN the backend starts while Ollama cannot be reached, THE backend SHALL start and serve the requests that need no AI.
   - AC-003.8: IF an `AiUnavailableException` is not caught by its caller and reaches the global error handler, THEN THE backend SHALL answer `503` with a `ProblemDetail` whose `code` is `MSG06`.
+  - AC-003.9: WHEN a call of `LlmClient` or `EmbeddingClient` ends, THE ai module SHALL add 1 to the counter `tsolve_ai_calls_total` labelled `workspace` (the site name from `TenantMetrics.workspaceTag()`, `_none` when no Workspace is bound) and `status` (`success` or `failure`), once per call whatever the retries of AC-003.3, and a call refused for lack of a slot (AC-003.5) SHALL count as `failure`. (platform WP-11)
+  - AC-003.10: THE counter `tsolve_ai_calls_total` SHALL carry no label other than `workspace` and `status`, and no message, issue, Solution or answer text, and no email or UUID (AC-003.6, platform AC-016.7). (platform WP-11)
 
 ### STORY-004: AI draft of a Solution (UC-19 step 3)
 - As a Ticket Resolver, I want the Solution Form to start from an AI draft of my issue so that I only correct it
@@ -147,6 +152,8 @@ Environment variables (read only by `ai`): `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL
 ### Required from other modules
 - `platform`: `OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` set in every environment; Ollama with `bge-m3` and the chat
   model pulled (AC-008.3, AC-011.4).
+- `platform` (WP-11): `TenantMetrics` (`workspaceTag()`), the Prometheus registry and the `/actuator/prometheus`
+  exposure (platform Task 31), and `WorkspaceCatalog.findAll()` (Task 27), for AC-003.9.
 - `be-foundation`: `MessageCodeException` and `GlobalExceptionHandler` (on `main`).
 - Callers (`tracker` for draft / rewrite; `search`, `wiki`, `triage`, `chatbot` for the clients): make AI calls
   outside a `@Transactional` method (backend `AGENTS.md`) and handle `AiUnavailableException` with their fallback.

@@ -7,6 +7,8 @@ depth: Deep
 
 # Spec: project-integration
 
+> **Platform asks (06/12, KAN-518 / KAN-528):** criteria AC-015.9, AC-015.10 and AC-015.11 were added by the platform owner. Plan and implement them; do not drop or reword them without Hiếu's OK.
+
 Covers UC-15 Add Ticket Resolver to Project (Jira KAN-128; numbered UC-17 in the Jira title and the module map before the SRS renumbering), STORY-001..STORY-002, and UC-16 Remove a member from a Project (Jira KAN-129, titled UC-18), STORY-003. Source: SRS v3460 (`_context/Report`): UC-15, UC-16, screen 3.2 Project Detail, GBR-02, GBR-20, MSG04, MSG05, MSG06, MSG08, MSG55. The other stories of this module (KAN-125, KAN-126, KAN-127 Add Project) are added later in Change Mode. Decision (user, 13/11): plan and build KAN-128 alone, before KAN-127.
 
 Covers UC-16 Add a Project only (KAN-127), including reconnecting a Removed Project and the add flow on screen 3.1 Jira Integration. Sources: SRS v3460 in `Sua_31-10`, UC-16, screens 3.1 and 3.2 (the initial settings), GBR-04, GBR-10, GBR-14, GBR-20 and GBR-21; `Report_3_BreakDown/System_Messages.docx.md`; the four Jira acceptance criteria in the KAN-127 brief. Verified context: `artifacts/04-plans/project-integration/iteration-1/kan-127-scout.md`. Decisions: `artifacts/04-plans/project-integration/iteration-1/kan-127-decisions.md`, D19-D37; later decisions supersede the scout where they differ. Deep depth is required by the schema change and shared API contract. This run writes the specs and module definitions only; design, tasks, approval and status changes follow separately.
@@ -17,6 +19,7 @@ Issue Assist redesign (WP-07, Jira KAN-506, 06/12/2026): the Admin activates the
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-06 | STORY-015 | **Platform asks, WP-11 (KAN-518 / KAN-528).** New AC-015.9 to AC-015.11: the projects sync metrics `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync="projects"}` and `tsolve_jira_sync_last_failure_timestamp_seconds{workspace, sync="projects"}`, read from a stored per-Workspace record of the last Department pass, which AC-015.10 writes; a failed read of one Workspace leaves out only its series. Non-Functional 6, the Persistence contract (new table) and "Required from other modules" (`platform`) follow. Decisions: Q4 = two gauges, Q5 = read from stored data, Q6 = the label `sync` is allowed in platform AC-016.7, Q7 = the "projects sync" is the Department pass of AC-015.1; `TENANT_METRICS_INTERVAL_MINUTES` added to Non-Functional 6 | Platform design "Ports owed by other modules" (WP-11); Hiếu, 2026-12-06 (answers Q4, Q5, Q7) |
 | 2026-12-06 | STORY-001, STORY-013..022; retired STORY-002..012 | **Issue Assist redesign, WP-07 (KAN-506).** Decisions P1–P15. Reworded STORY-001 (AC-001.1 to AC-001.7: every Project Manager of the Project or an Admin; members read-only "From Jira"). New STORY-013 (the Jira site's projects for the Admin), STORY-014 (Activate, with an immediate Jira sync), STORY-015 (Department from the Jira category, else the Project Managers' shared Department; "Waiting to complete"), STORY-016 (Deactivate), STORY-017 (My Projects for a Project Manager), STORY-018 to STORY-021 (Settings tab: Issue Assist, threshold, review deadline, automatic closing, default Resolver, Needs update thresholds), STORY-022 (ports `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers`, `NeedsUpdateThresholds`). Retired: STORY-002, 003, 011 (members by hand) and STORY-004 to 010, 012 (the Project Manager's Add projects flow). Requirements, Out of Scope, Interface Contracts and Proposed shared changes follow | Brief stories 18–21, 76, 77; handoff WP-07; identity ID1–ID3, ID14 (WP-09); user decisions 06/12 (P1–P15) |
 | 2026-12-01 | STORY-009 | **No Done statuses in Add projects; "Review deadline (days)" (KAN-496).** AC-009.7 drops the "Done statuses" multi-select and renames "Review range" to "Review deadline (days)" with a help text; AC-009.9 renames the "Apply to all" field; AC-009.11 drops the Done statuses check; AC-009.12 sends the test's `doneStatusIds`, or every returned status id when it is empty. The API and the backend do not change | User, 2026-12-01: T-Solve decides Done from Jira's Done status category, so the chosen statuses are not used; "Review range" was unclear (KAN-496) |
 | 2026-12-01 | STORY-009, STORY-010, STORY-012 | **Pick several Projects from the Jira site's list (KAN-495).** New STORY-012 (AC-012.1 to AC-012.7): `GET /api/v1/projects/jira-projects` lists the projects the Jira App can see with their link state, without naming another Department. STORY-009 rewritten (AC-009.1 to AC-009.18): a two-step "Add projects" popup (choose projects, then settings per project from today's connection test, Review range can be applied to all) that saves with today's `POST /api/v1/projects` once per project; the typed "Project key" field is removed. AC-010.1 and AC-010.8 cover the four endpoints. STORY-004 to STORY-006 are unchanged | User, 2026-12-01: one request per project, linked rows without the Department name, list only (KAN-495) |
@@ -75,6 +78,7 @@ history until their code is removed.
 3. A settings Save is all-or-nothing: either every changed field and its audit entry are stored, or nothing is.
 4. The four ports only read; they never call Jira, so Issue Assist does not slow down or fail when Jira is unreachable.
 5. Logs and responses contain no Jira App token and no Jira response body.
+6. The projects sync metrics (AC-015.9) use only the label `workspace` (the site name, from `TenantMetrics.workspaceTag()`) and `sync`; never an email, an Account id or another UUID; they are refreshed every `TENANT_METRICS_INTERVAL_MINUTES` minutes (default 15, defined in the identity spec and the platform spec); publishing them changes no stored data (platform WP-11).
 
 ### Functional — KAN-128/129 (STORY-001..003)
 1. Only the Project Manager of a Project opens its Project Detail (screen 3.2) and manages its members (GBR-20).
@@ -172,6 +176,9 @@ These are known limits of the current dependencies, not defects of this story.
   - AC-015.6: WHILE a Project is `WAITING_TO_COMPLETE`, THE backend SHALL return one reason with it — `NO_PROJECT_MANAGER`, `PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS` (with each Project Manager's full name and Department) or `PROJECT_MANAGER_WITHOUT_DEPARTMENT` (with that person's full name) — checked in that order, and THE web app SHALL show it as `MSG_NEW_PI_8`, `MSG_NEW_PI_9` or `MSG_NEW_PI_10`.
   - AC-015.7: WHILE a Project is `WAITING_TO_COMPLETE` or `REMOVED`, THE port `AssistSettings` SHALL answer Assist off for it (STORY-022).
   - AC-015.8: THE listener of AC-015.1 SHALL read and write only the database of the run's Workspace.
+  - AC-015.9: THE backend SHALL publish for every Workspace the gauges `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync="projects"}` (end time of the last pass of AC-015.1 that decided every Department, Unix seconds) and `tsolve_jira_sync_last_failure_timestamp_seconds{workspace, sync="projects"}` (end time of the last pass that ended as AC-015.4), read from the stored record of AC-015.10 and refreshed every `TENANT_METRICS_INTERVAL_MINUTES` (default 15); a Workspace with no pass of that result SHALL have no such series, and no label other than `workspace` and `sync` SHALL be used (platform AC-016.7) (platform WP-11)
+  - AC-015.10: WHEN a pass of AC-015.1 ends, THE backend SHALL store its end time and its result (decided every Department, or ended as AC-015.4) in the database of its Workspace, replacing that result's previous time (platform WP-11)
+  - AC-015.11: IF reading one Workspace's stored pass fails, THEN THE backend SHALL leave out only that Workspace's series and log the site name and the gauge name, with no email or Account id (platform WP-11)
 
 ### STORY-016: Deactivate a Project
 - As an Admin, I want to deactivate a Project and activate it again later, so that T-Solve stops answering its Issues without losing its knowledge.
@@ -339,6 +346,11 @@ default false), `auto_close_reminder_hours` (integer, default 8), `auto_close_cl
 `needs_update_min_ratings`, `needs_update_wrong_marks`, `needs_update_wrong_days` (integer, null). Existing Projects
 get the defaults of P9 and keep their Department until the first `JiraSyncFinished` decides it (AC-015.1).
 
+WP-11 (platform asks, AC-015.10): one new small table per Workspace database holding the end time of the last
+Department pass that decided every Department (`last_success_at`, null until one has) and the end time of the last pass
+that ended as AC-015.4 (`last_failure_at`, null until one has). The design names the table and the changeset. It holds
+no Project data, no email and no Jira response.
+
 ### Required from other modules — Issue Assist redesign (WP-07)
 | Owner | Interface | Use |
 |-------|-----------|-----|
@@ -351,6 +363,8 @@ get the defaults of P9 and keep their Department until the first `JiraSyncFinish
 | tracker | `TrackerProjectService.findProject(key)` (unchanged) | Activate (AC-014.1), Done-status check (AC-019.3) |
 | notification | `NotificationService.notify` with type `DEFAULT_RESOLVER_CLEARED` | AC-020.3 — proposed below |
 | common | `AuditService`, `Roles.ADMIN`, `Roles.PROJECT_MANAGER`, `ProblemDetail` | Audit entries and access |
+| platform | `TenantMetrics` (`workspaceTag()`), the Prometheus registry and the `/actuator/prometheus` exposure (platform Task 31) | The projects sync metrics (AC-015.9) (platform WP-11) |
+| platform | `WorkspaceCatalog.findAll()` (platform Task 27) | The Workspaces whose stored pass AC-015.9 reads (platform WP-11) |
 
 ### Proposed shared changes (for the PO; not edited in this work package)
 - `identity` (WP-09): offer `JiraSync.requestRun()` (AC-013.2 as a Java call) and publish `JiraSyncFinished(workspaceId,
