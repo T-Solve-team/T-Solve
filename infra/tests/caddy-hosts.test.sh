@@ -11,7 +11,7 @@
 #   AC-009.7   www redirects (308) to the same path and query on the bare domain, and proxies nothing;
 #   AC-009.12  on the bare domain only /api/* reaches the backend (client Forwarded headers dropped, X-Forwarded-Host
 #              set by Caddy); every other path, /actuator/health included, reaches the web app.
-# AC-009.10 (basic authentication on the bare staging domain) is out of Task 30: staging has none on any host.
+# Basic authentication on the bare staging domain is out of Task 30: staging has none on any host.
 # Usage: bash infra/tests/caddy-hosts.test.sh   (Docker Desktop must be running)
 set -Eeuo pipefail
 
