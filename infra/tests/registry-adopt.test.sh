@@ -11,6 +11,7 @@
 #   A7 AC-001.17 AC-001.19   adopting creates nothing else and copies no business data
 #   A8 edge 14               no secret on any docker command line or in any output
 #   A9 edge 78               a tenant workspace_id other than TSOLVE_DEMO_WORKSPACE_ID is refused, nothing written
+#   A10 BUG-414              schema_version holds the newest non-runAlways changeset, never 053-platform-tenant-guard-policies
 #
 # Run by hand (not in CI), Git Bash on Windows, Docker running:
 #   MSYS_NO_PATHCONV=1 bash infra/tests/registry-adopt.test.sh
@@ -25,6 +26,7 @@ COMPOSE_FIXTURE="$HERE/fixtures/registry-adopt.compose.yml"
 C001_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C001-registry-tenant-workspace.sql"
 C002_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C002-registry-workspace-email.sql"
 C003_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C003-registry-company-name.sql"
+MASTER_XML="$REPO_ROOT/backend/src/main/resources/db/changelog/db.changelog-master.xml"
 
 JAR_PATH=""
 for candidate in "$REPO_ROOT"/backend/target/t-solve-backend-*.jar; do
@@ -190,7 +192,8 @@ reset_state() {
     INSERT INTO databasechangelog (id, author, filename, dateexecuted, orderexecuted, exectype) VALUES
       ('001-init-core-schema', 'core', 'db/changelog/changes/001-init-core-schema.sql', now(), 1, 'EXECUTED'),
       ('035-workspace-info', 'workspace', 'db/changelog/changes/035-workspace-info.sql', now(), 2, 'EXECUTED'),
-      ('042-workspace-jira-cloud-id', 'workspace', 'db/changelog/changes/042-workspace-jira-cloud-id.sql', now(), 3, 'EXECUTED');
+      ('042-workspace-jira-cloud-id', 'workspace', 'db/changelog/changes/042-workspace-jira-cloud-id.sql', now(), 3, 'EXECUTED'),
+      ('053-platform-tenant-guard-policies', 'platform', 'db/changelog/db.changelog-master.xml', now(), 4, 'EXECUTED');
   " >/dev/null
 }
 
@@ -457,7 +460,7 @@ if [[ $rc -ne 0 ]] || [[ "$(snap_registry_row)" != "$SNAP_A3" ]] || ! no_secrets
 fi
 
 # Q4 -> A: new tenant changeset + different db_user on Registry row -> still exit 0, row byte-identical
-sql_tenant "INSERT INTO databasechangelog (id, author, filename, dateexecuted, orderexecuted, exectype) VALUES ('055-new-change', 'core', 'db/changelog/changes/055-new-change.sql', now(), 4, 'EXECUTED');" >/dev/null
+sql_tenant "INSERT INTO databasechangelog (id, author, filename, dateexecuted, orderexecuted, exectype) VALUES ('055-new-change', 'core', 'db/changelog/changes/055-new-change.sql', now(), 5, 'EXECUTED');" >/dev/null
 sql_reg "UPDATE tenant_workspace SET db_user = 'other_db_user' WHERE workspace_id = '$WS_ID';" >/dev/null
 SNAP_A3_Q4="$(snap_registry_row)"
 out="$(run_script)"
@@ -655,6 +658,32 @@ if [[ $a9_ok -eq 1 ]]; then
   pass "A9 edge 78 a tenant workspace_id other than TSOLVE_DEMO_WORKSPACE_ID is refused, nothing written"
 else
   bad "A9 edge 78 a tenant workspace_id other than TSOLVE_DEMO_WORKSPACE_ID is refused, nothing written"
+fi
+
+# ---- A10 BUG-414 -----------------------------------------------------------------------------------------------------
+a10_ok=1
+reset_state
+seed_tenant_workspace "" ""
+out="$(run_script)"
+rc=$?
+capture_stored_v1 >/dev/null
+run_always_ids="$(grep -o 'id="[^"]*"[^>]*runAlways="true"' "$MASTER_XML" | sed "s/id=\"\([^\"]*\)\".*/'\1'/" | paste -sd, -)"
+if [[ -z "$run_always_ids" ]]; then
+  a10_ok=0
+  note "A10 could not find runAlways changesets in $MASTER_XML"
+else
+  expected_non_run_always="$(sql_tenant "SELECT id FROM databasechangelog WHERE id NOT IN ($run_always_ids) ORDER BY orderexecuted DESC LIMIT 1;")"
+  actual_version="$(sql_reg "SELECT schema_version FROM tenant_workspace WHERE workspace_id = '$WS_ID';")"
+  if [[ $rc -ne 0 || -z "$expected_non_run_always" || "$actual_version" == "053-platform-tenant-guard-policies" || "$actual_version" != "$expected_non_run_always" ]]; then
+    a10_ok=0
+    note "A10 rc=$rc, actual=[$actual_version], want=[$expected_non_run_always] (!= 053-platform-tenant-guard-policies)"
+  fi
+fi
+
+if [[ $a10_ok -eq 1 ]]; then
+  pass "A10 BUG-414 schema_version holds the newest non-runAlways changeset, never 053-platform-tenant-guard-policies"
+else
+  bad "A10 BUG-414 schema_version holds the newest non-runAlways changeset, never 053-platform-tenant-guard-policies"
 fi
 
 # ---- result ----------------------------------------------------------------------------------------------------------

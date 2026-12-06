@@ -47,7 +47,7 @@ class TenantMigratorIT {
     private static final String MASTER = "db/changelog/db.changelog-master.xml";
     private static final String BOOT_MASTER = "classpath:" + MASTER;
     private static final String STALE = "stale-version";
-    private static final String LAST_ID = "SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1";
+    private static final String RUN_ALWAYS_GUARD = "053-platform-tenant-guard-policies";
     private static final AtomicInteger COUNTER = new AtomicInteger();
 
     private final PasswordCipher cipher =
@@ -70,7 +70,7 @@ class TenantMigratorIT {
                     .isEqualTo(String.valueOf(masterChangeSets().size()));
             assertThat(column(workspace, "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public'"))
                     .containsExactly(workspace.owner());
-            assertThat(schemaVersion(registry, workspace)).isEqualTo(scalar(workspace, LAST_ID));
+            assertThat(schemaVersion(registry, workspace)).isEqualTo(lastNonRunAlwaysChangeSetId());
         }
     }
 
@@ -87,7 +87,7 @@ class TenantMigratorIT {
         migrator(registry).applyAll();
 
         assertThat(changelogRows(migrated)).containsExactlyInAnyOrderElementsOf(before);
-        assertThat(schemaVersion(registry, migrated)).isNotEqualTo(STALE).isEqualTo(scalar(migrated, LAST_ID));
+        assertThat(schemaVersion(registry, migrated)).isNotEqualTo(STALE).isEqualTo(lastNonRunAlwaysChangeSetId());
     }
 
     @Test
@@ -113,7 +113,7 @@ class TenantMigratorIT {
         assertThat(failure).isInstanceOf(RuntimeException.class).hasMessageContaining(broken.site());
         assertThat(scalar(first, "SELECT count(*) FROM databasechangelog"))
                 .isEqualTo(String.valueOf(masterChangeSets().size()));
-        assertThat(schemaVersion(registry, first)).isEqualTo(scalar(first, LAST_ID));
+        assertThat(schemaVersion(registry, first)).isEqualTo(lastNonRunAlwaysChangeSetId());
         assertThat(scalar(third, "SELECT to_regclass('public.databasechangelog')"))
                 .isNull();
         assertThat(schemaVersion(registry, broken)).isEqualTo(STALE);
@@ -133,6 +133,23 @@ class TenantMigratorIT {
             assertThat(trace.toString()).doesNotContain(secret);
             assertThat(output.getAll().substring(outputBefore)).doesNotContain(secret);
         }
+    }
+
+    @Test
+    @DisplayName("BUG-414 schema_version holds the newest non-runAlways changeset, also after a second run")
+    void recordsNewestNonRunAlwaysChangesetAcrossRuns_BUG_414() throws Exception {
+        String registry = registry();
+        Workspace workspace = workspace("a");
+        insertRow(registry, workspace, "ACTIVE", workspace.password());
+        String expected = lastNonRunAlwaysChangeSetId();
+        assertThat(expected).isNotEqualTo(RUN_ALWAYS_GUARD);
+
+        TenantMigrator migrator = migrator(registry);
+        migrator.applyAll();
+        assertThat(schemaVersion(registry, workspace)).isEqualTo(expected).isNotEqualTo(RUN_ALWAYS_GUARD);
+
+        migrator.applyAll();
+        assertThat(schemaVersion(registry, workspace)).isEqualTo(expected).isNotEqualTo(RUN_ALWAYS_GUARD);
     }
 
     // ---- fixture ----
@@ -214,6 +231,13 @@ class TenantMigratorIT {
         liquibase.setResourceLoader(new DefaultResourceLoader());
         liquibase.setChangeLog(BOOT_MASTER);
         liquibase.afterPropertiesSet();
+    }
+
+    private static String lastNonRunAlwaysChangeSetId() throws Exception {
+        List<ChangeSet> nonRunAlways = masterChangeSets().stream()
+                .filter(changeSet -> !changeSet.isAlwaysRun())
+                .toList();
+        return nonRunAlways.get(nonRunAlways.size() - 1).getId();
     }
 
     private static List<ChangeSet> masterChangeSets() throws Exception {
