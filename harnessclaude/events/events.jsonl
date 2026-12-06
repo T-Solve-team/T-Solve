@@ -2585,3 +2585,4 @@
 {"ts":"2026-12-06T10:11:53.433Z","type":"feature-status","module":"project-integration","feature":"project-detail-readonly-ui","from":null,"to":"pending"}
 {"ts":"2026-12-06T10:11:53.684Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":null,"to":"pending"}
 {"ts":"2026-12-06T10:11:53.921Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":null,"to":"pending"}
+{"ts":"2026-12-06T11:04:51.878Z","type":"spec-approved","module":"project-integration","specHash":"61cc51cbfe818a3fc302af67f294557f66a92c77b5b8629b251420d66a400c9d"}
