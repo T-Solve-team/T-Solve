@@ -519,3 +519,128 @@ Project Manager's Add; group actors are named, not expanded.
   (AC-011.11). MSW handlers for both endpoints.
 - **Decided in planning (builder check):** the role list keeps Jira's role names as they are; the people endpoint
   does not page (role actors are not paged by Jira); `displayName` falls back to the account id when Jira gives none.
+
+# Issue Assist redesign design (WP-07, KAN-506; STORY-001, STORY-013..022)
+
+Spec: `artifacts/03-modules/project-integration/spec.md`, decisions P1–P15. Change Mode step 5, 06/12/2026. This
+section supersedes the KAN-127, KAN-129 and KAN-367 sections above for everything the retired stories covered; those
+sections stay as history until Task 26 removes their code.
+
+## WP-07: Architecture overview
+
+```
+Admin ──► ProjectSiteController ──► ProjectSiteService ──► TrackerProjectService.listProjects / findProject (Jira)
+                                        │                 └► ProjectSettingsRepository (project rows)
+                                        └► JiraSyncRequests.requestRun()  (identity "Sync now", AC-014.4)
+
+identity run ──► JiraSyncFinished (event, after commit) ──► ProjectSyncListener
+                                                            ├► listProjects (category ids, outside a transaction)
+                                                            ├► ProjectPeople (PMs, Resolvers, their Departments)
+                                                            ├► ProjectCategoryDepartments (identity)
+                                                            └► one transaction: Department, default Resolver, audit
+                                                               then NotificationService.notify (after commit)
+
+PM / Admin ──► ProjectController (+ /settings) ──► ProjectDetailService ──► ProjectSettingsRepository
+                                                     └► TrackerProjectService.findProject (only when automatic
+                                                        closing is turned on, AC-019.3)
+
+triage, tracker, ticket-review ──► ProjectAssistPorts (one bean, four consumer interfaces) ──► ProjectStateResolver
+                                                                                            └► ProjectSettingsRepository
+```
+
+- **State is computed, never stored** (AC-015.5): `ProjectStateResolver.state(projectRow)` = `REMOVED` by status;
+  else `WAITING_TO_COMPLETE` when `ProjectPeople.projectManagers` is empty or `department_id` is null; else `ACTIVE`.
+  The waiting reason (AC-015.6) is computed by the same class from the people and their Departments.
+- **The Department is stored** (`project.department_id`), because scope checks, the Dashboard and Solution scope read
+  it in SQL. Only `ProjectSyncListener` writes it (AC-015.1–015.3); Activate writes null.
+- **Jira calls stay outside transactions** (NFR 2): every service reads Jira first, then opens one
+  `TransactionTemplate` for the writes and the audit entry, like the KAN-127 flow.
+
+## WP-07: Data model
+
+Changeset `060-project-issue-assist-settings.sql` (author `project`; the next free number on main is 060 —
+renumber at merge time if another module takes it first):
+
+| Change | Detail |
+|--------|--------|
+| `project.department_id` | `DROP NOT NULL` (AC-014.1, AC-015.2) |
+| `assist_enabled` | `BOOLEAN NOT NULL DEFAULT TRUE` |
+| `confidence_threshold` | `NUMERIC(3,2) NULL`, `CHECK (confidence_threshold IN (0.50,0.55,…,0.95))` |
+| `auto_close_enabled` | `BOOLEAN NOT NULL DEFAULT FALSE` |
+| `auto_close_reminder_hours`, `auto_close_close_hours` | `INTEGER NOT NULL DEFAULT 8` / `16`; `CHECK (reminder ≥ 2 AND close ≥ 1 AND reminder + close ≤ 40)` |
+| `default_resolver_id` | `UUID NULL REFERENCES app_user(id)` |
+| `needs_update_helpful_rate` | `NUMERIC(3,2) NULL`, `CHECK (0 ≤ x ≤ 1)` |
+| `needs_update_min_ratings`, `needs_update_wrong_marks` | `INTEGER NULL`, `CHECK (1 ≤ x ≤ 100)` |
+| `needs_update_wrong_days` | `INTEGER NULL`, `CHECK (1 ≤ x ≤ 365)` |
+| `review_range` | unchanged (nullable, no CHECK, D38); the API validates ≥ 1 |
+
+Existing rows get the defaults; their `department_id` stays until the first `JiraSyncFinished` (spec Persistence).
+Readers that `JOIN department` on a Project (`ProjectMemberRepository.findProject`, scope and Dashboard queries) must
+use `LEFT JOIN` or already treat a missing Department as "no access" — Task 15 lists and fixes them.
+
+`AuditAction` gains no value: every change uses `TRACKER_CONFIGURATION_CHANGE` with `operation` `ACTIVATE`,
+`DEACTIVATE`, `SETTINGS` or `DEPARTMENT` and an actor of the signed-in user or "Jira sync".
+
+## WP-07: Key decisions
+
+| # | Decision | Chosen | Alternatives | Rationale |
+|---|----------|--------|--------------|-----------|
+| W1 | Where the settings live | Columns on `project` | A `project_settings` table; JSONB | One row per Project, always present, read on every new Issue; CHECKs enforce the ranges in the database too |
+| W2 | Identity ports not built yet | Consumer ports in `vn.tsolve.project.service`: `ProjectPeople` (projectManagers, resolvers, isProjectManager, departmentOf(account)), `JiraSyncRequests.requestRun()`, with `@ConditionalOnMissingBean` stand-ins: `MembershipProjectPeople` (reads `project_membership` + `app_user`, the rule of identity AC-015.2) and `LoggingJiraSyncRequests` (logs only) | Wait for identity WP-09 code; call identity tables freely | Same pattern as ticket-review's `NeedsUpdateThresholds` stand-in; identity later provides adapters over `ProjectRoles` and its sync, and the stand-ins drop out |
+| W3 | The "sync finished" event | Record `vn.tsolve.common.event.JiraSyncFinished(UUID workspaceId, UUID runId)` in `common`, published by identity, consumed with `@TransactionalEventListener(AFTER_COMMIT)` + tenant binding of `workspaceId` | An event class in identity or project; identity calling a project port | `common` keeps both modules free of a dependency on each other; the record is created by Task 16 so identity can publish it |
+| W4 | Category of a Jira project | Extend `TrackerProjectRef` with `categoryId`, `categoryName` (tracker change, Proposed shared changes), read from `project/search` (`projectCategory`) | A second Jira call per project | One page call already returns it |
+| W5 | Exposed ports | One `@Service ProjectAssistPorts` implementing the four consumer interfaces (triage `AssistSettings`, tracker `AutoCloseSettings` and `ProjectResolvers`, ticket-review `NeedsUpdateThresholds`); one SQL read per call | Four beans | Same row, same state rule; the consumers' stand-ins are `@ConditionalOnMissingBean` and drop out |
+| W6 | Settings write | `PUT` replaces the whole settings object; the service diffs old and new for the audit details (AC-018.2) | `PATCH` per field | One form, one Save; simplest all-or-nothing rule |
+| W7 | Done-status check | Only when `autoClose.enabled` goes false → true, `findProject(key)` before the transaction; any status with `done` true passes (P11) | Read workflow transitions | Uses the existing tracker read; a missing transition still fails safely at close time (tracker AC-018.8) |
+| W8 | Waiting to complete and the ports | `AssistSettings` / `AutoCloseSettings` answer off unless state is `ACTIVE` (AC-015.7, AC-022.1–022.2) | Leave it to triage/tracker | One rule, in the module that owns the state |
+| W9 | Default Resolver no longer a Resolver | Cleared by the listener after each run (AC-020.3); `defaultResolver()` also checks membership at read time (AC-020.5) | Clear on read | Reads stay side-effect free; the gap between run and listener is covered by the read check |
+| W10 | Admin and Project Manager screens | Same route `/jira-integration`: Admin table (`listSiteProjects`) for an Admin, My Projects (`listMyProjects`) otherwise (AC-017.4) | Two routes | Keeps the menu entry and the existing page |
+| W11 | Retired code | Removed in one last task (Task 26) after the new screens work: Add projects popup, connection test, create/reconnect, member add/remove, role suggestions, their DTOs, hooks, MSW and tests | Remove first | The app keeps working while the new flow is built |
+
+## WP-07: File structure
+
+Backend `vn.tsolve.project`:
+- `controller/ProjectSiteController.java` (site list, activations, deactivation); `controller/ProjectController.java`
+  (my projects, detail, members, settings — the old create/test/list-jira handlers removed in Task 26).
+- `service/ProjectSiteService.java`, `service/ProjectDetailService.java`, `service/ProjectSettingsService.java` + `impl/`.
+- `service/ProjectPeople.java`, `service/JiraSyncRequests.java` + `impl/MembershipProjectPeople.java`,
+  `impl/LoggingJiraSyncRequests.java` (W2).
+- `service/impl/ProjectStateResolver.java`, `service/impl/ProjectSyncListener.java`, `service/impl/ProjectAssistPorts.java`.
+- `repository/ProjectSettingsRepository.java` (JDBC, like `ProjectLinkRepository`).
+- `dto/` `SiteProjectRow`, `SiteProjectList`, `ActivateProjectRequest`, `MyProjectRow`, `ProjectSummaryResponse`
+  (reworded), `ProjectSettingsRequest`/`Response`, `WaitingReason`.
+- `common/event/JiraSyncFinished.java`.
+- `db/changelog/changes/060-project-issue-assist-settings.sql`.
+
+Frontend `features/jira-integration`: `pages/JiraIntegrationPage.tsx` (Admin table or My Projects),
+`components/SiteProjectsTable.tsx`, `components/MyProjectsTable.tsx`, `components/DeactivateConfirm.tsx`,
+`components/ProjectSettingsTab.tsx`, `hooks/useSiteProjects.ts`, `hooks/useProjectSettings.ts`, `mocks/` (site list,
+activate, deactivate, settings). Catalog: `MSG_NEW_PI_1`–`MSG_NEW_PI_10` in `shared/messages/catalog.ts`.
+OpenAPI: the eight operations of the spec in `frontend/openapi/tsolve-api.yaml`; `npm run generate:api`.
+
+## WP-07: Dependencies on other modules
+
+| Needed | Owner | Until it exists |
+|--------|-------|-----------------|
+| `ProjectRoles`, `ProjectCategoryDepartments`, `JiraSync.requestRun()`, publishing `JiraSyncFinished` | identity (WP-09) | Stand-ins of W2; no event → Department is only set by the stand-in path in tests; the Admin sees "Waiting to complete — no Department" on new Projects |
+| `TrackerProjectRef.categoryId/categoryName` | tracker | Category null → the Project Managers' Department rule only |
+| `NotificationService.notify`, type `DEFAULT_RESOLVER_CLEARED` | notification (WP-14) | notification's log stand-in |
+| Port interfaces `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers`, `NeedsUpdateThresholds` | triage, tracker, ticket-review | Task 18 waits for each interface; it can implement whichever already exists |
+
+## WP-07: Edge cases and risks
+
+| # | Story | Case | Expected | Task |
+|---|-------|------|----------|------|
+| W-E1 | 014 | Two Admins activate one key at once | `INSERT … ON CONFLICT (jira_project_key) DO NOTHING RETURNING`; loser 409 `MSG_NEW_PI_7` | 20 |
+| W-E2 | 014 | Reactivate a Removed Project whose key Jira renamed | `findProject` returns the canonical key; the row keeps its id and gets the canonical key | 20 |
+| W-E3 | 015 | Category mapped to a Department that is no longer Active | `departmentOf` answers empty → Project Managers' rule | 17 |
+| W-E4 | 015 | Jira down when the listener runs | Keep every Department; next run decides (AC-015.4) | 17 |
+| W-E5 | 015 | A Project loses its last PM | Department may become null → Waiting; Assist off at once through the ports | 17, 18 |
+| W-E6 | 018 | Threshold sent as 0.7 (not 0.70) or 0.725 | `BigDecimal` compared by value: 0.7 accepted as 0.70; 0.725 → 400 `MSG_NEW_PI_1` | 22 |
+| W-E7 | 019 | Automatic closing already on and X changed | No Jira call (AC-019.5) | 22 |
+| W-E8 | 019 | Turning on while Jira is down | 503 MSG06, nothing stored | 22 |
+| W-E9 | 020 | Default Resolver chosen, then removed from the Jira role before Save | 400 `MSG_NEW_PI_4` | 22 |
+| W-E10 | 022 | Port called for an unknown Project id | Off / empty, no exception (AC-022.5) | 18 |
+| W-E11 | 001 | Admin who is also PM of the Project | Allowed once; no double rows | 21 |
+| W-E12 | — | Readers joining `department` with `JOIN` meet a null Department | Changed to `LEFT JOIN` or explicitly excluded | 15 |
+| W-E13 | 015 | Workspace isolation: event of Workspace A | Listener binds A only; B untouched (AC-015.8) | 17 |

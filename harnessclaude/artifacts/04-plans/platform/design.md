@@ -790,6 +790,33 @@ High row into a task.
 | 90 | STORY-005 | Authorization | `/api/v1/jira-app/**`, plain or percent-encoded, on a site, `login.` or `admin.` host; any other path on `api.` | Critical | 404 `MSG06` from the resolver, the chain never called (a Suspended or unknown site answers `MSG150` / `MSG151` first) | TenantResolverFilterTest (T10a) |
 | 91 | STORY-002 | Environment of hosts | No `WorkspaceCatalog` bean (empty `REGISTRY_DB_URL`) | Medium | The resolver passes every request through and logs one line at start-up | TenantResolverFilterTest (T10a) |
 | 92 | STORY-002 | Authorization | Direct call to the backend: `Host` = `login.` or `admin.`, a forged `X-Forwarded-Host` naming a Suspended site, and that site's session cookie | Medium | **Accepted:** the resolver binds and looks up nothing and the request reaches the handler. Control: the network boundary (Caddy overwrites forwarded headers; staging publishes no backend port). Follow-up (`identity`): the session check refuses a Suspended site | none (network boundary) |
+| 93 | STORY-001 | Data integrity | Two Registry rows share a Google domain when C003 runs | High | The changeset fails and names the constraint; the deploy stops before the app starts; fixed by hand, never by a silent skip | RegistryChangelogIT (T27) |
+| 94 | STORY-004 | Input extremes | No Workspace in the catalog | Low | `countByStatus` returns both statuses with 0; `findAll` returns an empty list | WorkspaceCatalogIT (T27) |
+| 95 | STORY-013 | Timing | The first Admin signs in between the Console's row and the resend click | Medium | `MSG140`, nothing queued | ResendInvitationIT (T28) |
+| 96 | STORY-013 | State transitions | Two resends for one Workspace | Medium | Two jobs, each with the two ids only; one call never stores two | ResendInvitationIT, JobRunrInvitationJobQueueTest (T28) |
+| 97 | STORY-013 | Error cascades | The Operator Audit write fails after a successful create | High | The Workspace stays created; the script says the action is not in the Operator Audit and exits non-zero | OpsAuditRecorderTest (T29) |
+| 98 | STORY-013 | Authorization | `TSOLVE_OPS_ACTOR` missing or blank | Medium | The runner refuses before the command; nothing changes, nothing is recorded | OpsAuditRecorderTest (T29) |
+| 99 | STORY-002 | Input extremes | The bare base domain with a port or in upper case | Medium | Classified as the base domain; nothing bound | HostClassifierTest (T30) |
+| 100 | STORY-009 | Authorization | A request to `www.` | Medium | 308 to the bare domain; nothing reaches the web app or the backend | caddy-hosts.test.sh (T30) |
+| 101 | STORY-002 | Environment | Local development, host `localhost` | Low | `localhost` is the base domain; `<site>.localhost` stays a site (AC-002.17) | HostClassifierTest (T30) |
+| 102 | STORY-016 | Error cascades | A request ends with an exception | Medium | Its HTTP metric still carries its `workspace` label | HttpMetricsLabelIT (T31) |
+| 103 | STORY-016 | Scale | A scanner sends many unknown site names | High | Every refused host is counted under `_none`; no label value is created from a request | HttpMetricsLabelIT (T31) |
+| 104 | STORY-016 | Environment | No catalog bean | Low | Every metric is labelled `_none` | TenantMetricsTest (T31) |
+| 105 | STORY-016 | Error cascades | One Workspace database is missing or unreachable | Medium | Only its database-size gauge is missing until a good reading; others published; log names the site, no password | WorkspaceGaugeCollectorIT (T32) |
+| 106 | STORY-016 | Integration | Garage down at a reading | Medium | Storage gauges missing; database and job gauges published | WorkspaceGaugeCollectorIT (T32) |
+| 107 | STORY-016 | Data integrity | A job's JSON names two Workspace ids | Low | **Accepted:** counted for each; no job request carries two today | none |
+| 108 | STORY-016 | State transitions | A Suspended Workspace | Low | Its gauges stay, `tsolve_workspace_info{status="SUSPENDED"}` | WorkspaceGaugeCollectorIT (T32) |
+| 109 | STORY-016 | Authorization | An allow-listed email whose `email_verified` is false | High | Grafana refuses the sign-in | grafana-sso.test.sh (T33) |
+| 110 | STORY-016 | Environment | `PLATFORM_OPERATOR_EMAILS` empty | Medium | Nobody signs in through `tsolve-ops`; the Grafana admin is the break-glass account on the server | grafana-sso.test.sh (T33) |
+| 111 | STORY-016 | Integration | Another module's metric is not published yet | Low | The panel shows "No data"; its alert never fires | grafana-dashboard.test.sh (T33) |
+| 112 | STORY-016 | State transitions | A Workspace that never synchronised (no success timestamp) | Medium | No stale-sync alert; the Console shows the missing synchronisation | tenant-test.yml (T34) |
+| 113 | STORY-016 | State transitions | A Workspace suspended while its alert fires | Medium | The alert resolves | tenant-test.yml (T34) |
+| 114 | STORY-016 | Timing | Gauge refresh every 15 minutes, pending period 15 minutes | Medium | The alert needs two readings above the threshold; the pending period is never shorter than the refresh interval (checked at container start) | tenant-test.yml (T34) |
+| 115 | STORY-017 | Timing | The Workspace is reactivated between preflight and finish | High | `restore-finish` checks the status again and refuses; the Operator suspends and re-runs | RestoreOpsIT (T35) |
+| 116 | STORY-017 | Data integrity | The snapshot is older than the current tenant changelog | Medium | `restore-finish` applies the changelog before the Workspace can be reactivated | RestoreOpsIT (T35) |
+| 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | RestoreOpsIT (T35) |
+| 118 | STORY-013 | Timing | Two creations race for one Google domain | High | One created; the other refused with `MSG138` at step 4, before step 5, undone | WorkspaceProvisioningRulesIT (T7b) |
+| 119 | STORY-013 | Input extremes | Company name of 200 characters after trimming; 201 | Low | 200 accepted (stored trimmed); 201 refused on `companyName` | WorkspaceRulesTest (T7b) |
 
 Open questions for the spec owner: none (the spec settles the Redis cache as out of scope and defines `schema_version` in AC-001.15).
 
@@ -815,6 +842,15 @@ Open questions for the spec owner: none (the spec settles the Redis cache as out
 | AC-012.1 – .9 (seed through provisioning, reset) | Seed data; P7 |
 | AC-013.1 – .20 (provisioning, first Admin, invitation, race) | Provisioning; R9, R10 |
 | AC-014.1 – .13 (backup, restore, monitoring, edge limits, load test) | Infrastructure — Edge limits, Operations; Tooling decisions (W1 – W5) |
+| AC-001.17, .35; AC-004.30 (WP-11: company name, first Admin id, count and list) | Issue Assist redesign — Catalog (T27) |
+| AC-002.6, .26; AC-009.1, .7, .10, .12 (WP-11: bare base domain, `www.` redirect) | Issue Assist redesign — The bare base domain (T30) |
+| AC-013.1, .13, .19, .21, .25, .26 (WP-11: company name, Google domain taken) | Issue Assist redesign — Provisioning (T7a, T7b, T9, T12) |
+| AC-013.27 – .29 (resend, `hasSignedIn`) | Issue Assist redesign — Resend the invitation (T28) |
+| AC-013.30, .31 (Operator Audit of the ops script) | Issue Assist redesign — Ops script in the Operator Audit (T29) |
+| AC-016.1 – .8 (labels, HTTP metrics, gauges, private scrape) | Issue Assist redesign — Metrics labelled per Workspace; Workspace gauges; Monitoring additions (T31, T32, T25) |
+| AC-016.9 – .11 (dashboard, Grafana sign-in) | Issue Assist redesign — Grafana (T33) |
+| AC-016.12 – .15 (tenant and service alerts) | Issue Assist redesign — Tenant alerts; Monitoring additions (T34, T25) |
+| AC-017.1 – .8 (restore one Workspace with consent) | Issue Assist redesign — Restore one Workspace (T35) |
 | Non-functional 1 – 7 | Data Model; Edge Cases & Risks rows 1 – 15 |
 
 ## KAN-186: cross-module isolation tests and the E2E smoke (STORY-015; AC-015.1 – AC-015.12)
@@ -861,3 +897,199 @@ Added 14/11 (Change Mode, user decisions of 14/11). Two parts, one Jira task, on
 - **Report** (AC-015.12): Playwright HTML reporter to `e2e/playwright-report/` (git-ignored, with `test-results/`).
   The run of 14/11 is written to `artifacts/06-evaluation/platform/task-24-e2e-smoke-test-report.md`.
 - Out of this part: the Jira App, CI, staging, two databases in the browser run (spec Out of Scope).
+
+## Issue Assist redesign (WP-11; KAN-518; spec Changelog row 2026-12-06)
+
+The spec change of 06/12 (KAN-510, ADR-0006) adds the sign-up host, the company name in the catalog, the resend of the
+first-Admin invitation, the ops script's actions in the Operator Audit (STORY-013), tenant metrics, the Grafana
+"Tenant load" dashboard with sign-in through `tsolve-ops` and tenant alerts (STORY-016), and the restore of one
+Workspace with its Admin's consent (STORY-017). Tasks: iteration 2, Tasks 27–35, plus the WP-11 parts of Tasks 7a, 7b,
+9, 12 and 25. The screens, the sign-up flow, the Operator Audit table and the Console's REST endpoints are
+`platform-console`'s (spec Out of Scope).
+
+### What existed on 06/12
+
+- Built: the Registry (`tenant_workspace`, `workspace_email`), `WorkspaceCatalog` without `findAll` / `countByStatus`,
+  routing, the web resolver, the staging Caddyfile (bare domain and `www.` answer 404 in Caddy; `HostClassifier`
+  classifies both as `NotASite`).
+- Not built: `WorkspaceProvisioning`, the ports `FirstAdminCreator` and `InvitationJobQueue`, the ops script, the seed,
+  backup and monitoring (Tasks 7–9, 12, 24, 25 pending). So the WP-11 parts of STORY-013 go into those tasks instead of
+  new ones (D1).
+- No metrics: no Prometheus registry in `pom.xml`, `management.endpoints.web.exposure` = `health,info`, no Prometheus,
+  Alloy or Grafana; `realm-tsolve-ops.json` holds only the `tsolve-console` client. The worker runs the same image on
+  port 8080 on the stack network, so Prometheus can scrape it like the web process.
+- Ports owed by other modules, none in their specs yet (proposals given to the user on 06/12): `identity`
+  `hasSignedIn`, `tsolve_active_users_24h`, the users sync metrics, the Grafana client review; `dashboard-audit`
+  `TenantAuditLog`; `platform-console` `OperatorAuditTrail` and the dashboard link through
+  `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` (its AC-007.9 still names `CONSOLE_GRAFANA_TENANT_URL` with the
+  Workspace id); `ai` `tsolve_ai_calls_total`; `project-integration` the projects sync metrics.
+
+### The bare base domain (Task 30; AC-002.6, AC-002.26, AC-009.1, .7, .10, .12)
+
+`HostClassifier` gains `HostKind.BaseDomain` (host = base domain, compared without case and port; on `localhost` the
+host `localhost`). The resolver passes it like `admin.`: no lookup, nothing bound. Caddy serves `{$TSOLVE_DOMAIN}`:
+`/api/*` to the backend with the original `Host`, the rest to the web app; `www.` answers a 308 to the same path and
+query on the bare domain and proxies nothing. On staging the bare domain is behind the same basic authentication as
+the sites.
+
+### Catalog (Task 27; AC-001.17, AC-001.35, AC-004.30)
+
+Changeset `C003`: `company_name` (backfilled with `site_name`, then `NOT NULL`, 1–200 characters after trimming),
+`first_admin_account_id UUID NULL`, unique index on `google_domain`. `WorkspaceSummary(…, companyName, …)`.
+`findAll()` orders by `lower(company_name)`, then site name; `countByStatus()` always returns both statuses.
+
+### Provisioning (Tasks 7a, 7b, 9, 12; AC-013.1, .13, .19, .21, .25, .26, AC-001.35)
+
+`create(siteName, adminEmail, googleDomain, companyName)`. The checks of step 1 run in the order site name, email,
+Google domain, company name, each a `BusinessRuleException` with its field (`MSG155` on `email`, `MSG138` on
+`googleDomain`). Step 4 stores the trimmed company name; a unique violation on the email, the Google domain or the
+site name at step 4 is the lost race: the same refusal, before step 5, and the undo of steps 1–3. Step 6 stores the id
+that `createFirstAdmin` returns in `first_admin_account_id`. This replaces the three-argument `create` of the
+Provisioning section above.
+
+### Resend the invitation (Task 28; AC-013.27 – AC-013.29)
+
+`resendFirstAdminInvitation(siteName)`: unknown site or no `first_admin_account_id` → refusal on `siteName`;
+`FirstAdminCreator.hasSignedIn(workspaceId, accountId)` inside `runIn` (also for a Suspended Workspace); true →
+`MSG140`; false → one more `queueFirstAdminInvitation`. Task 8 derived the job id from the Workspace id, so a second
+enqueue stored nothing; a resend now gets its own job id (D11). `workspace.sh resend-invitation --site`.
+
+Spec note for the owner (not a gap this plan fills): AC-013.18 still ends "The MVP has no command to send the
+invitation again", which AC-013.27 reverses. The plan follows AC-013.27; the sentence needs a Change Mode edit.
+
+### Ops script in the Operator Audit (Task 29; AC-013.30, AC-013.31)
+
+`OpsAuditRecorder` wraps each `OpsRunner` command and calls `OperatorAuditTrail.record(actor, action, siteName,
+result)`: actor `ops-script:<user>` (`workspace.sh` passes `id -un` as `TSOLVE_OPS_ACTOR`), result `DONE`,
+`REFUSED: <rule>` or `FAILED: <step>`, never an email. A failed record keeps the command's result, prints that the
+action is not in the Operator Audit and exits non-zero. The `ops` profile refuses to start without the bean; the
+Console records its own actions, so `WorkspaceProvisioning` records none. The task merges only once
+`platform-console`'s bean exists, or the ops script would stop.
+
+### Metrics labelled per Workspace (Task 31; AC-016.1 – AC-016.3, AC-016.7, AC-016.8)
+
+- `micrometer-registry-prometheus` (Boot BOM); exposure `health,info,prometheus` on port 8080. The endpoint is reached
+  only on the stack network: Caddy routes no `/actuator/*` path except `/actuator/health` on `api.`, and every public
+  host answers 404 to `/actuator/prometheus` explicitly (a `common` snippet matcher), so a later route cannot expose it.
+- `TenantMetrics.workspaceTag()`: the site name of the bound Workspace (from `WorkspaceCatalog.findById`, cached by id),
+  `_none` otherwise or without a catalog bean.
+- The HTTP server observation stops after `TenantResolverFilter` has unbound the Workspace (the observation filter
+  wraps the whole chain), so `workspaceTag()` cannot be read there. The resolver stores the site name in the request
+  attribute `tsolve.workspace` when it binds; `TenantServerRequestObservationConvention` (extends
+  `DefaultServerRequestObservationConvention`) adds the low-cardinality key `workspace` from it, `_none` without it
+  (D10). An unknown or invalid site gets `_none`, so a scanner cannot create label values.
+- Allowed labels: `workspace`, `status` and the HTTP and job metrics' own (`method`, `uri` template, `status`,
+  `outcome`, `exception`, `error`); a policy test fails on any other tag or a value shaped like an email or a UUID.
+
+### Workspace gauges (Task 32; AC-016.4 – AC-016.7)
+
+`WorkspaceGaugeCollector` in the web process, every `TENANT_METRICS_INTERVAL_MINUTES` (default 15) and once at
+start-up, over `findAll()`:
+
+| Gauge | Source |
+|-------|--------|
+| `tsolve_workspace_info{workspace, status}` = 1 | the Registry row |
+| `tsolve_workspace_database_bytes{workspace}` | `pg_database_size(db_name)` on the Registry pool; the Registry user gets `pg_read_all_stats` (D3) |
+| `tsolve_workspace_object_storage_bytes{workspace}` | sum of the object sizes under `<workspaceId>/` (paged `ListObjectsV2`) |
+| `tsolve_workspace_jobs_waiting{workspace}` | `jobrunr_jobs` rows in state `ENQUEUED` whose `jobAsJson` contains the Workspace id (D2) |
+| `tsolve_workspace_jobs_failed_24h{workspace}` | the same rows in state `FAILED` with `updatedAt` in the last 24 hours |
+
+Each gauge is a `MultiGauge` rebuilt per run, so a removed Workspace disappears. One failing reading leaves out only
+that Workspace's gauge and logs the site name and the gauge name. Every job request of the code base carries its
+Workspace id as a field (`TenantJobRequest`, `ReviewExpiryJobRequest`, …), so the JSON search needs no change in
+`worker`; a job that names no Workspace is counted for none.
+
+### Monitoring additions (Task 25; AC-016.8 scrape part, AC-016.15)
+
+Prometheus scrapes `backend:8080` and `worker:8080` `/actuator/prometheus` every 15 seconds on the stack network.
+"Service down" alerts for the backend web process, the worker, PostgreSQL (Alloy's postgres exporter `pg_up`) and
+Keycloak (its health endpoint through Alloy's blackbox probe) after 2 minutes. Each alert condition is a recording
+rule with a `promtool` unit test; Grafana-managed alerts fire on the recorded series (D7). `grafana.<base>` keeps the
+Caddy basic authentication until Task 33 (D5).
+
+### Grafana (Task 33; AC-016.9 – AC-016.11)
+
+- Dashboard `tenant-load` provisioned from `infra/monitoring/dashboards/tenant-load.json`; variable `workspace` from
+  `label_values(tsolve_workspace_info, workspace)`; panels: requests per minute
+  (`sum(rate(http_server_requests_seconds_count{workspace="$workspace"}[1m]))*60`), error rate (5xx share over 5
+  minutes), `tsolve_active_users_24h`, jobs waiting and failed, `increase(tsolve_ai_calls_total[24h])`, storage
+  (database + objects), last synchronisation age and result per `sync`. A metric not published yet shows "No data".
+- `GRAFANA_TENANT_DASHBOARD_URL` = `https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; the Console only
+  replaces `{siteName}`.
+- Sign-in: generic OAuth against the realm `tsolve-ops`, client `grafana` (confidential; added to
+  `realm-tsolve-ops.json` by this task, reviewed by the identity owner, D6). `infra/monitoring/grafana-oauth.sh` builds
+  `role_attribute_path` from `PLATFORM_OPERATOR_EMAILS` at container start (`contains([...], email) && 'Viewer'`),
+  with `role_attribute_strict = true` and `email_verified` required, so any other email gets no role and is refused;
+  login form and anonymous access off; the basic authentication removed. The Grafana admin account stays for
+  break-glass on the server only.
+
+### Tenant alerts (Task 34; AC-016.12 – AC-016.14)
+
+Recording rules (thresholds written from `.env` at container start):
+- `tsolve:workspace_sync_stale` = `(time() - tsolve_jira_sync_last_success_timestamp_seconds) > ALERT_STALE_SYNC_HOURS*3600`
+  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`;
+- `tsolve:workspace_jobs_piling` = `tsolve_workspace_jobs_waiting > ALERT_JOBS_WAITING`
+  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`.
+
+Grafana alerts "Workspace not synchronising" and "Workspace jobs piling up" (pending `ALERT_JOBS_WAITING_MINUTES`) fire
+on those series and resolve when the series ends. The join with `status="ACTIVE"` is what keeps a Suspended Workspace
+silent (AC-016.14).
+
+### Restore one Workspace (Task 35; AC-017.1 – AC-017.8)
+
+```
+restore-workspace.sh --site S --snapshot ID --consent-ref R
+  1. consent reference present                       (else refuse, AC-017.2)
+  2. ops restore-preflight --site S                  (known and Suspended, else refuse, AC-017.3)
+  3. restic restore ID → tmp; dump of S present      (else refuse, AC-017.3)
+  4. terminate S's connections; pg_restore --clean --if-exists into S's database as the owner user
+  5. aws s3 sync --delete tmp/prefix → <workspaceId>/
+  6. ops restore-finish --site S --snapshot-time T --consent-ref R
+       tenant changelog as owner → tenant_identity = S's id → TenantAuditLog (runIn S) → OperatorAuditTrail
+```
+
+The shell does what needs `restic`, `pg_restore` and the S3 client; the `ops` profile does the checks, the migration
+and the two audit entries (D4). The catalog row is never changed. Any failure names its step, keeps the snapshot files,
+leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says "restored but not recorded"
+(AC-017.5). Runbook `docs/runbooks/restore-workspace.md`. AC-014.4 (the drill into staging) stays Task 24.
+
+### Decisions (06/12)
+
+| Id | Decision | Alternatives | Source |
+|----|----------|--------------|--------|
+| D1 | The WP-11 parts of the unbuilt Tasks 7, 9, 12 and 25 are written into them (7 split into 7a and 7b by the size rule) and ride in their Jira sub-tasks; new work is Tasks 27–35 | New WP-11 tasks after them | User, 06/12 (1A) |
+| D2 | Jobs per Workspace counted from `jobrunr_jobs` by the Workspace id in `jobAsJson` | `worker` labels each job with its Workspace on enqueue | User, 06/12 (2A): no change in the modules that queue jobs |
+| D3 | The Registry user gets `pg_read_all_stats` and reads `pg_database_size` | The owner (migration) connection | User, 06/12 (3A); the user stays neither superuser nor `BYPASSRLS` |
+| D4 | Restore: the shell runs `restic`, `pg_restore`, the bucket copy; the `ops` profile runs the checks, the migration and the audit entries | All in Java with a PostgreSQL client in the backend image | User, 06/12 (4A) |
+| D5 | Grafana keeps the Caddy basic authentication from Task 25 until Task 33 replaces it | Grafana not public until Task 33 | User, 06/12 (5A) |
+| D6 | Task 33 adds the `grafana` client to `realm-tsolve-ops.json`; the identity owner reviews it | An `identity` task | User, 06/12 (6A) |
+| D7 | Alert conditions are recording rules tested with `promtool test rules`; Grafana alerts fire on them | Grafana alerts only, checked by one live fire | User, 06/12 (7A), with one live fire per alert on staging as the final check |
+| D8 | WP-11 tasks in `iteration-2/tasks.md`, numbered from 27 | A new `iteration-3/` folder | User, 06/12 (8A) |
+| D9 | Lanes, priority and PR split as in `iteration-2/tasks.md` (WP-11 header) | — | User, 06/12 (9A) |
+| D10 | The HTTP label comes from a request attribute set by the resolver, read by a custom observation convention | Read `TenantContext` in the convention (already unbound) | Design (the observation outlives the binding) |
+| D11 | A resend gets its own JobRunr job id | Keep the job id derived from the Workspace id | AC-013.27 needs a second job |
+
+### File structure (new)
+
+```
+backend/src/main/java/vn/tsolve/
+├── common/tenant/TenantMetrics.java
+└── platform/
+    ├── config/TenantServerRequestObservationConvention.java
+    ├── metrics/WorkspaceGaugeCollector.java, JobCountReader.java
+    ├── service/OperatorAuditTrail.java, TenantAuditLog.java
+    ├── service/impl/WorkspaceRules.java
+    └── seed/OpsAuditRecorder.java, RestoreOpsCommands.java
+backend/src/main/resources/db/changelog/catalog/C003-registry-company-name.sql
+infra/monitoring/dashboards/tenant-load.json, grafana-oauth.sh
+infra/monitoring/rules/services.yml, services-test.yml, tenant.yml, tenant-test.yml
+infra/monitoring/alerts/tenant-alerts.yml
+infra/ops/restore-workspace.sh
+docs/runbooks/restore-workspace.md, grafana-operators.md
+```
+
+### Configuration (new names in `.env.example`)
+
+`GRAFANA_TENANT_DASHBOARD_URL`, `GRAFANA_OIDC_CLIENT_ID`, `GRAFANA_OIDC_CLIENT_SECRET`, `PLATFORM_OPERATOR_EMAILS` (also
+read by `identity`), `TENANT_METRICS_INTERVAL_MINUTES`, `ALERT_STALE_SYNC_HOURS`, `ALERT_JOBS_WAITING`,
+`ALERT_JOBS_WAITING_MINUTES`. Removed by Task 33: `GRAFANA_BASIC_AUTH_HASH`.
