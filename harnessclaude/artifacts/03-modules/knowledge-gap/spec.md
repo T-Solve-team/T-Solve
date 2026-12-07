@@ -11,12 +11,13 @@ owner: BA
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
 | 2026-12-06 | STORY-001..STORY-010 | Initial spec (WP-13, KAN-512): gap signals from the Chatbot and from Issues without a suggestion, grouping into topics per Department, the Knowledge gap list and detail, assign, close by a link, reopen, rename, hand-over on a Project Manager change, the open count for the Dashboard, and the Knowledge gap screen. Decisions KG1–KG12 | Brief `02-discovery/issue-assist-redesign.md` stories 56–60, 68, 77 and "New modules"; handoff WP-13; chatbot STORY-018 (`ChatbotKnowledgeGapEvent`, WP-05 branch); identity STORY-016 (`ProjectHandedOver`); dashboard-audit AC-006.15 (`KnowledgeGapTopics`, WP-06 branch); notification catalogue N2. User decisions 06/12 (KG1–KG12) |
+| 2026-12-08 | STORY-005 | `GapLinks` split into `GapSolutionLinks` (ticket-repository AC-014.6) and `GapWikiLinks` (wiki AC-001.13), one implementer each; AC-005.1 names them. "Proposed shared changes" for triage, identity, ticket-repository and wiki removed: triage STORY-011, identity AC-015.8 and those two criteria now provide them | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` B4, B8, B9). User, 08/12: fix them all |
 
 ## Decisions (2026-12-06)
 
 | # | Question | Decision |
 |---|----------|----------|
-| KG1 | Issues without a suggestion | `triage` publishes `TriageKnowledgeGapEvent` after commit for every new Issue whose Confidence is null or below its Project's confidence threshold, Assist on or off (user decision 06/12, 1A). No triage criterion asks for it yet: a triage spec change, in "Proposed shared changes". Until triage publishes it, there are no Issue signals. |
+| KG1 | Issues without a suggestion | `triage` publishes `TriageKnowledgeGapEvent` after commit for every new Issue whose Confidence is null or below its Project's confidence threshold, Assist on or off (user decision 06/12, 1A). triage STORY-011 publishes it (08/12). |
 | KG2 | Topic scope and who sees what | Topics belong to one Department; a signal joins only a topic of its own Department, and a signal with no Department joins only "No Department" topics. A Project Manager sees the topics of the Departments of the Projects they manage (`ProjectMembershipLookup`, `PROJECT_MANAGER`); a Knowledge Manager sees every topic, "No Department" included; an assignee sees the topics assigned to them; an Admin alone sees none (user decision 06/12, 2A). |
 | KG3 | Reopen (brief story 59) | A closed topic keeps receiving signals. It reopens when `KNOWLEDGE_GAP_REOPEN_SIGNALS` (default 3) signals that occurred after it was closed fall within `KNOWLEDGE_GAP_REOPEN_DAYS` (default 14) days of each other, at any time after closing (user decision 06/12, 3A). |
 | KG4 | Title and centre | The title is the text of the signal that started the topic, at most 120 characters; a Project Manager or Knowledge Manager who sees the topic may rename it. The centre is the mean of the vectors of all the topic's signals, recomputed on every join (user decision 06/12, 4A). |
@@ -168,7 +169,7 @@ owner: BA
 - As an assignee, I want to see my Knowledge gaps and close one only by linking a Solution or a Wiki page, so that
   the gap is really filled (brief story 58).
 - Acceptance:
-  - AC-005.1: WHEN the assignee, or a Project Manager or Knowledge Manager who sees the open topic, calls `POST /api/v1/knowledge-gaps/{gapId}/close` with `linkType` `SOLUTION` and the id of a Published Solution the caller can open (`GapLinks.solution`), or `linkType` `WIKI_PAGE` and the id of a Wiki page the caller can view (`GapLinks.wikiPage`), THE backend SHALL set the topic to `CLOSED` with the closing time, the closer and the
+  - AC-005.1: WHEN the assignee, or a Project Manager or Knowledge Manager who sees the open topic, calls `POST /api/v1/knowledge-gaps/{gapId}/close` with `linkType` `SOLUTION` and the id of a Published Solution the caller can open (`GapSolutionLinks.solution`), or `linkType` `WIKI_PAGE` and the id of a Wiki page the caller can view (`GapWikiLinks.wikiPage`), THE backend SHALL set the topic to `CLOSED` with the closing time, the closer and the
     link (type, id, title), and SHALL return it as AC-003.5.
   - AC-005.2: WHEN a topic is closed, THE backend SHALL keep its assignee, due date, signals and centre.
   - AC-005.3: IF `linkType` or `linkId` is missing, THEN THE backend SHALL answer 400 MSG01 with the field; IF the
@@ -284,7 +285,7 @@ owner: BA
 
 **Event listeners** (no module calls this one; module.md decompose decision):
 - `ChatbotKnowledgeGapEvent` (chatbot STORY-018), listened to after commit, as is.
-- `TriageKnowledgeGapEvent` (KG1, proposed below), listened to after commit.
+- `TriageKnowledgeGapEvent` (KG1, triage STORY-011), listened to after commit.
 - `ProjectHandedOver` (identity STORY-016), listened to after commit.
 
 **Service for dashboard-audit** (AC-006.15 there), in `vn.tsolve.knowledgegap.service`:
@@ -392,7 +393,7 @@ notification's link, notification "Targets and links").
 - `chatbot` (WP-05): `vn.tsolve.chatbot.answer.event.ChatbotKnowledgeGapEvent(UUID answerId, String question,
   float[] queryVector, List<UUID> departmentIds, UUID projectId, Source source, Instant occurredAt)`, published in
   the transaction that stores a `NO_SOURCE` answer (chatbot AC-018.1–018.6).
-- `triage` (WP-17, KG1; not yet in the triage spec):
+- `triage` (WP-17, KG1; triage STORY-011):
 
   ```java
   package vn.tsolve.triage.event;
@@ -414,16 +415,18 @@ notification's link, notification "Targets and links").
   a fail-closed stand-in `@ConditionalOnMissingBean` in `service/impl/`:
 
   ```java
-  public interface KnowledgeGapAssignees {      // identity implements; stand-in: List.of()
+  public interface KnowledgeGapAssignees {      // identity implements (AC-015.8); stand-in: List.of()
       /** Active Accounts holding PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER matching q, at most limit. */
       List<AssigneeOption> search(String q, int limit);
       boolean isEligible(UUID accountId);
   }
   public record AssigneeOption(UUID id, String fullName, String email) {}
 
-  public interface GapLinks {                   // ticket-repository and wiki implement; stand-in: Optional.empty()
+  public interface GapSolutionLinks {          // ticket-repository implements (AC-014.6); stand-in: Optional.empty()
       /** Title of a Published Solution (Ticket UUID) the Account may open (ticket-repository AC-008.1). */
       Optional<String> solution(UUID accountId, UUID solutionId);
+  }
+  public interface GapWikiLinks {              // wiki implements (AC-001.13); stand-in: Optional.empty()
       /** Title of a Wiki page the Account may view (wiki AC-001.8 rules). */
       Optional<String> wikiPage(UUID accountId, UUID pageId);
   }
@@ -438,13 +441,9 @@ notification's link, notification "Targets and links").
   message catalog and the generated transport.
 
 ### Proposed shared changes (for the PO; not edited in this work package)
-- triage (WP-17): a new story publishing `TriageKnowledgeGapEvent` as above (KG1); the design's "Open for the PO"
-  item on knowledge gaps is settled by it.
 - notification (WP-14): catalogue N2 gains `KNOWLEDGE_GAP_REOPENED` (sender knowledge-gap AC-006.2, target Knowledge
   gap, recipient the assignee, email no, sentence "Knowledge gap reopened"); the Knowledge gap link is
   `/knowledge-gaps/<uuid>`; the `KNOWLEDGE_GAP_ASSIGNED` row names knowledge-gap AC-004.2 and AC-008.2.
-- identity (WP-09): implement `KnowledgeGapAssignees`.
-- ticket-repository and wiki (WP-10): implement `GapLinks.solution` and `GapLinks.wikiPage`.
 - chatbot (WP-05): none; the event is used as is.
 - dashboard-audit (WP-06): `KnowledgeGapTopics.openCount(Set<UUID>)` as above, `long` instead of a nullable answer
   (its stand-in keeps answering null).

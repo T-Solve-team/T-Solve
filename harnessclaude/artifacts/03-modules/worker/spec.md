@@ -20,6 +20,7 @@ owner: BA
 | 2026-11-06 | STORY-001 | Define the SMTP delivery slice of KAN-162 | Verify review email delivery before the job queue is available |
 | 2026-11-07 | STORY-002 | Add the KAN-102 contract including JobRunr integration and temporary TenantContext mock | User requested KAN-102, explicitly added JobRunr and requested mocked TenantContext |
 | 2026-11-07 | STORY-002 | Renumber KAN-102 from STORY-001 / AC-001.x to STORY-002 / AC-002.x when merging main | KAN-162 merged first with STORY-001; ids must stay unique within the module |
+| 2026-12-08 | STORY-004 | New AC-004.13: `queuePlatform` stores a platform email with no Workspace (Sign-up emails of platform-console AC-003.1); AC-004.2 and the outbox contract name the exception | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` B13): platform-console sends Sign-up emails with no Workspace, which AC-004.2 refused. User, 08/12: fix them all |
 
 ## Requirements
 
@@ -87,7 +88,8 @@ owner: BA
 - As a backend developer, I want to send an email by storing a ready-made row so that a new kind of email needs no new job, handler or business-database lookup at send time.
 - Acceptance:
   - AC-004.1: WHEN a caller queues an email while a Workspace is bound, THE email outbox SHALL store one PENDING row in the Jobs database with that Workspace UUID, the recipient, the subject, the plain-text body, the optional HTML body, an attempt count of zero and the creation time, and SHALL return the row's UUID.
-  - AC-004.2: IF a queue call has no bound Workspace, a recipient that is not exactly one mailbox, a blank subject or one containing a line break, or a blank plain-text body, THEN THE email outbox SHALL reject it without storing a row.
+  - AC-004.2: IF a queue call has no bound Workspace (except through `queuePlatform`, AC-004.13), a recipient that is not exactly one mailbox, a blank subject or one containing a line break, or a blank plain-text body, THEN THE email outbox SHALL reject it without storing a row.
+  - AC-004.13: WHEN `platform` or `platform-console` queues an email through `EmailOutbox.queuePlatform(email)` with no Workspace bound, THE email outbox SHALL store one PENDING row with no Workspace UUID and the checks of AC-004.2 other than the Workspace, and THE dispatcher SHALL send and retry it like any other row (platform-console AC-003.1); no other caller SHALL queue a row with no Workspace.
   - AC-004.3: IF the Jobs database is not configured or cannot store the row, THEN THE email outbox SHALL report the failure to the caller without storing a partial row.
   - AC-004.4: WHILE job processing is enabled, THE outbox dispatcher SHALL run at a configured interval (default 30 seconds) and attempt every PENDING row whose next attempt time has come, oldest first.
   - AC-004.5: WHEN the dispatcher attempts a row, THE dispatcher SHALL send it through the SMTP sender using only the data stored in that row, without reading any Workspace database.
@@ -114,7 +116,7 @@ owner: BA
 ### Exposed by this module
 
 - SMTP delivery (STORY-001): an internal Java delivery operation accepts one recipient, a subject, a plain-text body and an optional HTML body. It reports success when the SMTP server accepts the message and reports delivery failure to the caller when the send fails. Only the outbox dispatcher calls it.
-- Email outbox (STORY-004): an internal Java operation that queues one ready-made email (recipient, subject, plain-text body, optional HTML body) for the bound Workspace and returns the row UUID, or reports a rejection or a storage failure. Available in every process where job queueing is enabled; it is the only way other modules send email.
+- Email outbox (STORY-004): an internal Java operation that queues one ready-made email (recipient, subject, plain-text body, optional HTML body) for the bound Workspace, or with no Workspace through `queuePlatform` (AC-004.13), and returns the row UUID, or reports a rejection or a storage failure. Available in every process where job queueing is enabled; it is the only way other modules send email.
 - `TenantJobService.enqueue(String handlerType, UUID recordId)` (STORY-002): returns the JobRunr job id; captures the bound workspace rather than accepting a caller-supplied workspace.
 - `TenantExecutionService.runInTenant(UUID workspaceId, Runnable action)` (STORY-002): checked workspace scope; no transaction is held across workspace selection.
 - `TenantJobHandler` (STORY-002): registered handler type plus execution of a record UUID under the job workspace; production business handlers are supplied by consuming modules.

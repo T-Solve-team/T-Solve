@@ -19,6 +19,7 @@ Issue Assist redesign (WP-07, Jira KAN-506, 06/12/2026): the Admin activates the
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-08 | STORY-018, STORY-022; P6, P14, P15 | P14: Project Detail shows triage's accuracy by threshold (new AC-018.11, AC-018.12). P15, AC-018.7, AC-018.9: the review deadline counts working days (ticket-review D-R8). AC-018.1 names the environment variables behind the defaults. New AC-022.8, AC-022.9: `AssistSettingsHistory` for dashboard-audit. P6: a Project's Solutions follow its Department. The KAN-128/129 and KAN-127 Requirements headings say "retired, history only". Required from other modules and Proposed shared changes follow (identity, tracker, triage now provide what was proposed) | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A3, A4, A8, B1, B6, B7, D3, N2; fixes F3, F4, F8, F-B). Recommended options taken (user, 08/12: fix them all) |
 | 2026-12-06 | STORY-015 | **Platform asks, WP-11 (KAN-518 / KAN-528).** New AC-015.9 to AC-015.11: the projects sync metrics `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync="projects"}` and `tsolve_jira_sync_last_failure_timestamp_seconds{workspace, sync="projects"}`, read from a stored per-Workspace record of the last Department pass, which AC-015.10 writes; a failed read of one Workspace leaves out only its series. Non-Functional 6, the Persistence contract (new table) and "Required from other modules" (`platform`) follow. Decisions: Q4 = two gauges, Q5 = read from stored data, Q6 = the label `sync` is allowed in platform AC-016.7, Q7 = the "projects sync" is the Department pass of AC-015.1; `TENANT_METRICS_INTERVAL_MINUTES` added to Non-Functional 6 | Platform design "Ports owed by other modules" (WP-11); Hiếu, 2026-12-06 (answers Q4, Q5, Q7) |
 | 2026-12-06 | STORY-001, STORY-013..022; retired STORY-002..012 | **Issue Assist redesign, WP-07 (KAN-506).** Decisions P1–P15. Reworded STORY-001 (AC-001.1 to AC-001.7: every Project Manager of the Project or an Admin; members read-only "From Jira"). New STORY-013 (the Jira site's projects for the Admin), STORY-014 (Activate, with an immediate Jira sync), STORY-015 (Department from the Jira category, else the Project Managers' shared Department; "Waiting to complete"), STORY-016 (Deactivate), STORY-017 (My Projects for a Project Manager), STORY-018 to STORY-021 (Settings tab: Issue Assist, threshold, review deadline, automatic closing, default Resolver, Needs update thresholds), STORY-022 (ports `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers`, `NeedsUpdateThresholds`). Retired: STORY-002, 003, 011 (members by hand) and STORY-004 to 010, 012 (the Project Manager's Add projects flow). Requirements, Out of Scope, Interface Contracts and Proposed shared changes follow | Brief stories 18–21, 76, 77; handoff WP-07; identity ID1–ID3, ID14 (WP-09); user decisions 06/12 (P1–P15) |
 | 2026-12-01 | STORY-009 | **No Done statuses in Add projects; "Review deadline (days)" (KAN-496).** AC-009.7 drops the "Done statuses" multi-select and renames "Review range" to "Review deadline (days)" with a help text; AC-009.9 renames the "Apply to all" field; AC-009.11 drops the Done statuses check; AC-009.12 sends the test's `doneStatusIds`, or every returned status id when it is empty. The API and the backend do not change | User, 2026-12-01: T-Solve decides Done from Jira's Done status category, so the chosen statuses are not used; "Review range" was unclear (KAN-496) |
@@ -48,7 +49,7 @@ modules" tables of triage (`AssistSettings`), tracker (`AutoCloseSettings`, `Pro
 | P3 | How a Project enters T-Solve | The Admin activates a Jira project on Jira Integration (brief story 76). The Project Manager's "Add projects" flow, its connection test and the Department of the caller end (STORY-004 to STORY-010 and STORY-012 retired). |
 | P4 | Discovery | The Jira projects are read from Jira through the tracker each time the Admin opens Jira Integration; no job and no stored "discovered" row. |
 | P5 | Activate and the synchronisation | Activate saves the Project and asks identity for a synchronisation run at once ("Sync now", identity AC-013.2), so the Project gets its people within the run instead of at the next 15-minute run. |
-| P6 | Department of a Project | The Department its Jira project category maps to (identity `ProjectCategoryDepartments`); for a project with no mapped category, the Department every one of its Project Managers belongs to; otherwise none. Decided again after every synchronisation run, never chosen by hand. |
+| P6 | Department of a Project | The Department its Jira project category maps to (identity `ProjectCategoryDepartments`); for a project with no mapped category, the Department every one of its Project Managers belongs to; otherwise none. Decided again after every synchronisation run, never chosen by hand. The Project's Solutions follow it (ticket-repository D54): a new Department's people find them from the next request, and while the Project has none it is "Waiting to complete" (P7) and its Solutions are found by nobody (decision 08/12). |
 | P7 | Waiting to complete | An `ACTIVE` Project with no Project Manager or no Department is shown "Waiting to complete" with the reason and what to do in Jira; it is not a stored status. While it waits, Issue Assist is off for it (`AssistSettings` answers off). |
 | P8 | Deactivate | The Admin deactivates a Project (status `REMOVED`, Issue Assist off) and activates it again later; its Solutions, members and settings are kept. |
 | P9 | Defaults of a new Project | Issue Assist on; no confidence threshold of its own (the Workspace default `SUGGESTION_MIN_SIMILARITY`, 0.70, applies); automatic closing off with X = 8 and Y = 16; no default Resolver; no Needs update thresholds of its own (the environment defaults of ticket-review D-R3 apply); review deadline 3 days. |
@@ -56,8 +57,8 @@ modules" tables of triage (`AssistSettings`), tracker (`AutoCloseSettings`, `Pro
 | P11 | Automatic closing | X and Y are whole working hours, X ≥ 2, Y ≥ 1, X + Y ≤ 40. Turning it on checks, by reading the Jira project's statuses through the tracker, that the project has a status in the Done category (brief story 20). |
 | P12 | Needs update thresholds | Four optional values; an empty value uses the environment default. Helpful rate 0.00–1.00 (two decimals), minimum ratings 1–100, wrong marks 1–100, window 1–365 days. |
 | P13 | Default Resolver | Optional; chosen among the Project's Resolvers. WHEN a synchronisation run leaves it no longer a Resolver, it is cleared and the Project Managers are told — the hand-over part of WP-07; a Project Manager change itself is handed over by identity (STORY-016). |
-| P14 | Accuracy per threshold (brief story 22) | Not in this module: triage or dashboard-audit shows it (Proposed shared changes). |
-| P15 | Review deadline | Editable on the Settings tab (the "Add projects" popup that set it is retired); whole days, at least 1; a change applies to Solutions that enter the review queue afterwards. |
+| P14 | Accuracy per threshold (brief story 22) | Project Detail shows triage's accuracy by threshold (triage STORY-010) beside the confidence threshold (AC-018.11, AC-018.12; decision 08/12). |
+| P15 | Review deadline | Editable on the Settings tab (the "Add projects" popup that set it is retired); whole working days of the Workspace's Working hours, at least 1 (ticket-review D-R8, decision 08/12); a change applies to Solutions that enter the review queue afterwards. |
 
 ## Requirements
 
@@ -80,26 +81,26 @@ history until their code is removed.
 5. Logs and responses contain no Jira App token and no Jira response body.
 6. The projects sync metrics (AC-015.9) use only the label `workspace` (the site name, from `TenantMetrics.workspaceTag()`) and `sync`; never an email, an Account id or another UUID; they are refreshed every `TENANT_METRICS_INTERVAL_MINUTES` minutes (default 15, defined in the identity spec and the platform spec); publishing them changes no stored data (platform WP-11).
 
-### Functional — KAN-128/129 (STORY-001..003)
+### Functional — KAN-128/129 (STORY-001..003) — retired 06/12, history only (P1, P3)
 1. Only the Project Manager of a Project opens its Project Detail (screen 3.2) and manages its members (GBR-20).
 2. Project Detail shows a read-only header and the Members tab: Full name, Email, Role, Added on of every member. The Project Manager is always a member.
 3. The Project Manager adds one or more Active Ticket Resolver accounts that are not yet members, found by name or email. They become members with role `MEMBER` in `project_membership`.
 4. A new member sees the tickets of the Project's Department. The existing scope check (`ScopeAccessRepository`, KAN-118) already derives this from `project_membership`; this module adds no visibility code.
 5. Each add is recorded in the audit log.
 
-### Non-Functional — KAN-128/129 (STORY-001..003)
+### Non-Functional — KAN-128/129 (STORY-001..003) — retired 06/12, history only (P1, P3)
 1. The membership rows and the audit entry are written in one database transaction; an add is all-or-nothing.
 2. A Project's members live only in the Workspace's tenant database. The Workspace and the caller never come from request content.
 3. Two adds sent at the same moment for the same person cannot create two rows (primary key `(user_id, project_id)`).
 
-### Interim limits — KAN-128/129 (STORY-001..003)
+### Interim limits — KAN-128/129 (STORY-001..003) — retired 06/12, history only (P1, P3)
 These are known limits of the code this story builds on. They are not defects of this story.
 
 1. There is no Projects table on Jira Integration (3.1) until KAN-127. Project Detail is reached by its path `/jira-integration/projects/{projectId}`; Projects come from seed data or test fixtures.
 2. The web app does not send the CSRF header yet, so a browser POST to the real backend gets 403 (workspace decision D17). This story is verified with MSW and backend tests.
 3. The Settings tab of 3.2 (field mapping, Done statuses, review range, Escalation handler) belongs to KAN-127 and is not shown.
 
-### Functional — KAN-127 (STORY-004..010)
+### Functional — KAN-127 (STORY-004..010) — retired 06/12, history only (P1, P3)
 1. A Project Manager tests a Jira project key using the Workspace's service account, without entering a token (GBR-14).
 2. A Project belongs to the caller's own Active Department; adding it makes the caller its Project Manager and a member (GBR-20).
 3. The initial Done statuses are the Jira project's Done-category statuses; the Project Manager can choose one or more of any of its statuses. The review range is a whole number of calendar days, at least 1, initially 3 (GBR-04, GBR-10).
@@ -107,14 +108,14 @@ These are known limits of the code this story builds on. They are not defects of
 5. Every successful add or reconnect records one audit entry; failure records no change.
 6. Screen 3.1 shows the caller's Department and its Projects and opens the Add project popup. Admin keeps the existing placeholder (D48).
 
-### Non-Functional — KAN-127 (STORY-004..010)
+### Non-Functional — KAN-127 (STORY-004..010) — retired 06/12, history only (P1, P3)
 1. Both Jira reads finish before and outside the write transaction; no outbound call executes with an active database transaction (`backend/AGENTS.md` section 4; AC-005.18).
 2. Project, membership and audit changes commit in exactly one transaction, including reconnect; a failed membership or audit write rolls them all back (AC-005.9, AC-005.10, AC-006.9).
 3. Logs and responses contain neither the service-account email/token nor a Jira response body, on success and on every error path (tracker Non-Functional 9; AC-004.17).
 4. Every Project read and write uses only the bound Workspace's database. No request property, query parameter or body supplies a Workspace or Department to act in (AC-010.6, AC-010.7).
 5. Simultaneous Saves cannot create a second row for one Jira key or a second Project Manager membership for one Project (AC-005.11, AC-006.8).
 
-### Interim limits — KAN-127 (STORY-004..010)
+### Interim limits — KAN-127 (STORY-004..010) — retired 06/12, history only (P1, P3)
 These are known limits of the current dependencies, not defects of this story.
 
 1. Until KAN-275, only `identity-mock` binds the Workspace for these requests; real sign-in alone cannot complete this flow. Missing binding returns 500 MSG06.
@@ -199,16 +200,18 @@ These are known limits of the current dependencies, not defects of this story.
 ### STORY-018: Issue Assist and review deadline on the Settings tab (brief stories 18, 21)
 - As a Project Manager, I want to turn Issue Assist on or off, set the confidence threshold and the review deadline of my Project, so that each team chooses its level of automation and its review pace.
 - Acceptance:
-  - AC-018.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/settings`, THE backend SHALL answer 200 with `assistEnabled`, `confidenceThreshold` (or null), `autoClose {enabled, reminderHours, closeHours}`, `defaultResolverId` (or null), `needsUpdate {helpfulRate, minRatings, wrongMarks, wrongDays}` (each or null), `reviewRange`, and the Workspace defaults that apply to a null value (`confidenceThreshold` and the four Needs update values).
+  - AC-018.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/settings`, THE backend SHALL answer 200 with `assistEnabled`, `confidenceThreshold` (or null), `autoClose {enabled, reminderHours, closeHours}`, `defaultResolverId` (or null), `needsUpdate {helpfulRate, minRatings, wrongMarks, wrongDays}` (each or null), `reviewRange`, and the Workspace defaults that apply to a null value: `confidenceThreshold` from `SUGGESTION_MIN_SIMILARITY` and the four Needs update values from `REVIEW_NEEDS_UPDATE_HELPFUL_RATE`, `REVIEW_NEEDS_UPDATE_MIN_RATINGS`, `REVIEW_NEEDS_UPDATE_WRONG_MARKS` and `REVIEW_NEEDS_UPDATE_WRONG_DAYS`, read with the defaults triage AC-005.11 and ticket-review AC-017.5 use.
   - AC-018.2: WHEN a Project Manager of the Project or an Admin sends `PUT /api/v1/projects/{projectId}/settings` with the full settings of AC-018.1 that pass AC-018.3 to AC-018.5, AC-019.2, AC-019.3, AC-020.2 and AC-021.2, THE backend SHALL store them in one transaction with one `TRACKER_CONFIGURATION_CHANGE` audit entry (details: the changed fields before and after) and answer 200 with the stored settings; a `PUT` that changes nothing SHALL record no audit entry.
   - AC-018.3: IF `confidenceThreshold` is not null and is not one of 0.50, 0.55 … 0.95, THEN THE backend SHALL answer 400 `MSG_NEW_PI_1` on `confidenceThreshold` and store nothing.
   - AC-018.4: IF `reviewRange` is missing or null, THEN THE backend SHALL answer 400 MSG01 on `reviewRange`; IF it is not a whole number from 1 to 2,147,483,647, THEN 400 MSG44; in both cases it SHALL store nothing.
   - AC-018.5: IF `assistEnabled` is missing or not a boolean, or the body cannot be read, THEN THE backend SHALL answer 400 MSG06 and store nothing.
   - AC-018.6: WHILE a Project is `REMOVED`, THE backend SHALL answer 409 MSG06 to `PUT …/settings` and store nothing; THE web app SHALL show its settings read-only.
-  - AC-018.7: WHEN the Settings tab opens, THE web app SHALL show "Issue Assist" (on/off), "Confidence threshold" (a list of 0.50 to 0.95 in steps of 0.05, and "Workspace default (`{value}`)"), "Automatic closing" (STORY-019), "Default Resolver" (STORY-020), "Needs update" (STORY-021) and "Review deadline (days)" with the help text "Days the Project Manager has to review a Solution before it expires.", and a Save button.
+  - AC-018.7: WHEN the Settings tab opens, THE web app SHALL show "Issue Assist" (on/off), "Confidence threshold" (a list of 0.50 to 0.95 in steps of 0.05, and "Workspace default (`{value}`)"), "Automatic closing" (STORY-019), "Default Resolver" (STORY-020), "Needs update" (STORY-021) and "Review deadline (working days)" with the help text "Working days the Project Manager has to review a Solution before it expires.", and a Save button.
   - AC-018.8: WHEN Save is answered 200, THE web app SHALL show MSG05 and the stored settings; IF it fails, THEN THE web app SHALL keep the unsaved values and show each field error below its field and any other error as its message.
-  - AC-018.9: WHEN `reviewRange` changes, THE new value SHALL apply only to Solutions that enter the review queue afterwards (ticket-review AC-007.4 recalculates on send-back).
+  - AC-018.9: WHEN `reviewRange` changes, THE new value SHALL apply only to Solutions that enter the review queue afterwards (ticket-review AC-007.4 recalculates on send-back); it counts working days (ticket-review D-R8).
   - AC-018.10: IF the caller is neither a Project Manager of the Project nor an Active Admin, THEN THE backend SHALL answer 403 MSG08 to `GET` and `PUT …/settings` (AC-001.3).
+  - AC-018.11: WHEN the Settings tab loads for a Project Manager of the Project, THE web app SHALL call `GET /api/v1/projects/{projectId}/suggestion-accuracy` (triage AC-010.1) and show, beside the confidence threshold, for each threshold the number of answered issues and the share answered Solved, or "Not enough data" WHILE triage answers `enoughData` false (P14).
+  - AC-018.12: IF that call fails, THEN THE web app SHALL show MSG06 in place of the accuracy table and keep the rest of the tab usable; an Admin who is not a Project Manager of the Project SHALL see no table (triage AC-010.3).
 
 ### STORY-019: Automatic closing on the Settings tab (brief stories 19, 20)
 - As a Project Manager, I want to turn automatic closing on or off and set when the reminder and the closing happen, with a check that the Jira project can be closed, so that closing never fails silently.
@@ -247,6 +250,8 @@ These are known limits of the current dependencies, not defects of this story.
   - AC-022.5: IF the Project id is null or names no Project of the bound Workspace, THEN `AssistSettings` and `AutoCloseSettings` SHALL answer off, `ProjectResolvers` empty sets and no default, and `NeedsUpdateThresholds` all empty, without throwing; IF no Workspace is bound, THEN they SHALL throw the exception `TenantScope` throws.
   - AC-022.6: THE four ports SHALL only read stored data: no Jira call, no write, no audit entry; IF the database read fails, THEN they SHALL throw, so the caller's job retries (triage AC-006.5).
   - AC-022.7: WHEN this module provides a port, THE consumer's stand-in for it (triage AC-006.2, tracker "Required from other modules", ticket-review AC-017.8) SHALL no longer be the bean in use.
+  - AC-022.8: THE module SHALL offer the Spring bean `AssistSettingsHistory` with `Optional<Instant> firstEnabledAt(UUID projectId)` and `List<ThresholdChange> thresholdChanges(UUID projectId, Instant from, Instant to)`, `ThresholdChange(Instant at, BigDecimal oldValue, BigDecimal newValue)` (null = Workspace default), oldest first (dashboard-audit AC-006.6, AC-006.8).
+  - AC-022.9: WHEN an activation (AC-014.1, AC-014.2) or a `PUT …/settings` (AC-018.2) commits a change of `assistEnabled` from off to on for the first time, or of `confidenceThreshold`, THE backend SHALL store the time, and for a threshold the old and new value, in the same transaction; a Project already `ACTIVE` with Issue Assist on when this change is deployed SHALL get the time of that database change as `firstEnabledAt`, so its MTTR baseline starts there.
 
 ## Retired ids
 
@@ -357,9 +362,10 @@ no Project data, no email and no Jira response.
 | identity | `ProjectRoles` (AC-015.1, AC-015.2) | Project Managers and Resolvers of a Project; access to Project Detail (AC-001.3) |
 | identity | `ProjectCategoryDepartments.departmentOf` (AC-015.4) | Department of a Jira category (AC-015.2) |
 | identity | Department of an Account (identity ID5, `AccountDirectory` or the Account row) | Department of the Project Managers (AC-015.2) |
-| identity | `JiraSync.requestRun()` — the "Sync now" of AC-013.2 as a Java call | Activate (AC-014.4) — proposed below |
-| identity | Spring event `JiraSyncFinished(workspaceId, runId)` after a committed run | Department, state and default Resolver after each run (AC-015.1, AC-020.3) — proposed below |
-| tracker | `TrackerProjectService.listProjects()` with each project's category id and name | Site list and Department (AC-013.1, AC-015.1) — proposed below |
+| identity | `JiraSync.requestRun()` — the "Sync now" of AC-013.2 as a Java call (identity AC-015.9) | Activate (AC-014.4) |
+| identity | Spring event `JiraSyncFinished(workspaceId, runId)` after a committed run (identity AC-015.10) | Department, state and default Resolver after each run (AC-015.1, AC-020.3) |
+| tracker | `TrackerProjectService.listProjects()` with each project's category id and name (tracker AC-015.1) | Site list and Department (AC-013.1, AC-015.1) |
+| triage | `GET /api/v1/projects/{projectId}/suggestion-accuracy` (triage AC-010.1) | Accuracy table (AC-018.11) |
 | tracker | `TrackerProjectService.findProject(key)` (unchanged) | Activate (AC-014.1), Done-status check (AC-019.3) |
 | notification | `NotificationService.notify` with type `DEFAULT_RESOLVER_CLEARED` | AC-020.3 — proposed below |
 | common | `AuditService`, `Roles.ADMIN`, `Roles.PROJECT_MANAGER`, `ProblemDetail` | Audit entries and access |
@@ -367,21 +373,9 @@ no Project data, no email and no Jira response.
 | platform | `WorkspaceCatalog.findAll()` (platform Task 27) | The Workspaces whose stored pass AC-015.9 reads (platform WP-11) |
 
 ### Proposed shared changes (for the PO; not edited in this work package)
-- `identity` (WP-09): offer `JiraSync.requestRun()` (AC-013.2 as a Java call) and publish `JiraSyncFinished(workspaceId,
-  runId)` after each committed run; confirm decision ID1 — `project-integration` implements `ProjectResolvers` from
-  `ProjectRoles` plus its default Resolver (STORY-022). Department of a Project is decided here (P6), so identity's
-  "Project discovery takes the Department of a category" note is covered.
-- `tracker`: `TrackerProjectService.listProjects()` returns each project's category id and name (Jira `project/search`
-  already returns `projectCategory`).
-- `notification` (WP-14): add the type `DEFAULT_RESOLVER_CLEARED` (sender `project-integration`, target `PROJECT`, text
-  "`{user_name}` is no longer a Resolver of `{project_key}`; the Project has no default Resolver.").
 - `triage`, `tracker`, `ticket-review`: replace the stand-ins of `AssistSettings`, `AutoCloseSettings`,
   `ProjectResolvers` and `NeedsUpdateThresholds` with these beans (AC-022.7); a Project that is `WAITING_TO_COMPLETE`
   answers Assist and automatic closing off.
-- `triage` or `dashboard-audit`: brief story 22 (accuracy at each threshold once 30 Reporter answers exist) is not in
-  Project Detail (P14); one of them should own it.
-- `ticket-review` / `workspace`: the brief counts the review deadline in Working hours; this spec keeps it in days
-  (`reviewRange`) until that change is decided.
 - Brief (PO): an outsourcing company working on its clients' Jira sites needs one Workspace per site today (one Jira
   site per Workspace, story 78); and an Admin switch to turn off the "whole company" Solution scope would protect
   clients' knowledge. Both are later.
