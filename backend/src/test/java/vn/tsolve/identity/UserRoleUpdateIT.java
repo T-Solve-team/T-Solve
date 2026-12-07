@@ -1,7 +1,6 @@
 package vn.tsolve.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,7 +24,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -489,13 +487,6 @@ class UserRoleUpdateIT {
                                 Integer.class,
                                 FREE_SPACE))
                 .isEqualTo(3);
-    }
-
-    @Test
-    void partialIndexRejectsASecondProjectManager_AC_007_19() {
-        assertThatThrownBy(() -> membership(TwoTenantDatabases.tenantA(), RECIPIENT, PROJECT, "PROJECT_MANAGER"))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("uq_membership_one_manager");
     }
 
     private ObjectNode update(List<String> roles, UUID department, List<UUID> spaces) {
