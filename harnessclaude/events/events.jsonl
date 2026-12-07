@@ -2702,3 +2702,7 @@
 {"ts":"2026-12-07T19:24:50.167Z","type":"feature-status","module":"identity","feature":"jira-project-manager-handover","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T19:24:50.389Z","type":"commit-recorded","module":"identity","repo":"default","sha":"1898535ef17bf729bbe05effc04b2e21c5fb5155"}
 {"ts":"2026-12-07T19:24:50.446Z","type":"feature-status","module":"identity","feature":"jira-user-sync-runner","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T20:04:43.911Z","type":"feature-status","module":"identity","feature":"jira-user-sync-runner","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T20:04:43.959Z","type":"feature-status","module":"identity","feature":"jira-user-sync-runner","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T20:04:44.159Z","type":"commit-recorded","module":"identity","repo":"default","sha":"371436683865e2458727985d19e16ac4fb2c5e11"}
+{"ts":"2026-12-07T20:04:44.214Z","type":"feature-status","module":"identity","feature":"jira-user-sync-tab-status","from":"pending","to":"in-progress"}
