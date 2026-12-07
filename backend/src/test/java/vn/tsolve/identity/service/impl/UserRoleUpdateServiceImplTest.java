@@ -33,7 +33,9 @@ import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
+import vn.tsolve.identity.account.DeactivationReason;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.SpaceRefResponse;
 import vn.tsolve.identity.dto.UserAccountResponse;
@@ -79,7 +81,17 @@ class UserRoleUpdateServiceImplTest {
     private void account(List<Role> roles) {
         when(read.account(target))
                 .thenReturn(Optional.of(new UserAccountResponse(
-                        target, "Target", "target@example.test", roles, null, AccountStatus.ACTIVE, null)));
+                        target,
+                        "Target",
+                        "target@example.test",
+                        roles,
+                        null,
+                        AccountStatus.ACTIVE,
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false)));
     }
 
     private JsonNode json(String value) throws Exception {
@@ -134,7 +146,11 @@ class UserRoleUpdateServiceImplTest {
                 List.of(Role.EMPLOYEE, role),
                 new DepartmentRefResponse(departmentId, "Support"),
                 AccountStatus.ACTIVE,
-                null);
+                null,
+                AccountSource.T_SOLVE,
+                null,
+                false,
+                false);
     }
 
     private UserHandoverOptionsResponse.ProjectOption projectOption(List<UserAccountResponse> recipients) {
@@ -379,7 +395,11 @@ class UserRoleUpdateServiceImplTest {
                         List.of(Role.EMPLOYEE, Role.ADMIN),
                         null,
                         AccountStatus.DEACTIVATED,
-                        null)));
+                        null,
+                        AccountSource.T_SOLVE,
+                        DeactivationReason.ADMIN,
+                        false,
+                        false)));
         when(write.activeAdminCount()).thenReturn(1L);
         service.update(target, body(), caller);
         verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()));
@@ -481,7 +501,11 @@ class UserRoleUpdateServiceImplTest {
                         List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER),
                         new DepartmentRefResponse(departmentId, "Support"),
                         AccountStatus.ACTIVE,
-                        null)));
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false)));
         when(write.activeDepartment(newDepartment)).thenReturn(Optional.of(13L));
         when(read.handoverOptions(target))
                 .thenReturn(new UserHandoverOptionsResponse(List.of(projectOption(List.of())), List.of()));
@@ -501,7 +525,11 @@ class UserRoleUpdateServiceImplTest {
                         List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER),
                         new DepartmentRefResponse(departmentId, "Support"),
                         AccountStatus.ACTIVE,
-                        null)));
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false)));
         when(write.activeDepartment(departmentId)).thenReturn(Optional.of(12L));
         when(read.handoverOptions(target))
                 .thenReturn(new UserHandoverOptionsResponse(List.of(projectOption(List.of())), List.of()));
@@ -576,7 +604,11 @@ class UserRoleUpdateServiceImplTest {
                         List.of(Role.EMPLOYEE, Role.TICKET_RESOLVER),
                         null,
                         AccountStatus.ACTIVE,
-                        null)));
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false)));
         when(read.ticketResolverProjectIds(target)).thenReturn(List.of(UUID.randomUUID()));
         failure(body().toString(), "MSG78", null, Map.of("user_name", "target@example.test", "count", 1));
     }
@@ -627,7 +659,11 @@ class UserRoleUpdateServiceImplTest {
                         List.of(Role.EMPLOYEE),
                         null,
                         AccountStatus.ACTIVE,
-                        null),
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false),
                 false,
                 List.of(),
                 List.of(),

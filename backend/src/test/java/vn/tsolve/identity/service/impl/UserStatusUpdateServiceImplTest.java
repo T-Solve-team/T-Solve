@@ -37,6 +37,7 @@ import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.SpaceRefResponse;
@@ -84,7 +85,17 @@ class UserStatusUpdateServiceImplTest {
     private void account(AccountStatus status, Role... roles) {
         when(read.account(target))
                 .thenReturn(Optional.of(new UserAccountResponse(
-                        target, "Target", "target@example.test", List.of(roles), null, status, null)));
+                        target,
+                        "Target",
+                        "target@example.test",
+                        List.of(roles),
+                        null,
+                        status,
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false)));
     }
 
     private ObjectNode body(String status) {
@@ -132,7 +143,11 @@ class UserStatusUpdateServiceImplTest {
                 List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.KNOWLEDGE_MANAGER),
                 null,
                 AccountStatus.ACTIVE,
-                null);
+                null,
+                AccountSource.T_SOLVE,
+                null,
+                false,
+                false);
         when(read.handoverOptions(target))
                 .thenReturn(new UserHandoverOptionsResponse(
                         List.of(new UserHandoverOptionsResponse.ProjectOption(

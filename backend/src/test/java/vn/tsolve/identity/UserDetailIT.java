@@ -157,6 +157,22 @@ class UserDetailIT {
     }
 
     @Test
+    void exposesJiraStateInDetail_AC_014_1() throws Exception {
+        TwoTenantDatabases.tenantA().update("""
+                UPDATE app_user
+                SET source = 'JIRA', status = 'DEACTIVATED', deactivation_reason = 'REMOVED_FROM_JIRA',
+                    department_id = NULL, department_conflict = true
+                WHERE id = ?
+                """, TARGET);
+
+        JsonNode detail = body("");
+        assertThat(detail.path("source").asText()).isEqualTo("JIRA");
+        assertThat(detail.path("deactivationReason").asText()).isEqualTo("REMOVED_FROM_JIRA");
+        assertThat(detail.path("departmentConflict").booleanValue()).isTrue();
+        assertThat(detail.get("handoverOpen").booleanValue()).isFalse();
+    }
+
+    @Test
     void returnsContractCurrentMembershipsHiddenSpacesAndUnmanagedResolverReferences_AC_007_8() throws Exception {
         JsonNode detail = body("");
         assertThat(detail.get("id").asText()).isEqualTo(TARGET.toString());

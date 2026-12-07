@@ -25,11 +25,12 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
     int bindKeycloakSub(@Param("id") UUID id, @Param("sub") String sub);
 
     /**
-     * Records a sign-in on an Active Account only: the name when given, the last time, and the first time once. Never
-     * touches the status or the sub, so a concurrent deactivation is not undone.
+     * Records a sign-in on an Active Account only: the last time, the first time once, and the name when the Account
+     * still has source T_SOLVE. The source check also covers a Jira takeover after the sign-in lookup.
      */
     @Modifying
-    @Query("update Account a set a.fullName = coalesce(:name, a.fullName), a.lastSignInAt = :now,"
+    @Query("update Account a set a.fullName = case when a.source = vn.tsolve.identity.account.AccountSource.T_SOLVE"
+            + " then coalesce(:name, a.fullName) else a.fullName end, a.lastSignInAt = :now,"
             + " a.firstSignInAt = coalesce(a.firstSignInAt, :now) where a.id = :id and a.status ="
             + " vn.tsolve.identity.account.AccountStatus.ACTIVE")
     int recordSignIn(@Param("id") UUID id, @Param("name") String name, @Param("now") java.time.Instant now);

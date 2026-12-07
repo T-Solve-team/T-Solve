@@ -115,7 +115,10 @@ class AccountRepositoryIT {
                         "last_sign_in_at",
                         "created_at",
                         "department_id",
-                        "keycloak_sub");
+                        "keycloak_sub",
+                        "source",
+                        "deactivation_reason",
+                        "department_conflict");
         assertThat(db.queryForObject(
                         "SELECT data_type FROM information_schema.columns"
                                 + " WHERE table_name = 'app_user' AND column_name = 'id'",
@@ -205,6 +208,29 @@ class AccountRepositoryIT {
                 .isEqualTo(firstAt);
         assertThat(db.queryForObject("SELECT last_sign_in_at FROM app_user", Instant.class))
                 .isAfterOrEqualTo(lastAt);
+    }
+
+    @Test
+    void recordsSignInWithoutOverwritingJiraName_AC_001_16() {
+        Account account = scope.runIn(TwoTenantDatabases.ACME, () -> accounts.save(account("jira@acme.example")));
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+
+        // The repository must use the source in the database if Jira takes ownership after the Account was read.
+        db.update("UPDATE app_user SET source = 'JIRA', full_name = 'Jira Name' WHERE id = ?", account.getId());
+        Instant first = Instant.parse("2026-01-01T00:00:00Z");
+        Integer updated = scope.runIn(TwoTenantDatabases.ACME, () -> new TransactionTemplate(transactions)
+                .execute(tx -> accounts.recordSignIn(account.getId(), "Google Name", first)));
+        assertThat(updated).isEqualTo(1);
+
+        AccountSignInService.Result result = scope.runIn(
+                TwoTenantDatabases.ACME, () -> signInService.signIn("jira-sub", account.getEmail(), "New Google Name"));
+        Account signedIn = scope.runIn(TwoTenantDatabases.ACME, () -> accounts.findById(account.getId())
+                .orElseThrow());
+        assertThat(result.status()).isEqualTo(AccountSignInService.Status.SIGNED_IN);
+        assertThat(signedIn.getKeycloakSub()).isEqualTo("jira-sub");
+        assertThat(signedIn.getFullName()).isEqualTo("Jira Name");
+        assertThat(signedIn.getFirstSignInAt()).isEqualTo(first);
+        assertThat(signedIn.getLastSignInAt()).isAfter(first);
     }
 
     @Test

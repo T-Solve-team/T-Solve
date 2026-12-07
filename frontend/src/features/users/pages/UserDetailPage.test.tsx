@@ -205,6 +205,10 @@ describe('UserDetailPage creation', () => {
             department: null,
             status: 'ACTIVE',
             lastSignInAt: null,
+            source: 'T_SOLVE',
+            deactivationReason: null,
+            departmentConflict: false,
+            handoverOpen: false,
           },
           { status: 201 },
         );

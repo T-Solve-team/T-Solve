@@ -115,6 +115,10 @@ export const handlers: HttpHandler[] = [
       department,
       status: UserAccountStatus.ACTIVE,
       lastSignInAt: null,
+      source: 'T_SOLVE',
+      deactivationReason: null,
+      departmentConflict: false,
+      handoverOpen: false,
     };
     store.users.push({ ...user, workspaceId: WORKSPACE_ID, spaceIds: [...new Set(spaceIds)] });
     return HttpResponse.json<UserAccount>(user, { status: 201 });

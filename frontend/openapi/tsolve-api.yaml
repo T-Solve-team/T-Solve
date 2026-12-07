@@ -4211,6 +4211,7 @@ components:
         email: { type: string, format: email, minLength: 1, maxLength: 100 }
         roles:
           type: array
+          description: Admin and Knowledge Manager can be assigned manually. Employee is always included.
           uniqueItems: true
           items: { $ref: '#/components/schemas/Role' }
         departmentId: { type: [string, 'null'], format: uuid }
@@ -4232,7 +4233,7 @@ components:
       enum: [ACTIVE, DEACTIVATED]
     UserAccount:
       type: object
-      required: [id, fullName, email, roles, department, status, lastSignInAt]
+      required: [id, fullName, email, roles, department, status, lastSignInAt, source, deactivationReason, departmentConflict, handoverOpen]
       properties:
         id: { type: string, format: uuid }
         fullName: { type: [string, 'null'] }
@@ -4246,6 +4247,10 @@ components:
             - { type: 'null' }
         status: { $ref: '#/components/schemas/UserAccountStatus' }
         lastSignInAt: { type: [string, 'null'], format: date-time }
+        source: { type: string, enum: [JIRA, T_SOLVE] }
+        deactivationReason: { type: [string, 'null'], enum: [ADMIN, REMOVED_FROM_JIRA, null] }
+        departmentConflict: { type: boolean }
+        handoverOpen: { type: boolean }
     UserAccountPage:
       type: object
       required: [content, page]

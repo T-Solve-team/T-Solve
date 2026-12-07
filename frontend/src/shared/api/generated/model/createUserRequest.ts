@@ -14,6 +14,7 @@ export interface CreateUserRequest {
    * @maxLength 100
    */
   email: string;
+  /** Admin and Knowledge Manager can be assigned manually. Employee is always included. */
   roles: Role[];
   /** @nullable */
   departmentId?: string | null;

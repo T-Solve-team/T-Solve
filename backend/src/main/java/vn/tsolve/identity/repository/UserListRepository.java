@@ -16,7 +16,9 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.tsolve.common.security.Role;
+import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
+import vn.tsolve.identity.account.DeactivationReason;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.dto.UserListQuery;
@@ -65,11 +67,11 @@ public class UserListRepository {
         List<UserAccountResponse> rows = jdbc.query(
                 """
                 SELECT u.id, u.full_name, u.email, u.status, u.last_sign_in_at,
+                       u.source, u.deactivation_reason, u.department_conflict,
                        d.public_id AS department_public_id, d.name AS department_name
-                """
-                        + FROM + where + " ORDER BY " + column + direction + ", u.id ASC LIMIT :limit OFFSET :offset",
+                """ + FROM + where + " ORDER BY " + column + direction + ", u.id ASC LIMIT :limit OFFSET :offset",
                 parameters,
-                (rs, row) -> account(rs));
+                (rs, row) -> readAccount(rs));
         Map<UUID, EnumSet<Role>> roles = new HashMap<>();
         if (!rows.isEmpty()) {
             jdbc.query(
@@ -88,7 +90,11 @@ public class UserListRepository {
                         List.copyOf(roles.getOrDefault(row.id(), EnumSet.of(Role.EMPLOYEE))),
                         row.department(),
                         row.status(),
-                        row.lastSignInAt()))
+                        row.lastSignInAt(),
+                        row.source(),
+                        row.deactivationReason(),
+                        row.departmentConflict(),
+                        row.handoverOpen()))
                 .toList();
         return new PageImpl<>(content, PageRequest.of(query.page(), query.size()), count);
     }
@@ -101,14 +107,12 @@ public class UserListRepository {
     }
 
     public UserAccountResponse findById(UUID id) {
-        UserAccountResponse row = jdbc.queryForObject(
-                """
+        UserAccountResponse row =
+                jdbc.queryForObject("""
                 SELECT u.id, u.full_name, u.email, u.status, u.last_sign_in_at,
+                       u.source, u.deactivation_reason, u.department_conflict,
                        d.public_id AS department_public_id, d.name AS department_name
-                """
-                        + FROM + " WHERE u.id = :id",
-                Map.of("id", id),
-                (rs, index) -> account(rs));
+                """ + FROM + " WHERE u.id = :id", Map.of("id", id), (rs, index) -> readAccount(rs));
         EnumSet<Role> roles = EnumSet.of(Role.EMPLOYEE);
         roles.addAll(jdbc.query(
                 "SELECT role FROM user_role WHERE user_id = :id",
@@ -121,13 +125,18 @@ public class UserListRepository {
                 List.copyOf(roles),
                 row.department(),
                 row.status(),
-                row.lastSignInAt());
+                row.lastSignInAt(),
+                row.source(),
+                row.deactivationReason(),
+                row.departmentConflict(),
+                row.handoverOpen());
     }
 
-    private UserAccountResponse account(ResultSet rs) throws SQLException {
+    static UserAccountResponse readAccount(ResultSet rs) throws SQLException {
         String name = rs.getString("full_name");
         UUID departmentId = rs.getObject("department_public_id", UUID.class);
         Timestamp lastSignIn = rs.getTimestamp("last_sign_in_at");
+        String reason = rs.getString("deactivation_reason");
         return new UserAccountResponse(
                 rs.getObject("id", UUID.class),
                 name == null || name.isBlank() ? null : name,
@@ -135,6 +144,10 @@ public class UserListRepository {
                 List.of(Role.EMPLOYEE),
                 departmentId == null ? null : new DepartmentRefResponse(departmentId, rs.getString("department_name")),
                 AccountStatus.valueOf(rs.getString("status")),
-                lastSignIn == null ? null : lastSignIn.toInstant());
+                lastSignIn == null ? null : lastSignIn.toInstant(),
+                AccountSource.valueOf(rs.getString("source")),
+                reason == null ? null : DeactivationReason.valueOf(reason),
+                rs.getBoolean("department_conflict"),
+                false);
     }
 }

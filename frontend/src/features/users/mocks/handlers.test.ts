@@ -38,6 +38,10 @@ describe('Workspace user mock contracts', () => {
       status: 'ACTIVE',
       roles: ['EMPLOYEE', 'ADMIN'],
       lastSignInAt: null,
+      source: 'T_SOLVE',
+      deactivationReason: null,
+      departmentConflict: false,
+      handoverOpen: false,
     });
     expect((await getUsers({ q: created.email })).content).toEqual([created]);
   });

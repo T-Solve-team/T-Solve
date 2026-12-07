@@ -2,7 +2,6 @@ package vn.tsolve.identity.repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -14,7 +13,6 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.tsolve.common.security.Role;
-import vn.tsolve.identity.account.AccountStatus;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.SpaceRefResponse;
 import vn.tsolve.identity.dto.UserAccountResponse;
@@ -23,8 +21,7 @@ import vn.tsolve.identity.dto.UserProjectResponse;
 
 @Repository
 public class UserDetailRepository {
-    private static final String PROJECTS =
-            """
+    private static final String PROJECTS = """
             SELECT p.public_id, p.jira_project_key, p.status,
                    d.public_id AS department_public_id, d.name AS department_name, pm.user_id AS manager_id
             FROM project_membership membership
@@ -62,27 +59,20 @@ public class UserDetailRepository {
     }
 
     public List<UUID> ticketResolverProjectIds(UUID userId) {
-        return jdbc.query(
-                """
+        return jdbc.query("""
                 SELECT m.project_id FROM project_membership m
                 JOIN project p ON p.public_id = m.project_id
                 WHERE m.user_id = :id AND m.role_in_project = 'MEMBER'
                   AND EXISTS (SELECT 1 FROM user_role r WHERE r.user_id = :id AND r.role = 'TICKET_RESOLVER')
                 ORDER BY lower(p.jira_project_key), p.public_id
-                """,
-                Map.of("id", userId),
-                (rs, row) -> rs.getObject("project_id", UUID.class));
+                """, Map.of("id", userId), (rs, row) -> rs.getObject("project_id", UUID.class));
     }
 
     public UserHandoverOptionsResponse handoverOptions(UUID userId) {
-        List<UserProjectResponse> projects = jdbc.query(
-                PROJECTS
-                        + """
+        List<UserProjectResponse> projects = jdbc.query(PROJECTS + """
                  AND membership.role_in_project = 'PROJECT_MANAGER' AND p.status = 'ACTIVE'
                  ORDER BY lower(p.jira_project_key), p.public_id
-                """,
-                Map.of("id", userId),
-                (rs, row) -> project(rs));
+                """, Map.of("id", userId), (rs, row) -> project(rs));
         List<UserAccountResponse> eligible = accounts("u.id <> :id AND u.status = 'ACTIVE'", Map.of("id", userId));
         List<UserAccountResponse> knowledgeManagers = eligible.stream()
                 .filter(account -> account.roles().contains(Role.KNOWLEDGE_MANAGER))
@@ -109,13 +99,13 @@ public class UserDetailRepository {
         List<UserAccountResponse> rows = jdbc.query(
                 """
                 SELECT u.id, u.full_name, u.email, u.status, u.last_sign_in_at,
+                       u.source, u.deactivation_reason, u.department_conflict,
                        d.public_id AS department_public_id, d.name AS department_name
                 FROM app_user u LEFT JOIN department d ON d.department_id = u.department_id
                 WHERE
-                """
-                        + predicate + " ORDER BY lower(coalesce(u.full_name, u.email)), lower(u.email), u.id",
+                """ + predicate + " ORDER BY lower(coalesce(u.full_name, u.email)), lower(u.email), u.id",
                 parameters,
-                (rs, row) -> account(rs));
+                (rs, row) -> UserListRepository.readAccount(rs));
         if (rows.isEmpty()) {
             return rows;
         }
@@ -135,7 +125,11 @@ public class UserDetailRepository {
                         List.copyOf(roles.getOrDefault(row.id(), EnumSet.of(Role.EMPLOYEE))),
                         row.department(),
                         row.status(),
-                        row.lastSignInAt()))
+                        row.lastSignInAt(),
+                        row.source(),
+                        row.deactivationReason(),
+                        row.departmentConflict(),
+                        row.handoverOpen()))
                 .toList();
     }
 
@@ -147,19 +141,5 @@ public class UserDetailRepository {
                         rs.getObject("department_public_id", UUID.class), rs.getString("department_name")),
                 "ACTIVE".equals(rs.getString("status")),
                 rs.getObject("manager_id", UUID.class));
-    }
-
-    private static UserAccountResponse account(ResultSet rs) throws SQLException {
-        String name = rs.getString("full_name");
-        UUID departmentId = rs.getObject("department_public_id", UUID.class);
-        Timestamp signedIn = rs.getTimestamp("last_sign_in_at");
-        return new UserAccountResponse(
-                rs.getObject("id", UUID.class),
-                name == null || name.isBlank() ? null : name,
-                rs.getString("email"),
-                List.of(Role.EMPLOYEE),
-                departmentId == null ? null : new DepartmentRefResponse(departmentId, rs.getString("department_name")),
-                AccountStatus.valueOf(rs.getString("status")),
-                signedIn == null ? null : signedIn.toInstant());
     }
 }
