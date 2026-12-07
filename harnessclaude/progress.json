@@ -510,15 +510,16 @@
         "dashboard-reuse-gaps": "passing",
         "dashboard-page": "passing",
         "dashboard-sections": "passing",
-        "jira-questions-gap": "evaluating"
+        "jira-questions-gap": "evaluating",
+        "knowledge-source-audit-action": "evaluating"
       },
-      "lastUpdated": "2026-11-17T10:24:20.052Z",
+      "lastUpdated": "2026-12-07T17:55:01.489Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "46ae603f6822b4133fe056c98bb34b56a6c2b24f"
+        "default": "6455530e825c055aa6f615fbbe674d854cdd36f2"
       }
     },
     "platform": {
