@@ -66,6 +66,36 @@ class AccountRepositoryIT {
     }
 
     @Test
+    @DisplayName("AC-001.81 counts only last sign-ins inside the rolling window, whatever the status")
+    void countsOnlyLastSignInsInRollingWindow_AC_001_81() {
+        Instant cutoff = Instant.parse("2026-12-07T10:00:00Z");
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "INSERT INTO app_user(email, full_name, status, created_at, last_sign_in_at) VALUES "
+                                + "('in@window.test','A','ACTIVE',now(),?),"
+                                + "('edge@window.test','B','ACTIVE',now(),?),"
+                                + "('gone@window.test','C','DEACTIVATED',now(),?),"
+                                + "('old@window.test','D','ACTIVE',now(),?),"
+                                + "('never@window.test','E','ACTIVE',now(),null)",
+                        java.sql.Timestamp.from(cutoff.plusSeconds(3600)),
+                        java.sql.Timestamp.from(cutoff),
+                        java.sql.Timestamp.from(cutoff.plusSeconds(60)),
+                        java.sql.Timestamp.from(cutoff.minusSeconds(1)));
+        TwoTenantDatabases.tenantB()
+                .update(
+                        "INSERT INTO app_user(email, full_name, status, created_at, last_sign_in_at) VALUES "
+                                + "('other@window.test','F','ACTIVE',now(),?)",
+                        java.sql.Timestamp.from(cutoff.plusSeconds(10)));
+
+        assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> accounts.countSignedInSince(cutoff)))
+                .isEqualTo(3);
+        assertThat(scope.runIn(TwoTenantDatabases.BETA, () -> accounts.countSignedInSince(cutoff)))
+                .isEqualTo(1);
+        assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> accounts.countSignedInSince(cutoff.plusSeconds(7200))))
+                .isZero();
+    }
+
+    @Test
     @DisplayName("AC-001.12 sign-in finds a stored lower-case email whatever the case asked")
     void findsAStoredLowerCaseEmailWhateverTheCaseAsked_AC_001_12() {
         scope.runIn(TwoTenantDatabases.ACME, () -> accounts.save(account("Lan.Tran@ACME.Example")));

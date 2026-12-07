@@ -14,11 +14,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import vn.tsolve.identity.service.AccountActivityReader;
 import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.registry.RegistryRepository.WorkspaceDatabase;
 import vn.tsolve.platform.service.impl.ObjectFileStorage;
@@ -39,6 +41,7 @@ public class WorkspaceGaugeCollector {
     private static final String OBJECT_BYTES = PREFIX + "object.storage.bytes";
     private static final String JOBS_WAITING = PREFIX + "jobs.waiting";
     private static final String JOBS_FAILED = PREFIX + "jobs.failed.24h";
+    private static final String ACTIVE_USERS = "tsolve.active.users.24h";
     private static final int LIST_PAGE_SIZE = 1000;
     private static final Duration CALL_TIMEOUT = Duration.ofSeconds(10);
 
@@ -49,6 +52,8 @@ public class WorkspaceGaugeCollector {
     private final RegistryRepository registry;
     private final ObjectFileStorage storage;
     private final JobCountReader jobs;
+    private final AccountActivityReader activity;
+    private final MultiGauge activeUsers;
     private final MultiGauge info;
     private final MultiGauge databaseBytes;
     private final MultiGauge objectBytes;
@@ -61,14 +66,25 @@ public class WorkspaceGaugeCollector {
             Thread.ofPlatform().daemon().name("workspace-gauges").factory());
     private Future<?> run = CompletableFuture.completedFuture(null);
 
+    // The identity readers are optional beans: a context without identity publishes the platform gauges only.
     @Autowired
+    WorkspaceGaugeCollector(
+            RegistryRepository registry,
+            ObjectFileStorage storage,
+            JobCountReader jobs,
+            MeterRegistry meters,
+            MetricsIntervalProperties interval,
+            ObjectProvider<AccountActivityReader> activity) {
+        this(registry, storage, jobs, meters, interval, activity.getIfAvailable(), CALL_TIMEOUT);
+    }
+
     public WorkspaceGaugeCollector(
             RegistryRepository registry,
             ObjectFileStorage storage,
             JobCountReader jobs,
             MeterRegistry meters,
             MetricsIntervalProperties interval) {
-        this(registry, storage, jobs, meters, interval, CALL_TIMEOUT);
+        this(registry, storage, jobs, meters, interval, null, CALL_TIMEOUT);
     }
 
     WorkspaceGaugeCollector(
@@ -78,10 +94,35 @@ public class WorkspaceGaugeCollector {
             MeterRegistry meters,
             MetricsIntervalProperties interval,
             Duration callTimeout) {
+        this(registry, storage, jobs, meters, interval, null, callTimeout);
+    }
+
+    /** The identity readers may be null: that gauge is then not published. */
+    public WorkspaceGaugeCollector(
+            RegistryRepository registry,
+            ObjectFileStorage storage,
+            JobCountReader jobs,
+            MeterRegistry meters,
+            MetricsIntervalProperties interval,
+            AccountActivityReader activity) {
+        this(registry, storage, jobs, meters, interval, activity, CALL_TIMEOUT);
+    }
+
+    private WorkspaceGaugeCollector(
+            RegistryRepository registry,
+            ObjectFileStorage storage,
+            JobCountReader jobs,
+            MeterRegistry meters,
+            MetricsIntervalProperties interval,
+            AccountActivityReader activity,
+            Duration callTimeout) {
         this.registry = registry;
         this.storage = storage;
         this.jobs = jobs;
+        this.activity = activity;
         this.callTimeout = callTimeout;
+        this.activeUsers =
+                activity == null ? null : MultiGauge.builder(ACTIVE_USERS).register(meters);
         this.info = MultiGauge.builder(PREFIX + "info").register(meters);
         this.databaseBytes =
                 MultiGauge.builder(DATABASE_BYTES).baseUnit("bytes").register(meters);
@@ -122,6 +163,7 @@ public class WorkspaceGaugeCollector {
         List<Row<?>> objectRows = new ArrayList<>();
         List<Row<?>> waitingRows = new ArrayList<>();
         List<Row<?>> failedRows = new ArrayList<>();
+        List<Row<?>> activeRows = new ArrayList<>();
         for (WorkspaceDatabase workspace : registry.findAllConnections()) {
             String site = workspace.siteName();
             Tags tags = Tags.of("workspace", site);
@@ -135,12 +177,23 @@ public class WorkspaceGaugeCollector {
                     () -> storage.prefixBytes(workspace.workspaceId() + "/", LIST_PAGE_SIZE, callTimeout));
             read(waitingRows, tags, site, JOBS_WAITING, () -> jobs.waiting(workspace.workspaceId()));
             read(failedRows, tags, site, JOBS_FAILED, () -> jobs.failedLast24h(workspace.workspaceId()));
+            if (activity != null) {
+                read(
+                        activeRows,
+                        tags,
+                        site,
+                        ACTIVE_USERS,
+                        () -> activity.activeAccountsInLast24Hours(workspace.workspaceId()));
+            }
         }
         info.register(infoRows, true);
         databaseBytes.register(databaseRows, true);
         objectBytes.register(objectRows, true);
         jobsWaiting.register(waitingRows, true);
         jobsFailed.register(failedRows, true);
+        if (activeUsers != null) {
+            activeUsers.register(activeRows, true);
+        }
     }
 
     /** Adds the reading, or logs the site name and the gauge name only (no URL, no message: they can hold a secret). */
