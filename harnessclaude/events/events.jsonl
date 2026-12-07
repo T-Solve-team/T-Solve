@@ -2717,3 +2717,7 @@
 {"ts":"2026-12-07T20:45:13.612Z","type":"feature-status","module":"identity","feature":"jira-account-status-ui","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T20:45:13.678Z","type":"feature-status","module":"identity","feature":"jira-account-status-ui","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T20:45:13.894Z","type":"commit-recorded","module":"identity","repo":"default","sha":"cc47f43f3f6540843809aebe592631b67a5024dc"}
+{"ts":"2026-12-07T20:46:07.768Z","type":"feature-status","module":"identity","feature":"first-admin-has-signed-in","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T20:58:16.465Z","type":"feature-status","module":"identity","feature":"first-admin-has-signed-in","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T20:58:20.088Z","type":"feature-status","module":"identity","feature":"first-admin-has-signed-in","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T20:58:20.355Z","type":"commit-recorded","module":"identity","repo":"default","sha":"8f554a2d77b0442e5add399edc476041813e5b6e"}
