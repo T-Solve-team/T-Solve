@@ -81,6 +81,7 @@
     <include file="changes/058-wiki-index-error.sql" relativeToChangelogFile="true"/>
     <include file="changes/059-identity-jira-account-links-one-per-account.sql" relativeToChangelogFile="true"/>
     <include file="changes/060-identity-allow-many-project-managers.sql" relativeToChangelogFile="true"/>
+    <include file="changes/061-identity-jira-mapping.sql" relativeToChangelogFile="true"/>
 
     <!-- Last element, run on every update: gives every table above the policy tenant_guard (KAN-253, AC-001.31). -->
     <changeSet id="053-platform-tenant-guard-policies" author="platform" runAlways="true" runOnChange="true"
