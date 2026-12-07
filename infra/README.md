@@ -74,10 +74,13 @@ start). Changing a database password in the env file later does not change it in
 (`dc exec db psql -U postgres -c "ALTER ROLE tsolve PASSWORD '...'"`), or reset the volume (loses all data).
 
 The Registry database is the exception for a volume made before it existed: run `infra/scripts/registry-db-init.sh`
-once on the VPS (after the merge, before the deploy that sets `REGISTRY_DB_*` and `CATALOG_SECRET_KEY`; recreate `db`
+on the VPS (after the merge, before the deploy that sets `REGISTRY_DB_*` and `CATALOG_SECRET_KEY`; recreate `db`
 first so it holds the variables): `dc up -d db && dc exec -T db sh -s < infra/scripts/registry-db-init.sh`. It is
 idempotent and leaves an existing role (and its password) as it is. A developer runs the same script against the local
 `db`; there is no separate local compose file.
+
+**An existing volume where the script ran before must re-run it** to give the Registry user the `pg_read_all_stats`
+grant; without the grant the Workspace database size metric is missing.
 
 Once `backend` has started with `REGISTRY_DB_URL` and `CATALOG_SECRET_KEY` (so Liquibase has created `tenant_workspace`)
 and `TSOLVE_DEMO_WORKSPACE_ID` is set in `/srv/tsolve/staging/.env`, adopt the existing Workspace into the Registry with
