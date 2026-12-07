@@ -24,6 +24,25 @@ export const handlers: HttpHandler[] = [
     return HttpResponse.json({ count: unreadCount() });
   }),
 
+  // The unread-count stream (AC-002.7): the current count at once, then silence until the client closes it.
+  http.get('*/api/v1/notifications/stream', ({ request }) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(`event: unread-count\ndata: {"count":${unreadCount()}}\n\n`),
+        );
+        request.signal.addEventListener('abort', () => {
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
+        });
+      },
+    });
+    return new HttpResponse(body, { headers: { 'Content-Type': 'text/event-stream' } });
+  }),
+
   http.post('*/api/v1/notifications/read-all', async () => {
     await delay(MOCK_DELAY_MS);
     const now = new Date().toISOString();

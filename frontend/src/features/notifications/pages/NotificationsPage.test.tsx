@@ -141,6 +141,14 @@ describe('NotificationsPage', () => {
     seed();
     let calls = 0;
     server.use(
+      // A silent stream: its first count would reload the list and replace the error shown here.
+      http.get(
+        '*/api/v1/notifications/stream',
+        () =>
+          new HttpResponse(new ReadableStream(), {
+            headers: { 'Content-Type': 'text/event-stream' },
+          }),
+      ),
       http.get('*/api/v1/notifications', () => {
         calls += 1;
         return calls === 1 ? new HttpResponse(null, { status: 500 }) : undefined;

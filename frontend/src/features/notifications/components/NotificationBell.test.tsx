@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -7,6 +8,19 @@ import { renderApp, renderWithProviders } from '@/test/render';
 import { makeNotification } from '../mocks/data';
 import { setNotifications } from '../mocks/state';
 import { NotificationItem } from './NotificationItem';
+
+// These tests drive the badge through REST; a silent stream keeps the stream's own count out of them.
+beforeEach(() => {
+  server.use(
+    http.get(
+      '*/api/v1/notifications/stream',
+      () =>
+        new HttpResponse(new ReadableStream(), {
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
+    ),
+  );
+});
 
 /** Answers the unread count with `count` and tells when the app has asked for it. */
 function countIs(count: number) {

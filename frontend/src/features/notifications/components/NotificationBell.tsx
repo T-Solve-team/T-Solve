@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { useGetUnreadNotificationCount, useListNotifications } from '@/shared/api';
 import { paths } from '@/shared/routing';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
+import { useNotificationStream } from '../hooks/useNotificationStream';
 import { useOpenNotification } from '../hooks/useNotificationActions';
 import styles from './NotificationBell.module.css';
 import { NotificationItem } from './NotificationItem';
@@ -17,6 +18,7 @@ const BADGE_CAP = 99;
 /** Header bell: unread badge and a dropdown with the newest five notifications (AC-002.2, AC-002.4). */
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
+  useNotificationStream();
   // A failed count keeps the last one shown and shows no error (AC-002.5): only `data` is read.
   const unread = useGetUnreadNotificationCount().data?.count ?? 0;
   const label = unread > BADGE_CAP ? `${BADGE_CAP}+` : String(unread);
