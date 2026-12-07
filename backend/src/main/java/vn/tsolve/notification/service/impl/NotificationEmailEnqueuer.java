@@ -21,6 +21,7 @@ import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.worker.exception.EmailOutboxUnavailableException;
 import vn.tsolve.worker.service.EmailOutboxService;
 
 /**
@@ -95,7 +96,8 @@ public class NotificationEmailEnqueuer {
         String workspaceName = workspace == null ? null : workspace.companyName();
         // A failed lookup only drops the Jira button, never the email.
         String jiraSite = safely(() -> jira.current().map(JiraAccount::siteUrl).orElse(null));
-        for (NotificationStored.Entry entry : entries) {
+        for (int index = 0; index < entries.size(); index++) {
+            NotificationStored.Entry entry = entries.get(index);
             try {
                 // Re-checked now: the Account may have been deactivated since the row was written (AC-007.4).
                 TSolveUser recipient =
@@ -113,6 +115,14 @@ public class NotificationEmailEnqueuer {
                         workspaceName,
                         origin,
                         jiraSite)));
+            } catch (EmailOutboxUnavailableException outage) {
+                // The Jobs database is down: every further queue call would wait for a connection on the sender's
+                // thread (BUG-164, BUG-226), so stop and say it once.
+                LOG.warn(
+                        "Notification emails not queued: {} of {} (the email outbox is unavailable)",
+                        entries.size() - index,
+                        entries.size());
+                return;
             } catch (RuntimeException failure) {
                 // The exception text may carry the address or the mail itself.
                 logNotQueued(entry);
