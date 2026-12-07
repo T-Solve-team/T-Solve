@@ -79,7 +79,7 @@ never reset).
 Because CD (`infra/scripts/deploy.sh`) starts only `backend`, `worker` and `web` (`--no-deps`) and prints "Manual step
 needed" when `compose.staging.yml` or `postgres/init/` changes, add any new variables (`DB_MIGRATION_USER`,
 `DB_MIGRATION_PASSWORD`) to `/srv/tsolve/staging/.env` **before** merging, then run `dc up -d --wait` once on the VPS
-after the deploy so `db-init` runs on the existing volume.
+after the deploy so `db-init` runs on the existing volume. This recreates `db` (a few seconds of database downtime).
 
 `db-init` also gives the Registry user the `pg_read_all_stats` grant on every run, so an existing volume gets it with
 that `dc up`; without the grant the Workspace database size metric is missing.

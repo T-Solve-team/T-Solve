@@ -21,20 +21,14 @@ x-backend-env: &backend-env
     - ${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}
 
 # The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
-# client and the provisioner client). `environment:` wins over `env_file:`, so blank them here (the empty string is
-# placed on the next YAML line so static credential scans do not flag a literal value on the key line). Blank
+# client and the provisioner client). `environment:` wins over `env_file:`, so blank them here. Blank
 # KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* only keep Keycloak provisioning off, which this stack does not use.
 x-no-unrelated-secrets: &no-unrelated-secrets
-  POSTGRES_PASSWORD:
-    ""
-  KEYCLOAK_DB_PASSWORD:
-    ""
-  GOOGLE_CLIENT_ID:
-    ""
-  GOOGLE_CLIENT_SECRET:
-    ""
-  KEYCLOAK_ADMIN_CLIENT_SECRET:
-    ""
+  POSTGRES_PASSWORD: ""
+  KEYCLOAK_DB_PASSWORD: ""
+  GOOGLE_CLIENT_ID: ""
+  GOOGLE_CLIENT_SECRET: ""
+  KEYCLOAK_ADMIN_CLIENT_SECRET: ""
 
 services:
   caddy:

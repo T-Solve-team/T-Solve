@@ -33,6 +33,7 @@ class DataPlaneRolesIT {
             PostgresTestBase.JOBS_DB,
             PostgresTestBase.REGISTRY_DB,
             PostgresTestBase.TEMPLATE_DB,
+            "template1",
             "postgres");
 
     @Test
@@ -62,9 +63,18 @@ class DataPlaneRolesIT {
                 assertThat(attrs.replication())
                         .as("%s replication", user.name())
                         .isFalse();
-                assertThat(attrs.memberCount())
-                        .as("%s role memberships", user.name())
-                        .isZero();
+                if (PostgresTestBase.REGISTRY_USER.equals(user.name())) {
+                    assertThat(attrs.memberCount())
+                            .as("%s role memberships", user.name())
+                            .isOne();
+                    assertThat(attrs.hasReadAllStats())
+                            .as("%s member of pg_read_all_stats", user.name())
+                            .isTrue();
+                } else {
+                    assertThat(attrs.memberCount())
+                            .as("%s role memberships", user.name())
+                            .isZero();
+                }
             }
         }
     }
@@ -113,6 +123,14 @@ class DataPlaneRolesIT {
                     .satisfies(
                             ex -> assertThat(((SQLException) ex).getSQLState()).isEqualTo("42501"));
         }
+
+        assertThatThrownBy(() -> DriverManager.getConnection(
+                        PostgresTestBase.url("template1"),
+                        PostgresTestBase.OWNER_USER,
+                        PostgresTestBase.OWNER_PASSWORD))
+                .as("owner refused on template1")
+                .isInstanceOf(SQLException.class)
+                .satisfies(ex -> assertThat(((SQLException) ex).getSQLState()).isEqualTo("42501"));
     }
 
     @Test
@@ -197,18 +215,26 @@ class DataPlaneRolesIT {
     @Test
     @DisplayName("edge 74 an existing T-Solve user that is a superuser or BYPASSRLS stops db-init and names the role")
     void edge74_existingUserWithSuperuserOrBypassrlsStopsInitAndNamesRole() throws Exception {
+        assertPrivilegedRoleStopsInit(PostgresTestBase.JOBS_USER, "BYPASSRLS", "NOBYPASSRLS");
+        assertPrivilegedRoleStopsInit(PostgresTestBase.JOBS_USER, "SUPERUSER", "NOSUPERUSER");
+    }
+
+    private static void assertPrivilegedRoleStopsInit(String roleName, String grantAttr, String revokeAttr)
+            throws Exception {
         try (Connection superConn = PostgresTestBase.superuserConnection("postgres");
                 Statement st = superConn.createStatement()) {
-            st.execute("ALTER ROLE \"" + PostgresTestBase.JOBS_USER + "\" BYPASSRLS");
+            st.execute("ALTER ROLE \"" + roleName + "\" " + grantAttr);
         }
 
         try {
             ExecResult result =
                     PostgresTestBase.instance().execInContainer("sh", "/docker-entrypoint-initdb.d/10-tsolve-dbs.sh");
             String output = result.getStdout() + "\n" + result.getStderr();
-            assertThat(result.getExitCode()).as("init script exit code").isNotZero();
-            assertThat(output).contains(PostgresTestBase.JOBS_USER);
-            assertThat(output).containsIgnoringCase("BYPASSRLS");
+            assertThat(result.getExitCode())
+                    .as("init script exit code for %s", grantAttr)
+                    .isNotZero();
+            assertThat(output).contains(roleName);
+            assertThat(output).containsIgnoringCase(grantAttr);
             assertThat(output)
                     .doesNotContain(
                             PostgresTestBase.SUPERUSER_PASSWORD,
@@ -220,7 +246,7 @@ class DataPlaneRolesIT {
         } finally {
             try (Connection superConn = PostgresTestBase.superuserConnection("postgres");
                     Statement st = superConn.createStatement()) {
-                st.execute("ALTER ROLE \"" + PostgresTestBase.JOBS_USER + "\" NOBYPASSRLS");
+                st.execute("ALTER ROLE \"" + roleName + "\" " + revokeAttr);
             }
         }
     }
@@ -239,7 +265,8 @@ class DataPlaneRolesIT {
     private static RoleAttributes readRoleAttributes(Connection conn, String roleName) throws SQLException {
         String sql = """
                 SELECT r.rolcanlogin, r.rolcreatedb, r.rolcreaterole, r.rolsuper, r.rolbypassrls, r.rolreplication,
-                       (SELECT COUNT(*) FROM pg_auth_members m WHERE m.member = r.oid)
+                       (SELECT COUNT(*) FROM pg_auth_members m WHERE m.member = r.oid),
+                       pg_has_role(r.rolname, 'pg_read_all_stats', 'MEMBER')
                 FROM pg_roles r
                 WHERE r.rolname = ?
                 """;
@@ -256,7 +283,8 @@ class DataPlaneRolesIT {
                         rs.getBoolean(4),
                         rs.getBoolean(5),
                         rs.getBoolean(6),
-                        rs.getInt(7));
+                        rs.getInt(7),
+                        rs.getBoolean(8));
             }
         }
     }
@@ -278,5 +306,6 @@ class DataPlaneRolesIT {
             boolean superUser,
             boolean bypassRls,
             boolean replication,
-            int memberCount) {}
+            int memberCount,
+            boolean hasReadAllStats) {}
 }

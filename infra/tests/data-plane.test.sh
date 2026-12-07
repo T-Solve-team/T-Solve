@@ -337,30 +337,78 @@ check_t10() {
   fi
 }
 
+check_compose_secrets() {
+  local label="$1" yaml="$2" line val
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^[[:space:]]*(-[[:space:]]*)?[A-Za-z0-9_]*(PASSWORD|SECRET|TOKEN|_KEY)[[:space:]]*:[[:space:]]*(.*)$ ]]; then
+      val="${BASH_REMATCH[3]}"
+      val="${val%% #*}"
+      val="${val#"${val%%[![:space:]]*}"}"
+      val="${val%"${val##*[![:space:]]}"}"
+      if [[ "$val" == '""' || "$val" == "''" ]]; then
+        continue
+      fi
+      val="${val%\"}"
+      val="${val#\"}"
+      val="${val%\'}"
+      val="${val#\'}"
+      if [[ ! "$val" =~ ^\$\{[A-Za-z0-9_]+(:\?[^}]*)?\}$ ]]; then
+        note "$label: credential line not \${VAR}, \${VAR:?...}, or \"\": $line"
+        return 1
+      fi
+    fi
+  done <<<"$yaml"
+  return 0
+}
+
 check_t11() {
-  local ok=1 f line val
+  local ok=1 f line wdir lenv senv lc hc sc out rc
+  wdir="$(cygpath -m "$WORK" 2>/dev/null || echo "$WORK")"
+  lenv="$wdir/local.env"
+  senv="$wdir/staging.env"
+  lc="$(cygpath -m "$LOCAL_COMPOSE" 2>/dev/null || echo "$LOCAL_COMPOSE")"
+  hc="$(cygpath -m "$HOST_DEV_COMPOSE" 2>/dev/null || echo "$HOST_DEV_COMPOSE")"
+  sc="$(cygpath -m "$STAGING_COMPOSE" 2>/dev/null || echo "$STAGING_COMPOSE")"
+
   for f in "$LOCAL_COMPOSE" "$HOST_DEV_COMPOSE" "$STAGING_COMPOSE"; do
     if [[ ! -f "$f" ]]; then
       ok=0
       note "missing compose file: $f"
-      continue
     fi
-    while IFS= read -r line; do
-      [[ "$line" =~ ^[[:space:]]*# ]] && continue
-      if [[ "$line" =~ ^[[:space:]]*(-[[:space:]]*)?[A-Za-z0-9_]*(PASSWORD|SECRET|TOKEN|_KEY)[[:space:]]*[:=][[:space:]]*(.+)$ ]]; then
-        val="${BASH_REMATCH[3]}"
-        val="${val%% #*}"
-        val="${val%\"}"
-        val="${val#\"}"
-        val="${val%\'}"
-        val="${val#\'}"
-        if [[ ! "$val" =~ ^\$\{[A-Za-z0-9_]+(:\?[^}]*)?\}$ ]]; then
-          ok=0
-          note "$(basename "$f"): credential line not \${VAR} or \${VAR:?...}: $line"
-        fi
-      fi
-    done <"$f"
   done
+
+  if [[ -f "$LOCAL_COMPOSE" ]]; then
+    out="$(TSOLVE_ENV_FILE="$lenv" docker compose -f "$lc" --env-file "$lenv" config --no-interpolate 2>&1)"
+    rc=$?
+    if [[ $rc -ne 0 ]]; then
+      ok=0
+      note "docker-compose.yml config --no-interpolate failed (rc $rc)"
+    elif ! check_compose_secrets "docker-compose.yml" "$out"; then
+      ok=0
+    fi
+  fi
+
+  if [[ -f "$LOCAL_COMPOSE" && -f "$HOST_DEV_COMPOSE" ]]; then
+    out="$(TSOLVE_ENV_FILE="$lenv" docker compose -f "$lc" -f "$hc" --env-file "$lenv" config --no-interpolate 2>&1)"
+    rc=$?
+    if [[ $rc -ne 0 ]]; then
+      ok=0
+      note "compose.host-dev.yml config --no-interpolate failed (rc $rc)"
+    elif ! check_compose_secrets "compose.host-dev.yml" "$out"; then
+      ok=0
+    fi
+  fi
+
+  if [[ -f "$STAGING_COMPOSE" ]]; then
+    out="$(TSOLVE_ENV_FILE="$senv" docker compose -f "$sc" --env-file "$senv" config --no-interpolate 2>&1)"
+    rc=$?
+    if [[ $rc -ne 0 ]]; then
+      ok=0
+      note "compose.staging.yml config --no-interpolate failed (rc $rc)"
+    elif ! check_compose_secrets "compose.staging.yml" "$out"; then
+      ok=0
+    fi
+  fi
 
   for f in "$LOCAL_ENV_EXAMPLE" "$STAGING_ENV_EXAMPLE"; do
     if [[ ! -f "$f" ]]; then
@@ -520,6 +568,11 @@ for pair in "$APP_DB:$APP_USER:$APP_PW" "$KC_DB:$KC_USER:$KC_PW" "$JOBS_DB:$JOBS
   fi
 done
 
+if [[ "$(sql "$V2" postgres "select pg_has_role('$REG_USER','pg_read_all_stats','MEMBER')")" != "t" ]]; then
+  t6_ok=0
+  note "V2 $REG_USER is not a member of pg_read_all_stats"
+fi
+
 if [[ $t6_ok -eq 1 ]]; then
   pass "T6 edge 74 an existing volume ends in the same state as a new one"
 else
@@ -585,6 +638,11 @@ fi
 if [[ "$(sql "$V1" postgres "select oid, rolpassword from pg_authid where rolname='$REG_USER'")" != "$REG_ROLE_BEFORE" ]]; then
   t8_ok=0
   note "partial state: registry role changed"
+fi
+
+if [[ "$(sql "$V1" postgres "select pg_has_role('$REG_USER','pg_read_all_stats','MEMBER')")" != "t" ]]; then
+  t8_ok=0
+  note "V1 $REG_USER is not a member of pg_read_all_stats"
 fi
 
 if [[ $t8_ok -eq 1 ]]; then

@@ -23,6 +23,11 @@ create_db "${JOBS_DB_NAME:-tsolve_staging_jobs}" "$JOBS_DB_USER" "$JOBS_DB_PASSW
 : "${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD (the Registry database owner's password)}"
 : "${REGISTRY_DB_NAME:=tsolve_staging_registry}"
 create_db "${REGISTRY_DB_NAME}" "$REGISTRY_DB_USER" "$REGISTRY_DB_PASSWORD"
+# The Registry user reads pg_database_size of every Workspace database for the metrics (AC-016.5, D3): a predefined
+# role, so it stays neither superuser nor BYPASSRLS. Keep in step with infra/scripts/registry-db-init.sh.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres -v dbuser="$REGISTRY_DB_USER" <<'SQL'
+GRANT pg_read_all_stats TO :"dbuser";
+SQL
 
 # pgvector: creating the extension needs the superuser, so it is done here (the Liquibase changelog's
 # CREATE EXTENSION IF NOT EXISTS then finds it and does nothing).
