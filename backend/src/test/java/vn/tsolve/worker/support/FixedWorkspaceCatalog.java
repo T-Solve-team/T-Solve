@@ -40,6 +40,26 @@ public class FixedWorkspaceCatalog implements WorkspaceCatalog {
     }
 
     @Override
+    public List<WorkspaceSummary> findAll() {
+        return workspaces.entrySet().stream()
+                .map(entry -> summary(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    @Override
+    public Map<WorkspaceStatus, Long> countByStatus() {
+        return Map.of(
+                WorkspaceStatus.ACTIVE,
+                workspaces.values().stream()
+                        .filter(status -> status == WorkspaceStatus.ACTIVE)
+                        .count(),
+                WorkspaceStatus.SUSPENDED,
+                workspaces.values().stream()
+                        .filter(status -> status == WorkspaceStatus.SUSPENDED)
+                        .count());
+    }
+
+    @Override
     public WorkspaceSummary linkJiraSite(String siteUrl) {
         throw new UnsupportedOperationException("not used by the worker");
     }
@@ -51,6 +71,13 @@ public class FixedWorkspaceCatalog implements WorkspaceCatalog {
 
     private static WorkspaceSummary summary(UUID id, WorkspaceStatus status) {
         return new WorkspaceSummary(
-                id, "ws-" + id, status, "example.test", Optional.empty(), Optional.empty(), Optional.empty());
+                id,
+                "ws-" + id,
+                "Company " + id,
+                status,
+                "example.test",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
     }
 }

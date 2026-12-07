@@ -24,7 +24,14 @@ class CatalogJiraWorkspaceLookupTest {
 
     private static WorkspaceSummary summary(UUID id, WorkspaceStatus status, String cloudId) {
         return new WorkspaceSummary(
-                id, "site", status, "site.example", Optional.empty(), Optional.empty(), Optional.of(cloudId));
+                id,
+                "site",
+                "Site Co",
+                status,
+                "site.example",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(cloudId));
     }
 
     private static ObjectProvider<WorkspaceCatalog> providerWith(WorkspaceCatalog catalog) {

@@ -12,6 +12,9 @@ public sealed interface HostKind {
 
     record Admin() implements HostKind {}
 
-    /** No Workspace site: bare, {@code www.}, {@code staging.}, deep, foreign or missing host, or an invalid label. */
+    /** The bare base domain (AC-002.26): binds no Workspace and looks nothing up, like {@code admin.}. */
+    record BaseDomain() implements HostKind {}
+
+    /** No Workspace site: {@code www.}, {@code staging.}, deep, foreign or missing host, or an invalid label. */
     record NotASite() implements HostKind {}
 }
