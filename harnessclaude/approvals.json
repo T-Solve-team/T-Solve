@@ -387,8 +387,8 @@
     }
   },
   "identity": {
-    "specHash": "e84ef2e8711bce1044ee21504b382dd314295a883f6378d59b9724f57a945069",
-    "approvedAt": "2026-12-06T11:41:03.888Z",
+    "specHash": "7657188ad11d61baffcfe1610614f073541e3be7cee043c9721be7b5c9dea9cf",
+    "approvedAt": "2026-12-07T15:10:49.743Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -621,6 +621,7 @@
       "AC-013.22": "IF a request of AC-013.2 or AC-013.19 is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller lacks the Admin role, THEN 403 MSG08; in both cases it SHALL queue no run and return no run result.",
       "AC-013.23": "THE backend SHALL publish for every Workspace the gauges  (the end time, in Unix seconds, of the last  run) and  (the end time of the last  run), read from the stored runs of AC-013.19 once at start-up and then every  minutes; a Workspace with no run of that result SHALL have no such series (platform WP-11; platform Task 34).",
       "AC-013.24": "IF reading one Workspace's runs for AC-013.23 fails, THEN THE backend SHALL leave out only that Workspace's series and log the site name (platform WP-11).",
+      "AC-013.25": "IF a Jira user in the synchronised set shares an email with another Jira user in that set (ignoring case), or the user's Jira account id is already linked to an Account that the run does not match by email, THEN THE run SHALL skip that user before applying AC-013.5 or AC-013.6, report  for that user, and preserve any existing links involved in the conflict.",
       "AC-014.1": "THE backend SHALL add to every  and  (AC-004.9, AC-007.8) the fields  ( or ),  (,  or null),  (boolean) and  (boolean, AC-013.13).",
       "AC-014.2": "WHILE User Detail shows an Account with source JIRA, THE web app SHALL show its email, full name, Department and the Roles Project Manager and Resolver read-only, each labelled \"From Jira\", and SHALL let the Admin change only Admin, Knowledge Manager, the managed Spaces and the status; WHILE it shows an Account with source T_SOLVE, THE web app SHALL also let the Admin change its Department, and SHALL show the Roles Project Manager and Resolver as not assignable by hand.",
       "AC-014.3": "WHILE the User List or User Detail shows an Account with ,  or the reason , THE web app SHALL show the mark \"Department conflict\", \"Hand-over open\" or \"Removed from Jira\" beside it.",

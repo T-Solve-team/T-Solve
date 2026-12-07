@@ -2652,3 +2652,4 @@
 {"ts":"2026-12-07T15:08:36.180Z","type":"feature-status","module":"identity","feature":"active-users-24h-gauge","from":null,"to":"pending"}
 {"ts":"2026-12-07T15:08:36.231Z","type":"feature-status","module":"identity","feature":"jira-user-sync-gauges","from":null,"to":"pending"}
 {"ts":"2026-12-07T15:08:36.281Z","type":"feature-status","module":"identity","feature":"ops-grafana-client","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:10:49.745Z","type":"spec-approved","module":"identity","specHash":"7657188ad11d61baffcfe1610614f073541e3be7cee043c9721be7b5c9dea9cf"}
