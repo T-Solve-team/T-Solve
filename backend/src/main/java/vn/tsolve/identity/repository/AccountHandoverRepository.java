@@ -48,6 +48,10 @@ public class AccountHandoverRepository {
                 Map.of("users", userIds, "spaces", lockedSpaceIds));
     }
 
+    public void closeForAccount(UUID userId) {
+        jdbc.update("DELETE FROM account_handover WHERE user_id = :user", Map.of("user", userId));
+    }
+
     public void closeCoveredSpaces(Collection<UUID> lockedSpaceIds) {
         if (lockedSpaceIds.isEmpty()) return;
         jdbc.update("""

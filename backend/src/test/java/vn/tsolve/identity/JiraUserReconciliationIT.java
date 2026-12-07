@@ -429,6 +429,72 @@ class JiraUserReconciliationIT {
     }
 
     @Test
+    void closesOpenHandoverOnReactivation_AC_013_15() {
+        UUID back = account("back", "JIRA", "DEACTIVATED", "REMOVED_FROM_JIRA", "KNOWLEDGE_MANAGER");
+        UUID stays = account("stays", "JIRA", "DEACTIVATED", "REMOVED_FROM_JIRA", "KNOWLEDGE_MANAGER");
+        UUID first = space("First", back);
+        UUID second = space("Second", back);
+        UUID other = space("Other", stays);
+        for (UUID[] row : new UUID[][] {{back, first}, {back, second}, {stays, other}}) {
+            db.update("""
+                    INSERT INTO account_handover(user_id, space_id)
+                    SELECT ?, space_id FROM space WHERE public_id = ?
+                    """, row[0], row[1]);
+        }
+
+        assertThat(reconcile(snapshot(user("back"))).reactivated()).isEqualTo(1);
+
+        assertThat(account(back)).containsEntry("status", "ACTIVE");
+        assertThat(handoverSpaces(back)).isEmpty();
+        assertThat(handoverSpaces(stays)).containsExactly(other);
+    }
+
+    @Test
+    void leavesConflictingUsersAccountUntouched_AC_013_25() {
+        UUID same = account("same", "JIRA", "ACTIVE", null);
+        UUID removed = account("removed", "JIRA", "DEACTIVATED", "REMOVED_FROM_JIRA");
+        UUID owner = account("owner", "JIRA", "ACTIVE", null);
+        addLink("first", same);
+        addLink("third", owner);
+        var support = department("Support");
+        db.update(
+                "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?)"
+                        + " WHERE id = ?",
+                support.departmentId(),
+                same);
+        var project = project(support, "LIVE", "ACTIVE");
+        addMember(project, same, "PROJECT_MANAGER");
+        addMember(project, owner, "MEMBER");
+        var beforeSame = account(same);
+        var beforeRemoved = account(removed);
+        var beforeOwner = account(owner);
+
+        var result = reconcile(snapshot(
+                roleMapping(),
+                List.of(project),
+                List.of(
+                        new User("first", "One", "SAME@example.test"),
+                        new User("second", "Two", "same@example.test"),
+                        new User("third", "Three", "elsewhere@example.test"),
+                        new User("fourth", "Four", "removed@example.test"),
+                        new User("fifth", "Five", "removed@example.test"),
+                        user("other")),
+                Map.of(),
+                Map.of(project.projectId(), Map.of("resolver", Set.of("other", "second")))));
+
+        assertThat(result.skipped()).extracting(SkippedUser::reason).containsOnly(SkipReason.IDENTITY_CONFLICT);
+        assertThat(result.deactivated()).isZero();
+        assertThat(account(same)).isEqualTo(beforeSame);
+        assertThat(account(removed)).isEqualTo(beforeRemoved);
+        assertThat(account(owner)).isEqualTo(beforeOwner);
+        assertThat(members(project))
+                .containsEntry(same, "PROJECT_MANAGER")
+                .containsEntry(owner, "MEMBER")
+                .containsEntry(accountId("other"), "MEMBER")
+                .hasSize(3);
+    }
+
+    @Test
     void preservesUnmatchedManualAccount_AC_013_17() {
         UUID id = account("manual", "T_SOLVE", "ACTIVE", null, "ADMIN");
         addLink("old", id);

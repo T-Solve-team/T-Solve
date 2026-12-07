@@ -116,6 +116,8 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         List<User> eligible = new ArrayList<>();
         Set<UUID> present = new HashSet<>();
         Set<UUID> protectedLinks = new HashSet<>();
+        // Accounts of conflicting users stay as they are for the whole run (AC-013.25).
+        Set<UUID> untouched = new HashSet<>();
         for (User user : snapshot.users()) {
             String email = normalize(user.email());
             AccountState match = byEmail.get(email);
@@ -127,9 +129,13 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
                 if (owner != null) {
                     present.add(owner);
                     protectedLinks.add(owner);
+                    untouched.add(owner);
                 }
-                if (match != null && match.jiraAccountId() != null) {
-                    protectedLinks.add(match.id());
+                if (match != null) {
+                    untouched.add(match.id());
+                    if (match.jiraAccountId() != null) {
+                        protectedLinks.add(match.id());
+                    }
                 }
                 skipped.add(new SkippedUser(user.displayName(), SkipReason.IDENTITY_CONFLICT));
             } else {
@@ -139,12 +145,12 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         eligible.removeIf(user -> {
             AccountState match = byEmail.get(normalize(user.email()));
             if (match == null
-                    || !protectedLinks.contains(match.id())
-                    || user.accountId().equals(match.jiraAccountId())) {
+                    || !untouched.contains(match.id())
+                    || protectedLinks.contains(match.id()) && user.accountId().equals(match.jiraAccountId())) {
                 return false;
             }
-            // A second user must not replace a link protected by AC-013.25. Report the failed replacement per
-            // AC-001.79.
+            // A second user must not change an Account left untouched by AC-013.25 or replace its link. Report it
+            // per AC-001.79.
             skipped.add(new SkippedUser(user.displayName(), SkipReason.IDENTITY_CONFLICT));
             return true;
         });
@@ -163,7 +169,7 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
                     .ifPresent(id -> synchronizedAccounts.put(user.accountId(), id));
         }
 
-        reconcileMemberships(snapshot, before, activeProjects, synchronizedAccounts);
+        reconcileMemberships(snapshot, before, activeProjects, synchronizedAccounts, untouched);
         repository.deriveProjectRoles();
         Set<UUID> warned = deactivateMissing(before, present);
         List<AccountState> after = repository.accounts();
@@ -213,6 +219,9 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
                 || previous.departmentConflict() != conflict
                 || previous.reason() == DeactivationReason.REMOVED_FROM_JIRA) {
             repository.updateJiraFields(id, name, department, conflict);
+            if (previous != null && previous.reason() == DeactivationReason.REMOVED_FROM_JIRA) {
+                handovers.closeForAccount(id);
+            }
         }
         return Optional.of(id);
     }
@@ -257,7 +266,8 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
             JiraUserSnapshot snapshot,
             List<AccountState> before,
             List<UUID> projects,
-            Map<String, UUID> synchronizedAccounts) {
+            Map<String, UUID> synchronizedAccounts,
+            Set<UUID> untouched) {
         if (projects.isEmpty()) {
             return;
         }
@@ -280,7 +290,14 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
                     }
                 }
             }
-            repository.replaceMemberships(project, current.getOrDefault(project, Map.of()), desired);
+            Map<UUID, String> existing = current.getOrDefault(project, Map.of());
+            untouched.forEach(account -> {
+                String kept = existing.get(account);
+                if (kept != null) {
+                    desired.put(account, kept);
+                }
+            });
+            repository.replaceMemberships(project, existing, desired);
         }
     }
 
