@@ -2681,3 +2681,6 @@
 {"ts":"2026-12-07T20:44:53.246Z","type":"feature-status","module":"notification","feature":"notification-sender-ports","from":"pending","to":"in-progress"}
 {"ts":"2026-12-07T21:17:07.015Z","type":"commit-recorded","module":"notification","repo":"default","sha":"c03dafc52b47597aec5a64a1af36ff6f73c48bd6"}
 {"ts":"2026-12-07T21:17:07.063Z","type":"feature-status","module":"notification","feature":"notification-retention","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T21:30:17.216Z","type":"feature-status","module":"notification","feature":"notification-retention","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T21:30:17.255Z","type":"feature-status","module":"notification","feature":"notification-retention","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T21:30:17.432Z","type":"commit-recorded","module":"notification","repo":"default","sha":"724254cd8ced3f563c7986b88f5c77ab5fedde84"}
