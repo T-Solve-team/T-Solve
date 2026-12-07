@@ -37,3 +37,7 @@ All 50 ACs have tests and every run is green. One High defect: the BUG-226 fix d
 
 ## Test Report
 Backend (`mvn verify` with `-Dtest` / `-Dit.test` limited to notification, SessionStatus, SolutionNotifier, SolutionFormTicket, TicketPublication, Review*IT, TicketDecisionIT, AuditRecordingIT and ConventionGuardIT): 78 unit and 112 IT, 0 failures, BUILD SUCCESS. Frontend (`vitest run` on features/notifications, shared/api and app): 20 files, 237 tests, 0 failures. I did not re-run the full verify.
+
+## Attempt 2 — 2026-12-08 — verdict: pass (MERGE)
+
+The blocking BUG-226 finding is fixed by `84ba969e` (`NotificationCommitBatch`: one outbox attempt per committed batch during an outage, one PII-free WARN, rows kept, a later transaction retries; state scoped to the transaction's completion callback). `NotificationOutboxOutageBatchBugTest` fails without the fix. Re-run: notification unit tests and ITs, `SolutionNotifierTest`, `ReviewDecisionApiIT`, `TicketDecisionIT`, `ConventionGuardIT` — 45 unit, 92 IT, 0 failures. Non-blocking: a `notify` called from inside another write's `afterCompletion` can miss the summary WARN (not a regression); the SSE stream is still untested on a real servlet container; the stream send pool is shared.
