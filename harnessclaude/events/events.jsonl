@@ -2644,4 +2644,9 @@
 {"ts":"2026-12-07T18:06:17.249Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"pending","to":"in-progress"}
 {"ts":"2026-12-07T18:06:17.557Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T18:06:19.060Z","type":"commit-recorded","module":"chatbot","repo":"default","sha":"9cd86e8da00ae7419a2fa1eececd8202b77ff77f"}
+{"ts":"2026-12-07T15:55:32.575Z","type":"feature-status","module":"dashboard-audit","feature":"knowledge-source-audit-action","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:56:52.868Z","type":"spec-approved","module":"dashboard-audit","specHash":"1db01cd5895c2c702a66d28eedd3f1807801d78577e8dfa49630bbd104ef83f8"}
+{"ts":"2026-12-07T17:54:42.795Z","type":"feature-status","module":"dashboard-audit","feature":"knowledge-source-audit-action","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T17:54:43.195Z","type":"feature-status","module":"dashboard-audit","feature":"knowledge-source-audit-action","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T17:55:01.492Z","type":"commit-recorded","module":"dashboard-audit","repo":"default","sha":"6455530e825c055aa6f615fbbe674d854cdd36f2"}
 {"ts":"2026-12-07T14:04:24.109Z","type":"spec-approved","module":"platform","specHash":"b395859c4a990bbe64dbdda31be193fd647b6092d1c725e4a2952bc43824ad22"}
