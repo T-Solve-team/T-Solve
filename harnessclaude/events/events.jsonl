@@ -2653,3 +2653,9 @@
 {"ts":"2026-12-07T15:08:36.231Z","type":"feature-status","module":"identity","feature":"jira-user-sync-gauges","from":null,"to":"pending"}
 {"ts":"2026-12-07T15:08:36.281Z","type":"feature-status","module":"identity","feature":"ops-grafana-client","from":null,"to":"pending"}
 {"ts":"2026-12-07T15:10:49.745Z","type":"spec-approved","module":"identity","specHash":"7657188ad11d61baffcfe1610614f073541e3be7cee043c9721be7b5c9dea9cf"}
+{"ts":"2026-12-07T14:05:00.808Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T14:05:00.985Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T14:05:01.173Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T14:05:01.376Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T14:05:01.555Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T14:05:01.738Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"evaluating","to":"passing"}
