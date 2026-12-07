@@ -1,8 +1,10 @@
 #!/bin/sh
 # Creates the Registry database and its owner on an EXISTING staging volume (the init script in infra/postgres/init
-# runs only on an empty one). Run it once, from the repo root on the VPS, after the env file has the REGISTRY_DB_* lines
+# runs only on an empty one). Run it from the repo root on the VPS, after the env file has the REGISTRY_DB_* lines
 # and the db container has been recreated with them:
 #   docker compose -f infra/compose.staging.yml --env-file /srv/tsolve/staging/.env exec -T db sh -s < infra/scripts/registry-db-init.sh
+# A volume where it ran before must RE-RUN it to get the pg_read_all_stats grant (without it the database size gauges
+# are missing).
 # The variables come from the db container environment. Idempotent: an existing role is left as it is (no ALTER ROLE,
 # so a changed REGISTRY_DB_PASSWORD is NOT applied), and only a missing database is created. Prints no password; psql
 # reads it with \getenv (psql 15+), so it is never on a command line.

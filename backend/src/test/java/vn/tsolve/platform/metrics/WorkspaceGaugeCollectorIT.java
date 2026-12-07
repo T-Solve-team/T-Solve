@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -355,6 +356,50 @@ class WorkspaceGaugeCollectorIT {
             });
         } finally {
             jobs.allowConnections(true);
+            jobs.close();
+        }
+    }
+
+    @Test
+    @DisplayName("AC-016.6 edge 151 a Jobs database that stalls is given up and drops only the job gauges")
+    void dropsOnlyJobGaugesWhenTheJobsDatabaseStalls_AC_016_6_edge_151() throws Exception {
+        JobsDatabase jobs = JobsDatabase.create();
+        try {
+            run(shared, jobs.dataSource(), GarageTestBase.endpoint(), harness -> {
+                SimpleMeterRegistry meters = new SimpleMeterRegistry();
+                WorkspaceGaugeCollector collector = new WorkspaceGaugeCollector(
+                        harness.context().getBean(RegistryRepository.class),
+                        harness.storage(),
+                        new JobCountReader(
+                                PostgresTestBase.url(jobs.name),
+                                PostgresTestBase.JOBS_USER,
+                                PostgresTestBase.JOBS_PASSWORD,
+                                Duration.ofSeconds(1)),
+                        meters,
+                        new MetricsIntervalProperties(null));
+
+                // the server accepts the connection, then the count query waits on this lock for ever
+                try (Connection holder = jobs.dataSource().getConnection();
+                        Statement lock = holder.createStatement()) {
+                    holder.setAutoCommit(false);
+                    lock.execute("LOCK TABLE jobrunr_jobs IN ACCESS EXCLUSIVE MODE");
+
+                    CompletableFuture<Void> refresh = CompletableFuture.runAsync(collector::refresh);
+
+                    assertThat(refresh).succeedsWithin(Duration.ofSeconds(20));
+                    for (UUID id : List.of(shared.a(), shared.b())) {
+                        String site = shared.siteName(id);
+                        assertThat(gaugesOf(meters, JOBS_WAITING, site)).isEmpty();
+                        assertThat(gaugesOf(meters, JOBS_FAILED, site)).isEmpty();
+                        for (String name : List.of(INFO, DATABASE_BYTES, OBJECT_BYTES)) {
+                            assertThat(gaugesOf(meters, name, site))
+                                    .as("%s of %s with the Jobs database stalled", name, site)
+                                    .hasSize(1);
+                        }
+                    }
+                }
+            });
+        } finally {
             jobs.close();
         }
     }

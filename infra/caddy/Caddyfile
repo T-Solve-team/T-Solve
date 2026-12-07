@@ -38,8 +38,8 @@
 		output stdout
 		format json
 	}
-	@metrics path /actuator/prometheus
-	handle @metrics {
+	# A path matcher, not a named one: Caddy sorts it before every wider `handle` and every named matcher.
+	handle /actuator/prometheus* {
 		respond 404
 	}
 }

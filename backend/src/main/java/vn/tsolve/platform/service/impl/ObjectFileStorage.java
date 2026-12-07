@@ -167,11 +167,21 @@ public class ObjectFileStorage implements FileStorage {
         s3.deleteObject(request -> request.bucket(properties.bucket()).key(workspaceId + "/" + key));
     }
 
-    /** Sum of the object sizes under {@code prefix}, over every page of {@code pageSize} keys (Workspace gauges). */
+    /** {@link #prefixBytes(String, int, Duration)} with a 10 second limit per page. */
     public long prefixBytes(String prefix, int pageSize) {
+        return prefixBytes(prefix, pageSize, Duration.ofSeconds(10));
+    }
+
+    /**
+     * Sum of the object sizes under {@code prefix}, over every page of {@code pageSize} keys (Workspace gauges). Each
+     * page request, retries included, is given up after {@code callTimeout}.
+     */
+    public long prefixBytes(String prefix, int pageSize, Duration callTimeout) {
         long total = 0;
-        for (ListObjectsV2Response page : s3.listObjectsV2Paginator(
-                request -> request.bucket(properties.bucket()).prefix(prefix).maxKeys(pageSize))) {
+        for (ListObjectsV2Response page : s3.listObjectsV2Paginator(request -> request.bucket(properties.bucket())
+                .prefix(prefix)
+                .maxKeys(pageSize)
+                .overrideConfiguration(call -> call.apiCallTimeout(callTimeout)))) {
             total += page.contents().stream().mapToLong(S3Object::size).sum();
         }
         return total;

@@ -4,10 +4,17 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MultiGauge;
 import io.micrometer.core.instrument.MultiGauge.Row;
 import io.micrometer.core.instrument.Tags;
+import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -33,6 +40,7 @@ public class WorkspaceGaugeCollector {
     private static final String JOBS_WAITING = PREFIX + "jobs.waiting";
     private static final String JOBS_FAILED = PREFIX + "jobs.failed.24h";
     private static final int LIST_PAGE_SIZE = 1000;
+    private static final Duration CALL_TIMEOUT = Duration.ofSeconds(10);
 
     private interface Reading {
         long read() throws Exception;
@@ -46,16 +54,34 @@ public class WorkspaceGaugeCollector {
     private final MultiGauge objectBytes;
     private final MultiGauge jobsWaiting;
     private final MultiGauge jobsFailed;
+    private final Duration callTimeout;
+    // Its own thread: a slow run must not hold the shared scheduler thread of the other @Scheduled jobs. Not a bean on
+    // purpose, an executor or TaskScheduler bean makes Boot's shared scheduler back off.
+    private final ExecutorService runner = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("workspace-gauges").factory());
+    private Future<?> run = CompletableFuture.completedFuture(null);
 
+    @Autowired
     public WorkspaceGaugeCollector(
             RegistryRepository registry,
             ObjectFileStorage storage,
             JobCountReader jobs,
             MeterRegistry meters,
             MetricsIntervalProperties interval) {
+        this(registry, storage, jobs, meters, interval, CALL_TIMEOUT);
+    }
+
+    WorkspaceGaugeCollector(
+            RegistryRepository registry,
+            ObjectFileStorage storage,
+            JobCountReader jobs,
+            MeterRegistry meters,
+            MetricsIntervalProperties interval,
+            Duration callTimeout) {
         this.registry = registry;
         this.storage = storage;
         this.jobs = jobs;
+        this.callTimeout = callTimeout;
         this.info = MultiGauge.builder(PREFIX + "info").register(meters);
         this.databaseBytes =
                 MultiGauge.builder(DATABASE_BYTES).baseUnit("bytes").register(meters);
@@ -70,6 +96,18 @@ public class WorkspaceGaugeCollector {
             fixedDelayString =
                     "#{@'tsolve.metrics-vn.tsolve.platform.metrics.MetricsIntervalProperties'.interval().toMillis()}")
     void scheduledRefresh() {
+        // A run still going is not doubled or queued; the next interval tries again.
+        if (run.isDone()) {
+            run = runner.submit(this::refreshOrKeep);
+        }
+    }
+
+    @PreDestroy
+    void stop() {
+        runner.shutdownNow();
+    }
+
+    private void refreshOrKeep() {
         try {
             refresh();
         } catch (RuntimeException e) {
@@ -94,7 +132,7 @@ public class WorkspaceGaugeCollector {
                     tags,
                     site,
                     OBJECT_BYTES,
-                    () -> storage.prefixBytes(workspace.workspaceId() + "/", LIST_PAGE_SIZE));
+                    () -> storage.prefixBytes(workspace.workspaceId() + "/", LIST_PAGE_SIZE, callTimeout));
             read(waitingRows, tags, site, JOBS_WAITING, () -> jobs.waiting(workspace.workspaceId()));
             read(failedRows, tags, site, JOBS_FAILED, () -> jobs.failedLast24h(workspace.workspaceId()));
         }

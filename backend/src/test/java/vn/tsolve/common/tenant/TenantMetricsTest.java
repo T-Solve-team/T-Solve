@@ -91,6 +91,27 @@ class TenantMetricsTest {
         assertThat(calls.get(idB).get()).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("AC-016.1 edge 148 a failing catalog lookup tags _none, throws nothing and is not cached")
+    void tagsNoneWhenTheCatalogLookupThrowsAndAsksAgain_AC_016_1_edge_148() {
+        UUID idA = UUID.fromString("00000000-0000-4000-8000-00000000000a");
+        FakeTenantContext context = new FakeTenantContext();
+        AtomicInteger calls = new AtomicInteger();
+        TenantMetrics.install(context, id -> {
+            if (calls.incrementAndGet() == 1) {
+                throw new IllegalStateException("the Registry is restarting");
+            }
+            return Optional.of("bluefin");
+        });
+
+        context.runIn(idA, () -> {
+            assertThat(TenantMetrics.workspaceTag()).isEqualTo(Tag.of("workspace", "_none"));
+            assertThat(TenantMetrics.workspaceTag()).isEqualTo(Tag.of("workspace", "bluefin"));
+        });
+
+        assertThat(calls.get()).isEqualTo(2);
+    }
+
     private static final class FakeTenantContext implements TenantContext {
 
         private final ThreadLocal<UUID> current = new ThreadLocal<>();
