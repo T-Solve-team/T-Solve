@@ -22,7 +22,13 @@ import type {
   UseQueryResult,
 } from '@tanstack/react-query';
 
-import type { JiraMapping, JiraMappingOptions, ProblemDetail, ProblemResponse } from '../model';
+import type {
+  JiraMapping,
+  JiraMappingOptions,
+  JiraSyncRun,
+  ProblemDetail,
+  ProblemResponse,
+} from '../model';
 
 import { http } from '../../http';
 import type { ErrorType } from '../../http';
@@ -392,3 +398,177 @@ export function useGetJiraMappingOptions<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getGetJiraSyncRunUrl = () => {
+  return `/api/v1/identity/jira-sync`;
+};
+
+/**
+ * @summary Read the bound Workspace's last started Jira user sync as an Admin.
+ */
+export const getJiraSyncRun = async (
+  options?: Parameters<typeof http>[1],
+): Promise<JiraSyncRun> => {
+  return http<JiraSyncRun>(getGetJiraSyncRunUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetJiraSyncRunQueryKey = () => {
+  return [`/api/v1/identity/jira-sync`] as const;
+};
+
+export const getGetJiraSyncRunQueryOptions = <
+  TData = Awaited<ReturnType<typeof getJiraSyncRun>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJiraSyncRun>>, TError, TData>>;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetJiraSyncRunQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getJiraSyncRun>>> = ({ signal }) =>
+    getJiraSyncRun({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getJiraSyncRun>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetJiraSyncRunQueryResult = NonNullable<Awaited<ReturnType<typeof getJiraSyncRun>>>;
+export type GetJiraSyncRunQueryError = ErrorType<ProblemResponse>;
+
+export function useGetJiraSyncRun<
+  TData = Awaited<ReturnType<typeof getJiraSyncRun>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJiraSyncRun>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getJiraSyncRun>>,
+          TError,
+          Awaited<ReturnType<typeof getJiraSyncRun>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetJiraSyncRun<
+  TData = Awaited<ReturnType<typeof getJiraSyncRun>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJiraSyncRun>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getJiraSyncRun>>,
+          TError,
+          Awaited<ReturnType<typeof getJiraSyncRun>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetJiraSyncRun<
+  TData = Awaited<ReturnType<typeof getJiraSyncRun>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJiraSyncRun>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read the bound Workspace's last started Jira user sync as an Admin.
+ */
+
+export function useGetJiraSyncRun<
+  TData = Awaited<ReturnType<typeof getJiraSyncRun>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getJiraSyncRun>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetJiraSyncRunQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getStartJiraSyncUrl = () => {
+  return `/api/v1/identity/jira-sync`;
+};
+
+/**
+ * @summary Queue Jira user sync for the bound Workspace as an Admin.
+ */
+export const startJiraSync = async (options?: Parameters<typeof http>[1]): Promise<void> => {
+  return http<void>(getStartJiraSyncUrl(), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getStartJiraSyncMutationKey = () => ['startJiraSync'] as const;
+
+export const getStartJiraSyncMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof startJiraSync>>, TError, void, TContext>;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<Awaited<ReturnType<typeof startJiraSync>>, TError, void, TContext> => {
+  const mutationKey = getStartJiraSyncMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof startJiraSync>>, void> = () => {
+    return startJiraSync(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartJiraSyncMutationResult = NonNullable<Awaited<ReturnType<typeof startJiraSync>>>;
+
+export type StartJiraSyncMutationError = ErrorType<ProblemResponse>;
+
+/**
+ * @summary Queue Jira user sync for the bound Workspace as an Admin.
+ */
+export const useStartJiraSync = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof startJiraSync>>,
+      TError,
+      void,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof startJiraSync>>, TError, void, TContext> => {
+  return useMutation(getStartJiraSyncMutationOptions(options), queryClient);
+};

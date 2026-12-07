@@ -11,7 +11,7 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import type { JiraMapping, JiraMappingOptions } from '../model';
+import type { JiraMapping, JiraMappingOptions, JiraSyncRun } from '../model';
 
 export const getGetJiraMappingResponseMock = (
   overrideResponse: Partial<Extract<JiraMapping, object>> = {},
@@ -109,6 +109,41 @@ export const getGetJiraMappingOptionsResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetJiraSyncRunResponseMock = (
+  overrideResponse: Partial<Extract<JiraSyncRun, object>> = {},
+): JiraSyncRun => ({
+  status: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(['RUNNING', 'SUCCEEDED', 'FAILED'] as const),
+    null,
+  ]),
+  startedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', null]),
+  finishedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + 'Z',
+    null,
+  ]),
+  created: faker.number.int({ min: 0 }),
+  updated: faker.number.int({ min: 0 }),
+  deactivated: faker.number.int({ min: 0 }),
+  reactivated: faker.number.int({ min: 0 }),
+  skipped: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      jiraDisplayName: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reason: faker.helpers.arrayElement([
+        'NOT_A_PERSON',
+        'INACTIVE',
+        'EMAIL_HIDDEN',
+        'OUTSIDE_DOMAIN',
+        'OTHER_WORKSPACE',
+        'IDENTITY_CONFLICT',
+      ] as const),
+    }),
+  ),
+  warnings: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ),
+  ...overrideResponse,
+});
+
 export const getGetJiraMappingMockHandler = (
   overrideResponse?:
     | JiraMapping
@@ -178,8 +213,49 @@ export const getGetJiraMappingOptionsMockHandler = (
     options,
   );
 };
+
+export const getGetJiraSyncRunMockHandler = (
+  overrideResponse?:
+    | JiraSyncRun
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<JiraSyncRun> | JiraSyncRun),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/identity/jira-sync',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetJiraSyncRunResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getStartJiraSyncMockHandler = (
+  overrideResponse?: void | ((info: Parameters<HttpResponseResolver>[0]) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    '*/api/v1/identity/jira-sync',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 202 });
+    },
+    options,
+  );
+};
 export const getIdentityMock = () => [
   getGetJiraMappingMockHandler(),
   getUpdateJiraMappingMockHandler(),
   getGetJiraMappingOptionsMockHandler(),
+  getGetJiraSyncRunMockHandler(),
+  getStartJiraSyncMockHandler(),
 ];

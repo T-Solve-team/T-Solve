@@ -1145,6 +1145,32 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/identity/jira-sync:
+    get:
+      tags: [identity]
+      operationId: getJiraSyncRun
+      summary: Read the bound Workspace's last started Jira user sync as an Admin.
+      responses:
+        '200':
+          description: Last started run, or an empty result before the first start.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraSyncRun' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [identity]
+      operationId: startJiraSync
+      summary: Queue Jira user sync for the bound Workspace as an Admin.
+      responses:
+        '202':
+          description: A run is queued or already queued or running.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/users:
     post:
       tags: [users]
@@ -4369,6 +4395,33 @@ components:
           format: uuid
         name:
           type: string
+    JiraSyncRun:
+      type: object
+      required:
+        [status, startedAt, finishedAt, created, updated, deactivated, reactivated, skipped, warnings]
+      properties:
+        status:
+          type: [string, 'null']
+          enum: [RUNNING, SUCCEEDED, FAILED, null]
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        created: { type: integer, minimum: 0 }
+        updated: { type: integer, minimum: 0 }
+        deactivated: { type: integer, minimum: 0 }
+        reactivated: { type: integer, minimum: 0 }
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [jiraDisplayName, reason]
+            properties:
+              jiraDisplayName: { type: string }
+              reason:
+                type: string
+                enum: [NOT_A_PERSON, INACTIVE, EMAIL_HIDDEN, OUTSIDE_DOMAIN, OTHER_WORKSPACE, IDENTITY_CONFLICT]
+        warnings:
+          type: array
+          items: { type: string }
     JiraMapping:
       type: object
       required: [projectRoles, groups, categories]
