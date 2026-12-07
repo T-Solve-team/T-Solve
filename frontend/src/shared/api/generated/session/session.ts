@@ -481,8 +481,9 @@ export const getGetJiraLinkRequestUrl = (requestId: string) => {
 };
 
 /**
- * Needs a signed-in person of the Workspace. 400 MSG141 when the request is missing, expired, already used or made for another Workspace (AC-001.72); 401 MSG07 without a session.
- * @summary Reads a Jira link request for the confirm page; does not consume it (AC-001.75).
+ * Retained in client generation for JiraLinkPage until Task 56a. The backend endpoint has been removed.
+ * @deprecated
+ * @summary Retired Jira link confirmation operation.
  */
 export const getJiraLinkRequest = async (
   requestId: string,
@@ -586,7 +587,8 @@ export function useGetJiraLinkRequest<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Reads a Jira link request for the confirm page; does not consume it (AC-001.75).
+ * @deprecated
+ * @summary Retired Jira link confirmation operation.
  */
 
 export function useGetJiraLinkRequest<
@@ -614,8 +616,9 @@ export const getConfirmJiraLinkUrl = () => {
 };
 
 /**
- * Needs a signed-in person of the Workspace and a CSRF token (header `X-XSRF-TOKEN`). The answers are checked in the order session (401 MSG07), CSRF token (403), link request (400 MSG141). When the link cannot be recorded the answer is 500 MSG06 and the request stays used up.
- * @summary Confirms a Jira link request; consumes it whatever the outcome (AC-001.71, AC-001.72).
+ * Retained in client generation for JiraLinkPage until Task 56a. The backend endpoint has been removed.
+ * @deprecated
+ * @summary Retired Jira link confirmation operation.
  */
 export const confirmJiraLink = async (
   jiraLinkConfirmRequest: JiraLinkConfirmRequest,
@@ -694,7 +697,8 @@ export type ConfirmJiraLinkMutationError = ErrorType<ProblemResponse>;
 export type ConfirmJiraLinkMutationVariables = { data: JiraLinkConfirmRequest };
 
 /**
- * @summary Confirms a Jira link request; consumes it whatever the outcome (AC-001.71, AC-001.72).
+ * @deprecated
+ * @summary Retired Jira link confirmation operation.
  */
 export const useConfirmJiraLink = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
   options?: {

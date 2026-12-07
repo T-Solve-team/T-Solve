@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * Writes {@code jira_account_links} in the company database bound to the current request (AC-001.71). The table has
+ * Writes {@code jira_account_links} in the company database bound to the current request (AC-001.79). The table has
  * no Workspace column: the database is the Workspace.
  */
 @Repository
@@ -25,7 +25,7 @@ public class JiraAccountLinkRepository {
 
     /**
      * Links the tracker account to the Account: the Account's link to another tracker account goes (AC-001.79), and an
-     * earlier link of the same tracker account is replaced (AC-001.71). Run it in a transaction so a failed insert
+     * earlier link of the same tracker account is replaced (AC-001.79). Run it in a transaction so a failed insert
      * keeps the Account's earlier link.
      */
     public void upsert(JiraAccountLink link) {

@@ -11,15 +11,18 @@ import type { Role } from './role';
 import type { SpaceHandover } from './spaceHandover';
 
 /**
- * Frontend/MSW contract proposal pending backend integration. Hand over each removed managed Space exactly once before removing Knowledge Manager or its assignment; retained spaceIds remain with the user. Revalidate all recipients and commit roles, assignments, Project handovers and Space handovers atomically. Reject the entire operation on any invalid choice; never commit a partial handover.
+ * Preserve PROJECT_MANAGER and TICKET_RESOLVER as provided by Jira. Only a T_SOLVE Account's Department can change. Hand over each removed Space for which the Account is the sole Active Knowledge Manager. Nonempty projectHandovers and changes to Jira-owned fields are rejected with MSG01.
  */
 export interface UpdateUserRolesRequest {
   roles: Role[];
   /** @nullable */
-  departmentId: string | null;
+  departmentId?: string | null;
   spaceIds: string[];
   projectHandovers?: ProjectHandover[];
   spaceHandovers?: SpaceHandover[];
-  /** Required true when removing Ticket Resolver removes current Project memberships (MSG78). */
+  /**
+   * Retained for the existing client until Task 56a. The backend ignores this field.
+   * @deprecated
+   */
   confirmTicketResolverRemoval?: boolean;
 }

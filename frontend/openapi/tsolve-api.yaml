@@ -1207,7 +1207,7 @@ paths:
     put:
       tags: [users]
       operationId: updateUserRoles
-      summary: Atomically update roles, Department and Spaces after required handover and membership confirmation.
+      summary: Update manual roles, editable Department and Space assignments atomically.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -1245,12 +1245,12 @@ paths:
     get:
       tags: [users]
       operationId: getUserHandoverOptions
-      summary: Eligible active same-Workspace replacements for every managed responsibility.
+      summary: Protected Projects and eligible replacements for Spaces requiring handover.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: Active managed Projects (same Department Project Managers) and Spaces (Knowledge Managers).
+          description: Active Projects with this sole Active Project Manager, and Spaces with this sole Active Knowledge Manager.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UserHandoverOptions' }
@@ -1261,7 +1261,7 @@ paths:
     put:
       tags: [users]
       operationId: updateUserStatus
-      summary: Validate every replacement before atomically changing status and ownership; retain account/history.
+      summary: Change Account status and apply any required Space handover while preserving Project memberships.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -1474,10 +1474,9 @@ paths:
     get:
       tags: [session]
       operationId: getJiraLinkRequest
-      summary: Reads a Jira link request for the confirm page; does not consume it (AC-001.75).
-      description: >
-        Needs a signed-in person of the Workspace. 400 MSG141 when the request is missing, expired, already used or
-        made for another Workspace (AC-001.72); 401 MSG07 without a session.
+      deprecated: true
+      summary: Retired Jira link confirmation operation.
+      description: Retained in client generation for JiraLinkPage until Task 56a. The backend endpoint has been removed.
       parameters:
         - name: requestId
           in: path
@@ -1497,11 +1496,9 @@ paths:
     post:
       tags: [session]
       operationId: confirmJiraLink
-      summary: Confirms a Jira link request; consumes it whatever the outcome (AC-001.71, AC-001.72).
-      description: >
-        Needs a signed-in person of the Workspace and a CSRF token (header `X-XSRF-TOKEN`). The answers are checked in
-        the order session (401 MSG07), CSRF token (403), link request (400 MSG141). When the link cannot be recorded the
-        answer is 500 MSG06 and the request stays used up.
+      deprecated: true
+      summary: Retired Jira link confirmation operation.
+      description: Retained in client generation for JiraLinkPage until Task 56a. The backend endpoint has been removed.
       requestBody:
         required: true
         content:
@@ -2037,56 +2034,6 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
-          $ref: '#/components/responses/Problem'
-  /api/v1/jira-app/account-link:
-    get:
-      tags: [jira-app]
-      operationId: getJiraAccountLink
-      summary: Whether the Jira user is linked to a T-Solve Account (STORY-014, AC-014.2).
-      description: >
-        The site and the Jira account come only from the verified FIT (`context.cloudId`, `principal`). LINKED carries
-        the linked Active Account's full name and email and the link time; NOT_LINKED when there is no link or the
-        Account is not Active; SITE_NOT_CONNECTED when the site belongs to no Workspace. A FIT without a Jira user →
-        403 MSG08. Calls no AI and stores nothing.
-      security:
-        - forgeInvocationToken: []
-      responses:
-        '200':
-          description: LINKED, NOT_LINKED or SITE_NOT_CONNECTED.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JiraAccountLinkStatus'
-        '401':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '503':
-          $ref: '#/components/responses/Problem'
-    post:
-      tags: [jira-app]
-      operationId: startJiraAccountLink
-      summary: Starts linking the Jira user to a T-Solve Account (STORY-014, AC-014.6).
-      description: >
-        No body. The site and the Jira account come only from the verified FIT (AC-014.10). The server reads the Jira
-        display name with the Workspace's app token and asks identity for a single-use link request (10 minutes,
-        identity AC-001.69); the answer is the `/jira-link?request=<id>` link on the Workspace's site. A site of no
-        Workspace → 403 MSG124; no Jira user → 403 MSG08; Jira, the app token or the link request store unavailable,
-        or no display name → 503 MSG06; no link request is created in these cases (AC-014.9).
-      security:
-        - forgeInvocationToken: []
-      responses:
-        '200':
-          description: The link to open in a new tab.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JiraAccountLinkStart'
-        '401':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '503':
           $ref: '#/components/responses/Problem'
   /api/v1/jira-app/questions/eligibility:
     get:
@@ -3996,12 +3943,11 @@ components:
     UpdateUserRolesRequest:
       type: object
       description: >-
-        Frontend/MSW contract proposal pending backend integration. Hand over each removed
-        managed Space exactly once before removing Knowledge Manager or its assignment;
-        retained spaceIds remain with the user. Revalidate all recipients and commit roles,
-        assignments, Project handovers and Space handovers atomically. Reject the entire
-        operation on any invalid choice; never commit a partial handover.
-      required: [roles, departmentId, spaceIds]
+        Preserve PROJECT_MANAGER and TICKET_RESOLVER as provided by Jira.
+        Only a T_SOLVE Account's Department can change. Hand over each removed Space
+        for which the Account is the sole Active Knowledge Manager.
+        Nonempty projectHandovers and changes to Jira-owned fields are rejected with MSG01.
+      required: [roles, spaceIds]
       properties:
         roles:
           type: array
@@ -4020,7 +3966,8 @@ components:
           items: { $ref: '#/components/schemas/SpaceHandover' }
         confirmTicketResolverRemoval:
           type: boolean
-          description: Required true when removing Ticket Resolver removes current Project memberships (MSG78).
+          deprecated: true
+          description: Retained for the existing client until Task 56a. The backend ignores this field.
     UserProject:
       type: object
       required: [projectId, name, department, isActive, managerId]
@@ -4039,7 +3986,7 @@ components:
             isCurrentUser: { type: boolean }
             ticketResolverProjectIds:
               type: array
-              description: Current Project memberships removed with Ticket Resolver; excludes retained Project Manager ownership and historical references.
+              description: Projects with a MEMBER row while the Account holds TICKET_RESOLVER.
               items: { type: string, format: uuid }
             projects:
               type: array
@@ -4049,6 +3996,7 @@ components:
               items: { $ref: '#/components/schemas/SpaceRef' }
     ProjectHandoverOption:
       type: object
+      description: An Active Project of which this Account is the only Active Project Manager. Recipients is always empty.
       required: [project, recipients]
       properties:
         project: { $ref: '#/components/schemas/UserProject' }
@@ -4097,11 +4045,11 @@ components:
     UpdateUserStatusRequest:
       type: object
       description: >-
-        Frontend/MSW contract proposal pending backend integration. Deactivation requires
-        handover of every managed Space and Active Project. Revalidate current recipient
-        eligibility on submission, then commit account status and all handovers atomically.
-        Reject the entire operation if any choice is invalid; MSG118 means no eligible
-        Space recipient exists. Activation does not accept or reverse handovers.
+        Deactivation is refused with MSG_NEW_IDENTITY_2 while the Account is the sole Active
+        Project Manager of an Active Project. Only Space handovers can be submitted on
+        deactivation. MSG118 means a Space requiring handover has no eligible recipient.
+        Activation accepts no handovers and is refused with MSG_NEW_IDENTITY_1 for an Account
+        removed from Jira.
       required: [status]
       properties:
         status: { $ref: '#/components/schemas/UserAccountStatus' }
@@ -5028,33 +4976,6 @@ components:
           maxItems: 10
           description: HIGH first, then MEDIUM, then LOW; empty when the AI found no issue (MSG_NEW_AI_REVIEW_2).
           items: { $ref: '#/components/schemas/AiReviewFinding' }
-    JiraAccountLinkStatus:
-      type: object
-      required: [status]
-      properties:
-        status:
-          type: string
-          enum: [LINKED, NOT_LINKED, SITE_NOT_CONNECTED]
-          description: >
-            LINKED shows "Linked to T-Solve as {full_name} ({email})." and "Link another account"; NOT_LINKED shows
-            "Sign in to T-Solve"; SITE_NOT_CONNECTED shows MSG124 (AC-014.3 to AC-014.5).
-        fullName:
-          type: string
-          description: The linked Account's full name; only when LINKED.
-        email:
-          type: string
-          description: The linked Account's email; only when LINKED.
-        linkedAt:
-          type: string
-          format: date-time
-          description: When the link was recorded; only when LINKED. The page waits for a later one (AC-014.8).
-    JiraAccountLinkStart:
-      type: object
-      required: [url]
-      properties:
-        url:
-          type: string
-          description: The Workspace site's `/jira-link?request=<id>` link (identity AC-001.69).
     JiraAppQuestionJob:
       type: object
       required: [jobId]

@@ -192,12 +192,17 @@ class UserDetailIT {
     }
 
     @Test
-    void offersOnlyActiveSameDepartmentProjectManagersAndAnyDepartmentKnowledgeManagers_AC_007_9() throws Exception {
+    void listsProtectedProjectsWithoutRecipients_AC_007_9() throws Exception {
         JsonNode options = body("/handover-options");
         assertThat(options.get("projects").size()).isEqualTo(1);
         assertThat(options.at("/projects/0/project/projectId").asText()).isEqualTo(ACTIVE_PROJECT.toString());
-        assertThat(options.at("/projects/0/recipients").size()).isEqualTo(1);
-        assertThat(options.at("/projects/0/recipients/0/id").asText()).isEqualTo(PM.toString());
+        assertThat(options.at("/projects/0/recipients").size()).isZero();
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "INSERT INTO project_membership(user_id, project_id, role_in_project) VALUES (?, ?, 'PROJECT_MANAGER')",
+                        PM,
+                        ACTIVE_PROJECT);
+        assertThat(body("/handover-options").get("projects").size()).isZero();
         JsonNode spaceRecipients = options.at("/spaces/0/recipients");
         assertThat(spaceRecipients.toString()).contains(KM.toString());
         for (JsonNode recipient : spaceRecipients) {

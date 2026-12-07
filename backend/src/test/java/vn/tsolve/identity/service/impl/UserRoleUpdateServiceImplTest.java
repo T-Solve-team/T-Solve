@@ -3,7 +3,6 @@ package vn.tsolve.identity.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -41,7 +40,6 @@ import vn.tsolve.identity.dto.SpaceRefResponse;
 import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.dto.UserDetailResponse;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse;
-import vn.tsolve.identity.dto.UserProjectResponse;
 import vn.tsolve.identity.repository.UserDetailRepository;
 import vn.tsolve.identity.repository.UserRoleUpdateRepository;
 import vn.tsolve.identity.service.UserDetailService;
@@ -56,7 +54,6 @@ class UserRoleUpdateServiceImplTest {
     private final UserRoleUpdateServiceImpl service = new UserRoleUpdateServiceImpl(scope, read, write, detail, audit);
     private final UUID target = UUID.randomUUID();
     private final UUID departmentId = UUID.randomUUID();
-    private final UUID projectId = UUID.randomUUID();
     private final UUID spaceId = UUID.randomUUID();
     private final UUID recipientId = UUID.randomUUID();
     private final TSolveUser caller =
@@ -68,10 +65,10 @@ class UserRoleUpdateServiceImplTest {
         when(scope.currentWorkspaceId()).thenReturn(UUID.randomUUID());
         when(write.lockTarget(target)).thenReturn(true);
         account(List.of(Role.EMPLOYEE));
-        when(read.handoverOptions(target)).thenReturn(new UserHandoverOptionsResponse(List.of(), List.of()));
+        when(read.spaceHandoverOptions(target)).thenReturn(List.of());
         when(write.soleManagedSpaces(eq(target), any())).thenAnswer(call -> {
             Collection<UUID> candidates = call.getArgument(1);
-            return read.handoverOptions(target).spaces().stream()
+            return read.spaceHandoverOptions(target).stream()
                     .map(item -> item.space().spaceId())
                     .filter(candidates::contains)
                     .toList();
@@ -122,9 +119,7 @@ class UserRoleUpdateServiceImplTest {
                         assertThat(coded).isInstanceOf(NotFoundException.class);
                     }
                 });
-        verify(write, never()).replaceAssignments(any(), any(), any(), any());
-        verify(write, never()).removeMembers(any());
-        verify(write, never()).transferProject(any(), any(), any(), anyBoolean());
+        verify(write, never()).replaceAssignments(any(), any(), any(), any(), eq(true));
         verify(write, never()).transferSpace(any(), any());
         verifyNoInteractions(audit, detail);
     }
@@ -153,24 +148,8 @@ class UserRoleUpdateServiceImplTest {
                 false);
     }
 
-    private UserHandoverOptionsResponse.ProjectOption projectOption(List<UserAccountResponse> recipients) {
-        return new UserHandoverOptionsResponse.ProjectOption(
-                new UserProjectResponse(
-                        projectId, "SUP", new DepartmentRefResponse(departmentId, "Support"), true, target),
-                recipients);
-    }
-
     private UserHandoverOptionsResponse.SpaceOption spaceOption(List<UserAccountResponse> recipients) {
         return new UserHandoverOptionsResponse.SpaceOption(new SpaceRefResponse(spaceId, "Support space"), recipients);
-    }
-
-    private ObjectNode handoverBody(boolean keepResolver) {
-        ObjectNode body = keepResolver ? body(Role.TICKET_RESOLVER) : body();
-        body.putArray("projectHandovers")
-                .addObject()
-                .put("projectId", projectId.toString())
-                .put("recipientId", recipientId.toString());
-        return body;
     }
 
     @Test
@@ -195,12 +174,12 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void rejectsPmWithoutDepartment_AC_007_13() throws Exception {
+    void rejectsGrantingDerivedRole_AC_007_13() throws Exception {
         failure(
                 "{\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":null}",
                 "MSG01",
-                "departmentId",
-                Map.of("field_name", "Department"));
+                "roles",
+                Map.of("field_name", "Roles"));
     }
 
     @Test
@@ -218,25 +197,16 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void lastAdminWinsOverSelfAndMalformedConfirmation_AC_007_15() throws Exception {
+    void lastAdminWinsOverSelfAndMalformedHandover_AC_007_15() throws Exception {
         account(List.of(Role.EMPLOYEE, Role.ADMIN));
         when(write.activeAdminCount()).thenReturn(1L);
         failure(
-                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"confirmTicketResolverRemoval\":1}",
+                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"spaceHandovers\":1}",
                 "MSG56",
                 null,
                 Map.of(),
                 new TSolveUser(target, "target@example.test", "Target", Set.of(Role.ADMIN)));
         verify(write).lockActiveAdmins();
-    }
-
-    @Test
-    void rejectsBadConfirmShape_AC_007_12() throws Exception {
-        failure(
-                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"confirmTicketResolverRemoval\":null}",
-                "MSG06",
-                null,
-                Map.of());
     }
 
     @Test
@@ -255,17 +225,6 @@ class UserRoleUpdateServiceImplTest {
                 "MSG01",
                 null,
                 Map.of("field_name", "Hand Over Responsibilities"));
-    }
-
-    @Test
-    void requiresConfirmationForRemovedMembership_AC_007_18() throws Exception {
-        account(List.of(Role.EMPLOYEE, Role.TICKET_RESOLVER));
-        when(read.ticketResolverProjectIds(target)).thenReturn(List.of(UUID.randomUUID()));
-        failure(
-                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[]}",
-                "MSG78",
-                null,
-                Map.of("user_name", "Target", "count", 1));
     }
 
     @Test
@@ -345,18 +304,18 @@ class UserRoleUpdateServiceImplTest {
         ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
         body.withArray("spaceIds").add(spaceId.toString());
         service.update(target, body, caller);
-        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of(spaceId)));
+        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of(spaceId)), eq(true));
     }
 
     @Test
-    void rejectsFullSpaceBeforeAdminAndConfirmation_AC_007_14() throws Exception {
+    void rejectsFullSpaceBeforeAdminAndHandover_AC_007_14() throws Exception {
         account(List.of(Role.EMPLOYEE, Role.ADMIN));
         when(write.spaces())
                 .thenReturn(List.of(new UserRoleUpdateRepository.Space(
                         spaceId, "Support space", true, List.of(recipientId, UUID.randomUUID(), UUID.randomUUID()))));
         ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
         body.withArray("spaceIds").add(spaceId.toString());
-        body.put("confirmTicketResolverRemoval", "wrong");
+        body.put("spaceHandovers", "wrong");
         failure(body.toString(), "MSG117", "spaceIds", Map.of("space_name", "Support space"));
         verify(write, never()).lockActiveAdmins();
         verify(write).lockSpaces(List.of(spaceId));
@@ -402,7 +361,7 @@ class UserRoleUpdateServiceImplTest {
                         false)));
         when(write.activeAdminCount()).thenReturn(1L);
         service.update(target, body(), caller);
-        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()));
+        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()), eq(true));
     }
 
     @Test
@@ -413,63 +372,22 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void rejectsProjectWithoutRecipientBeforeSpaceAndChoiceErrors_AC_007_17() throws Exception {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of())), List.of(spaceOption(List.of()))));
-        failure(body().toString(), "MSG59", null, Map.of("department_name", "Support"));
-    }
-
-    @Test
     void rejectsSpaceWithoutRecipientBeforeChoiceError_AC_007_17() throws Exception {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(List.of(), List.of(spaceOption(List.of()))));
+        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(List.of())));
         failure(body().toString(), "MSG118", null, Map.of());
     }
 
     @Test
-    void rejectsMissingProjectChoice_AC_007_17() throws Exception {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of(recipient(Role.PROJECT_MANAGER)))), List.of()));
-        failure(body().toString(), "MSG01", null, Map.of("field_name", "Hand Over Responsibilities"));
-    }
-
-    @Test
-    void rejectsDuplicateProjectChoices_AC_007_17() throws Exception {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of(recipient(Role.PROJECT_MANAGER)))), List.of()));
-        ObjectNode body = handoverBody(false);
-        body.withArray("projectHandovers")
-                .add(body.withArray("projectHandovers").get(0).deepCopy());
-        failure(body.toString(), "MSG01", null, Map.of("field_name", "Hand Over Responsibilities"));
-    }
-
-    @Test
-    void rejectsIneligibleProjectRecipient_AC_007_17() throws Exception {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of(recipient(Role.PROJECT_MANAGER)))), List.of()));
-        ObjectNode body = handoverBody(false);
-        ((ObjectNode) body.withArray("projectHandovers").get(0))
-                .put("recipientId", UUID.randomUUID().toString());
-        failure(body.toString(), "MSG01", null, Map.of("field_name", "Hand Over Responsibilities"));
-    }
-
-    @Test
     void rejectsMissingSpaceChoice_AC_007_17() throws Exception {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(), List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER))))));
+        when(read.spaceHandoverOptions(target))
+                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
         failure(body().toString(), "MSG01", null, Map.of("field_name", "Hand Over Responsibilities"));
     }
 
     @Test
     void rejectsDuplicateSpaceChoices_AC_007_17() throws Exception {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(), List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER))))));
+        when(read.spaceHandoverOptions(target))
+                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
         ObjectNode body = body();
         var choices = body.putArray("spaceHandovers");
         choices.addObject().put("spaceId", spaceId.toString()).put("recipientId", recipientId.toString());
@@ -479,9 +397,8 @@ class UserRoleUpdateServiceImplTest {
 
     @Test
     void rejectsIneligibleSpaceRecipient_AC_007_17() throws Exception {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(), List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER))))));
+        when(read.spaceHandoverOptions(target))
+                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
         ObjectNode body = body();
         body.putArray("spaceHandovers")
                 .addObject()
@@ -491,61 +408,11 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void departmentChangeTriggersHandoverOfOriginalDepartmentProjects_AC_007_16() throws Exception {
-        UUID newDepartment = UUID.randomUUID();
-        when(read.account(target))
-                .thenReturn(Optional.of(new UserAccountResponse(
-                        target,
-                        "Target",
-                        "target@example.test",
-                        List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER),
-                        new DepartmentRefResponse(departmentId, "Support"),
-                        AccountStatus.ACTIVE,
-                        null,
-                        AccountSource.T_SOLVE,
-                        null,
-                        false,
-                        false)));
-        when(write.activeDepartment(newDepartment)).thenReturn(Optional.of(13L));
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(List.of(projectOption(List.of())), List.of()));
-        ObjectNode body = body(Role.PROJECT_MANAGER);
-        body.put("departmentId", newDepartment.toString());
-        failure(body.toString(), "MSG59", null, Map.of("department_name", "Support"));
-    }
-
-    @Test
-    void retainedProjectDoesNotRequireHandover_AC_007_16() {
-        account(List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER));
-        when(read.account(target))
-                .thenReturn(Optional.of(new UserAccountResponse(
-                        target,
-                        "Target",
-                        "target@example.test",
-                        List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER),
-                        new DepartmentRefResponse(departmentId, "Support"),
-                        AccountStatus.ACTIVE,
-                        null,
-                        AccountSource.T_SOLVE,
-                        null,
-                        false,
-                        false)));
-        when(write.activeDepartment(departmentId)).thenReturn(Optional.of(12L));
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(List.of(projectOption(List.of())), List.of()));
-        ObjectNode body = body(Role.PROJECT_MANAGER);
-        body.put("departmentId", departmentId.toString());
-        service.update(target, body, caller);
-        verify(write, never()).transferProject(any(), any(), any(), anyBoolean());
-    }
-
-    @Test
     void retainedSpaceDoesNotRequireHandover_AC_007_16() {
         when(write.spaces())
                 .thenReturn(
                         List.of(new UserRoleUpdateRepository.Space(spaceId, "Support space", true, List.of(target))));
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(List.of(), List.of(spaceOption(List.of()))));
+        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(List.of())));
         ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
         body.withArray("spaceIds").add(spaceId.toString());
         service.update(target, body, caller);
@@ -553,100 +420,38 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void projectHandoverKeepsMemberWhenResolverRetained_AC_007_19() {
-        account(List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.TICKET_RESOLVER));
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of(recipient(Role.PROJECT_MANAGER)))), List.of()));
-        service.update(target, handoverBody(true), caller);
-        verify(write).transferProject(target, projectId, recipientId, true);
-        verify(write, never()).removeMembers(any());
-    }
-
-    @Test
-    void projectHandoverRemovesMembershipWithoutResolver_AC_007_19() {
-        account(List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER));
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of(recipient(Role.PROJECT_MANAGER)))), List.of()));
-        service.update(target, handoverBody(false), caller);
-        verify(write).transferProject(target, projectId, recipientId, false);
-        verify(write, never()).removeMembers(target);
-    }
-
-    @Test
-    void countsHandedOverProjectsTogetherWithResolverMemberships_AC_007_18() throws Exception {
-        account(List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.TICKET_RESOLVER));
-        when(read.ticketResolverProjectIds(target)).thenReturn(List.of(UUID.randomUUID()));
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of(recipient(Role.PROJECT_MANAGER)))), List.of()));
-        failure(handoverBody(false).toString(), "MSG78", null, Map.of("user_name", "Target", "count", 2));
-    }
-
-    @Test
-    void confirmationAllowsMembershipRemoval_AC_007_18() {
-        account(List.of(Role.EMPLOYEE, Role.TICKET_RESOLVER));
-        when(read.ticketResolverProjectIds(target)).thenReturn(List.of(UUID.randomUUID()));
-        ObjectNode body = body();
-        body.put("confirmTicketResolverRemoval", true);
-        service.update(target, body, caller);
-        verify(write).removeMembers(target);
-    }
-
-    @Test
-    void usesEmailWhenFullNameAbsent_AC_007_18() throws Exception {
-        when(read.account(target))
-                .thenReturn(Optional.of(new UserAccountResponse(
-                        target,
-                        null,
-                        "target@example.test",
-                        List.of(Role.EMPLOYEE, Role.TICKET_RESOLVER),
-                        null,
-                        AccountStatus.ACTIVE,
-                        null,
-                        AccountSource.T_SOLVE,
-                        null,
-                        false,
-                        false)));
-        when(read.ticketResolverProjectIds(target)).thenReturn(List.of(UUID.randomUUID()));
-        failure(body().toString(), "MSG78", null, Map.of("user_name", "target@example.test", "count", 1));
-    }
-
-    @Test
     void storesNonPmDepartmentAsSentAndDeduplicatesRoles_AC_007_10() throws Exception {
         when(write.activeDepartment(departmentId)).thenReturn(Optional.of(12L));
-        ObjectNode body = body(Role.EMPLOYEE, Role.TICKET_RESOLVER, Role.TICKET_RESOLVER);
+        ObjectNode body = body(Role.EMPLOYEE, Role.ADMIN, Role.ADMIN);
         body.put("departmentId", departmentId.toString());
         service.update(target, body, caller);
         ArgumentCaptor<Collection<Role>> roles = ArgumentCaptor.captor();
-        verify(write).replaceAssignments(eq(target), roles.capture(), eq(12L), eq(List.of()));
-        assertThat(roles.getValue()).containsExactlyInAnyOrder(Role.EMPLOYEE, Role.TICKET_RESOLVER);
+        verify(write).replaceAssignments(eq(target), roles.capture(), eq(12L), eq(List.of()), eq(true));
+        assertThat(roles.getValue()).containsExactlyInAnyOrder(Role.EMPLOYEE, Role.ADMIN);
     }
 
     @Test
     void rechecksRecipientsOnlyAfterLockingThem_AC_007_17() {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of(recipient(Role.PROJECT_MANAGER)))), List.of()));
-        service.update(target, handoverBody(false), caller);
+        when(read.spaceHandoverOptions(target))
+                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
+        ObjectNode request = body();
+        request.putArray("spaceHandovers")
+                .addObject()
+                .put("spaceId", spaceId.toString())
+                .put("recipientId", recipientId.toString());
+        service.update(target, request, caller);
         var order = inOrder(write, read);
-        order.verify(write).lockRecipients(any());
-        order.verify(read).handoverOptions(target);
-        order.verify(write).transferProject(target, projectId, recipientId, false);
+        order.verify(write).lockRecipients(Set.of(recipientId));
+        order.verify(read).spaceHandoverOptions(target);
+        order.verify(write).transferSpace(spaceId, recipientId);
     }
 
     @Test
     void recordsOneAuditWithBeforeAfterAndHandoverHistory_AC_007_21() {
         account(List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.KNOWLEDGE_MANAGER, Role.TICKET_RESOLVER));
-        UUID memberProjectId = UUID.randomUUID();
-        when(read.ticketResolverProjectIds(target)).thenReturn(List.of(memberProjectId));
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(projectOption(List.of(recipient(Role.PROJECT_MANAGER)))),
-                        List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER))))));
-        ObjectNode body = handoverBody(false);
-        body.put("confirmTicketResolverRemoval", true);
+        when(read.spaceHandoverOptions(target))
+                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
+        ObjectNode body = body(Role.PROJECT_MANAGER, Role.TICKET_RESOLVER);
         body.putArray("spaceHandovers")
                 .addObject()
                 .put("spaceId", spaceId.toString())
@@ -682,12 +487,12 @@ class UserRoleUpdateServiceImplTest {
                 .isEqualTo(List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.KNOWLEDGE_MANAGER, Role.TICKET_RESOLVER));
         assertThat(before.get("departmentId")).isNull();
         assertThat(before.get("spaceIds")).isEqualTo(List.of(spaceId));
-        assertThat(after.get("roles")).isEqualTo(List.of(Role.EMPLOYEE));
+        assertThat((List<?>) after.get("roles"))
+                .isEqualTo(List.of(Role.EMPLOYEE, Role.TICKET_RESOLVER, Role.PROJECT_MANAGER));
         assertThat(after.get("departmentId")).isNull();
         assertThat(after.get("spaceIds")).isEqualTo(List.of());
-        assertThat((Collection<?>) event.get("removedProjectIds")).hasSize(2);
-        assertThat((Collection<?>) event.get("removedProjectIds")).isEqualTo(List.of(memberProjectId, projectId));
-        assertThat((Collection<?>) event.get("projectHandovers")).hasSize(1);
+        assertThat((Collection<?>) event.get("projectHandovers")).isEmpty();
+        assertThat((Collection<?>) event.get("removedProjectIds")).isEmpty();
         assertThat((Collection<?>) event.get("spaceHandovers")).hasSize(1);
         verify(write).transferSpace(spaceId, recipientId);
     }
@@ -705,12 +510,11 @@ class UserRoleUpdateServiceImplTest {
 
     @Test
     void removingCoManagedSpaceNeedsNoHandover_AC_007_16_AC_007_19() {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(List.of(), List.of(spaceOption(List.of()))));
+        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(List.of())));
         org.mockito.Mockito.doReturn(List.of()).when(write).soleManagedSpaces(eq(target), any());
         service.update(target, body(), caller);
         verify(write).soleManagedSpaces(target, List.of(spaceId));
-        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()));
+        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()), eq(true));
         verify(write, never()).transferSpace(any(), any());
     }
 }

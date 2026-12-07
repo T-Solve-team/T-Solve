@@ -171,6 +171,22 @@ class LogoutControllerTest extends AbstractSessionIT {
     }
 
     @Test
+    void logoutKeepsTheAccountsJiraLinks_AC_002_5() throws Exception {
+        var db = TwoTenantDatabases.tenantA();
+        db.update(
+                "INSERT INTO jira_account_links (tracker_account_id, account_id, linked_at) VALUES (?, ?, now())",
+                "jira-logout-account",
+                account);
+        var before = db.queryForList("SELECT * FROM jira_account_links WHERE account_id = ?", account);
+
+        String cookie = acmeSession();
+        assertThat(perform(logout(cookie)).getStatus()).isEqualTo(200);
+        assertThat(redis.hasKey(keyOf(cookie))).isFalse();
+        assertThat(db.queryForList("SELECT * FROM jira_account_links WHERE account_id = ?", account))
+                .isEqualTo(before);
+    }
+
+    @Test
     @DisplayName("AC-002.2 the cookie of a logged-out session answers 401 MSG07")
     void theOldCookieIsDead_AC_002_2() throws Exception {
         String cookie = acmeSession();

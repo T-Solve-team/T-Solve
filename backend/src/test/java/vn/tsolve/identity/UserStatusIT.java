@@ -128,9 +128,101 @@ class UserStatusIT {
     }
 
     @Test
+    void rejectsJiraRemovalActivationAfterShapeValidation_AC_013_16() throws Exception {
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "UPDATE app_user SET source = 'JIRA', status = 'DEACTIVATED', deactivation_reason = 'REMOVED_FROM_JIRA' WHERE id = ?",
+                        TARGET);
+        var before = snapshot();
+        int audits = auditCount();
+        perform(TARGET, update("ACTIVE").put("spaceHandovers", "bad"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        perform(TARGET, update("ACTIVE"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MSG_NEW_IDENTITY_1"));
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(auditCount()).isEqualTo(audits);
+    }
+
+    @Test
+    void locksAndBlocksOnlyActiveManager_AC_006_14() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        db.update("UPDATE project SET status = 'ACTIVE' WHERE public_id = ?", OLD_PROJECT);
+        membership(db, RECIPIENT, PROJECT, "PROJECT_MANAGER");
+        db.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", RECIPIENT);
+        var before = snapshot();
+        perform(TARGET, update("DEACTIVATED"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MSG_NEW_IDENTITY_2"))
+                .andExpect(jsonPath("$.params.project_names").value("K109-OLD, K109-SUP"));
+        assertThat(snapshot()).isEqualTo(before);
+
+        db.update("UPDATE project SET status = 'REMOVED' WHERE public_id = ?", OLD_PROJECT);
+        db.update("UPDATE app_user SET status = 'ACTIVE' WHERE id = ?", RECIPIENT);
+        try (var workers = Executors.newSingleThreadExecutor()) {
+            java.util.concurrent.Future<MvcResult> result;
+            try (var writer = db.getDataSource().getConnection();
+                    var statement = writer.prepareStatement(
+                            "DELETE FROM project_membership WHERE project_id = ? AND user_id = ?")) {
+                writer.setAutoCommit(false);
+                statement.setObject(1, PROJECT);
+                statement.setObject(2, RECIPIENT);
+                assertThat(statement.executeUpdate()).isEqualTo(1);
+                int writerPid = writer.unwrap(org.postgresql.PGConnection.class).getBackendPID();
+                ObjectNode request = update("DEACTIVATED");
+                spaceHandover(request, RECIPIENT);
+                result = workers.submit(
+                        () -> performAs(TARGET, request, new UUID(0, 1)).andReturn());
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                boolean waiting = false;
+                while (!result.isDone() && System.nanoTime() < deadline) {
+                    waiting = Boolean.TRUE.equals(db.queryForObject("""
+                            SELECT EXISTS (
+                                SELECT 1 FROM pg_stat_activity
+                                WHERE ? = ANY (pg_blocking_pids(pid)))
+                            """, Boolean.class, writerPid));
+                    if (waiting) break;
+                    Thread.sleep(25);
+                }
+                assertThat(waiting)
+                        .as("the deactivation waits for the membership writer")
+                        .isTrue();
+                writer.commit();
+            }
+            MvcResult rejected = result.get(10, TimeUnit.SECONDS);
+            assertThat(rejected.getResponse().getStatus()).isEqualTo(409);
+            JsonNode problem = mapper.readTree(rejected.getResponse().getContentAsString());
+            assertThat(problem.path("code").asText()).isEqualTo("MSG_NEW_IDENTITY_2");
+            assertThat(problem.at("/params/project_names").asText()).isEqualTo("K109-SUP");
+        }
+    }
+
+    @Test
+    void keepsMembershipOnAdminDeactivation_AC_006_15() throws Exception {
+        membership(TwoTenantDatabases.tenantA(), RECIPIENT, PROJECT, "PROJECT_MANAGER");
+        var memberships = snapshot().get(2);
+        ObjectNode body = update("DEACTIVATED");
+        spaceHandover(body, RECIPIENT);
+        perform(TARGET, body)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deactivationReason").value("ADMIN"))
+                .andExpect(jsonPath("$.managedSpaces").isEmpty());
+        assertThat(snapshot().get(2)).isEqualTo(memberships);
+        assertThat(TwoTenantDatabases.tenantA()
+                        .queryForList(
+                                "SELECT user_id FROM space_manager WHERE space_id = (SELECT space_id FROM space WHERE public_id = ?)",
+                                UUID.class,
+                                SPACE))
+                .containsExactly(RECIPIENT);
+    }
+
+    @Test
     void deactivatesWithHandoversKeepsAssignmentsAndAudits_AC_006_9_AC_006_15_AC_006_17() throws Exception {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         var roles = db.queryForList("SELECT * FROM user_role WHERE user_id = ? ORDER BY id", TARGET);
+        membership(db, RECIPIENT, PROJECT, "PROJECT_MANAGER");
+        var memberships = snapshot().get(2);
         var accountBefore = db.queryForMap("SELECT * FROM app_user WHERE id = ?", TARGET);
         var memberBefore = db.queryForMap(
                 "SELECT * FROM project_membership WHERE user_id = ? AND project_id = ?", TARGET, MEMBER_PROJECT);
@@ -138,22 +230,12 @@ class UserStatusIT {
                 "SELECT * FROM project_membership WHERE user_id = ? AND project_id = ?", TARGET, OLD_PROJECT);
         int auditsBefore = auditCount();
         ObjectNode body = update("DEACTIVATED");
-        handovers(body, RECIPIENT, RECIPIENT);
+        spaceHandover(body, RECIPIENT);
         perform(TARGET, body)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DEACTIVATED"))
                 .andExpect(jsonPath("$.managedSpaces").isEmpty());
-        assertThat(db.queryForObject(
-                        "SELECT user_id FROM project_membership WHERE project_id = ? AND role_in_project = 'PROJECT_MANAGER'",
-                        UUID.class,
-                        PROJECT))
-                .isEqualTo(RECIPIENT);
-        assertThat(db.queryForObject(
-                        "SELECT role_in_project FROM project_membership WHERE user_id = ? AND project_id = ?",
-                        String.class,
-                        TARGET,
-                        PROJECT))
-                .isEqualTo("MEMBER");
+        assertThat(snapshot().get(2)).isEqualTo(memberships);
         assertThat(db.queryForObject(
                         "SELECT user_id FROM space_manager WHERE space_id = (SELECT space_id FROM space WHERE public_id = ?)",
                         UUID.class,
@@ -162,6 +244,7 @@ class UserStatusIT {
         assertThat(db.queryForList("SELECT * FROM user_role WHERE user_id = ? ORDER BY id", TARGET))
                 .isEqualTo(roles);
         accountBefore.put("status", "DEACTIVATED");
+        accountBefore.put("deactivation_reason", "ADMIN");
         assertThat(db.queryForMap("SELECT * FROM app_user WHERE id = ?", TARGET))
                 .isEqualTo(accountBefore);
         assertThat(db.queryForMap(
@@ -179,37 +262,16 @@ class UserStatusIT {
                 TARGET));
         assertThat(event.path("statusBefore").asText()).isEqualTo("ACTIVE");
         assertThat(event.path("statusAfter").asText()).isEqualTo("DEACTIVATED");
-        assertThat(event.at("/projectHandovers/0/projectId").asText()).isEqualTo(PROJECT.toString());
-        assertThat(event.at("/projectHandovers/0/recipientId").asText()).isEqualTo(RECIPIENT.toString());
+        assertThat(event.path("projectHandovers").isEmpty()).isTrue();
         assertThat(event.at("/spaceHandovers/0/spaceId").asText()).isEqualTo(SPACE.toString());
         assertThat(event.at("/spaceHandovers/0/recipientId").asText()).isEqualTo(RECIPIENT.toString());
     }
 
     @Test
-    void removesHandedOverMembershipWithoutResolverButKeepsOthers_AC_006_15() throws Exception {
-        JdbcTemplate db = TwoTenantDatabases.tenantA();
-        db.update("DELETE FROM user_role WHERE user_id = ? AND role = 'TICKET_RESOLVER'", TARGET);
-        membership(db, RECIPIENT, PROJECT, "MEMBER");
-        ObjectNode body = update("DEACTIVATED");
-        handovers(body, RECIPIENT, RECIPIENT);
-        perform(TARGET, body).andExpect(status().isOk());
-        assertThat(db.queryForObject(
-                        "SELECT role_in_project FROM project_membership WHERE user_id = ? AND project_id = ?",
-                        String.class,
-                        RECIPIENT,
-                        PROJECT))
-                .isEqualTo("PROJECT_MANAGER");
-        assertThat(db.queryForList(
-                        "SELECT project_id FROM project_membership WHERE user_id = ? ORDER BY project_id",
-                        UUID.class,
-                        TARGET))
-                .containsExactly(OLD_PROJECT, MEMBER_PROJECT);
-    }
-
-    @Test
     void activationKeepsEverythingAndReturnsNoResponsibilities_AC_006_10() throws Exception {
+        membership(TwoTenantDatabases.tenantA(), RECIPIENT, PROJECT, "PROJECT_MANAGER");
         ObjectNode body = update("DEACTIVATED");
-        handovers(body, RECIPIENT, RECIPIENT);
+        spaceHandover(body, RECIPIENT);
         perform(TARGET, body).andExpect(status().isOk());
         List<List<Map<String, Object>>> before = snapshot();
         perform(TARGET, update("ACTIVE"))
@@ -221,17 +283,11 @@ class UserStatusIT {
                 .findFirst()
                 .orElseThrow()
                 .put("status", "ACTIVE");
-        assertThat(snapshot()).isEqualTo(before);
-    }
-
-    @Test
-    void rejectsNoProjectRecipientBeforeSpaceAndMatching_AC_006_14_AC_006_16() throws Exception {
-        TwoTenantDatabases.tenantA().update("DELETE FROM user_role WHERE user_id = ?", RECIPIENT);
-        var before = snapshot();
-        perform(TARGET, update("DEACTIVATED"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG59"))
-                .andExpect(jsonPath("$.params.department_name").value("Status fixture Support"));
+        before.get(0).stream()
+                .filter(row -> TARGET.equals(row.get("id")))
+                .findFirst()
+                .orElseThrow()
+                .put("deactivation_reason", null);
         assertThat(snapshot()).isEqualTo(before);
     }
 
@@ -243,7 +299,7 @@ class UserStatusIT {
                 UUID.class,
                 TARGET);
         others.forEach(id -> db.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", id));
-        // Keep a Project recipient eligible while leaving no Knowledge Manager recipient.
+        membership(db, RECIPIENT, PROJECT, "PROJECT_MANAGER");
         db.update("DELETE FROM user_role WHERE user_id = ? AND role = 'KNOWLEDGE_MANAGER'", RECIPIENT);
         db.update("UPDATE app_user SET status = 'ACTIVE' WHERE id = ?", RECIPIENT);
         try {
@@ -259,22 +315,23 @@ class UserStatusIT {
 
     @Test
     void rejectsBadChoicesWithoutWriting_AC_006_14_AC_006_16() throws Exception {
+        membership(TwoTenantDatabases.tenantA(), RECIPIENT, PROJECT, "PROJECT_MANAGER");
         var before = snapshot();
         int audits = auditCount();
         List<ObjectNode> bodies = new ArrayList<>();
         bodies.add(update("DEACTIVATED"));
         ObjectNode duplicate = update("DEACTIVATED");
-        handovers(duplicate, RECIPIENT, RECIPIENT);
+        spaceHandover(duplicate, RECIPIENT);
         duplicate
-                .withArray("projectHandovers")
-                .add(duplicate.withArray("projectHandovers").get(0).deepCopy());
+                .withArray("spaceHandovers")
+                .add(duplicate.withArray("spaceHandovers").get(0).deepCopy());
         bodies.add(duplicate);
         ObjectNode ineligible = update("DEACTIVATED");
-        handovers(ineligible, SECOND, SECOND);
+        spaceHandover(ineligible, SECOND);
         bodies.add(ineligible);
         ObjectNode unrelated = update("DEACTIVATED");
-        handovers(unrelated, RECIPIENT, RECIPIENT);
-        ((ObjectNode) unrelated.withArray("projectHandovers").get(0)).put("projectId", OLD_PROJECT.toString());
+        spaceHandover(unrelated, RECIPIENT);
+        ((ObjectNode) unrelated.withArray("spaceHandovers").get(0)).put("spaceId", FREE_SPACE.toString());
         bodies.add(unrelated);
         for (ObjectNode body : bodies) {
             perform(TARGET, body)
@@ -296,7 +353,7 @@ class UserStatusIT {
                 .andExpect(jsonPath("$.code").value("MSG06"));
         assertThat(snapshot()).isEqualTo(before);
         body = update("ACTIVE");
-        handovers(body, RECIPIENT, RECIPIENT);
+        spaceHandover(body, RECIPIENT);
         perform(TARGET, body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG06"));
@@ -326,19 +383,24 @@ class UserStatusIT {
 
     @Test
     void betaRecipientsProjectsSpacesAndAccountRefused_AC_006_18() throws Exception {
+        membership(TwoTenantDatabases.tenantA(), RECIPIENT, PROJECT, "PROJECT_MANAGER");
         var before = snapshot();
         var betaBefore = TwoTenantDatabases.tenantB().queryForList("SELECT * FROM app_user ORDER BY id");
         ObjectNode body = update("DEACTIVATED");
-        handovers(body, BETA_USER, BETA_USER);
+        spaceHandover(body, BETA_USER);
         perform(TARGET, body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"));
-        handovers(body, RECIPIENT, RECIPIENT);
-        ((ObjectNode) body.withArray("projectHandovers").get(0)).put("projectId", BETA_PROJECT.toString());
+        spaceHandover(body, RECIPIENT);
+        body.putArray("projectHandovers")
+                .addObject()
+                .put("projectId", BETA_PROJECT.toString())
+                .put("recipientId", RECIPIENT.toString());
         perform(TARGET, body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"));
-        handovers(body, RECIPIENT, RECIPIENT);
+        spaceHandover(body, RECIPIENT);
+        body.remove("projectHandovers");
         ((ObjectNode) body.withArray("spaceHandovers").get(0)).put("spaceId", BETA_SPACE.toString());
         perform(TARGET, body)
                 .andExpect(status().isBadRequest())
@@ -353,6 +415,7 @@ class UserStatusIT {
 
     @Test
     void auditFailureRollsBackEveryWrite_AC_006_16_AC_006_17() throws Exception {
+        membership(TwoTenantDatabases.tenantA(), RECIPIENT, PROJECT, "PROJECT_MANAGER");
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         db.execute(
                 "CREATE FUNCTION reject_k109_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.target_id = '"
@@ -363,7 +426,7 @@ class UserStatusIT {
             var before = snapshot();
             int audits = auditCount();
             ObjectNode body = update("DEACTIVATED");
-            handovers(body, RECIPIENT, RECIPIENT);
+            spaceHandover(body, RECIPIENT);
             perform(TARGET, body)
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.code").value("MSG06"));
@@ -498,11 +561,7 @@ class UserStatusIT {
         return mapper.createObjectNode().put("status", status);
     }
 
-    private void handovers(ObjectNode body, UUID projectRecipient, UUID spaceRecipient) {
-        body.putArray("projectHandovers")
-                .addObject()
-                .put("projectId", PROJECT.toString())
-                .put("recipientId", projectRecipient.toString());
+    private void spaceHandover(ObjectNode body, UUID spaceRecipient) {
         body.putArray("spaceHandovers")
                 .addObject()
                 .put("spaceId", SPACE.toString())
@@ -660,14 +719,11 @@ class UserStatusIT {
 
     @Test
     void deactivatesCoManagerAndRemovesEveryOwnSpaceRow_AC_006_14_AC_006_15() throws Exception {
+        membership(TwoTenantDatabases.tenantA(), RECIPIENT, PROJECT, "PROJECT_MANAGER");
         addManager(SPACE, RECIPIENT);
         addManager(FREE_SPACE, TARGET);
         addManager(FREE_SPACE, RECIPIENT);
         ObjectNode body = update("DEACTIVATED");
-        body.putArray("projectHandovers")
-                .addObject()
-                .put("projectId", PROJECT.toString())
-                .put("recipientId", RECIPIENT.toString());
         perform(TARGET, body)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.managedSpaces").isEmpty());

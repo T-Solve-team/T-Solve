@@ -69,30 +69,38 @@ public class UserDetailRepository {
     }
 
     public UserHandoverOptionsResponse handoverOptions(UUID userId) {
-        List<UserProjectResponse> projects = jdbc.query(PROJECTS + """
-                 AND membership.role_in_project = 'PROJECT_MANAGER' AND p.status = 'ACTIVE'
-                 ORDER BY lower(p.jira_project_key), p.public_id
-                """, Map.of("id", userId), (rs, row) -> project(rs));
-        List<UserAccountResponse> eligible = accounts("u.id <> :id AND u.status = 'ACTIVE'", Map.of("id", userId));
-        List<UserAccountResponse> knowledgeManagers = eligible.stream()
-                .filter(account -> account.roles().contains(Role.KNOWLEDGE_MANAGER))
+        return new UserHandoverOptionsResponse(protectedProjects(userId), spaceHandoverOptions(userId));
+    }
+
+    public List<UserHandoverOptionsResponse.ProjectOption> protectedProjects(UUID userId) {
+        return jdbc.query(
+                """
+                SELECT p.public_id, p.jira_project_key, p.status, d.public_id AS department_public_id,
+                       d.name AS department_name, own.user_id AS manager_id
+                FROM project_membership own
+                JOIN project p ON p.public_id = own.project_id
+                JOIN department d ON d.department_id = p.department_id
+                JOIN app_user u ON u.id = own.user_id
+                WHERE own.user_id = :id AND own.role_in_project = 'PROJECT_MANAGER'
+                  AND u.status = 'ACTIVE' AND p.status = 'ACTIVE'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM project_membership peer JOIN app_user manager ON manager.id = peer.user_id
+                      WHERE peer.project_id = own.project_id AND peer.user_id <> own.user_id
+                        AND peer.role_in_project = 'PROJECT_MANAGER' AND manager.status = 'ACTIVE')
+                ORDER BY lower(p.jira_project_key), p.public_id
+                """,
+                Map.of("id", userId),
+                (rs, row) -> new UserHandoverOptionsResponse.ProjectOption(project(rs), List.of()));
+    }
+
+    public List<UserHandoverOptionsResponse.SpaceOption> spaceHandoverOptions(UUID userId) {
+        List<UserAccountResponse> knowledgeManagers =
+                accounts("u.id <> :id AND u.status = 'ACTIVE'", Map.of("id", userId)).stream()
+                        .filter(account -> account.roles().contains(Role.KNOWLEDGE_MANAGER))
+                        .toList();
+        return managedSpaces(userId).stream()
+                .map(space -> new UserHandoverOptionsResponse.SpaceOption(space, knowledgeManagers))
                 .toList();
-        return new UserHandoverOptionsResponse(
-                projects.stream()
-                        .map(project -> new UserHandoverOptionsResponse.ProjectOption(
-                                project,
-                                eligible.stream()
-                                        .filter(account -> account.roles().contains(Role.PROJECT_MANAGER)
-                                                && account.department() != null
-                                                && account.department()
-                                                        .departmentId()
-                                                        .equals(project.department()
-                                                                .departmentId()))
-                                        .toList()))
-                        .toList(),
-                managedSpaces(userId).stream()
-                        .map(space -> new UserHandoverOptionsResponse.SpaceOption(space, knowledgeManagers))
-                        .toList());
     }
 
     private List<UserAccountResponse> accounts(String predicate, Map<String, ?> parameters) {

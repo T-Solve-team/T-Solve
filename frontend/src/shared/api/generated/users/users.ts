@@ -305,7 +305,7 @@ export const getUpdateUserRolesUrl = (userId: string) => {
 };
 
 /**
- * @summary Atomically update roles, Department and Spaces after required handover and membership confirmation.
+ * @summary Update manual roles, editable Department and Space assignments atomically.
  */
 export const updateUserRoles = async (
   userId: string,
@@ -385,7 +385,7 @@ export type UpdateUserRolesMutationError = ErrorType<ProblemResponse>;
 export type UpdateUserRolesMutationVariables = { userId: string; data: UpdateUserRolesRequest };
 
 /**
- * @summary Atomically update roles, Department and Spaces after required handover and membership confirmation.
+ * @summary Update manual roles, editable Department and Space assignments atomically.
  */
 export const useUpdateUserRoles = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
   options?: {
@@ -539,7 +539,7 @@ export const getGetUserHandoverOptionsUrl = (userId: string) => {
 };
 
 /**
- * @summary Eligible active same-Workspace replacements for every managed responsibility.
+ * @summary Protected Projects and eligible replacements for Spaces requiring handover.
  */
 export const getUserHandoverOptions = async (
   userId: string,
@@ -649,7 +649,7 @@ export function useGetUserHandoverOptions<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Eligible active same-Workspace replacements for every managed responsibility.
+ * @summary Protected Projects and eligible replacements for Spaces requiring handover.
  */
 
 export function useGetUserHandoverOptions<
@@ -679,7 +679,7 @@ export const getUpdateUserStatusUrl = (userId: string) => {
 };
 
 /**
- * @summary Validate every replacement before atomically changing status and ownership; retain account/history.
+ * @summary Change Account status and apply any required Space handover while preserving Project memberships.
  */
 export const updateUserStatus = async (
   userId: string,
@@ -759,7 +759,7 @@ export type UpdateUserStatusMutationError = ErrorType<ProblemResponse>;
 export type UpdateUserStatusMutationVariables = { userId: string; data: UpdateUserStatusRequest };
 
 /**
- * @summary Validate every replacement before atomically changing status and ownership; retain account/history.
+ * @summary Change Account status and apply any required Space handover while preserving Project memberships.
  */
 export const useUpdateUserStatus = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
   options?: {
