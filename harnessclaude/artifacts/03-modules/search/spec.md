@@ -28,6 +28,7 @@ owner: BA
 | 2026-11-25 | STORY-003 | **Frontend change (KAN-389, BUG-361).** New AC-003.12 and AC-003.13: the "Give feedback" button on 5.5 Ticket Detail, shown for a Published ticket to a Ticket Resolver or Project Manager, opens `GiveFeedbackModal`; it is the component `GiveFeedbackButton` of `features/feedback`, which Ticket Detail mounts. Out of Scope no longer lists the button; the screen itself stays `ticket-repository`'s | System test W-2.14 failed (BUG-361): the popup of KAN-148 was never mounted, because ticket-repository and search each left the button out of scope. The user, 25/11: search owns the button as well as the popup, Ticket Detail only mounts it |
 | 2026-11-27 | STORY-010, STORY-011 | AC-010.2, AC-011.2 and the retrieval records: Symptoms and Scope of applicability are null when blank, like Workaround. | User decision 2026-11-27 (KAN-474): a Solution requires only Root cause and Resolution steps; Symptoms, Workaround and Scope of applicability may be empty, everywhere a Solution is written. An empty section is stored as null and not shown, as Workaround already was. |
 | 2026-12-05 | STORY-001, STORY-002, STORY-004, STORY-006..STORY-012, new STORY-013..STORY-015 | **Issue Assist redesign (WP-04, KAN-503).** One Solutions screen at `/solutions` merges 6.1 Search, 6.2 Ticket List and My Solutions: with no query it is the table of STORY-001, with a query the ranked cards of STORY-002. AC-001.1–001.3, AC-001.6, AC-001.7, AC-001.10, AC-002.1, AC-002.2, AC-002.5, AC-002.7, AC-002.10, AC-002.16, AC-004.1–004.3 reworded; AC-001.4 and AC-001.5 (the Ticket List keyword box) removed; new AC-001.15–001.20, AC-002.17. Searchable tickets become the Published and Needs update Solutions the user may use by Solution scope (Terms, AC-006.1, AC-006.4, AC-006.5, AC-006.9, AC-006.11, AC-007.3, AC-007.4, AC-007.7 reworded; new AC-006.13, AC-006.14, AC-012.7; the suggestions of STORY-009 follow through the searchable tickets); Feedback stays on Published Solutions (AC-008.1, AC-008.3 reworded). Retrieval follows the Solution scope (AC-010.3, AC-011.1–011.3 reworded). New STORY-013 filter options, STORY-014 Feedback event and counts for `ticket-review`, STORY-015 `SimilarSolutions` for `ai`. Requirements, Out of Scope, Interface Contracts, Required from other modules and Definition of Done follow | Brief `02-discovery/issue-assist-redesign.md` stories 44, 45, 95, 104, 105 and the Screens decision; handoff WP-04; ticket-repository STORY-011..013 (Solution scope, Draft and Needs update, version chain), triage T2 (scope of `nearestInProjectDepartment`), ticket-review D-R4 (rating event), ai STORY-007 (`SimilarSolutions`, PR #401). User decision 05/12 (grill): one screen with one search box, table without a query and cards with one; a query matches only Published and Needs update Solutions; visibility by Solution scope (Department: its Department's people, Company: every Ticket Resolver and Project Manager, Project: that Project's members); Needs update ranked as usual with a warning; one row per version chain, the highest version the user may see; "Mine" = Solutions the user wrote; filters Project, Department, Status, Solution scope, Source and Mine, their options from the backend; "% helpful (N)"; an event plus a counting service for `ticket-review`; triage retrieval by Solution scope and the Chatbot retrieval without PROJECT-scope Solutions |
+| 2026-12-07 | STORY-010 | Terms "Workspace Solution", AC-010.2 and AC-010.3 reworded: `SolutionRetrieval.nearest` also returns Solutions in Needs update, and each hit carries its `status` (`PUBLISHED` or `NEEDS_UPDATE`); `RetrievedSolution` gains `status`; the Out of Scope line "until then `nearest` returns Published Solutions only" replaced. `nearestInProjectDepartment` unchanged (Published only) | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A2, fix F2): chatbot STORY-019 (KAN-504) needs Needs update sources and could never fire; brief story 95. Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
 
 ## Requirements
 
@@ -253,9 +254,9 @@ Used by STORY-005 to STORY-015:
   deleted Department is never searchable; a replaced version is Unpublished (ticket-repository D51), so a version
   chain has at most one searchable ticket.
 - **Ranking:** STORY-007's way of ordering searchable tickets for a text (AC-007.1, AC-007.2), reused by STORY-009.
-- **Workspace Solution:** the Solution of a ticket whose status is `PUBLISHED`, whose Project's Department has
-  status `ACTIVE` and whose Solution scope is not `PROJECT`, whatever Department the asking user belongs to (chatbot
-  Requirement 2, GBR-36). Used by STORY-010.
+- **Workspace Solution:** the Solution of a ticket whose status is `PUBLISHED` or `NEEDS_UPDATE`, whose Project's
+  Department has status `ACTIVE` and whose Solution scope is not `PROJECT`, whatever Department the asking user
+  belongs to (chatbot Requirement 2 and STORY-019, GBR-36). Used by STORY-010.
 - **Department Solution:** a ticket within scope of a given Project (triage T2): `PUBLISHED`, its Project's
   Department `ACTIVE`, and of Solution scope `DEPARTMENT` in the given Project's Department (`project.department_id`),
   of scope `COMPANY` in any Department, or of scope `PROJECT` in the given Project only. Used by STORY-011.
@@ -444,18 +445,20 @@ Used by STORY-005 to STORY-015:
 
 ### STORY-010: Retrieve Solutions for the Chatbot
 - As the `chatbot` module, I want the Workspace Solutions nearest in meaning to a question, so that the Knowledge
-  Chatbot answers only from Published knowledge (KAN-179, chatbot STORY-005).
+  Chatbot answers only from Published knowledge and from Solutions in Needs update, which it shows with a warning
+  (KAN-179, chatbot STORY-005, STORY-019).
 - Acceptance:
   - AC-010.1: WHEN `SolutionRetrieval.nearest(queryVector, minSimilarity, limit)` is called, THE backend SHALL return
     at most `limit` Workspace Solutions that have a `ticket_embedding` row whose cosine similarity to `queryVector`
     is at least `minSimilarity`, most similar first, the internal ticket id as the tie-breaker.
   - AC-010.2: THE backend SHALL return each hit with the ticket's `public_id` as `ticketId`, its Symptoms, Root
-    cause, Resolution steps, Workaround and Scope of applicability (Symptoms, Workaround and Scope null when blank), and its similarity; it SHALL
+    cause, Resolution steps, Workaround and Scope of applicability (Symptoms, Workaround and Scope null when blank), its
+    `status` (`PUBLISHED` or `NEEDS_UPDATE`) and its similarity; it SHALL
     return no title, Project, Department, writer, snapshot or Evidence, and the `ticketId` is for the server side
     only (chatbot AC-006.3, GBR-36).
   - AC-010.3: IF a ticket is unpublished, inactive, restricted to its Project or too far, THEN THE backend SHALL
-    leave it out (not `PUBLISHED`, its Department not `ACTIVE`, its Solution scope `PROJECT`, or its similarity below
-    `minSimilarity`) and SHALL return an empty list when none is left.
+    leave it out (neither `PUBLISHED` nor `NEEDS_UPDATE`, its Department not `ACTIVE`, its Solution scope `PROJECT`,
+    or its similarity below `minSimilarity`) and SHALL return an empty list when none is left.
   - AC-010.5: IF an argument is out of range, THEN THE service SHALL throw `IllegalArgumentException` and SHALL run
     no query (`queryVector` without 1024 dimensions, `minSimilarity` outside 0 to 1, or `limit` below 1).
   - AC-010.4: THE service SHALL take no user, Workspace or Department argument and SHALL call no `EmbeddingClient`
@@ -584,8 +587,9 @@ Used by STORY-005 to STORY-015:
   keeps its `keyword` parameter, which the web app no longer sends.
 - The Resolved date filter on the web app: `GET /api/v1/search/tickets` keeps `resolvedFrom` and `resolvedTo`, which
   the web app no longer sends.
-- A Solution in Needs update in the Chatbot's sources and answers, and its warning there (`chatbot`, WP-05); until
-  then `SolutionRetrieval.nearest` returns Published Solutions only (AC-010.3).
+- The warning on a Chatbot source in Needs update (`chatbot` STORY-019); this module only returns its `status`
+  (AC-010.2). `nearestInProjectDepartment` keeps Published Solutions only (AC-011.3), so a Solution in Needs update
+  is never sent in the Automatic comment (triage AC-006.3).
 - The use count of a Solution (how often it answered an Issue; `triage`, `tracker`): the Solutions screen shows the
   helpful rate and its number of ratings only (user decision 05/12).
 - Feedback on a Solution in Needs update: Give feedback stays on Published Solutions (AC-003.12, AC-008.3).
@@ -766,6 +770,7 @@ public interface SolutionRetrieval {
 public record RetrievedSolution(
         UUID ticketId, // ticket.public_id, server side only (AC-010.2)
         String symptoms, String rootCause, String resolutionSteps, String workaround, String scopeOfApplicability,
+        TicketStatus status, // PUBLISHED or NEEDS_UPDATE (AC-010.2, chatbot STORY-019)
         double similarity) {} // symptoms, workaround and scopeOfApplicability null when blank
 ```
 

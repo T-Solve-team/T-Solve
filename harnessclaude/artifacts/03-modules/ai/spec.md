@@ -17,6 +17,7 @@ owner: BA
 | 2026-11-27 | STORY-004 | AC-004.1: the LLM fills only what the issue and its comments say and leaves the other sections empty; AC-004.2: an empty section no longer causes the fallback draft. | User decision 2026-11-27 (KAN-474): when an issue moves to Done, AI fills the whole Solution form from the issue title, description and comment conversation, and leaves empty what it cannot tell; the job runs in the background so nobody waits for it. |
 | 2026-12-05 | STORY-006..009 (new) | **Issue Assist redesign (WP-02, KAN-501).** New STORY-006 draft on resolve with the no-draft cases (AC-006.1–006.4), STORY-007 merge suggestion through the port `SimilarSolutions` (AC-007.1–007.6), STORY-008 sensitive-data warning by patterns and the LLM (AC-008.1–008.8, table S1), STORY-009 batch AI fill for Import (AC-009.1–009.7). New env `AI_MERGE_SIMILARITY`. Functional 6–9, Non-Functional 2, Out of Scope, Interface Contracts, Required from other modules and Definition of Done follow. STORY-001..005 unchanged | Brief `02-discovery/issue-assist-redesign.md` stories 29, 30, 32, 33, 51, 52; handoff WP-02. User decisions 05/12 (grill): the no-draft rule lives in `ai` and covers only an Issue the Reporter marked Solved, Closed for no response or a confirmed duplicate; `ai` runs the merge check, `search` embeds the content its own way and compares with the Published and Needs update Solutions the Resolver may see, threshold 0.9 from an env variable; the scan uses patterns (passwords, keys and tokens; email and phone; national id and card numbers; internal IPs and host names) plus the LLM for other kinds, warns only, shows the kind, section and a masked excerpt, and falls back to the patterns when the LLM fails; the batch runs one row at a time, can be stopped, leaves a failed row empty and scans each drafted row, with no merge check |
 | 2026-12-06 | STORY-003 | Added AC-003.9 (counter `tsolve_ai_calls_total{workspace, status}`, once per `LlmClient` / `EmbeddingClient` call, retries in one count, a refused slot counts as `failure`) and AC-003.10 (no other label, no content); Non-Functional 3 reads the bound Workspace only for the metric label; "Required from other modules" gains a `platform` row (`TenantMetrics`, registry, `WorkspaceCatalog.findAll()`) (platform WP-11) | Platform design "Ports owed by other modules" (WP-11); Hiếu 06/12 (KAN-518 / KAN-528, KAN-532): Q11 → A |
+| 2026-12-07 | STORY-009 | AC-009.4 reworded: `progress` also receives the `BatchDraft` of the issue that is done; `BatchProgress.onIssueDone` gains the parameter `draft` | Contract pair WP-02 ↔ WP-03: import-ticket-list decision A5 asked for it, so each imported row is stored as soon as it is drafted (`02-discovery/issue-assist-spec-conflicts.md` D7). Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
 
 ## Sources
 
@@ -172,7 +173,7 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
   - AC-009.1: WHEN a caller asks `SolutionAiService.draftBatch(issues, progress)`, THE ai module SHALL draft the issues one after another, with never more than one LLM call of that batch at a time, and SHALL return one result per issue in the order given.
   - AC-009.2: WHEN the LLM drafts an issue as AC-004.1 says, THE result of that issue SHALL have the status `DRAFTED`, the sections and the result of `SensitiveDataScanner.scan` on them (STORY-008).
   - AC-009.3: IF drafting an issue fails for any reason of AC-004.2, THEN its result SHALL have the status `FAILED`, no sections and no scan, with no fallback draft, and THE ai module SHALL go on with the next issue.
-  - AC-009.4: WHEN an issue's result is ready, THE ai module SHALL call `progress` with the issue's position, the number of issues done and the total.
+  - AC-009.4: WHEN an issue's result is ready, THE ai module SHALL call `progress` with the issue's position, the number of issues done, the total and that issue's `BatchDraft`, before it starts the next issue, so the caller can store each result at once.
   - AC-009.5: IF `progress` answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status `NOT_RUN`.
   - AC-009.6: IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or `progress`.
   - AC-009.7: THE `draftBatch` operation SHALL never throw because of an AI failure.
@@ -250,7 +251,7 @@ public record ScanResult(List<SensitiveFinding> findings, boolean aiChecked) {}
 
 // STORY-009
 @FunctionalInterface
-public interface BatchProgress { boolean onIssueDone(int position, int done, int total); } // false = stop
+public interface BatchProgress { boolean onIssueDone(int position, int done, int total, BatchDraft draft); } // false = stop
 public record BatchDraft(Status status, SolutionSections sections, ScanResult scan) { // sections, scan: DRAFTED only
     public enum Status { DRAFTED, FAILED, NOT_RUN }
 }

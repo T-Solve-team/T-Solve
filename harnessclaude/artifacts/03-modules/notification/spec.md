@@ -12,6 +12,8 @@ owner: BA
 |------|-------|--------|--------|
 | 2026-12-05 | STORY-001..STORY-007 | Initial spec (WP-14, KAN-513): `NotificationService.notify` and the shared catalogue of ten notification types (N2), the in-app bell, the notification list, opening the target, action emails for seven types through the `worker` outbox, retention, access and privacy. Decisions N1–N10 (N10 from the builder check) | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 35, 43, 57, 61–64, 77, 96 and `module.md`; user decisions 05/12 (N1 no shared event table, N2 catalogue, N3 notification sends the review emails, N4 deadline notice from JOB-02 with N working days, N5 polling, N6 list filter and retention, N7 links and English emails) |
 | 2026-12-05 | STORY-002, STORY-007 | N5: the bell is updated in real time over Server-Sent Events fed by PostgreSQL `LISTEN/NOTIFY` instead of 60-second polling; AC-002.3 and AC-002.5 reworded; AC-002.7 to AC-002.10 and AC-007.6 added; `GET /api/v1/notifications/stream` added; real-time push removed from Out of Scope; Caddy timeout exemption proposed to `platform`. N2 says eleven types | PO review of PR #398 (Hiếu, "realtime"); user decision 05/12 (SSE + `LISTEN/NOTIFY`) |
+| 2026-12-07 | STORY-005 | Merge with the cross-check (#428): the Reject and Request Changes emails keep "Update in Jira" (AC-005.10, KAN-464) next to "Open in T-Solve"; AC-005.3 and AC-005.9 follow; the Issue link stays `/issue-assist/<issueKey>` | user decision 07/12 (Duong), revising the button decision of the row below |
+| 2026-12-07 | STORY-005, N2 | N2: thirteen types — new `KNOWLEDGE_GAP_REOPENED` (knowledge-gap AC-006.2) and `DEFAULT_RESOLVER_CLEARED` (project-integration AC-020.3); the `KNOWLEDGE_GAP_ASSIGNED` row names its senders. "Targets and links": the Knowledge gap link is `/knowledge-gaps/<uuid>`, a Project's link depends on the type. `NotificationTarget` gains the optional `jiraIssueKey` of a Solution; new AC-005.10: the Reject and Request Changes emails also carry "Update in Jira" (was ticket-review AC-010.8), so the move of the review emails (N3) keeps the KAN-464 button. Table `notification` gains `jira_issue_key` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A1, B12, fixes F1 and F-B B12): knowledge-gap KG8 and project-integration AC-020.3 call types the catalogue did not have; KAN-464 sends the author to the Jira issue. Asked by the user (Đặng Nhật Minh) 07/12; module owner Phạm Tùng Dương to be told |
 | 2026-12-07 | STORY-001, STORY-002, STORY-003, STORY-004, STORY-005 | Return immediately for empty recipients, use background fetch-based SSE and stop retries on stream 401, use the Issue Assist detail permalink, and settle the migrated review email buttons and subject fallback | user decision 07/12 (Duong) |
 
 ## Decisions (2026-12-05)
@@ -19,7 +21,7 @@ owner: BA
 | # | Question | Decision |
 |---|----------|----------|
 | N1 | The "shared event table" of the brief | No shared table (user decision 05/12). Each module keeps its own history: the Issue timeline in `issue_assist_event` (tracker TR8), review history in `ticket_decision` (ticket-review), the Audit Log in `audit_log_entry` (dashboard-audit). This module owns only the table `notification` and receives events by a direct call to `NotificationService.notify` from the sender. The shared part is the **catalogue of notification types** (N2), which every sender uses by name. The brief's wording goes to "Proposed shared changes". |
-| N2 | The notification types | The eleven types of the table "Notification types" below, with their target, recipients and whether an email is sent (user decision 05/12). The sender picks the recipients; this module never computes them. |
+| N2 | The notification types | The thirteen types of the table "Notification types" below, with their target, recipients and whether an email is sent (user decision 05/12; `KNOWLEDGE_GAP_REOPENED` and `DEFAULT_RESOLVER_CLEARED` added 07/12 for knowledge-gap and project-integration). The sender picks the recipients; this module never computes them. |
 | N3 | The existing review email (ticket-review STORY-010, KAN-155) | This module sends every email of the catalogue, the Reject and Request Changes emails included, with one shared layout taken from the KAN-155 email (user decision 05/12). ticket-review stops composing them and calls `notify` with SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED instead ("Proposed shared changes"). |
 | N4 | Who detects REVIEW_DEADLINE_NEAR | ticket-review's nightly JOB-02 calls `notify` for each Ticket in Pending review whose review due date is N working days away, N = `REVIEW_DEADLINE_NOTICE_DAYS` (default 1), once per Ticket and due date (user decision 05/12; "Proposed shared changes"). This module has no job reading another module's table. |
 | N5 | How the bell refreshes | Real time (PO review of PR #398; user decision 05/12): the browser keeps one Server-Sent Events stream open to the web process, `GET /api/v1/notifications/stream`. Whatever process changes an Account's notifications (web or worker) runs `pg_notify` on the Workspace database after its transaction commits, naming only the recipient Account UUIDs; each web replica `LISTEN`s on the database of every Workspace that has at least one open stream on it, and pushes the new unread count to that Account's open streams. No WebSocket, no new Maven or npm dependency (Spring MVC `SseEmitter`, the PostgreSQL JDBC driver, and the browser's fetch-based SSE transport). The stream carries the unread count only; the dropdown and the list reload through the REST endpoints. |
@@ -42,17 +44,19 @@ owner: BA
 | SOLUTION_APPROVED | ticket-review (Approve) | Solution | the author | no | Solution approved |
 | SOLUTION_NEEDS_UPDATE | ticket-review AC-017.3 | Solution | the author and the Project Managers of the Project | yes | Solution needs update |
 | SOLUTION_UPDATE_ASSIGNED | ticket-review AC-018.2 | Solution | the assignee | yes | Solution update assigned to you |
-| KNOWLEDGE_GAP_ASSIGNED | knowledge-gap (brief story 57) | Knowledge gap | the assignee | no | Knowledge gap assigned to you |
-| PROJECT_HANDED_OVER | identity / project-integration (brief story 77) | Project | the previous and the new Project Manager | no | Project handed over |
+| KNOWLEDGE_GAP_ASSIGNED | knowledge-gap AC-004.2, AC-008.2 (brief story 57) | Knowledge gap | the assignee | no | Knowledge gap assigned to you |
+| KNOWLEDGE_GAP_REOPENED | knowledge-gap AC-006.2 (brief story 59) | Knowledge gap | the assignee | no | Knowledge gap reopened |
+| PROJECT_HANDED_OVER | identity AC-016.2 (brief story 77) | Project | the previous and the new Project Manager | no | Project handed over |
+| DEFAULT_RESOLVER_CLEARED | project-integration AC-020.3 | Project | the Project Managers of the Project | no | Default Resolver cleared |
 
 ### Targets and links
 
 | Target | Identified by | In-app link (path on the Workspace site) | Email buttons |
 |--------|---------------|-------------------------------------------|---------------|
-| Issue | Jira issue key | Issue Assist detail, `/issue-assist/<issueKey>` (triage AC-009.10) | "Open in T-Solve"; "Open in Jira" (`<Jira site URL>/browse/<key>`) |
-| Solution | Ticket UUID | Solution Detail, `/tickets/<uuid>` | "Open in T-Solve" |
-| Knowledge gap | Knowledge gap UUID | the Knowledge gap's screen (knowledge-gap) | "Open in T-Solve" |
-| Project | Project UUID | Review, `/review-queue` | "Open in T-Solve" |
+| Issue | Jira issue key | Issue Assist detail, `/issue-assist/<issueKey>` (triage AC-009.10) | "Open in T-Solve"; "Open in Jira" (<Jira site URL>/browse/<key>, as ticket-review AC-010.8) |
+| Solution | Ticket UUID | Solution Detail, `/tickets/<uuid>` | "Open in T-Solve"; for SOLUTION_REJECTED and SOLUTION_CHANGES_REQUESTED also "Update in Jira" (AC-005.10) |
+| Knowledge gap | Knowledge gap UUID | the Knowledge gap's detail, `/knowledge-gaps/<uuid>` (knowledge-gap AC-010.4) | "Open in T-Solve" |
+| Project | Project UUID | PROJECT_HANDED_OVER: Review, `/review-queue`; DEFAULT_RESOLVER_CLEARED: Project Detail, `/jira-integration/projects/<uuid>` (project-integration AC-013.9) | "Open in T-Solve" |
 
 The email link is the Workspace site origin (`TSOLVE_SITE_ORIGIN_TEMPLATE` with the Workspace slug, as the identity
 Jira link request builds it) followed by the in-app path.
@@ -144,10 +148,11 @@ Jira link request builds it) followed by the in-app path.
 - Acceptance:
   - AC-005.1: WHEN `notify` stores a notification of a type marked "Email: yes" in the catalogue (N2), THE backend SHALL queue after those notifications commit one email per stored notification in the `worker` email outbox (worker STORY-004), addressed to the recipient Account's email; a type marked "no" SHALL queue no email.
   - AC-005.2: WHEN the backend composes an email, THE backend SHALL write it in English with an HTML body and a plain-text body holding the same facts, and the subject "[<target key or title>] <sentence of the type>", where the target key is the Jira issue key of an Issue or the source ticket key of a Solution. For SOLUTION_REJECTED and SOLUTION_CHANGES_REQUESTED, THE backend SHALL use "[<source ticket key or target title>] Your ticket was rejected" and "[<source ticket key or target title>] Changes requested for your ticket", respectively. IF the source ticket key is missing from either review email, THEN THE backend SHALL put the target title in the brackets.
-  - AC-005.3: THE HTML part SHALL use the layout of ticket-review AC-010.7 for every type: the T-Solve header, a status badge naming the type, a greeting with the recipient's full name ("Hi there" when none is stored), a card with the target key or title, the Project name when the sender passes one and the event time in the Workspace's time zone, the sender's text under a label of the type ("Rejection reason", "Review comment", "Reason"), the buttons of the table "Targets and links", and a footer naming the Workspace and saying the message is automated; table layout, inline styles, no images or external resources. WHEN the email is for SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED, THE HTML part SHALL use the Solution's "Open in T-Solve" as its only button, subject to AC-005.5.
+  - AC-005.3: THE HTML part SHALL use the layout of ticket-review AC-010.7 for every type: the T-Solve header, a status badge naming the type, a greeting with the recipient's full name ("Hi there" when none is stored), a card with the target key or title, the Project name when the sender passes one and the event time in the Workspace's time zone, the sender's text under a label of the type ("Rejection reason", "Review comment", "Reason"), the buttons of the table "Targets and links", and a footer naming the Workspace and saying the message is automated; table layout, inline styles, no images or external resources. WHEN the email is for SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED, THE HTML part SHALL carry "Open in T-Solve" (subject to AC-005.5) and "Update in Jira" as AC-005.10 states.
   - AC-005.4: THE backend SHALL HTML-escape every stored value placed in the HTML part, keep the line breaks of the sender's text, and replace any line break in the subject with a space.
   - AC-005.5: WHEN the backend includes "Open in T-Solve" in an Issue email, THE link SHALL be the Workspace site origin followed by `/issue-assist/<issueKey>`. IF the Workspace site origin cannot be built (`TSOLVE_SITE_ORIGIN_TEMPLATE` unset or without `{slug}`), THEN THE backend SHALL compose the email without "Open in T-Solve".
-  - AC-005.9: WHEN the backend composes an email for a Solution, THE backend SHALL omit Jira buttons and links to Jira from both email parts. IF an Issue email's Workspace has no usable Jira service account or its site URL is not HTTPS or the issue key is blank, THEN THE backend SHALL compose the email without "Open in Jira" or its plain-text link.
+  - AC-005.9: IF the Workspace has no usable Jira service account or its site URL is not https or the issue key is blank, THEN THE backend SHALL compose the email without "Open in Jira" (as ticket-review AC-010.8).
+  - AC-005.10: WHEN the email of SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED is composed for a target with a `jiraIssueKey` and the Workspace's Jira site URL is https, THE backend SHALL add the button "Update in Jira" to `<Jira site URL>/browse/<jiraIssueKey>` before "Open in T-Solve"; IF the target has no `jiraIssueKey`, or AC-005.9's conditions hold, THEN THE email SHALL carry only "Open in T-Solve" (as ticket-review AC-010.8, KAN-464).
   - AC-005.6: IF queueing an email fails or job queueing is disabled in the process, THEN THE stored notification SHALL stay and THE backend SHALL log the failure with the type and the notification UUID only.
   - AC-005.7: IF SMTP delivery of a queued email fails, THEN THE `worker` outbox SHALL retry it under worker AC-004.7, and the stored notification SHALL be unaffected.
   - AC-005.8: IF the recipient Account has no email address, THEN THE backend SHALL queue no email for it and keep its in-app notification.
@@ -192,9 +197,9 @@ Jira link request builds it) followed by the in-app path.
   N3) and `ticket-repository`; their log stand-ins are replaced by calls to it. `NotificationType` is the catalogue
   of N2 (ISSUE_HANDED_OVER, ISSUE_ACTION_FAILED, SOLUTION_WAITING_REVIEW, REVIEW_DEADLINE_NEAR,
   SOLUTION_CHANGES_REQUESTED, SOLUTION_REJECTED, SOLUTION_APPROVED, SOLUTION_NEEDS_UPDATE, SOLUTION_UPDATE_ASSIGNED,
-  KNOWLEDGE_GAP_ASSIGNED, PROJECT_HANDED_OVER). `NotificationTarget` = (`targetType` ISSUE | SOLUTION | KNOWLEDGE_GAP
+  KNOWLEDGE_GAP_ASSIGNED, KNOWLEDGE_GAP_REOPENED, PROJECT_HANDED_OVER, DEFAULT_RESOLVER_CLEARED). `NotificationTarget` = (`targetType` ISSUE | SOLUTION | KNOWLEDGE_GAP
   | PROJECT, `targetId` — the Jira issue key for ISSUE, else the UUID as text, `title`, optional `key` — the source
-  ticket key of a Solution, optional `projectName`). `text` is optional (reason, comment or signal, at most 1,000
+  ticket key of a Solution, optional `jiraIssueKey` — the Jira issue of a Solution written from it, for AC-005.10, optional `projectName`). `text` is optional (reason, comment or signal, at most 1,000
   characters). `eventKey` is optional; with it a repeated call is ignored (AC-001.3).
 - `GET /api/v1/notifications?unread=&page=&size=` → `NotificationPage` of `Notification` {`id` UUID, `type`,
   `targetType`, `targetId`, `targetTitle`, `text` nullable, `createdAt`, `readAt` nullable, `link`} (AC-003.1,
@@ -208,7 +213,7 @@ Jira link request builds it) followed by the in-app path.
 - `POST /api/v1/notifications/read-all` → `{count}` (AC-003.6).
 - Errors follow the existing Problem contract: 400 MSG06, 401 MSG07, 404 MSG04.
 - Tenant table `notification`: `notification_id` UUID PK, `recipient_account_id` UUID, `type`, `target_type`,
-  `target_id`, `target_title`, `target_key` nullable, `project_name` nullable, `text` nullable, `event_key` nullable,
+  `target_id`, `target_title`, `target_key` nullable, `jira_issue_key` nullable, `project_name` nullable, `text` nullable, `event_key` nullable,
   `created_at`, `read_at` nullable; unique (`recipient_account_id`, `type`, `target_id`, `event_key`) where
   `event_key` is not null; index (`recipient_account_id`, `read_at`, `created_at`).
 - Settings `NOTIFICATION_RETENTION_DAYS` (default 90) go to `.env.example`.
@@ -222,7 +227,7 @@ Jira link request builds it) followed by the in-app path.
   its time zone for the email time (`WorkingHours`, stand-in Asia/Ho_Chi_Minh).
 - `fe-foundation`: the header slot for the bell, the path `/notifications` and its route (every signed-in role), the
   UI kit, the message catalog and the generated transport.
-- Senders: `tracker`, `ticket-review`, `ticket-repository`, `knowledge-gap`, `identity` / `project-integration` call
+- Senders: `tracker`, `ticket-review`, `ticket-repository`, `knowledge-gap`, `identity` and `project-integration` call
   `notify` with the types of N2 and only recipients who may see the target.
 
 ### Proposed shared changes (for the PO; not edited in this work package)
@@ -230,10 +235,9 @@ Jira link request builds it) followed by the in-app path.
   feeding Audit Log, review history and the Issue timeline" by "a shared catalogue of notification types; each module
   keeps its own history" (N1).
 - ticket-review STORY-010: the backend calls `notify` with SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED (the
-  reason or comment as text) instead of composing and queueing the email; AC-010.2 to AC-010.9 move to notification
-  STORY-005 (N3). Update AC-010.7–010.8 to drop "Open in Jira" and "Update in Jira" from those emails and use
-  only the Solution's "Open in T-Solve" when its Workspace site origin is available. ticket-review also calls
-  `notify` with SOLUTION_WAITING_REVIEW, SOLUTION_APPROVED,
+  reason or comment as text, the Ticket's Jira issue key as `jiraIssueKey` when it has one) instead of composing and
+  queueing the email; AC-010.2 to AC-010.9 move to notification
+  STORY-005 (N3). ticket-review also calls `notify` with SOLUTION_WAITING_REVIEW, SOLUTION_APPROVED,
   SOLUTION_NEEDS_UPDATE (AC-017.3) and SOLUTION_UPDATE_ASSIGNED (AC-018.2).
 - ticket-review STORY-014 (JOB-02): each night, call `notify` with REVIEW_DEADLINE_NEAR for every Ticket in Pending
   review whose review due date is `REVIEW_DEADLINE_NOTICE_DAYS` working days away (default 1), with the due date as
@@ -245,8 +249,8 @@ Jira link request builds it) followed by the in-app path.
 - fe-foundation: add `notifications: '/notifications'` to `shared/routing/paths.ts`, its route and the header slot
   for the bell.
 - triage / fe-foundation: expose `/issue-assist/<issueKey>` as the Issue Assist detail route for triage AC-009.10.
-- knowledge-gap (WP-13) and identity / project-integration (WP-09, WP-07): call `notify` with KNOWLEDGE_GAP_ASSIGNED
-  and PROJECT_HANDED_OVER.
+- knowledge-gap (WP-13), identity (WP-09) and project-integration (WP-07) already call `notify` with the types of N2
+  in their specs; nothing more is asked of them.
 
 ## Definition of Done
 - [ ] Every acceptance criterion has a test whose name starts with its AC id
