@@ -5,21 +5,65 @@ services:
       - "127.0.0.1:5001:5001"
 
   db:
-    image: pgvector/pgvector:pg16      # PostgreSQL + pgvector (needed later for semantic search)
+    image: pgvector/pgvector:pg16      # PostgreSQL + pgvector
     container_name: tsolve-db
+    command: ["postgres", "-c", "max_connections=300"]
     environment:
-      POSTGRES_DB: tsolve
-      POSTGRES_USER: tsolve
-      POSTGRES_PASSWORD: tsolve
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:?set DB_MIGRATION_USER in .env}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?set DB_MIGRATION_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:?set DB_NAME in .env}
+      DB_USER: ${DB_USER:?set DB_USER in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+      JOBS_DB_NAME: ${JOBS_DB_NAME:-tsolve_local_jobs}
+      JOBS_DB_USER: ${JOBS_DB_USER:?set JOBS_DB_USER in .env}
+      JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?set JOBS_DB_PASSWORD in .env}
+      REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_local_registry}
+      REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER in .env}
+      REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in .env}
     volumes:
       - tsolve-db-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tsolve -d tsolve"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Idempotent PostgreSQL bootstrap: runs on every `compose up` (empty or existing volume), creating missing
+  # roles, databases, template, extensions and CONNECT revokes without altering existing passwords.
+  db-init:
+    image: pgvector/pgvector:pg16
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:?set DB_MIGRATION_USER in .env}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?set DB_MIGRATION_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:?set DB_NAME in .env}
+      DB_USER: ${DB_USER:?set DB_USER in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+      JOBS_DB_NAME: ${JOBS_DB_NAME:-tsolve_local_jobs}
+      JOBS_DB_USER: ${JOBS_DB_USER:?set JOBS_DB_USER in .env}
+      JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?set JOBS_DB_PASSWORD in .env}
+      REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_local_registry}
+      REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER in .env}
+      REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in .env}
+    volumes:
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    entrypoint: ["sh", "/docker-entrypoint-initdb.d/10-tsolve-dbs.sh"]
 
   redis:
     image: redis:7.4-alpine
@@ -35,43 +79,20 @@ services:
       timeout: 3s
       retries: 10
 
-  # Creates the Keycloak database and its own user in the existing Postgres (the volume may predate this, so
-  # an init script would not run). Safe to run again.
-  keycloak-db-init:
-    image: pgvector/pgvector:pg16
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: "no"
-    environment:
-      PGHOST: db
-      PGUSER: tsolve
-      PGPASSWORD: tsolve
-      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
-    entrypoint: ["sh", "-ec"]
-    command:
-      - |
-        psql -d tsolve -tAc "SELECT 1 FROM pg_roles WHERE rolname='keycloak'" | grep -q 1 \
-          || psql -d tsolve -v ON_ERROR_STOP=1 -v pw="$$KC_DB_PASSWORD" <<'SQL'
-        CREATE ROLE keycloak LOGIN PASSWORD :'pw';
-        SQL
-        psql -d tsolve -tAc "SELECT 1 FROM pg_database WHERE datname='keycloak'" | grep -q 1 \
-          || psql -d tsolve -v ON_ERROR_STOP=1 -c "CREATE DATABASE keycloak OWNER keycloak"
-
   # Local Keycloak (dev mode, http). The realm is imported at start; the issuer is ${TSOLVE_LOGIN_ORIGIN}/realms/tsolve.
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.7
     container_name: tsolve-keycloak
     command: ["start-dev", "--import-realm"]
     depends_on:
-      keycloak-db-init:
+      db-init:
         condition: service_completed_successfully
       fake-google:
         condition: service_started
     environment:
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
-      KC_DB_USERNAME: keycloak
+      KC_DB_URL: jdbc:postgresql://db:5432/${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
       KC_HOSTNAME: "${TSOLVE_LOGIN_ORIGIN:?set TSOLVE_LOGIN_ORIGIN in .env, local value http://localhost:8180}"
       KC_HTTP_ENABLED: "true"
