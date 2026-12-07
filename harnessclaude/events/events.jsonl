@@ -2666,3 +2666,7 @@
 {"ts":"2026-12-07T16:15:35.868Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T16:15:36.085Z","type":"commit-recorded","module":"identity","repo":"default","sha":"3b18186c3744085aca0745a03ecc357a1a85ed3d"}
 {"ts":"2026-12-07T16:15:36.144Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-options","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T16:35:14.950Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-options","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T16:35:15.042Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-options","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T16:35:15.238Z","type":"commit-recorded","module":"identity","repo":"default","sha":"065c8109c2ba40f35102dee9d198e753345ca847"}
+{"ts":"2026-12-07T16:35:15.302Z","type":"feature-status","module":"identity","feature":"jira-category-department-port","from":"pending","to":"in-progress"}
