@@ -2678,3 +2678,7 @@
 {"ts":"2026-12-07T17:01:19.582Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-tab","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T17:01:19.780Z","type":"commit-recorded","module":"identity","repo":"default","sha":"3e406888cc4c1af931778291a389f59313821a15"}
 {"ts":"2026-12-07T17:01:19.846Z","type":"feature-status","module":"identity","feature":"jira-account-source","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T17:19:33.833Z","type":"feature-status","module":"identity","feature":"jira-account-source","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T17:19:33.937Z","type":"feature-status","module":"identity","feature":"jira-account-source","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T17:19:34.160Z","type":"commit-recorded","module":"identity","repo":"default","sha":"4f34fc5607d168553af3b99ec9836d065e49389d"}
+{"ts":"2026-12-07T17:19:34.228Z","type":"feature-status","module":"identity","feature":"jira-account-write-guards","from":"pending","to":"in-progress"}
