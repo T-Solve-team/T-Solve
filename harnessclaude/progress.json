@@ -565,13 +565,13 @@
         "resend-invitation": "pending",
         "ops-operator-audit": "pending",
         "base-domain-host": "passing",
-        "tenant-metrics-tag": "pending",
-        "workspace-gauges": "pending",
+        "tenant-metrics-tag": "passing",
+        "workspace-gauges": "passing",
         "grafana-tenant-dashboard": "pending",
         "tenant-alerts": "pending",
         "workspace-restore": "pending"
       },
-      "lastUpdated": "2026-12-06T12:25:36.926Z",
+      "lastUpdated": "2026-12-07T14:05:01.737Z",
       "branch": "feat/platform",
       "repos": [
         "default"
