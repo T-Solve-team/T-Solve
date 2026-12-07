@@ -20,9 +20,4 @@ export interface UpdateUserRolesRequest {
   spaceIds: string[];
   projectHandovers?: ProjectHandover[];
   spaceHandovers?: SpaceHandover[];
-  /**
-   * Retained for the existing client until Task 56a. The backend ignores this field.
-   * @deprecated
-   */
-  confirmTicketResolverRemoval?: boolean;
 }

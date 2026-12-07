@@ -183,49 +183,109 @@ describe('User Detail account status', () => {
     expect(screen.queryByText(msg('MSG05'))).not.toBeInTheDocument();
   });
 
-  it('AC-006.5 / AC-008.1 / AC-008.6 / AC-008.7 requires all Project recipients, keeps choices after failure and retries atomically (BUG-034)', async () => {
-    let fails = true;
-    server.use(http.put('*/api/v1/users/:userId/status', () => (fails ? problem(500) : undefined)));
-    const user = userEvent.setup();
-    const { queryClient } = renderUser(5);
-    await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent(
-      msg('MSG_NEW_2', {
-        user_name: 'Ngô Thị Mai',
-        responsibilities: 'Projects and Spaces',
-        action: 'deactivation',
+  it('explainsSoleManagerRefusalBeforeHandOver_AC_006_6', async () => {
+    let submissions = 0;
+    server.use(
+      http.put('*/api/v1/users/:userId/status', () => {
+        submissions++;
+        return problem(500);
       }),
     );
-    await within(dialog).findByRole('combobox', { name: 'IT Support' });
-    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
-    expect(await screen.findByText(msg('MSG01', { field_name: 'IT Support' }))).toBeInTheDocument();
-    for (const name of ['IT Support', 'IT Network']) {
-      await user.click(within(dialog).getByRole('combobox', { name }));
-      await user.click(
-        await screen.findByRole('option', { name: /Bùi Anh Tuấn/, selected: false }),
-      );
-    }
-    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(within(dialog).getAllByText(/Bùi Anh Tuấn/).length).toBeGreaterThanOrEqual(2);
+    const user = userEvent.setup();
+    renderUser(5);
+    const button = await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 });
+    await user.click(button);
+    const explanation = await screen.findByText(
+      msg('MSG_NEW_IDENTITY_2', { project_names: 'IT Support, IT Network' }),
+    );
+    expect(explanation).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(submissions).toBe(0);
     expect(screen.getByText('Active')).toBeInTheDocument();
-    fails = false;
-    server.resetHandlers();
-    const retryDialog = screen.getByRole('dialog', { name: 'Hand Over Responsibilities' });
-    const retry = await within(retryDialog).findByRole('button', { name: 'Deactivate' });
-    await waitFor(() => expect(retry).toBeEnabled());
-    const cachedList = getGetUsersQueryKey({ q: 'handover-cache' });
-    const cachedRecipient = getGetUserDetailQueryKey(account(9));
-    queryClient.setQueryData(cachedList, { content: [] });
-    queryClient.setQueryData(cachedRecipient, {});
-    await user.click(retry);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Deactivate' })).toBeEnabled());
+  });
+
+  it('AC-006.6 shows MSG_NEW_IDENTITY_2 when the server refuses a deactivation it was not told about', async () => {
+    server.use(
+      http.get('*/api/v1/users/:userId/handover-options', () =>
+        HttpResponse.json({ projects: [], spaces: [] }),
+      ),
+      http.put('*/api/v1/users/:userId/status', () =>
+        problem(409, 'MSG_NEW_IDENTITY_2', { params: { project_names: 'IT Support' } }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderUser(2);
+    await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    expect(
+      await screen.findByText(msg('MSG_NEW_IDENTITY_2', { project_names: 'IT Support' })),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
+  });
+
+  it('disablesActivationWithCatalogMessage_AC_014_6', async () => {
+    let submissions = 0;
+    server.use(
+      http.put('*/api/v1/users/:userId/status', () => {
+        submissions++;
+        return problem(500);
+      }),
+    );
+    const removed = store.users.find((item) => item.id === account(11));
+    if (!removed) throw new Error('Missing fixture');
+    removed.deactivationReason = 'REMOVED_FROM_JIRA';
+    const user = userEvent.setup();
+    renderUser(11);
+    const button = await screen.findByRole('button', { name: 'Reactivate' }, { timeout: 5000 });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(msg('MSG_NEW_IDENTITY_1'));
+    expect(screen.getByText(msg('MSG_NEW_IDENTITY_1'))).toBeVisible();
+    await user.click(button);
+    expect(submissions).toBe(0);
+    expect(removed.status).toBe('DEACTIVATED');
+  });
+
+  it('AC-014.6 keeps Activate enabled for an Account an Admin deactivated', async () => {
+    renderUser(11);
+    expect(
+      await screen.findByRole('button', { name: 'Reactivate' }, { timeout: 5000 }),
+    ).toBeEnabled();
+    expect(screen.queryByText(msg('MSG_NEW_IDENTITY_1'))).not.toBeInTheDocument();
+  });
+
+  it('completesOpenSpaceHandOver_AC_013_14', async () => {
+    const removed = store.users.find((item) => item.id === account(11));
+    if (!removed) throw new Error('Missing fixture');
+    removed.deactivationReason = 'REMOVED_FROM_JIRA';
+    removed.handoverOpen = true;
+    // No other Active Knowledge Manager holds the Handbook Space: it is the unresolved one.
+    removed.spaceIds = [HANDBOOK_SPACE_ID];
+    const user = userEvent.setup();
+    const { queryClient } = renderUser(11);
+    expect(await screen.findByText('Hand-over open', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reactivate' })).toBeDisabled();
+    await user.click(await screen.findByRole('button', { name: 'Hand Over Responsibilities' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
+    await user.click(await within(dialog).findByRole('combobox', { name: 'Engineering Handbook' }));
+    await user.click(await screen.findByRole('option', { name: /Võ Thanh Tâm/ }));
+    expect(within(dialog).queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Hand over' }));
     await settleStatusMutation(queryClient);
-    expect(await screen.findByRole('button', { name: 'Reactivate' })).toBeInTheDocument();
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect(screen.getByText('Archived Support')).toBeInTheDocument();
-    expect(queryClient.getQueryState(cachedList)?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(cachedRecipient)?.isInvalidated).toBe(true);
+    await waitFor(() => expect(screen.queryByText('Hand-over open')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Hand Over Responsibilities' })).toBeNull();
+    expect(store.spaceHistory).toEqual([
+      { spaceId: HANDBOOK_SPACE_ID, previousUserId: account(11), recipientId: account(7) },
+    ]);
+    expect((await getUserDetail(account(11))).managedSpaces).toEqual([]);
+    expect(removed.status).toBe('DEACTIVATED');
+  });
+
+  it('AC-013.14 offers no hand-over action when the Account has no open hand-over', async () => {
+    renderUser(11);
+    await screen.findByRole('button', { name: 'Reactivate' }, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: 'Hand Over Responsibilities' })).toBeNull();
   });
 
   it('AC-006.5 / AC-009.1 hands over a managed Space before deactivating a Knowledge Manager (BUG-094)', async () => {
@@ -306,46 +366,40 @@ describe('User Detail account status', () => {
     expect(queryClient.getQueryState(cachedRecipient)?.isInvalidated).toBe(true);
   });
 
-  it.each([5, 3])(
-    'AC-006.6 / AC-008.5 / AC-009.5 blocks account %s when no eligible replacement exists',
-    async (n) => {
-      setDevUser('admin');
-      const options = await getUserHandoverOptions(account(n));
-      let submissions = 0;
-      server.use(
-        http.get('*/api/v1/users/:userId/handover-options', () =>
-          HttpResponse.json({
-            projects: options.projects.map((item) => ({ ...item, recipients: [] })),
-            spaces: options.spaces.map((item) => ({ ...item, recipients: [] })),
-          }),
-        ),
-        http.put('*/api/v1/users/:userId/status', () => {
-          submissions++;
-          return problem(500);
+  it('AC-006.6 / AC-009.5 blocks the Knowledge Manager when no eligible replacement exists', async () => {
+    setDevUser('admin');
+    const options = await getUserHandoverOptions(account(3));
+    let submissions = 0;
+    server.use(
+      http.get('*/api/v1/users/:userId/handover-options', () =>
+        HttpResponse.json({
+          projects: [],
+          spaces: options.spaces.map((item) => ({ ...item, recipients: [] })),
         }),
-      );
-      const user = userEvent.setup();
-      renderUser(n);
-      await user.click(
-        await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }),
-      );
-      const dialog = await screen.findByRole('dialog');
-      const error = n === 5 ? msg('MSG59', { department_name: 'IT' }) : msg('MSG118');
-      expect((await within(dialog).findAllByText(error)).length).toBeGreaterThan(0);
-      expect(
-        within(dialog)
-          .getAllByRole('combobox')
-          .every((field) => field.hasAttribute('disabled')),
-      ).toBe(true);
-      await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
-      expect(submissions).toBe(0);
-      expect(screen.getByText('Active')).toBeInTheDocument();
-    },
-  );
+      ),
+      http.put('*/api/v1/users/:userId/status', () => {
+        submissions++;
+        return problem(500);
+      }),
+    );
+    const user = userEvent.setup();
+    renderUser(3);
+    await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog');
+    expect((await within(dialog).findAllByText(msg('MSG118'))).length).toBeGreaterThan(0);
+    expect(
+      within(dialog)
+        .getAllByRole('combobox')
+        .every((field) => field.hasAttribute('disabled')),
+    ).toBe(true);
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
+    expect(submissions).toBe(0);
+    expect(screen.getByText('Active')).toBeInTheDocument();
+  });
 
   it('AC-006.8 / AC-009.8 prevents deactivation until options finish loading (BUG-035)', async () => {
     setDevUser('admin');
-    const options = await getUserHandoverOptions(account(5));
+    const options = await getUserHandoverOptions(account(3));
     let finish: (() => void) | undefined;
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
@@ -357,7 +411,7 @@ describe('User Detail account status', () => {
       }),
     );
     const user = userEvent.setup();
-    renderUser(5);
+    renderUser(3);
     await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
     try {
       expect(screen.getByRole('button', { name: 'Deactivate' })).toBeDisabled();
@@ -366,7 +420,7 @@ describe('User Detail account status', () => {
       finish?.();
     }
     const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
-    await within(dialog).findByRole('combobox', { name: 'IT Support' });
+    await within(dialog).findByRole('combobox', { name: 'IT Knowledge' });
     await waitFor(() =>
       expect(within(dialog).getByRole('button', { name: 'Deactivate' })).toBeEnabled(),
     );
@@ -376,64 +430,62 @@ describe('User Detail account status', () => {
   it('AC-006.8 / AC-009.8 disables handover confirmation when options fail and enables it after retry (BUG-035)', async () => {
     server.use(http.get('*/api/v1/users/:userId/handover-options', () => problem(500)));
     const user = userEvent.setup();
-    renderUser(5);
+    renderUser(3);
     await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     server.resetHandlers();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
-    await within(dialog).findByRole('combobox', { name: 'IT Support' });
+    await within(dialog).findByRole('combobox', { name: 'IT Knowledge' });
     await waitFor(() =>
       expect(within(dialog).getByRole('button', { name: 'Deactivate' })).toBeEnabled(),
     );
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   });
 
-  it.each([
-    ['projectHandovers[0].recipientId', 5, 'IT Support', /Bùi Anh Tuấn/],
-    ['spaceHandovers.0.recipientId', 3, 'IT Knowledge', /Võ Thanh Tâm/],
-  ] satisfies [string, number, string, RegExp][])(
-    'AC-006.8 maps recipient error %s to its handover Select and keeps choices (BUG-042)',
-    async (field, n, label, recipient) => {
-      server.use(
-        http.put('*/api/v1/users/:userId/status', () =>
-          problem(400, 'MSG01', {
-            params: { field_name: label },
-            fieldErrors: [{ field, code: 'MSG01', params: { field_name: label } }],
-          }),
-        ),
-      );
-      const user = userEvent.setup();
-      renderUser(n);
-      await user.click(
-        await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }),
-      );
-      const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
-      for (const name of n === 5 ? ['IT Support', 'IT Network'] : ['IT Knowledge']) {
-        await user.click(await within(dialog).findByRole('combobox', { name }));
-        await user.click(await screen.findByRole('option', { name: recipient, selected: false }));
-      }
-      await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
-      expect(
-        await within(dialog).findByText(msg('MSG01', { field_name: label })),
-      ).toBeInTheDocument();
-      expect(within(dialog).getByRole('combobox', { name: label })).toHaveAttribute(
-        'aria-invalid',
-        'true',
-      );
-      expect(within(dialog).getAllByText(recipient).length).toBeGreaterThan(0);
-      await waitFor(() =>
-        expect(within(dialog).getByRole('button', { name: 'Deactivate' })).toBeEnabled(),
-      );
-      expect(screen.getByText('Active')).toBeInTheDocument();
-    },
-  );
+  it('AC-006.8 maps recipient error spaceHandovers.0.recipientId to its handover Select and keeps choices (BUG-042)', async () => {
+    const label = 'IT Knowledge';
+    const recipient = /Võ Thanh Tâm/;
+    server.use(
+      http.put('*/api/v1/users/:userId/status', () =>
+        problem(400, 'MSG01', {
+          params: { field_name: label },
+          fieldErrors: [
+            {
+              field: 'spaceHandovers.0.recipientId',
+              code: 'MSG01',
+              params: { field_name: label },
+            },
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderUser(3);
+    await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
+    await user.click(await within(dialog).findByRole('combobox', { name: label }));
+    await user.click(await screen.findByRole('option', { name: recipient, selected: false }));
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
+    expect(
+      await within(dialog).findByText(msg('MSG01', { field_name: label })),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('combobox', { name: label })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(within(dialog).getAllByText(recipient).length).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Deactivate' })).toBeEnabled(),
+    );
+    expect(screen.getByText('Active')).toBeInTheDocument();
+  });
 
   it('AC-006.8 retries a failed detail load and retains status after cancelling handover', async () => {
     server.use(http.get('*/api/v1/users/:userId', () => problem(500)));
     const user = userEvent.setup();
-    renderUser(5);
+    renderUser(3);
     expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG06'));
     server.resetHandlers();
     await user.click(screen.getByRole('button', { name: 'Try again' }));

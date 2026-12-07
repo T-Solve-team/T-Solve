@@ -22,7 +22,6 @@ export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) =
 
   function scope(data: UpdateUserRolesRequest) {
     return {
-      projectIds: [],
       spaceIds: user.managedSpaces
         .filter(
           (space) =>

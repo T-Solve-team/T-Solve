@@ -110,7 +110,6 @@ export const rolesHandler = http.put('*/api/v1/users/:userId', async ({ params, 
   const invalid = validateHandover(
     {
       // AC-007.17: only Space hand-overs; a Project Manager is changed in Jira.
-      projects: [],
       spaces: options.spaces.filter((item) => !selectedSpaces.includes(item.space.spaceId)),
     },
     projectHandovers,
@@ -118,7 +117,7 @@ export const rolesHandler = http.put('*/api/v1/users/:userId', async ({ params, 
   );
   if (invalid) return invalid;
   // Validate all changes above before committing responsibilities and assignments.
-  applyHandover(id, projectHandovers, spaceHandovers);
+  applyHandover(id, spaceHandovers);
   target.roles = roles;
   target.department = department;
   target.spaceIds = selectedSpaces;

@@ -185,17 +185,9 @@ describe('Space handover contract for UC-06 and UC-07', () => {
   });
 
   it.each(['status', 'roles'] as const)(
-    'AC-009.7 rejects invalid Space choices without transferring accompanying Projects via %s',
+    'AC-009.7 rejects invalid Space choices without changing Projects or Spaces via %s',
     async (caller) => {
-      const target = fixtureUser(id(5));
-      target.roles.push('KNOWLEDGE_MANAGER');
-      target.spaceIds = fixtureUser(targetId).spaceIds;
-      fixtureUser(targetId).spaceIds = [];
-      const options = await getUserHandoverOptions(target.id);
-      const projectHandovers = options.projects.map(({ project }) => ({
-        projectId: project.projectId,
-        recipientId: id(9),
-      }));
+      const target = fixtureUser(targetId);
       const before = snapshot();
       const spaceHandovers = [
         { spaceId: IT_SPACE_ID, recipientId },
@@ -203,12 +195,11 @@ describe('Space handover contract for UC-06 and UC-07', () => {
       ];
       const request =
         caller === 'status'
-          ? updateUserStatus(target.id, { status: 'DEACTIVATED', projectHandovers, spaceHandovers })
+          ? updateUserStatus(target.id, { status: 'DEACTIVATED', spaceHandovers })
           : updateUserRoles(target.id, {
               roles: [],
               departmentId: null,
               spaceIds: [],
-              projectHandovers,
               spaceHandovers,
             });
       await expect(request).rejects.toMatchObject({ status: 400 });

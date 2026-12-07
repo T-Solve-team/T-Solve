@@ -298,6 +298,15 @@ export const MESSAGES = {
     type: 'inline',
     text: '{user_name} is responsible for the {responsibilities} below. Choose who takes over each one before {action}.',
   },
+  /** Provisional keys (identity AC-013.16, AC-014.6, AC-006.6) until System_Messages numbers them: the spec texts. */
+  MSG_NEW_IDENTITY_1: {
+    type: 'inline',
+    text: 'This user was removed from Jira. Add them back in Jira; T-Solve reactivates them at the next synchronisation.',
+  },
+  MSG_NEW_IDENTITY_2: {
+    type: 'inline',
+    text: 'This user is the only Project Manager of {project_names}. Change the Project Manager in Jira and run Sync now, then deactivate this user.',
+  },
   /** Provisional key (import-ticket-list D14) until System_Messages numbers it: a Ticket ID twice in one CSV file. */
   MSG_NEW_3: {
     type: 'inline',
