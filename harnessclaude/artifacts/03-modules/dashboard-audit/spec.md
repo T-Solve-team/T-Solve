@@ -7,6 +7,8 @@ status: draft
 
 # Spec: dashboard-audit
 
+> **Platform asks (06/12, KAN-518 / KAN-528):** criteria AC-002.12, AC-002.13, AC-002.14 and AC-002.15 were added by the platform owner. Plan and implement them; do not drop or reword them without Hiếu's OK.
+
 ## Changelog
 
 | Date | Story | Change | Reason |
@@ -20,6 +22,7 @@ status: draft
 | 2026-11-12 | STORY-004 | AC-004.7: a Project Manager gets 403 MSG08 for an unknown id (own Department checked first); AC-004.6, AC-004.9: tickets whose Project does not exist are left out of every figure; Interface Contracts errors list the Admin cross-Department 400 MSG06 | Low items of the PR #178 re-review (trhieudev1309, 12/11) |
 | 2026-11-17 | STORY-004 | AC-004.11: a Chatbot question asked in Jira (chatbot STORY-012, no user) counts in the Department of its Project | KAN-294 (user, 17/11): Ask T-Solve needs no sign-in but its questions still show as knowledge gaps |
 | 2026-11-17 | STORY-004 | Out of Scope: greetings and refused questions need no dashboard change, because chatbot KAN-243 stores them as `GREETING`, `OFF_TOPIC` or `INJECTION`, never `NO_SOURCE` (edited in PR #275 with no Changelog row; recorded here on 06/12). No criterion changed | KAN-243 built the classification; user decision 06/12: keep the text and have it approved again with the WP-06 change below |
+| 2026-12-06 | STORY-002 | New AC-002.12 to AC-002.15: the `TenantAuditLog` port for `platform` (restore entry `WORKSPACE_RESTORED`, no signed-in user, own transaction, `ops` profile); `AuditAction` gains `WORKSPACE_RESTORED`, target types gain `WORKSPACE`; Interface Contracts and Required from other modules updated | Platform design "Ports owed by other modules" (WP-11, Task 35), Hiếu 06/12 (KAN-518 / KAN-528); Q10 = A (actor and target shown as given) |
 | 2026-12-06 | STORY-004, STORY-005, new STORY-006..STORY-008 | **Issue Assist redesign (WP-06, KAN-505).** Decisions DA1–DA12. New STORY-006 the Issue Assist, MTTR, Chatbot deflection and Knowledge figures of the brief with their numerators and denominators (AC-006.1–006.19); STORY-007 a nightly read model of Jira Issues and daily Chatbot session counts (AC-007.1–007.10); STORY-008 the page shows them with the formula beside each number and the time of the figures (AC-008.1–008.10). AC-004.11 and AC-004.12 replaced by AC-006.15 and AC-006.2–006.6; AC-004.1, AC-005.1, AC-005.6 and AC-005.11 reworded; Requirements 8–10, Out of Scope, Interface Contracts (`KnowledgeDashboard`, `Rate`, read model, formulas, messages), Required from other modules, Proposed shared changes, Sources and Definition of Done follow | Brief `02-discovery/issue-assist-redesign.md` stories 65–69, "Dashboard formulas" and "Dashboard also counts Solutions in Needs update"; handoff WP-06; notification N1 (no shared event table). User decisions 06/12 (grill Q1–Q12, R1–R4): one endpoint; outcomes now, waiting shown; MTTR from a nightly read model, Closed for no response left out; baseline from the first time Assist was turned on, at least 10 Issues; accuracy = Solved and not reopened; Knowledge gap topics replace the old gaps; the old Suggestion results go; deflection counted nightly against any Issue the asker reported; coverage only with Assist on, with threshold history; formulas in the frontend catalog with numerator ÷ denominator; "as of" time and a warning after a failed run; Resolver use of suggestions left to the PO |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
@@ -116,6 +119,17 @@ status: draft
   - AC-002.11: THE tests of AC-002.2, AC-002.4, AC-002.5, AC-002.6, AC-002.7, AC-002.8, AC-002.9 and AC-002.10 SHALL
     run against a real PostgreSQL started by Testcontainers from `pgvector/pgvector:pg16`, with the Liquibase
     changelog applied.
+  - AC-002.12: WHEN `platform` calls `TenantAuditLog.record(...)` in `runIn(workspaceId)`, THE backend SHALL store
+    one `audit_log_entry` in the bound Workspace's database, in its own transaction and with no signed-in user: the given action, `actor_id` null, `actor_email` the
+    given actor, target type `WORKSPACE`, target id the Workspace id, `details` the given detail and the current UTC
+    time as `created_at`. This call is the exception to AC-002.2, AC-002.3 and the required signed-in actor of
+    AC-002.1. (platform WP-11)
+  - AC-002.13: IF the call has no bound Workspace, a bad action or actor, or fails, THEN THE backend SHALL make `TenantAuditLog.record` throw and store nothing, so that `platform` can report that the restore was
+    not recorded. (platform WP-11)
+  - AC-002.14: THE `AuditAction` values SHALL include `WORKSPACE_RESTORED`: in the database constraint of AC-002.6,
+    in the contract's enum, and as the label "Workspace restored" in the Audit Log action filter. (platform WP-11)
+  - AC-002.15: THE backend SHALL offer the `TenantAuditLog` bean in the `ops` profile, so that the start-up check of
+    `platform` finds it. (platform WP-11)
 
 ### STORY-003: Serve the audit log (KAN-152, for KAN-153)
 - As an Admin, I want the Audit Log screen to show the recorded entries of my Workspace so that I can find who did
@@ -322,7 +336,8 @@ The API below started as a frontend proposal (STORY-001, MSW); STORY-003 impleme
 | Workspace | Resolved from the request host; never selected by a query parameter or a custom header |
 
 AuditAction values reuse be-foundation AC-004.1: `APPROVE`, `REJECT`, `REQUEST_CHANGES`, `PUBLISH`,
-`UNPUBLISH`, `IMPORT`, `DELETE`, `ROLE_CHANGE`, `PERMISSION_CHANGE`, `TRACKER_CONFIGURATION_CHANGE`.
+`UNPUBLISH`, `IMPORT`, `DELETE`, `ROLE_CHANGE`, `PERMISSION_CHANGE`, `TRACKER_CONFIGURATION_CHANGE`, and
+`WORKSPACE_RESTORED` (AC-002.14, platform WP-11).
 `Target` displays the resource type and id; it does not navigate to another feature.
 `summary` is an optional read-model field for the SRS Summary column, not a proposed database migration.
 
@@ -348,7 +363,7 @@ dates, not UTC timestamps, so browser timezone changes do not move the requested
 `record(AuditAction action, String targetType, UUID targetId, Map<String, Object> details)`. It sits in `common`
 so that every module can call it without depending on `analytics` (which will read other modules for the
 dashboard). It joins the caller's transaction (no own transaction) and takes the actor from the signed-in
-`TSolveUser`. Target types used now: `TICKET`, `PROJECT`. This replaces be-foundation STORY-004 (`audit_events`,
+`TSolveUser`. Target types used now: `TICKET`, `PROJECT`, `WORKSPACE` (AC-002.12). This replaces be-foundation STORY-004 (`audit_events`,
 `TenantContext`), which predates the database-per-Workspace decision; retiring that story is a follow-up.
 
 Table `audit_log_entry` (from the team DDL `database/02_tenant.sql`, adapted): UUID key as every tenant table;
@@ -356,6 +371,13 @@ Table `audit_log_entry` (from the team DDL `database/02_tenant.sql`, adapted): U
 DDL's single `target` split into `target_type` + `target_id` to match the contract's `resourceType` /
 `resourceId`; `actor_id` has no foreign key, because dev and Keycloak users are not always in `app_user` yet.
 Append-only: a trigger refuses UPDATE, DELETE and TRUNCATE.
+
+`vn.tsolve.platform.service.TenantAuditLog` — `record(String action, String actor, Map<String, Object> detail)`,
+declared by `platform` and implemented by this module (AC-002.12 to AC-002.15, platform WP-11). `platform` calls it
+with the action `WORKSPACE_RESTORED`, the actor `ops-script:<os user>` and a detail holding the snapshot time and the
+consent reference. Unlike `AuditService`, it opens its own transaction, needs no signed-in user and runs in the `ops`
+profile. `detail` is stored in `details` (JSONB) like `AuditService`. The actor is shown as given in the `Actor`
+column and found by the Actor search; the entry's target is the `WORKSPACE` and its id.
 
 ### Knowledge dashboard (STORY-004, STORY-005)
 
@@ -455,6 +477,8 @@ succeeded). No question, answer or Issue text. The column layout is decided in t
 - be-foundation: `TSolveUser`, `Roles.ADMIN`, `@PreAuthorize`, `GlobalExceptionHandler` (MSG06/07/08/39).
 - ticket-review and import-ticket-list: `TicketDecisionServiceImpl.decide` and `ImportConfirmServiceImpl.confirm`
   each call `AuditService.record` on success (STORY-002).
+- platform: the port interface `TenantAuditLog`, `TenantContext.runIn(workspaceId)` and the `ops` profile (platform
+  Task 35), which calls `TenantAuditLog.record("WORKSPACE_RESTORED", actor, detail)` after a restore (platform WP-11).
 
 Change 2026-12-06 (STORY-006..008). Read-only SQL reads, as STORY-004 does, unless a port is named; ports are
 declared with a stand-in until their owner provides them.

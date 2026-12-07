@@ -6,6 +6,7 @@ import java.util.UUID;
 public record WorkspaceSummary(
         UUID id,
         String siteName,
+        String companyName,
         WorkspaceStatus status,
         String googleDomain,
         Optional<String> keycloakOrganizationId,

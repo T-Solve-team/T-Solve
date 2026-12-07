@@ -23,6 +23,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
+import liquibase.Liquibase;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -55,6 +58,7 @@ class RegistryChangelogIT {
     private static final Set<String> WORKSPACE_COLUMNS = Set.of(
             "workspace_id",
             "site_name",
+            "company_name",
             "status",
             "db_name",
             "db_user",
@@ -64,6 +68,7 @@ class RegistryChangelogIT {
             "jira_cloud_id",
             "google_domain",
             "keycloak_organization_id",
+            "first_admin_account_id",
             "created_at",
             "updated_at");
 
@@ -87,12 +92,13 @@ class RegistryChangelogIT {
             assertThat(columns.get("workspace_id")).containsExactly("uuid", "NO");
             assertThat(columns.get("created_at")).containsExactly("timestamp with time zone", "NO");
             assertThat(columns.get("updated_at")).containsExactly("timestamp with time zone", "NO");
-            for (String required :
-                    List.of("site_name", "status", "db_name", "db_user", "db_password", "schema_version")) {
+            for (String required : List.of(
+                    "site_name", "company_name", "status", "db_name", "db_user", "db_password", "schema_version")) {
                 assertThat(columns.get(required)[1]).as(required).isEqualTo("NO");
             }
             assertThat(columns.get("google_domain")[1]).isEqualTo("NO");
-            for (String nullable : List.of("jira_site_url", "jira_cloud_id", "keycloak_organization_id")) {
+            for (String nullable :
+                    List.of("jira_site_url", "jira_cloud_id", "keycloak_organization_id", "first_admin_account_id")) {
                 assertThat(columns.get(nullable)[1]).as(nullable).isEqualTo("YES");
             }
             assertThat(primaryKeyColumns(connection, "tenant_workspace")).containsExactly("workspace_id");
@@ -124,6 +130,143 @@ class RegistryChangelogIT {
             } finally {
                 connection.rollback();
             }
+        }
+    }
+
+    @Test
+    @DisplayName("AC-001.35 tenant_workspace has company_name NOT NULL text and first_admin_account_id nullable uuid, "
+            + "and a unique index on google_domain")
+    void addsCompanyNameFirstAdminAndUniqueGoogleDomain_AC_001_35() throws Exception {
+        String url = PostgresTestBase.emptyDatabase("ac35a");
+        webRunner(url).run(context -> assertThat(context).hasNotFailed());
+
+        try (Connection connection = registryConnection(url)) {
+            assertThat(scalar(
+                            connection,
+                            "SELECT data_type || '|' || is_nullable FROM information_schema.columns "
+                                    + "WHERE table_schema = 'public' AND table_name = 'tenant_workspace' "
+                                    + "AND column_name = 'company_name'"))
+                    .isIn("text|NO", "character varying|NO");
+            assertThat(scalar(
+                            connection,
+                            "SELECT data_type || '|' || is_nullable FROM information_schema.columns "
+                                    + "WHERE table_schema = 'public' AND table_name = 'tenant_workspace' "
+                                    + "AND column_name = 'first_admin_account_id'"))
+                    .isEqualTo("uuid|YES");
+            assertThat(names(
+                            connection,
+                            "SELECT string_agg(a.attname, ',') FROM pg_index i "
+                                    + "JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey) "
+                                    + "WHERE i.indrelid = 'public.tenant_workspace'::regclass "
+                                    + "AND i.indisunique AND NOT i.indisprimary GROUP BY i.indexrelid "
+                                    + "HAVING string_agg(a.attname, ',') = 'google_domain'"))
+                    .hasSize(1);
+            assertThat(names(connection, "SELECT filename FROM databasechangelog"))
+                    .anyMatch(name -> name.endsWith("C003-registry-company-name.sql"));
+        }
+    }
+
+    @Test
+    @DisplayName("AC-001.35 company_name check: blank, 201 characters and null are refused; 200 characters is accepted")
+    void companyNameIsOneToTwoHundredCharactersAfterTrimming_AC_001_35() throws Exception {
+        String url = PostgresTestBase.emptyDatabase("ac35b");
+        webRunner(url).run(context -> assertThat(context).hasNotFailed());
+
+        try (Connection connection = registryConnection(url)) {
+            connection.setAutoCommit(false);
+            try {
+                assertRefused(
+                        connection, "23514", () -> insertWorkspaceWith(connection, "s-1", "db_1", "   ", "d1.test"));
+                assertRefused(
+                        connection,
+                        "23514",
+                        () -> insertWorkspaceWith(connection, "s-2", "db_2", "x".repeat(201), "d2.test"));
+                assertRefused(
+                        connection, "23502", () -> insertWorkspaceWith(connection, "s-3", "db_3", null, "d3.test"));
+                insertWorkspaceWith(connection, "s-4", "db_4", "x".repeat(200), "d4.test");
+                insertWorkspaceWith(connection, "s-5", "db_5", "  Acme  ", "d5.test");
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("AC-001.35 a row created before C003 gets its site name as company_name and a null "
+            + "first_admin_account_id")
+    void backfillsCompanyNameWithSiteName_AC_001_35() throws Exception {
+        String url = PostgresTestBase.emptyDatabase("ac35c");
+        applyUpToC002(url);
+        try (Connection connection = registryConnection(url)) {
+            insertLegacyWorkspace(connection, "bluefin", "db_bluefin", "bluefin.test");
+        }
+
+        webRunner(url).run(context -> assertThat(context).hasNotFailed());
+
+        try (Connection connection = registryConnection(url)) {
+            assertThat(scalar(
+                            connection,
+                            "SELECT company_name || '|' || (first_admin_account_id IS NULL) FROM tenant_workspace "
+                                    + "WHERE site_name = 'bluefin'"))
+                    .isEqualTo("bluefin|true");
+        }
+    }
+
+    @Test
+    @DisplayName("AC-001.35 the database refuses a second row with the same google_domain (23505)")
+    void refusesASecondRowWithTheSameGoogleDomain_AC_001_35() throws Exception {
+        String url = PostgresTestBase.emptyDatabase("ac35d");
+        webRunner(url).run(context -> assertThat(context).hasNotFailed());
+
+        try (Connection connection = registryConnection(url)) {
+            connection.setAutoCommit(false);
+            try {
+                insertWorkspaceWith(connection, "first", "db_first", "First Co", "same.test");
+                assertRefused(
+                        connection,
+                        "23505",
+                        () -> insertWorkspaceWith(connection, "second", "db_second", "Second Co", "same.test"));
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("AC-001.35 edge 93 C003 fails loudly when two rows share a Google domain, applies nothing and does "
+            + "not skip")
+    void failsLoudlyOnDuplicateGoogleDomain_AC_001_35_edge_93() throws Exception {
+        String url = PostgresTestBase.emptyDatabase("edge93");
+        applyUpToC002(url);
+        try (Connection connection = registryConnection(url)) {
+            insertLegacyWorkspace(connection, "one", "db_one", "dup.test");
+            insertLegacyWorkspace(connection, "two", "db_two", "dup.test");
+        }
+
+        webRunner(url).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(stackTrace(context.getStartupFailure())).contains("google_domain");
+        });
+
+        try (Connection connection = registryConnection(url)) {
+            assertThat(names(connection, "SELECT filename FROM databasechangelog"))
+                    .noneMatch(name -> name.endsWith("C003-registry-company-name.sql"));
+            assertThat(scalar(
+                            connection,
+                            "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+                                    + "AND table_name = 'tenant_workspace' AND column_name = 'company_name'"))
+                    .isEqualTo("0");
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("DELETE FROM tenant_workspace WHERE site_name = 'two'");
+            }
+        }
+
+        webRunner(url).run(context -> assertThat(context).hasNotFailed());
+        try (Connection connection = registryConnection(url)) {
+            assertThat(names(connection, "SELECT filename FROM databasechangelog"))
+                    .anyMatch(name -> name.endsWith("C003-registry-company-name.sql"));
+            assertThat(scalar(connection, "SELECT company_name FROM tenant_workspace"))
+                    .isEqualTo("one");
         }
     }
 
@@ -182,7 +325,7 @@ class RegistryChangelogIT {
                             connection,
                             "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' "
                                     + "AND table_name = 'tenant_workspace'"))
-                    .isSubsetOf(WORKSPACE_COLUMNS);
+                    .containsExactlyInAnyOrderElementsOf(WORKSPACE_COLUMNS);
             assertThat(names(
                             connection,
                             "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' "
@@ -417,18 +560,62 @@ class RegistryChangelogIT {
             throws SQLException {
         UUID id = UUID.randomUUID();
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO tenant_workspace (workspace_id, site_name, status, db_name, db_user, db_password, "
-                        + "schema_version, jira_cloud_id, google_domain, keycloak_organization_id, created_at, "
-                        + "updated_at) VALUES (?, ?, ?, ?, 'u', 'v1:x', '1', ?, 'x.test', ?, now(), now())")) {
+                "INSERT INTO tenant_workspace (workspace_id, site_name, company_name, status, db_name, db_user, "
+                        + "db_password, schema_version, jira_cloud_id, google_domain, keycloak_organization_id, "
+                        + "created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, 'u', 'v1:x', '1', ?, ?, ?, now(), now())")) {
             statement.setObject(1, id);
             statement.setString(2, site);
-            statement.setString(3, status);
-            statement.setString(4, db);
-            statement.setString(5, cloudId);
-            statement.setString(6, organizationId);
+            statement.setString(3, site == null ? "company" : site);
+            statement.setString(4, status);
+            statement.setString(5, db);
+            statement.setString(6, cloudId);
+            statement.setString(7, site + ".test");
+            statement.setString(8, organizationId);
             statement.executeUpdate();
         }
         return id;
+    }
+
+    /** Full control over the new columns; used by the C003 tests. */
+    private static void insertWorkspaceWith(
+            Connection connection, String site, String db, String companyName, String googleDomain)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO tenant_workspace (workspace_id, site_name, company_name, status, db_name, db_user, "
+                        + "db_password, schema_version, google_domain, created_at, updated_at) "
+                        + "VALUES (gen_random_uuid(), ?, ?, 'ACTIVE', ?, 'u', 'v1:x', '1', ?, now(), now())")) {
+            statement.setString(1, site);
+            statement.setString(2, companyName);
+            statement.setString(3, db);
+            statement.setString(4, googleDomain);
+            statement.executeUpdate();
+        }
+    }
+
+    /** A row as the C001 and C002 schema takes it: no company name. */
+    private static void insertLegacyWorkspace(Connection connection, String site, String db, String googleDomain)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO tenant_workspace (workspace_id, site_name, status, db_name, db_user, db_password, "
+                        + "schema_version, google_domain, created_at, updated_at) "
+                        + "VALUES (gen_random_uuid(), ?, 'ACTIVE', ?, 'u', 'v1:x', '1', ?, now(), now())")) {
+            statement.setString(1, site);
+            statement.setString(2, db);
+            statement.setString(3, googleDomain);
+            statement.executeUpdate();
+        }
+    }
+
+    /** Applies only the first two catalog changesets (C001 and C002), as a Registry before this Task. */
+    private static void applyUpToC002(String url) throws Exception {
+        try (Connection connection = registryConnection(url);
+                Liquibase liquibase = new Liquibase(
+                        "db/changelog/catalog/catalog-master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        new JdbcConnection(connection))) {
+            liquibase.update(2, "");
+        }
     }
 
     private static void insertEmail(Connection connection, String email, UUID workspaceId) throws SQLException {
