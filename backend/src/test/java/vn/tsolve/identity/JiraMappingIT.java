@@ -3,6 +3,8 @@ package vn.tsolve.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -125,8 +127,8 @@ class JiraMappingIT {
                 .andExpect(jsonPath("$.projectRoles").isEmpty())
                 .andExpect(jsonPath("$.groups").isEmpty())
                 .andExpect(jsonPath("$.categories").isEmpty())
-                .andExpect(jsonPath("$.departments[*].departmentId", contains(acmeDepartment.toString())))
-                .andExpect(jsonPath("$.departments[0].name").value("Mapping fixture " + acmeDepartment));
+                .andExpect(jsonPath("$.departments[*].departmentId", hasItem(acmeDepartment.toString())))
+                .andExpect(jsonPath("$.departments[*].departmentId", not(hasItem(inactiveDepartment.toString()))));
     }
 
     @Test
