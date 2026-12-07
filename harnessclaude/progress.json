@@ -732,8 +732,8 @@
       "currentPhase": "implement",
       "features": {
         "notification-persistence": "passing",
-        "notification-read-api": "in-progress",
-        "notification-read-mutations": "pending",
+        "notification-read-api": "passing",
+        "notification-read-mutations": "in-progress",
         "notification-stream-api": "pending",
         "notification-action-email": "pending",
         "notification-sender-ports": "pending",
@@ -742,13 +742,13 @@
         "notification-list-and-actions": "pending",
         "notification-bell-stream": "pending"
       },
-      "lastUpdated": "2026-12-07T19:46:24.647Z",
+      "lastUpdated": "2026-12-07T20:04:03.242Z",
       "branch": "feat/notification",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "027684cebf3dd927ba45ce2c9f5d0e1b1b4a4232"
+        "default": "f19fa6a3f971e1b519d6fea16fc15e0b385096ab"
       }
     },
     "knowledge-gap": {

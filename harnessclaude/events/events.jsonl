@@ -2663,3 +2663,7 @@
 {"ts":"2026-12-07T19:46:23.381Z","type":"feature-status","module":"notification","feature":"notification-persistence","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T19:46:24.435Z","type":"commit-recorded","module":"notification","repo":"default","sha":"027684cebf3dd927ba45ce2c9f5d0e1b1b4a4232"}
 {"ts":"2026-12-07T19:46:24.649Z","type":"feature-status","module":"notification","feature":"notification-read-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T20:04:02.858Z","type":"feature-status","module":"notification","feature":"notification-read-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T20:04:02.943Z","type":"feature-status","module":"notification","feature":"notification-read-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T20:04:03.186Z","type":"commit-recorded","module":"notification","repo":"default","sha":"f19fa6a3f971e1b519d6fea16fc15e0b385096ab"}
+{"ts":"2026-12-07T20:04:03.243Z","type":"feature-status","module":"notification","feature":"notification-read-mutations","from":"pending","to":"in-progress"}
