@@ -12,6 +12,7 @@ import {
   type DataTableColumn,
 } from '@/shared/ui';
 import { UserListToolbar } from '../components/UserListToolbar';
+import { UserListTabs } from '../components/UserListTabs';
 import { useUsers } from '../hooks/useUsers';
 import styles from './UserListPage.module.css';
 
@@ -79,45 +80,47 @@ export function UserListPage() {
   });
 
   return (
-    <Flex vertical gap="large">
-      <UserListToolbar
-        key={q}
-        list={list}
-        q={q}
-        role={role}
-        status={status}
-        departmentId={departmentId}
-        departments={departments.data}
-        departmentsPending={departments.isPending}
-        departmentsError={departments.isError}
-      />
-      {departments.isError && (
-        <ErrorState error={departments.error} onRetry={() => void departments.refetch()} />
-      )}
-      <div className={styles.table}>
-        {users.isPending ? (
-          <LoadingState />
-        ) : (
-          <DataTable<UserAccount>
-            label="Workspace users"
-            columns={COLUMNS}
-            rows={users.data?.content}
-            loading={users.isFetching}
-            rowKey={(user) => user.id}
-            error={users.isError ? users.error : null}
-            onRetry={() => void users.refetch()}
-            pagination={{
-              page: list.page,
-              total: users.data?.page.totalElements ?? 0,
-              onChange: list.setPage,
-            }}
-            sort={list.sort}
-            onSortChange={list.setSort}
-            scrollX={1005}
-          />
+    <UserListTabs active={paths.userList}>
+      <Flex vertical gap="large">
+        <UserListToolbar
+          key={q}
+          list={list}
+          q={q}
+          role={role}
+          status={status}
+          departmentId={departmentId}
+          departments={departments.data}
+          departmentsPending={departments.isPending}
+          departmentsError={departments.isError}
+        />
+        {departments.isError && (
+          <ErrorState error={departments.error} onRetry={() => void departments.refetch()} />
         )}
-      </div>
-    </Flex>
+        <div className={styles.table}>
+          {users.isPending ? (
+            <LoadingState />
+          ) : (
+            <DataTable<UserAccount>
+              label="Workspace users"
+              columns={COLUMNS}
+              rows={users.data?.content}
+              loading={users.isFetching}
+              rowKey={(user) => user.id}
+              error={users.isError ? users.error : null}
+              onRetry={() => void users.refetch()}
+              pagination={{
+                page: list.page,
+                total: users.data?.page.totalElements ?? 0,
+                onChange: list.setPage,
+              }}
+              sort={list.sort}
+              onSortChange={list.setSort}
+              scrollX={1005}
+            />
+          )}
+        </div>
+      </Flex>
+    </UserListTabs>
   );
 }
 

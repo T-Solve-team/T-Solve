@@ -11,6 +11,7 @@ export const paths = {
   login: '/login', // 1.1.1
   profile: '/profile', // 1.2.1
   userList: '/users', // 1.3.1
+  jiraMapping: '/users/jira-mapping', // User List tab
   userNew: '/users/new', // 1.3.2 (add mode)
   userDetail: (userId: Id = ':userId') => `/users/${userId}`, // 1.3.2
   workspaceSetup: '/workspace-setup', // 2.1

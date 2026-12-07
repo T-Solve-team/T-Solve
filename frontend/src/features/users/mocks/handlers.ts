@@ -16,9 +16,11 @@ import { accountAccessError as accessError, resetUserState, store } from './stat
 import { statusHandlers } from './status-handlers';
 import { rolesHandler } from './roles-handler';
 import { isRecord } from './handover';
+import { jiraMappingHandlers, resetJiraMapping } from './jira-mapping-handlers';
 
 export function resetMockData(): void {
   resetUserState();
+  resetJiraMapping();
 }
 
 const SORT_VALUE: Record<string, (user: UserAccount) => string> = {
@@ -171,4 +173,5 @@ export const handlers: HttpHandler[] = [
   }),
   ...statusHandlers,
   rolesHandler,
+  ...jiraMappingHandlers,
 ];
