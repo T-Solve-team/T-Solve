@@ -93,8 +93,8 @@ Garage. The feature stays open until PR 2 is merged.
 `.env.example` (Q3; Task 11 flips that default).
 **Dependencies:** none (coordinate `docker-compose.yml` / `.env.example` with `identity` Task 10)
 **Estimated size:** medium (each PR)
-**CI:** CI runs nothing in `infra/tests` today; whether it runs `data-plane.test.sh` is decided when the card of PR 1 is
-written. Otherwise it is run by hand and its output goes into the PR.
+**CI (07/12):** CI runs nothing in `infra/tests`. The role, grant and template checks are a backend IT
+(`DataPlaneRolesIT`, run by CI); `data-plane.test.sh` is run by hand and its output goes into the PR.
 
 ### PR 1: PostgreSQL roles and databases (`db-init`), local and staging
 
@@ -104,8 +104,10 @@ users, and `tsolve_template` with `vector`.
 **Description:**
 - `infra/postgres/init/10-tsolve-dbs.sh` keeps its name and becomes idempotent: it creates a role, database, extension,
   grant or revoke only when missing and never changes an existing password. It creates what "Roles and grants" of the
-  design lists, including `REVOKE CONNECT … FROM PUBLIC`. It reads the connection from the `PG*` variables, refuses to
-  run when a required variable is empty and names it, and prints no password (`\getenv`).
+  design lists, including `REVOKE CONNECT … FROM PUBLIC` (also on `postgres` and `template1`, with `CONNECT` on
+  `postgres` granted to the owner). It reads the connection from the `PG*` variables, refuses to run when a required
+  variable of the design's list is unset or empty and names it, stops on an existing T-Solve user that is `SUPERUSER` or
+  `BYPASSRLS` (naming role and attribute), and prints no password (`\getenv`).
 - `docker-compose.yml`: `db` has the superuser `postgres` with `POSTGRES_PASSWORD` from `.env` (Q5),
   `max_connections = 300`, the init folder mounted, no literal password and no published port; new one-shot `db-init`
   (same image and script, `PGHOST=db`, every `up`, after `db` is healthy); `keycloak` depends on it
@@ -129,20 +131,24 @@ needed", so run `dc up -d --wait` once (`infra/README.md` section 12); `db-init`
 **Local (every developer, once):** `docker compose down -v` (local data is lost; the realms are imported again; Q6). A
 server volume is never reset.
 **Edge rows:** #73, #74, #75, #14.
-**Tests (`infra/tests/data-plane.test.sh`, about 11 checks):** the owner role has `LOGIN`, `CREATEDB`, `CREATEROLE` and
-is not superuser or `BYPASSRLS`; the four databases exist; `tsolve_template` has `vector` and the owner can create a
+**Tests (`DataPlaneRolesIT` on `PostgresTestBase`, CI):** the owner role has `LOGIN`, `CREATEDB`, `CREATEROLE` and is
+not superuser or `BYPASSRLS`; the four databases exist; `tsolve_template` has `vector` and the owner can create a
 database from it; each of the four users connects to its own database and is refused on the others (AC-001.26,
-AC-001.33); none is superuser or `BYPASSRLS` (AC-001.32); an empty required variable stops the script, which names it
-and creates nothing (#73); an existing volume ends in the same state as a new one (#74); a second run, even with other
-passwords, changes nothing and the first passwords still work (#75); no password in the output (#14); no `ports:` on
-`db` in `docker-compose.yml` and every port of `compose.host-dev.yml` bound to `127.0.0.1`; the compose files hold no
-password and `.env.example` no value for a credential (AC-008.6). The backend ITs that use `PostgresTestBase` pass in CI.
+AC-001.33); none is superuser or `BYPASSRLS` (AC-001.32); on `postgres` the owner connects and the app, Keycloak, Jobs
+and Registry users are refused, and all of them are refused on `template1`; an existing user that is `SUPERUSER` or
+`BYPASSRLS` stops the script, which names the role and the attribute. The other ITs on `PostgresTestBase` pass in CI.
+**Tests (`infra/tests/data-plane.test.sh`, by hand):** an unset or empty required variable stops the script, which names
+it and creates nothing (#73); an existing volume ends in the same state as a new one (#74); a second run, even with
+other passwords, changes nothing and the first passwords still work (#75); no password in the output (#14); compose
+wiring (no `ports:` on `db` in `docker-compose.yml`, every port of `compose.host-dev.yml` bound to `127.0.0.1`); the
+compose files hold no password and `.env.example` no value for a credential (AC-008.6).
 **Files:**
 - Modify: `infra/postgres/init/10-tsolve-dbs.sh`, `docker-compose.yml`, `.env.example`, `infra/compose.staging.yml`,
   `infra/staging.env.example`, `infra/README.md`, `README.md`
 - Create: `compose.host-dev.yml`
 - Delete: `infra/scripts/registry-db-init.sh`, `infra/tests/registry-db.test.sh`
-- Test: `infra/tests/data-plane.test.sh` (create), `backend/src/test/java/vn/tsolve/support/PostgresTestBase.java`
+- Test: `infra/tests/data-plane.test.sh` (create), `backend/src/test/java/vn/tsolve/platform/DataPlaneRolesIT.java`
+  (create), `backend/src/test/java/vn/tsolve/support/PostgresTestBase.java`
 **Done when:** `data-plane.test.sh` passes on a new and on an existing volume, CI is green, and a developer can do the
 walkthrough above from `infra/README.md` alone.
 

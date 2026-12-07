@@ -290,8 +290,16 @@ Decided in planning (KAN-253, Q4): a malformed `app.tenant_id` (not a UUID, not 
   database and granted to its own user only (AC-001.26, AC-001.33). It also creates the **template database**
   `tsolve_template` (owned by the owner role or marked `IS_TEMPLATE`) with `CREATE EXTENSION vector` already done (only
   the superuser can, so a Workspace database is created `TEMPLATE tsolve_template` and the owner never needs superuser).
-- It reads the connection from the standard `PG*` variables, refuses to run when a required variable is empty and names
-  it, and prints no password (psql `\getenv`). It runs two ways: as a Docker initdb script on an empty volume (also in
+  It also runs `REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC` and `GRANT CONNECT ON DATABASE postgres` to
+  the owner role (provisioning connects there). If an existing T-Solve user is `SUPERUSER` or `BYPASSRLS`, the script
+  stops and names the role and the attribute (07/12).
+- Required variables (07/12): `PGUSER`, `PGPASSWORD`, `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD`, `DB_NAME`,
+  `DB_USER`, `DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD`, `REGISTRY_DB_USER`,
+  `REGISTRY_DB_PASSWORD`. When one is unset or empty the script refuses, names it and creates nothing. `PGHOST` is
+  optional (unset = socket, the initdb path). `KEYCLOAK_DB_NAME`, `KEYCLOAK_DB_USER`, `JOBS_DB_NAME` and
+  `REGISTRY_DB_NAME` keep their defaults. Decided in planning: the official image does not export `PGUSER` to initdb
+  scripts, so `db` and `PostgresTestBase` set it.
+- It reads the connection from the standard `PG*` variables and prints no password (psql `\getenv`). It runs two ways: as a Docker initdb script on an empty volume (also in
   `PostgresTestBase`), and as the one-shot compose service `db-init` (`pgvector/pgvector:pg16`, `PGHOST=db`, superuser
   `postgres`) on every `compose up`, after `db` is healthy; Keycloak, backend and worker `depends_on` it
   `service_completed_successfully`. So an existing volume, local or staging, gets every new database, role or revoke
