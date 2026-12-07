@@ -8,4 +8,5 @@
 
     <include file="C001-registry-tenant-workspace.sql" relativeToChangelogFile="true"/>
     <include file="C002-registry-workspace-email.sql" relativeToChangelogFile="true"/>
+    <include file="C003-registry-company-name.sql" relativeToChangelogFile="true"/>
 </databaseChangeLog>

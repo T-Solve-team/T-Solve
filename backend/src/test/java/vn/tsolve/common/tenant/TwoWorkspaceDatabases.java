@@ -163,17 +163,19 @@ final class TwoWorkspaceDatabases {
         }
         try (Connection connection = registryConnection();
                 PreparedStatement insert = connection.prepareStatement(
-                        "INSERT INTO tenant_workspace (workspace_id, site_name, status, db_name, db_user, "
-                                + "db_password, schema_version, google_domain, created_at, updated_at) "
-                                + "VALUES (?, ?, 'ACTIVE', ?, ?, ?, '1', 'x.test', now(), now())")) {
+                        "INSERT INTO tenant_workspace (workspace_id, site_name, company_name, status, db_name, "
+                                + "db_user, db_password, schema_version, google_domain, created_at, updated_at) "
+                                + "VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?, '1', ?, now(), now())")) {
             for (UUID id : new UUID[] {a, b}) {
                 String stored = cipher(key).encrypt(id, TenantGuardDatabase.RUNTIME_PASSWORD);
                 storedPasswords.put(id, stored);
                 insert.setObject(1, id);
                 insert.setString(2, siteNames.get(id));
-                insert.setString(3, databases.get(id).database);
-                insert.setString(4, databases.get(id).runtimeRole);
-                insert.setString(5, stored);
+                insert.setString(3, siteNames.get(id));
+                insert.setString(4, databases.get(id).database);
+                insert.setString(5, databases.get(id).runtimeRole);
+                insert.setString(6, stored);
+                insert.setString(7, siteNames.get(id) + ".test");
                 insert.executeUpdate();
             }
         }

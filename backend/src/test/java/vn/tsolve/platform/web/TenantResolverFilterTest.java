@@ -334,7 +334,8 @@ class TenantResolverFilterTest {
         // The host is judged before the path. The MSG150 case runs with acme Suspended.
         cases.add(arguments(ACME, "/api/v1/jira-app/x", "/api/v1/jira-app/x", Outcome.MSG150));
         cases.add(arguments(NOSUCH, "/api/v1/jira-app/x", "/api/v1/jira-app/x", Outcome.MSG151));
-        cases.add(arguments(BARE, "/api/v1/jira-app/x", "/api/v1/jira-app/x", Outcome.MSG151));
+        // The bare base domain passes the host check (AC-002.26); a Jira App path is then refused as off the api host.
+        cases.add(arguments(BARE, "/api/v1/jira-app/x", "/api/v1/jira-app/x", Outcome.MSG06));
         return cases.stream();
     }
 
@@ -372,12 +373,74 @@ class TenantResolverFilterTest {
         assertRefused(filter, get(ACME, "//"), 403, "MSG150");
     }
 
+    @Test
+    @DisplayName("AC-002.26 edge 99 passes the bare base domain unbound, with no lookup, whatever the request carries")
+    void passesTheBareBaseDomainUnboundWithoutALookup_AC_002_26() throws Exception {
+        TenantResolverFilter filter = filter(providerWith(catalog));
+
+        for (String host : List.of(BARE, "TSOLVE.IO.VN:443")) {
+            for (MockHttpServletRequest bare : List.of(
+                    get(host, "/api/v1/me"),
+                    get(host, "/"),
+                    request("POST", host, "/api/v1/auth/x", "/api/v1/auth/x"))) {
+                assertPassedUntouched(filter, bare);
+            }
+        }
+        assertThat(catalog.totalLookups())
+                .as("no lookup for the bare base domain")
+                .isZero();
+
+        MockHttpServletRequest spoofed = get(BARE, "/api/v1/me");
+        spoofed.addHeader("X-Forwarded-Host", ACME);
+        spoofed.addHeader("Forwarded", "host=" + ACME);
+        spoofed.addHeader("X-Workspace-Id", A.toString());
+        assertPassedUntouched(filter, spoofed);
+        assertThat(catalog.totalLookups())
+                .as("a forwarded host names no Workspace")
+                .isZero();
+        assertThat(holder.currentWorkspaceId()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("AC-002.26 edge 101 passes localhost unbound under a local template, and acme.localhost still binds")
+    void passesLocalhostUnbound_edge_101_AC_002_26() throws Exception {
+        TenantResolverFilter filter = filter("http://{slug}.localhost:5173", providerWith(catalog));
+
+        assertPassedUntouched(filter, get("localhost:5173", "/api/v1/me"));
+        assertThat(catalog.totalLookups()).as("no lookup for localhost").isZero();
+
+        RecordingChain site = new RecordingChain();
+        filter.doFilter(get("acme.localhost:5173", "/api/v1/me"), new MockHttpServletResponse(), site);
+        assertThat(site.seen).containsExactly(Optional.of(A));
+        assertThat(catalog.lookups("acme")).isEqualTo(1);
+        assertThat(catalog.totalLookups()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("AC-002.6 AC-002.26 edge 99 still refuses www, staging, deep and foreign hosts without a lookup")
+    void refusesWwwStagingDeepAndForeignWithoutALookup_AC_002_6() throws Exception {
+        TenantResolverFilter filter = filter(providerWith(catalog));
+
+        for (String host : List.of(
+                "www.tsolve.io.vn",
+                "WWW.tsolve.io.vn:443",
+                "staging.tsolve.io.vn",
+                "a.b.tsolve.io.vn",
+                "acme.example.com")) {
+            assertRefused(filter, get(host, "/api/v1/me"), 404, "MSG151");
+        }
+        assertThat(catalog.totalLookups())
+                .as("no lookup for a host that is no site")
+                .isZero();
+    }
+
     private TenantResolverFilter filter(ObjectProvider<WorkspaceCatalog> provider) {
+        return filter("https://{slug}.tsolve.io.vn", provider);
+    }
+
+    private TenantResolverFilter filter(String template, ObjectProvider<WorkspaceCatalog> provider) {
         return new TenantResolverFilter(
-                HostClassifier.fromTemplate("https://{slug}.tsolve.io.vn"),
-                provider,
-                holder,
-                new SecurityProblemWriter(mapper));
+                HostClassifier.fromTemplate(template), provider, holder, new SecurityProblemWriter(mapper));
     }
 
     private static ObjectProvider<WorkspaceCatalog> providerWith(WorkspaceCatalog fake) {
@@ -478,6 +541,7 @@ class TenantResolverFilterTest {
                     new WorkspaceSummary(
                             id,
                             siteName,
+                            siteName + " Co",
                             status,
                             siteName + ".example",
                             Optional.empty(),
@@ -514,6 +578,16 @@ class TenantResolverFilterTest {
 
         @Override
         public List<WorkspaceSummary> findActive() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<WorkspaceSummary> findAll() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Map<WorkspaceStatus, Long> countByStatus() {
             throw new UnsupportedOperationException();
         }
 

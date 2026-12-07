@@ -66,6 +66,7 @@ class WorkerJobTenantBindingTest {
             WorkspaceSummary summary = new WorkspaceSummary(
                     id,
                     "ws-" + id,
+                    "Company " + id,
                     WorkspaceStatus.ACTIVE,
                     "example.test",
                     Optional.empty(),

@@ -29,8 +29,10 @@ owner: BA
 | 2026-11-23 | STORY-001 | AC-001.21: the stale legacy list (the five tables that changeset 039 dropped) is replaced by the 12 tables that break AC-001.20 today, each with its owning module, so that the guard test of AC-001.22 can pass. AC-001.22: an allow-list entry naming a table that does not exist also fails ("the allow-list only shrinks"). AC-001.20: the key `workspace_id` of the table `workspace` is not a forbidden Workspace-id column (the table still fails the `gen_random_uuid()` default and is listed); the clause "only the timestamp columns `02_tenant.sql` gives the table" becomes a review rule that the guard test does not check. No criterion added or removed | KAN-253 test plan, step 1: the allow-list could not pass whatever Task 5 builds; answers Q1, Q2 and Q7 (all recommended, Hiếu, 23/11) |
 | 2026-11-24 | STORY-004 | New AC-004.29: `WorkspaceCatalog` lists the Active Workspaces (new method `findActive()` in Interface Contracts), without connection data and without binding a Workspace | KAN-252 Task 4 (plan step 2, Q2 answered with the recommended option by Hiếu, 24/11): `worker` needs the Active Workspaces from the catalog to replace `MockWorkerTenantService`; the method returns `WorkspaceSummary`, so AC-004.18 holds |
 | 2026-11-25 | STORY-002 | AC-002.2 reworded: the base domain is the base domain of `TSOLVE_SITE_ORIGIN_TEMPLATE` (the host part after `{slug}.`), no longer a variable `TSOLVE_BASE_DOMAIN` of its own | KAN-258 Task 10 (plan step 2, Q4 answered with the recommended option by Hiếu, 25/11): one source of truth for the domain; the template is already required once the catalog exists |
+| 2026-12-06 | STORY-001, STORY-002, STORY-004, STORY-009, STORY-013, new STORY-016, new STORY-017 | **Issue Assist redesign, WP-11 (KAN-510): sign-up, approval, tenant metrics, alerts, restore consent (ADR-0006).** STORY-001: AC-001.17 reworded (company name and first Admin id are catalog data); new AC-001.35 (`company_name`, `first_admin_account_id`, unique `google_domain`, `WorkspaceSummary.companyName`). STORY-002: AC-002.6 no longer refuses the bare base domain; new AC-002.26 (the bare base domain binds no Workspace and serves the sign-up). STORY-004: new AC-004.30 (count by status, list all). STORY-009: AC-009.1, AC-009.7 (`www.` redirects to the bare base domain) and AC-009.10 reworded; new AC-009.12 (routing of the bare base domain). STORY-013: AC-013.1 and AC-013.13 reworded (`create` takes the company name; `resendFirstAdminInvitation`); new AC-013.25…AC-013.31 (Google domain taken → `MSG138`, company name rule, resend the invitation and its refusals, `FirstAdminCreator.hasSignedIn`, the ops script's actions in the Operator Audit through the port `OperatorAuditTrail`). New STORY-016 (metrics labelled `workspace` = site name, the Grafana "Tenant load" dashboard and its link template `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}`, Grafana sign-in through the realm `tsolve-ops`, tenant alerts; AC-016.1…AC-016.15). New STORY-017 (restore of one Workspace with its Admin's written consent, recorded in its Audit Log; AC-017.1…AC-017.8). Requirements 3, 4, 7 and 8, Out of Scope (a resend command is no longer out), Interface Contracts, Required from other modules and Definition of Done updated | Brief `02-discovery/issue-assist-redesign.md` stories 83–93 and handoff WP-11; consumer contract from the platform-console draft (WP-12, KAN-511, C1: the screens, sign-up and Operator Audit table are `platform-console`'s); user decisions 06/12: 1A company name in the catalog, 2A resend through `WorkspaceProvisioning` with `hasSignedIn` on `FirstAdminCreator`, 3A label value = site name, 4A every Console load number from Prometheus, 5A alert thresholds 24 h stale sync and 100 jobs waiting for 15 min, 6A restore needs `--consent-ref` and writes the tenant Audit Log, 7A ops-script actions in the Operator Audit through `OperatorAuditTrail`, 8A bare base domain served, `www.` redirects, unique Google domain with `MSG138`; Grafana SSO through `tsolve-ops` (decision of 05/12) |
 | 2026-11-25 | STORY-010 | AC-010.6 and Interface Contracts: staging's base domain `staging.tsolve.io.vn` comes through `TSOLVE_SITE_ORIGIN_TEMPLATE`; the variable `TSOLVE_BASE_DOMAIN` is gone. No criterion added or removed | KAN-258 Task 10 (Hiếu, 25/11): follows the AC-002.2 change, approved together with it |
-
+| 2026-12-06 | STORY-013 | AC-013.18: the last sentence "The MVP has no command to send the invitation again" is replaced by a pointer to AC-013.27, which added that command on 06/12. No criterion added or removed; no behaviour changed beyond AC-013.27 | Contradiction found while planning WP-11 (KAN-518); KAN-527, Hiếu, 06/12 |
+| 2026-12-06 | STORY-016 | AC-016.7 reworded: the label `sync` (values `users`, `projects`) is allowed besides `workspace` and `status`; the other rules (no email, Account id, Issue key or other personal data) are unchanged | Hiếu, 2026-12-06 (KAN-518 / KAN-528), Q6 = A: the Jira synchronisation metrics of identity and project-integration carry `sync` |
 ## Requirements
 
 ### Functional
@@ -42,8 +44,9 @@ owner: BA
    takes a Workspace from the request (GBR-37).
 2. Binding a Workspace selects that Workspace's database for every query of the request or job; with no Workspace
    bound, no tenant database can be reached. Business tables carry no `workspace_id`.
-3. The catalog holds, per Workspace: site name, status, database connection, the Google domain, the Keycloak
-   Organization id, the Jira site and its `cloudId`, and the emails of its Accounts, so that one email belongs to one
+3. The catalog holds, per Workspace: site name, company name, status, database connection, the Google domain (one
+   Workspace per domain), the Keycloak Organization id, the id of the first Admin Account, the Jira site and its
+   `cloudId`, and the emails of its Accounts, so that one email belongs to one
    Workspace (GBR-16, GBR-37). It holds no sign-in data: sign-in is done by Keycloak (ADR-0003) and sessions are in Redis.
 4. Workspaces are created, suspended and reactivated by a Platform Operator in the Platform Console, or by the
    operations team with the ops script, which is the hand-run form of the same provisioning service (GBR-24, GBR-38,
@@ -52,7 +55,10 @@ owner: BA
    `FirstAdminCreator` and invited by email. Creation of the Workspace, its Keycloak sign-in setup and its Admin Account
    is all or nothing; the invitation email is sent after the commit and is not part of it. A Workspace is Active at
    creation; before telling the company, the platform admin follows the runbook `docs/runbooks/onboard-company.md`
-   (Google redirect URI, test sign-in), which is not a status of the Workspace.
+   (Google redirect URI, test sign-in), which is not a status of the Workspace. A company signs up on the bare base
+   domain and a Platform Operator approves it in the Console (`platform-console`, ADR-0006), which then calls `create`;
+   the first Admin's invitation can be queued again while that Admin has not signed in. Every action of the ops script
+   is recorded in the Operator Audit of `platform-console`.
 5. A Suspended Workspace keeps its database; its Workspace site is refused (MSG150), the T-Solve app in its Jira site
    returns an error, ticket tracker events from it are dropped (D29), and its jobs do not run (`worker`, GBR-38).
 6. File storage keeps the files in object storage (Garage, S3-compatible), under the object-key prefix of each
@@ -69,6 +75,11 @@ owner: BA
 8. Operations: every database and the object storage are backed up and the restore is practised; the monitoring
    covers Redis; Caddy limits request size, time and request rate; a load test shows the stated target on staging
    (STORY-014; KAN-201, KAN-202).
+9. Tenant load: the backend and the worker publish their metrics to Prometheus labelled with the Workspace's site
+   name; the Platform Console and the Grafana "Tenant load" dashboard read that one source, Grafana is signed in to
+   through the Operators' realm, and alerts fire when a service is down or one Workspace keeps failing to synchronise
+   or piles up jobs (STORY-016; brief 87–91). A restore of one Workspace needs the written consent of one of its
+   Admins and is recorded in its Audit Log (STORY-017; brief 92).
 
 ### Non-Functional
 1. Tenant isolation (ADR-0002, TS-163): an automated test with two Workspaces shows that nothing written in
@@ -101,8 +112,9 @@ owner: BA
 - Acceptance:
   - AC-001.15: THE catalog database (the Platform / Tenant Registry of the HLA, named `tsolve_<env>_registry`) SHALL hold the table `tenant_workspace` with `workspace_id` (UUID, primary key), `site_name` (not null, unique), `status` (`ACTIVE` or `SUSPENDED`, not null), `db_name` (not null, unique), `db_user` (not null), `db_password` (not null, encrypted as AC-001.24 says), `schema_version` (the tenant changelog version last applied to that database, not null), `jira_site_url` (nullable), `jira_cloud_id` (nullable, unique), `created_at` and `updated_at` (`TIMESTAMPTZ`, not null) (GBR-24, GBR-37).
   - AC-001.16: THE catalog database SHALL hold the table `workspace_email` with `email` (primary key, stored lower-case) and `workspace_id` (not null, foreign key to `tenant_workspace`), so that one email belongs to at most one Workspace (GBR-16, GBR-37).
-  - AC-001.17: THE catalog SHALL hold no business data of a Workspace: no company information, Account name, role, ticket, Wiki document or chat (GBR-37, GBR-38). The Google domain and the Keycloak Organization id of AC-001.34 are catalog data, not business data.
+  - AC-001.17: THE catalog SHALL hold no business data of a Workspace: no company information, Account name, role, ticket, Wiki document or chat (GBR-37, GBR-38). The Google domain and the Keycloak Organization id of AC-001.34 and the company name and first Admin Account id of AC-001.35 are catalog data, not business data; the company information that the Admin keeps in the Workspace (`workspace`) is separate.
   - AC-001.34: THE table `tenant_workspace` SHALL also have `google_domain` (the Workspace's Google domain, stored lower-case, not null) and `keycloak_organization_id` (the id of the Workspace's Keycloak Organization, unique, null until the sign-in setup of AC-013.22 has returned it), and `WorkspaceSummary` SHALL carry both as `googleDomain` and `keycloakOrganizationId` (ADR-0003, K2).
+  - AC-001.35: THE table `tenant_workspace` SHALL also have `company_name` (1–200 characters after trimming, not null; a row created before this column gets its site name) and `first_admin_account_id` (UUID, null until step 6 of AC-013.1 has returned it, and null for a Workspace created before this column), its `google_domain` SHALL be unique, and `WorkspaceSummary` SHALL carry `companyName` (brief 83–85; user decisions 1A, 2A and 8A, 06/12).
   - AC-001.18: THE backend SHALL keep two Liquibase changelogs: the catalog changelog `db/changelog/catalog/catalog-master.xml` and the tenant changelog `db/changelog/db.changelog-master.xml`, which every module already extends. A changeset belongs to exactly one of them.
   - AC-001.19: WHEN the catalog changelog is applied to an empty catalog database in any environment, THE catalog SHALL contain no row in `tenant_workspace` or `workspace_email` (GBR-24, D42). Only STORY-013 creates Workspaces.
   - AC-001.20: THE tenant-table convention SHALL be, for every table of the tenant changelog that is not on the allow-list of AC-001.21:
@@ -147,7 +159,7 @@ owner: BA
   - AC-002.3: THE Tenant Resolver SHALL read the Workspace site from the `Host` header only, compared without case and without the port. It SHALL ignore `X-Forwarded-Host`, `Forwarded` and any Workspace id in a header, a parameter, a cookie or the body (GBR-37).
   - AC-002.4: IF the label is not an RFC 1123 label (lowercase letters, digits and hyphens, starting and ending with a letter or a digit, at most 63 characters), THEN THE Tenant Resolver SHALL answer 404 with a `ProblemDetail` with `code` `MSG151` without looking up the catalog (D11).
   - AC-002.5: IF the label is not `login`, `api` or `admin` (AC-002.10) and is the site name of no Workspace, THEN THE Tenant Resolver SHALL answer 404 with `code` `MSG151`.
-  - AC-002.6: IF the host is the bare base domain, `www.` or `staging.` followed by the base domain, has more than one label before the base domain, or is not under the base domain, THEN THE backend SHALL answer 404 with `code` `MSG151` without looking up the catalog (decision Q15; `staging`: D44 (25/10)), except for the paths of AC-002.19.
+  - AC-002.6: IF the host is `www.` or `staging.` followed by the base domain, has more than one label before the base domain, or is not under the base domain, THEN THE backend SHALL answer 404 with `code` `MSG151` without looking up the catalog (decision Q15; `staging`: D44 (25/10)), except for the paths of AC-002.19. The bare base domain is AC-002.26.
   - AC-002.7: IF the Workspace of the host is Suspended, THEN THE Tenant Resolver SHALL answer 403 with `code` `MSG150` and run no handler, whatever session the request carries (GBR-38).
   - AC-002.8: THE Tenant Resolver SHALL run before every Spring Security check, so that MSG151 and MSG150 are answered before any 401 or 403 of sign-in or roles (agreed with `fe-foundation`, KAN-198).
   - AC-002.9: THE answers of AC-002.4 to AC-002.7 SHALL have content type `application/problem+json` and follow the contract's `ProblemDetail` (`status`, `code`), with no detail that names a Workspace.
@@ -167,6 +179,7 @@ owner: BA
   - AC-002.23: WHEN a transaction is open, THE backend SHALL keep it on the database of the Workspace that was bound when it began; a `runIn` of another Workspace inside it is refused by AC-002.13.
   - AC-002.24: WHEN a transaction begins on a Workspace's database, THE backend SHALL set the tenant setting that the row policies of AC-001.29 check to the id of the bound Workspace, limited to that transaction, before the first statement; the same applies to a statement run outside a transaction.
   - AC-002.25: THE tenant-isolation test SHALL show that a connection which the router sends to Workspace B's database while Workspace A is bound reads no row and writes none, and that a statement with no tenant setting reads no row (KAN-99; AC-001.30).
+  - AC-002.26: WHEN a request's host is the bare base domain, THE Tenant Resolver SHALL bind no Workspace and let the request through without looking up the catalog, so that the public sign-up of `platform-console` runs with no Workspace (ADR-0006; user decision 8A, 06/12).
 
 ### STORY-003: PostgreSQL row-level security on `workspace_id` (KAN-100) — cancelled
 - Cancelled on 29/10 with the move to one database per Workspace (ADR-0002): the database boundary and the
@@ -198,6 +211,7 @@ owner: BA
   - AC-004.27: THE catalog service SHALL read and write only catalog tables and SHALL never bind a Workspace itself (GBR-37).
   - AC-004.28: THE catalog service SHALL offer no REST endpoint to create, suspend, reactivate or delete a Workspace or to change its site name. The only such endpoint is the Platform Console's, in `platform-console`, on `admin.` for an allow-listed Platform Operator, and it calls the `WorkspaceProvisioning` service of STORY-013; no endpoint deletes a Workspace or changes its site name (GBR-38; decision Q5, 4/11).
   - AC-004.29: THE `WorkspaceCatalog` SHALL list the Workspaces that are Active at the moment of the call, without connection data (AC-004.18), and SHALL bind no Workspace; it SHALL return an empty list when none is Active (used by `worker`, AC-003.1 there).
+  - AC-004.30: THE `WorkspaceCatalog` SHALL count the Workspaces by status and list every Workspace, Active and Suspended, ordered by company name ignoring case, without connection data (AC-004.18) and without binding a Workspace (used by `platform-console`, brief 86 and 87).
 
 ### STORY-005: Verify the Forge Invocation Token (KAN-105)
 - Owner: Trần Trung Hiếu. Sprint S2.
@@ -211,7 +225,7 @@ owner: BA
   - AC-005.5: WHEN a token is verified, THE backend SHALL make its claims available to the handler for that request only, through `ForgeCallContext`: the `cloudId`, and the Atlassian account id of the principal when the call has one.
   - AC-005.6: THE requests to `api.` SHALL use a security chain of this module that creates no session and sets no cookie. It SHALL need no CSRF token, because the Forge token authenticates each call (decision Q10).
   - AC-005.7: IF a request to `api.` goes to any path other than `/api/v1/jira-app/` paths and `/actuator/health`, THEN THE backend SHALL answer 404 with `code` `MSG06`, as be-foundation AC-001.8 answers an unknown path (decision Q10).
-  - AC-005.8: IF a request to a Workspace site, `login.` or `admin.` goes to a path under `/api/v1/jira-app/`, THEN THE backend SHALL answer 404 with `code` `MSG06`. A Forge token SHALL never authenticate a request on those hosts (GBR-37).
+  - AC-005.8: IF a request to a Workspace site, `login.`, `admin.` or the bare base domain goes to a path under `/api/v1/jira-app/`, THEN THE backend SHALL answer 404 with `code` `MSG06`. A Forge token SHALL never authenticate a request on those hosts (GBR-37).
 
 ### STORY-006: Tenant Resolver of the Jira App (KAN-101)
 - Owner: Trần Trung Hiếu. Sprint S1.
@@ -271,16 +285,17 @@ owner: BA
 - As the system, I want Caddy to route by host so that every Workspace has its own Workspace site and the platform
   hosts reach their own parts.
 - Acceptance:
-  - AC-009.1: THE main Caddy (`infra/caddy/Caddyfile`) SHALL serve `api.`, `admin.`, `login.` and every Workspace site over HTTPS with a valid certificate. This includes a Workspace created after the deployment, with no manual certificate step (TS-002).
+  - AC-009.1: THE main Caddy (`infra/caddy/Caddyfile`) SHALL serve the bare base domain, `www.`, `api.`, `admin.`, `login.` and every Workspace site over HTTPS with a valid certificate. This includes a Workspace created after the deployment, with no manual certificate step (TS-002).
   - AC-009.2: WHEN a request comes to a Workspace site, THE Caddy SHALL send `/api/*` to the backend web process and every other path to the web app.
   - AC-009.4: WHEN a request comes to `login.`, THE Caddy SHALL send the request to Keycloak (the sign-in of ADR-0003, realm `tsolve`) and to no backend process; the backend no longer serves `login.`.
   - AC-009.5: WHEN a request comes to `api.`, THE Caddy SHALL send `/api/v1/jira-app/*` and `/actuator/health` to the backend web process and answer 404 to every other path.
   - AC-009.6: THE Caddy SHALL pass the original `Host` header unchanged to the backend for every `/api/v1/**` request (TS-002).
-  - AC-009.7: IF a request comes to the bare base domain or to `www.`, THEN THE Caddy SHALL answer 404 itself and pass nothing to the web app or the backend (decision Q15).
+  - AC-009.7: IF a request comes to `www.`, THEN THE Caddy SHALL answer a permanent redirect (308) to the same path and query on the bare base domain and pass nothing to the web app or the backend (decision Q15; user decision 8A, 06/12).
   - AC-009.8: IF a request comes over plain HTTP, THEN THE Caddy SHALL redirect it to HTTPS. Every HTTPS answer SHALL carry `Strict-Transport-Security` (KAN-13).
   - AC-009.9: WHILE the backend restarts during a deployment, THE Caddy SHALL retry the backend for a configured window before answering 502 (KAN-13).
-  - AC-009.10: WHERE the environment is staging, THE Caddy SHALL put the staging Workspace sites, `admin.` and `login.` behind basic authentication or an IP allow-list, and SHALL leave `api.` open to Forge Remote, which is protected by the Forge token (decision Q11).
+  - AC-009.10: WHERE the environment is staging, THE Caddy SHALL put the staging Workspace sites, the bare staging base domain, `admin.` and `login.` behind basic authentication or an IP allow-list, and SHALL leave `api.` open to Forge Remote, which is protected by the Forge token (decision Q11).
   - AC-009.11: WHEN a request comes to `admin.`, THE Caddy SHALL send `/api/*` to the backend web process and every other path to the web app, which serves the Platform Console for that host (HLA, 3/11; this restores AC-009.3 under a new id).
+  - AC-009.12: WHEN a request comes to the bare base domain, THE Caddy SHALL send `/api/*` to the backend web process with the original `Host` header and every other path to the web app, which serves the sign-up pages of `platform-console` for that host (ADR-0006; user decision 8A, 06/12).
 
 ### STORY-010: Staging VPS and CI/CD: a merge to main deploys staging (KAN-200)
 - Owner: Trần Trung Hiếu. Sprint S1 (due 30/10). Subtasks KAN-6, KAN-8…KAN-14.
@@ -347,13 +362,13 @@ owner: BA
   Workspace, and suspends or reactivates it, called by the Platform Console and by a hand-run script, so that every
   Workspace is created the same way whichever way it is started (GBR-24, GBR-38).
 - Acceptance:
-  - AC-013.1: WHEN `infra/ops/workspace.sh create --site <site name> --admin-email <email> --google-domain <domain>` runs with values that pass AC-013.2 to AC-013.5 and AC-013.21, THE script SHALL, through the backend's `ops` profile and the `WorkspaceProvisioning` service of AC-013.13:
+  - AC-013.1: WHEN `infra/ops/workspace.sh create --site <site name> --admin-email <email> --google-domain <domain> --company-name <name>` runs with values that pass AC-013.2 to AC-013.5, AC-013.21, AC-013.25 and AC-013.26, THE script SHALL, through the backend's `ops` profile and the `WorkspaceProvisioning` service of AC-013.13:
     1. create the Workspace database and its runtime user (AC-001.26);
     2. apply the tenant changelog to it as the owner user;
     3. write the Workspace's id into `tenant_identity` (AC-001.28);
-    4. record the Workspace in the catalog as Active, with the Google domain and the email in `workspace_email`;
+    4. record the Workspace in the catalog as Active, with the company name, the Google domain and the email in `workspace_email`;
     5. set up its sign-in in Keycloak through the provisioning port (AC-013.22) and record the Organization id it returns;
-    6. create the first Admin Account by calling `FirstAdminCreator` (AC-013.14);
+    6. create the first Admin Account by calling `FirstAdminCreator` (AC-013.14) and record its id in `first_admin_account_id`;
 
     and print the Workspace site address (GBR-24). After the commit, the service queues the invitation email (AC-013.17).
   - AC-013.2: IF the site name is missing or not an RFC 1123 label (AC-002.4), THEN THE script SHALL refuse with an error naming the rule and create nothing.
@@ -367,18 +382,25 @@ owner: BA
   - AC-013.10: THE script SHALL offer no command that deletes a Workspace, changes its site name or reads data inside its database (GBR-38).
   - AC-013.11: WHEN a Workspace has been created, THE Tenant Resolver SHALL resolve its Workspace site on the next request, with no wait and no restart.
   - AC-013.12: THE script SHALL run only on the application VPS (or a developer machine), with the owner database credentials from the server's `.env`, and SHALL print no password.
-  - AC-013.13: THE platform SHALL offer one Java service `WorkspaceProvisioning` with `create(siteName, adminEmail, googleDomain)`, `suspend(siteName)` and `reactivate(siteName)`, used by the backend's `ops` profile and by `platform-console`. THE script SHALL hold no provisioning logic of its own, and the rules of AC-013.2 to AC-013.11 SHALL be enforced by the service, so that the Console gets the same refusals: a `BusinessRuleException` with the field and, for an email of another Workspace, `code` `MSG155` on field `email` (H-Q5).
+  - AC-013.13: THE platform SHALL offer one Java service `WorkspaceProvisioning` with `create(siteName, adminEmail, googleDomain, companyName)`, `suspend(siteName)`, `reactivate(siteName)` and `resendFirstAdminInvitation(siteName)`, used by the backend's `ops` profile and by `platform-console`. THE script SHALL hold no provisioning logic of its own, and the rules of AC-013.2 to AC-013.11 and AC-013.25 to AC-013.28 SHALL be enforced by the service, so that the Console gets the same refusals: a `BusinessRuleException` with the field (`siteName`, `email`, `googleDomain` or `companyName`) and, for an email of another Workspace, `code` `MSG155` on field `email` (H-Q5; the field names the Console needs to tell which value is taken, platform-console AC-004.6).
   - AC-013.14: THE platform SHALL declare in its public API the port `FirstAdminCreator` with `UUID createFirstAdmin(UUID workspaceId, String email)`, implemented by `identity`. WHEN provisioning reaches step 6 of AC-013.1, THE service SHALL call it inside `TenantContext.runIn(workspaceId)`, passing the Workspace id and the email in lower case and nothing else. The Account is created Active with the role Admin, and its id is returned (decision Q1, Q2, 4/11).
   - AC-013.15: IF the backend starts in the `ops` profile or in a profile that serves the Platform Console and no bean implements `FirstAdminCreator` or no bean implements `InvitationJobQueue`, THEN THE backend SHALL refuse to start and name the missing port.
   - AC-013.16: IF `createFirstAdmin` throws, THEN THE service SHALL undo as AC-013.6 says, so that no Workspace is left without its first Admin Account.
   - AC-013.17: WHEN the creation has been committed, THE service SHALL queue, through `InvitationJobQueue` (JobRunr), one invitation-email job for the new Workspace in the Jobs database, for `worker` to run, and the job SHALL carry only the Workspace id and the id of the first Admin Account. The email SHALL tell the Admin the address of the Workspace site and to sign in with Google (decision Q2, Q4).
-  - AC-013.18: IF queueing the job fails, or the mail cannot be sent, THEN THE service SHALL keep the Workspace and its Admin Account, THE failure SHALL be logged without the email address, and `worker` SHALL retry the job. The MVP has no command to send the invitation again.
+  - AC-013.18: IF queueing the job fails, or the mail cannot be sent, THEN THE service SHALL keep the Workspace and its Admin Account, THE failure SHALL be logged without the email address, and `worker` SHALL retry the job. The invitation can be queued again while the first Admin has not signed in (AC-013.27).
   - AC-013.19: IF two creations race for the same email, THEN THE unique constraint on `workspace_email` SHALL let only one claim it, and the other SHALL fail at step 4 of AC-013.1 (before step 5, so no Keycloak object is created for it) with the `MSG155` refusal and be undone as AC-013.6 says (decision Q3).
-  - AC-013.20: THE Platform Console SHALL be the only caller of `WorkspaceProvisioning` over HTTP, and only on `admin.` for an allow-listed Platform Operator (AC-004.28); no other module SHALL call `create`, `suspend` or `reactivate`, except the seed through AC-012.1.
+  - AC-013.20: THE Platform Console SHALL be the only caller of `WorkspaceProvisioning` over HTTP, and only on `admin.` for an allow-listed Platform Operator (AC-004.28); no other module SHALL call `create`, `suspend`, `reactivate` or `resendFirstAdminInvitation`, except the seed (`create` only) through AC-012.1.
   - AC-013.21: IF the Google domain is missing or not a valid domain name, THEN THE service SHALL refuse with a `BusinessRuleException` on field `googleDomain` and create nothing; the domain is stored in lower case (ADR-0003, K2, K3).
   - AC-013.22: WHEN provisioning reaches step 5 of AC-013.1, THE service SHALL call the port `WorkspaceSignInProvisioner.provision(workspaceId, siteName, googleDomain)`, which sets up the Keycloak Organization, the Google identity provider `google-<site name>`, the domain and the client redirect URI of the Workspace site (K6), and SHALL store the Organization id it returns in `keycloak_organization_id` (AC-001.34). IF the port throws, THEN THE service SHALL undo as AC-013.23 says.
   - AC-013.23: IF any step after step 5 of AC-013.1 fails, or step 5 itself fails, THEN THE undo of AC-013.6 SHALL also call `WorkspaceSignInProvisioner.remove(workspaceId)`, so that no Keycloak object is left for a Workspace that does not exist. THE service SHALL offer a removal of a Workspace's Keycloak objects for the runbook "remove a company" through the same port, and SHALL still offer no command that deletes a Workspace (AC-013.10).
   - AC-013.24: THE service SHALL record a new Workspace as Active at step 4 of AC-013.1 and SHALL have no pending-sign-in status and no `activate` operation; the Google redirect URI and the test sign-in are steps of the runbook `docs/runbooks/onboard-company.md`, done by the platform admin before the company is told (decision Q4, revised 5/11).
+  - AC-013.25: IF the Google domain (compared lower-case) is already the Google domain of another Workspace, THEN THE service SHALL refuse before step 1 of AC-013.1 with `code` `MSG138` on field `googleDomain` and create nothing; IF two creations race for the same Google domain, THEN the unique constraint of AC-001.35 SHALL let only one record it, and the other SHALL fail at step 4 (before step 5, so no Keycloak object is created for it) with the same refusal and be undone as AC-013.6 says (brief 84; user decision 8A, 06/12).
+  - AC-013.26: IF the company name is missing, blank after trimming or longer than 200 characters, THEN THE service SHALL refuse with a `BusinessRuleException` on field `companyName` and create nothing; the name is stored trimmed, and two Workspaces may have the same company name (user decision 1A, 06/12).
+  - AC-013.27: WHEN `resendFirstAdminInvitation(siteName)` is called, or `workspace.sh resend-invitation --site <site name>` runs, for a Workspace whose first Admin has not signed in (AC-013.29), THE service SHALL queue one more invitation job through `InvitationJobQueue` with the Workspace id and the recorded `first_admin_account_id`, as AC-013.17 and AC-013.18 say, and change nothing else (brief 85; platform-console STORY-009; user decision 2A, 06/12).
+  - AC-013.28: IF the first Admin has already signed in, THEN `resendFirstAdminInvitation` SHALL refuse with `code` `MSG140` and queue nothing; IF the site name belongs to no Workspace, or the Workspace has no recorded `first_admin_account_id`, THEN it SHALL refuse with a `BusinessRuleException` on field `siteName` and queue nothing.
+  - AC-013.29: THE port `FirstAdminCreator` SHALL also declare `boolean hasSignedIn(UUID workspaceId, UUID accountId)`, implemented by `identity`, which reports whether that Account has completed at least one sign-in; THE service SHALL call it inside `TenantContext.runIn(workspaceId)`, and the Workspace's Suspended status SHALL not change the answer (user decision 2A, 06/12).
+  - AC-013.30: WHEN a command of `workspace.sh` (`create`, `suspend`, `reactivate`, `resend-invitation`) ends, THE `ops` profile SHALL record one entry through the port `OperatorAuditTrail`, which `platform-console` implements, with the actor `ops-script:` followed by the operating-system user, the command, the site name, the result (done; refused, with the rule; or failed, with the step) and the time, and with no email address in clear; the Console records its own actions itself, so `WorkspaceProvisioning` records none (brief 93; user decision 7A, 06/12).
+  - AC-013.31: IF recording the entry of AC-013.30 fails, THEN THE script SHALL keep the result of the command, exit with a non-zero status and say that the action is not in the Operator Audit; IF the backend starts in the `ops` profile and no bean implements `OperatorAuditTrail`, THEN it SHALL refuse to start and name the port.
 
 ### STORY-014: Operations readiness: backup, restore, monitoring, edge limits and load test (KAN-201, KAN-202, KAN-95)
 - Owner: Trần Trung Hiếu. Scheduled after 15/11 (DevOps Phase B); the edge limits (AC-014.9 – AC-014.11) follow the DevOps design's step A5.
@@ -424,6 +446,45 @@ owner: BA
   - AC-015.11: IF the local stack is not running when `npm run e2e` starts, THEN THE suite SHALL stop before any test and name the service it could not reach.
   - AC-015.12: WHEN the suite has run, THE suite SHALL write an HTML report under `e2e/playwright-report/` (not committed) and THE result of the run of 14/11 SHALL be recorded in `artifacts/06-evaluation/platform/` with the date, the commit and the pass or fail of each test.
 
+### STORY-016: Tenant metrics, the Grafana "Tenant load" dashboard and tenant alerts (brief 87–91; ADR-0006)
+- Owner: Trần Trung Hiếu. Issue Assist redesign (WP-11, KAN-510).
+- As a Platform Operator, I want every Workspace's load published once, labelled by Workspace, and shown both in the
+  Console and over time in Grafana, with alerts when a service is down or one Workspace keeps failing, so that I see
+  which tenant is heavy or failing before the customer tells me.
+- The Console's table, flags and thresholds are `platform-console`'s (STORY-006, STORY-007 there); this story publishes
+  the numbers they read. Metric names are in Interface Contracts ("Metrics").
+- Acceptance:
+  - AC-016.1: WHILE a Workspace is bound to a web request or a job, THE backend and the worker SHALL label every metric they record per request or per job with `workspace` = that Workspace's site name, and with `workspace` = `_none` when no Workspace is bound; `_none` can never be a site name, because it is not an RFC 1123 label (AC-002.4; user decision 3A, 06/12).
+  - AC-016.2: THE platform SHALL offer `TenantMetrics.workspaceTag()` in `vn.tsolve.common.tenant`, which returns the `workspace` tag of AC-016.1 for the bound Workspace, so that every module labels its own metrics the same way.
+  - AC-016.3: THE backend SHALL publish the HTTP server metrics of each request (count, duration, status) with the `workspace` label, so that requests per minute and the share of 5xx answers of one Workspace over the last 5 minutes can be computed in Prometheus (brief 87).
+  - AC-016.4: THE backend SHALL publish, for every Workspace in the catalog, `tsolve_workspace_info` = 1 with the labels `workspace` and `status` (`ACTIVE` or `SUSPENDED`), so that Prometheus counts Workspaces by status and Grafana lists them (brief 86).
+  - AC-016.5: THE backend SHALL measure every `TENANT_METRICS_INTERVAL_MINUTES` minutes (default 15), for each Workspace, the size of its database and of its object-key prefix in Garage, and the number of its jobs waiting now and failed in the last 24 hours in the Jobs database, and publish them as the gauges of Interface Contracts (user decision 4A, 06/12).
+  - AC-016.6: IF the size or the jobs of one Workspace cannot be read when the gauges are measured, THEN THE backend SHALL publish no value for that Workspace's failed gauge until the next successful reading, keep publishing the other Workspaces and gauges, and log the site name and the gauge without any password.
+  - AC-016.7: THE metrics SHALL carry no label other than `workspace`, `status`, `sync` (the values `users` and `projects` only) and the labels of the HTTP and job metrics themselves, and no label value SHALL be an email, an Account id, an Issue key or any other personal data (NFR 7) (platform WP-11).
+  - AC-016.8: THE Prometheus of the stack SHALL scrape the backend web process and the worker every 15 seconds on the private network of the stack, and THE Caddy SHALL answer 404 to `/actuator/prometheus` on every public host, so that the metrics are never reachable from the internet (NFR 6).
+  - AC-016.9: THE repository SHALL provision, under `infra/`, the Grafana dashboard "Tenant load" with the variable `workspace` (its values taken from `tsolve_workspace_info`) and one panel over time for each load number of the Console (requests per minute, error rate, users active in 24 hours, jobs waiting and failed, AI calls, storage, last Jira synchronisation), and SHALL give its address as the template `GRAFANA_TENANT_DASHBOARD_URL` with the placeholder `{siteName}`, so that the Console links each Workspace to the dashboard filtered on it by filling in the site name only, without knowing how the Grafana address is built (brief 89, 90).
+  - AC-016.10: WHEN a person signs in to Grafana, THE Grafana SHALL use OpenID Connect against the Keycloak realm `tsolve-ops` and give access only to a verified email in the Operator allow-list `PLATFORM_OPERATOR_EMAILS`, and the basic authentication of Grafana SHALL be removed (decision of 05/12).
+  - AC-016.11: IF a Grafana sign-in has an email outside the allow-list, or the realm `tsolve-ops` cannot be reached, THEN THE Grafana SHALL refuse the sign-in and show no dashboard.
+  - AC-016.12: IF the last successful Jira synchronisation of an Active Workspace is older than `ALERT_STALE_SYNC_HOURS` (default 24), THEN THE monitoring SHALL raise the alert "Workspace not synchronising" on the alert channel of KAN-20, naming the site name, the synchronisation and its age (brief 91; user decision 5A, 06/12).
+  - AC-016.13: IF an Active Workspace has more than `ALERT_JOBS_WAITING` jobs waiting (default 100) for at least `ALERT_JOBS_WAITING_MINUTES` (default 15), THEN THE monitoring SHALL raise the alert "Workspace jobs piling up" on the same channel, naming the site name and the number (brief 91; user decision 5A, 06/12).
+  - AC-016.14: WHILE a Workspace is Suspended, THE monitoring SHALL raise no alert of AC-016.12 or AC-016.13 for it, and an alert of those criteria SHALL resolve by itself once its condition no longer holds.
+  - AC-016.15: IF the backend web process, the worker, PostgreSQL or Keycloak cannot be reached by the monitoring's health check for 2 minutes, THEN THE monitoring SHALL raise an alert naming the service on the channel of KAN-20, in addition to the alerts of AC-014.7 and AC-014.8 (brief 91).
+
+### STORY-017: Restore one Workspace with its Admin's consent (brief 92)
+- Owner: Trần Trung Hiếu. Issue Assist redesign (WP-11, KAN-510).
+- As a tenant Admin, I want a restore of my Workspace to need my consent and to appear in my Audit Log, so that the
+  operators cannot change my data unseen.
+- The restore drill to staging stays AC-014.4; this story is the restore of one Workspace in its own environment.
+- Acceptance:
+  - AC-017.1: WHEN `infra/ops/restore-workspace.sh --site <site name> --snapshot <backup id> --consent-ref <reference>` runs for a Suspended Workspace, THE script SHALL, through the backend's `ops` profile, replace that Workspace's database and object-key prefix with those of the snapshot, apply the tenant changelog to it as the owner user, check that `tenant_identity` holds that Workspace's id, and leave the Workspace Suspended, without touching any other Workspace or the catalog row's connection data (user decision 6A, 06/12).
+  - AC-017.2: IF `--consent-ref` is missing or blank, THEN THE script SHALL refuse, name the rule, change nothing and exit with a non-zero status.
+  - AC-017.3: IF the Workspace is Active, unknown, or the snapshot holds no dump of it, THEN THE script SHALL refuse, change nothing and exit with a non-zero status; the Operator suspends the Workspace first (in the Console or with `workspace.sh suspend`).
+  - AC-017.4: WHEN the restore has succeeded, THE script SHALL write one entry into the Workspace's own Audit Log through the port `TenantAuditLog` (inside `TenantContext.runIn` of that Workspace) with the action `WORKSPACE_RESTORED`, the time of the snapshot, the consent reference and the actor `ops-script:` followed by the operating-system user, and one Operator Audit entry as AC-013.30 says.
+  - AC-017.5: IF the Audit Log entry of AC-017.4 cannot be written, THEN THE script SHALL leave the Workspace Suspended, exit with a non-zero status and say that the restore is done but not recorded, so that the Workspace is not reactivated before the entry exists.
+  - AC-017.6: IF a step of the restore fails, THEN THE script SHALL leave the Workspace Suspended, keep the files of the snapshot, name the failing step and exit with a non-zero status; THE runbook SHALL say how to run it again.
+  - AC-017.7: THE runbook `docs/runbooks/restore-workspace.md` SHALL say how the Operator gets the written consent of an Active Admin of that Workspace and what the consent reference is, and SHALL be the only way to restore one Workspace in production.
+  - AC-017.8: THE script SHALL print and log no password, key or email address, and SHALL run only on the application VPS with the owner database credentials of the server's `.env` (AC-013.12).
+
 ## Out of Scope
 - In STORY-015 (KAN-186): the Jira App case, because no Workspace is bound to a Forge call before STORY-006 (KAN-101);
   it is AC-006.14 of `TenantIsolationIT`. Proof that production routes each Workspace to its own database (STORY-002,
@@ -431,9 +492,13 @@ owner: BA
   in one database until STORY-002. Running the suite in CI or on staging.
 - The production environment itself (its compose file, deploy workflow and server setup) and code quality (KAN-15,
   KAN-16, KAN-21, KAN-7): after 15/11 (DevOps Phase B), outside this iteration. Backup, restore and monitoring are in STORY-014.
-- The Platform Console screens and its REST endpoint for creating, suspending or reactivating a Workspace
-  (`platform-console`); this module offers the `WorkspaceProvisioning` service they call. Deleting a Workspace (GBR-38).
-- A command or button to send the first Admin's invitation again (decision Q4; the Operator tells the Admin by hand).
+- The Platform Console screens, the sign-up pages and their tables, the load table and its flags and thresholds, the
+  Operator Audit table and screen, and the REST endpoints for approving, suspending, reactivating and resending
+  (`platform-console`); this module offers the `WorkspaceProvisioning` service, the catalog and the metrics they use.
+  Deleting a Workspace (GBR-38). Exporting or deleting a Workspace from the Console (done by hand).
+- Turning workers, AI or job limits on or off per Workspace (only suspend and reactivate; brief Out of Scope).
+- The AI-call, active-user and Jira-synchronisation metrics themselves → `ai`, `identity`, `project-integration`
+  (they label them through AC-016.2); the Audit Log table and its screen → `dashboard-audit`.
 - A tenant-scoped cache or quota on Redis: it waits until the `ai` and chatbot specs ask for one.
 - Rate limits per user (the edge cannot see the session; decision Q8), and proof of 10,000 concurrent users on the HLA
   target: Kubernetes and high availability are the target of the HLA, not the MVP (H-Q1); STORY-014 measures the
@@ -486,12 +551,14 @@ public interface WorkspaceCatalog {                             // STORY-004
     Optional<WorkspaceSummary> findBySiteName(String siteName);
     Optional<WorkspaceSummary> findByCloudId(String cloudId);
     List<WorkspaceSummary> findActive();                        // the Active Workspaces now; AC-004.29
+    List<WorkspaceSummary> findAll();                           // Active and Suspended, by company name; AC-004.30
+    Map<WorkspaceStatus, Long> countByStatus();                 // AC-004.30
     WorkspaceSummary linkJiraSite(String siteUrl);              // bound Workspace; AC-004.19 – AC-004.24
     void claimEmail(String email);                              // bound Workspace; AC-004.25, AC-004.26
 }
-record WorkspaceSummary(UUID id, String siteName, WorkspaceStatus status, String googleDomain,
+record WorkspaceSummary(UUID id, String siteName, String companyName, WorkspaceStatus status, String googleDomain,
                         Optional<String> keycloakOrganizationId,
-                        Optional<String> jiraSiteUrl, Optional<String> jiraCloudId) {}   // AC-001.34
+                        Optional<String> jiraSiteUrl, Optional<String> jiraCloudId) {}   // AC-001.34, AC-001.35
 enum WorkspaceStatus { ACTIVE, SUSPENDED }
 record WorkspaceSuspended(UUID workspaceId) {}                  // published after commit (AC-013.7)
 record WorkspaceReactivated(UUID workspaceId) {}
@@ -509,10 +576,12 @@ public interface FileStorage {                                   // STORY-007, o
 record StoredFile(String key, long sizeBytes) {}
 
 public interface WorkspaceProvisioning {                        // STORY-013; the Console and the ops profile
-    WorkspaceSummary create(String siteName, String adminEmail, String googleDomain);   // AC-013.1, AC-013.21
+    WorkspaceSummary create(String siteName, String adminEmail, String googleDomain,
+                            String companyName);                // AC-013.1, AC-013.21, AC-013.25, AC-013.26
     void suspend(String siteName);
     void reactivate(String siteName);
-}
+    void resendFirstAdminInvitation(String siteName);           // AC-013.27, AC-013.28 (MSG140)
+}   // records no Operator Audit entry: the Console records its own actions, the ops profile those of the script (AC-013.30)
 public interface WorkspaceSignInProvisioner {                   // K6; owned by identity for now (AC-013.22, AC-013.23)
     String provision(UUID workspaceId, String siteName, String googleDomain);   // returns the Keycloak Organization id
     void remove(UUID workspaceId);
@@ -520,6 +589,16 @@ public interface WorkspaceSignInProvisioner {                   // K6; owned by 
     // `FirstAdminCreator`), because platform cannot depend on identity; to confirm with the platform owner.
 public interface FirstAdminCreator {                            // declared here, implemented by identity (AC-013.14)
     UUID createFirstAdmin(UUID workspaceId, String email);      // called inside TenantContext.runIn(workspaceId)
+    boolean hasSignedIn(UUID workspaceId, UUID accountId);      // AC-013.29, inside TenantContext.runIn(workspaceId)
+}
+public interface OperatorAuditTrail {                           // declared here, implemented by platform-console (AC-013.30)
+    void record(String actor, String action, String siteName, String result);   // no email address in clear
+}
+public interface TenantAuditLog {                               // declared here, implemented by dashboard-audit (AC-017.4)
+    void record(String action, String actor, String detail);   // called inside TenantContext.runIn(workspaceId)
+}
+public final class TenantMetrics {                              // vn.tsolve.common.tenant (AC-016.1, AC-016.2)
+    public static Tag workspaceTag();                           // `workspace` = site name of the bound Workspace, or `_none`
 }
 public interface InvitationJobQueue {                           // declared here, minimal implementation here on JobRunr (AC-013.15, AC-013.17), job stored in the Jobs database
     void queueFirstAdminInvitation(UUID workspaceId, UUID accountId);   // after the commit; ids only, no email address
@@ -536,8 +615,25 @@ Catalog errors are `BusinessRuleException` with a field (be-foundation AC-001.3)
 attempt.
 
 **Ops script** (`infra/ops/workspace.sh`, backend profile `ops`): the hand-run form of `WorkspaceProvisioning`:
-`create --site --admin-email --google-domain`, `suspend --site`, `reactivate --site` (STORY-013). The Platform Console reaches the same
-service through its own REST endpoint on `admin.`, which belongs to `platform-console` (AC-004.28, AC-013.20).
+`create --site --admin-email --google-domain --company-name`, `suspend --site`, `reactivate --site`,
+`resend-invitation --site` (STORY-013); each command is recorded through `OperatorAuditTrail` (AC-013.30). The
+Platform Console reaches the same service through its own REST endpoint on `admin.`, which belongs to
+`platform-console` (AC-004.28, AC-013.20). `infra/ops/restore-workspace.sh --site --snapshot --consent-ref`
+restores one Suspended Workspace (STORY-017; runbook `docs/runbooks/restore-workspace.md`).
+
+**Metrics** (Prometheus, label `workspace` = site name or `_none`; STORY-016):
+
+| Metric | Type | Published by |
+|--------|------|--------------|
+| `http_server_requests_seconds_*{workspace, status, …}` | timer | this module (AC-016.3) |
+| `tsolve_workspace_info{workspace, status}` | gauge = 1 | this module (AC-016.4) |
+| `tsolve_workspace_database_bytes{workspace}`, `tsolve_workspace_object_storage_bytes{workspace}` | gauge | this module (AC-016.5) |
+| `tsolve_workspace_jobs_waiting{workspace}`, `tsolve_workspace_jobs_failed_24h{workspace}` | gauge | this module (AC-016.5) |
+| `tsolve_ai_calls_total{workspace}` | counter | `ai` |
+| `tsolve_active_users_24h{workspace}` | gauge | `identity` |
+| `tsolve_jira_sync_last_run_timestamp_seconds{workspace, sync}`, `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync}`, `tsolve_jira_sync_last_run_failed{workspace, sync}` (0 or 1) | gauge | `identity` (`sync` = `users`), `project-integration` (`sync` = `projects`) |
+
+The Console's REST endpoints read these with instant queries; Grafana's "Tenant load" dashboard over time (AC-016.9).
 
 **Operations** (`infra/`, STORY-014): `infra/scripts/backup-db.sh`, `infra/RESTORE.md`, the monitoring and alert
 rules, `infra/loadtest/`.
@@ -550,11 +646,11 @@ rules, `infra/loadtest/`.
 | every other `/api/v1/jira-app/**` path | Forge Invocation Token, then the Workspace of the `cloudId` | the handler of its module; 401 without `code`, 403 `MSG152`, 403 for a Suspended Workspace (AC-006.4) |
 | `/actuator/health` | none | health |
 
-**Web resolver answers** (every host that is not `login.` (Keycloak), `api.` or `admin.`; before Spring Security):
+**Web resolver answers** (every host that is not the bare base domain, `login.` (Keycloak), `api.` or `admin.`; before Spring Security):
 404 `MSG151`, 403 `MSG150`, as `application/problem+json`.
 
-**Schema:** catalog (Registry) tables `tenant_workspace` (with `schema_version`, `google_domain` and
-`keycloak_organization_id`, AC-001.34) and `workspace_email`; in each Workspace database the one-row table
+**Schema:** catalog (Registry) tables `tenant_workspace` (with `schema_version`, `google_domain` (unique) and
+`keycloak_organization_id`, AC-001.34; `company_name` and `first_admin_account_id`, AC-001.35) and `workspace_email`; in each Workspace database the one-row table
 `tenant_identity` and a row policy on every tenant table (AC-001.28, AC-001.29); the tenant-table convention
 (AC-001.20), its allow-list (AC-001.21) and the guard test (AC-001.22, AC-001.31). The Jobs database holds JobRunr's
 tables only (AC-001.33).
@@ -578,11 +674,18 @@ tables only (AC-001.33).
 - `CLOUDFLARE_API_TOKEN` (DNS challenge), `STAGING_BASIC_AUTH_HASH` (staging basic authentication): edge Caddy, server `.env` only.
 - `RESTIC_PASSWORD`, `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY`, `BACKUP_R2_SECRET_KEY`: the nightly
   backup to Cloudflare R2 (STORY-014).
-- `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_BASIC_AUTH_HASH`, `GRAFANA_ALERT_WEBHOOK_URL`: monitoring
-  and the alert channel (STORY-014).
+- `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_ALERT_WEBHOOK_URL`: monitoring and the alert channel
+  (STORY-014). `GRAFANA_BASIC_AUTH_HASH` is removed; `GRAFANA_OIDC_CLIENT_ID`, `GRAFANA_OIDC_CLIENT_SECRET` and
+  `PLATFORM_OPERATOR_EMAILS` sign Operators in to Grafana through the realm `tsolve-ops` (AC-016.10).
+- `GRAFANA_TENANT_DASHBOARD_URL`: the address of the "Tenant load" dashboard with `{siteName}` in place of the
+  Workspace, for example `https://grafana.tsolve.io.vn/d/tenant-load?var-workspace={siteName}`; read by the Console
+  (AC-016.9).
+- `TENANT_METRICS_INTERVAL_MINUTES` (default 15), `ALERT_STALE_SYNC_HOURS` (default 24), `ALERT_JOBS_WAITING`
+  (default 100), `ALERT_JOBS_WAITING_MINUTES` (default 15) (STORY-016).
 
 **Deployment:**
-- Hosts: `<site name>.`, `admin.`, `login.` and `api.`, under the base domain.
+- Hosts: the bare base domain (sign-up), `www.` (redirect), `<site name>.`, `admin.`, `login.` and `api.`, under the
+  base domain.
 - Images on GHCR: `tsolve-backend` (also the worker, `worker` profile, and the ops script, `ops` profile) and
   `tsolve-frontend`. Caddy runs as an image with the rate-limit module.
 - Compose and Caddy files under `infra/`, plus `docker-compose.yml` for local use. Services: PostgreSQL 16 with
@@ -609,10 +712,21 @@ tables only (AC-001.33).
   - contributes the Accounts with the five Roles to the seed;
   - implements `FirstAdminCreator` (AC-013.14): creates the first Admin Account Active with the role Admin inside the
     Workspace's own database and returns its id; the first-Admin invitation email is sent by `worker` (AC-013.17);
-  - reads the Workspace's Google domain and Keycloak Organization id from `WorkspaceSummary` (AC-001.34).
-- `platform-console` (the Console on `admin.`): exposes the REST endpoint that creates, suspends and
-  reactivates a Workspace, only for an allow-listed Platform Operator, and calls `WorkspaceProvisioning`
-  (AC-004.28, AC-013.20).
+  - reads the Workspace's Google domain and Keycloak Organization id from `WorkspaceSummary` (AC-001.34);
+  - implements `FirstAdminCreator.hasSignedIn(workspaceId, accountId)` (AC-013.29);
+  - publishes `tsolve_active_users_24h` and the Jira user synchronisation metrics with `sync` = `users`, labelled
+    through `TenantMetrics.workspaceTag()` (Interface Contracts "Metrics");
+  - adds a Grafana client to the realm `tsolve-ops` (AC-016.10).
+- `platform-console` (Đặng Tấn Bình, WP-12): exposes the REST endpoints that approve a Sign-up (`create`), suspend,
+  reactivate and resend the invitation, only for an allow-listed Platform Operator, and calls `WorkspaceProvisioning`
+  (AC-004.28, AC-013.20); implements `OperatorAuditTrail` (AC-013.30) on its Operator Audit table; serves the sign-up
+  on the bare base domain (AC-002.26, AC-009.12); links each row to `GRAFANA_TENANT_DASHBOARD_URL` with
+  `{siteName}` replaced by the Workspace's site name, in place of its own `CONSOLE_GRAFANA_TENANT_URL` with the
+  Workspace id (AC-016.9; user decision 3A, 06/12).
+- `dashboard-audit` (Trần Hải Anh): implements `TenantAuditLog.record` on the Workspace's `audit_log_entry`
+  (AC-017.4).
+- `project-integration` (Đặng Tấn Bình): publishes the Jira project synchronisation metrics with `sync` =
+  `projects` (Interface Contracts "Metrics").
 - `workspace` (Đặng Tấn Bình): calls `WorkspaceCatalog.linkJiraSite` when the Admin enters the Jira site at UC-10.
 - `worker` (Phạm Tùng Dương):
   - `runInTenant` built on `TenantContext.runIn`;
@@ -630,7 +744,8 @@ tables only (AC-001.33).
   - uses one remote base URL per Forge environment (staging: `api.staging.tsolve.io.vn`).
 - Every module with tables: follows AC-001.20 for each new table and, when built, takes its legacy tables off the
   allow-list (AC-001.21). It contributes its demo data through a `DemoSeedContributor`.
-- `ai` (Trần Hải Anh): reads `OLLAMA_BASE_URL`; the model names come from the benchmark (KAN-140).
+- `ai` (Trần Hải Anh): reads `OLLAMA_BASE_URL`; the model names come from the benchmark (KAN-140); counts each call
+  of a model in `tsolve_ai_calls_total`, labelled through `TenantMetrics.workspaceTag()`.
 
 ## Definition of Done
 - [ ] Every acceptance criterion has a test, workflow step or `infra/` script check that cites its AC id;
@@ -641,8 +756,12 @@ tables only (AC-001.33).
 - [ ] `workspace.sh create --google-domain …` then `suspend` then `reactivate` runs on staging (STORY-013)
 - [ ] A restore of one Workspace into staging is done once and timed, and one load-test run against staging is
       recorded (STORY-014)
+- [ ] On staging, the Grafana "Tenant load" dashboard shows two Workspaces, an Operator signs in through
+      `tsolve-ops`, and each tenant alert of STORY-016 has fired once in a test (STORY-016)
+- [ ] `restore-workspace.sh` restores one suspended staging Workspace and its Audit Log shows the entry (STORY-017)
 - [ ] The owners of `be-foundation`, `identity`, `workspace`, `worker`, `jira-app`, `ticket-repository`,
-      `ticket-review`, `search`, `ai` and `fe-foundation` are told what they call, implement or change
+      `ticket-review`, `search`, `ai`, `fe-foundation`, `platform-console`, `dashboard-audit` and `project-integration`
+      are told what they call, implement or change
 
 <!-- ACCEPTANCE CRITERIA: one testable statement per item, id AC-<story>.<n> (never reuse a
      removed id), in EARS form: THE <system> SHALL <response>, optionally led by

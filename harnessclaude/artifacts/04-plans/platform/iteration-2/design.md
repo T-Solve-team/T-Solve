@@ -7,7 +7,7 @@ iteration: 2
 # Design: platform — iteration 2 (module seed data, and operations readiness after 15/11; DevOps Phase B)
 
 Master: `artifacts/04-plans/platform/design.md` (Data Model, Key Decisions, File Structure, Edge Cases, Traceability).
-This file keeps only what Tasks 23 – 26 of `iteration-2/tasks.md` need. Iteration 1 holds Tasks 1 – 22.
+This file keeps only what Tasks 23 – 26 of `iteration-2/tasks.md` need (Tasks 27 – 35: master design, WP-11 section). Iteration 1 holds Tasks 1 – 22.
 
 ## Scope
 
@@ -15,6 +15,10 @@ This file keeps only what Tasks 23 – 26 of `iteration-2/tasks.md` need. Iterat
 - Operations readiness (STORY-014, after 15/11): the nightly backup with the off-server copy and the restore drill
   (AC-014.1 – AC-014.5; Task 24), monitoring and alerts (AC-014.6 – AC-014.8; Task 25), the load-test script and one
   measured run (AC-014.12, AC-014.13; Task 26). The edge limits (AC-014.9 – AC-014.11) are in iteration 1, Task 14.
+- WP-11, the spec change of 06/12 (KAN-518): Tasks 27–35 (catalog company name, resend, ops-script audit, bare base
+  domain, tenant metrics and gauges, the Grafana "Tenant load" dashboard and sign-in, tenant alerts, restore of one
+  Workspace) and the WP-11 parts of Tasks 7a, 7b, 9, 12 and 25. Their design, decisions D1–D11, edge rows #93 – #119
+  and traceability are in the master `design.md`, section "Issue Assist redesign (WP-11)".
 
 ## Decisions used in this iteration
 

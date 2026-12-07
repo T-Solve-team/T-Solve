@@ -27,19 +27,22 @@ owner: BA
 | 2026-11-25 | STORY-006 | **Backend change.** AC-006.7: `reviewDueDate` is the start of `ticket.review_due_date` in Asia/Ho_Chi_Minh while the ticket is Pending review or Changes requested, null otherwise, and its sort key sorts by it (KAN-454) | BUG-401: ticket-review now stores the due date, so the Ticket List shows "—" where the Review Queue shows a date |
 | 2026-11-25 | STORY-003 | **Frontend change (KAN-389, BUG-361).** New AC-003.12 and AC-003.13: the "Give feedback" button on 5.5 Ticket Detail, shown for a Published ticket to a Ticket Resolver or Project Manager, opens `GiveFeedbackModal`; it is the component `GiveFeedbackButton` of `features/feedback`, which Ticket Detail mounts. Out of Scope no longer lists the button; the screen itself stays `ticket-repository`'s | System test W-2.14 failed (BUG-361): the popup of KAN-148 was never mounted, because ticket-repository and search each left the button out of scope. The user, 25/11: search owns the button as well as the popup, Ticket Detail only mounts it |
 | 2026-11-27 | STORY-010, STORY-011 | AC-010.2, AC-011.2 and the retrieval records: Symptoms and Scope of applicability are null when blank, like Workaround. | User decision 2026-11-27 (KAN-474): a Solution requires only Root cause and Resolution steps; Symptoms, Workaround and Scope of applicability may be empty, everywhere a Solution is written. An empty section is stored as null and not shown, as Workaround already was. |
+| 2026-12-05 | STORY-001, STORY-002, STORY-004, STORY-006..STORY-012, new STORY-013..STORY-015 | **Issue Assist redesign (WP-04, KAN-503).** One Solutions screen at `/solutions` merges 6.1 Search, 6.2 Ticket List and My Solutions: with no query it is the table of STORY-001, with a query the ranked cards of STORY-002. AC-001.1–001.3, AC-001.6, AC-001.7, AC-001.10, AC-002.1, AC-002.2, AC-002.5, AC-002.7, AC-002.10, AC-002.16, AC-004.1–004.3 reworded; AC-001.4 and AC-001.5 (the Ticket List keyword box) removed; new AC-001.15–001.20, AC-002.17. Searchable tickets become the Published and Needs update Solutions the user may use by Solution scope (Terms, AC-006.1, AC-006.4, AC-006.5, AC-006.9, AC-006.11, AC-007.3, AC-007.4, AC-007.7 reworded; new AC-006.13, AC-006.14, AC-012.7; the suggestions of STORY-009 follow through the searchable tickets); Feedback stays on Published Solutions (AC-008.1, AC-008.3 reworded). Retrieval follows the Solution scope (AC-010.3, AC-011.1–011.3 reworded). New STORY-013 filter options, STORY-014 Feedback event and counts for `ticket-review`, STORY-015 `SimilarSolutions` for `ai`. Requirements, Out of Scope, Interface Contracts, Required from other modules and Definition of Done follow | Brief `02-discovery/issue-assist-redesign.md` stories 44, 45, 95, 104, 105 and the Screens decision; handoff WP-04; ticket-repository STORY-011..013 (Solution scope, Draft and Needs update, version chain), triage T2 (scope of `nearestInProjectDepartment`), ticket-review D-R4 (rating event), ai STORY-007 (`SimilarSolutions`, PR #401). User decision 05/12 (grill): one screen with one search box, table without a query and cards with one; a query matches only Published and Needs update Solutions; visibility by Solution scope (Department: its Department's people, Company: every Ticket Resolver and Project Manager, Project: that Project's members); Needs update ranked as usual with a warning; one row per version chain, the highest version the user may see; "Mine" = Solutions the user wrote; filters Project, Department, Status, Solution scope, Source and Mine, their options from the backend; "% helpful (N)"; an event plus a counting service for `ticket-review`; triage retrieval by Solution scope and the Chatbot retrieval without PROJECT-scope Solutions |
 
 ## Requirements
 
 ### Functional
-1. A Ticket Resolver or Project Manager browses the tickets they may see on 6.2 Ticket List (UC-27), filtered and
-   sorted, and opens a ticket's 5.5 Ticket Detail from its Title.
-2. A Ticket Resolver or Project Manager searches the Published tickets of their own Departments on 6.1 Search
-   (UC-26) with a query, filters the results, and opens a result's 5.5 Ticket Detail.
+1. A Ticket Resolver or Project Manager browses the Solutions they may see on the Solutions screen without a query
+   (formerly 6.2 Ticket List, UC-27), filtered and sorted, and opens a Solution's 5.5 Ticket Detail (Solution Detail)
+   from its Title.
+2. On the same screen, a Ticket Resolver or Project Manager searches by meaning the Published and Needs update
+   Solutions they may use (formerly 6.1 Search, UC-26) with a query, filters the results, and opens a result's 5.5
+   Ticket Detail.
 3. A Ticket Resolver or Project Manager marks a Published ticket Helpful or Not helpful, with an optional comment,
    in the 8.1 Give Feedback popup (UC-28); a new Feedback replaces the user's previous one on that ticket.
-4. Which tickets a user may see and search (UC-27: Published tickets of own Departments plus the tickets in other
-   statuses the user wrote or that belong to the user's Projects; UC-26: Published tickets of own Departments,
-   GBR-02, D25, D26), the ranking, the Search Log and the stored Feedback are decided by the backend; the web app
+4. Which tickets a user may see and search (the Published and Needs update Solutions the user may use by Solution
+   scope, plus the tickets in other statuses the user wrote or that belong to the Projects the user manages; a query
+   only the former), the ranking, the Search Log and the stored Feedback are decided by the backend; the web app
    shows what the API returns and never sends a Workspace (GBR-37).
 5. The backend (`vn.tsolve.search`) embeds every Published ticket with bge-m3 and keeps the vector in pgvector
    (KAN-141), and serves the Ticket List (KAN-147), the search with its Search Log (KAN-144) and the stored Feedback
@@ -48,6 +51,16 @@ owner: BA
    and description (KAN-146, GBR-02), with the same ranking as the search.
 7. AI is optional (GBR-12): when Ollama fails or times out, the search and the suggestions still answer from a
    keyword match, and a ticket left without a vector is embedded later.
+8. The Solutions screen replaces 6.1 Search, 6.2 Ticket List and My Solutions (brief, Screens): one search box, the
+   filters Project, Department, Status, Solution scope, Source and Mine, one row per version chain, and a warning on
+   a Solution in Needs update (brief stories 44, 45, 95, 105).
+9. Who may see or use a Published or Needs update Solution follows its Solution scope everywhere in this module:
+   the Solutions screen, the suggestions, Feedback, `SimilarSolutions` and the retrieval for `triage` and the
+   Chatbot (ticket-repository D52).
+10. The backend tells `ticket-review` when a Feedback is stored and counts the Feedback of a Solution since a time,
+    so that `ticket-review` checks the helpful-rate signal without reading this module's tables (ticket-review D-R4).
+11. The backend implements `ai`'s port `SimilarSolutions`: the closest Published or Needs update Solution a viewer may
+    see for a draft (ai STORY-007).
 
 ### Non-Functional
 1. Every acceptance criterion has a test that names its id: a frontend `it` name starts with it
@@ -72,76 +85,89 @@ owner: BA
 
 ## User Stories
 
-### STORY-001: Browse the Ticket List
-- As a Ticket Resolver or Project Manager, I want to find tickets by Ticket ID, title, Solution, Department,
-  source and status, so that I can follow the knowledge of my Projects and open a ticket.
+### STORY-001: Browse Solutions on the Solutions screen
+- As a Ticket Resolver or Project Manager, I want one Solutions screen that lists the Solutions I may see, filtered
+  by Project, Department, status, Solution scope, source and "mine", so that searching and managing Solutions are
+  one place (brief stories 44, 45, 105).
 - Acceptance:
-  - AC-001.1: WHEN a Ticket Resolver or Project Manager opens `/tickets`, THE web app SHALL show 6.2 Ticket List
-    with the filters Keyword, Department, Source and Status, and a table with the columns No., Title,
-    Project, Department, Source, Status, Review due date and Updated, in that order.
-  - AC-001.2: WHEN the list is opened with no filter, page or sort in the URL, THE web app SHALL call
+  - AC-001.1: WHEN a Ticket Resolver or Project Manager opens `/solutions` with no query, THE web app SHALL show
+    the Solutions screen with the Search box of STORY-002, the filters Project, Department, Status,
+    Solution scope, Source and Mine, and a table with the columns No., Title, Project, Department, Scope, Source,
+    Status, Helpful, Review due date and Updated, in that order.
+  - AC-001.2: WHEN the screen is opened with no query, filter, page or sort in the URL, THE web app SHALL call
     `GET /api/v1/tickets` with page 0, size 20 and sort `updatedAt,desc`, and no filter.
   - AC-001.3: THE web app SHALL show each row's No. as its position in the whole list ((page − 1) × 20 + its
-    position on the page, from 1), its Title as a link to 5.5 Ticket Detail of that ticket (`ticketId`), the
-    Project name, the Department name, the source label (Solution Form · Jira
-    import · CSV · Manual), the status as a status tag (Pending review · Changes requested · Published · Rejected
-    · Unpublished · Expired), and Review due date and Updated as date and time; an empty Review due date SHALL
-    show "—".
-  - AC-001.4: WHEN the user presses Enter in the Keyword box, THE web app SHALL reload the list from page 1 with
-    the trimmed text as `keyword`; an empty or white-space text SHALL remove the keyword, and typing without
-    Enter SHALL not reload the list. The box's placeholder is "Search by ticket ID, title or solution".
-  - AC-001.5: THE Keyword box SHALL accept at most 100 characters.
-  - AC-001.6: THE Department filter SHALL offer "All Departments" (the default) and each Department of the
-    session's `departments`; WHEN the user picks one, THE web app SHALL reload the list from page 1 with that
+    position on the page, from 1), its Title as a link to 5.5 Ticket Detail of that Solution (`ticketId`), the
+    Project name, the Department name, the Solution scope label (Department · Whole company · This Project only),
+    the source label (Solution Form · Jira import · CSV · Manual · Update), the status as a status tag (Draft ·
+    Pending review · Changes requested · Published · Needs update · Rejected · Unpublished · Expired), Helpful as
+    "<N>% helpful (<count>)" from `helpfulRate` and `ratingCount`, and Review due date and Updated as date and time;
+    an empty Review due date and a null `helpfulRate` SHALL show "—".
+  - AC-001.6: THE Department filter SHALL offer "All Departments" (the default) and each Department of the filter
+    options (STORY-013); WHEN the user picks one, THE web app SHALL reload the list from page 1 with that
     Department's id as a string in `departmentId`, and "All Departments" SHALL remove it.
-  - AC-001.7: THE Source filter SHALL offer "All" (the default) and the four source labels; THE Status filter
-    SHALL offer "All statuses" (the default) and the six status labels. WHEN the user picks a value, THE web app
+  - AC-001.7: THE Source filter SHALL offer "All" (the default) and the five source labels; THE Status filter
+    SHALL offer "All statuses" (the default) and the eight status labels. WHEN the user picks a value, THE web app
     SHALL reload the list from page 1 with `source` or `status`; the default SHALL remove it.
   - AC-001.8: THE columns Title, Project, Review due date and Updated SHALL be sortable, and No. SHALL not be; WHEN the user
     clicks a sortable header, THE web app SHALL reload the list with that sort.
   - AC-001.9: THE table SHALL show "Total N items" and pagination of 20 rows per page; WHEN the user picks a page,
     THE web app SHALL load that page with the same filters and sort.
-  - AC-001.10: THE keyword, Department, Source, Status, page and sort SHALL be kept in the URL, so that a reload
-    or a shared link shows the same list, with the filter controls showing those values.
+  - AC-001.10: THE Project, Department, Status, Solution scope, Source, Mine, page and sort SHALL be kept in the URL,
+    so that a reload or a shared link shows the same list, with the filter controls showing those values.
   - AC-001.11: WHILE the list is loading, THE web app SHALL show the loading state of the table (Figma 6.2 (c)).
   - AC-001.12: WHEN the API returns no ticket, THE web app SHALL show MSG04 ("No results found.") in the table
     (Figma 6.2 (b)).
   - AC-001.13: IF the request fails with an error other than 401, THEN THE web app SHALL show the error state of
     the table with Try again, and Try again SHALL load the list again.
   - AC-001.14: THE web app SHALL show the title and every text field as plain text, never as HTML.
+  - AC-001.15: THE Project filter SHALL offer "All Projects" (the default) and each Project of the filter options
+    (STORY-013); WHEN the user picks one, THE web app SHALL reload the list from page 1 with that Project's id as a
+    string in `projectId`, and "All Projects" SHALL remove it.
+  - AC-001.16: THE Solution scope filter SHALL offer "All scopes" (the default), "Department", "Whole company" and
+    "This Project only"; WHEN the user picks one, THE web app SHALL reload the list from page 1 with `scope`
+    `DEPARTMENT`, `COMPANY` or `PROJECT`, and "All scopes" SHALL remove it.
+  - AC-001.17: THE Mine filter SHALL be a switch "Mine", off by default; WHEN the user turns it on, THE web app SHALL
+    reload the list from page 1 with `mine=true`, and turning it off SHALL remove the parameter.
+  - AC-001.18: WHEN the user opens `/tickets` or `/search`, THE web app SHALL replace the URL with `/solutions`,
+    keeping the parameters the Solutions screen knows (`q`, `projectId`, `departmentId`, `status`, `scope`,
+    `source`, `mine`, `page`, `sort`) and dropping the others.
+  - AC-001.19: WHEN the Solutions screen opens, THE web app SHALL call `GET /api/v1/tickets/filter-options` once and
+    fill the Project and Department filters from its answer, sorted as returned.
+  - AC-001.20: IF loading the filter options fails with an error other than 401, THEN THE web app SHALL offer only
+    the default value in the Project and Department filters and SHALL still load the list or the search.
 
-### STORY-002: Search Published tickets
-- As a Ticket Resolver or Project Manager, I want to search the Published tickets of my Departments by meaning
-  and keywords, so that I find an existing Solution quickly.
+### STORY-002: Search Solutions on the Solutions screen
+- As a Ticket Resolver or Project Manager, I want to search by meaning and keywords the Published and Needs update
+  Solutions I may use, from the same Solutions screen, so that I find an existing Solution quickly and see which
+  ones may be wrong (brief stories 44, 95).
 - Acceptance:
-  - AC-002.1: WHEN a Ticket Resolver or Project Manager opens `/search`, THE web app SHALL show 6.1 Search with
-    the Search box and the filters Department, Source and Resolved date, above the results area.
-  - AC-002.2: WHILE the URL has no query, or only white space, THE web app SHALL not call the search API and
-    SHALL show the start state instead of the results area: the heading "Find a Solution", the line "Describe the
-    problem in your own words. T-Solve searches the Published tickets of your Departments.", and the Search box and
-    the filters centred under them; no result and no result message (decision Q3).
+  - AC-002.1: WHEN the URL of `/solutions` has a non-blank query, THE web app SHALL show the Search box and the
+    filters of AC-001.1 at the top of the Solutions screen and the results area under them, in place of the table.
+  - AC-002.2: WHILE the URL has no query, or only white space, THE web app SHALL not call the search API and SHALL
+    show the table of STORY-001 under the Search box and the filters.
   - AC-002.3: WHEN the user presses Enter in the Search box with a non-blank text, THE web app SHALL call
     `GET /api/v1/search/tickets` with the trimmed text as `q`, the current filters, page 0 and size 20;
     pressing Enter with an empty or white-space text SHALL do nothing, and typing without Enter SHALL not
     search.
   - AC-002.4: THE Search box SHALL accept at most 200 characters. The box's placeholder is "For example: VPN drops
     every few minutes".
-  - AC-002.5: THE Department filter SHALL offer "All Departments" (the default) and each Department of the
-    session's `departments`, sent as that Department's id as a string in `departmentId`; THE Source filter SHALL
-    offer "All" (the default) and the four source labels, sent as `source`; THE Resolved date filter SHALL be an
-    optional date range, sent as `resolvedFrom` and `resolvedTo` (`YYYY-MM-DD`, both days included). The default
-    or a cleared value SHALL remove the parameter.
+  - AC-002.5: WHILE the URL has a query, THE web app SHALL send the filters of AC-001.6, AC-001.7, AC-001.15,
+    AC-001.16 and AC-001.17 as `departmentId`, `source`, `status`, `projectId`, `scope` and `mine`, and THE Status
+    filter SHALL offer only "All statuses", "Published" and "Needs update"; WHEN a query is added while the Status
+    filter holds another status, THE web app SHALL remove `status` from the URL.
   - AC-002.6: WHEN the user changes a filter while the URL has a query, THE web app SHALL search again from page
-    1 with the new filters; WHILE the URL has no query, a filter change SHALL only be kept in the URL.
+    1 with the new filters; WHILE the URL has no query, a filter change SHALL reload the table of STORY-001.
   - AC-002.7: THE web app SHALL show each result, in the order the API returns them, as a card with the title as
-    a link to 5.5 Ticket Detail of that ticket, a line "Project · Department · Resolved <date and time>", the
-    helpful rate as "<N>% helpful" with a thumbs-up icon, and the excerpt (Figma 6.1).
+    a link to 5.5 Ticket Detail of that Solution, a line "Project · Department · <Solution scope label> · Resolved
+    <date and time>", the helpful rate as "<N>% helpful (<count>)" with a thumbs-up icon, and the excerpt (Figma
+    6.1).
   - AC-002.8: IF a result's `helpfulRate` is null (no Feedback yet), THEN THE web app SHALL show no helpful rate
     on that card (decision Q4).
   - AC-002.9: THE results SHALL show "Total N items" and pagination of 20 results per page; WHEN the user picks a
     page, THE web app SHALL load that page with the same query and filters.
-  - AC-002.10: THE query, Department, Source, Resolved date range and page SHALL be kept in the URL, so that a
-    reload or a shared link runs the same search, with the Search box and the filters showing those values.
+  - AC-002.10: THE query, the filters of AC-001.10 and the page SHALL be kept in the URL, so that a reload or a
+    shared link runs the same search, with the Search box and the filters showing those values.
   - AC-002.11: WHILE a search is loading, THE web app SHALL show the loading state in the results area (Figma
     6.1 (c)).
   - AC-002.12: WHEN the API returns no result, THE web app SHALL show MSG04 ("No results found.") in the results
@@ -151,9 +177,11 @@ owner: BA
   - AC-002.14: THE web app SHALL show the title, the excerpt and every text field as plain text, never as HTML.
   - AC-002.15: IF a result's `resolvedAt` is null (the ticket has no resolved date), THEN THE web app SHALL show
     "Resolved —" in that card's line instead of a date and time.
-  - AC-002.16: WHEN the URL gets a query, THE web app SHALL show the Search box and the filters at the top of the
-    page, above the results area, and SHALL keep the focus in the Search box; WHEN the query is removed (the clear
-    icon, or going back in history), THE web app SHALL show the start state of AC-002.2 again.
+  - AC-002.16: WHEN the URL gets a query, THE web app SHALL keep the focus in the Search box; WHEN the query is
+    removed (the clear icon, or going back in history), THE web app SHALL show the table of STORY-001 with the same
+    filters, from page 1.
+  - AC-002.17: WHILE a result's `status` is `NEEDS_UPDATE`, THE web app SHALL show on its card a "Needs update"
+    status tag and the line "This Solution may be outdated or wrong"; a `PUBLISHED` result SHALL show neither.
 
 ### STORY-003: Give Feedback popup
 - As a Ticket Resolver or Project Manager, I want to say whether a Published ticket helped me, so that good
@@ -198,32 +226,39 @@ owner: BA
   before the backend exists.
 - Acceptance:
   - AC-004.1: WHILE mock mode is on, THE MSW handler of `GET /api/v1/tickets` SHALL return at least 25 tickets
-    that cover every status and every source, spread over the Departments of the fixture users with their ids as
-    strings, with UUID `ticketId`s, typed with the generated types.
-  - AC-004.2: THE Ticket List mock SHALL apply `keyword` (case-insensitive, on Ticket ID, title and Solution
-    text), `departmentId`, `source`, `status`, the sort of AC-001.8 and the paging, and SHALL return
-    `reviewDueDate` only for Pending review and Changes requested tickets.
-  - AC-004.3: THE MSW handler of `GET /api/v1/search/tickets` SHALL return only the Published mock tickets whose
-    title or Solution text contains `q` (case-insensitive), apply `departmentId`, `source`, `resolvedFrom`,
-    `resolvedTo` and the paging, and SHALL return `helpfulRate` null for at least one ticket.
+    that cover every status, every source and every Solution scope, spread over the Departments of the fixture users
+    with their ids as strings, with UUID `ticketId`s, typed with the generated types; THE MSW handler of
+    `GET /api/v1/tickets/filter-options` SHALL return the Projects and Departments of those tickets.
+  - AC-004.2: THE list mock SHALL apply `departmentId`, `projectId`, `source`, `status`, `scope`, `mine` (the tickets
+    of the signed-in fixture user), the sort of AC-001.8 and the paging, and SHALL return `reviewDueDate` only for
+    Pending review and Changes requested tickets.
+  - AC-004.3: THE MSW handler of `GET /api/v1/search/tickets` SHALL return only the Published and Needs update mock
+    tickets whose title or Solution text contains `q` (case-insensitive), apply the filters of AC-004.2 and the
+    paging, and SHALL return `helpfulRate` null for at least one ticket and at least one Needs update ticket.
   - AC-004.4: THE MSW handler of `PUT /api/v1/tickets/{ticketId}/feedback` SHALL answer 204 for a valid body,
     400 with field error MSG01 on `isHelpful` when it is missing, 400 with field error MSG02 on `comment` when it is
     longer than 500 characters, and 404 for an unknown or not Published ticket.
 
 ### Terms of the backend stories
 
-Used by STORY-005 to STORY-009:
+Used by STORY-005 to STORY-015:
 - **Visible scope:** what the search-owned port `VisibleScope` answers for the signed-in user: the user's
-  Departments, the Projects the user manages, and the user's account id as the `ticket.writer_id` of the user's own
-  tickets (Interface Contracts, STORY-012). Request filters only narrow it.
-- **Searchable ticket:** a ticket whose status is `PUBLISHED`, whose Project's Department has status `ACTIVE`, and
-  whose Department is one of the user's Departments (UC-26, GBR-02, D25, D26). An Unpublished ticket or a ticket of a
-  deleted Department is never searchable.
+  Departments, the Projects the user manages, the Projects the user is a member of, and the user's account id as the
+  `ticket.writer_id` of the user's own tickets (Interface Contracts, STORY-012). Request filters only narrow it.
+- **Usable by the user (Solution scope):** a ticket of Solution scope `DEPARTMENT` whose Project's Department is one
+  of the user's Departments; of scope `COMPANY`, whatever its Department; of scope `PROJECT`, whose Project is one
+  the user is a member of or manages (ticket-repository D52; user decision 05/12).
+- **Searchable ticket:** a ticket whose status is `PUBLISHED` or `NEEDS_UPDATE`, whose Project's Department has
+  status `ACTIVE`, and that is usable by the user (UC-26, GBR-02). An Unpublished ticket, a Draft or a ticket of a
+  deleted Department is never searchable; a replaced version is Unpublished (ticket-repository D51), so a version
+  chain has at most one searchable ticket.
 - **Ranking:** STORY-007's way of ordering searchable tickets for a text (AC-007.1, AC-007.2), reused by STORY-009.
-- **Workspace Solution:** the Solution of a ticket whose status is `PUBLISHED` and whose Project's Department has
-  status `ACTIVE`, whatever Department the asking user belongs to (chatbot Requirement 2, GBR-36). Used by STORY-010.
-- **Department Solution:** a Workspace Solution whose ticket belongs to a Project of the same Department as a given
-  Project (`project.department_id`). Used by STORY-011.
+- **Workspace Solution:** the Solution of a ticket whose status is `PUBLISHED`, whose Project's Department has
+  status `ACTIVE` and whose Solution scope is not `PROJECT`, whatever Department the asking user belongs to (chatbot
+  Requirement 2, GBR-36). Used by STORY-010.
+- **Department Solution:** a ticket within scope of a given Project (triage T2): `PUBLISHED`, its Project's
+  Department `ACTIVE`, and of Solution scope `DEPARTMENT` in the given Project's Department (`project.department_id`),
+  of scope `COMPANY` in any Department, or of scope `PROJECT` in the given Project only. Used by STORY-011.
 
 ### STORY-005: Embed Published tickets
 - As a Ticket Resolver or Project Manager, I want every Published ticket to carry a meaning vector, so that search
@@ -272,21 +307,25 @@ Used by STORY-005 to STORY-009:
 - Acceptance:
   - AC-006.1: WHEN a user holding TICKET_RESOLVER or PROJECT_MANAGER calls `GET /api/v1/tickets`, THE backend SHALL
     return, as `TicketSummaryPage`, only the tickets whose Project's Department has status `ACTIVE` and that are
-    either `PUBLISHED` in one of the user's Departments, or in another status and written by the user
-    (`ticket.writer_id` equals the visible scope's writer id) or in a Project the user manages (UC-27).
+    either searchable tickets (`PUBLISHED` or `NEEDS_UPDATE` and usable by the user), or in another status and
+    written by the user (`ticket.writer_id` equals the visible scope's writer id) or in a Project the user manages
+    (UC-27).
   - AC-006.2: THE backend SHALL take the user's Departments, managed Projects and writer id only from the port
     `VisibleScope`, answered by `MembershipVisibleScope` (STORY-012) unless the dev scope of AC-006.11 is on.
   - AC-006.3: WHEN no page, size or sort is given, THE backend SHALL return page 0 of 20 rows sorted by `updatedAt`
     descending; THE sort keys `sourceTicketId`, `title`, `project`, `reviewDueDate` and `updatedAt` SHALL sort in the
     asked direction, with the internal ticket id descending as the last tie-breaker.
-  - AC-006.4: WHEN `keyword`, `departmentId`, `source` or `status` is given, THE backend SHALL combine them with AND
-    inside the AC-006.1 scope: the trimmed keyword SHALL match, case-insensitively and with `%` and `_` taken
-    literally, a part of the Ticket ID, the title, the description (KAN-380) or a Solution section (Symptoms, Root
-    cause, Resolution steps, Workaround, Scope); a blank keyword SHALL be ignored; a `departmentId` that is not one of the user's Departments
-    SHALL give an empty page.
+  - AC-006.4: WHEN filters are given, THE backend SHALL combine `keyword`, `departmentId`, `projectId`, `source`,
+    `status`, `scope` and `mine=true`, those given, with AND inside the AC-006.1 scope: the trimmed keyword SHALL match,
+    case-insensitively and with `%` and `_` taken literally, a part of the Ticket ID, the title, the description
+    (KAN-380) or a Solution section (Symptoms, Root cause, Resolution steps, Workaround, Scope); a blank keyword SHALL
+    be ignored; `departmentId` and `projectId` SHALL match the `public_id` of the ticket's Department and Project;
+    `scope` SHALL match the ticket's Solution scope; `mine=true` SHALL keep only the tickets whose `writer_id` is the
+    visible scope's writer id; a value that matches no ticket of the AC-006.1 scope SHALL give an empty page.
   - AC-006.5: THE backend SHALL return each row's `ticketId`, `project.projectId` and `department.departmentId` as
     the `public_id` of the ticket, Project and Department; `sourceTicketId` as `ticket.ticket_id`; the Department's
-    `name`; `source` and `status` as stored; and `updatedAt` as `ticket.updated_at`.
+    `name`; `source`, `status` and `solutionScope` as stored; `helpfulRate` as in AC-007.4 and `ratingCount` as the
+    number of the ticket's `ticket_feedback` rows; and `updatedAt` as `ticket.updated_at`.
   - AC-006.6: THE backend SHALL return `project.name` as the Project's `jira_project_key` (e.g. ITSUP) in every
     `TicketProject` it answers (Ticket List, search, suggestions), and the `project` sort key SHALL sort by it; this
     is a stand-in until project-integration adds a Project name column.
@@ -296,19 +335,26 @@ Used by STORY-005 to STORY-009:
   - AC-006.8: IF the caller has no session, THEN THE backend SHALL answer 401 with MSG07; IF the caller holds neither
     TICKET_RESOLVER nor PROJECT_MANAGER, THEN THE backend SHALL answer 403 with MSG08 and return no ticket.
   - AC-006.9: IF `keyword` is longer than 100 characters, THEN THE backend SHALL answer 400 with field error MSG02 on
-    `keyword`; IF `departmentId` is not a UUID, `source` or `status` is not a contract value, `page` is negative,
-    `size` is outside 1..100, or the sort key is not one of AC-006.3, THEN THE backend SHALL answer 400 with MSG06.
+    `keyword`; IF `departmentId` or `projectId` is not a UUID, `source`, `status` or `scope` is not a contract value,
+    `mine` is not `true` or `false`, `page` is negative, `size` is outside 1..100, or the sort key is not one of
+    AC-006.3, THEN THE backend SHALL answer 400 with MSG06.
   - AC-006.10: THE endpoints of STORY-006 to STORY-009 SHALL accept no Workspace parameter, header or body field and
     SHALL answer for the Workspace of the request's host only (GBR-37); an unknown query parameter such as
     `workspaceId` SHALL change nothing in the answer.
 
   - AC-006.11: WHERE `SEARCH_DEV_SCOPE` is exactly `all` (local demo only), THE backend SHALL use the dev stand-in
     `DevAllVisibleScope` instead of `MembershipVisibleScope`: every user's Departments SHALL be every Department with status
-    `ACTIVE`, the managed Projects every Project, and the writer none; THE backend SHALL log one warning at startup
-    that the dev scope is on.
+    `ACTIVE`, the managed and member Projects every Project, and the writer none; THE backend SHALL log one warning at
+    startup that the dev scope is on.
   - AC-006.12: IF `SEARCH_DEV_SCOPE` is unset, empty or any other value than `all`, THEN THE backend SHALL use
     `MembershipVisibleScope` (AC-006.2, STORY-012) and SHALL not create `DevAllVisibleScope`, so that every deployed
     environment answers from Workspace membership.
+  - AC-006.13: WHEN several versions of a chain are in scope, THE backend SHALL keep (for tickets linked by
+    `replaces`, ticket-repository AC-013.1, in the AC-006.1 scope) the one with the highest version number and only
+    then apply the filters of AC-006.4, so that each chain is at most one row, counted once in the total (brief
+    story 105; user decision 05/12).
+  - AC-006.14: IF no version of a chain is in the AC-006.1 scope, THEN THE backend SHALL return no row for that chain,
+    even when the user may open another version through Ticket Detail.
 
 ### STORY-007: Search Published tickets on the backend
 - As a Ticket Resolver or Project Manager, I want my query ranked by meaning over the Published tickets of my
@@ -326,14 +372,16 @@ Used by STORY-005 to STORY-009:
     `q` (case-insensitive, `%` and `_` taken literally), newest `resolved_date` first with tickets without one last,
     the internal ticket id descending as the tie-breaker, with the same filters and paging and the same one copy per
     Solution as AC-007.1.
-  - AC-007.3: WHEN `departmentId`, `source`, `resolvedFrom` or `resolvedTo` is given, THE backend SHALL combine them
-    with AND inside the searchable tickets; `resolvedFrom` and `resolvedTo` SHALL include both days and SHALL not
-    match a ticket without a `resolved_date`; a `departmentId` that is not one of the user's Departments SHALL give an
-    empty page.
+  - AC-007.3: WHEN filters are given, THE backend SHALL combine `departmentId`, `projectId`, `source`, `status`,
+    `scope`, `mine=true`, `resolvedFrom` and `resolvedTo`, those given, with AND inside the searchable tickets, matching
+    `departmentId`, `projectId`, `scope` and `mine` as in AC-006.4 and `status` as stored; `resolvedFrom` and
+    `resolvedTo` SHALL include both days and SHALL not match a ticket without a `resolved_date`; a value that matches
+    no searchable ticket SHALL give an empty page.
   - AC-007.4: THE backend SHALL return each result's `ticketId`, `project` and `department` as in AC-006.5 and
-    AC-006.6, the `title`, an `excerpt` of the Symptoms followed by the Resolution steps with white space collapsed to
-    single spaces and cut to at most 200 characters, and `helpfulRate` as the rounded percent (half up) of the
-    ticket's `ticket_feedback` rows rated `HELPFUL`, or null when the ticket has none.
+    AC-006.6, the `title`, its `status` (`PUBLISHED` or `NEEDS_UPDATE`) and `solutionScope`, an `excerpt` of the
+    Symptoms followed by the Resolution steps with white space collapsed to single spaces and cut to at most 200
+    characters, `helpfulRate` as the rounded percent (half up) of the ticket's `ticket_feedback` rows rated
+    `HELPFUL`, or null when the ticket has none, and `ratingCount` as the number of those rows.
   - AC-007.5: THE backend SHALL return `resolvedAt` as the start (00:00) of the ticket's `resolved_date` in
     Asia/Ho_Chi_Minh, as a date-time with its offset (e.g. `2026-10-01T00:00:00+07:00`), and as null when the ticket
     has no `resolved_date`.
@@ -343,7 +391,8 @@ Used by STORY-005 to STORY-009:
     another page SHALL write no row.
   - AC-007.7: IF `q` is missing or blank, THEN THE backend SHALL answer 400 with field error MSG01 on `q`; IF `q` is
     longer than 200 characters, THEN 400 with field error MSG02 on `q`; IF `resolvedFrom` is after `resolvedTo`, THEN
-    400 with MSG39; IF `departmentId`, `source`, `page` or `size` is not valid (AC-006.9 rules), or a date is not
+    400 with MSG39; IF `departmentId`, `projectId`, `source`, `scope`, `mine`, `page` or `size` is not valid (AC-006.9
+    rules), `status` is not `PUBLISHED` or `NEEDS_UPDATE`, or a date is not
     `yyyy-MM-dd` with a four-digit year (BUG-106), THEN 400 with MSG06; in each case THE backend SHALL call no
     embedding and write no `search_log` row.
   - AC-007.8: IF the caller has no session, THEN THE backend SHALL answer 401 with MSG07; IF the caller holds neither
@@ -357,15 +406,16 @@ Used by STORY-005 to STORY-009:
   a Solution reflects what users found (KAN-148, UC-28).
 - Acceptance:
   - AC-008.1: WHEN a TICKET_RESOLVER or PROJECT_MANAGER sends Feedback, THE backend SHALL store it: on
-    `PUT /api/v1/tickets/{ticketId}/feedback` with a valid body for a searchable ticket (by its `public_id`), the
+    `PUT /api/v1/tickets/{ticketId}/feedback` with a valid body for a `PUBLISHED` searchable ticket (by its
+    `public_id`), the
     user's Feedback with rating `HELPFUL` when `isHelpful` is true and `NOT_HELPFUL` when it is false, the trimmed
     `comment` (null when it is null, empty or white space) and channel `WEB`, and SHALL answer 204 with no body.
   - AC-008.2: WHEN the user already has Feedback on that ticket, THE backend SHALL replace its rating, comment,
     channel and `updated_at`, so that a user has at most one `ticket_feedback` row per ticket, also when two requests
     of the same user arrive at the same time.
-  - AC-008.3: IF `ticketId` is not a searchable ticket's `public_id`, THEN THE backend SHALL answer 404 with MSG04
-    and store nothing (unknown id, not `PUBLISHED`, a Department that is not `ACTIVE`, or not one of the user's
-    Departments).
+  - AC-008.3: IF `ticketId` is not the `public_id` of a `PUBLISHED` searchable ticket, THEN THE backend SHALL answer
+    404 with MSG04 and store nothing (unknown id, not `PUBLISHED` (a ticket in Needs update included), a Department
+    that is not `ACTIVE`, or not usable by the user).
   - AC-008.4: IF `isHelpful` is missing or null, THEN THE backend SHALL answer 400 with field error MSG01 on
     `isHelpful`; IF `comment` is longer than 500 characters, THEN 400 with field error MSG02 on `comment`; IF
     `ticketId` is not a UUID, THEN 400 with MSG06; in each case nothing is stored.
@@ -403,25 +453,28 @@ Used by STORY-005 to STORY-009:
     cause, Resolution steps, Workaround and Scope of applicability (Symptoms, Workaround and Scope null when blank), and its similarity; it SHALL
     return no title, Project, Department, writer, snapshot or Evidence, and the `ticketId` is for the server side
     only (chatbot AC-006.3, GBR-36).
-  - AC-010.3: IF a ticket is unpublished, inactive or too far, THEN THE backend SHALL leave it out (not
-    `PUBLISHED`, its Department not `ACTIVE`, or its similarity below `minSimilarity`) and SHALL return an empty
-    list when none is left.
+  - AC-010.3: IF a ticket is unpublished, inactive, restricted to its Project or too far, THEN THE backend SHALL
+    leave it out (not `PUBLISHED`, its Department not `ACTIVE`, its Solution scope `PROJECT`, or its similarity below
+    `minSimilarity`) and SHALL return an empty list when none is left.
   - AC-010.5: IF an argument is out of range, THEN THE service SHALL throw `IllegalArgumentException` and SHALL run
     no query (`queryVector` without 1024 dimensions, `minSimilarity` outside 0 to 1, or `limit` below 1).
   - AC-010.4: THE service SHALL take no user, Workspace or Department argument and SHALL call no `EmbeddingClient`
     (the caller embeds the question), write no `search_log` row and log no Solution text.
 
-### STORY-011: Retrieve Department Solutions for the AI Solution Suggestion
-- As the `triage` module, I want the Published Solutions of the issue's Department nearest in meaning to a new Jira
-  issue, so that the AI Solution Suggestion uses only that Department's knowledge (KAN-47, triage STORY-005).
+### STORY-011: Retrieve the Solutions within scope of a Project for the AI Solution Suggestion
+- As the `triage` module, I want the Published Solutions within scope of the issue's Project nearest in meaning to a
+  new Jira issue, so that the AI Solution Suggestion uses only knowledge it may use there (KAN-47, triage STORY-005,
+  triage T2).
 - Acceptance:
   - AC-011.1: WHEN `nearestInProjectDepartment(projectId, queryVector, minSimilarity, limit)` is called, THE backend SHALL return at most `limit` Department Solutions of the Project whose `public_id` is `projectId`
+    (Solution scope `DEPARTMENT` in its Department, `COMPANY` anywhere, `PROJECT` in this Project only)
     that have a `ticket_embedding` row whose cosine similarity to `queryVector` is at least `minSimilarity`, most
     similar first, the internal ticket id as the tie-breaker.
   - AC-011.2: THE backend SHALL return each hit with the ticket's `public_id`, Symptoms, Root cause, Resolution steps,
-    Workaround, Scope of applicability (Symptoms, Workaround and Scope null when blank) and similarity; it SHALL return no title, Jira key,
-    Project, Department, writer, snapshot or Evidence.
-  - AC-011.3: IF a ticket is unpublished, of another Department, of an inactive Department or below `minSimilarity`, THEN THE backend SHALL leave it out, and SHALL return an empty list when no Project has `public_id` `projectId`.
+    Workaround, Scope of applicability (Symptoms, Workaround and Scope null when blank), its Solution scope
+    (`DEPARTMENT`, `COMPANY` or `PROJECT`) and similarity; it SHALL return no title, Jira key, Project, Department,
+    writer, snapshot or Evidence.
+  - AC-011.3: IF a ticket is not `PUBLISHED` (Needs update included), of an inactive Department, outside the scope of AC-011.1 (scope `DEPARTMENT` of another Department, scope `PROJECT` of another Project) or below `minSimilarity`, THEN THE backend SHALL leave it out, and SHALL return an empty list when no Project has `public_id` `projectId`.
   - AC-011.4: IF an argument is out of range, THEN THE service SHALL throw `IllegalArgumentException` and SHALL run
     no query (`projectId` null, `queryVector` without 1024 dimensions, `minSimilarity` outside 0 to 1, or `limit` below 1).
   - AC-011.5: THE service SHALL take no user argument and SHALL call no `EmbeddingClient`, write no `search_log`
@@ -448,6 +501,60 @@ Used by STORY-005 to STORY-009:
     cache, so that a membership or Department change applies from the next request.
   - AC-012.6: WHILE `SEARCH_DEV_SCOPE` is not `all`, THE backend SHALL have `MembershipVisibleScope` as its only
     `VisibleScope` bean; the class `NoVisibleScope` SHALL no longer exist.
+  - AC-012.7: THE backend SHALL answer as the user's member Projects, by internal id, every Project of
+    `ProjectMembershipLookup.findProjects(user.id)`, whatever its `roleInProject`, so that a Solution of scope
+    `PROJECT` is usable by the members and the Project Managers of its Project.
+
+### STORY-013: Filter options of the Solutions screen
+- As a Ticket Resolver or Project Manager, I want the Project and Department filters to offer the Projects and
+  Departments of the Solutions I may see, so that I can narrow the list to a whole-company Solution of another
+  Department too (brief story 44; user decision 05/12).
+- Acceptance:
+  - AC-013.1: WHEN a Ticket Resolver or Project Manager asks for filter options, THE backend SHALL return
+    (`GET /api/v1/tickets/filter-options`) as `SolutionFilterOptions` each Project and each Department of the tickets of the
+    AC-006.1 scope once, as `TicketProject` and `TicketDepartment` (AC-006.5, AC-006.6), each list sorted by name.
+  - AC-013.2: IF the caller has no session, THEN THE backend SHALL answer 401 with MSG07; IF the caller holds neither
+    TICKET_RESOLVER nor PROJECT_MANAGER, THEN THE backend SHALL answer 403 with MSG08 and return no option.
+  - AC-013.3: IF the user may see no ticket, THEN THE backend SHALL answer 200 with two empty lists.
+
+### STORY-014: Tell `ticket-review` about Feedback
+- As the `ticket-review` module, I want to know when a Feedback is stored and how many Helpful and Not helpful
+  Feedback a Solution got since a time, so that I check the helpful-rate signal of Needs update without reading the
+  tables of `search` (ticket-review D-R3, D-R4, AC-017.1).
+- Acceptance:
+  - AC-014.1: WHEN a Feedback is stored or replaced (AC-008.1, AC-008.2), THE backend SHALL publish one
+    `TicketFeedbackChangedEvent` with the ticket's `public_id`, delivered to listeners only after the transaction
+    commits.
+  - AC-014.2: IF storing the Feedback fails or is rejected (AC-008.3, AC-008.4, AC-008.5), THEN THE backend SHALL
+    publish no `TicketFeedbackChangedEvent`.
+  - AC-014.3: WHEN `TicketFeedbackCounts.since(ticketId, since)` is called, THE backend SHALL return as
+    `FeedbackCounts` the number of `HELPFUL` and of `NOT_HELPFUL` `ticket_feedback` rows of the ticket whose
+    `public_id` is `ticketId` with `updated_at` after `since`, or of all its rows when `since` is null.
+  - AC-014.4: IF no ticket has `public_id` `ticketId`, THEN THE service SHALL return zero for both counts; IF
+    `ticketId` is null, THEN it SHALL throw `IllegalArgumentException` and run no query.
+  - AC-014.5: THE service SHALL take no user argument, SHALL return no comment and no user, and SHALL log no Feedback
+    text.
+
+### STORY-015: Find the Solution closest to a draft for `ai`
+- As the `ai` module, I want the Published or Needs update Solution a viewer may see that is closest in meaning to a
+  draft, so that the Resolver is told before sending a near-duplicate (ai STORY-007, brief story 32).
+- Acceptance:
+  - AC-015.1: WHEN `SimilarSolutions.closest(viewerUserId, content)` is called, THE backend SHALL embed with the
+    `EmbeddingClient` the text built from `content` as in AC-005.4 (the summary in place of the title, then the
+    description, Symptoms, Root cause, Resolution steps and Workaround, the parts present, one per line), and SHALL
+    return the searchable ticket of the account whose id is `viewerUserId` (Visible scope of STORY-012) with a
+    `ticket_embedding` row of the highest cosine similarity, as `SimilarSolution` with its `public_id`, its title and
+    that similarity; the internal ticket id SHALL be the tie-breaker.
+  - AC-015.2: IF there is no candidate, THEN THE service SHALL return an empty `Optional` (the viewer has no
+    searchable ticket with a `ticket_embedding` row, or no account has id `viewerUserId`).
+  - AC-015.3: IF the embedding fails or times out (`AiUnavailableException`), THEN THE service SHALL throw it on and
+    run no query, so that `ai` returns no merge suggestion (ai AC-007.3).
+  - AC-015.4: IF `viewerUserId` or `content` is null, THEN THE service SHALL throw `IllegalArgumentException` and call
+    no embedding.
+  - AC-015.5: THE service SHALL call the embedding outside any database transaction, write no `search_log` row and
+    log no text of `content` or of a Solution.
+  - AC-015.6: THE backend SHALL provide the only `SimilarSolutions` bean, so that `ai`'s stand-in that returns no
+    Solution is no longer used.
 
 ## Out of Scope
 - Changing who belongs to a Department or Project: `MembershipVisibleScope` only reads identity's rule (STORY-012);
@@ -471,33 +578,61 @@ Used by STORY-005 to STORY-009:
 - Converting or dropping the legacy table `reuse_record` (platform AC-001.21).
 - 5.5 Ticket Detail itself (`ticket-repository`); it only mounts `GiveFeedbackButton` (AC-003.13).
 - Showing the user's previous Feedback in the popup; a new Feedback replaces it on the backend (UC-28).
-- A search before a query or a "latest tickets" list on 6.1 (decision Q3).
-- Row actions, row selection, export and polling of the Ticket List; a Project filter (Report3 §III 6.2).
+- Row actions, row selection, export and polling of the Solutions table.
+- A keyword search of the Solutions in other statuses than Published and Needs update: a query matches only those two
+  (user decision 05/12), and the Ticket List keyword box (formerly AC-001.4, AC-001.5) is gone; `GET /api/v1/tickets`
+  keeps its `keyword` parameter, which the web app no longer sends.
+- The Resolved date filter on the web app: `GET /api/v1/search/tickets` keeps `resolvedFrom` and `resolvedTo`, which
+  the web app no longer sends.
+- A Solution in Needs update in the Chatbot's sources and answers, and its warning there (`chatbot`, WP-05); until
+  then `SolutionRetrieval.nearest` returns Published Solutions only (AC-010.3).
+- The use count of a Solution (how often it answered an Issue; `triage`, `tracker`): the Solutions screen shows the
+  helpful rate and its number of ratings only (user decision 05/12).
+- Feedback on a Solution in Needs update: Give feedback stays on Published Solutions (AC-003.12, AC-008.3).
+- Solution Detail and its list of versions with the changes between them (ticket-repository AC-013.12, AC-013.15).
+- My Solutions on My Profile (`identity` AC-003.6 to AC-003.24): the Mine filter of the Solutions screen replaces it;
+  removing it is `identity`'s change (Proposed shared changes in the PR).
+- The navigation menu entry "Solutions" in place of "Search" and "Ticket List" (`fe-foundation`).
+- Checking the helpful-rate signal and moving a Solution to Needs update (`ticket-review` AC-017.1); this module only
+  publishes the event and counts (STORY-014).
 - Changing the ids of `DepartmentRef`, `ProjectRef` or the session (`fe-foundation` Task 10, `ticket-review`).
 
 ## Interface Contracts
 
 ### Exposed by this module
-REST, in `frontend/openapi/tsolve-api.yaml`, served by the backend `vn.tsolve.search` (STORY-006 to STORY-009).
+REST, in `frontend/openapi/tsolve-api.yaml`, served by the backend `vn.tsolve.search` (STORY-006 to STORY-009,
+STORY-013).
 Every id is a UUID string: the `public_id` of the ticket, Project or Department, never the internal BIGINT key.
 401 answers MSG07, 403 MSG08, 404 MSG04; a field error carries its MSG code (MSG01, MSG02) on the field.
 
 ```yaml
-GET /api/v1/tickets?keyword=&departmentId=&source=&status=&page=&size=&sort=   # tag tickets, operationId getTickets
-  keyword:      string, optional, maxLength 100   # Ticket ID, title or Solution text
+GET /api/v1/tickets?keyword=&departmentId=&projectId=&source=&status=&scope=&mine=&page=&size=&sort=   # tag tickets, operationId getTickets
+  keyword:      string, optional, maxLength 100   # Ticket ID, title or Solution text (not sent by the web app)
   departmentId: string (uuid), optional           # omitted = every Department the user may see
+  projectId:    string (uuid), optional
   source:       TicketSource, optional
   status:       TicketStatus, optional
+  scope:        SolutionScope, optional
+  mine:         boolean, optional, default false  # true = written by the user
+  # one row per version chain, its highest version the user may see (AC-006.13)
   page, size, sort: the shared Page, Size, Sort parameters; default sort updatedAt,desc
   200:      TicketSummaryPage
   400:      ProblemDetail (field error MSG02 on keyword; MSG06 for a bad value, paging or sort)   # AC-006.9
   401, 403: ProblemDetail
   # sort keys: sourceTicketId, title, project, reviewDueDate, updatedAt
 
-GET /api/v1/search/tickets?q=&departmentId=&source=&resolvedFrom=&resolvedTo=&page=&size=   # tag search, operationId searchTickets
+GET /api/v1/tickets/filter-options                # tag tickets, operationId getSolutionFilterOptions (STORY-013)
+  200:      SolutionFilterOptions
+  401, 403: ProblemDetail
+
+GET /api/v1/search/tickets?q=&departmentId=&projectId=&source=&status=&scope=&mine=&resolvedFrom=&resolvedTo=&page=&size=   # tag search, operationId searchTickets
   q:            string, required, minLength 1, maxLength 200
   departmentId: string (uuid), optional
+  projectId:    string (uuid), optional
   source:       TicketSource, optional
+  status:       PUBLISHED | NEEDS_UPDATE, optional
+  scope:        SolutionScope, optional
+  mine:         boolean, optional, default false
   resolvedFrom: string (date), optional          # day included
   resolvedTo:   string (date), optional          # day included
   page, size:   the shared Page and Size parameters (ranked by relevance, no sort)
@@ -521,11 +656,14 @@ TicketSuggestionRequest:
   summary:     string, minLength 1, maxLength 255     # the Jira issue summary
   description: string | null, maxLength 32767        # the Jira issue description as plain text
 
-TicketStatus: PENDING_REVIEW | CHANGES_REQUESTED | PUBLISHED | REJECTED | UNPUBLISHED | EXPIRED
+TicketStatus: DRAFT | PENDING_REVIEW | CHANGES_REQUESTED | PUBLISHED | NEEDS_UPDATE | REJECTED | UNPUBLISHED | EXPIRED   # DRAFT, NEEDS_UPDATE: ticket-repository
+TicketSource: SOLUTION_FORM | JIRA_IMPORT | CSV | MANUAL | UPDATE   # UPDATE: a new version (ticket-repository D46)
+SolutionScope: DEPARTMENT | COMPANY | PROJECT                       # ticket-repository D52
 TicketProject:    { required: [projectId, name],    projectId: uuid,    name: string }   # name = jira_project_key for now (AC-006.6)
 TicketDepartment: { required: [departmentId, name], departmentId: uuid, name: string }
+SolutionFilterOptions: { required: [projects, departments], projects: TicketProject[], departments: TicketDepartment[] }   # each sorted by name
 TicketSummary:
-  required: [ticketId, sourceTicketId, title, project, department, source, status, reviewDueDate, updatedAt]
+  required: [ticketId, sourceTicketId, title, project, department, source, status, solutionScope, helpfulRate, ratingCount, reviewDueDate, updatedAt]
   ticketId:       uuid
   sourceTicketId: string                 # the Ticket ID shown, e.g. ITSUP-1031
   title:          string
@@ -533,18 +671,24 @@ TicketSummary:
   department:     TicketDepartment
   source:         TicketSource
   status:         TicketStatus
+  solutionScope:  SolutionScope
+  helpfulRate:    integer 0–100 | null   # as TicketSearchResult
+  ratingCount:    integer >= 0           # number of Feedback rows
   reviewDueDate:  date-time | null       # only while Pending review or Changes requested
   updatedAt:      date-time
 TicketSummaryPage:      { required: [content, page], content: TicketSummary[],      page: PageMetadata }
 TicketSearchResult:
-  required: [ticketId, title, project, department, excerpt, helpfulRate, resolvedAt]
-  ticketId:    uuid
-  title:       string
-  project:     TicketProject
-  department:  TicketDepartment
-  excerpt:     string                    # short excerpt of the Symptoms and Resolution steps, plain text
-  helpfulRate: integer 0–100 | null      # rounded percent of Helpful Feedback; null = no Feedback yet
-  resolvedAt:  date-time | null          # start of resolved_date in Asia/Ho_Chi_Minh; null = no resolved date
+  required: [ticketId, title, project, department, status, solutionScope, excerpt, helpfulRate, ratingCount, resolvedAt]
+  ticketId:      uuid
+  title:         string
+  project:       TicketProject
+  department:    TicketDepartment
+  status:        PUBLISHED | NEEDS_UPDATE
+  solutionScope: SolutionScope
+  excerpt:       string                  # short excerpt of the Symptoms and Resolution steps, plain text
+  helpfulRate:   integer 0–100 | null    # rounded percent of Helpful Feedback; null = no Feedback yet
+  ratingCount:   integer >= 0            # number of Feedback rows
+  resolvedAt:    date-time | null        # start of resolved_date in Asia/Ho_Chi_Minh; null = no resolved date
 TicketSearchResultPage: { required: [content, page], content: TicketSearchResult[], page: PageMetadata }
 TicketFeedbackRequest:
   required: [isHelpful]
@@ -600,8 +744,10 @@ Search-owned port (AC-006.2, STORY-012):
 package vn.tsolve.search.scope.service;
 public interface VisibleScope {
     Scope of(TSolveUser user);
-    /** Internal ids; writerId is the ticket.writer_id of the user's own tickets (the account id), empty when none. */
-    record Scope(Set<Long> departmentIds, Set<Long> managedProjectIds, Optional<UUID> writerId) {}
+    /** Internal ids; writerId is the ticket.writer_id of the user's own tickets (the account id), empty when none.
+     *  memberProjectIds: every Project of the user's memberships, managed ones included (AC-012.7). */
+    record Scope(Set<Long> departmentIds, Set<Long> managedProjectIds, Set<Long> memberProjectIds,
+                 Optional<UUID> writerId) {}
 }
 // vn.tsolve.search.scope.service.impl.MembershipVisibleScope: from identity's ScopeAccessService and
 //   ProjectMembershipLookup (the default; STORY-012)
@@ -633,7 +779,35 @@ Same service, for the `triage` module (STORY-011):
 // vn.tsolve.search.retrieval.dto
 public record RetrievedTicketSolution(
         UUID ticketId, String symptoms, String rootCause, String resolutionSteps, String workaround,
-        String scopeOfApplicability, double similarity) {} // ticketId = ticket.public_id; symptoms, workaround, scopeOfApplicability null when blank
+        String scopeOfApplicability, String solutionScope, double similarity) {}
+// ticketId = ticket.public_id; symptoms, workaround, scopeOfApplicability null when blank;
+// solutionScope = DEPARTMENT, COMPANY or PROJECT (AC-011.2)
+```
+
+For the `ticket-review` module (STORY-014):
+
+```java
+// vn.tsolve.search.feedback.event
+public record TicketFeedbackChangedEvent(UUID ticketId) {} // ticket.public_id; listeners run after commit (AC-014.1)
+
+// vn.tsolve.search.feedback.service
+public interface TicketFeedbackCounts {
+    /** Feedback of the ticket with updated_at after since (all when since is null); AC-014.3 to AC-014.5. */
+    FeedbackCounts since(UUID ticketId, Instant since);
+    record FeedbackCounts(long helpful, long notHelpful) {}
+}
+```
+
+For the `ai` module (STORY-015): `search` implements `ai`'s port as declared there (ai STORY-007), unchanged:
+
+```java
+public interface SimilarSolutions {
+    /** The closest Solution to the content among the Published and Needs update Solutions the viewer may see. */
+    Optional<SimilarSolution> closest(UUID viewerUserId, SolutionContent content);
+}
+public record SimilarSolution(UUID solutionId, String title, double similarity) {} // cosine similarity, 0–1
+// SolutionContent(String summary, String description, SolutionSections sections): ai's record
+// vn.tsolve.search.retrieval.service.impl.SearchSimilarSolutions: the only bean (AC-015.6)
 ```
 
 ### Required from other modules
@@ -655,15 +829,33 @@ public record RetrievedTicketSolution(
 - `project-integration` (later): a Project name column; until then `project.name` is `jira_project_key` (AC-006.6),
   changed in one mapping line (the `project_name` expression).
 - `platform`: `TenantContext` and the tenant row guard; the search tables follow them when they reach `main`.
+- Change 2026-12-05 (Issue Assist redesign):
+  - `ticket-repository` STORY-011 to STORY-013: the `ticket.scope` column (Solution scope), the statuses `DRAFT` and
+    `NEEDS_UPDATE`, the source `UPDATE`, and `version` and `replaces` on `ticket` (AC-006.13).
+  - `ticket-repository` AC-008.1: Ticket Detail opens every Solution this module lists, a `COMPANY` Solution of
+    another Department and a `PROJECT` Solution for a member of its Project included; otherwise a result's link
+    answers 403 (Proposed shared change).
+  - `ai` STORY-007: the port `SimilarSolutions`, `SimilarSolution`, `SolutionContent` and `SolutionSections`
+    (STORY-015).
+  - `ticket-review` D-R4: listens to `TicketFeedbackChangedEvent` and calls `TicketFeedbackCounts` (STORY-014)
+    (Proposed shared change: name them in its "Required from other modules").
+  - `triage` T2: reads the Solution scope of each hit of `nearestInProjectDepartment` (AC-011.2).
+  - `identity`: `ProjectMembershipLookup.findProjects` for every role (AC-012.7); removing My Solutions from My
+    Profile (Proposed shared change).
+  - `fe-foundation`: one menu entry "Solutions" (`/solutions`) for Ticket Resolver and Project Manager in place of
+    "Search" and "Ticket List" (Proposed shared change).
 
 ## Definition of Done
-- [ ] Every acceptance criterion of STORY-001 to STORY-012 has a test that names its AC id;
+- [ ] Every acceptance criterion of STORY-001 to STORY-015 has a test that names its AC id;
       `sdd.ts trace search` passes
 - [ ] The frontend `verify` passes on each frontend PR; `mvn verify` passes on each backend PR
 - [ ] Each screen runs against the real backend (mock mode off) with the generated client pulled from it
 - [ ] The search changesets apply on an empty database and on a copy of `main`'s schema, and roll back
 - [ ] Each PR is reviewed by the FE Lead
 - [ ] Minh (`ticket-repository`) is told how to mount `GiveFeedbackModal` on 5.5
+- [ ] The `ticket-review`, `triage`, `ai`, `identity` and `fe-foundation` owners are told about
+      `TicketFeedbackChangedEvent`, `TicketFeedbackCounts`, the Solution scope of `nearestInProjectDepartment`,
+      `SimilarSolutions`, the Mine filter and the `/solutions` route
 
 <!-- ACCEPTANCE CRITERIA: one testable statement per item, id AC-<story>.<n> (never reuse a
      removed id), in EARS form: THE <system> SHALL <response>, optionally led by
