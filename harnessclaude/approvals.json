@@ -675,8 +675,8 @@
     }
   },
   "platform": {
-    "specHash": "01c46151255374425648b8cddc376b19a12c007d490c057f6b0d1ff44d9e0d54",
-    "approvedAt": "2026-12-06T12:20:15.390Z",
+    "specHash": "b395859c4a990bbe64dbdda31be193fd647b6092d1c725e4a2952bc43824ad22",
+    "approvedAt": "2026-12-07T14:04:24.101Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -782,8 +782,8 @@
       "AC-008.7": "THE  SHALL list the variables each environment needs and the command that starts the local stack (TS-001).",
       "AC-008.8": "THE staging stack SHALL run no Ollama container; the backend and the worker SHALL reach the AI VPS through  (D41, KAN-12).",
       "AC-008.9": "IF the tenant changelog fails on one Workspace database at startup, THEN THE web process SHALL stop with an error that names that Workspace's site name, and leave the other databases as they are.",
-      "AC-008.10": "THE Redis of every stack SHALL be one container with persistence on, a password from , the eviction policy  and no published port. It SHALL hold the sessions of  and no cache that may be evicted (H-Q1).",
-      "AC-008.11": "THE Garage object store of every stack SHALL run as one container with a persistent volume, credentials from , the bucket  created at startup if absent, and no published port except through the routing of the signed URLs that  settles (H-Q4).",
+      "AC-008.10": "THE Redis of every stack SHALL be one container with persistence on, a password from , the eviction policy  and no published port, except that the local-development file  MAY publish its port on  only. It SHALL hold the sessions of  and no cache that may be evicted (H-Q1).",
+      "AC-008.11": "THE Garage object store of every stack SHALL run as one container with a persistent volume, credentials from , the bucket  created at startup if absent, and no published port except through the routing of the signed URLs that  settles, and except that the local-development file  MAY publish its S3 port (never its admin or RPC port) on  only (H-Q4).",
       "AC-009.1": "THE main Caddy () SHALL serve the bare base domain, , , ,  and every Workspace site over HTTPS with a valid certificate. This includes a Workspace created after the deployment, with no manual certificate step (TS-002).",
       "AC-009.2": "WHEN a request comes to a Workspace site, THE Caddy SHALL send  to the backend web process and every other path to the web app.",
       "AC-009.4": "WHEN a request comes to , THE Caddy SHALL send the request to Keycloak (the sign-in of ADR-0003, realm ) and to no backend process; the backend no longer serves .",

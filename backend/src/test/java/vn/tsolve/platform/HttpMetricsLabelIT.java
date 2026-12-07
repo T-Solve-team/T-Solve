@@ -1,19 +1,28 @@
 package vn.tsolve.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import vn.tsolve.common.security.JiraAppAuthentication;
+import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.Role;
+import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.WithTSolveUser;
 
 @WithTSolveUser(roles = Role.ADMIN)
@@ -97,6 +106,30 @@ class HttpMetricsLabelIT extends AbstractMetricsIT {
                 .timers();
         assertThat(timers).isNotEmpty();
         assertThat(countFor("/api/v1/test-metrics-boom", "a") - before).isEqualTo(1.0);
+    }
+
+    @Test
+    @DisplayName("BUG-431 AC-016.1 labels a Jira App event on api. with the Workspace its service binds")
+    void labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1() throws Exception {
+        // issue-created binds through TenantContext, as in production; app-token's TenantScope is replaced by
+        // TwoTenantDatabases here, so it is proved in JiraAppTokenServiceImplTest. The label skips the database.
+        String uri = "/api/v1/jira-app/events/issue-created";
+        double beforeA = countFor(uri, "a");
+        double beforeNone = countFor(uri, "_none");
+        var caller = new JiraAppAuthentication(
+                new JiraAppPrincipal(CLOUD_ID_A, null, "https://api.atlassian.com/ex/jira/" + CLOUD_ID_A),
+                List.of(new SimpleGrantedAuthority("ROLE_" + Roles.JIRA_APP)));
+
+        mvc.perform(post(uri)
+                        .header("Host", HOST_API)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"issue\":{\"key\":\"KAN-1\",\"fields\":{\"project\":{\"key\":\"KAN\"},"
+                                + "\"labels\":[\"tsolve-asked\"]}}}")
+                        .with(authentication(caller)))
+                .andExpect(status().isAccepted());
+
+        assertThat(Map.of("a", countFor(uri, "a") - beforeA, "_none", countFor(uri, "_none") - beforeNone))
+                .isEqualTo(Map.of("a", 1.0, "_none", 0.0));
     }
 
     private double countFor(String uri, String workspace) {

@@ -1,35 +1,146 @@
 #!/bin/sh
-# Creates the T-Solve databases and users in a NEW Postgres data volume (the official image runs every file in
-# /docker-entrypoint-initdb.d only when the data directory is empty; it never re-runs on a volume with data).
-# Each user owns its own database. Passwords come from the container environment (infra/compose.staging.yml).
-#   app:      DB_NAME / DB_USER / DB_PASSWORD
-#   keycloak: KEYCLOAK_DB_NAME / KEYCLOAK_DB_USER / KEYCLOAK_DB_PASSWORD
-#   jobs:     JOBS_DB_NAME / JOBS_DB_USER / JOBS_DB_PASSWORD   (JobRunr, a separate database)
-#   registry: REGISTRY_DB_NAME / REGISTRY_DB_USER / REGISTRY_DB_PASSWORD   (the Workspace catalog; the user owns it)
+# Idempotent PostgreSQL bootstrap for T-Solve (KAN-249).
+# Runs both as a Docker initdb script on an empty volume (PGHOST unset -> Unix socket) and as the one-shot
+# `db-init` compose service on every `compose up` (PGHOST=db -> TCP).
+#
+# Creates only missing roles, databases, extensions and grants; never changes an existing role's password.
+# Stops without changing anything if a required variable is unset/empty, or if an existing T-Solve role has
+# SUPERUSER or BYPASSRLS. Prints no password (psql reads passwords from the environment via \getenv).
 set -eu
 
-create_db() { # name user password
-    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
-        -v dbname="$1" -v dbuser="$2" -v dbpw="$3" <<'SQL'
-CREATE ROLE :"dbuser" LOGIN PASSWORD :'dbpw';
+for v in PGUSER PGPASSWORD DB_MIGRATION_USER DB_MIGRATION_PASSWORD \
+         DB_NAME DB_USER DB_PASSWORD KEYCLOAK_DB_PASSWORD \
+         JOBS_DB_USER JOBS_DB_PASSWORD REGISTRY_DB_USER REGISTRY_DB_PASSWORD; do
+    eval "val=\${$v:-}"
+    if [ -z "$val" ]; then
+        echo "10-tsolve-dbs.sh: required variable $v is unset or empty; nothing was created" >&2
+        exit 1
+    fi
+done
+
+: "${KEYCLOAK_DB_NAME:=keycloak}"
+: "${KEYCLOAK_DB_USER:=keycloak}"
+: "${JOBS_DB_NAME:=tsolve_staging_jobs}"
+: "${REGISTRY_DB_NAME:=tsolve_staging_registry}"
+TEMPLATE_DB="tsolve_template"
+
+# Verify no existing T-Solve role has SUPERUSER or BYPASSRLS before making any changes.
+check_role_not_privileged() {
+    role_name="$1"
+    bad_attr="$(psql -X -v ON_ERROR_STOP=1 --dbname postgres -Atq -v r="$role_name" <<'SQL'
+SELECT CASE
+    WHEN rolsuper THEN 'SUPERUSER'
+    WHEN rolbypassrls THEN 'BYPASSRLS'
+    ELSE ''
+END
+FROM pg_roles
+WHERE rolname = :'r'
+SQL
+    )"
+    if [ -n "$bad_attr" ]; then
+        echo "10-tsolve-dbs.sh: existing role $role_name has $bad_attr; refusing to continue" >&2
+        exit 1
+    fi
+}
+
+for r in "$DB_MIGRATION_USER" "$DB_USER" "$KEYCLOAK_DB_USER" "$JOBS_DB_USER" "$REGISTRY_DB_USER"; do
+    check_role_not_privileged "$r"
+done
+
+exists_role() {
+    [ "$(psql -X -v ON_ERROR_STOP=1 --dbname postgres -Atq -v n="$1" <<'SQL'
+SELECT 1 FROM pg_roles WHERE rolname = :'n'
+SQL
+    )" = 1 ]
+}
+
+exists_db() {
+    [ "$(psql -X -v ON_ERROR_STOP=1 --dbname postgres -Atq -v n="$1" <<'SQL'
+SELECT 1 FROM pg_database WHERE datname = :'n'
+SQL
+    )" = 1 ]
+}
+
+ensure_owner_role() { # role_name pw_env_var
+    role_name="$1"
+    eval "TSOLVE_ROLE_PW=\${$2}"
+    export TSOLVE_ROLE_PW
+    if ! exists_role "$role_name"; then
+        psql -X -v ON_ERROR_STOP=1 --dbname postgres -v rname="$role_name" <<'SQL' >/dev/null
+\getenv rpw TSOLVE_ROLE_PW
+CREATE ROLE :"rname" LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS NOREPLICATION PASSWORD :'rpw';
+SQL
+    fi
+    unset TSOLVE_ROLE_PW
+}
+
+ensure_service_role() { # role_name pw_env_var
+    role_name="$1"
+    eval "TSOLVE_ROLE_PW=\${$2}"
+    export TSOLVE_ROLE_PW
+    if ! exists_role "$role_name"; then
+        psql -X -v ON_ERROR_STOP=1 --dbname postgres -v rname="$role_name" <<'SQL' >/dev/null
+\getenv rpw TSOLVE_ROLE_PW
+CREATE ROLE :"rname" LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'rpw';
+SQL
+    fi
+    unset TSOLVE_ROLE_PW
+}
+
+ensure_db() { # db_name owner_role
+    db_name="$1"
+    owner_role="$2"
+    if ! exists_db "$db_name"; then
+        psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbname="$db_name" -v dbuser="$owner_role" <<'SQL' >/dev/null
 CREATE DATABASE :"dbname" OWNER :"dbuser";
+SQL
+    fi
+    psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbname="$db_name" -v dbuser="$owner_role" <<'SQL' >/dev/null
+REVOKE CONNECT ON DATABASE :"dbname" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"dbname" TO :"dbuser";
 SQL
 }
 
-create_db "$DB_NAME" "$DB_USER" "$DB_PASSWORD"
-create_db "${KEYCLOAK_DB_NAME:-keycloak}" "${KEYCLOAK_DB_USER:-keycloak}" "$KEYCLOAK_DB_PASSWORD"
-create_db "${JOBS_DB_NAME:-tsolve_staging_jobs}" "$JOBS_DB_USER" "$JOBS_DB_PASSWORD"
-: "${REGISTRY_DB_USER:?set REGISTRY_DB_USER (the Registry database owner)}"
-: "${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD (the Registry database owner's password)}"
-: "${REGISTRY_DB_NAME:=tsolve_staging_registry}"
-create_db "${REGISTRY_DB_NAME}" "$REGISTRY_DB_USER" "$REGISTRY_DB_PASSWORD"
+# 1. Roles
+ensure_owner_role "$DB_MIGRATION_USER" DB_MIGRATION_PASSWORD
+ensure_service_role "$DB_USER" DB_PASSWORD
+ensure_service_role "$KEYCLOAK_DB_USER" KEYCLOAK_DB_PASSWORD
+ensure_service_role "$JOBS_DB_USER" JOBS_DB_PASSWORD
+ensure_service_role "$REGISTRY_DB_USER" REGISTRY_DB_PASSWORD
 # The Registry user reads pg_database_size of every Workspace database for the metrics (AC-016.5, D3): a predefined
-# role, so it stays neither superuser nor BYPASSRLS. Keep in step with infra/scripts/registry-db-init.sh.
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres -v dbuser="$REGISTRY_DB_USER" <<'SQL'
+# role, so it stays neither superuser nor BYPASSRLS. Run every time, so an existing role gets it too.
+psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbuser="$REGISTRY_DB_USER" <<'SQL' >/dev/null
 GRANT pg_read_all_stats TO :"dbuser";
 SQL
 
-# pgvector: creating the extension needs the superuser, so it is done here (the Liquibase changelog's
-# CREATE EXTENSION IF NOT EXISTS then finds it and does nothing).
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$DB_NAME" \
-    -c "CREATE EXTENSION IF NOT EXISTS vector"
+# 2. Service databases (each owned by its own user, CONNECT isolated from PUBLIC)
+ensure_db "$DB_NAME" "$DB_USER"
+ensure_db "$KEYCLOAK_DB_NAME" "$KEYCLOAK_DB_USER"
+ensure_db "$JOBS_DB_NAME" "$JOBS_DB_USER"
+ensure_db "$REGISTRY_DB_NAME" "$REGISTRY_DB_USER"
+
+# 3. Template database for Workspace provisioning (with pgvector installed by superuser)
+if ! exists_db "$TEMPLATE_DB"; then
+    psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbname="$TEMPLATE_DB" <<'SQL' >/dev/null
+CREATE DATABASE :"dbname" IS_TEMPLATE true;
+SQL
+fi
+psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbname="$TEMPLATE_DB" <<'SQL' >/dev/null
+ALTER DATABASE :"dbname" WITH IS_TEMPLATE true;
+REVOKE CONNECT ON DATABASE :"dbname" FROM PUBLIC;
+SQL
+
+# 4. System databases: revoke PUBLIC CONNECT on postgres and template1; allow owner on postgres
+psql -X -v ON_ERROR_STOP=1 --dbname postgres -v owner="$DB_MIGRATION_USER" <<'SQL' >/dev/null
+REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+GRANT CONNECT ON DATABASE postgres TO :"owner";
+REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
+SQL
+
+# 5. pgvector extension (requires superuser): in the app database and in tsolve_template
+psql -X -v ON_ERROR_STOP=1 --dbname "$DB_NAME" <<'SQL' >/dev/null
+CREATE EXTENSION IF NOT EXISTS vector;
+SQL
+psql -X -v ON_ERROR_STOP=1 --dbname "$TEMPLATE_DB" <<'SQL' >/dev/null
+CREATE EXTENSION IF NOT EXISTS vector;
+SQL

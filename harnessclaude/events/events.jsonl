@@ -2644,3 +2644,4 @@
 {"ts":"2026-12-07T18:06:17.249Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"pending","to":"in-progress"}
 {"ts":"2026-12-07T18:06:17.557Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T18:06:19.060Z","type":"commit-recorded","module":"chatbot","repo":"default","sha":"9cd86e8da00ae7419a2fa1eececd8202b77ff77f"}
+{"ts":"2026-12-07T14:04:24.109Z","type":"spec-approved","module":"platform","specHash":"b395859c4a990bbe64dbdda31be193fd647b6092d1c725e4a2952bc43824ad22"}
