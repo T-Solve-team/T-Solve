@@ -297,6 +297,11 @@ no_password_in "$OUT2" || {
   s2_ok=0
   note "the output holds a password"
 }
+# KAN-523 Task 32, AC-016.5, D3: the Registry user reads pg_database_size of every Workspace database through pg_read_all_stats
+[[ "$(sql postgres "select pg_has_role('$REG_USER','pg_read_all_stats','MEMBER')")" == "t" ]] || {
+  s2_ok=0
+  note "the Registry user is not a member of pg_read_all_stats (AC-016.5, D3)"
+}
 if [[ $s2_ok -eq 1 ]]; then
   pass "S2 edge 74 AC-001.15 AC-001.32 creates the Registry database and user on an existing volume, others untouched, no password printed"
 else
