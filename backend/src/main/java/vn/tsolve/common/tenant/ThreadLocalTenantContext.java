@@ -72,6 +72,9 @@ public class ThreadLocalTenantContext implements TenantContext {
         }
         TenantBinding.set(workspaceId);
         try {
+            if (outer == null) {
+                TenantMetrics.labelCurrentRequest();
+            }
             return action.get();
         } finally {
             if (outer == null) {

@@ -18,6 +18,8 @@ paths:
   - frontend/Dockerfile
   - frontend/Caddyfile
   - docker-compose*.yml
+  - compose.host-dev.yml
+  - README.md
   - infra/**
   - .github/workflows/**
   - .env.example
