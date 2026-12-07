@@ -2688,3 +2688,7 @@
 {"ts":"2026-12-07T21:38:02.658Z","type":"feature-status","module":"notification","feature":"notification-bell","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T21:38:02.735Z","type":"feature-status","module":"notification","feature":"notification-bell","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T21:38:02.985Z","type":"commit-recorded","module":"notification","repo":"default","sha":"208e1aa7fc28a15d6f4078ad52f67e6ed6d85398"}
+{"ts":"2026-12-07T21:38:03.314Z","type":"feature-status","module":"notification","feature":"notification-list-and-actions","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T22:05:52.225Z","type":"feature-status","module":"notification","feature":"notification-list-and-actions","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T22:05:52.284Z","type":"feature-status","module":"notification","feature":"notification-list-and-actions","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T22:05:52.517Z","type":"commit-recorded","module":"notification","repo":"default","sha":"d271755786554e4b1502f5b88d124e0865cc2d6d"}
