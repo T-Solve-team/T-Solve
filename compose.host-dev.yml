@@ -1,0 +1,7 @@
+# Loopback-only ports for running the backend on the host against the local Docker data plane.
+# Enabled by default via COMPOSE_FILE in .env.example; remove compose.host-dev.yml from COMPOSE_FILE
+# (or unset it) when every service runs inside Docker.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"

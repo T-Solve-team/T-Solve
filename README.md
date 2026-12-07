@@ -68,12 +68,13 @@ changed. A job skipped this way reports success, so all of them can be required 
 ## Run locally
 
 ```bash
-# 0. settings, once: copy the names and fill in the values (DB values = those of the db service in docker-compose.yml;
-#    REDIS_HOST, REDIS_PORT and REDIS_PASSWORD too - REDIS_PASSWORD is required, compose stops without it)
+# 0. settings, once: copy the names and fill in the values (POSTGRES_PASSWORD, DB_MIGRATION_*, DB_*,
+#    KEYCLOAK_DB_PASSWORD, JOBS_DB_*, REGISTRY_DB_*, REDIS_HOST, REDIS_PORT and REDIS_PASSWORD;
+#    COMPOSE_FILE enables compose.host-dev.yml so db is reachable on 127.0.0.1:5432)
 cp .env.example .env
 
-# 1. database and Redis (check a wrong password: docker compose exec -e REDISCLI_AUTH= redis redis-cli ping -> NOAUTH)
-docker compose up -d db redis
+# 1. database, db-init and Redis (check a wrong password: docker compose exec -e REDISCLI_AUTH= redis redis-cli ping -> NOAUTH)
+docker compose up -d db db-init redis
 
 # 2. backend  (health: /actuator/health on SERVER_PORT; Liquibase applies the changelog on start)
 cd backend
@@ -85,6 +86,9 @@ npm ci
 npm run dev
 ```
 
+See `infra/README.md` ("Local development (data plane)") for the full variable table, the one-time `docker compose down -v`
+if you have a pre-KAN-249 local volume, and how `COMPOSE_FILE` / `compose.host-dev.yml` switches local loopback ports.
+
 The frontend also runs without the backend (mock mode); see `frontend/README.md`.
 
 With a local Registry (`REGISTRY_DB_URL` set), the backend takes the Workspace from the `Host` header, using the base
@@ -92,13 +96,13 @@ domain of `TSOLVE_SITE_ORIGIN_TEMPLATE` (required then). The `dev` Workspaces `a
 unless you adopt them with `infra/scripts/registry-adopt-workspace.sh`.
 
 Sign-in runs on Keycloak. Besides the DB values, `.env` needs: `REDIS_PASSWORD` (password of the Redis service),
-`KEYCLOAK_DB_PASSWORD` (password of the Keycloak database user), `KEYCLOAK_WEB_CLIENT_SECRET` (secret of the Keycloak
-client `tsolve-web`; Keycloak and the backend read the same value), `KEYCLOAK_CONSOLE_CLIENT_SECRET` (secret of the
-client `tsolve-console` in the realm `tsolve-ops`; the dev value is in `.env.example`, production sets its own and never
-commits it) and `TSOLVE_LOGIN_ORIGIN` (locally `http://localhost:8180`, the Keycloak origin). At start-up the backend
+`KEYCLOAK_DB_PASSWORD` (password of the Keycloak database user, created by `db-init`), `KEYCLOAK_WEB_CLIENT_SECRET`
+(secret of the Keycloak client `tsolve-web`; Keycloak and the backend read the same value),
+`KEYCLOAK_CONSOLE_CLIENT_SECRET` (secret of the client `tsolve-console` in the realm `tsolve-ops`; never commit a real
+value) and `TSOLVE_LOGIN_ORIGIN` (locally `http://localhost:8180`, the Keycloak origin). At start-up the backend
 refuses to start when the realm `tsolve-ops` is missing (404) or serves a wrong issuer; an unreachable Keycloak is only
 a warning. The realm file is `infra/keycloak/realm-tsolve-ops.json` (dev/CI values; production values come from the
-deploy runbook). Start the local stack with `docker compose up -d keycloak fake-google`
+deploy runbook). Start the local stack with `docker compose up -d db db-init keycloak fake-google`
 (fake Google included) and try it at `http://localhost:8180/realms/tsolve/protocol/openid-connect/auth` with the
 organization `acme` (the acme chooser); see `.env.example`.
 

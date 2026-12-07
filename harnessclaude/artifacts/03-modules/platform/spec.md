@@ -33,6 +33,7 @@ owner: BA
 | 2026-11-25 | STORY-010 | AC-010.6 and Interface Contracts: staging's base domain `staging.tsolve.io.vn` comes through `TSOLVE_SITE_ORIGIN_TEMPLATE`; the variable `TSOLVE_BASE_DOMAIN` is gone. No criterion added or removed | KAN-258 Task 10 (Hiếu, 25/11): follows the AC-002.2 change, approved together with it |
 | 2026-12-06 | STORY-013 | AC-013.18: the last sentence "The MVP has no command to send the invitation again" is replaced by a pointer to AC-013.27, which added that command on 06/12. No criterion added or removed; no behaviour changed beyond AC-013.27 | Contradiction found while planning WP-11 (KAN-518); KAN-527, Hiếu, 06/12 |
 | 2026-12-06 | STORY-016 | AC-016.7 reworded: the label `sync` (values `users`, `projects`) is allowed besides `workspace` and `status`; the other rules (no email, Account id, Issue key or other personal data) are unchanged | Hiếu, 2026-12-06 (KAN-518 / KAN-528), Q6 = A: the Jira synchronisation metrics of identity and project-integration carry `sync` |
+| 2026-12-07 | STORY-008 | AC-008.10 and AC-008.11 reworded: the local-development file `compose.host-dev.yml` may publish the Redis port and the Garage S3 port on `127.0.0.1` only; the main compose file and every server still publish none | Hiếu, 2026-12-07 (KAN-249), Q3 = B: the backend runs on the developer's host until the whole stack runs in compose |
 ## Requirements
 
 ### Functional
@@ -277,8 +278,8 @@ owner: BA
   - AC-008.7: THE `infra/README.md` SHALL list the variables each environment needs and the command that starts the local stack (TS-001).
   - AC-008.8: THE staging stack SHALL run no Ollama container; the backend and the worker SHALL reach the AI VPS through `OLLAMA_BASE_URL` (D41, KAN-12).
   - AC-008.9: IF the tenant changelog fails on one Workspace database at startup, THEN THE web process SHALL stop with an error that names that Workspace's site name, and leave the other databases as they are.
-  - AC-008.10: THE Redis of every stack SHALL be one container with persistence on, a password from `.env`, the eviction policy `noeviction` and no published port. It SHALL hold the sessions of `identity` and no cache that may be evicted (H-Q1).
-  - AC-008.11: THE Garage object store of every stack SHALL run as one container with a persistent volume, credentials from `.env`, the bucket `FILE_STORAGE_BUCKET` created at startup if absent, and no published port except through the routing of the signed URLs that `design.md` settles (H-Q4).
+  - AC-008.10: THE Redis of every stack SHALL be one container with persistence on, a password from `.env`, the eviction policy `noeviction` and no published port, except that the local-development file `compose.host-dev.yml` MAY publish its port on `127.0.0.1` only. It SHALL hold the sessions of `identity` and no cache that may be evicted (H-Q1).
+  - AC-008.11: THE Garage object store of every stack SHALL run as one container with a persistent volume, credentials from `.env`, the bucket `FILE_STORAGE_BUCKET` created at startup if absent, and no published port except through the routing of the signed URLs that `design.md` settles, and except that the local-development file `compose.host-dev.yml` MAY publish its S3 port (never its admin or RPC port) on `127.0.0.1` only (H-Q4).
 
 ### STORY-009: Caddy wildcard and routing by host (KAN-95)
 - Owner: Trần Trung Hiếu. Sprint S1.
