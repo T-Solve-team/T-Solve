@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { useGetUnreadNotificationCount, useListNotifications } from '@/shared/api';
 import { paths } from '@/shared/routing';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
+import { useOpenNotification } from '../hooks/useNotificationActions';
 import styles from './NotificationBell.module.css';
 import { NotificationItem } from './NotificationItem';
 
@@ -26,7 +27,7 @@ export function NotificationBell() {
       placement="bottomRight"
       open={open}
       onOpenChange={setOpen}
-      content={<BellPanel open={open} />}
+      content={<BellPanel open={open} onClose={() => setOpen(false)} />}
     >
       <Button
         type="text"
@@ -42,7 +43,8 @@ export function NotificationBell() {
   );
 }
 
-function BellPanel({ open }: { open: boolean }) {
+function BellPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const openNotification = useOpenNotification();
   const newest = useListNotifications(
     { page: 0, size: BELL_PAGE_SIZE },
     { query: { enabled: open, staleTime: 0 } },
@@ -62,13 +64,22 @@ function BellPanel({ open }: { open: boolean }) {
         ) : (
           <Flex vertical gap="small">
             {rows.map((row) => (
-              <NotificationItem key={row.id} notification={row} />
+              <NotificationItem
+                key={row.id}
+                notification={row}
+                onOpen={(notification) => {
+                  onClose();
+                  openNotification(notification);
+                }}
+              />
             ))}
           </Flex>
         )}
       </div>
       <Divider />
-      <Link to={paths.notifications}>See all</Link>
+      <Link to={paths.notifications} onClick={onClose}>
+        See all
+      </Link>
     </div>
   );
 }
