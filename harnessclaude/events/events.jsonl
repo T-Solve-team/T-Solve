@@ -2658,3 +2658,6 @@
 {"ts":"2026-12-07T15:32:20.034Z","type":"feature-status","module":"identity","feature":"jira-project-roles-port","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T15:32:23.655Z","type":"commit-recorded","module":"identity","repo":"default","sha":"03a345c790bb8dba014bdbea3b11b1253fd972cb"}
 {"ts":"2026-12-07T15:32:23.706Z","type":"feature-status","module":"identity","feature":"jira-account-directory","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T15:51:37.418Z","type":"feature-status","module":"identity","feature":"jira-account-directory","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T15:51:37.460Z","type":"feature-status","module":"identity","feature":"jira-account-directory","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T15:51:37.667Z","type":"commit-recorded","module":"identity","repo":"default","sha":"d31458edc3ced26eaec711a78ebad090cb0f68ca"}
