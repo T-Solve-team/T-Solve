@@ -1,13 +1,25 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { DepartmentRef, JiraMapping, JiraMappingOptions } from '@/shared/api';
+import type { DepartmentRef, JiraMapping, JiraMappingOptions, JiraSyncRun } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 
 const mappingUrl = '*/api/v1/identity/jira-mapping';
+const syncUrl = '*/api/v1/identity/jira-sync';
+const emptyRun: JiraSyncRun = {
+  status: null,
+  startedAt: null,
+  finishedAt: null,
+  created: 0,
+  updated: 0,
+  deactivated: 0,
+  reactivated: 0,
+  skipped: [],
+  warnings: [],
+};
 const itDepartment: DepartmentRef = {
   departmentId: '00000000-0000-4000-8000-0000000000d1',
   name: 'IT',
@@ -87,6 +99,120 @@ describe('Jira mapping', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     expect(submitted).toEqual(expected);
+  });
+
+  it('queuesSyncNowAndRefreshesStatus_AC_013_2', async () => {
+    const previous: JiraSyncRun = {
+      ...emptyRun,
+      status: 'SUCCEEDED',
+      startedAt: '2026-12-01T03:00:00Z',
+      finishedAt: '2026-12-01T03:05:00Z',
+      created: 4,
+    };
+    const running: JiraSyncRun = {
+      ...emptyRun,
+      status: 'RUNNING',
+      startedAt: '2026-12-02T03:00:00Z',
+    };
+    let current = previous;
+    let posts = 0;
+    let queuedStatusReads = 0;
+    server.use(
+      http.get(syncUrl, () => {
+        if (posts > 0 && current === previous) queuedStatusReads += 1;
+        return HttpResponse.json(current);
+      }),
+      http.post(syncUrl, () => {
+        posts += 1;
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/users/jira-mapping', { role: 'ADMIN' });
+    const panel = await screen.findByRole('region', { name: 'Jira sync' }, { timeout: 5000 });
+    expect(await within(panel).findByText('Succeeded')).toBeInTheDocument();
+    await choose(user, 'Team Leads', 'Resolver');
+
+    await user.click(within(panel).getByRole('button', { name: 'Sync now' }));
+    expect(posts).toBe(1);
+    // While the accepted run is queued the previous result stays on screen.
+    await waitFor(() => expect(queuedStatusReads).toBeGreaterThan(0));
+    expect(within(panel).getByText('Succeeded')).toBeInTheDocument();
+
+    current = running;
+    await user.click(within(panel).getByRole('button', { name: 'Refresh' }));
+    expect(await within(panel).findByText('Running')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Sync now' })).toBeDisabled();
+    // Unsaved mapping edits survive the status refresh.
+    const choices = await openChoices(user, 'Team Leads');
+    expect(choices.getByRole('option', { name: 'Resolver', selected: true })).toBeInTheDocument();
+  });
+
+  it('showsLatestRunCountsSkipsWarningsAndErrors_AC_013_19', async () => {
+    const failed: JiraSyncRun = {
+      status: 'FAILED',
+      startedAt: '2026-12-01T03:00:00Z',
+      finishedAt: '2026-12-01T03:05:00Z',
+      created: 4,
+      updated: 3,
+      deactivated: 2,
+      reactivated: 1,
+      skipped: [
+        { jiraDisplayName: 'Ada Lovelace', reason: 'IDENTITY_CONFLICT' },
+        { jiraDisplayName: 'Bot Account', reason: 'NOT_A_PERSON' },
+      ],
+      warnings: ['LAST_ADMIN_REMOVED_FROM_JIRA', 'UNKNOWN_WARNING_CODE'],
+    };
+    let run: JiraSyncRun = emptyRun;
+    let failStatus = false;
+    server.use(
+      http.get(syncUrl, () => (failStatus ? problem(503, 'MSG06') : HttpResponse.json(run))),
+    );
+    const user = userEvent.setup();
+    renderApp('/users/jira-mapping', { role: 'ADMIN' });
+    const panel = await screen.findByRole('region', { name: 'Jira sync' }, { timeout: 5000 });
+
+    // Before the first run: no status, no times, an empty state.
+    expect(await within(panel).findByText(msg('MSG04'))).toBeInTheDocument();
+    expect(within(panel).queryByText('Running')).not.toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Sync now' })).toBeEnabled();
+
+    run = failed;
+    await user.click(within(panel).getByRole('button', { name: 'Refresh' }));
+    expect(await within(panel).findByText('Failed')).toBeInTheDocument();
+    expect(within(panel).getByText('01/12/2026 10:00')).toBeInTheDocument();
+    expect(within(panel).getByText('01/12/2026 10:05')).toBeInTheDocument();
+    const counts: Record<string, string> = {
+      Created: '4',
+      Updated: '3',
+      Deactivated: '2',
+      Reactivated: '1',
+    };
+    for (const [label, count] of Object.entries(counts)) {
+      expect(within(panel).getByText(label, { exact: true }).nextElementSibling).toHaveTextContent(
+        count,
+      );
+    }
+    expect(within(panel).getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(
+      within(panel).getByText('Identity conflict: the email or Jira account is claimed twice'),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText('Bot Account')).toBeInTheDocument();
+    expect(within(panel).getByText('Not a person (app or bot account)')).toBeInTheDocument();
+    expect(
+      within(panel).getByText(
+        'The last Active Admin was removed from Jira and stays Active until another Admin exists',
+      ),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText('UNKNOWN_WARNING_CODE')).toBeInTheDocument();
+
+    // A failing status query keeps the mapping form and its edits.
+    await choose(user, 'Team Leads', 'Resolver');
+    failStatus = true;
+    await user.click(within(panel).getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    const choices = await openChoices(user, 'Team Leads');
+    expect(choices.getByRole('option', { name: 'Resolver', selected: true })).toBeInTheDocument();
   });
 
   it('leavesStoredMappingReadOnlyAndRetries_AC_012_10', async () => {
