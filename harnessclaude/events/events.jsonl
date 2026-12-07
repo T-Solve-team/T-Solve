@@ -2670,3 +2670,7 @@
 {"ts":"2026-12-07T16:35:15.042Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-options","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T16:35:15.238Z","type":"commit-recorded","module":"identity","repo":"default","sha":"065c8109c2ba40f35102dee9d198e753345ca847"}
 {"ts":"2026-12-07T16:35:15.302Z","type":"feature-status","module":"identity","feature":"jira-category-department-port","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T16:45:39.223Z","type":"feature-status","module":"identity","feature":"jira-category-department-port","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T16:45:39.325Z","type":"feature-status","module":"identity","feature":"jira-category-department-port","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T16:45:39.541Z","type":"commit-recorded","module":"identity","repo":"default","sha":"18ac5be9dd30ce9837214378f5b66ea3e1cfbd2e"}
+{"ts":"2026-12-07T16:45:39.596Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-tab","from":"pending","to":"in-progress"}
