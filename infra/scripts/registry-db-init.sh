@@ -44,6 +44,13 @@ SQL
     role_note="role $REGISTRY_DB_USER created"
 fi
 
+# Always run, also for a role that already exists: the metrics read pg_database_size of every Workspace database
+# through this predefined role (AC-016.5, D3). Granting twice only raises a notice. Keep in step with 10-tsolve-dbs.sh.
+psql -X -q -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
+    -v dbuser="$REGISTRY_DB_USER" <<'SQL' >/dev/null
+GRANT pg_read_all_stats TO :"dbuser";
+SQL
+
 if exists_db; then
     db_note="database $REGISTRY_DB_NAME already exists, left as it is"
 else

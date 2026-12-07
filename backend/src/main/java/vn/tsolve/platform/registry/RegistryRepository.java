@@ -93,6 +93,14 @@ public class RegistryRepository {
                 .list();
     }
 
+    /** Size in bytes of one Workspace database, read as the Registry user (needs {@code pg_read_all_stats}, D3). */
+    public long databaseSize(String dbName) {
+        return jdbc.sql("SELECT pg_database_size(?)")
+                .param(dbName)
+                .query(Long.class)
+                .single();
+    }
+
     /** The tenant changelog version last applied to that Workspace's database (AC-001.15). */
     public void updateSchemaVersion(UUID workspaceId, String schemaVersion) {
         jdbc.sql("UPDATE tenant_workspace SET schema_version = ?, updated_at = now() WHERE workspace_id = ?")

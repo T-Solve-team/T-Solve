@@ -24,9 +24,11 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import vn.tsolve.common.exception.NotFoundException;
@@ -163,6 +165,16 @@ public class ObjectFileStorage implements FileStorage {
         UUID workspaceId = requireWorkspaceId();
         validateKey(key);
         s3.deleteObject(request -> request.bucket(properties.bucket()).key(workspaceId + "/" + key));
+    }
+
+    /** Sum of the object sizes under {@code prefix}, over every page of {@code pageSize} keys (Workspace gauges). */
+    public long prefixBytes(String prefix, int pageSize) {
+        long total = 0;
+        for (ListObjectsV2Response page : s3.listObjectsV2Paginator(
+                request -> request.bucket(properties.bucket()).prefix(prefix).maxKeys(pageSize))) {
+            total += page.contents().stream().mapToLong(S3Object::size).sum();
+        }
+        return total;
     }
 
     private UUID requireWorkspaceId() {

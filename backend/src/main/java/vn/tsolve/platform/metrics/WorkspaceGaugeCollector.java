@@ -1,0 +1,120 @@
+package vn.tsolve.platform.metrics;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.MultiGauge;
+import io.micrometer.core.instrument.MultiGauge.Row;
+import io.micrometer.core.instrument.Tags;
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.context.annotation.Profile;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import vn.tsolve.platform.registry.RegistryRepository;
+import vn.tsolve.platform.registry.RegistryRepository.WorkspaceDatabase;
+import vn.tsolve.platform.service.impl.ObjectFileStorage;
+
+/**
+ * Publishes the five {@code tsolve.workspace.*} gauges of every Workspace in the Registry (STORY-016, AC-016.4 to
+ * AC-016.7): at start-up and then every {@code TENANT_METRICS_INTERVAL_MINUTES}, in the web process only. Labels are
+ * the site name (and the status on {@code info}); one failing reading drops only that gauge until the next good one.
+ */
+@Component
+@Profile("!worker")
+@ConditionalOnExpression("!'${tsolve.registry.url:}'.isBlank() and !'${tsolve.storage.endpoint:}'.isBlank()")
+public class WorkspaceGaugeCollector {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceGaugeCollector.class);
+    private static final String PREFIX = "tsolve.workspace.";
+    private static final String DATABASE_BYTES = PREFIX + "database.bytes";
+    private static final String OBJECT_BYTES = PREFIX + "object.storage.bytes";
+    private static final String JOBS_WAITING = PREFIX + "jobs.waiting";
+    private static final String JOBS_FAILED = PREFIX + "jobs.failed.24h";
+    private static final int LIST_PAGE_SIZE = 1000;
+
+    private interface Reading {
+        long read() throws Exception;
+    }
+
+    private final RegistryRepository registry;
+    private final ObjectFileStorage storage;
+    private final JobCountReader jobs;
+    private final MultiGauge info;
+    private final MultiGauge databaseBytes;
+    private final MultiGauge objectBytes;
+    private final MultiGauge jobsWaiting;
+    private final MultiGauge jobsFailed;
+
+    public WorkspaceGaugeCollector(
+            RegistryRepository registry,
+            ObjectFileStorage storage,
+            JobCountReader jobs,
+            MeterRegistry meters,
+            MetricsIntervalProperties interval) {
+        this.registry = registry;
+        this.storage = storage;
+        this.jobs = jobs;
+        this.info = MultiGauge.builder(PREFIX + "info").register(meters);
+        this.databaseBytes =
+                MultiGauge.builder(DATABASE_BYTES).baseUnit("bytes").register(meters);
+        this.objectBytes = MultiGauge.builder(OBJECT_BYTES).baseUnit("bytes").register(meters);
+        this.jobsWaiting = MultiGauge.builder(JOBS_WAITING).register(meters);
+        this.jobsFailed = MultiGauge.builder(JOBS_FAILED).register(meters);
+    }
+
+    // Fixed delay with no initial delay: the first run is at start-up (once the scheduler starts), then every interval.
+    // The interval comes from the @ConfigurationProperties bean, whose name is "<prefix>-<class name>".
+    @Scheduled(
+            fixedDelayString =
+                    "#{@'tsolve.metrics-vn.tsolve.platform.metrics.MetricsIntervalProperties'.interval().toMillis()}")
+    void scheduledRefresh() {
+        try {
+            refresh();
+        } catch (RuntimeException e) {
+            // The Registry could not be read: keep the last gauges. Type only, a message can hold a URL.
+            log.warn("Workspace gauges not refreshed; cause={}", e.getClass().getSimpleName());
+        }
+    }
+
+    public void refresh() {
+        List<Row<?>> infoRows = new ArrayList<>();
+        List<Row<?>> databaseRows = new ArrayList<>();
+        List<Row<?>> objectRows = new ArrayList<>();
+        List<Row<?>> waitingRows = new ArrayList<>();
+        List<Row<?>> failedRows = new ArrayList<>();
+        for (WorkspaceDatabase workspace : registry.findAllConnections()) {
+            String site = workspace.siteName();
+            Tags tags = Tags.of("workspace", site);
+            infoRows.add(Row.of(tags.and("status", workspace.status().name()), 1));
+            read(databaseRows, tags, site, DATABASE_BYTES, () -> registry.databaseSize(workspace.dbName()));
+            read(
+                    objectRows,
+                    tags,
+                    site,
+                    OBJECT_BYTES,
+                    () -> storage.prefixBytes(workspace.workspaceId() + "/", LIST_PAGE_SIZE));
+            read(waitingRows, tags, site, JOBS_WAITING, () -> jobs.waiting(workspace.workspaceId()));
+            read(failedRows, tags, site, JOBS_FAILED, () -> jobs.failedLast24h(workspace.workspaceId()));
+        }
+        info.register(infoRows, true);
+        databaseBytes.register(databaseRows, true);
+        objectBytes.register(objectRows, true);
+        jobsWaiting.register(waitingRows, true);
+        jobsFailed.register(failedRows, true);
+    }
+
+    /** Adds the reading, or logs the site name and the gauge name only (no URL, no message: they can hold a secret). */
+    private static void read(List<Row<?>> rows, Tags tags, String site, String gauge, Reading reading) {
+        try {
+            rows.add(Row.of(tags, reading.read()));
+        } catch (Exception e) {
+            log.warn(
+                    "Workspace gauge dropped; workspace={}, gauge={}, cause={}",
+                    site,
+                    gauge,
+                    e.getClass().getSimpleName());
+        }
+    }
+}
