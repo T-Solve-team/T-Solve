@@ -377,8 +377,9 @@ waiting and failed in 24 hours, refreshed every `TENANT_METRICS_INTERVAL_MINUTES
 **Design:** Issue Assist redesign (WP-11) — Workspace gauges; decisions D2, D3.
 **Description:** `WorkspaceGaugeCollector` (web process only, `@Scheduled` every `TENANT_METRICS_INTERVAL_MINUTES`,
 default 15, first run at start-up) reads `findAll()` and per Workspace: database size with `pg_database_size(db_name)`
-on the Registry pool (the Registry user gets `pg_read_all_stats`, D3: one grant in `infra/postgres/init/10-tsolve-dbs.sh`
-and an idempotent line in `infra/scripts/registry-db-init.sh`; it stays neither superuser nor `BYPASSRLS`); object
+on the Registry pool (the Registry user gets `pg_read_all_stats`, D3: one idempotent grant in
+`infra/postgres/init/10-tsolve-dbs.sh`, which `db-init` runs on every `compose up`, so an existing volume gets it too;
+it stays neither superuser nor `BYPASSRLS`); object
 bytes by listing the prefix `<workspaceId>/` (paged `ListObjectsV2`, sizes summed) through `FileStorage`'s S3 client;
 jobs from the Jobs database (D2): `jobrunr_jobs` rows whose `jobAsJson` contains the Workspace id, state `ENQUEUED`
 (waiting) and state `FAILED` with `updatedAt` in the last 24 hours (failed). It publishes `MultiGauge`s
@@ -399,8 +400,7 @@ only (AC_016_7); `RegistryRolesIT`: the Registry user has `pg_read_all_stats` an
 - Create: `backend/src/main/java/vn/tsolve/platform/metrics/WorkspaceGaugeCollector.java`,
   `backend/src/main/java/vn/tsolve/platform/metrics/JobCountReader.java`
 - Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/ObjectFileStorage.java` (prefix size),
-  `backend/src/main/resources/application.yml`, `infra/postgres/init/10-tsolve-dbs.sh`,
-  `infra/scripts/registry-db-init.sh`, `.env.example`
+  `backend/src/main/resources/application.yml`, `infra/postgres/init/10-tsolve-dbs.sh`, `.env.example`
 - Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceGaugeCollectorIT.java`, `RegistryRolesIT.java`
 **Dependencies:** Tasks 27 (`findAll`), 31.
 **Estimated size:** medium
