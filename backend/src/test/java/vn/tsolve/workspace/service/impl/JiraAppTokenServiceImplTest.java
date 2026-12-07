@@ -13,19 +13,31 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.common.KeyValue;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import vn.tsolve.common.tenant.TenantMetrics;
+import vn.tsolve.common.tenant.TenantServerRequestObservationConvention;
+import vn.tsolve.common.tenant.ThreadLocalTenantContext;
+import vn.tsolve.identity.signin.port.PlatformTenantScope;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.jiraapp.service.JiraWorkspaceLookup;
 import vn.tsolve.workspace.dto.JiraAppToken;
@@ -136,5 +148,30 @@ class JiraAppTokenServiceImplTest {
                 .contains(WORKSPACE.toString())
                 .doesNotContain(token));
         assertThatThrownBy(() -> service.receive(CLOUD, BASE, "x.y.z")).hasMessageNotContaining("x.y.z");
+    }
+
+    @Test
+    @DisplayName("BUG-431 AC-016.1 labels the app-token request with the site name of the Workspace it binds")
+    void labelsTheAppTokenRequestWithItsWorkspace_BUG_431_AC_016_1() {
+        // The production wiring (SignInConfig): TenantScope delegates to the one ThreadLocalTenantContext.
+        var holder = new ThreadLocalTenantContext(Set.of(WORKSPACE)::contains);
+        var appToken = new JiraAppTokenServiceImpl(
+                lookup, new PlatformTenantScope(holder), store, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+        var request = new MockHttpServletRequest("POST", "/api/v1/jira-app/app-token");
+        TenantMetrics.install(holder, id -> Optional.of("bluefin"));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            appToken.receive(CLOUD, BASE, token(NOW.getEpochSecond() + 3600));
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+            TenantMetrics.reset();
+        }
+
+        var observed = new TenantServerRequestObservationConvention()
+                .getLowCardinalityKeyValues(
+                        new ServerRequestObservationContext(request, new MockHttpServletResponse()));
+        assertThat(observed.stream().filter(keyValue -> keyValue.getKey().equals(TenantMetrics.WORKSPACE_TAG)))
+                .extracting(KeyValue::getValue)
+                .containsExactly("bluefin");
     }
 }
