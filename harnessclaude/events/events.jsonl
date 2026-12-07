@@ -2729,3 +2729,7 @@
 {"ts":"2026-12-07T21:30:12.488Z","type":"feature-status","module":"identity","feature":"jira-user-sync-gauges","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T21:30:16.453Z","type":"feature-status","module":"identity","feature":"jira-user-sync-gauges","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T21:30:16.658Z","type":"commit-recorded","module":"identity","repo":"default","sha":"44e3865ba2e48b66ac565b1636d4c947d68d15d7"}
+{"ts":"2026-12-07T21:30:16.986Z","type":"feature-status","module":"identity","feature":"ops-grafana-client","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T22:01:51.309Z","type":"feature-status","module":"identity","feature":"ops-grafana-client","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T22:01:51.579Z","type":"feature-status","module":"identity","feature":"ops-grafana-client","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T22:01:51.783Z","type":"commit-recorded","module":"identity","repo":"default","sha":"e6e69397b734f7d95836d325dc96601086263f0f"}

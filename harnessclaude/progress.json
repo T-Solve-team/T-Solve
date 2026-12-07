@@ -170,15 +170,15 @@
         "first-admin-has-signed-in": "passing",
         "active-users-24h-gauge": "passing",
         "jira-user-sync-gauges": "passing",
-        "ops-grafana-client": "pending"
+        "ops-grafana-client": "passing"
       },
-      "lastUpdated": "2026-12-07T21:30:16.657Z",
+      "lastUpdated": "2026-12-07T22:01:51.782Z",
       "branch": "feat/identity",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "44e3865ba2e48b66ac565b1636d4c947d68d15d7"
+        "default": "e6e69397b734f7d95836d325dc96601086263f0f"
       }
     },
     "workspace": {
