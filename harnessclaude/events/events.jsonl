@@ -2694,3 +2694,7 @@
 {"ts":"2026-12-07T18:47:09.797Z","type":"feature-status","module":"identity","feature":"jira-user-sync-reconcile","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T18:47:10.021Z","type":"commit-recorded","module":"identity","repo":"default","sha":"e84f9cbef06caa427b126bee3bd80c3febf55a3a"}
 {"ts":"2026-12-07T18:47:10.089Z","type":"feature-status","module":"identity","feature":"jira-removal-space-handover","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T19:04:46.047Z","type":"feature-status","module":"identity","feature":"jira-removal-space-handover","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T19:04:46.095Z","type":"feature-status","module":"identity","feature":"jira-removal-space-handover","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T19:04:46.304Z","type":"commit-recorded","module":"identity","repo":"default","sha":"f4fecf2d05a7c2986e6509ab8c185d067c65f4ee"}
+{"ts":"2026-12-07T19:04:46.377Z","type":"feature-status","module":"identity","feature":"jira-project-manager-handover","from":"pending","to":"in-progress"}
