@@ -405,7 +405,9 @@ class NotificationEmailOutboxIT {
     @TestConfiguration(proxyBeanMethods = false)
     static class Fixtures {
 
-        static final class MutableJira implements JiraServiceAccount {
+        // Abstract and instantiated anonymously: WorkspaceJiraServiceAccountTest scans vn.tsolve for every concrete
+        // JiraServiceAccount and must find only the workspace bean.
+        abstract static class MutableJira implements JiraServiceAccount {
             volatile String site = "https://jira.example.test/";
 
             @Override
@@ -494,7 +496,7 @@ class NotificationEmailOutboxIT {
 
         @Bean
         MutableJira mutableJira() {
-            return new MutableJira();
+            return new MutableJira() {};
         }
 
         @Bean
