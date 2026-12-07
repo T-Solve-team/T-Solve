@@ -12,6 +12,7 @@ import {
   type DataTableColumn,
 } from '@/shared/ui';
 import { UserListToolbar } from '../components/UserListToolbar';
+import { UserMarks } from '../components/UserMarks';
 import { UserListTabs } from '../components/UserListTabs';
 import { useUsers } from '../hooks/useUsers';
 import styles from './UserListPage.module.css';
@@ -48,7 +49,12 @@ const COLUMNS: DataTableColumn<UserAccount>[] = [
     key: 'status',
     title: 'Status',
     width: 130,
-    render: (_, user) => <StatusTag status={user.status} />,
+    render: (_, user) => (
+      <Flex vertical gap="small" align="start">
+        <StatusTag status={user.status} />
+        <UserMarks user={user} />
+      </Flex>
+    ),
   },
   {
     key: 'lastSignInAt',

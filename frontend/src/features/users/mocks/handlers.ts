@@ -83,15 +83,18 @@ export const handlers: HttpHandler[] = [
       );
     if (
       !Array.isArray(input.roles) ||
-      !input.roles.every((role: unknown) => typeof role === 'string' && isRole(role))
+      !input.roles.every(
+        (role: unknown) =>
+          typeof role === 'string' &&
+          isRole(role) &&
+          role !== Role.PROJECT_MANAGER &&
+          role !== Role.TICKET_RESOLVER,
+      )
     )
       return fieldError('roles', 'MSG01', { field_name: 'Roles' });
     const roles = [...new Set([Role.EMPLOYEE, ...input.roles.filter(isRole)])];
     const department = DEPARTMENTS.find((item) => item.departmentId === input.departmentId) ?? null;
-    if (
-      (input.departmentId !== undefined && input.departmentId !== null && !department) ||
-      (roles.includes(Role.PROJECT_MANAGER) && !department)
-    )
+    if (input.departmentId !== undefined && input.departmentId !== null && !department)
       return fieldError('departmentId', 'MSG01', { field_name: 'Department' });
     const spaceIds: unknown = input.spaceIds ?? [];
     if (

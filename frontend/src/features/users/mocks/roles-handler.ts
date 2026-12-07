@@ -16,7 +16,6 @@ import {
   actorAccountId,
   handoverOptions,
   store,
-  ticketResolverProjectIds,
   userDetail,
   workspaceUser,
 } from './state';
@@ -54,10 +53,22 @@ export const rolesHandler = http.put('*/api/v1/users/:userId', async ({ params, 
   )
     return fieldError('roles', 'MSG01', { field_name: 'Roles' });
   const roles = [...new Set([Role.EMPLOYEE, ...body.roles.filter(isRole)])];
-  const department = DEPARTMENTS.find((item) => item.departmentId === body.departmentId) ?? null;
+  // AC-007.13: Project Manager and Ticket Resolver come from the Jira sync, never from this request.
   if (
-    (body.departmentId !== null && !department) ||
-    (roles.includes(Role.PROJECT_MANAGER) && !department)
+    [Role.PROJECT_MANAGER, Role.TICKET_RESOLVER].some(
+      (derived) => roles.includes(derived) !== target.roles.includes(derived),
+    )
+  )
+    return fieldError('roles', 'MSG01', { field_name: 'Roles' });
+  const isJira = target.source === 'JIRA';
+  const department = isJira
+    ? target.department
+    : (DEPARTMENTS.find((item) => item.departmentId === body.departmentId) ?? null);
+  if (
+    isJira
+      ? body.departmentId !== undefined &&
+        (body.departmentId ?? null) !== (target.department?.departmentId ?? null)
+      : body.departmentId === undefined || (body.departmentId !== null && !department)
   )
     return fieldError('departmentId', 'MSG01', { field_name: 'Department' });
   const spaceIds: unknown = body.spaceIds;
@@ -90,11 +101,6 @@ export const rolesHandler = http.put('*/api/v1/users/:userId', async ({ params, 
       return problem(409, 'MSG56');
     if (id === actorAccountId()) return problem(409, 'MSG113');
   }
-  if (
-    body.confirmTicketResolverRemoval !== undefined &&
-    typeof body.confirmTicketResolverRemoval !== 'boolean'
-  )
-    return problem(400, 'MSG06');
   const projectHandovers: unknown =
     body.projectHandovers === undefined ? [] : body.projectHandovers;
   const spaceHandovers: unknown = body.spaceHandovers === undefined ? [] : body.spaceHandovers;
@@ -103,37 +109,16 @@ export const rolesHandler = http.put('*/api/v1/users/:userId', async ({ params, 
   const options = handoverOptions(id);
   const invalid = validateHandover(
     {
-      projects:
-        !roles.includes(Role.PROJECT_MANAGER) ||
-        department?.departmentId !== target.department?.departmentId
-          ? options.projects
-          : [],
+      // AC-007.17: only Space hand-overs; a Project Manager is changed in Jira.
+      projects: [],
       spaces: options.spaces.filter((item) => !selectedSpaces.includes(item.space.spaceId)),
     },
     projectHandovers,
     spaceHandovers,
   );
   if (invalid) return invalid;
-  const removedProjectIds = new Set(
-    roles.includes(Role.TICKET_RESOLVER)
-      ? []
-      : [...ticketResolverProjectIds(id), ...projectHandovers.map((choice) => choice.projectId)],
-  );
-  const removedMembershipCount = target.roles.includes(Role.TICKET_RESOLVER)
-    ? store.projects.filter(
-        (project) => removedProjectIds.has(project.projectId) && project.memberIds.includes(id),
-      ).length
-    : 0;
-  if (removedMembershipCount > 0 && body.confirmTicketResolverRemoval !== true)
-    return problem(409, 'MSG78', {
-      params: { user_name: target.fullName ?? target.email, count: removedMembershipCount },
-    });
-  // Validate all changes above before committing responsibilities, memberships and assignments.
+  // Validate all changes above before committing responsibilities and assignments.
   applyHandover(id, projectHandovers, spaceHandovers);
-  for (const project of store.projects.filter((item) => removedProjectIds.has(item.projectId))) {
-    project.memberIds = project.memberIds.filter((memberId) => memberId !== id);
-    if (!project.formerMemberIds.includes(id)) project.formerMemberIds.push(id);
-  }
   target.roles = roles;
   target.department = department;
   target.spaceIds = selectedSpaces;

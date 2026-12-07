@@ -5,6 +5,7 @@ import { server } from '@/mocks/server';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
+import { store } from '../mocks/state';
 
 describe('UserListPage', () => {
   beforeAll(async () => {
@@ -223,6 +224,38 @@ describe('UserListPage', () => {
       'href',
       '/users/10000000-0000-4000-8000-000000000025',
     );
+  });
+
+  it('AC-014.3 shows the conflict, hand-over and removal marks beside the Account', async () => {
+    const target = store.users.find((item) => item.email === 'user3@company.example');
+    if (!target) throw new Error('Missing fixture');
+    target.source = 'JIRA';
+    target.departmentConflict = true;
+    target.handoverOpen = true;
+    target.status = 'DEACTIVATED';
+    target.deactivationReason = 'REMOVED_FROM_JIRA';
+    renderApp('/users?q=user3@', { role: 'ADMIN' });
+    const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
+    const row = within(table).getByRole('row', { name: /user3@company.example/ });
+    for (const mark of ['Department conflict', 'Hand-over open', 'Removed from Jira']) {
+      expect(within(row).getByText(mark)).toBeInTheDocument();
+    }
+    expect(within(row).queryByText('Added by hand')).not.toBeInTheDocument();
+  });
+
+  it('AC-014.4 keeps Add user and labels only T_SOLVE Accounts "Added by hand" in the list', async () => {
+    const jira = store.users.find((item) => item.email === 'user2@company.example');
+    if (!jira) throw new Error('Missing fixture');
+    jira.source = 'JIRA';
+    renderApp('/users?q=company.example', { role: 'ADMIN' });
+    expect(
+      await screen.findByRole('button', { name: 'Add user' }, { timeout: 5000 }),
+    ).toBeVisible();
+    const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
+    const jiraRow = await within(table).findByRole('row', { name: /user2@company.example/ });
+    expect(within(jiraRow).queryByText('Added by hand')).not.toBeInTheDocument();
+    const manualRow = within(table).getByRole('row', { name: /user1@company.example/ });
+    expect(within(manualRow).getByText('Added by hand')).toBeInTheDocument();
   });
 
   it.each(['/users', '/users/new', '/users/10000000-0000-4000-8000-000000000001'])(

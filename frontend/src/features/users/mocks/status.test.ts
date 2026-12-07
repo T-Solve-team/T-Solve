@@ -149,11 +149,12 @@ describe('Workspace account status contract', () => {
   });
 
   it('AC-006.6 returns MSG59 when no eligible same-Department Project Manager remains', async () => {
-    const target = await createUser({
-      email: 'only.hr@company.example',
-      roles: ['PROJECT_MANAGER'],
-      departmentId: '00000000-0000-4000-8000-0000000000d2',
-    });
+    const created = await createUser({ email: 'only.hr@company.example', roles: [] });
+    // A Project Manager comes from the Jira sync, so the fixture gets the role directly.
+    const target = store.users.find((item) => item.id === created.id);
+    if (!target) throw new Error('Missing fixture');
+    target.roles = ['EMPLOYEE', 'PROJECT_MANAGER'];
+    target.department = { departmentId: '00000000-0000-4000-8000-0000000000d2', name: 'HR' };
     expect(target.department?.departmentId).toBe('00000000-0000-4000-8000-0000000000d2');
     // Seed Project IT requires IT managers; deactivate every eligible replacement first.
     for (const n of [9, 13, 17, 21]) {

@@ -61,11 +61,25 @@ describe('Workspace user mock contracts', () => {
     expect((await getUsers()).page.totalElements).toBe(24);
   });
 
-  it('AC-005.5 rejects missing or foreign Department for Project Managers', async () => {
-    for (const departmentId of [undefined, '00000000-0000-4000-8000-000000000999']) {
+  it('AC-005.5 accepts a missing Department and rejects a foreign one', async () => {
+    await expect(
+      createUser({
+        email: 'foreign.dept@company.example',
+        roles: [],
+        departmentId: '00000000-0000-4000-8000-000000000999',
+      }),
+    ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'departmentId' }] });
+    expect((await getUsers()).page.totalElements).toBe(24);
+    expect(
+      (await createUser({ email: 'no.dept@company.example', roles: [] })).department,
+    ).toBeNull();
+  });
+
+  it('AC-005.12 rejects Project Manager and Ticket Resolver roles on creation', async () => {
+    for (const role of ['PROJECT_MANAGER', 'TICKET_RESOLVER'] as const) {
       await expect(
-        createUser({ email: 'pm@company.example', roles: ['PROJECT_MANAGER'], departmentId }),
-      ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'departmentId' }] });
+        createUser({ email: 'pm@company.example', roles: [role], departmentId: null }),
+      ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'roles' }] });
     }
     expect((await getUsers()).page.totalElements).toBe(24);
   });

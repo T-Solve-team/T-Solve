@@ -8,29 +8,21 @@ import {
 } from '@/shared/api';
 import { useUserHandoverOptions } from './useUserDetail';
 import { useChangeUserRoles } from './useUserMutations';
-import type { MsgParams } from '@/shared/messages';
 
-type Handovers = Pick<UpdateUserStatusRequest, 'projectHandovers' | 'spaceHandovers'>;
+type Handovers = Pick<UpdateUserStatusRequest, 'spaceHandovers'>;
 
+/** Role updates hand over Spaces only: a Project Manager is changed in Jira (AC-007.17). */
 export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) => void) {
   const change = useChangeUserRoles();
   const options = useUserHandoverOptions(user.id, false);
   const checking = useRef(false);
-  const [step, setStep] = useState<'confirm-tr' | 'handover' | 'checking' | 'options-error' | null>(
-    null,
-  );
+  const [step, setStep] = useState<'handover' | 'checking' | 'options-error' | null>(null);
   const [requested, setRequested] = useState<UpdateUserRolesRequest | null>(null);
-  const [confirmationParams, setConfirmationParams] = useState<MsgParams>({});
   const submitting = useRef(false);
 
   function scope(data: UpdateUserRolesRequest) {
-    const removesManagement =
-      !data.roles.includes(Role.PROJECT_MANAGER) ||
-      data.departmentId !== (user.department?.departmentId ?? null);
     return {
-      projectIds: user.projects
-        .filter((project) => project.isActive && project.managerId === user.id && removesManagement)
-        .map((project) => project.projectId),
+      projectIds: [],
       spaceIds: user.managedSpaces
         .filter(
           (space) =>
@@ -51,14 +43,8 @@ export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) =
           setRequested(null);
         },
         onError: (error) => {
-          if (error.code === 'MSG78') {
-            setRequested(data);
-            setConfirmationParams(error.params);
-            setStep('confirm-tr');
-          } else {
-            if (!reportError) setStep(null);
-            (reportError ?? onError)(error);
-          }
+          if (!reportError) setStep(null);
+          (reportError ?? onError)(error);
         },
         onSettled: () => {
           submitting.current = false;
@@ -71,7 +57,7 @@ export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) =
     if (checking.current || submitting.current) return;
     const removed = scope(data);
     setRequested(data);
-    if (!removed.projectIds.length && !removed.spaceIds.length) {
+    if (!removed.spaceIds.length) {
       perform(data);
       return;
     }
@@ -83,9 +69,9 @@ export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) =
       setStep('options-error');
       return;
     }
-    const needsHandover =
-      result.data.projects.some((item) => removed.projectIds.includes(item.project.projectId)) ||
-      result.data.spaces.some((item) => removed.spaceIds.includes(item.space.spaceId));
+    const needsHandover = result.data.spaces.some((item) =>
+      removed.spaceIds.includes(item.space.spaceId),
+    );
     if (needsHandover) setStep('handover');
     else {
       setStep(null);
@@ -94,26 +80,12 @@ export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) =
   }
 
   function submit(values: UpdateUserRolesRequest) {
-    setConfirmationParams({});
-    const data = {
+    void proceed({
       ...values,
       roles: [...new Set([Role.EMPLOYEE, ...values.roles])],
       departmentId: values.departmentId ?? null,
       spaceIds: values.roles.includes(Role.KNOWLEDGE_MANAGER) ? (values.spaceIds ?? []) : [],
-    };
-    const removedMembershipCount = new Set([
-      ...user.ticketResolverProjectIds,
-      ...scope(data).projectIds,
-    ]).size;
-    const removesMembership =
-      user.roles.includes(Role.TICKET_RESOLVER) &&
-      !data.roles.includes(Role.TICKET_RESOLVER) &&
-      removedMembershipCount > 0;
-    if (removesMembership) {
-      setConfirmationParams({ count: removedMembershipCount });
-      setRequested(data);
-      setStep('confirm-tr');
-    } else void proceed(data);
+    });
   }
 
   function cancelStep() {
@@ -128,18 +100,10 @@ export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) =
     retryOptions: () => {
       if (requested) void proceed(requested);
     },
-    confirmationParams: {
-      user_name: user.fullName ?? user.email,
-      count: user.ticketResolverProjectIds.length,
-      ...confirmationParams,
-    },
     isPending: change.isPending,
     submit,
     cancelStep,
     handoverScope: requested ? scope(requested) : undefined,
-    confirmRemoval: () => {
-      if (requested) void proceed({ ...requested, confirmTicketResolverRemoval: true });
-    },
     handover: (values: Handovers, reportError: (error: ApiError) => void) => {
       if (requested) perform({ ...requested, ...values }, reportError);
     },
