@@ -159,8 +159,9 @@ class WorkspaceCatalogIT {
             results.add(catalog.findBySiteName("bluefin").orElseThrow().toString());
             results.add(catalog.findByCloudId("c-1").orElseThrow().toString());
             catalog.findActive().forEach(summary -> results.add(summary.toString()));
+            catalog.findAll().forEach(summary -> results.add(summary.toString()));
 
-            assertThat(results).hasSize(5);
+            assertThat(results).hasSize(7);
             for (String result : results) {
                 for (int n : new int[] {1, 2}) {
                     assertThat(result).doesNotContain("db_marker_" + n, "user_marker_" + n, "secret_marker_" + n);
@@ -171,6 +172,7 @@ class WorkspaceCatalogIT {
                     .containsExactly(
                             "id",
                             "siteName",
+                            "companyName",
                             "status",
                             "googleDomain",
                             "keycloakOrganizationId",
@@ -224,8 +226,8 @@ class WorkspaceCatalogIT {
     }
 
     @Test
-    @DisplayName("AC-004.27 AC-004.29 the catalog never binds a Workspace")
-    void theCatalogNeverBindsAWorkspace_AC_004_27_AC_004_29() {
+    @DisplayName("AC-004.27 AC-004.29 AC-004.30 the catalog never binds a Workspace")
+    void theCatalogNeverBindsAWorkspace_AC_004_27_AC_004_29_AC_004_30() {
         withCatalog((catalog, context) -> {
             TenantContext tenant = context.getBean(TenantContext.class);
             ThreadLocalTenantContext binder = new ThreadLocalTenantContext(id -> true);
@@ -242,6 +244,10 @@ class WorkspaceCatalogIT {
             assertThat(tenant.currentWorkspaceId()).isEmpty();
             catalog.findActive();
             assertThat(tenant.currentWorkspaceId()).isEmpty();
+            catalog.findAll();
+            assertThat(tenant.currentWorkspaceId()).isEmpty();
+            catalog.countByStatus();
+            assertThat(tenant.currentWorkspaceId()).isEmpty();
 
             binder.runIn(a, () -> {
                 catalog.findById(a);
@@ -252,10 +258,90 @@ class WorkspaceCatalogIT {
                 assertThat(tenant.currentWorkspaceId()).contains(a);
                 catalog.findActive();
                 assertThat(tenant.currentWorkspaceId()).contains(a);
+                catalog.findAll();
+                assertThat(tenant.currentWorkspaceId()).contains(a);
+                catalog.countByStatus();
+                assertThat(tenant.currentWorkspaceId()).contains(a);
                 catalog.claimEmail("ann@x.com");
                 assertThat(tenant.currentWorkspaceId()).contains(a);
             });
             assertThat(tenant.currentWorkspaceId()).isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("AC-004.30 findAll lists Active and Suspended Workspaces ordered by company name ignoring case, "
+            + "then site name; each summary carries companyName")
+    void findAllListsEveryWorkspaceOrderedByCompanyName_AC_004_30() {
+        withCatalog((catalog, context) -> {
+            UUID zeta;
+            UUID alphaUpper;
+            UUID alphaLower;
+            UUID suspended;
+            try (Connection connection = registryConnection()) {
+                zeta = insertWorkspace(connection, 1, "site-z", "zeta", "ACTIVE", "z.test", null, null, null);
+                alphaUpper = insertWorkspace(connection, 2, "site-b", "Alpha", "ACTIVE", "b.test", null, null, null);
+                alphaLower = insertWorkspace(connection, 3, "site-a", "alpha", "ACTIVE", "a.test", null, null, null);
+                suspended = insertWorkspace(connection, 4, "site-m", "Mid Co", "SUSPENDED", "m.test", null, null, null);
+            }
+
+            List<WorkspaceSummary> all = catalog.findAll();
+
+            assertThat(all).extracting(WorkspaceSummary::id).containsExactly(alphaLower, alphaUpper, suspended, zeta);
+            assertThat(all)
+                    .extracting(WorkspaceSummary::companyName)
+                    .containsExactly("alpha", "Alpha", "Mid Co", "zeta");
+            assertThat(all)
+                    .extracting(WorkspaceSummary::status)
+                    .containsExactly(
+                            WorkspaceStatus.ACTIVE,
+                            WorkspaceStatus.ACTIVE,
+                            WorkspaceStatus.SUSPENDED,
+                            WorkspaceStatus.ACTIVE);
+            assertThat(catalog.findById(suspended).orElseThrow().companyName()).isEqualTo("Mid Co");
+            for (WorkspaceSummary summary : all) {
+                for (int n : new int[] {1, 2, 3, 4}) {
+                    assertThat(summary.toString())
+                            .doesNotContain("db_marker_" + n, "user_marker_" + n, "secret_marker_" + n);
+                }
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("AC-004.30 countByStatus counts each status; both statuses are always present")
+    void countByStatusCountsEachStatus_AC_004_30() {
+        withCatalog((catalog, context) -> {
+            try (Connection connection = registryConnection()) {
+                insertWorkspace(connection, 1, "one", "ACTIVE", "a.test", null, null, null);
+                insertWorkspace(connection, 2, "two", "SUSPENDED", "b.test", null, null, null);
+                insertWorkspace(connection, 3, "three", "SUSPENDED", "c.test", null, null, null);
+            }
+            assertThat(catalog.countByStatus())
+                    .containsOnlyKeys(WorkspaceStatus.ACTIVE, WorkspaceStatus.SUSPENDED)
+                    .containsEntry(WorkspaceStatus.ACTIVE, 1L)
+                    .containsEntry(WorkspaceStatus.SUSPENDED, 2L);
+
+            try (Connection connection = registryConnection();
+                    Statement statement = connection.createStatement()) {
+                statement.executeUpdate("DELETE FROM tenant_workspace WHERE status = 'SUSPENDED'");
+            }
+            assertThat(catalog.countByStatus())
+                    .containsOnlyKeys(WorkspaceStatus.ACTIVE, WorkspaceStatus.SUSPENDED)
+                    .containsEntry(WorkspaceStatus.ACTIVE, 1L)
+                    .containsEntry(WorkspaceStatus.SUSPENDED, 0L);
+        });
+    }
+
+    @Test
+    @DisplayName(
+            "AC-004.30 edge 94 no Workspace: countByStatus is {ACTIVE=0, SUSPENDED=0} and findAll is an empty list")
+    void noWorkspaceCountsZeroAndListsNothing_AC_004_30_edge_94() {
+        withCatalog((catalog, context) -> {
+            assertThat(catalog.findAll()).isNotNull().isEmpty();
+            Map<WorkspaceStatus, Long> counts = catalog.countByStatus();
+            assertThat(counts).hasSize(2);
+            assertThat(counts).containsEntry(WorkspaceStatus.ACTIVE, 0L).containsEntry(WorkspaceStatus.SUSPENDED, 0L);
         });
     }
 
@@ -600,7 +686,7 @@ class WorkspaceCatalogIT {
         }
     }
 
-    /** Every column; the connection markers {@code db_marker_n}, {@code user_marker_n}, {@code secret_marker_n}. */
+    /** Company name defaults to the site name. */
     private static UUID insertWorkspace(
             Connection connection,
             int n,
@@ -611,21 +697,39 @@ class WorkspaceCatalogIT {
             String jiraSiteUrl,
             String jiraCloudId)
             throws SQLException {
+        return insertWorkspace(
+                connection, n, siteName, siteName, status, googleDomain, organizationId, jiraSiteUrl, jiraCloudId);
+    }
+
+    /** Every column; the connection markers {@code db_marker_n}, {@code user_marker_n}, {@code secret_marker_n}. */
+    private static UUID insertWorkspace(
+            Connection connection,
+            int n,
+            String siteName,
+            String companyName,
+            String status,
+            String googleDomain,
+            String organizationId,
+            String jiraSiteUrl,
+            String jiraCloudId)
+            throws SQLException {
         UUID id = UUID.randomUUID();
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO tenant_workspace (workspace_id, site_name, status, db_name, db_user, db_password, "
-                        + "schema_version, jira_site_url, jira_cloud_id, google_domain, keycloak_organization_id, "
-                        + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '1', ?, ?, ?, ?, now(), now())")) {
+                "INSERT INTO tenant_workspace (workspace_id, site_name, company_name, status, db_name, db_user, "
+                        + "db_password, schema_version, jira_site_url, jira_cloud_id, google_domain, "
+                        + "keycloak_organization_id, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, '1', ?, ?, ?, ?, now(), now())")) {
             statement.setObject(1, id);
             statement.setString(2, siteName);
-            statement.setString(3, status);
-            statement.setString(4, "db_marker_" + n);
-            statement.setString(5, "user_marker_" + n);
-            statement.setString(6, "v1:secret_marker_" + n);
-            statement.setString(7, jiraSiteUrl);
-            statement.setString(8, jiraCloudId);
-            statement.setString(9, googleDomain);
-            statement.setString(10, organizationId);
+            statement.setString(3, companyName);
+            statement.setString(4, status);
+            statement.setString(5, "db_marker_" + n);
+            statement.setString(6, "user_marker_" + n);
+            statement.setString(7, "v1:secret_marker_" + n);
+            statement.setString(8, jiraSiteUrl);
+            statement.setString(9, jiraCloudId);
+            statement.setString(10, googleDomain);
+            statement.setString(11, organizationId);
             statement.executeUpdate();
         }
         return id;
