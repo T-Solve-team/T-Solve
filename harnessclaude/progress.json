@@ -727,8 +727,8 @@
       }
     },
     "notification": {
-      "status": "decomposed",
-      "currentPhase": "decompose",
+      "status": "planned",
+      "currentPhase": "plan",
       "features": {
         "notification-persistence": "pending",
         "notification-read-api": "pending",
@@ -741,7 +741,7 @@
         "notification-list-and-actions": "pending",
         "notification-bell-stream": "pending"
       },
-      "lastUpdated": "2026-12-07T15:08:36.933Z"
+      "lastUpdated": "2026-12-07T15:11:20.137Z"
     },
     "knowledge-gap": {
       "status": "decomposed",

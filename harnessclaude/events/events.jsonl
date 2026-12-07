@@ -2642,3 +2642,5 @@
 {"ts":"2026-12-07T15:08:36.806Z","type":"feature-status","module":"notification","feature":"notification-bell","from":null,"to":"pending"}
 {"ts":"2026-12-07T15:08:36.884Z","type":"feature-status","module":"notification","feature":"notification-list-and-actions","from":null,"to":"pending"}
 {"ts":"2026-12-07T15:08:36.934Z","type":"feature-status","module":"notification","feature":"notification-bell-stream","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:10:51.007Z","type":"spec-approved","module":"notification","specHash":"f6bd1b992ac0a3b7c1db5bfb44425e30836098abeb1888dc7dbd752ad8ba7d28"}
+{"ts":"2026-12-07T15:11:20.141Z","type":"module-status","module":"notification","from":"decomposed","to":"planned"}
