@@ -378,9 +378,14 @@
         "suggestion-history-api": "passing",
         "suggestion-generation": "passing",
         "jira-site": "passing",
-        "managed-projects": "passing"
+        "managed-projects": "passing",
+        "issue-classification": "pending",
+        "suggestion-wrong-mark": "pending",
+        "issue-assist-api": "pending",
+        "issue-assist-screen": "pending",
+        "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-11-17T10:17:33.860Z",
+      "lastUpdated": "2026-12-05T18:26:52.407Z",
       "branch": "feat/triage",
       "repos": [
         "default"

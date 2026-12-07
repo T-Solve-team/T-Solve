@@ -65,7 +65,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
 
 tsolve:
   wiki:
@@ -95,6 +95,9 @@ tsolve:
     public-url-pattern: ${FILE_STORAGE_PUBLIC_URL_PATTERN:}
     url-ttl-seconds: ${FILE_STORAGE_URL_TTL_SECONDS:300}
     max-bytes: ${FILE_STORAGE_MAX_BYTES:10485760}
+  # Workspace gauges (STORY-016): minutes between two measurements in the web process; empty = 15, at least 1.
+  metrics:
+    interval-minutes: ${TENANT_METRICS_INTERVAL_MINUTES:}
   worker:
     enabled: ${TSOLVE_WORKER_ENABLED:false}
     # The web process alone: queue tenant jobs (the suggestion job) for the worker process; needs outbox-enabled (BUG-342).
