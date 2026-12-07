@@ -38,6 +38,8 @@ public record JiraUserSnapshot(
         NOT_A_PERSON,
         INACTIVE,
         EMAIL_HIDDEN,
-        OUTSIDE_DOMAIN
+        OUTSIDE_DOMAIN,
+        OTHER_WORKSPACE,
+        IDENTITY_CONFLICT
     }
 }

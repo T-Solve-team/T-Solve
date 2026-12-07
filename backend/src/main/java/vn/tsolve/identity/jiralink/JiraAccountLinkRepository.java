@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -29,10 +31,7 @@ public class JiraAccountLinkRepository {
      * keeps the Account's earlier link.
      */
     public void upsert(JiraAccountLink link) {
-        jdbc.update(
-                "DELETE FROM jira_account_links WHERE account_id = ? AND tracker_account_id <> ?",
-                link.accountId(),
-                link.trackerAccountId());
+        deleteOtherLink(link);
         jdbc.update(
                 "INSERT INTO jira_account_links (tracker_account_id, account_id, linked_at) VALUES (?, ?, ?) "
                         + "ON CONFLICT (tracker_account_id) DO UPDATE "
@@ -40,6 +39,37 @@ public class JiraAccountLinkRepository {
                 link.trackerAccountId(),
                 link.accountId(),
                 Timestamp.from(link.linkedAt()));
+    }
+
+    /** Replaces a link in the sync transaction without taking a tracker account linked by a competing writer. */
+    public boolean replaceForSync(JiraAccountLink link) {
+        return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> {
+            var savepoint = connection.setSavepoint();
+            boolean recorded;
+            try {
+                deleteOtherLink(link);
+                recorded = jdbc.update("""
+                        INSERT INTO jira_account_links (tracker_account_id, account_id, linked_at) VALUES (?, ?, ?)
+                        ON CONFLICT (tracker_account_id) DO NOTHING
+                        """, link.trackerAccountId(), link.accountId(), Timestamp.from(link.linkedAt()))
+                        == 1;
+            } catch (DataAccessException failure) {
+                recorded = false;
+            }
+            if (!recorded) {
+                // Keep the earlier link and report IDENTITY_CONFLICT if replacement fails (AC-001.79, AC-013.25).
+                connection.rollback(savepoint);
+            }
+            connection.releaseSavepoint(savepoint);
+            return recorded;
+        }));
+    }
+
+    private void deleteOtherLink(JiraAccountLink link) {
+        jdbc.update(
+                "DELETE FROM jira_account_links WHERE account_id = ? AND tracker_account_id <> ?",
+                link.accountId(),
+                link.trackerAccountId());
     }
 
     /** The account each of these tracker accounts is linked to, whatever its status; unlinked ones are absent. */
