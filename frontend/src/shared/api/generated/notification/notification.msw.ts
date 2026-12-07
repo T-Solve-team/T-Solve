@@ -49,6 +49,10 @@ export const getGetUnreadNotificationCountResponseMock = (
   overrideResponse: Partial<Extract<UnreadNotificationCount, object>> = {},
 ): UnreadNotificationCount => ({ count: faker.number.int({ min: 0 }), ...overrideResponse });
 
+export const getMarkAllNotificationsReadResponseMock = (
+  overrideResponse: Partial<Extract<UnreadNotificationCount, object>> = {},
+): UnreadNotificationCount => ({ count: faker.number.int({ min: 0 }), ...overrideResponse });
+
 export const getListNotificationsMockHandler = (
   overrideResponse?:
     | NotificationPage
@@ -94,7 +98,54 @@ export const getGetUnreadNotificationCountMockHandler = (
     options,
   );
 };
+
+export const getMarkAllNotificationsReadMockHandler = (
+  overrideResponse?:
+    | UnreadNotificationCount
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<UnreadNotificationCount> | UnreadNotificationCount),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    '*/api/v1/notifications/read-all',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getMarkAllNotificationsReadResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getMarkNotificationReadMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ notificationId: string }>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ notificationId: string }>(
+    '*/api/v1/notifications/:notificationId/read',
+    async (info: Parameters<HttpResponseResolver<{ notificationId: string }>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
 export const getNotificationMock = () => [
   getListNotificationsMockHandler(),
   getGetUnreadNotificationCountMockHandler(),
+  getMarkAllNotificationsReadMockHandler(),
+  getMarkNotificationReadMockHandler(),
 ];

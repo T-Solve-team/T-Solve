@@ -6,12 +6,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
+import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,5 +56,24 @@ public class NotificationController {
     public ResponseEntity<UnreadNotificationCount> getUnreadNotificationCount(
             @AuthenticationPrincipal TSolveUser user) {
         return ResponseEntity.ok(notifications.unreadCount(user.id()));
+    }
+
+    @PostMapping("/{notificationId}/read")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(operationId = "markNotificationRead", summary = "Mark one of your notifications as read")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    @ApiResponse(responseCode = "404", description = "MSG04")
+    public ResponseEntity<Void> markNotificationRead(
+            @AuthenticationPrincipal TSolveUser user, @PathVariable UUID notificationId) {
+        notifications.markRead(user.id(), notificationId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/read-all")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(operationId = "markAllNotificationsRead", summary = "Mark all your unread notifications as read")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    public ResponseEntity<UnreadNotificationCount> markAllNotificationsRead(@AuthenticationPrincipal TSolveUser user) {
+        return ResponseEntity.ok(notifications.markAllRead(user.id()));
     }
 }

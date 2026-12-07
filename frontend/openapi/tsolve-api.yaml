@@ -1293,6 +1293,39 @@ paths:
                 $ref: '#/components/schemas/UnreadNotificationCount'
         '401':
           $ref: '#/components/responses/Problem'
+  /api/v1/notifications/read-all:
+    post:
+      tags: [notification]
+      operationId: markAllNotificationsRead
+      summary: Mark all unread notifications of the signed-in Account in this Workspace as read (AC-003.6).
+      responses:
+        '200':
+          description: The number of notifications changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadNotificationCount'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/notifications/{notificationId}/read:
+    post:
+      tags: [notification]
+      operationId: markNotificationRead
+      summary: Mark one notification as read; a repeat keeps the first read time (AC-003.5).
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Marked as read, or already read.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
   /api/v1/me:
     get:
       tags: [session]

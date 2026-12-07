@@ -11,4 +11,10 @@ public interface NotificationReadService {
     Page<NotificationResponse> list(UUID accountId, boolean unreadOnly, Pageable page);
 
     UnreadNotificationCount unreadCount(UUID accountId);
+
+    /** Keeps the first read time; a missing or foreign id is a 404 (MSG04) that does not tell which. */
+    void markRead(UUID accountId, UUID notificationId);
+
+    /** Returns how many notifications changed. */
+    UnreadNotificationCount markAllRead(UUID accountId);
 }

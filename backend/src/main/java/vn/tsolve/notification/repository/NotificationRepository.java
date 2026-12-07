@@ -76,6 +76,36 @@ public class NotificationRepository {
                 .single();
     }
 
+    /** Conditional write: only an unread row of the recipient changes, so the first read time survives (AC-003.5). */
+    public int markRead(UUID notificationId, UUID recipientId) {
+        return jdbc.sql("""
+                        UPDATE notification SET read_at = now()
+                        WHERE notification_id = :id AND recipient_account_id = :recipientId AND read_at IS NULL
+                        """)
+                .param("id", notificationId)
+                .param("recipientId", recipientId)
+                .update();
+    }
+
+    public boolean existsFor(UUID notificationId, UUID recipientId) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM notification
+                        WHERE notification_id = :id AND recipient_account_id = :recipientId
+                        """)
+                        .param("id", notificationId)
+                        .param("recipientId", recipientId)
+                        .query(Long.class)
+                        .single()
+                > 0;
+    }
+
+    public int markAllRead(UUID recipientId) {
+        return jdbc.sql("""
+                        UPDATE notification SET read_at = now()
+                        WHERE recipient_account_id = :recipientId AND read_at IS NULL
+                        """).param("recipientId", recipientId).update();
+    }
+
     private static Notification map(ResultSet row, int index) throws SQLException {
         var readAt = row.getObject("read_at", OffsetDateTime.class);
         return new Notification(
