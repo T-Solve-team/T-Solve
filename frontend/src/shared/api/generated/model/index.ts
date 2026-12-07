@@ -34,6 +34,7 @@ export * from './chatbotRating';
 export * from './chatbotRatingRating';
 export * from './chatbotTurn';
 export * from './citedSolution';
+export * from './citedSolutionStatus';
 export * from './createDepartmentRequest';
 export * from './createManualTicketBody';
 export * from './createProjectRequest';

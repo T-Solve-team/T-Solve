@@ -51,11 +51,15 @@ class SolutionRetrievalImplTest {
         when(row.getResolutionSteps()).thenReturn("steps");
         when(row.getWorkaround()).thenReturn("  \n ");
         when(row.getScopeOfApplicability()).thenReturn("scope");
+        when(row.getStatus()).thenReturn("PUBLISHED");
         when(row.getSimilarity()).thenReturn(0.9);
         when(repository.nearest(anyString(), anyDouble(), anyInt())).thenReturn(List.of(row));
 
         assertThat(retrieval.nearest(vector(), 0.7, 5))
-                .containsExactly(new RetrievedSolution(ticket, "symptoms", "cause", "steps", null, "scope", 0.9));
+                .containsExactly(
+                        new RetrievedSolution(ticket, "symptoms", "cause", "steps", null, "scope", "PUBLISHED", 0.9));
+        when(row.getStatus()).thenReturn("NEEDS_UPDATE");
+        assertThat(retrieval.nearest(vector(), 0.7, 5).getFirst().status()).isEqualTo("NEEDS_UPDATE");
         when(row.getWorkaround()).thenReturn("temporary fix");
         assertThat(retrieval.nearest(vector(), 0.7, 5).getFirst().workaround()).isEqualTo("temporary fix");
         when(row.getSymptoms()).thenReturn(" ");
@@ -71,6 +75,7 @@ class SolutionRetrievalImplTest {
                         "resolutionSteps",
                         "workaround",
                         "scopeOfApplicability",
+                        "status",
                         "similarity");
     }
 

@@ -5695,7 +5695,7 @@ components:
           $ref: '#/components/schemas/CitedSolution'
     CitedSolution:
       type: object
-      required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability]
+      required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability, status]
       properties:
         symptoms:
           type: [string, 'null']
@@ -5707,6 +5707,9 @@ components:
           type: [string, 'null']
         scopeOfApplicability:
           type: [string, 'null']
+        status:
+          type: string
+          enum: [PUBLISHED, NEEDS_UPDATE]
     ChatbotRating:
       type: object
       required: [rating]
