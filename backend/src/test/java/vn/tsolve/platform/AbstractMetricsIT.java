@@ -60,6 +60,9 @@ abstract class AbstractMetricsIT {
     static final String DOMAIN = "tsolve.test";
     static final String HOST_A = "a." + DOMAIN;
     static final String HOST_B = "b." + DOMAIN;
+    static final String HOST_API = "api." + DOMAIN;
+    /** The Jira site of Workspace {@code a}. */
+    static final String CLOUD_ID_A = "0a0a0a0a-0000-4000-8000-00000000000a";
 
     @Autowired
     protected MockMvc mvc;
@@ -119,7 +122,7 @@ abstract class AbstractMetricsIT {
 
                 @Override
                 public Optional<WorkspaceSummary> findByCloudId(String cloudId) {
-                    return Optional.empty();
+                    return CLOUD_ID_A.equals(cloudId) ? Optional.of(WORKSPACE_A) : Optional.empty();
                 }
 
                 @Override

@@ -7,6 +7,12 @@ describe('audit date filters', () => {
     if (isAuditAction(action)) expect(ACTION_LABELS[action]).toBe('Folder change');
   });
 
+  it('AC-002.16 labels knowledge source changes and accepts them as an action filter', () => {
+    const action = 'KNOWLEDGE_SOURCE_CHANGE';
+    expect(isAuditAction(action)).toBe(true);
+    if (isAuditAction(action)) expect(ACTION_LABELS[action]).toBe('Knowledge source change');
+  });
+
   it('AC-001.14 leaves dates unrestricted when both are absent', () => {
     expect(dateRange(null, null)).toEqual({ valid: true });
   });
