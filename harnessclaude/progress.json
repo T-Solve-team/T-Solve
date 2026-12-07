@@ -166,19 +166,19 @@
         "jira-user-sync-runner": "passing",
         "jira-user-sync-tab-status": "passing",
         "jira-account-user-ui": "passing",
-        "jira-account-status-ui": "in-progress",
+        "jira-account-status-ui": "passing",
         "first-admin-has-signed-in": "pending",
         "active-users-24h-gauge": "pending",
         "jira-user-sync-gauges": "pending",
         "ops-grafana-client": "pending"
       },
-      "lastUpdated": "2026-12-07T20:26:19.805Z",
+      "lastUpdated": "2026-12-07T20:45:13.893Z",
       "branch": "feat/identity",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "d6b8cf5cee508bccf1761330dcc776ae0edc0ec1"
+        "default": "cc47f43f3f6540843809aebe592631b67a5024dc"
       }
     },
     "workspace": {
