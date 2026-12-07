@@ -84,6 +84,7 @@
     <include file="changes/061-identity-jira-mapping.sql" relativeToChangelogFile="true"/>
     <include file="changes/062-identity-account-jira-source.sql" relativeToChangelogFile="true"/>
     <include file="changes/063-identity-account-handover.sql" relativeToChangelogFile="true"/>
+    <include file="changes/064-identity-project-handover-pending.sql" relativeToChangelogFile="true"/>
 
     <!-- Last element, run on every update: gives every table above the policy tenant_guard (KAN-253, AC-001.31). -->
     <changeSet id="053-platform-tenant-guard-policies" author="platform" runAlways="true" runOnChange="true"

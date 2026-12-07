@@ -56,6 +56,7 @@ import vn.tsolve.identity.repository.JiraUserSyncRepository;
 import vn.tsolve.identity.repository.UserRoleUpdateRepository;
 import vn.tsolve.identity.service.JiraSyncAuditLog;
 import vn.tsolve.identity.service.JiraUserReconciler;
+import vn.tsolve.identity.service.ProjectHandoverService;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.identity.service.WorkspaceEmailRegistry;
 import vn.tsolve.identity.service.impl.JiraUserReconcilerImpl;
@@ -128,6 +129,9 @@ class JiraUserReconciliationIT {
 
     @Autowired
     private ProjectRoles projectRoles;
+
+    @Autowired
+    private ProjectHandoverService projectHandovers;
 
     @Autowired
     private MockMvc mvc;
@@ -547,7 +551,16 @@ class JiraUserReconciliationIT {
     void failsBeforeAnyWritesWhenAuditPortIsMissing_AC_013_20() {
         UUID id = account("existing", "JIRA", "ACTIVE", null);
         var withoutAudit = new JiraUserReconcilerImpl(
-                scope, repository, updates, handovers, mappings, links, registry, Optional.empty(), clock);
+                scope,
+                repository,
+                updates,
+                handovers,
+                mappings,
+                links,
+                registry,
+                Optional.empty(),
+                clock,
+                projectHandovers);
         assertThatThrownBy(() -> scope.runIn(
                         ACME, () -> transactions.execute(status -> withoutAudit.reconcile(snapshot(user("new"))))))
                 .isInstanceOf(IllegalStateException.class)

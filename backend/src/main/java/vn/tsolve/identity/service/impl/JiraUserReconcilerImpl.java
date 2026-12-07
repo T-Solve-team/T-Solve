@@ -38,6 +38,7 @@ import vn.tsolve.identity.repository.JiraUserSyncRepository.AccountState;
 import vn.tsolve.identity.repository.UserRoleUpdateRepository;
 import vn.tsolve.identity.service.JiraSyncAuditLog;
 import vn.tsolve.identity.service.JiraUserReconciler;
+import vn.tsolve.identity.service.ProjectHandoverService;
 import vn.tsolve.identity.service.WorkspaceEmailRegistry;
 import vn.tsolve.identity.signin.IdentityClock;
 import vn.tsolve.identity.signin.port.TenantScope;
@@ -57,6 +58,7 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
     private final WorkspaceEmailRegistry registry;
     private final Optional<JiraSyncAuditLog> audit;
     private final IdentityClock clock;
+    private final ProjectHandoverService projectHandovers;
 
     public JiraUserReconcilerImpl(
             TenantScope scope,
@@ -67,7 +69,8 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
             JiraAccountLinkRepository links,
             WorkspaceEmailRegistry registry,
             Optional<JiraSyncAuditLog> audit,
-            IdentityClock clock) {
+            IdentityClock clock,
+            ProjectHandoverService projectHandovers) {
         this.scope = scope;
         this.repository = repository;
         this.updates = updates;
@@ -77,11 +80,18 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         this.registry = registry;
         this.audit = audit;
         this.clock = clock;
+        this.projectHandovers = projectHandovers;
     }
 
     @Override
     @Transactional
     public Result reconcile(JiraUserSnapshot snapshot) {
+        return reconcile(UUID.randomUUID(), snapshot);
+    }
+
+    @Override
+    @Transactional
+    public Result reconcile(UUID runId, JiraUserSnapshot snapshot) {
         JiraSyncAuditLog auditLog = audit.orElseThrow(() -> new IllegalStateException("audit port missing"));
         UUID workspace = scope.currentWorkspaceId();
         updates.serializeUpdates();
@@ -156,8 +166,9 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         reconcileMemberships(snapshot, before, activeProjects, synchronizedAccounts);
         repository.deriveProjectRoles();
         Set<UUID> warned = deactivateMissing(before, present);
-        return auditChanges(
-                auditLog, before, repository.accounts(), Set.copyOf(synchronizedAccounts.values()), warned, skipped);
+        List<AccountState> after = repository.accounts();
+        projectHandovers.stage(runId, before, after);
+        return auditChanges(auditLog, before, after, Set.copyOf(synchronizedAccounts.values()), warned, skipped);
     }
 
     private Optional<UUID> applyUser(
