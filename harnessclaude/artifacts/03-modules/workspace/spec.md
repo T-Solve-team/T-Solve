@@ -6,12 +6,13 @@ owner: BA
 
 # Spec: workspace
 
-Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Update Department (Jira KAN-121: the rename, STORY-003..STORY-004, and the default Project, STORY-012..STORY-013) and UC-10 Workspace Setup and UC-11 Workspace Settings, company information (Jira KAN-119, STORY-005..STORY-011; Jira access as the T-Solve Jira App, KAN-349, STORY-014). Source: SRS v3460, folder `Sua_31-10` (UC-10, UC-11, UC-12, UC-13; screens 2.1, 2.2 and 2.3; GBR-17, GBR-19, GBR-21, GBR-29, GBR-37, GBR-40; MSG01, MSG02, MSG04, MSG05, MSG06, MSG07, MSG08, MSG43, MSG156, MSG157). Decisions: KAN-120 `artifacts/04-plans/workspace/iteration-1/kan-120-decisions.md`, KAN-121 `kan-121-decisions.md` (written `K121-D6` in design.md); KAN-119 the master design's "Decisions made without the user (KAN-119)" (D1–D30) and `iteration-1/kan-119/design.md`.
+Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Update Department (Jira KAN-121: the rename, STORY-003..STORY-004, and the default Project, STORY-012..STORY-013) and UC-10 Workspace Setup and UC-11 Workspace Settings, company information (Jira KAN-119, STORY-005..STORY-011; Jira access as the T-Solve Jira App, KAN-349, STORY-014), and the Issue Assist redesign's Working hours and Suspended state (Jira KAN-507, WP-08, STORY-016..STORY-018; brief `02-discovery/issue-assist-redesign.md` story 70). Source: SRS v3460, folder `Sua_31-10` (UC-10, UC-11, UC-12, UC-13; screens 2.1, 2.2 and 2.3; GBR-17, GBR-19, GBR-21, GBR-29, GBR-37, GBR-40; MSG01, MSG02, MSG04, MSG05, MSG06, MSG07, MSG08, MSG43, MSG156, MSG157). Decisions: KAN-120 `artifacts/04-plans/workspace/iteration-1/kan-120-decisions.md`, KAN-121 `kan-121-decisions.md` (written `K121-D6` in design.md); KAN-119 the master design's "Decisions made without the user (KAN-119)" (D1–D30) and `iteration-1/kan-119/design.md`.
 
 ## Changelog
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-06 | STORY-005, STORY-006, STORY-007, STORY-009, STORY-010, new STORY-016, new STORY-017, new STORY-018 | **Issue Assist redesign, WP-08 (KAN-507): Working hours and the Suspended state.** New STORY-016 (Working hours in Setup and in the Workspace update: one window from a start to an end time on 30-minute steps, the working weekdays and an IANA time zone; default 08:00–17:00, Monday–Friday, Asia/Ho_Chi_Minh; AC-016.1 to AC-016.13), STORY-017 (the fields on 2.1 Setup and in "Company information" on 2.2, AC-017.1 to AC-017.8) and STORY-018 (the ports `WorkingHours` and `WorkspaceSuspension` that `tracker` declared, TR4 and TR5; AC-018.1 to AC-018.12). AC-005.1, AC-005.12, AC-006.2, AC-007.1, AC-007.8, AC-009.2, AC-010.1 and AC-010.3 reworded to carry `workingHours`; requirements 18 to 20 added; a new changeset adds the four columns with the default to every `workspace` row | Brief `issue-assist-redesign.md` story 70 and "Working hours"; tracker TR4, TR5 and its "Required from other modules". User decisions 06/12: in Setup (prefilled with the default), one window for every chosen weekday on 30-minute steps (no per-day hours, no overnight window), any IANA time zone, on 2.2 in the "Company information" form with one Save, the port gives the value and the working-time arithmetic (`plus`, `between`), `workspace` wraps the platform catalog's status as `isSuspended()` |
 | 2026-12-01 | STORY-010, STORY-015 | **Ticket trackers section on 2.2 (KAN-494).** AC-010.1 no longer shows the Jira site address and the Jira App line in company information; AC-010.10 moves that status to the new STORY-015 (AC-015.1 to AC-015.6): a "Ticket trackers" table with one row for the Workspace's Jira site, and a read-only Tracker Detail popup kept as `?tracker=jira`. Frontend only, from the existing `GET /api/v1/workspace`; the API and the backend do not change | User, 2026-12-01: Jira only, existing data only (no Projects count, no Connected by), detail as a popup (KAN-494) |
 | 2026-12-01 | STORY-004, STORY-013 | **2.3 Department Detail becomes a popup on 2.2 (KAN-493).** Reworded AC-004.1, AC-004.2, AC-004.4, AC-004.5, AC-004.9, AC-004.12, AC-004.13 and AC-004.14; added AC-004.15 (the open popup lives in the address as `/workspace-settings?department=<departmentId>`) and AC-004.16 (no page route `/workspace-settings/departments/:departmentId`). STORY-013 means the popup where it says 2.3. Frontend only: the API, the backend and every other criterion stay | User, 2026-12-01: the popup is kept in the URL; it opens in view mode, then Edit (KAN-493) |
 | 2026-11-11 | STORY-001, STORY-002 | Initial spec: UC-12 Create Department | KAN-120 |
@@ -63,6 +64,16 @@ Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Updat
    and description (MSG157) (UC-13 step 3, GBR-40).
 17. A default Project that is not Active counts as none: the Department has no default Project until the Admin
    chooses another one (GBR-40).
+18. The Workspace has Working hours: one window from a start time to an end time, the same on every working weekday,
+   the working weekdays, and a time zone. The Admin sets them in Setup (prefilled with 08:00–17:00, Monday–Friday,
+   Asia/Ho_Chi_Minh) and changes them in Workspace Settings. Holidays, a different window per day and a window that
+   crosses midnight are not supported.
+19. Other modules count waiting times in Working hours through `workspace` (port `WorkingHours`): the countdown of
+   automatic closing (`tracker`), the review deadline (`ticket-review`), the mean time to resolve (`dashboard-audit`) and
+   the time shown in emails (`notification`). The arithmetic lives here once, so that every module counts the same.
+   A change of the Working hours applies to every calculation made after it is saved.
+20. `workspace` tells other modules whether the bound Workspace is Suspended (port `WorkspaceSuspension`), read from
+   the platform catalog, so that a job pauses its countdown while the Workspace is Suspended (tracker TR5).
 
 ### Non-Functional
 1. The name rules hold in the database: two requests sent at the same moment cannot create two Departments with one name.
@@ -177,10 +188,7 @@ These are known limits of the code this story builds on. They are not defects of
 - As the first Admin, I want to enter the company information and the Jira site once, so that users can work and
   Project Managers can connect Jira projects.
 - Acceptance:
-  - AC-005.1: WHEN an Admin calls `POST /api/v1/workspace/setup` with `companyName` and `jiraSiteUrl` while the
-    Workspace is not set up and every check passes, THE backend SHALL store the `workspace` row with the bound
-    Workspace's id as `workspace_id`, the normalised site address, the site's cloud id (AC-011.8), no Jira credential
-    and `sign_in_provider` `GOOGLE`, and answer 201 with the Workspace information of AC-006.2.
+  - AC-005.1: WHEN an Admin calls `POST /api/v1/workspace/setup` with `companyName` and `jiraSiteUrl` while the Workspace is not set up and every check passes, THE backend SHALL store the `workspace` row with the bound Workspace's id as `workspace_id`, the normalised site address, the site's cloud id (AC-011.8), the Working hours of AC-016.1, no Jira credential and `sign_in_provider` `GOOGLE`, and answer 201 with the Workspace information of AC-006.2.
   - AC-005.2: IF a required field is missing or blank, THEN THE backend SHALL answer 400 with `code` `MSG01` on that
     field and store nothing.
   - AC-005.3: IF `companyName` is longer than 100 characters or `jiraSiteUrl` longer than 200, THEN THE backend SHALL
@@ -197,8 +205,7 @@ These are known limits of the code this story builds on. They are not defects of
     `MSG61` on `jiraSiteUrl`, log the failure without its body, and store nothing.
   - AC-005.11: IF the Workspace is already set up (a row exists, or a concurrent Setup stored it first), THEN THE
     backend SHALL answer 409 with `code` `WORKSPACE_ALREADY_SET_UP` (a technical code with no user message: the web app redirects instead), change nothing and never overwrite the Jira site (GBR-24).
-  - AC-005.12: WHEN Setup succeeds, THE backend SHALL record one audit entry `TRACKER_CONFIGURATION_CHANGE`, target
-    type `WORKSPACE`, target id the Workspace id, with details `companyName` and `jiraSiteUrl`.
+  - AC-005.12: WHEN Setup succeeds, THE backend SHALL record one audit entry `TRACKER_CONFIGURATION_CHANGE`, target type `WORKSPACE`, target id the Workspace id, with details `companyName`, `jiraSiteUrl` and `workingHours`.
   - AC-005.13: IF the caller is signed in without the Admin role, THEN THE backend SHALL answer 403 and store nothing.
   - AC-005.14: IF the site's cloud id cannot be read or breaks AC-011.8, THEN THE backend SHALL answer 400 with
     `code` `MSG61` on `jiraSiteUrl`, log the failure without its body, and store nothing.
@@ -211,9 +218,7 @@ These are known limits of the code this story builds on. They are not defects of
 - Acceptance:
   - AC-006.1: THE `workspace` module SHALL implement `vn.tsolve.common.session.lookup.WorkspaceStatusLookup#isCompanyInformationEntered()`, which answers true exactly
     when the bound Workspace's tenant database has its `workspace` row (be-foundation AC-003.2).
-  - AC-006.2: WHEN an Admin calls `GET /api/v1/workspace` while the Workspace is set up, THE backend SHALL answer 200
-    with `companyName`, `jiraSiteUrl`, `jiraAppConnected` and `jiraAppTokenReceivedAt` (AC-006.6), and no field that
-    holds or hints at a token, and no cloud id.
+  - AC-006.2: WHEN an Admin calls `GET /api/v1/workspace` while the Workspace is set up, THE backend SHALL answer 200 with `companyName`, `jiraSiteUrl`, `jiraAppConnected` and `jiraAppTokenReceivedAt` (AC-006.6) and the stored `workingHours` (AC-016.1), and no field that holds or hints at a token, and no cloud id.
   - AC-006.3: IF the Workspace is not set up, THEN THE backend SHALL answer `GET /api/v1/workspace` with 404 and
     `code` `MSG60`.
   - AC-006.4: IF the caller of `GET /api/v1/workspace` does not have the Admin role, THEN THE backend SHALL answer
@@ -225,16 +230,14 @@ These are known limits of the code this story builds on. They are not defects of
 ### STORY-007: Update the Workspace information (UC-11, backend)
 - As the Admin, I want to edit the company name, so that T-Solve stays correct when the company changes.
 - Acceptance:
-  - AC-007.1: WHEN an Admin calls `PUT /api/v1/workspace` with `companyName` while the Workspace is set up and the
-    field is valid, THE backend SHALL store it and answer 200 with the Workspace information of AC-006.2.
+  - AC-007.1: WHEN an Admin calls `PUT /api/v1/workspace` with `companyName` and, optionally, `workingHours` while the Workspace is set up and every field is valid, THE backend SHALL store them (an absent `workingHours` keeps the stored one, AC-016.9) and answer 200 with the Workspace information of AC-006.2.
   - AC-007.3: IF `companyName` is missing or blank, THEN THE backend SHALL answer 400 with `code` `MSG01` on that
     field; IF it is longer than 100 characters, THEN THE backend SHALL answer 400 with `MSG02` on that field; in every
     case it changes nothing.
   - AC-007.6: WHEN an update is stored, THE backend SHALL not call Jira.
   - AC-007.7: IF the request carries `jiraSiteUrl`, `serviceAccountEmail` or `serviceAccountToken`, THEN THE backend
     SHALL ignore them and keep the stored site (the site is read-only, GBR-24).
-  - AC-007.8: WHEN an update is stored, THE backend SHALL record one audit entry `TRACKER_CONFIGURATION_CHANGE`,
-    target type `WORKSPACE`, with the old and new `companyName`.
+  - AC-007.8: WHEN an update is stored, THE backend SHALL record one audit entry `TRACKER_CONFIGURATION_CHANGE`, target type `WORKSPACE`, with the old and new `companyName` and, when they changed, the old and new `workingHours`.
   - AC-007.9: IF the Workspace is not set up, THEN THE backend SHALL answer `PUT /api/v1/workspace` with 404 and
     `code` `MSG60`.
   - AC-007.10: IF the caller does not have the Admin role, THEN THE backend SHALL answer 403 and change nothing.
@@ -257,8 +260,7 @@ These are known limits of the code this story builds on. They are not defects of
 - Acceptance:
   - AC-009.1: WHILE a signed-in Admin's `/me` has `workspaceReady` false, THE web app SHALL open 2.1 Workspace Setup
     and show `MSG60` (existing guard `RequireWorkspace`, fe-foundation AC-003.2).
-  - AC-009.2: THE screen SHALL have the fields Company name (at most 100 characters) and Jira site address (at most
-    200, placeholder `https://company.atlassian.net`), both required, and no service account field.
+  - AC-009.2: THE screen SHALL have the fields Company name (at most 100 characters) and Jira site address (at most 200, placeholder `https://company.atlassian.net`), both required, the Working hours fields of AC-017.1, and no service account field.
   - AC-009.3: WHEN the Admin clicks Save with an empty required field, THE screen SHALL show `MSG01` under that field
     and send nothing.
   - AC-009.4: WHEN the backend answers with a field error (`MSG01`, `MSG02`, `MSG61`, `MSG153`), THE screen SHALL show
@@ -271,11 +273,8 @@ These are known limits of the code this story builds on. They are not defects of
 ### STORY-010: Screen 2.2 Workspace Settings, company information section
 - As the Admin, I want to see and edit the Workspace information, so that I keep it correct.
 - Acceptance:
-  - AC-010.1: WHEN an Admin opens 2.2 Workspace Settings, THE screen SHALL load `GET /api/v1/workspace` and show in
-    "Company information" the company name as an editable field, and no Jira site address, Jira App line or service
-    account field (the Jira site is shown in the Ticket trackers section, STORY-015).
-  - AC-010.3: WHEN the Admin saves a valid company name, THE screen SHALL send `PUT /api/v1/workspace` with
-    `companyName` only and show `MSG05`.
+  - AC-010.1: WHEN an Admin opens 2.2 Workspace Settings, THE screen SHALL load `GET /api/v1/workspace` and show in "Company information" the company name and the Working hours fields of AC-017.1 holding the stored values, all editable, and no Jira site address, Jira App line or service account field (the Jira site is shown in the Ticket trackers section, STORY-015).
+  - AC-010.3: WHEN the Admin saves a valid company name and valid Working hours, THE screen SHALL send one `PUT /api/v1/workspace` with `companyName` and `workingHours` and show `MSG05`.
   - AC-010.4: WHEN the backend answers with a field error, THE screen SHALL show it under that field and keep the
     values entered.
   - AC-010.5: WHEN the Admin cancels, THE screen SHALL restore the loaded values and send nothing.
@@ -386,6 +385,60 @@ These are known limits of the code this story builds on. They are not defects of
   - AC-015.6: IF the Workspace cannot be loaded, THEN THE screen SHALL show no Ticket trackers section and no popup;
     the error state of AC-010.6 stands for both sections.
 
+### STORY-016: Working hours in Setup and in the Workspace update (KAN-507, backend)
+- As the Admin, I want to give my company's Working hours once at Setup and change them later, so that T-Solve
+  counts waiting times only when my people work.
+- In this story "the default" is start `08:00`, end `17:00`, weekdays Monday to Friday and time zone
+  `Asia/Ho_Chi_Minh`. A field error is a `fieldErrors` entry on the named field; each invalid field gets its own entry.
+- Acceptance:
+  - AC-016.1: THE Workspace information (AC-006.2) SHALL carry `workingHours` as `{start, end, weekdays, timeZone}`: `start` and `end` written `HH:mm`, `weekdays` a list of `MONDAY` … `SUNDAY` ordered Monday to Sunday, and `timeZone` an IANA time zone id.
+  - AC-016.2: WHEN a Setup request (AC-005.1) has no `workingHours`, THE backend SHALL store the default.
+  - AC-016.3: IF `workingHours` is given and its `start`, `end`, `weekdays` or `timeZone` is missing or null, THEN THE backend SHALL answer 400 with `code` `MSG01` on that field (`workingHours.start`, `workingHours.end`, `workingHours.weekdays`, `workingHours.timeZone`) and store nothing.
+  - AC-016.4: IF `start` or `end` is not a time from `00:00` to `23:30` on a 30-minute step written `HH:mm`, THEN THE backend SHALL answer 400 with `code` `MSG_NEW_WS_1` on that field and store nothing.
+  - AC-016.5: IF `start` is not earlier than `end`, THEN THE backend SHALL answer 400 with `code` `MSG_NEW_WS_2` on `workingHours.end` and store nothing (no window crosses midnight).
+  - AC-016.6: IF `weekdays` is empty, holds a value other than `MONDAY` … `SUNDAY`, or holds one day twice, THEN THE backend SHALL answer 400 with `code` `MSG_NEW_WS_3` on `workingHours.weekdays` and store nothing.
+  - AC-016.7: IF `timeZone` is not a region-based time zone id known to the backend's time zone rules (a fixed offset such as `+07:00` or `UTC+7` is refused), THEN THE backend SHALL answer 400 with `code` `MSG_NEW_WS_4` on `workingHours.timeZone` and store nothing.
+  - AC-016.8: IF a Setup request breaks AC-016.3 to AC-016.7, THEN THE backend SHALL refuse it before it reads the site's cloud id (AC-005.6), so that it calls nothing outside.
+  - AC-016.9: WHEN `PUT /api/v1/workspace` has no `workingHours`, THE backend SHALL keep the stored Working hours.
+  - AC-016.10: WHEN the stored Working hours are answered, THE backend SHALL return the weekdays ordered Monday to Sunday whatever order they were sent in.
+  - AC-016.11: WHEN this change is deployed, THE schema SHALL add to the `workspace` table, in a new changeset, the columns for start, end, weekdays and time zone, not null, and fill every existing row with the default.
+  - AC-016.12: WHEN only the Working hours change in an update, THE backend SHALL record the audit entry of AC-007.8 with the old and new `workingHours` and the unchanged `companyName`.
+  - AC-016.13: WHEN the Working hours are stored, THE backend SHALL not call Jira or the platform catalog.
+
+### STORY-017: Working hours on 2.1 Workspace Setup and 2.2 Workspace Settings (KAN-507)
+- As the Admin, I want the Working hours fields beside the company name, so that I set them up and correct them in
+  the same form.
+- Acceptance:
+  - AC-017.1: THE Working hours fields SHALL be a group titled "Working hours" holding "From" and "To" (selects of the times `00:00` to `23:30` every 30 minutes), "Working days" (seven checkboxes Monday … Sunday, in that order), "Time zone" (a searchable select of the IANA time zones the browser lists, plus the stored one when the browser does not list it) and the help text "T-Solve counts waiting times, such as automatic closing, only in these hours."
+  - AC-017.2: WHEN 2.1 Workspace Setup opens, THE Working hours fields SHALL hold the default of STORY-016, and Save SHALL send them as `workingHours` with the company name and the Jira site.
+  - AC-017.3: IF "To" is not later than "From" when the Admin clicks Save, THEN THE screen SHALL show `MSG_NEW_WS_2` under "To", send nothing and keep every value entered.
+  - AC-017.4: IF no working day is checked when the Admin clicks Save, THEN THE screen SHALL show `MSG_NEW_WS_3` under "Working days", send nothing and keep every value entered.
+  - AC-017.5: WHEN the backend answers with a field error on `workingHours.start`, `workingHours.end`, `workingHours.weekdays` or `workingHours.timeZone`, THE screen SHALL show the message under "From", "To", "Working days" or "Time zone" and keep every value entered.
+  - AC-017.6: WHEN the Admin cancels on 2.2 (AC-010.5), THE screen SHALL restore the loaded Working hours with the company name.
+  - AC-017.7: WHILE a save is running on 2.1 or 2.2, THE Working hours fields SHALL be disabled.
+  - AC-017.8: THE web app's message catalog SHALL hold `MSG_NEW_WS_1` "Choose a time on the hour or the half hour.", `MSG_NEW_WS_2` "The end of the working hours must be later than the start.", `MSG_NEW_WS_3` "Choose at least one working day." and `MSG_NEW_WS_4` "Choose a time zone from the list." as field messages.
+
+### STORY-018: Working hours and the Suspended state for other modules (KAN-507)
+- As `tracker`, `ticket-review`, `dashboard-audit` and `notification`, I want the Workspace's Working hours and
+  working-time arithmetic, and whether the Workspace is Suspended, so that every module counts waiting times the same
+  way and a countdown pauses while the Workspace is Suspended (tracker TR4, TR5).
+- In this story "the bound Workspace" is the one of the worker job running (`WorkerTenantService`) or else of the web
+  request (`TenantScope`), as in AC-008.1. "Working time" is the part of a period that falls, in the Workspace's time
+  zone, on a working weekday from `start` (included) to `end` (excluded).
+- Acceptance:
+  - AC-018.1: THE `workspace` module SHALL implement `WorkingHours.current()`, returning the stored Working hours of the bound Workspace.
+  - AC-018.2: IF the bound Workspace is not set up, THEN `WorkingHours` SHALL use the default of STORY-016.
+  - AC-018.3: IF no Workspace is bound, THEN every `WorkingHours` and `WorkspaceSuspension` method SHALL throw an `IllegalStateException` and use no default, so that no module counts in another Workspace's hours.
+  - AC-018.4: WHEN `WorkingHours.plus(from, workingTime)` is called, THE implementation SHALL return the earliest instant `t` such that the working time from `from` to `t` equals `workingTime`; a `from` outside working time starts counting at the next start of working time; a zero `workingTime` returns `from`.
+  - AC-018.5: IF `workingTime` is negative or either argument is null, THEN `plus` and `between` SHALL throw an `IllegalArgumentException`.
+  - AC-018.6: WHEN `WorkingHours.between(from, to)` is called, THE implementation SHALL return the working time from `from` to `to`, or zero when `to` is not later than `from`.
+  - AC-018.7: WHERE a working day's window is shortened or lengthened by a daylight-saving change of the time zone, THE implementation SHALL count the real elapsed time of that window.
+  - AC-018.8: WHILE the Working hours are the default, THE implementation SHALL return for `plus` from Friday 16:00 Asia/Ho_Chi_Minh with 8 hours Monday 15:00, and from that Monday 15:00 with 16 hours Wednesday 13:00 (the brief's X = 8 and Y = 16).
+  - AC-018.9: WHEN Working hours are saved, THE implementation SHALL use the new ones in every call made after the save commits; it SHALL keep no history and SHALL not recompute earlier results.
+  - AC-018.10: THE `workspace` module SHALL implement `WorkspaceSuspension.isSuspended()`, answering true exactly when the platform catalog (`WorkspaceCatalog.findById`) returns the bound Workspace with status `SUSPENDED` or finds no such Workspace.
+  - AC-018.11: IF the platform catalog cannot be read, THEN `isSuspended()` SHALL answer true and log an error naming only the Workspace id, so that a countdown pauses rather than closes an Issue while the state is unknown.
+  - AC-018.12: THE `WorkingHours` and `WorkspaceSuspension` implementations SHALL call no outside service and write nothing.
+
 ## Out of Scope
 - UC-14 and UC-15: Delete and Restore Department. Each comes through Change Mode when its Jira story starts (KAN-122, KAN-123).
 - The reader of the default Project: the Knowledge Chatbot issue form (UC-58, KAN-241 and KAN-242). It must offer only Departments whose default Project is Active (AC-012.3).
@@ -406,6 +459,11 @@ These are known limits of the code this story builds on. They are not defects of
 - `token_expiry_date`: stays null; Jira has no API to read it.
 - Turning issue creation off by leaving the service account empty (UC-11 alternative): T-Solve has no service
   account since KAN-349; Jira access comes from the installed Jira App.
+- Holidays in Working hours, a different window per weekday, a window that crosses midnight, and a history of past
+  Working hours (brief "Out of scope"; user decision 06/12).
+- Showing other times of 2.2 (Last update of AC-015.2) in the Working hours time zone: unchanged by KAN-507.
+- Pausing and resuming a countdown, and what counts as a lost Jira connection: `tracker` (TR5); this module only
+  answers `isSuspended()`. Suspending and reactivating a Workspace: `platform` and `platform-console`.
 
 ## Interface Contracts
 
@@ -508,6 +566,37 @@ Schema: changeset 042 added `jira_cloud_id VARCHAR(36)`; a new changeset clears 
 `service_account_api_token` (AC-011.11). Redis key per Workspace for the app token (STORY-014).
 ```
 
+Working hours and the Suspended state (KAN-507, STORY-016..STORY-018):
+
+```
+WorkspaceSetupRequest  { companyName, jiraSiteUrl, workingHours? }   // absent → the default (AC-016.2)
+WorkspaceUpdateRequest { companyName, workingHours? }                // absent → keep the stored one (AC-016.9)
+WorkspaceInfo          { …, workingHours }                           // always present (AC-016.1)
+WorkingHoursDto        { start "HH:mm", end "HH:mm",
+                         weekdays ["MONDAY" … "SUNDAY"], timeZone "Asia/Ho_Chi_Minh" }   all required
+
+// vn.tsolve.common.workspace — the ports tracker named (TR4, TR5); also for ticket-review, dashboard-audit, notification
+public interface WorkingHours {
+    WorkingHoursSettings current();                       // AC-018.1, AC-018.2
+    Instant plus(Instant from, Duration workingTime);     // AC-018.4
+    Duration between(Instant from, Instant to);           // AC-018.6
+}
+public record WorkingHoursSettings(LocalTime start, LocalTime end, Set<DayOfWeek> weekdays, ZoneId timeZone) {}
+public interface WorkspaceSuspension { boolean isSuspended(); }   // AC-018.10, AC-018.11
+```
+
+Added errors of `POST /api/v1/workspace/setup` and `PUT /api/v1/workspace`, all 400 with a field error:
+
+| `code` | Field | When |
+|--------|-------|------|
+| MSG01 | `workingHours.start`, `.end`, `.weekdays` or `.timeZone` | Missing or null in a given `workingHours` (AC-016.3) |
+| `MSG_NEW_WS_1` | `workingHours.start` or `workingHours.end` | Not `00:00`…`23:30` on a 30-minute step (AC-016.4) |
+| `MSG_NEW_WS_2` | `workingHours.end` | Not later than `start` (AC-016.5) |
+| `MSG_NEW_WS_3` | `workingHours.weekdays` | Empty, unknown day or a day twice (AC-016.6) |
+| `MSG_NEW_WS_4` | `workingHours.timeZone` | Not a region-based time zone id (AC-016.7) |
+
+`MSG_NEW_WS_1`…`MSG_NEW_WS_4` are provisional codes (texts in AC-017.8) until System_Messages gives them numbers.
+
 ### Required from other modules
 - identity: `GET /api/v1/users/departments` (Active Departments, sorted by name), `DepartmentRefResponse`, and the interim `TenantScope` port.
 - common: `AuditService.record`, `Roles.ADMIN`, `BusinessRuleException`, `GlobalExceptionHandler`.
@@ -524,6 +613,12 @@ Schema: changeset 042 added `jira_cloud_id VARCHAR(36)`; a new changeset clears 
   link of the same site on the same Workspace, so a Setup whose tenant commit failed can be retried.
 - `fe-foundation`: change request — `AppShell` renders no side menu on `paths.workspaceSetup` (SRS 2.1).
 - `dashboard-audit`: `AuditService.record(...)` and `AuditAction.TRACKER_CONFIGURATION_CHANGE`.
+- `platform` (KAN-507): `WorkspaceCatalog.findById(workspaceId)` with its `status` (`ACTIVE`, `SUSPENDED`; platform
+  AC-004.17), read by `WorkspaceSuspension` (AC-018.10). No change to the platform spec.
+
+Consumers of the ports of STORY-018 (they declared them; no change asked of them): `tracker` (`WorkingHours`,
+`WorkspaceSuspension`; TR4, TR5, AC-018.6, AC-018.7 of tracker), `ticket-review` (review deadline), `dashboard-audit`
+(mean time to resolve), `notification` (`WorkingHours.current().timeZone()` for the email time).
 
 ## Definition of Done
 - [ ] Every acceptance criterion has a test whose name cites its AC id (backend suffix `_AC_001_7`, frontend prefix `AC-002.6`)
@@ -537,3 +632,5 @@ Schema: changeset 042 added `jira_cloud_id VARCHAR(36)`; a new changeset clears 
 - [ ] `WORKSPACE_SECRET_KEY` documented in `.env.example`; no secret committed
 - [ ] The web app's message catalog holds `MSG61`, `MSG153`, `MSG156` and `MSG157` as System_Messages v3460 gives them (`MSG61` is
       no longer treated as Retired)
+- [ ] KAN-507: the Working hours changeset applies on an empty database and on one with a `workspace` row, which gets
+      the default; `WorkingHours` has unit tests for AC-018.4 to AC-018.8, including a time zone with daylight saving

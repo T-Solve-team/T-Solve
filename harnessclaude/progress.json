@@ -186,9 +186,13 @@
         "jira-check-reason-screen": "evaluating",
         "jira-app-token": "evaluating",
         "workspace-without-service-account": "evaluating",
-        "workspace-jira-app-status-screen": "evaluating"
+        "workspace-jira-app-status-screen": "evaluating",
+        "working-hours-calculator": "pending",
+        "working-hours-api": "pending",
+        "working-hours-ports": "pending",
+        "working-hours-screen": "pending"
       },
-      "lastUpdated": "2026-11-17T04:06:47.852Z",
+      "lastUpdated": "2026-12-06T10:33:28.782Z",
       "branch": "feat/workspace",
       "repos": [
         "default"
@@ -213,9 +217,21 @@
         "jira-integration-projects-table": "passing",
         "jira-integration-add-project": "passing",
         "jira-role-suggestions-backend": "evaluating",
-        "jira-role-suggestions-ui": "evaluating"
+        "jira-role-suggestions-ui": "evaluating",
+        "project-settings-schema": "pending",
+        "project-people-and-state": "pending",
+        "project-sync-listener": "pending",
+        "project-assist-ports": "pending",
+        "project-site-list-api": "pending",
+        "project-activation-api": "pending",
+        "project-detail-api": "pending",
+        "project-settings-api": "pending",
+        "jira-integration-admin-ui": "pending",
+        "project-detail-readonly-ui": "pending",
+        "project-settings-tab": "pending",
+        "project-retired-code-removal": "pending"
       },
-      "lastUpdated": "2026-11-17T19:25:13.474Z",
+      "lastUpdated": "2026-12-06T10:11:53.920Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -356,9 +372,14 @@
         "suggestion-history-api": "passing",
         "suggestion-generation": "passing",
         "jira-site": "passing",
-        "managed-projects": "passing"
+        "managed-projects": "passing",
+        "issue-classification": "pending",
+        "suggestion-wrong-mark": "pending",
+        "issue-assist-api": "pending",
+        "issue-assist-screen": "pending",
+        "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-11-17T10:17:33.860Z",
+      "lastUpdated": "2026-12-05T18:26:52.407Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -538,9 +559,19 @@
         "catalog-worker-tenant": "passing",
         "background-work-bound": "passing",
         "web-tenant-isolation": "passing",
-        "startup-migrator": "passing"
+        "startup-migrator": "passing",
+        "provisioning-rules": "pending",
+        "catalog-company-name": "passing",
+        "resend-invitation": "pending",
+        "ops-operator-audit": "pending",
+        "base-domain-host": "passing",
+        "tenant-metrics-tag": "pending",
+        "workspace-gauges": "pending",
+        "grafana-tenant-dashboard": "pending",
+        "tenant-alerts": "pending",
+        "workspace-restore": "pending"
       },
-      "lastUpdated": "2026-11-30T19:24:11.536Z",
+      "lastUpdated": "2026-12-06T12:25:36.926Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -550,10 +581,25 @@
       }
     },
     "platform-console": {
-      "status": "decomposed",
-      "currentPhase": "decompose",
-      "features": {},
-      "lastUpdated": "2026-10-24T23:56:42.775Z"
+      "status": "planned",
+      "currentPhase": "plan",
+      "features": {
+        "console-foundation": "pending",
+        "operator-audit": "pending",
+        "console-overview": "pending",
+        "workspace-load-api": "pending",
+        "workspace-load-screen": "pending",
+        "workspace-suspend": "pending",
+        "workspace-actions-screen": "pending",
+        "operator-audit-screen": "pending",
+        "signup-email-code": "pending",
+        "signup-submit": "pending",
+        "signup-emails": "pending",
+        "signup-screens": "pending",
+        "signup-review-api": "pending",
+        "signup-review-screen": "pending"
+      },
+      "lastUpdated": "2026-12-06T11:25:17.020Z"
     },
     "worker": {
       "status": "implementing",

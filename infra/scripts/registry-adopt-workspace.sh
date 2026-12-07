@@ -216,6 +216,7 @@ export ENC_DB_PASSWORD="$encrypted_pw"
 INSERT INTO tenant_workspace (
     workspace_id,
     site_name,
+    company_name,
     status,
     db_name,
     db_user,
@@ -229,6 +230,7 @@ INSERT INTO tenant_workspace (
 VALUES (
     :'ws_id'::uuid,
     :'site_name',
+    :'site_name', -- company_name: the site slug (AC-001.35)
     'ACTIVE',
     :'db_name',
     :'db_user',

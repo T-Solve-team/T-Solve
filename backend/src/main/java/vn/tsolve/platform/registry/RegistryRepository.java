@@ -1,10 +1,15 @@
 package vn.tsolve.platform.registry;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
@@ -15,7 +20,8 @@ import vn.tsolve.platform.dto.WorkspaceSummary;
 public class RegistryRepository {
 
     private static final String SUMMARY_COLUMNS =
-            "workspace_id, site_name, status, google_domain, keycloak_organization_id, jira_site_url, jira_cloud_id";
+            "workspace_id, site_name, company_name, status, google_domain, keycloak_organization_id, jira_site_url, jira_cloud_id";
+    private static final int SIZE_TIMEOUT_SECONDS = 10;
 
     private final JdbcClient jdbc;
 
@@ -91,6 +97,22 @@ public class RegistryRepository {
                 .list();
     }
 
+    /** Size in bytes of one Workspace database, read as the Registry user (needs {@code pg_read_all_stats}, D3). */
+    public long databaseSize(String dbName) {
+        // JdbcClient has no statement timeout: borrow its connection and set one on a statement of our own.
+        return jdbc.sql("SELECT 1").query((ResultSetExtractor<Long>) borrowed -> {
+            Connection connection = borrowed.getStatement().getConnection();
+            try (PreparedStatement size = connection.prepareStatement("SELECT pg_database_size(?)")) {
+                size.setQueryTimeout(SIZE_TIMEOUT_SECONDS);
+                size.setString(1, dbName);
+                try (ResultSet rows = size.executeQuery()) {
+                    rows.next();
+                    return rows.getLong(1);
+                }
+            }
+        });
+    }
+
     /** The tenant changelog version last applied to that Workspace's database (AC-001.15). */
     public void updateSchemaVersion(UUID workspaceId, String schemaVersion) {
         jdbc.sql("UPDATE tenant_workspace SET schema_version = ?, updated_at = now() WHERE workspace_id = ?")
@@ -104,6 +126,27 @@ public class RegistryRepository {
                 .param(status.name())
                 .query(RegistryRepository::mapSummary)
                 .list();
+    }
+
+    public List<WorkspaceSummary> findAll() {
+        return jdbc.sql("SELECT " + SUMMARY_COLUMNS + " FROM tenant_workspace "
+                        + "ORDER BY lower(company_name), site_name")
+                .query(RegistryRepository::mapSummary)
+                .list();
+    }
+
+    public Map<WorkspaceStatus, Long> countByStatus() {
+        Map<WorkspaceStatus, Long> counts = new EnumMap<>(WorkspaceStatus.class);
+        for (WorkspaceStatus status : WorkspaceStatus.values()) {
+            counts.put(status, 0L);
+        }
+        jdbc.sql("SELECT status, count(*) AS total FROM tenant_workspace GROUP BY status")
+                .query((rs, rowNum) -> {
+                    counts.put(WorkspaceStatus.valueOf(rs.getString("status")), rs.getLong("total"));
+                    return null;
+                })
+                .list();
+        return counts;
     }
 
     public Optional<WorkspaceSummary> linkJiraSite(UUID workspaceId, String siteUrl, String cloudId) {
@@ -134,6 +177,7 @@ public class RegistryRepository {
         return new WorkspaceSummary(
                 rs.getObject("workspace_id", UUID.class),
                 rs.getString("site_name"),
+                rs.getString("company_name"),
                 WorkspaceStatus.valueOf(rs.getString("status")),
                 rs.getString("google_domain"),
                 Optional.ofNullable(rs.getString("keycloak_organization_id")),

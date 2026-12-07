@@ -57,6 +57,16 @@ public class WorkspaceCatalogImpl implements WorkspaceCatalog {
     }
 
     @Override
+    public List<WorkspaceSummary> findAll() {
+        return registry.findAll();
+    }
+
+    @Override
+    public Map<WorkspaceStatus, Long> countByStatus() {
+        return registry.countByStatus();
+    }
+
+    @Override
     public WorkspaceSummary linkJiraSite(String siteUrl) {
         UUID workspaceId = tenantContext.requireWorkspaceId();
         URI site = normalizeSite(siteUrl);

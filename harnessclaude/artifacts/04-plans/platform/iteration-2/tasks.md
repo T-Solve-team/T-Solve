@@ -1,12 +1,12 @@
 ---
 module: platform
 date: 2026-11-04
-total_tasks: 4
+total_tasks: 13
 owner: Dev
 iteration: 2
 ---
 
-# Tasks: platform — iteration 2 (module seed data, and operations readiness after 15/11; DevOps Phase B)
+# Tasks: platform — iteration 2 (module seed data, operations readiness after 15/11 (DevOps Phase B), and WP-11 of 06/12)
 
 Spec: `artifacts/03-modules/platform/spec.md` · Design: `artifacts/04-plans/platform/iteration-2/design.md`
 (master: `artifacts/04-plans/platform/design.md`).
@@ -88,22 +88,34 @@ AC-014.5).
 **Assignee:** Trần Trung Hiếu (KAN-19, KAN-20, KAN-202); Jira sub-task KAN-273
 **After this task you can:** open `grafana.<base>` and see one dashboard for the backend, worker, PostgreSQL, Redis (memory, clients,
 commands per second) and Garage; stop Redis and see the "Redis unreachable" alert reach the alert channel.
-**Covers:** AC-014.6, AC-014.7, AC-014.8.
-**Design:** Infrastructure — Operations; Redis; Tooling decisions W3.
+**Covers:** AC-014.6, AC-014.7, AC-014.8; WP-11: AC-016.8 (the scrape every 15 s on the private network; the Caddy 404
+is Task 31), AC-016.15.
+**Design:** Infrastructure — Operations; Redis; Tooling decisions W3; Issue Assist redesign (WP-11) — Monitoring
+additions, decisions D5, D7.
 **Description:** `infra/compose.monitoring.yml` (Grafana Alloy as the one collector for metrics and container logs, Prometheus, Loki,
 Grafana), `infra/monitoring/alloy.river`, `prometheus.yml`, the dashboard and the alert rules as files (Grafana-managed
 alerts, no separate alert-routing service): Redis unreachable, Jobs database unreachable, Garage unreachable, a failed
 nightly backup, Redis memory near its limit. The backend and worker expose metrics (DevOps F4, owner Trần Hải Anh);
 `grafana.<base>` route and basic authentication in the main `Caddyfile`; variables `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_BASIC_AUTH_HASH`, `GRAFANA_ALERT_WEBHOOK_URL` in `.env.example`.
+**WP-11 additions (06/12):** Prometheus scrapes `backend:8080/actuator/prometheus` and `worker:8080/actuator/prometheus`
+every 15 seconds on the stack's private network (the endpoint is Task 31, which replaces F4; until it is merged the
+targets are down and the check below waits for it). Alerts "service down" for the backend web process, the worker,
+PostgreSQL and Keycloak when their health check fails for 2 minutes, on the same channel (AC-016.15). Each alert
+condition is a Prometheus recording rule tested with `promtool test rules`, and the Grafana-managed alert fires on its
+series (D7). The Caddy basic authentication of `grafana.<base>` and `GRAFANA_BASIC_AUTH_HASH` stay until Task 33
+replaces them with the sign-in through `tsolve-ops` (D5).
 **Edge rows (Critical/High):** #45 (a full Redis under `noeviction` fails writes loudly and the memory alert fires).
 **Tests (about 6 checks):** `infra/tests/monitoring.test.sh`: every target is up; stopping Redis fires the alert within its
 for-duration; stopping Garage and the Jobs database fire theirs; a simulated backup failure fires the backup alert; the
-Redis memory alert fires near the limit (Edge #45).
+Redis memory alert fires near the limit (Edge #45). WP-11 (about 4 more): the backend and worker targets are scraped every
+15 s and are not reachable from outside the stack network (AC_016_8); `promtool test rules` for the service-down rules
+(2 minutes down → fires, 1 minute → not) and stopping the worker on staging fires "worker down" (AC_016_15).
 **Files:**
-- Create: `infra/compose.monitoring.yml`, `infra/monitoring/alloy.river`, `prometheus.yml`, `alerts.yml`, `dashboard.json`
+- Create: `infra/compose.monitoring.yml`, `infra/monitoring/alloy.river`, `prometheus.yml`, `alerts.yml`, `dashboard.json`,
+  `infra/monitoring/rules/services.yml`, `infra/monitoring/rules/services-test.yml`
 - Modify: `infra/caddy/Caddyfile`, `.env.example`, `infra/README.md`
 - Test: `infra/tests/monitoring.test.sh`
-**Dependencies:** iteration 1 Tasks 13, 14; F4 (metrics endpoints); Task 24 for the backup-failure signal
+**Dependencies:** iteration 1 Tasks 13, 14; Task 31 (metrics endpoints; replaces F4); Task 24 for the backup-failure signal
 **Estimated size:** medium
 **Done when:** the Redis-unreachable alert is seen on the alert channel.
 
@@ -132,3 +144,386 @@ that the test traffic is not refused, or the test says which limit it hit.
 **Dependencies:** iteration 1 Tasks 14, 15; Task 23 (seed data for the ticket list); Task 25 (to watch the run)
 **Estimated size:** small
 **Done when:** one report is committed and the script's exit code follows the thresholds.
+
+---
+
+# WP-11: the platform spec change of 06/12 (Issue Assist redesign; KAN-518)
+
+Spec Changelog row 2026-12-06 (KAN-510, ADR-0006). Design: master `design.md`, section "Issue Assist redesign (WP-11)".
+Planned on 06/12 (decisions D1–D9 of that section). Tasks 27–35 are new; the WP-11 parts of Tasks 7 (now 7a and 7b),
+9, 12 and 25 are written into those tasks and ride in their own Jira sub-tasks (KAN-255, KAN-257, KAN-260, KAN-273).
+
+**Priority, order and lanes** (agreed 06/12). Lanes 1–3 run in parallel; they share only `infra/caddy/Caddyfile` and
+`.env.example`: rebase on each other and do not overwrite another task's lines.
+- Lane 1, provisioning (backend): Task 27 → Task 7a → Task 7b → Task 8 → Task 9 → Task 28 → Task 29 → Task 12.
+- Lane 2, hosts: Task 30 (first; it unblocks the sign-up of `platform-console`).
+- Lane 3, metrics: Task 31 and Task 25 in parallel → Task 32 → Task 33 → Task 34.
+- Lane 4, restore: Task 24 → Task 35 (also after Task 29 and `dashboard-audit`'s `TenantAuditLog`).
+- P1: Tasks 30, 27, 7a, 7b, 8, 9 (they unblock `platform-console`). P2: Tasks 31 + 32, 25, 28. P3: Tasks 33, 34, 29,
+  24, 35.
+
+**PR split** (vertical slices first; one Jira sub-task of KAN-518 per PR): Task 30 (KAN-519) · Task 27 (KAN-520) ·
+Task 28 (KAN-521) · Task 29 (KAN-522) · Tasks 31 + 32 (KAN-523; one slice, "metrics labelled per Workspace", may pass
+~400 lines because it is one behaviour) · Task 33 (KAN-524) · Task 34 (KAN-525) · Task 35 (KAN-526).
+
+**Waiting on other modules** (proposals given to the user on 06/12; none is in their spec yet): `identity`
+`FirstAdminCreator.hasSignedIn` (Task 28's real run), `tsolve_active_users_24h` and the users sync metrics (panels of
+Task 33, the alert of Task 34); `dashboard-audit` `TenantAuditLog` (Task 35); `platform-console` `OperatorAuditTrail`
+(Task 29 merges only once its bean exists) and the dashboard link through `GRAFANA_TENANT_DASHBOARD_URL`; `ai`
+`tsolve_ai_calls_total`; `project-integration` the projects sync metrics. A panel or alert whose metric is not
+published yet shows "No data" and fires nothing; the task is still done.
+
+---
+
+## Task 27: Company name and first Admin in the catalog; count and list every Workspace
+
+**Story:** STORY-001, STORY-004
+**Feature:** catalog-company-name
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-520
+**After this task you can:** see in `psql` on the staging Registry the columns `company_name` (bluefin's filled with its
+site name) and `first_admin_account_id`, and the unique index on `google_domain`; and see `findAll()` and
+`countByStatus()` return bluefin in `WorkspaceCatalogIT` (plumbing for the Console's overview and table).
+**Covers:** AC-001.17, AC-001.35 (columns, backfill, unique Google domain, `WorkspaceSummary.companyName`), AC-004.30.
+**Design:** Issue Assist redesign (WP-11) — Catalog; Data Model — Tenant Registry DB.
+**Description:** Changeset `C003-registry-company-name.sql` in the catalog changelog: add `company_name` (nullable,
+filled with `site_name` for every row, then `NOT NULL` and a check of 1–200 characters after trimming),
+`first_admin_account_id UUID NULL`, and a unique index on `google_domain`; the changeset fails loudly (no silent
+skip) if two rows share a Google domain. `WorkspaceSummary` gains `companyName` (every constructor call and test
+fixture follows). `WorkspaceCatalog.findAll()` (Active and Suspended, ordered by `lower(company_name)`, then site
+name) and `countByStatus()` (both statuses always present, 0 when none), reading the Registry only, never binding a
+Workspace and returning no connection data. The adopt script `registry-adopt-workspace.sh` writes `company_name` too.
+**Edge rows:** #93 (two rows with one Google domain at migration), #94 (no Workspace: counts 0, empty list).
+**Tests (about 8):** `RegistryChangelogIT`: the columns and the unique index exist, a pre-existing row gets its site
+name, a duplicate Google domain is refused by the database (AC_001_35); `WorkspaceCatalogIT`: `findAll` lists both
+statuses ordered by company name ignoring case, `countByStatus` with none, one of each, and both statuses present
+(AC_004_30), no connection field in `WorkspaceSummary` (AC_004_18 kept), nothing bound after the call;
+`infra/tests/registry-adopt.test.sh` writes the company name.
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/catalog/C003-registry-company-name.sql`
+- Modify: `backend/src/main/resources/db/changelog/catalog/catalog-master.xml`
+- Modify: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSummary.java`, `service/WorkspaceCatalog.java`,
+  `service/impl/WorkspaceCatalogImpl.java`, `registry/RegistryRepository.java`
+- Modify: `infra/scripts/registry-adopt-workspace.sh`
+- Test: `backend/src/test/java/vn/tsolve/platform/RegistryChangelogIT.java`, `WorkspaceCatalogIT.java`,
+  `infra/tests/registry-adopt.test.sh`
+**Dependencies:** none (Tasks 3a and 4a-1 are merged). Callers of the `WorkspaceSummary` constructor in other modules'
+tests are updated in this task.
+**Estimated size:** small
+**Done when:** the migration has run on staging and bluefin's row shows its company name.
+
+---
+
+## Task 28: Resend the first-Admin invitation (service and ops script)
+
+**Story:** STORY-013
+**Feature:** resend-invitation
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-521
+**After this task you can:** run `infra/ops/workspace.sh resend-invitation --site acme` on the local stack and see one more
+waiting invitation job in the Jobs database; run it after the Admin has signed in and see it refused with `MSG140`.
+**Covers:** AC-013.13 (`resendFirstAdminInvitation`), AC-013.27, AC-013.28, AC-013.29 (the port method declared and
+called inside `runIn`; its implementation is `identity`'s).
+**Design:** Issue Assist redesign (WP-11) — Resend the invitation.
+**Description:** `FirstAdminCreator` gains `boolean hasSignedIn(UUID workspaceId, UUID accountId)`.
+`WorkspaceProvisioningService.resendFirstAdminInvitation(siteName)`: look the Workspace up by site name (unknown →
+`BusinessRuleException` on `siteName`); no `first_admin_account_id` → the same refusal; `hasSignedIn` inside
+`TenantContext.runIn(workspaceId)` (a Suspended Workspace is asked the same way) → true: `MSG140`, nothing queued;
+false: `InvitationJobQueue.queueFirstAdminInvitation(workspaceId, accountId)` once, nothing else changed. The queue's
+job id is no longer derived from the Workspace id alone (Task 8 made a second enqueue a no-op): a resend gets a new
+job id, and one call still stores one job (Edge #96). `OpsRunner` gains `resend-invitation --site` (exit 0 with
+"invitation queued", non-zero with the refusal). Test doubles of `FirstAdminCreator` in other modules' tests implement
+the new method.
+**Edge rows:** #95 (Admin signed in between the Console's row and the click → `MSG140`), #96 (two resends: two jobs, ids
+only), #62 (no email in the job or the logs).
+**Tests (about 9):** `ResendInvitationIT` (doubles for the two ports): not signed in → one job with the two ids
+(AC_013_27); signed in → `MSG140`, no job (AC_013_28); unknown site, no recorded Admin id → refusal on `siteName`
+(AC_013_28); `hasSignedIn` called inside `runIn` with the recorded ids, also for a Suspended Workspace (AC_013_29); a
+queue failure is logged without the email and the call reports it; `OpsRunnerIT`: `resend-invitation` exit codes and
+messages; `JobRunrInvitationJobQueueTest`: two resends store two jobs.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/FirstAdminCreator.java`, `WorkspaceProvisioning.java`,
+  `service/impl/WorkspaceProvisioningService.java`, `service/impl/JobRunrInvitationJobQueue.java`,
+  `seed/OpsRunner.java`
+- Test: `backend/src/test/java/vn/tsolve/platform/ResendInvitationIT.java`, `OpsRunnerIT.java`,
+  `JobRunrInvitationJobQueueTest.java`
+**Dependencies:** Tasks 7a, 8, 9. The real run on staging needs `identity`'s `hasSignedIn` (proposal of 06/12).
+**Estimated size:** small
+**Done when:** `ResendInvitationIT` passes and the walkthrough above works on the local stack with the `identity` bean.
+
+---
+
+## Task 29: Ops-script actions in the Operator Audit (`OperatorAuditTrail`)
+
+**Story:** STORY-013
+**Feature:** ops-operator-audit
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-522
+**After this task you can:** run `workspace.sh suspend --site acme` and see one Operator Audit entry with the actor
+`ops-script:<your user>`, the command, the site, "done" and the time, in the Console's Operator Audit; and start the `ops`
+profile without a `platform-console` bean and see it refuse, naming `OperatorAuditTrail`.
+**Covers:** AC-013.30, AC-013.31.
+**Design:** Issue Assist redesign (WP-11) — Ops script in the Operator Audit.
+**Description:** Port `OperatorAuditTrail.record(actor, action, siteName, result)` in `vn.tsolve.platform.service`
+(implemented by `platform-console`). `OpsAuditRecorder` in the `ops` profile wraps every `OpsRunner` command: actor
+`ops-script:` + the operating-system user (`workspace.sh` passes `$(id -un)` as `TSOLVE_OPS_ACTOR`; the runner refuses
+a missing or blank actor); action = the command name; result `DONE`, `REFUSED: <rule>` or `FAILED: <step>`; no email in
+clear (a refusal naming an email gives the rule only). A failed `record` keeps the command's result, prints "the action
+is not in the Operator Audit" and exits non-zero. The start-up check of AC-013.15 gains `OperatorAuditTrail` for the
+`ops` profile only (the Console records its own actions, so `WorkspaceProvisioning` records none). Until
+`platform-console` ships its bean, this task stays on its branch: merging it would stop the ops script.
+**Edge rows:** #97 (recording fails after a successful create), #98 (actor missing), #62 (no email in the entry).
+**Tests (about 8):** `OpsAuditRecorderTest` (fake trail): one entry per command with each result shape (AC_013_30); no
+email in any field for a refused `create` with an email of another Workspace; a failing trail → the command's result
+kept, exit non-zero, the message (AC_013_31); `OpsStartupCheckIT`: the `ops` profile refuses to start without the bean
+and names it (AC_013_31), the web profile starts without it; `WorkspaceProvisioning` calls no `OperatorAuditTrail`
+(source scan).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/OperatorAuditTrail.java`,
+  `backend/src/main/java/vn/tsolve/platform/seed/OpsAuditRecorder.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/seed/OpsRunner.java`, the start-up check class of Task 7a,
+  `infra/ops/workspace.sh`
+- Test: `backend/src/test/java/vn/tsolve/platform/OpsAuditRecorderTest.java`, `OpsStartupCheckIT.java`
+**Dependencies:** Tasks 9, 28; merge after `platform-console` implements `OperatorAuditTrail`.
+**Estimated size:** small
+**Done when:** both test classes pass and, with the Console's bean, the walkthrough above shows the entry.
+
+---
+
+## Task 30: The bare base domain serves the sign-up; `www.` redirects
+
+**Story:** STORY-002, STORY-009
+**Feature:** base-domain-host
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-519
+**After this task you can:** open a `/api/v1/…` path on the bare staging domain (`https://staging.tsolve.io.vn/api/v1/x`)
+and reach the backend with no Workspace bound (404 `MSG06` for an unknown path, not `MSG151`); open
+`https://www.staging.tsolve.io.vn/x?y=1` and land on `https://staging.tsolve.io.vn/x?y=1` (308).
+**Covers:** AC-002.6 (the bare base domain is no longer refused), AC-002.26, AC-009.1 (bare and `www.` served),
+AC-009.7, AC-009.12.
+**Design:** Issue Assist redesign (WP-11) — The bare base domain.
+**Description:** `HostKind.BaseDomain` in `HostClassifier` (host equals the base domain, without case and port);
+`TenantResolverFilter` lets it through with no catalog lookup and nothing bound, like `admin.` (AC-002.10). `www.`,
+`staging.` under a production base domain, deep hosts and foreign hosts stay `NotASite` (404 `MSG151`, AC-002.6).
+Caddy: the block `{$TSOLVE_DOMAIN}` sends `/api/*` to the backend with the original `Host` (the `proxy_headers` snippet)
+and every other path to the web app; `www.{$TSOLVE_DOMAIN}` answers `redir https://{$TSOLVE_DOMAIN}{uri} 308`.
+Staging has no basic authentication on any host (accepted KAN-317 deviation; a public sign-up page must not ask for a
+password), so AC-009.10 is not part of this task. The web app's sign-up routes are `platform-console` /
+`fe-foundation` work; until they exist the bare domain shows the web app's 404 page.
+**Edge rows:** #99 (Host with a port or upper case), #100 (`www.` must not reach the backend), #101 (on `localhost` the
+bare host `localhost` is the base domain).
+**Tests (about 8):** `HostClassifierTest`: bare, bare with port, bare upper case → `BaseDomain`; `www.`, deep, foreign
+unchanged (AC_002_6, AC_002_26); `TenantResolverFilterTest`: the bare domain binds nothing, looks nothing up, reaches the
+handler (AC_002_26); `infra/tests/caddy-hosts.test.sh` (`caddy adapt` + requests to a stub backend and web app):
+`www.` → 308 with path and query, nothing proxied (AC_009_7); bare `/api/*` → backend with the original `Host`, `/` →
+web app (AC_009_12).
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/platform/web/HostKind.java`, `HostClassifier.java`, `TenantResolverFilter.java`
+- Modify: `infra/caddy/Caddyfile`
+- Test: `backend/src/test/java/vn/tsolve/platform/web/HostClassifierTest.java`, `TenantResolverFilterTest.java`,
+  `infra/tests/caddy-hosts.test.sh`
+**Dependencies:** none.
+**Estimated size:** small
+**Done when:** the staging walkthrough above works after the deploy.
+
+---
+
+## Task 31: Metrics labelled per Workspace: `TenantMetrics`, HTTP metrics, the Prometheus endpoint
+
+**Story:** STORY-016
+**Feature:** tenant-metrics-tag
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-523 (one PR with Task 32)
+**After this task you can:** `docker compose exec backend wget -qO- localhost:8080/actuator/prometheus | grep workspace=` on
+staging and see `http_server_requests_seconds_count{…,workspace="bluefin",…}` grow as you browse bluefin, and
+`workspace="_none"` for health checks; and see `https://bluefin.staging.tsolve.io.vn/actuator/prometheus` answer 404.
+**Covers:** AC-016.1, AC-016.2, AC-016.3, AC-016.7 (the label check), AC-016.8 (the Caddy 404; the scrape is Task 25).
+**Design:** Issue Assist redesign (WP-11) — Metrics labelled per Workspace.
+**Description:** `micrometer-registry-prometheus` (version from the Spring Boot BOM) and `management.endpoints.web.exposure`
+`health,info,prometheus`. `TenantMetrics.workspaceTag()` in `vn.tsolve.common.tenant`: `workspace` = the bound
+Workspace's site name (through `WorkspaceCatalog.findById`, cached per Workspace id), `_none` when none is bound or no
+catalog bean exists. The HTTP metric is recorded after the resolver has unbound the Workspace, so the resolver (and the
+Forge resolver of Task 21, when built) stores the site name in the request attribute `tsolve.workspace`, and
+`TenantServerRequestObservationConvention` (a subclass of Spring's default convention) adds the low-cardinality key
+`workspace` from that attribute, `_none` without it. The worker process uses the same convention and `workspaceTag()`
+(it labels its own job metrics, if any, through it; JobRunr's built-in metrics keep their own labels). Caddy: a
+`@metrics path /actuator/prometheus` → `respond 404` in the `common` snippet of every public host.
+**Edge rows:** #102 (request ends with an exception: the label is still set), #103 (an unknown site answered `MSG151`
+gets `_none`, never the unknown label, so a scanner cannot create label values), #104 (no catalog bean: `_none`).
+**Tests (about 9):** `TenantMetricsTest`: bound → site name, none → `_none`, no catalog → `_none` (AC_016_1, AC_016_2);
+`HttpMetricsLabelIT` (MockMvc, two Workspaces): requests on A count under `workspace="a"`, a health call under `_none`,
+an unknown site under `_none`, a request that throws keeps its label (AC_016_3); `MetricsLabelPolicyTest`: every
+`tsolve_*` and HTTP meter has only the allowed tags and no tag value looks like an email or a UUID (AC_016_7);
+`infra/tests/caddy-hosts.test.sh`: `/actuator/prometheus` → 404 on a site, `admin.`, `api.` and the bare domain
+(AC_016_8).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/common/tenant/TenantMetrics.java`,
+  `backend/src/main/java/vn/tsolve/platform/config/TenantServerRequestObservationConvention.java`
+- Modify: `backend/pom.xml`, `backend/src/main/resources/application.yml`,
+  `backend/src/main/java/vn/tsolve/platform/web/TenantResolverFilter.java`, `infra/caddy/Caddyfile`
+- Test: `backend/src/test/java/vn/tsolve/common/tenant/TenantMetricsTest.java`,
+  `backend/src/test/java/vn/tsolve/platform/HttpMetricsLabelIT.java`, `MetricsLabelPolicyTest.java`,
+  `infra/tests/caddy-hosts.test.sh`
+**Dependencies:** Task 30 (shares `caddy-hosts.test.sh`; either order, rebase).
+**Estimated size:** small
+**Done when:** the staging walkthrough above shows the label.
+
+---
+
+## Task 32: Workspace gauges: info, database and storage size, jobs waiting and failed
+
+**Story:** STORY-016
+**Feature:** workspace-gauges
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-523 (one PR with Task 31)
+**After this task you can:** read on staging's `/actuator/prometheus` (inside the stack)
+`tsolve_workspace_info{workspace="bluefin",status="ACTIVE"} 1`, bluefin's database and object-storage bytes and its jobs
+waiting and failed in 24 hours, refreshed every `TENANT_METRICS_INTERVAL_MINUTES`.
+**Covers:** AC-016.4, AC-016.5, AC-016.6, AC-016.7.
+**Design:** Issue Assist redesign (WP-11) — Workspace gauges; decisions D2, D3.
+**Description:** `WorkspaceGaugeCollector` (web process only, `@Scheduled` every `TENANT_METRICS_INTERVAL_MINUTES`,
+default 15, first run at start-up) reads `findAll()` and per Workspace: database size with `pg_database_size(db_name)`
+on the Registry pool (the Registry user gets `pg_read_all_stats`, D3: one grant in `infra/postgres/init/10-tsolve-dbs.sh`
+and an idempotent line in `infra/scripts/registry-db-init.sh`; it stays neither superuser nor `BYPASSRLS`); object
+bytes by listing the prefix `<workspaceId>/` (paged `ListObjectsV2`, sizes summed) through `FileStorage`'s S3 client;
+jobs from the Jobs database (D2): `jobrunr_jobs` rows whose `jobAsJson` contains the Workspace id, state `ENQUEUED`
+(waiting) and state `FAILED` with `updatedAt` in the last 24 hours (failed). It publishes `MultiGauge`s
+`tsolve_workspace_info`, `tsolve_workspace_database_bytes`, `tsolve_workspace_object_storage_bytes`,
+`tsolve_workspace_jobs_waiting`, `tsolve_workspace_jobs_failed_24h`, labelled `workspace` = site name (and `status` on
+the info gauge); a removed row disappears at the next run. One failing reading drops only that Workspace's gauge until
+the next good reading and logs the site name and the gauge (no password, no URL).
+**Edge rows:** #105 (one Workspace database dropped by hand: its size gauge goes, others stay), #106 (Garage down:
+storage gauges go, database and jobs stay), #107 (a job JSON that names two Workspace ids: counted for each; accepted),
+#108 (a Suspended Workspace keeps its gauges with `status="SUSPENDED"`).
+**Tests (about 10):** `WorkspaceGaugeCollectorIT` (Testcontainers PostgreSQL + Garage, two Workspaces): info gauge per
+Workspace with its status (AC_016_4); database bytes > 0 and object bytes equal to the stored files (AC_016_5); jobs
+waiting and failed in 24 h counted per Workspace from seeded `jobrunr_jobs` rows, an older failure not counted
+(AC_016_5); one database unreachable → only its gauge missing, a log line without a password (AC_016_6); allowed labels
+only (AC_016_7); `RegistryRolesIT`: the Registry user has `pg_read_all_stats` and is neither superuser nor `BYPASSRLS`
+(AC_001_32 kept).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/metrics/WorkspaceGaugeCollector.java`,
+  `backend/src/main/java/vn/tsolve/platform/metrics/JobCountReader.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/ObjectFileStorage.java` (prefix size),
+  `backend/src/main/resources/application.yml`, `infra/postgres/init/10-tsolve-dbs.sh`,
+  `infra/scripts/registry-db-init.sh`, `.env.example`
+- Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceGaugeCollectorIT.java`, `RegistryRolesIT.java`
+**Dependencies:** Tasks 27 (`findAll`), 31.
+**Estimated size:** medium
+**Done when:** the staging walkthrough above shows the five gauges for bluefin.
+
+---
+
+## Task 33: Grafana "Tenant load" dashboard and sign-in through `tsolve-ops`
+
+**Story:** STORY-016
+**Feature:** grafana-tenant-dashboard
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-524
+**After this task you can:** open `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` = `bluefin`, sign in with Google as an
+allow-listed Operator through `tsolve-ops`, and see bluefin's requests per minute, error rate, jobs and storage over
+time; sign in with an email outside the allow-list and see the sign-in refused.
+**Covers:** AC-016.9, AC-016.10, AC-016.11.
+**Design:** Issue Assist redesign (WP-11) — Grafana; decisions D5, D6.
+**Description:** Dashboard file `infra/monitoring/dashboards/tenant-load.json` (uid `tenant-load`, provisioned), the
+variable `workspace` from `label_values(tsolve_workspace_info, workspace)`, one panel over time per Console load number:
+requests per minute, error rate (5xx share over 5 minutes), users active in 24 hours, jobs waiting and failed, AI calls,
+storage (database + objects), last Jira synchronisation (age and result, `sync` users and projects). `.env.example`:
+`GRAFANA_TENANT_DASHBOARD_URL` (`https://grafana.<base>/d/tenant-load?var-workspace={siteName}`). Sign-in (D6): a
+confidential client `grafana` added to `infra/keycloak/realm-tsolve-ops.json` (redirect
+`https://grafana.<base>/login/generic_oauth`; the identity owner reviews it); Grafana generic OAuth against the realm,
+`email_verified` required, `role_attribute_path` built at container start from `PLATFORM_OPERATOR_EMAILS`
+(allow-listed email → `Viewer`, else no role) with `role_attribute_strict = true`, so any other email is refused; the
+login form and anonymous access off; the Caddy basic authentication of Task 25 (D5) and `GRAFANA_BASIC_AUTH_HASH`
+removed. A realm that cannot be reached leaves the sign-in failing with no dashboard. `docs/runbooks/grafana-operators.md`
+gives the Operator steps (add an email, restart Grafana).
+**Edge rows:** #109 (an allow-listed email not verified → refused), #110 (`PLATFORM_OPERATOR_EMAILS` empty → nobody
+signs in; the Grafana admin is kept for break-glass from the server only), #111 (a metric not yet published by another
+module → panel shows "No data").
+**Tests (about 7 checks):** `infra/tests/grafana-dashboard.test.sh`: the JSON parses, has uid `tenant-load`, the
+variable `workspace` from `tsolve_workspace_info` and one panel per load number (AC_016_9); the URL template in
+`.env.example` contains `{siteName}` and opens the dashboard filtered (AC_016_9); `infra/tests/grafana-sso.test.sh`
+against the local stack (Keycloak `tsolve-ops`, fake Google): an allow-listed email signs in, another email is refused,
+Keycloak stopped → refused (AC_016_10, AC_016_11); no basic-auth line remains in the Caddyfile for `grafana.`.
+**Files:**
+- Create: `infra/monitoring/dashboards/tenant-load.json`, `infra/monitoring/grafana-oauth.sh` (builds the role path),
+  `docs/runbooks/grafana-operators.md`
+- Modify: `infra/keycloak/realm-tsolve-ops.json`, `infra/compose.monitoring.yml`, `infra/caddy/Caddyfile`, `.env.example`
+- Test: `infra/tests/grafana-dashboard.test.sh`, `infra/tests/grafana-sso.test.sh`
+**Dependencies:** Tasks 25, 32; the identity owner's review of the realm client.
+**Estimated size:** medium
+**Done when:** an Operator signs in on staging through `tsolve-ops` and sees bluefin's dashboard.
+
+---
+
+## Task 34: Tenant alerts: stale synchronisation and jobs piling up
+
+**Story:** STORY-016
+**Feature:** tenant-alerts
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-525
+**After this task you can:** see "Workspace jobs piling up" reach the alert channel when more than `ALERT_JOBS_WAITING`
+jobs wait for `ALERT_JOBS_WAITING_MINUTES` in an Active staging Workspace, and see it resolve once they drain; suspend
+the Workspace and see no alert.
+**Covers:** AC-016.12, AC-016.13, AC-016.14.
+**Design:** Issue Assist redesign (WP-11) — Tenant alerts; decision D7.
+**Description:** Prometheus recording rules in `infra/monitoring/rules/tenant.yml` (D7): `tsolve:workspace_sync_stale`
+(per `workspace` and `sync`, the age of `tsolve_jira_sync_last_success_timestamp_seconds` above
+`ALERT_STALE_SYNC_HOURS`, joined with `tsolve_workspace_info{status="ACTIVE"}`), `tsolve:workspace_jobs_piling`
+(`tsolve_workspace_jobs_waiting` above `ALERT_JOBS_WAITING`, same join). Grafana-managed alerts "Workspace not
+synchronising" (labels: site name, sync, age) and "Workspace jobs piling up" (site name, number; pending period
+`ALERT_JOBS_WAITING_MINUTES`) on the recording-rule series, to the channel of KAN-20, resolving when the series is gone.
+The thresholds come from `.env` and are written into the rules file at container start.
+**Edge rows:** #112 (a Workspace never synchronised: no success timestamp → no alert; the Console shows it), #113 (the
+Workspace is suspended while an alert fires → resolves), #114 (the gauge refresh of Task 32 is slower than the pending
+period: the 15-minute pending period spans at least one refresh).
+**Tests (about 8 checks):** `promtool test rules infra/monitoring/rules/tenant-test.yml`: stale 25 h → fires, 23 h → not
+(AC_016_12); 101 waiting for 15 minutes → fires, for 14 → not (AC_016_13); Suspended → none, condition gone → resolved
+(AC_016_14); `infra/tests/monitoring.test.sh` on staging: the jobs alert fires once on the channel with test jobs and
+resolves (DoD).
+**Files:**
+- Create: `infra/monitoring/rules/tenant.yml`, `infra/monitoring/rules/tenant-test.yml`,
+  `infra/monitoring/alerts/tenant-alerts.yml`
+- Modify: `infra/compose.monitoring.yml`, `.env.example`
+- Test: `infra/tests/monitoring.test.sh`
+**Dependencies:** Tasks 25, 32; the sync metrics of `identity` and `project-integration` for AC-016.12 to fire on real data.
+**Estimated size:** small
+**Done when:** the `promtool` tests pass and the jobs alert has fired once on staging.
+
+---
+
+## Task 35: Restore one Workspace with its Admin's consent
+
+**Story:** STORY-017
+**Feature:** workspace-restore
+**Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-526
+**After this task you can:** suspend a staging Workspace, run `infra/ops/restore-workspace.sh --site acme --snapshot <id>
+--consent-ref MAIL-2026-12-10`, and see its data as of the snapshot, the Workspace still Suspended, a
+`WORKSPACE_RESTORED` entry in its Audit Log and one Operator Audit entry; run it on an Active Workspace and see it refused.
+**Covers:** AC-017.1, AC-017.2, AC-017.3, AC-017.4, AC-017.5, AC-017.6, AC-017.7, AC-017.8.
+**Design:** Issue Assist redesign (WP-11) — Restore one Workspace; decision D4.
+**Description:** Split as D4: the shell script `restore-workspace.sh` checks `--consent-ref` (missing or blank → refused,
+nothing touched); runs the backend's `ops` profile `restore-preflight --site` (Workspace known and Suspended, else
+refused; prints the database name and Workspace id, no password); `restic` restores the Workspace's dump and prefix
+copy from the snapshot to a temporary directory (no dump of that Workspace → refused); terminates the Workspace's
+connections and runs `pg_restore --clean --if-exists` into the same database as the owner user (a `postgres:16` client
+container on the stack network); `aws s3 sync --delete` copies the prefix back to `<workspaceId>/`; then `ops`
+`restore-finish --site --snapshot-time --consent-ref`: apply the tenant changelog as the owner user, check
+`tenant_identity` holds the Workspace's id (else fail), write `TenantAuditLog.record("WORKSPACE_RESTORED", actor,
+detail)` inside `runIn` (detail: snapshot time and consent reference), then the Operator Audit entry through
+`OperatorAuditTrail` (Task 29). A failing step names itself, keeps the snapshot files, leaves the Workspace Suspended,
+exits non-zero; a failed Audit Log write says "restored but not recorded" and exits non-zero. The catalog row's
+connection data is never changed. Port `TenantAuditLog` declared in `vn.tsolve.platform.service` (implemented by
+`dashboard-audit`); the `ops` profile's start-up check names it. Runbook `docs/runbooks/restore-workspace.md`: getting
+the written consent of an Active Admin, the consent reference, the run, re-running after a failure.
+**Edge rows:** #115 (the Workspace reactivated in the Console between preflight and restore → finish refuses and says
+so), #116 (snapshot older than the current tenant changelog → the changelog brings it forward), #117 (no password, key
+or email printed or logged).
+**Tests (about 10):** `RestoreOpsIT` (doubles for the two audit ports): preflight refuses Active and unknown (AC_017_3);
+finish migrates, checks `tenant_identity`, writes one Audit Log entry inside `runIn` and one Operator Audit entry
+(AC_017_1, AC_017_4); Audit Log failure → non-zero, "not recorded", Workspace Suspended (AC_017_5); a wrong
+`tenant_identity` → fails, Suspended (AC_017_6); output and logs hold no password or email (AC_017_8);
+`infra/tests/restore-workspace.test.sh` on the local stack with a real backup of Task 24: missing consent → refused
+(AC_017_2); snapshot without the Workspace → refused (AC_017_3); a full restore changes only that Workspace's database
+and prefix (AC_017_1); the runbook exists and names the consent steps (AC_017_7).
+**Files:**
+- Create: `infra/ops/restore-workspace.sh`, `docs/runbooks/restore-workspace.md`,
+  `backend/src/main/java/vn/tsolve/platform/service/TenantAuditLog.java`,
+  `backend/src/main/java/vn/tsolve/platform/seed/RestoreOpsCommands.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/seed/OpsRunner.java`, the start-up check class
+- Test: `backend/src/test/java/vn/tsolve/platform/RestoreOpsIT.java`, `infra/tests/restore-workspace.test.sh`
+**Dependencies:** Tasks 24 (the backup format), 9, 29; `dashboard-audit`'s `TenantAuditLog` for the real run.
+**Estimated size:** medium
+**Done when:** one Suspended staging Workspace has been restored and its Audit Log shows the entry (DoD).

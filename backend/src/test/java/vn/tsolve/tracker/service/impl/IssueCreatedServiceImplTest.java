@@ -76,6 +76,7 @@ class IssueCreatedServiceImplTest {
                 .thenReturn(Optional.of(new WorkspaceSummary(
                         WORKSPACE,
                         "acme",
+                        "Acme Co",
                         WorkspaceStatus.ACTIVE,
                         "acme.test",
                         Optional.empty(),

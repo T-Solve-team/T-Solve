@@ -1,7 +1,7 @@
 ---
 module: triage
 date: 2026-11-02
-total_tasks: 4
+total_tasks: 11
 owner: Dev
 ---
 
@@ -157,3 +157,131 @@ bound Workspace database; null or blank gives empty (`issueUrl` already drops a 
 - Test: `backend/src/test/java/vn/tsolve/triage/service/impl/WorkspaceJiraSiteIT.java` (AC-003.5, AC-003.6)
 **Estimated size:** small
 **Verification:** in `backend/`, `mvn verify`.
+
+---
+
+## Task 7: Confidence, classification and Possible duplicates
+
+**Story:** STORY-005, STORY-006, STORY-007
+**Feature:** issue-classification
+**Description:** Master design "Issue Assist redesign", sections STORY-006/007 (steps 1–11), TP1. Test-first, each
+test named with its AC id:
+- Port `AssistSettings` + `AssistSetting` + stand-in `StandInAssistSettings` (`@ConditionalOnMissingBean`, on / no threshold).
+- `TriageProperties.duplicateSimilarity` (`TRIAGE_DUPLICATE_SIMILARITY`, default 0.85, 0..1) with its `application.yml`
+  line and `.env.example` entry.
+- Changeset `NNN-triage-issue-embedding.sql`; `IssueEmbeddingRepository` (upsert, most similar open issue, set open).
+- `SuggestionGenerator` on the tracker's new `suggest(projectId, issueKey, summary, description)`: settings first,
+  embed, store, duplicate, one retrieval at 0 for the Confidence, classification in T4 order, no chat call for
+  ASSIST_OFF / BELOW_THRESHOLD, Wiki and chat otherwise; Confidence rounded only on output.
+- `IssueStatusListener` on `IssueClosedEvent` / `IssueReopenedEvent`.
+Cover AC-005.4, AC-005.7, AC-005.11, AC-006.1–006.6, AC-007.1–007.9 and edge cases E1–E11.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/triage/service/AssistSettings.java`, `…/triage/dto/AssistSetting.java`,
+  `…/triage/service/impl/StandInAssistSettings.java`
+- Create: `backend/src/main/java/vn/tsolve/triage/repository/IssueEmbeddingRepository.java`,
+  `…/triage/service/impl/IssueStatusListener.java`
+- Create: `backend/src/main/resources/db/changelog/changes/NNN-triage-issue-embedding.sql` (+ master changelog include)
+- Modify: `backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java`,
+  `backend/src/main/java/vn/tsolve/common/config/TriageProperties.java`, `backend/src/main/resources/application.yml`,
+  `.env.example`
+- Test: `backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java` (fakes for every port),
+  `…/triage/repository/IssueEmbeddingRepositoryIT.java` (AC-007.2–007.5, 007.9),
+  `…/triage/service/impl/IssueStatusListenerTest.java`, `…/common/config/TriagePropertiesTest.java` (AC-007.7)
+**Dependencies:** tracker WP-18 changes `SuggestionSearch` / `IssueSuggestion` and adds the two events (TP1); search's
+retrieval task returns `solutionScope` by Solution scope (search AC-011.1–011.3, PR #402).
+**Estimated size:** medium
+**Verification:** `bun harnessclaude/hooks/sdd.ts trace triage`; in `backend/`, `mvn verify`. Report files, results and
+the proposed commit before committing.
+
+## Task 8: Mark a suggestion wrong (backend)
+
+**Story:** STORY-008
+**Feature:** suggestion-wrong-mark
+**Description:** Master design section STORY-008. Contract first: `markSuggestionWrong` in
+`frontend/openapi/tsolve-api.yaml`, then `npm run generate:api`. Changeset `NNN-triage-suggestion-wrong-mark.sql`;
+entity and repository; the Ticket-Resolver-member query; the endpoint with the check order of the design; one row and
+one `SuggestionMarkedWrongEvent` per Ticket source in one transaction; `SuggestionWrongMarksImpl`. Test-first: AC-008.1–
+008.6, edge cases E13–E17; a context test that the only `SuggestionWrongMarks` bean is triage's (AC-008.3).
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml`; generate only: `frontend/src/shared/api/generated/**`
+- Create: `backend/src/main/resources/db/changelog/changes/NNN-triage-suggestion-wrong-mark.sql` (+ master include)
+- Create: `backend/src/main/java/vn/tsolve/triage/entity/SuggestionWrongMark.java`,
+  `…/triage/repository/SuggestionWrongMarkRepository.java`, `…/triage/dto/WrongMarkRequest.java`,
+  `…/triage/controller/IssueAssistController.java` (this endpoint first), `…/triage/service/WrongMarkService.java`,
+  `…/triage/service/impl/WrongMarkServiceImpl.java`, `…/triage/service/impl/SuggestionWrongMarksImpl.java`
+- Modify: `backend/src/main/java/vn/tsolve/triage/repository/ManagedProjectRepository.java` (Resolver-member Projects)
+- Test: `backend/src/test/java/vn/tsolve/triage/controller/IssueAssistControllerTest.java`,
+  `…/triage/service/impl/WrongMarkServiceImplTest.java`, `…/triage/repository/SuggestionWrongMarkRepositoryIT.java`
+**Dependencies:** ticket-review Task 27 (`SuggestionWrongMarks`, `SuggestionMarkedWrongEvent`); Task 7 not required.
+**Estimated size:** medium
+**Verification:** `sdd.ts trace triage`; in `backend/`, `mvn verify`; in `frontend/`, `generate:api` with no diff on a
+second run. Report before committing.
+
+## Task 9: Issue Assist list, detail and duplicate action (backend)
+
+**Story:** STORY-009
+**Feature:** issue-assist-api
+**Description:** Master design section STORY-009, TP2, TP3. Contract first: `listIssueAssist`, `getIssueAssist`,
+`decideDuplicate`, then `generate:api`. Extend the read-only `SuggestionResultRecord` with the fields the tracker stores
+(TP2); the T7 predicate; filters and paging (reuse `HistoryQuery` date parsing); the detail with visible sources,
+`restrictedSourceCount`, wrong marks, timeline through `IssueOutcomes` and `actions`; the duplicate action through
+`IssueAssistActions`. Port `SourceTicketAccess` + `OpenableTicket` + stand-in `NoSourceTicketAccess`. Test-first:
+AC-009.1–009.8, edge cases E18–E22.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml`; generate only: `frontend/src/shared/api/generated/**`
+- Modify: `backend/src/main/java/vn/tsolve/triage/entity/SuggestionResultRecord.java`,
+  `…/triage/controller/IssueAssistController.java`, `…/triage/repository/SuggestionResultRecordRepository.java`
+- Create: `backend/src/main/java/vn/tsolve/triage/dto/IssueAssist*.java` (summary, detail, page, query, decision),
+  `…/triage/service/IssueAssistService.java`, `…/triage/service/impl/IssueAssistServiceImpl.java`,
+  `…/triage/service/SourceTicketAccess.java`, `…/triage/dto/OpenableTicket.java`,
+  `…/triage/service/impl/NoSourceTicketAccess.java`
+- Test: `backend/src/test/java/vn/tsolve/triage/controller/IssueAssistControllerTest.java`,
+  `…/triage/service/impl/IssueAssistServiceImplTest.java`, `…/triage/repository/IssueAssistQueryIT.java` (T7 predicate,
+  filters, order)
+**Dependencies:** Task 8 (wrong marks in the detail); tracker WP-18 stored fields, `IssueOutcomes`,
+`IssueAssistActions` (TP2).
+**Estimated size:** medium
+**Verification:** `sdd.ts trace triage`; in `backend/`, `mvn verify`; `generate:api` with no diff. Report before
+committing.
+
+## Task 10: Issue Assist screen (frontend)
+
+**Story:** STORY-008, STORY-009
+**Feature:** issue-assist-screen
+**Description:** Master design section STORY-009 "Frontend" and TP4. `/issue-assist` in `triageRoutes` for EMPLOYEE,
+TICKET_RESOLVER and PROJECT_MANAGER; list with URL filters and paging; detail modal by `?issue=`; Mark as wrong
+dialog; Confirm / Not a duplicate; MSW handlers and fixtures for the four endpoints. Test-first: AC-008.7,
+AC-009.9–009.11, edge cases E23–E24; browser check at 1366 × 768 as each Role.
+**Files:**
+- Modify: `frontend/src/features/triage/routes.ts`, `frontend/src/features/triage/mocks/handlers.ts`,
+  `frontend/src/features/triage/mocks/data.ts`
+- Create: `frontend/src/features/triage/pages/IssueAssistPage.tsx` (+ `.test.tsx`),
+  `…/components/IssueAssistFilters.tsx`, `…/components/IssueAssistDetailModal.tsx`, `…/components/WrongMarkDialog.tsx`,
+  `…/components/IssueAssist.module.css`, `…/hooks/useIssueAssist.ts`, `…/hooks/issue-assist-filters.ts` (+ `.test.ts`),
+  `…/lib/issue-assist-labels.ts`
+**Dependencies:** Tasks 8 and 9 (contract in `tsolve-api.yaml`); fe-foundation adds `paths.issueAssist` and the menu
+entries (TP4).
+**Estimated size:** medium
+**Verification:** `sdd.ts trace triage`; in `frontend/`, `npm run format:check`, `lint`, `typecheck`, `test`, `build`,
+and `generate:api` with no diff. Report before committing.
+
+## Task 11: Suggestion accuracy by threshold (backend)
+
+**Story:** STORY-010
+**Feature:** suggestion-accuracy
+**Description:** Master design section STORY-010. Contract first: `getSuggestionAccuracy`, then `generate:api`. Managed
+Project check; answered rows with a Confidence; fewer than 30 → `enoughData` false; ten `BigDecimal` thresholds; Solved
+read from the tracker's answer enum. Test-first: AC-010.1–010.4, edge cases E25–E26.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml`; generate only: `frontend/src/shared/api/generated/**`
+- Create: `backend/src/main/java/vn/tsolve/triage/controller/SuggestionAccuracyController.java`,
+  `…/triage/dto/SuggestionAccuracy.java`, `…/triage/service/SuggestionAccuracyService.java`,
+  `…/triage/service/impl/SuggestionAccuracyServiceImpl.java`
+- Modify: `backend/src/main/java/vn/tsolve/triage/repository/SuggestionResultRecordRepository.java`
+- Test: `backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionAccuracyServiceImplTest.java`,
+  `…/triage/controller/SuggestionAccuracyControllerTest.java`
+**Dependencies:** tracker WP-18 stores the Confidence (TP2); Task 9's extension of `SuggestionResultRecord` if it lands
+first, else this task adds the `confidence` field.
+**Estimated size:** small
+**Verification:** `sdd.ts trace triage`; in `backend/`, `mvn verify`; `generate:api` with no diff. Report before
+committing.

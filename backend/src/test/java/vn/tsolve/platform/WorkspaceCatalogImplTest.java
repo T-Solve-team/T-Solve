@@ -169,6 +169,7 @@ class WorkspaceCatalogImplTest {
         return new WorkspaceSummary(
                 workspaceId,
                 "acme",
+                "Acme Co",
                 WorkspaceStatus.ACTIVE,
                 "acme.test",
                 Optional.empty(),
