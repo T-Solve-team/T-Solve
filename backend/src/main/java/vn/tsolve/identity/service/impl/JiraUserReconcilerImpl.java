@@ -31,6 +31,7 @@ import vn.tsolve.identity.dto.JiraUserSnapshot.SkippedUser;
 import vn.tsolve.identity.dto.JiraUserSnapshot.User;
 import vn.tsolve.identity.jiralink.JiraAccountLink;
 import vn.tsolve.identity.jiralink.JiraAccountLinkRepository;
+import vn.tsolve.identity.repository.AccountHandoverRepository;
 import vn.tsolve.identity.repository.JiraMappingRepository;
 import vn.tsolve.identity.repository.JiraUserSyncRepository;
 import vn.tsolve.identity.repository.JiraUserSyncRepository.AccountState;
@@ -50,6 +51,7 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
     private final TenantScope scope;
     private final JiraUserSyncRepository repository;
     private final UserRoleUpdateRepository updates;
+    private final AccountHandoverRepository handovers;
     private final JiraMappingRepository mappings;
     private final JiraAccountLinkRepository links;
     private final WorkspaceEmailRegistry registry;
@@ -60,6 +62,7 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
             TenantScope scope,
             JiraUserSyncRepository repository,
             UserRoleUpdateRepository updates,
+            AccountHandoverRepository handovers,
             JiraMappingRepository mappings,
             JiraAccountLinkRepository links,
             WorkspaceEmailRegistry registry,
@@ -68,6 +71,7 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         this.scope = scope;
         this.repository = repository;
         this.updates = updates;
+        this.handovers = handovers;
         this.mappings = mappings;
         this.links = links;
         this.registry = registry;
@@ -272,6 +276,8 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
     private Set<UUID> deactivateMissing(List<AccountState> before, Set<UUID> present) {
         long activeAdmins = updates.activeAdminCount();
         Set<UUID> warned = new HashSet<>();
+        List<UUID> removed = new ArrayList<>();
+        List<UUID> removedManagers = new ArrayList<>();
         for (AccountState account : before) {
             if (account.source() != AccountSource.JIRA
                     || account.status() != AccountStatus.ACTIVE
@@ -285,8 +291,18 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
                 }
                 activeAdmins--;
             }
-            repository.deactivate(account.id());
+            removed.add(account.id());
+            if (account.roles().contains(Role.KNOWLEDGE_MANAGER)) {
+                removedManagers.add(account.id());
+            }
         }
+        Set<UUID> spaces = new HashSet<>(handovers.pendingSpaceIds());
+        spaces.addAll(handovers.managedSpaceIds(removedManagers));
+        updates.lockSpaces(spaces);
+        // Evaluate coverage after every removal in the run, including managers of the same Space.
+        removed.forEach(repository::deactivate);
+        handovers.openForRemovedManagers(removedManagers, spaces);
+        handovers.closeCoveredSpaces(spaces);
         return warned;
     }
 

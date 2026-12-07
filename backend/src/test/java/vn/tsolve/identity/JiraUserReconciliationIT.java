@@ -50,6 +50,7 @@ import vn.tsolve.identity.dto.JiraUserSnapshot.SkipReason;
 import vn.tsolve.identity.dto.JiraUserSnapshot.SkippedUser;
 import vn.tsolve.identity.dto.JiraUserSnapshot.User;
 import vn.tsolve.identity.jiralink.JiraAccountLinkRepository;
+import vn.tsolve.identity.repository.AccountHandoverRepository;
 import vn.tsolve.identity.repository.JiraMappingRepository;
 import vn.tsolve.identity.repository.JiraUserSyncRepository;
 import vn.tsolve.identity.repository.UserRoleUpdateRepository;
@@ -109,6 +110,9 @@ class JiraUserReconciliationIT {
 
     @Autowired
     private UserRoleUpdateRepository updates;
+
+    @Autowired
+    private AccountHandoverRepository handovers;
 
     @Autowired
     private JiraAccountLinkRepository links;
@@ -335,6 +339,30 @@ class JiraUserReconciliationIT {
     }
 
     @Test
+    void opensOnlyOrphanedSpacesAndClosesWhenCovered_AC_013_13() {
+        UUID outgoing = account("outgoing", "JIRA", "ACTIVE", null, "KNOWLEDGE_MANAGER");
+        UUID covered = account("covered", "JIRA", "ACTIVE", null, "KNOWLEDGE_MANAGER");
+        UUID peer = account("peer", "T_SOLVE", "ACTIVE", null, "KNOWLEDGE_MANAGER");
+        UUID orphan = space("Orphan", outgoing);
+        UUID second = space("Second orphan", outgoing);
+        space("Covered", outgoing, covered, peer);
+
+        assertThat(reconcile(snapshot()).deactivated()).isEqualTo(2);
+        assertThat(handoverSpaces(outgoing)).containsExactlyInAnyOrder(orphan, second);
+        assertThat(handoverSpaces(covered)).isEmpty();
+        assertThat(reconcile(snapshot()).deactivated()).isZero();
+        assertThat(handoverSpaces(outgoing)).containsExactlyInAnyOrder(orphan, second);
+
+        assignSpace(orphan, peer);
+        reconcile(snapshot());
+        assertThat(handoverSpaces(outgoing)).containsExactly(second);
+
+        assignSpace(second, peer);
+        reconcile(snapshot());
+        assertThat(handoverSpaces(outgoing)).isEmpty();
+    }
+
+    @Test
     void preservesThenDeactivatesLastAdmin_AC_013_12() {
         UUID id = account("admin", "JIRA", "ACTIVE", null, "ADMIN");
         var project = project(department("Support"), "LIVE", "ACTIVE");
@@ -519,7 +547,7 @@ class JiraUserReconciliationIT {
     void failsBeforeAnyWritesWhenAuditPortIsMissing_AC_013_20() {
         UUID id = account("existing", "JIRA", "ACTIVE", null);
         var withoutAudit = new JiraUserReconcilerImpl(
-                scope, repository, updates, mappings, links, registry, Optional.empty(), clock);
+                scope, repository, updates, handovers, mappings, links, registry, Optional.empty(), clock);
         assertThatThrownBy(() -> scope.runIn(
                         ACME, () -> transactions.execute(status -> withoutAudit.reconcile(snapshot(user("new"))))))
                 .isInstanceOf(IllegalStateException.class)
@@ -620,6 +648,32 @@ class JiraUserReconciliationIT {
         UUID id = UUID.randomUUID();
         db.update("INSERT INTO department(public_id, name, status) VALUES (?, ?, 'ACTIVE')", id, name);
         return new DepartmentRefResponse(id, name);
+    }
+
+    private UUID space(String name, UUID... managers) {
+        UUID id = UUID.randomUUID();
+        db.update("""
+                INSERT INTO space(public_id, department_id, name, status)
+                SELECT ?, department_id, ?, 'ACTIVE' FROM department WHERE public_id = ?
+                """, id, name, department(name).departmentId());
+        for (UUID manager : managers) {
+            assignSpace(id, manager);
+        }
+        return id;
+    }
+
+    private void assignSpace(UUID space, UUID manager) {
+        db.update("""
+                INSERT INTO space_manager(space_id, user_id, assigned_at)
+                SELECT space_id, ?, now() FROM space WHERE public_id = ?
+                """, manager, space);
+    }
+
+    private List<UUID> handoverSpaces(UUID user) {
+        return db.queryForList("""
+                SELECT s.public_id FROM account_handover h JOIN space s ON s.space_id = h.space_id
+                WHERE h.user_id = ?
+                """, UUID.class, user);
     }
 
     private ActiveJiraProject project(DepartmentRefResponse department, String key, String status) {

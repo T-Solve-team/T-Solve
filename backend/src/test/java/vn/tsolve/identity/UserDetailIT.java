@@ -157,6 +157,44 @@ class UserDetailIT {
     }
 
     @Test
+    void returnsStoredHandoverFlag_AC_014_1() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        db.update("""
+                UPDATE app_user SET source = 'JIRA', status = 'DEACTIVATED', deactivation_reason = 'REMOVED_FROM_JIRA'
+                WHERE id = ?
+                """, TARGET);
+        assertThat(body("").get("handoverOpen").booleanValue()).isFalse();
+        db.update(
+                "INSERT INTO account_handover(user_id, space_id) SELECT ?, space_id FROM space WHERE public_id = ?",
+                TARGET,
+                SPACE);
+
+        assertThat(body("").get("handoverOpen").booleanValue()).isTrue();
+        JsonNode options = body("/handover-options");
+        assertThat(options.path("spaces").size()).isEqualTo(1);
+        assertThat(options.at("/spaces/0/space/spaceId").asText()).isEqualTo(SPACE.toString());
+        JsonNode recipients = options.at("/spaces/0/recipients");
+        assertThat(recipients.toString())
+                .contains(KM.toString())
+                .doesNotContain(INACTIVE.toString(), TARGET.toString());
+        for (JsonNode recipient : recipients) {
+            assertThat(recipient.path("status").asText()).isEqualTo("ACTIVE");
+            assertThat(recipient.path("roles").toString()).contains("KNOWLEDGE_MANAGER");
+        }
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            try {
+                mvc.perform(get("/api/v1/users").param("q", TARGET + "@detail-fixture.test"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.content[0].id").value(TARGET.toString()))
+                        .andExpect(jsonPath("$.content[0].handoverOpen").value(true));
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return null;
+        });
+    }
+
+    @Test
     void exposesJiraStateInDetail_AC_014_1() throws Exception {
         TwoTenantDatabases.tenantA().update("""
                 UPDATE app_user

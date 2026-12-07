@@ -45,6 +45,7 @@ import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.dto.UserDetailResponse;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse;
 import vn.tsolve.identity.dto.UserProjectResponse;
+import vn.tsolve.identity.repository.AccountHandoverRepository;
 import vn.tsolve.identity.repository.UserDetailRepository;
 import vn.tsolve.identity.repository.UserRoleUpdateRepository;
 import vn.tsolve.identity.service.UserDetailService;
@@ -54,10 +55,11 @@ class UserStatusUpdateServiceImplTest {
     private final TenantScope scope = mock(TenantScope.class);
     private final UserDetailRepository read = mock(UserDetailRepository.class);
     private final UserRoleUpdateRepository write = mock(UserRoleUpdateRepository.class);
+    private final AccountHandoverRepository handovers = mock(AccountHandoverRepository.class);
     private final UserDetailService detail = mock(UserDetailService.class);
     private final AuditService audit = mock(AuditService.class);
     private final UserStatusUpdateServiceImpl service =
-            new UserStatusUpdateServiceImpl(scope, read, write, detail, audit);
+            new UserStatusUpdateServiceImpl(scope, read, write, handovers, detail, audit);
     private final UUID target = UUID.randomUUID();
     private final UUID departmentId = UUID.randomUUID();
     private final UUID projectId = UUID.randomUUID();

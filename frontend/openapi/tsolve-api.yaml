@@ -1250,7 +1250,7 @@ paths:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: Active Projects with this sole Active Project Manager, and Spaces with this sole Active Knowledge Manager.
+          description: Active Projects with this sole Active Project Manager, and Spaces requiring handover, including unresolved Spaces for an open Jira removal handover.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UserHandoverOptions' }
@@ -1262,6 +1262,7 @@ paths:
       tags: [users]
       operationId: updateUserStatus
       summary: Change Account status and apply any required Space handover while preserving Project memberships.
+      description: Submit DEACTIVATED with Space handovers to complete an open Jira removal handover for an already Deactivated Account.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:

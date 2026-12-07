@@ -105,13 +105,11 @@ public class UserDetailRepository {
 
     private List<UserAccountResponse> accounts(String predicate, Map<String, ?> parameters) {
         List<UserAccountResponse> rows = jdbc.query(
-                """
-                SELECT u.id, u.full_name, u.email, u.status, u.last_sign_in_at,
-                       u.source, u.deactivation_reason, u.department_conflict,
-                       d.public_id AS department_public_id, d.name AS department_name
+                UserListRepository.ACCOUNT_COLUMNS + """
                 FROM app_user u LEFT JOIN department d ON d.department_id = u.department_id
                 WHERE
-                """ + predicate + " ORDER BY lower(coalesce(u.full_name, u.email)), lower(u.email), u.id",
+                """ + predicate
+                        + " ORDER BY lower(coalesce(u.full_name, u.email)), lower(u.email), u.id",
                 parameters,
                 (rs, row) -> UserListRepository.readAccount(rs));
         if (rows.isEmpty()) {

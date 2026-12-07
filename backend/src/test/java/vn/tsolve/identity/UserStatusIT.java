@@ -128,6 +128,63 @@ class UserStatusIT {
     }
 
     @Test
+    void completesOpenHandoverForDeactivatedAccount_AC_013_14() throws Exception {
+        JdbcTemplate db = openJiraHandover();
+        int audits = auditCount();
+        ObjectNode request = update("DEACTIVATED");
+        spaceHandover(request, RECIPIENT);
+
+        perform(TARGET, request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DEACTIVATED"))
+                .andExpect(jsonPath("$.deactivationReason").value("REMOVED_FROM_JIRA"))
+                .andExpect(jsonPath("$.handoverOpen").value(false))
+                .andExpect(jsonPath("$.managedSpaces").isEmpty());
+        assertThat(db.queryForList(
+                        "SELECT user_id FROM space_manager sm JOIN space s USING (space_id) WHERE s.public_id = ?",
+                        UUID.class,
+                        SPACE))
+                .containsExactly(RECIPIENT);
+        assertThat(db.queryForList("SELECT project_id FROM project_membership WHERE user_id = ?", UUID.class, TARGET))
+                .containsExactlyInAnyOrder(PROJECT, OLD_PROJECT, MEMBER_PROJECT);
+        assertThat(auditCount()).isEqualTo(audits + 1);
+        perform(TARGET, update("DEACTIVATED")).andExpect(status().isOk());
+        assertThat(auditCount()).isEqualTo(audits + 1);
+    }
+
+    @Test
+    void refusesStaleRecipientAndKeepsHandoverOpen_AC_013_14() throws Exception {
+        JdbcTemplate db = openJiraHandover();
+        db.update("INSERT INTO user_role(user_id, role, assigned_at) VALUES (?, 'KNOWLEDGE_MANAGER', now())", SECOND);
+        db.update("UPDATE app_user SET status = 'DEACTIVATED', deactivation_reason = 'ADMIN' WHERE id = ?", RECIPIENT);
+        var before = snapshot();
+        int audits = auditCount();
+        ObjectNode request = update("DEACTIVATED");
+        spaceHandover(request, RECIPIENT);
+
+        perform(TARGET, request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG01"));
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(auditCount()).isEqualTo(audits);
+        assertThat(db.queryForObject("SELECT count(*) FROM account_handover WHERE user_id = ?", Integer.class, TARGET))
+                .isEqualTo(1);
+    }
+
+    private JdbcTemplate openJiraHandover() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        db.update("""
+                UPDATE app_user SET source = 'JIRA', status = 'DEACTIVATED', deactivation_reason = 'REMOVED_FROM_JIRA'
+                WHERE id = ?
+                """, TARGET);
+        db.update(
+                "INSERT INTO account_handover(user_id, space_id) SELECT ?, space_id FROM space WHERE public_id = ?",
+                TARGET,
+                SPACE);
+        return db;
+    }
+
+    @Test
     void rejectsJiraRemovalActivationAfterShapeValidation_AC_013_16() throws Exception {
         TwoTenantDatabases.tenantA()
                 .update(

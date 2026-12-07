@@ -679,6 +679,7 @@ export const getUpdateUserStatusUrl = (userId: string) => {
 };
 
 /**
+ * Submit DEACTIVATED with Space handovers to complete an open Jira removal handover for an already Deactivated Account.
  * @summary Change Account status and apply any required Space handover while preserving Project memberships.
  */
 export const updateUserStatus = async (

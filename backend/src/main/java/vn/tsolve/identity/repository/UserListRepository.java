@@ -25,6 +25,12 @@ import vn.tsolve.identity.dto.UserListQuery;
 
 @Repository
 public class UserListRepository {
+    static final String ACCOUNT_COLUMNS = """
+            SELECT u.id, u.full_name, u.email, u.status, u.last_sign_in_at,
+                   u.source, u.deactivation_reason, u.department_conflict,
+                   EXISTS (SELECT 1 FROM account_handover h WHERE h.user_id = u.id) AS handover_open,
+                   d.public_id AS department_public_id, d.name AS department_name
+            """;
     private static final String FROM = " FROM app_user u LEFT JOIN department d ON d.department_id = u.department_id ";
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -65,11 +71,8 @@ public class UserListRepository {
         String direction = query.descending() ? " DESC NULLS LAST" : " ASC NULLS FIRST";
         parameters.addValue("limit", query.size()).addValue("offset", (long) query.page() * query.size());
         List<UserAccountResponse> rows = jdbc.query(
-                """
-                SELECT u.id, u.full_name, u.email, u.status, u.last_sign_in_at,
-                       u.source, u.deactivation_reason, u.department_conflict,
-                       d.public_id AS department_public_id, d.name AS department_name
-                """ + FROM + where + " ORDER BY " + column + direction + ", u.id ASC LIMIT :limit OFFSET :offset",
+                ACCOUNT_COLUMNS + FROM + where + " ORDER BY " + column + direction
+                        + ", u.id ASC LIMIT :limit OFFSET :offset",
                 parameters,
                 (rs, row) -> readAccount(rs));
         Map<UUID, EnumSet<Role>> roles = new HashMap<>();
@@ -107,12 +110,8 @@ public class UserListRepository {
     }
 
     public UserAccountResponse findById(UUID id) {
-        UserAccountResponse row =
-                jdbc.queryForObject("""
-                SELECT u.id, u.full_name, u.email, u.status, u.last_sign_in_at,
-                       u.source, u.deactivation_reason, u.department_conflict,
-                       d.public_id AS department_public_id, d.name AS department_name
-                """ + FROM + " WHERE u.id = :id", Map.of("id", id), (rs, index) -> readAccount(rs));
+        UserAccountResponse row = jdbc.queryForObject(
+                ACCOUNT_COLUMNS + FROM + " WHERE u.id = :id", Map.of("id", id), (rs, index) -> readAccount(rs));
         EnumSet<Role> roles = EnumSet.of(Role.EMPLOYEE);
         roles.addAll(jdbc.query(
                 "SELECT role FROM user_role WHERE user_id = :id",
@@ -148,6 +147,6 @@ public class UserListRepository {
                 AccountSource.valueOf(rs.getString("source")),
                 reason == null ? null : DeactivationReason.valueOf(reason),
                 rs.getBoolean("department_conflict"),
-                false);
+                rs.getBoolean("handover_open"));
     }
 }

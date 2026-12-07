@@ -26,6 +26,7 @@ import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.dto.UserDetailResponse;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse.ProjectOption;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse.SpaceOption;
+import vn.tsolve.identity.repository.AccountHandoverRepository;
 import vn.tsolve.identity.repository.UserDetailRepository;
 import vn.tsolve.identity.repository.UserRoleUpdateRepository;
 import vn.tsolve.identity.service.UserDetailService;
@@ -38,6 +39,7 @@ public class UserStatusUpdateServiceImpl implements UserStatusUpdateService {
     private final TenantScope scope;
     private final UserDetailRepository read;
     private final UserRoleUpdateRepository write;
+    private final AccountHandoverRepository handovers;
     private final UserDetailService detail;
     private final AuditService audit;
 
@@ -45,11 +47,13 @@ public class UserStatusUpdateServiceImpl implements UserStatusUpdateService {
             TenantScope scope,
             UserDetailRepository read,
             UserRoleUpdateRepository write,
+            AccountHandoverRepository handovers,
             UserDetailService detail,
             AuditService audit) {
         this.scope = scope;
         this.read = read;
         this.write = write;
+        this.handovers = handovers;
         this.detail = detail;
         this.audit = audit;
     }
@@ -79,6 +83,7 @@ public class UserStatusUpdateServiceImpl implements UserStatusUpdateService {
         if (status == AccountStatus.ACTIVE && target.deactivationReason() == DeactivationReason.REMOVED_FROM_JIRA) {
             throw new BusinessRuleException("MSG_NEW_IDENTITY_1", Map.of());
         }
+        List<UUID> managedSpaceIds = List.of();
         if (status == AccountStatus.DEACTIVATED) {
             if (target.status() == AccountStatus.ACTIVE && target.roles().contains(Role.ADMIN)) {
                 write.lockActiveAdmins();
@@ -104,13 +109,10 @@ public class UserStatusUpdateServiceImpl implements UserStatusUpdateService {
             }
             write.lockRecipients(recipientIds);
             List<SpaceOption> allSpaces = read.spaceHandoverOptions(userId);
-            List<SpaceOption> affectedSpaces = HandoverChoices.soleSpaces(
-                    allSpaces,
-                    write.soleManagedSpaces(
-                            userId,
-                            allSpaces.stream()
-                                    .map(item -> item.space().spaceId())
-                                    .toList()));
+            managedSpaceIds =
+                    allSpaces.stream().map(item -> item.space().spaceId()).toList();
+            List<SpaceOption> affectedSpaces =
+                    HandoverChoices.soleSpaces(allSpaces, write.soleManagedSpaces(userId, managedSpaceIds));
             if (affectedSpaces.stream().anyMatch(option -> option.recipients().isEmpty())) {
                 throw new BusinessRuleException("MSG118", Map.of());
             }
@@ -120,12 +122,16 @@ public class UserStatusUpdateServiceImpl implements UserStatusUpdateService {
             }
         }
         if (status == target.status() && projects.isEmpty() && spaces.isEmpty()) {
+            if (status == AccountStatus.DEACTIVATED && target.handoverOpen()) {
+                handovers.closeCoveredSpaces(managedSpaceIds);
+            }
             return detail.getDetail(userId, caller);
         }
         for (Choice choice : spaces) {
             write.transferSpace(UUID.fromString(choice.id()), UUID.fromString(choice.recipientId()));
         }
         if (status == AccountStatus.DEACTIVATED) write.removeSpaceAssignments(userId);
+        if (!spaces.isEmpty()) handovers.closeCoveredSpaces(managedSpaceIds);
         if (status != target.status()) write.updateStatus(userId, status);
         Map<String, Object> history = new LinkedHashMap<>();
         history.put("statusBefore", target.status());
