@@ -281,13 +281,30 @@ Decided in planning (KAN-253, Q4): a malformed `app.tenant_id` (not a UUID, not 
 
 ### Roles and grants (decision R6)
 
-- `infra/postgres/init/10-tsolve-roles.sh` runs once on a new PostgreSQL volume (and in Testcontainers): the owner role
-  `tsolve_<env>_owner` (LOGIN, `CREATEDB`, `CREATEROLE`, not superuser; it owns every database it creates and runs
-  Liquibase); the Registry DB with its one owner user (`REGISTRY_DB_USER`, no runtime split yet) and the Jobs DB with its user
-  (`JOBS_DB_USER`); neither user is a
-  superuser nor `BYPASSRLS`, each `CONNECT` on its own database only); the **template database** `tsolve_template` with
-  `CREATE EXTENSION vector` already done (only the superuser can, so a Workspace database is created `TEMPLATE
-  tsolve_template` and the owner never needs superuser).
+- `infra/postgres/init/10-tsolve-dbs.sh` is one **idempotent** script (07/12, KAN-249): it creates a role, database,
+  extension, grant or revoke only when missing and never changes an existing password. It creates the owner role
+  `DB_MIGRATION_USER` (`tsolve_<env>_owner`; LOGIN, `CREATEDB`, `CREATEROLE`, not superuser; it owns every database it
+  creates and runs Liquibase); the app database and user (`DB_*`, while they stay); the Keycloak database and user; the
+  Registry DB with its one owner user (`REGISTRY_DB_USER`, no runtime split yet) and the Jobs DB with its user
+  (`JOBS_DB_USER`). None of these users is a superuser or `BYPASSRLS`; `CONNECT` is revoked from `PUBLIC` on each
+  database and granted to its own user only (AC-001.26, AC-001.33). It also creates the **template database**
+  `tsolve_template` (owned by the owner role or marked `IS_TEMPLATE`) with `CREATE EXTENSION vector` already done (only
+  the superuser can, so a Workspace database is created `TEMPLATE tsolve_template` and the owner never needs superuser).
+  It also runs `REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC` and `GRANT CONNECT ON DATABASE postgres` to
+  the owner role (provisioning connects there). If an existing T-Solve user is `SUPERUSER` or `BYPASSRLS`, the script
+  stops and names the role and the attribute (07/12).
+- Required variables (07/12): `PGUSER`, `PGPASSWORD`, `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD`, `DB_NAME`,
+  `DB_USER`, `DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD`, `REGISTRY_DB_USER`,
+  `REGISTRY_DB_PASSWORD`. When one is unset or empty the script refuses, names it and creates nothing. `PGHOST` is
+  optional (unset = socket, the initdb path). `KEYCLOAK_DB_NAME`, `KEYCLOAK_DB_USER`, `JOBS_DB_NAME` and
+  `REGISTRY_DB_NAME` keep their defaults. Decided in planning: the official image does not export `PGUSER` to initdb
+  scripts, so `db` and `PostgresTestBase` set it.
+- It reads the connection from the standard `PG*` variables and prints no password (psql `\getenv`). It runs two ways: as a Docker initdb script on an empty volume (also in
+  `PostgresTestBase`), and as the one-shot compose service `db-init` (`pgvector/pgvector:pg16`, `PGHOST=db`, superuser
+  `postgres`) on every `compose up`, after `db` is healthy; Keycloak, backend and worker `depends_on` it
+  `service_completed_successfully`. So an existing volume, local or staging, gets every new database, role or revoke
+  without a hand-written one-off script (`keycloak-db-init` and `registry-db-init.sh` are removed). Decided in planning:
+  the `db` health check asks over TCP (`pg_isready -h 127.0.0.1`), so `db-init` does not start while initdb still runs.
 - The Jobs user owns the tables JobRunr creates in the Jobs DB (JobRunr needs DDL; that database has no policy, so
   AC-001.32 does not apply to ownership there; `worker` leaves table creation to JobRunr — this replaces the old
   "who creates the JobRunr tables" item).
@@ -391,7 +408,8 @@ Caddy must forward it unchanged.
 - The signer is created with this public endpoint (signing needs no network call); reads and writes use the internal
   endpoint `FILE_STORAGE_ENDPOINT`.
 - Caddy, on every Workspace site, routes `GET`/`HEAD` of `/<bucket>/*` to `garage:3900` with the original `Host` header
-  (Caddy's default), before the web-app route; other methods get 405. Garage has no published port. The route adds
+  (Caddy's default), before the web-app route; other methods get 405. Garage has no published port (the local
+  `compose.host-dev.yml` loopback port aside, AC-008.11). The route adds
   `X-Content-Type-Options: nosniff` and removes the signature parameters from the access log. The bucket name is
   reserved as a path on the Workspace site (the web app has no such route).
 - What keeps the signature valid (RESEARCH-005): the route never rewrites the path (`handle`, not `handle_path`); the
@@ -424,7 +442,8 @@ runs the seed. No argument: one source for the environment.
 ## Redis (HLA Q3; AC-008.10, AC-010.11)
 
 One container (`redis:7`, pinned), `appendonly yes`, `requirepass` from `REDIS_PASSWORD`, `maxmemory-policy noeviction`,
-no published port, volume, memory limit, health check (`redis-cli ping`). It holds the sessions of `identity`
+no published port (locally `compose.host-dev.yml` may publish it on `127.0.0.1`, AC-008.10), a named volume, memory
+limit, health check (`redis-cli ping`). It holds the sessions of `identity`
 (`spring.data.redis.*` from `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`); `platform` adds no Redis code. The backend
 and worker containers `depends_on` Redis `service_healthy`, so the web process does not start healthy without it; the
 Redis health indicator that reports it while running arrives with `identity`'s Redis dependency. Convention for any
@@ -446,9 +465,9 @@ another's; no such use exists yet (see Out of Scope of the spec).
 
 | Environment | Runs | Files |
 |-------------|------|-------|
-| Local (Docker Compose) | PostgreSQL 16 + pgvector (Registry, Jobs and Workspace databases), Redis, Garage (+ one-shot bucket init), backend, worker, web app, Ollama (+ one-shot model pull), Caddy (HTTP only, site address `http://*.localhost`) | `docker-compose.yml`, `infra/caddy/Caddyfile.local` |
+| Local (Docker Compose) | PostgreSQL 16 + pgvector (Registry, Jobs and Workspace databases), Redis, Garage (+ one-shot bucket init), `db-init` (one-shot), backend, worker, web app, Ollama (+ one-shot model pull), Caddy (HTTP only, site address `http://*.localhost`) | `docker-compose.yml`, `compose.host-dev.yml`, `infra/caddy/Caddyfile.local` |
 | Application VPS — edge | Caddy (custom image: Cloudflare DNS module for wildcard certificates by DNS-01, and a rate-limit module), PostgreSQL (one instance, shared by both environments); Redis and Garage are **not** here | `infra/compose.edge.yml`, `infra/caddy/Caddyfile`, `infra/postgres/init/` |
-| Application VPS — staging (production the same, later) | backend, worker, web app (images `:staging`), **its own Redis and its own Garage** (+ one-shot `garage-init`); migrate, seed and ops as one-off runs | `infra/compose.staging.yml` (`compose.prod.yml` later) |
+| Application VPS — staging (production the same, later) | backend, worker, web app (images `:staging`), **its own Redis and its own Garage** (+ one-shot `garage-init`), its own one-shot `db-init`; migrate, seed and ops as one-off runs | `infra/compose.staging.yml` (`compose.prod.yml` later) |
 | AI VPS | Ollama as a native systemd service bound to the WireGuard address (decision P11) | `infra/scripts/ollama-setup.sh`, `infra/scripts/wireguard-setup.sh` |
 
 - PostgreSQL: `max_connections = 300` in the compose file (decision R2: Workspaces in use × `TENANT_DB_POOL_MAX` × 2
@@ -457,14 +476,30 @@ another's; no such use exists yet (see Out of Scope of the spec).
   `shared_buffers` and memory limit as the staging VPS allows.
   `infra/compose.staging.yml` still has 100; Task 6-2 raises it to 300, and the `db` container is recreated (restarts)
   by hand right after that deploy, because CD does not apply it.
+- `db-init` runs per environment (each environment's compose file, with its own owner role), also after PostgreSQL
+  moves to `compose.edge.yml` (Task 13). On staging it arrives with Task 1 PR 1. CD starts only backend, worker and web
+  (`--no-deps`) and lists `compose.staging.yml` and `postgres/init/` as "Manual step needed", so a person runs
+  `dc up -d --wait` after a deploy that changes either; no hand-written script is needed.
+- Local ports (07/12, Q3): `docker-compose.yml` publishes no port for `db`, `redis` or `garage`. The committed
+  `compose.host-dev.yml` publishes `db` 5432, `redis` 6379 and the Garage S3 port 3900 on `127.0.0.1` only (never the
+  Garage admin or RPC port), so the backend can run on the developer's host. `.env.example` turns it on
+  (`COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml`, `COMPOSE_PATH_SEPARATOR=:`); Task 11 flips that default.
+- The local `db` superuser is `postgres` with `POSTGRES_PASSWORD` from `.env` (as staging), and the script creates the
+  app user `tsolve`. A volume made before this is recreated once with `docker compose down -v` (local data lost, no
+  backup; realms are imported again). A server volume is never reset.
 - Redis and Garage run **one per environment** (in the staging or production compose file, not in the shared
   `compose.edge.yml`), so that sessions and files of staging and production never mix (AC-008.10, AC-008.11, AC-010.11).
 - Garage (S3-compatible, ADR-014): one container (pinned `dxflrs/garage` image), single node with
   `replication_factor = 1`, persistent data and metadata volumes, no published port (the S3 API is internal). A one-shot
-  `garage-init` (`infra/scripts/garage-init.sh`) assigns and applies the node layout, creates `FILE_STORAGE_BUCKET` if
-  absent (private, no anonymous access) and one access key with read/write on that bucket only; the backend never uses
-  the admin credentials (`FILE_STORAGE_ACCESS_KEY`, `FILE_STORAGE_SECRET_KEY`). Backend and worker `depends_on`
-  `garage-init` completed. The S3 client uses path-style addressing and a fixed region name.
+  `garage-init` runs `infra/scripts/garage-init.sh` in its own small container with curl and a shell (the Garage image
+  has only the `/garage` binary; Decided in planning: a pinned `curlimages/curl`) and calls Garage's **Admin API v2** on
+  the internal network. Each step checks first, so a second run changes nothing: it assigns and applies the node layout
+  only if the node has no role (`GARAGE_CAPACITY`), creates `FILE_STORAGE_BUCKET` if absent (private, no anonymous
+  access, no website), imports the key of `FILE_STORAGE_ACCESS_KEY` / `FILE_STORAGE_SECRET_KEY` (the developer
+  generates them into `.env`) if absent and allows it read/write on that bucket only; it exits non-zero on any failure.
+  `garage.toml` and the script take every secret from the environment (`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`); the
+  backend never uses the admin token. Backend and worker `depends_on` `garage-init` completed. The S3 client uses
+  path-style addressing and a fixed region name.
 - DNS: the `tsolve.io.vn` zone moves to Cloudflare (free plan). Records `tsolve.io.vn`, `*.tsolve.io.vn`,
   `*.staging.tsolve.io.vn` → application VPS, DNS only (not proxied), so Caddy terminates TLS and sees client addresses.
   The API token `CLOUDFLARE_API_TOKEN` has Zone:DNS:Edit and Zone:Read on that zone only and lives only in the edge
@@ -574,6 +609,21 @@ sense of `backend/AGENTS.md`.
 | W4 | Load-test tool | k6 (ADR-016) | Gatling | One script file, thresholds and non-zero exit built in |
 | W5 | Backup encryption and off-server copy | `restic` (encrypted, deduplicated) to a Cloudflare R2 bucket (ADR-015; user, 4/11) | file-level encryption of each dump plus a second target; GPG | One tool for encryption, deduplication and retention; R2 has a free tier, an S3 API and no egress fees; replaces file-level encryption |
 
+### Local data plane decisions (07/12, KAN-249; Hiếu)
+
+| # | Question | Chosen | Alternatives | Rationale |
+|---|----------|--------|--------------|-----------|
+| Q1 | When `PostgresTestBase` changes | In PR 1 | Leave it to KAN-255 | The script requires the new variables, so the ITs change with it |
+| Q2 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Keep them; a later task removes them | Remove now | Removing them breaks local startup, staging and the tests |
+| Q3 | Published local ports | None in `docker-compose.yml`; opt-in `compose.host-dev.yml` on `127.0.0.1`, on by default | Loopback ports in the main file; a git-ignored override | Servers and the main file publish nothing, and a host-run backend keeps working with one switch |
+| Q4 | Init script shape | One idempotent script, run on every `compose up` (`db-init`) | A second script; one-off scripts per change | One change in one file reaches new and existing volumes |
+| Q5 | Local superuser | `postgres` from `.env`; the script creates `tsolve` | Keep superuser `tsolve` | The name clashed with the app user, which was a superuser |
+| Q6 | Existing local volumes | Recreate once (`down -v`), no backup | Migrate in place | PostgreSQL does not let the bootstrap superuser lose superuser; no local data to keep |
+| Q7 | Staging | `db-init` on staging in PR 1 | A one-off script later | No hand-written script, and staging is not behind local |
+| Q8 | `garage-init` | A curl one-shot on the Admin API v2 | A built image with the `/garage` binary; a host script | Documented automation interface, no parsing of CLI output, no `rpc_secret` in the init container |
+| Q9 | Garage key and secrets | Generated by the developer into `.env`; init imports them | Init creates and prints the key | Repeatable, and no secret in logs |
+| Q10 | PR split | Two: PostgreSQL, then Redis and Garage | One PR | KAN-255 needs only the first |
+
 ## File Structure
 
 ```
@@ -631,15 +681,17 @@ infra/
 ├── README.md                          variables per environment, local start, DNS table, runbooks
 ├── caddy/Dockerfile, Caddyfile, Caddyfile.local
 ├── compose.edge.yml, compose.staging.yml
-├── postgres/init/10-tsolve-roles.sh   roles, Registry and Jobs databases, template database
-├── scripts/garage-init.sh             layout, private bucket, bucket-limited access key (Garage)
+├── postgres/init/10-tsolve-dbs.sh     idempotent: roles, databases, revokes, template (initdb and `db-init`)
+├── garage/garage.toml                 single node; no secret in the file
+├── scripts/garage-init.sh             layout, private bucket, bucket-limited access key (Garage Admin API v2)
 ├── ops/workspace.sh                   create | suspend | reactivate (starts the ops profile)
 ├── scripts/bootstrap.sh, install-runner.sh, wireguard-setup.sh, ollama-setup.sh, backup-db.sh
 ├── RESTORE.md
 ├── loadtest/                          script, thresholds, report of one run
 ├── seed/demo-workspaces.json, run-seed.sh
-└── tests/  smoke.test.sh, ports.test.sh, caddy-routing.test.sh, edge-limits.test.sh, backup.test.sh, ai-vps.test.sh  (names cite the AC ids they check)
+└── tests/  data-plane.test.sh, smoke.test.sh, ports.test.sh, caddy-routing.test.sh, edge-limits.test.sh, backup.test.sh, ai-vps.test.sh  (names cite the AC ids they check)
 docker-compose.yml                      local stack (KAN-94)
+compose.host-dev.yml                    loopback ports for a backend run on the host (KAN-249)
 .env.example                            every variable, no values
 .github/workflows/ci.yml (+ backend job), images.yml (backend, frontend, caddy → GHCR), cd-staging.yml, infra-checks.yml
 ```
@@ -666,9 +718,12 @@ docker-compose.yml                      local stack (KAN-94)
 | `REGISTRY_DB_URL`, `REGISTRY_DB_USER`, `REGISTRY_DB_PASSWORD`, `REGISTRY_DB_NAME` | backend, worker (the Registry owner user; `REGISTRY_DB_NAME` also for the init and staging scripts, default `tsolve_staging_registry`; the beans load only when `REGISTRY_DB_URL` is not blank) | none |
 | `TENANT_DB_HOST`, `TENANT_DB_PORT`, `TENANT_DB_POOL_MAX` | backend, worker (Workspace databases; the host is required where routing is on) | none · 5432 · 5 (staging 10) |
 | `JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | web, `ops` and `seed` processes (JobRunr enqueue, Task 8); `worker` (job server) | none |
-| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | tenant Liquibase, provisioning, ops (the Workspace owner role; the Registry uses `REGISTRY_DB_*`) | none |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | tenant Liquibase, provisioning, ops (the Workspace owner role; the Registry uses `REGISTRY_DB_*`); `db` and `db-init` create it | none |
+| `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN` | `garage`; the token also `garage-init` (never the backend) | none |
+| `GARAGE_CAPACITY` | `garage-init` (layout capacity of the node) | `1G` |
+| `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | local Docker Compose only (turns on `compose.host-dev.yml`) | the values of `.env.example` |
 | `CATALOG_SECRET_KEY` | backend, ops (encrypts Workspace database passwords) | none |
-| `POSTGRES_PASSWORD` and the passwords of the roles | `infra/postgres/init` | none |
+| `POSTGRES_PASSWORD` and the passwords of the roles | `db`, `db-init` (`infra/postgres/init`) | none |
 | `TSOLVE_SITE_ORIGIN_TEMPLATE` (existing) | backend (the base domain of the web resolver is the host part after `{slug}.`), `identity`, `worker` | none |
 | `TSOLVE_ENVIRONMENT` | seed and reset only (AC-012.3, AC-012.9; added by Task 12, not by Task 10) | none |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | `identity` sessions; the Redis container | none |
@@ -683,9 +738,10 @@ docker-compose.yml                      local stack (KAN-94)
 | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_BASIC_AUTH_HASH`, `GRAFANA_ALERT_WEBHOOK_URL` | monitoring stack, edge Caddy (Task 25) | none |
 | `SERVER_PORT`, `CORS_ALLOWED_ORIGINS` | backend (existing) | as today |
 
-`FILE_STORAGE_ROOT`, `TSOLVE_DATABASES`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` and the per-database `<DB>_APP_PASSWORD`
-of the pool model are removed; `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` stay while Boot's tenant
-Liquibase uses them (Task 6-2). Every variable without a default is required in every environment (AC-008.5).
+`FILE_STORAGE_ROOT`, `TSOLVE_DATABASES` and the per-database `<DB>_APP_PASSWORD` of the pool model are removed.
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` stay while anything reads them; a later task removes them
+when the last reader goes (07/12, Q2). Every variable without a default is required in every environment that runs the
+service using it (AC-008.5).
 
 ## Edge Cases & Risks
 
@@ -770,9 +826,9 @@ High row into a task.
 | 70 | STORY-013 | Error cascades | The Jobs database is down when the invitation is enqueued | High | `create` still keeps the Workspace and the Admin; the failure is logged without the email; `worker` retries the send later (AC-013.18) | InvitationJobQueueIT (Jobs database stopped) |
 | 71 | STORY-013 | Timing | A second enqueue for the same Workspace (retry, double call) | Medium | The job id derives from the Workspace id: one waiting job, no second one (AC-013.17) | InvitationJobQueueIT, JobRunrInvitationJobQueueTest (same Workspace twice) |
 | 72 | STORY-001 | Data integrity | The Registry beans (`registryDataSource`, a second `SpringLiquibase`) are defined next to Boot's auto-configuration | Critical | The primary `DataSource` still connects to the business database, not the Registry (JPA never writes to it), and Boot's tenant `liquibase` bean still runs `db/changelog/db.changelog-master.xml` | RegistryChangelogIT (`keepsPrimaryDataSourceAndTenantLiquibase_edge_72`) |
-| 73 | STORY-001 | Environment | The staging Registry script runs without `POSTGRES_USER` or `POSTGRES_PASSWORD` | High | Exits non-zero naming the missing variable; no Registry database or user is created | `infra/tests/registry-db.test.sh` (S1) |
-| 74 | STORY-001 | State transitions | The staging volume already exists (the init script runs only on an empty volume), so it has no Registry | High | The script creates the Registry database (owned by `REGISTRY_DB_USER`) and the user (LOGIN, no superuser, no `BYPASSRLS`, no `CREATEDB`, no `CREATEROLE`) with the same end state as the init script on a fresh volume; the other databases are untouched; the output holds no password | `infra/tests/registry-db.test.sh` (S2, S4) |
-| 75 | STORY-001 | State transitions | The staging script runs a second time, even with another `REGISTRY_DB_PASSWORD` | Medium | Nothing changes: an existing role is left as it is, its password is never altered and never printed | `infra/tests/registry-db.test.sh` (S3) |
+| 73 | STORY-001 | Environment | `db-init` runs with an empty required variable (a superuser or role variable) | High | Exits non-zero naming the missing variable; nothing is created | `infra/tests/data-plane.test.sh` |
+| 74 | STORY-001 | State transitions | A volume already exists (initdb scripts run only on an empty one), so it lacks the Registry, the owner role or the template | High | `db-init` creates what is missing, with the same end state as on a fresh volume; the Registry user has no superuser, `BYPASSRLS`, `CREATEDB` or `CREATEROLE`; existing data is untouched; the output holds no password | `infra/tests/data-plane.test.sh` |
+| 75 | STORY-001 | State transitions | `db-init` runs again, even with another password | Medium | Nothing changes: an existing role is left as it is, its password is never altered and never printed | `infra/tests/data-plane.test.sh` |
 | 76 | STORY-004 | State transitions | `claimEmail` is called with no Workspace bound | Medium | `NoTenantException` (`MSG06`); no email recorded (AC-004.25 "while a Workspace is bound") | WorkspaceCatalogIT (T4a) |
 | 77 | STORY-001 | State transitions | The adopt script runs a second time with the same values | High | The row is unchanged (same `created_at` and `updated_at`); exit 0; no password in the output | `infra/tests/registry-adopt.test.sh` (A3) |
 | 78 | STORY-001 | Data integrity | The adopt script meets a bluefin row whose site name, Google domain, organization id, database name or Jira site differ from the inputs | High | Exits non-zero, names the field, changes nothing | `infra/tests/registry-adopt.test.sh` (A4) |

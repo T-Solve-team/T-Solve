@@ -66,8 +66,8 @@ services:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     mem_limit: ${DB_MEM_LIMIT:-2g}
-    # Superuser is `postgres`; the app, Keycloak and Jobs databases and users are created by the init script,
-    # which runs ONLY when the data volume is empty (see infra/README.md).
+    # Superuser is `postgres`; the owner role and the app, Keycloak, Jobs, Registry and template databases are
+    # created by infra/postgres/init/10-tsolve-dbs.sh (on an empty volume here, and on every `up` via `db-init`).
     command:
       - postgres
       - -c
@@ -84,6 +84,10 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:?set DB_MIGRATION_USER in the env file}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?set DB_MIGRATION_PASSWORD in the env file}
       DB_NAME: ${DB_NAME:?set DB_NAME in the env file}
       DB_USER: ${DB_USER:?set DB_USER in the env file}
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the env file}
@@ -101,11 +105,42 @@ services:
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     networks: [tsolve]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ${DB_NAME:-tsolve}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 3s
       retries: 20
       start_period: 10s
+    logging: *logging
+
+  # Idempotent PostgreSQL bootstrap: runs on every `compose up` (empty or existing volume), creating missing
+  # roles, databases, template, extensions and CONNECT revokes without altering existing passwords.
+  db-init:
+    image: pgvector/pgvector:pg16
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:?set DB_MIGRATION_USER in the env file}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?set DB_MIGRATION_PASSWORD in the env file}
+      DB_NAME: ${DB_NAME:?set DB_NAME in the env file}
+      DB_USER: ${DB_USER:?set DB_USER in the env file}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the env file}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the env file}
+      JOBS_DB_NAME: ${JOBS_DB_NAME:-tsolve_staging_jobs}
+      JOBS_DB_USER: ${JOBS_DB_USER:?set JOBS_DB_USER in the env file}
+      JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?set JOBS_DB_PASSWORD in the env file}
+      REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_staging_registry}
+      REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER in the env file}
+      REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in the env file}
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    entrypoint: ["sh", "/docker-entrypoint-initdb.d/10-tsolve-dbs.sh"]
+    networks: [tsolve]
     logging: *logging
 
   redis:
@@ -138,6 +173,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://db:5432/${KEYCLOAK_DB_NAME:-keycloak}
@@ -211,6 +248,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       keycloak:
@@ -250,6 +289,8 @@ services:
       SERVER_PORT: "8080"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
     depends_on:
+      db-init:
+        condition: service_completed_successfully
       backend:
         condition: service_healthy
     networks: [tsolve]
