@@ -2690,3 +2690,7 @@
 {"ts":"2026-12-07T18:13:07.187Z","type":"feature-status","module":"identity","feature":"jira-user-sync-snapshot","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T18:13:07.400Z","type":"commit-recorded","module":"identity","repo":"default","sha":"c998d4dce3ca22dd4ef96ab3e347e7e240175c8b"}
 {"ts":"2026-12-07T18:13:07.454Z","type":"feature-status","module":"identity","feature":"jira-user-sync-reconcile","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T18:47:09.742Z","type":"feature-status","module":"identity","feature":"jira-user-sync-reconcile","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T18:47:09.797Z","type":"feature-status","module":"identity","feature":"jira-user-sync-reconcile","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T18:47:10.021Z","type":"commit-recorded","module":"identity","repo":"default","sha":"e84f9cbef06caa427b126bee3bd80c3febf55a3a"}
+{"ts":"2026-12-07T18:47:10.089Z","type":"feature-status","module":"identity","feature":"jira-removal-space-handover","from":"pending","to":"in-progress"}
