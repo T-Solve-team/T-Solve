@@ -1,0 +1,26 @@
+.item {
+  width: 100%;
+  min-width: 0;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: var(--ant-margin-xs);
+  border-radius: 50%;
+  background: var(--ant-color-primary);
+}
+
+.headline {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.open {
+  height: auto;
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
