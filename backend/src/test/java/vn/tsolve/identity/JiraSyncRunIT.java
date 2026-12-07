@@ -99,6 +99,9 @@ class JiraSyncRunIT {
     private JiraSyncJobHandler handler;
 
     @Autowired
+    private vn.tsolve.identity.service.JiraSyncOutcomeReader outcomeReader;
+
+    @Autowired
     private JiraSyncProperties properties;
 
     @Autowired
@@ -359,6 +362,34 @@ class JiraSyncRunIT {
                 .containsExactly("person@beta.example");
         assertThat(scope.runIn(ACME, service::getLatestRun).created()).isEqualTo(1);
         assertThat(scope.runIn(BETA, service::getLatestRun).created()).isEqualTo(1);
+    }
+
+    @Test
+    void readsLatestSuccessAndFailureSeparately_AC_013_23() {
+        var base = java.time.Instant.parse("2026-12-07T08:00:00Z");
+        finishedRun(acme, "SUCCEEDED", base);
+        finishedRun(acme, "SUCCEEDED", base.plusSeconds(600));
+        finishedRun(acme, "FAILED", base.plusSeconds(300));
+        finishedRun(acme, "FAILED", base.plusSeconds(900));
+        finishedRun(acme, "SUCCEEDED", base.plusSeconds(100));
+        acme.update("INSERT INTO jira_sync_run DEFAULT VALUES");
+        finishedRun(beta, "FAILED", base.plusSeconds(5));
+
+        var acmeOutcomes = outcomeReader.latestOutcomes(ACME);
+        var betaOutcomes = outcomeReader.latestOutcomes(BETA);
+
+        assertThat(acmeOutcomes.lastSuccessAt()).isEqualTo(base.plusSeconds(600));
+        assertThat(acmeOutcomes.lastFailureAt()).isEqualTo(base.plusSeconds(900));
+        assertThat(betaOutcomes.lastSuccessAt()).isNull();
+        assertThat(betaOutcomes.lastFailureAt()).isEqualTo(base.plusSeconds(5));
+    }
+
+    private static void finishedRun(JdbcTemplate db, String status, java.time.Instant finishedAt) {
+        db.update(
+                "INSERT INTO jira_sync_run(status, started_at, finished_at) VALUES (?, ?, ?)",
+                status,
+                java.sql.Timestamp.from(finishedAt.minusSeconds(30)),
+                java.sql.Timestamp.from(finishedAt));
     }
 
     @Test

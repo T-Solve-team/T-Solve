@@ -133,6 +133,15 @@ public class JiraSyncRunRepository {
                 .findFirst();
     }
 
+    /** End time of the latest run that ended in the given terminal status (AC-013.23). */
+    public Optional<Instant> findLatestFinishedAt(Status status) {
+        return Optional.ofNullable(jdbc.queryForObject(
+                        "SELECT max(finished_at) FROM jira_sync_run WHERE status = ? AND finished_at IS NOT NULL",
+                        OffsetDateTime.class,
+                        status.name()))
+                .map(OffsetDateTime::toInstant);
+    }
+
     /** Keep the lock on its own session so Jira reads need no open transaction. PostgreSQL releases it on session loss. */
     public boolean withExecutionLock(UUID runId, Runnable action) {
         try (Connection session = dataSource.getConnection()) {
