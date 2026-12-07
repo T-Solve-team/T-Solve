@@ -728,11 +728,11 @@
       }
     },
     "notification": {
-      "status": "planned",
-      "currentPhase": "plan",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
-        "notification-persistence": "pending",
-        "notification-read-api": "pending",
+        "notification-persistence": "passing",
+        "notification-read-api": "in-progress",
         "notification-read-mutations": "pending",
         "notification-stream-api": "pending",
         "notification-action-email": "pending",
@@ -742,7 +742,14 @@
         "notification-list-and-actions": "pending",
         "notification-bell-stream": "pending"
       },
-      "lastUpdated": "2026-12-07T15:11:20.137Z"
+      "lastUpdated": "2026-12-07T19:46:24.647Z",
+      "branch": "feat/notification",
+      "repos": [
+        "default"
+      ],
+      "lastCommit": {
+        "default": "027684cebf3dd927ba45ce2c9f5d0e1b1b4a4232"
+      }
     },
     "knowledge-gap": {
       "status": "decomposed",
