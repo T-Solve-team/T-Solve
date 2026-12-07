@@ -2682,3 +2682,7 @@
 {"ts":"2026-12-07T17:19:33.937Z","type":"feature-status","module":"identity","feature":"jira-account-source","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T17:19:34.160Z","type":"commit-recorded","module":"identity","repo":"default","sha":"4f34fc5607d168553af3b99ec9836d065e49389d"}
 {"ts":"2026-12-07T17:19:34.228Z","type":"feature-status","module":"identity","feature":"jira-account-write-guards","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T17:39:30.243Z","type":"feature-status","module":"identity","feature":"jira-account-write-guards","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T17:39:30.330Z","type":"feature-status","module":"identity","feature":"jira-account-write-guards","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T17:39:30.575Z","type":"commit-recorded","module":"identity","repo":"default","sha":"832b6b413798e6c39a3caed5b2abb1d95d6e1a99"}
+{"ts":"2026-12-07T17:39:30.647Z","type":"feature-status","module":"identity","feature":"jira-user-sync-snapshot","from":"pending","to":"in-progress"}
