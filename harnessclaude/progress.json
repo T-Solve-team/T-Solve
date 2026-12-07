@@ -735,20 +735,20 @@
         "notification-read-api": "passing",
         "notification-read-mutations": "passing",
         "notification-stream-api": "passing",
-        "notification-action-email": "in-progress",
-        "notification-sender-ports": "pending",
+        "notification-action-email": "passing",
+        "notification-sender-ports": "in-progress",
         "notification-retention": "pending",
         "notification-bell": "pending",
         "notification-list-and-actions": "pending",
         "notification-bell-stream": "pending"
       },
-      "lastUpdated": "2026-12-07T20:26:38.242Z",
+      "lastUpdated": "2026-12-07T20:44:53.245Z",
       "branch": "feat/notification",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "3bcc0dffd5b704ee9cd12689feea3a59653ef7f3"
+        "default": "560073218ed1c571356b4d911473b4c9d1553f1e"
       }
     },
     "knowledge-gap": {
