@@ -2710,3 +2710,7 @@
 {"ts":"2026-12-07T20:14:05.450Z","type":"feature-status","module":"identity","feature":"jira-user-sync-tab-status","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T20:14:05.650Z","type":"commit-recorded","module":"identity","repo":"default","sha":"fc1a55b2d8c0acc9fbf3b482b86c55e78592196b"}
 {"ts":"2026-12-07T20:14:05.708Z","type":"feature-status","module":"identity","feature":"jira-account-user-ui","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T20:26:19.471Z","type":"feature-status","module":"identity","feature":"jira-account-user-ui","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T20:26:19.535Z","type":"feature-status","module":"identity","feature":"jira-account-user-ui","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T20:26:19.743Z","type":"commit-recorded","module":"identity","repo":"default","sha":"d6b8cf5cee508bccf1761330dcc776ae0edc0ec1"}
+{"ts":"2026-12-07T20:26:19.806Z","type":"feature-status","module":"identity","feature":"jira-account-status-ui","from":"pending","to":"in-progress"}
