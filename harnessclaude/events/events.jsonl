@@ -2698,3 +2698,7 @@
 {"ts":"2026-12-07T19:04:46.095Z","type":"feature-status","module":"identity","feature":"jira-removal-space-handover","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T19:04:46.304Z","type":"commit-recorded","module":"identity","repo":"default","sha":"f4fecf2d05a7c2986e6509ab8c185d067c65f4ee"}
 {"ts":"2026-12-07T19:04:46.377Z","type":"feature-status","module":"identity","feature":"jira-project-manager-handover","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T19:24:50.068Z","type":"feature-status","module":"identity","feature":"jira-project-manager-handover","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T19:24:50.167Z","type":"feature-status","module":"identity","feature":"jira-project-manager-handover","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T19:24:50.389Z","type":"commit-recorded","module":"identity","repo":"default","sha":"1898535ef17bf729bbe05effc04b2e21c5fb5155"}
+{"ts":"2026-12-07T19:24:50.446Z","type":"feature-status","module":"identity","feature":"jira-user-sync-runner","from":"pending","to":"in-progress"}
