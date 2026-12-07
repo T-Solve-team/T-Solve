@@ -24,6 +24,7 @@ status: draft
 | 2026-11-17 | STORY-004 | Out of Scope: greetings and refused questions need no dashboard change, because chatbot KAN-243 stores them as `GREETING`, `OFF_TOPIC` or `INJECTION`, never `NO_SOURCE` (edited in PR #275 with no Changelog row; recorded here on 06/12). No criterion changed | KAN-243 built the classification; user decision 06/12: keep the text and have it approved again with the WP-06 change below |
 | 2026-12-06 | STORY-002 | New AC-002.12 to AC-002.15: the `TenantAuditLog` port for `platform` (restore entry `WORKSPACE_RESTORED`, no signed-in user, own transaction, `ops` profile); `AuditAction` gains `WORKSPACE_RESTORED`, target types gain `WORKSPACE`; Interface Contracts and Required from other modules updated | Platform design "Ports owed by other modules" (WP-11, Task 35), Hiếu 06/12 (KAN-518 / KAN-528); Q10 = A (actor and target shown as given) |
 | 2026-12-06 | STORY-004, STORY-005, new STORY-006..STORY-008 | **Issue Assist redesign (WP-06, KAN-505).** Decisions DA1–DA12. New STORY-006 the Issue Assist, MTTR, Chatbot deflection and Knowledge figures of the brief with their numerators and denominators (AC-006.1–006.19); STORY-007 a nightly read model of Jira Issues and daily Chatbot session counts (AC-007.1–007.10); STORY-008 the page shows them with the formula beside each number and the time of the figures (AC-008.1–008.10). AC-004.11 and AC-004.12 replaced by AC-006.15 and AC-006.2–006.6; AC-004.1, AC-005.1, AC-005.6 and AC-005.11 reworded; Requirements 8–10, Out of Scope, Interface Contracts (`KnowledgeDashboard`, `Rate`, read model, formulas, messages), Required from other modules, Proposed shared changes, Sources and Definition of Done follow | Brief `02-discovery/issue-assist-redesign.md` stories 65–69, "Dashboard formulas" and "Dashboard also counts Solutions in Needs update"; handoff WP-06; notification N1 (no shared event table). User decisions 06/12 (grill Q1–Q12, R1–R4): one endpoint; outcomes now, waiting shown; MTTR from a nightly read model, Closed for no response left out; baseline from the first time Assist was turned on, at least 10 Issues; accuracy = Solved and not reopened; Knowledge gap topics replace the old gaps; the old Suggestion results go; deflection counted nightly against any Issue the asker reported; coverage only with Assist on, with threshold history; formulas in the frontend catalog with numerator ÷ denominator; "as of" time and a warning after a failed run; Resolver use of suggestions left to the PO |
+| 2026-12-07 | STORY-006, STORY-008 | "Resolver use of suggestions" (brief story 67) moved from Out of Scope into scope: Decision DA13; new AC-006.20, AC-006.21 and AC-008.11; Interface Contracts (`resolverUse`, Formulas, Required from other modules `SolutionUses`), Proposed shared changes and Definition of Done follow | User decisions 07/12 (KAN-505): count it from the brief story 31 signal (the Issue was solved with an existing Solution), only when that Solution is the suggested one, over the Issues handed to a person with a suggested Solution and resolved in the period |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
 
@@ -41,6 +42,7 @@ status: draft
 | DA10 | **Knowledge figures** (Q7, Q8): the current number of Solutions in Needs update joins Pending review and Expired; the Knowledge gaps group becomes the number of open Knowledge gap topics (`knowledge-gap`), replacing the no-result searches and the `NO_SOURCE` questions; the old Suggestion results group (MSG80 and the YES answer) is replaced by the Issue Assist group. |
 | DA11 | **Formulas** (Q12): the formula text lives in the frontend catalog; beside each number the page shows the formula and the real numerator ÷ denominator; the API returns numbers only. |
 | DA12 | **Freshness** (R4): the response carries the time of the latest successful nightly run and whether the latest run failed; after a failed run the page keeps the earlier figures and shows a warning. |
+| DA13 | **Resolver use of suggestions** (07/12, brief stories 31 and 67): over the Issues handed to a person (HANDED_TO_PERSON or REOPENED) that had a suggested Solution (`bestTicketId`) and were resolved in the period, the share that a Resolver recorded as solved with that same suggested Solution (brief story 31). Choosing another existing Solution does not count. The record "Issue solved with Ticket X, by whom, when" is kept by `jira-app` (the Solution form on resolve) and `ticket-repository`, read through a new port `SolutionUses`; until it exists the figure is not shown. |
 
 ## Requirements
 
@@ -259,6 +261,8 @@ status: draft
   - AC-006.17: IF no run of the STORY-007 job has succeeded yet, THEN THE backend SHALL return null `mttrHours`, baseline figures, `hoursSaved`, `countedThrough` and deflection value, with `baselineStatus` NOT_ENOUGH_DATA.
   - AC-006.18: THE backend SHALL apply to these groups the period, scope, validation, access and logging rules of AC-004.2 to AC-004.7, AC-004.14 and AC-004.15 unchanged, and SHALL write nothing while answering.
   - AC-006.19: IF a port of another module fails while the figures are computed, THEN THE backend SHALL answer 500 with MSG06 and return no partial figures.
+  - AC-006.20: THE backend SHALL return `resolverUse`, a `Rate` over the Issues of Projects of the scope whose tracker outcome is HANDED_TO_PERSON or REOPENED, whose suggestion result has a suggested Solution (`bestTicketId` not null) and whose resolved time in the read model (STORY-007) falls in the period: numerator the Issues that `SolutionUses` records as solved with that same suggested Ticket, denominator all of them (DA13).
+  - AC-006.21: WHILE no module provides `SolutionUses` (its stand-in answers that it is unavailable), THE backend SHALL return `resolverUse` null.
 
 ### STORY-007: Keep the nightly read model (KAN-505)
 - As a Project Manager or an Admin, I want MTTR and the Chatbot deflection computed from data T-Solve keeps, so that
@@ -289,6 +293,7 @@ status: draft
   - AC-008.8: IF a rate's value is null or `knowledgeGaps.openTopics` is null, THEN THE web app SHALL show MSG04 in its place with no formula parts.
   - AC-008.9: THE web app SHALL show a negative MTTR reduction as an increase of the mean time to resolve, with the same formula.
   - AC-008.10: WHEN mock mode is on, THE feature's MSW handler SHALL answer the new groups for every section, including a scope with NOT_ENOUGH_DATA, a failed latest run and no run yet.
+  - AC-008.11: THE web app SHALL show in the Issue Assist section the Resolver use of suggestions rate with its formula and its numerator ÷ denominator (AC-008.2); IF `resolverUse` is null, THEN THE web app SHALL show MSG04 in its place with no formula parts.
 
 ## Out of Scope
 - Frontend changes: the screen of STORY-001 already calls the contract; it reads the backend once mocks are off.
@@ -301,9 +306,8 @@ status: draft
   Ticket List from an outcome number. Greetings and refused questions need no dashboard change: chatbot KAN-243
   stores them as `GREETING`, `OFF_TOPIC` or `INJECTION`, never `NO_SOURCE`, so the gaps leave them out.
 - A chart npm dependency (user 09/11: antd and CSS only).
-- Issue Assist figures (STORY-006..008): "Resolver use of suggestions" (brief story 67) — the brief gives no formula
-  and no module records that a Resolver used a suggested Solution; open question for the PO (PR "Open for PO
-  review"): which signal counts as a use, and what it is divided by (user decision 06/12, R1). Holidays in Working
+- Issue Assist figures (STORY-006..008): recording which existing Solution an Issue was solved with (brief story 31,
+  `jira-app` and `ticket-repository`; DA13 only reads it). Holidays in Working
   hours (brief Out of Scope) and a history of the Working hours setting: past figures use the current setting.
   Recounting a Chatbot day after a later rating change (a counted day is final). The Jira App's Ask T-Solve answers
   in the deflection. Searches with no result as a Knowledge gap (brief Out of Scope; DA10 drops them here). The list
@@ -414,6 +418,7 @@ issueAssist:                                 # replaces `suggestions` (AC-004.12
   withAutomaticComment: count
   solvedAutomatically, closedNoResponse, handedToPerson, waiting: Rate
   accuracy, coverage: Rate
+  resolverUse: Rate | null                  # AC-006.20; null until `SolutionUses` exists (AC-006.21)
   thresholds: [{ projectId, name, threshold: number,
                  changes: [{ at: datetime, from: number, to: number }] }]   # changes of the period, oldest first
   mttrHours: number | null
@@ -449,6 +454,7 @@ the real numerator ÷ denominator (or the Issue counts for the MTTR figures).
 | Waiting | Issues still waiting for the Reporter ÷ Issues with an Automatic comment |
 | Suggestion accuracy | Answered "Solved" and not reopened ÷ answered "Solved" or "I need a person" |
 | Coverage | New Issues that were Simple ÷ new Issues with Issue Assist on |
+| Resolver use of suggestions | Issues handed to a person that the Resolver solved with the suggested Solution ÷ Issues handed to a person with a suggested Solution, resolved in the period |
 | MTTR | Mean of (resolved − created) in Working hours, Issues resolved in the period, Closed for no response left out |
 | Baseline MTTR | The same over the 3 months before Issue Assist was first turned on, same Project (at least 10 Issues) |
 | MTTR reduction | (baseline MTTR − MTTR) ÷ baseline MTTR |
@@ -492,6 +498,7 @@ declared with a stand-in until their owner provides them.
 | `workspace` | `WorkingHours` of the Workspace (as tracker TR4) | 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh |
 | `ticket-repository` | The Needs update status of a Solution (ADR-0004) | — |
 | `knowledge-gap` | New port `KnowledgeGapTopics.openCount(departmentIds)` | null |
+| `jira-app`, `ticket-repository` | New port `SolutionUses.forIssues(issueKeys)`: for each Issue solved with an existing Solution (brief story 31), the Ticket chosen, the Resolver and the time (DA13) | unavailable: `resolverUse` null (AC-006.21) |
 | `chatbot` | `chat_session`, `chatbot_answer` outcome and rating (STORY-013, STORY-008 there) | — |
 | `identity` | `jira_account_links`: the Jira accountId linked to a T-Solve account (identity ID15) | — |
 | `worker` | A nightly recurring tenant job with retries (as JOB-02) | — |
@@ -503,6 +510,9 @@ declared with a stand-in until their owner provides them.
   threshold change, and expose them as `AssistSettingsHistory(projectId)`.
 - knowledge-gap (WP-13): expose `KnowledgeGapTopics.openCount(departmentIds)`.
 - fe-foundation: catalog entries MSG_NEW_DASHBOARD_1 to MSG_NEW_DASHBOARD_4 (System Messages).
+- jira-app (WP-01) and ticket-repository: when a Resolver resolves an Issue with an existing Solution in the Solution
+  form (brief stories 30 and 31), keep "Issue X solved with Ticket Y, by Resolver Z, at time T" (the same record
+  counts the Solution's use for story 31) and expose it as `SolutionUses.forIssues(issueKeys)` (DA13).
 - Brief `issue-assist-redesign.md`, "Dashboard formulas": handed to a person counts the outcomes HANDED_TO_PERSON and
   REOPENED (not only the "I need a person" answer); MTTR leaves out Closed for no response; coverage counts new
   Issues with Issue Assist on; the baseline needs at least 10 Issues (DA3, DA5, DA7, DA8). The "shared event table"
@@ -522,7 +532,7 @@ declared with a stand-in until their owner provides them.
   (`audit_log_entry`); user decisions 07/11 in this chat (scope, table, read API, be-foundation note).
 - Brief `02-discovery/issue-assist-redesign.md` (stories 65–69, "Dashboard formulas"), handoff
   `issue-assist-spec-handoff.md` WP-06, glossary, ADR-0004; the approved specs of tracker (TR3–TR8, STORY-016..021),
-  triage (STORY-006..010), notification (N1); the WP-05 chatbot spec (KAN-504); user decisions 06/12 (DA1–DA12).
+  triage (STORY-006..010), notification (N1); the WP-05 chatbot spec (KAN-504); user decisions 06/12 (DA1–DA12); user decisions 07/12 (DA13).
 
 ## Definition of Done
 - [ ] All clarification markers resolved and the current spec approved through sdd.ts.
@@ -538,4 +548,4 @@ declared with a stand-in until their owner provides them.
       works with `VITE_API_MOCKING=false` against the real backend.
 - [ ] STORY-006..STORY-008: every criterion has a test named with its id; `sdd.ts trace dashboard-audit STORY-006
       STORY-007 STORY-008` passes; the nightly job runs in a real tenant Workspace against a fake `TrackerIssueHistory`
-      and a fixed clock; the PO has answered the "Resolver use of suggestions" question (Out of Scope).
+      and a fixed clock.
