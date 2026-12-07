@@ -6,4 +6,4 @@ Module: platform · Quick change · Bug: BUG-431 · Review: artifacts/06-evaluat
 - open: staging check after merge and CD.
 - next: KAN-273 (Task 25, Prometheus/Grafana).
 - branch: fix/KAN-562-platform-api-workspace-label
-- PR: not opened yet.
+- PR: #429 (https://github.com/T-Solve-team/T-Solve/pull/429), ready to merge once CI is green.
