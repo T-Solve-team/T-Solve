@@ -10,7 +10,7 @@ Spec: artifacts/03-modules/notification/spec.md
 
 ## Scope and sequence
 
-1. Deliver the Workspace-bound notify port and tenant persistence first. Senders can integrate against this contract; production action-type cutover follows email and the stream publisher so it delivers the whole contract.
+1. Deliver the Workspace-bound notify port, all thirteen N2 types and tenant persistence first. Persist the optional Solution `NotificationTarget.jiraIssueKey` in nullable `notification.jira_issue_key`. Senders can integrate against this contract; production action-type cutover follows email and the stream publisher so it delivers the whole contract.
 2. Add the OpenAPI read and mutation slices before their controllers and generated consumers. Prove Account/Workspace isolation, then connect web and worker writes to the PostgreSQL-backed SSE endpoint.
 3. Add outbox composition, move sender integrations off their stand-ins, and register nightly retention. Keep tracker timeline, review history and Audit Log under their existing owners.
 4. Deliver the header bell/dropdown and Notifications page against stateful MSW. Mount the realtime connection once in the authenticated app shell, with the same count/list caches as the REST surfaces.
@@ -19,8 +19,9 @@ Spec: artifacts/03-modules/notification/spec.md
 
 | Owner | Handoff | Needed by |
 |---|---|---|
-| Tracker, ticket-review, ticket-repository | Use the master producer mappings, the single committed Needs update event and D1–D2. Cut over the legacy worker decision listener with the review producer. | Task 6 |
-| Triage, fe-foundation, knowledge-gap | Expose `/issue-assist/<issueKey>` for Issue Assist detail. Link Knowledge gaps to `/knowledge-gaps/<uuid>` when the detail screen ships, with null before then. | Tasks 2, 5, 9 |
+| Tracker, ticket-review, ticket-repository | Use the master producer mappings, the single committed Needs update event and D1–D2. Cut over the legacy worker decision listener with the review producer. Pass the Ticket's `jiraIssueKey` for Reject and Request Changes when available. | Task 6 |
+| Knowledge-gap, project-integration, identity | Verify the owner call sites against N2. Knowledge-gap sends KNOWLEDGE_GAP_ASSIGNED from AC-004.2 and AC-008.2 and KNOWLEDGE_GAP_REOPENED from AC-006.2. Project-integration sends DEFAULT_RESOLVER_CLEARED from AC-020.3. Identity sends PROJECT_HANDED_OVER. | Task 6 |
+| Triage, fe-foundation, knowledge-gap, project-integration | Use `/issue-assist/<issueKey>` for Issues and `/knowledge-gaps/<uuid>` for Knowledge gaps when the detail screen ships, with null before then. Use `/review-queue` for PROJECT_HANDED_OVER and `/jira-integration/projects/<uuid>` for DEFAULT_RESOLVER_CLEARED. | Tasks 2, 5, 9 |
 | Identity, platform | Use Workspace-bound Account and site metadata, implement D3, and ship the stream exception through platform's Caddy edge work. Verify background stream handshakes preserve the session idle limit. | Tasks 4, 5, 10 |
 | FE Lead | Approve shell/route/path, API barrel and MSW registration. Review the fetch-based SSE transport in the shared API layer. | Tasks 8–10 |
 | Worker | Reuse the STORY-004 outbox and STORY-003 Workspace enumeration. Run retention on D5's schedule and signal Accounts whose unread rows were deleted. | Tasks 5, 7 |
@@ -34,7 +35,7 @@ Spec: artifacts/03-modules/notification/spec.md
 | R3 | Timing and state transitions | Sender rollback, post-commit storage failure, simultaneous read/re-read/read-all. Rollback creates nothing; committed sender stays committed; original read timestamp survives. | High / 1, 3 |
 | R4 | Scale and latency | More than 10,000 rows in one Account, tied timestamps at page boundaries, many recipients and subscribers. Verify index/p95, deterministic pages, bounded payloads and listener cleanup. | High / 2, 4 |
 | R5 | Environment and error cascades | Listener disconnect or worker publishes from another process; logout happens on another replica; proxy holds chunks. Recover missed publishes via D4, resnapshot on reconnect, close invalid streams, stop reconnecting immediately on a stream 401 and verify the five-second budget and Caddy heartbeats. | Critical / 4, 10 |
-| R6 | Integration and privacy | Outbox disabled/fails, invalid links, deactivated recipient and SMTP retries. Keep stored row, guard optional buttons, log only specified fields, and assert the legacy path cannot send twice. | High / 5, 6 |
+| R6 | Integration and privacy | Outbox disabled/fails, invalid links, deactivated recipient and SMTP retries. Keep the stored row and log only specified fields. Test “Open in Jira” for Issue emails and “Update in Jira” before “Open in T-Solve” for Reject and Request Changes. Omit the Jira link for a missing key or unusable Jira account or HTTPS site. Verify the legacy path cannot send twice. | High / 5, 6 |
 | R7 | Retention | Missing/invalid days, exact cutoff, one Workspace fails or is Suspended. Validate at startup, keep boundary rows and isolate Workspace runs. | High / 7 |
 | R8 | UI states and accessibility | Empty/loading, failed read with link navigation, failed initial count, reconnect and stale REST response. Preserve the badge and unread state as appropriate. Test keyboard and narrow layout as well as MSW errors. | High / 8–10 |
 
@@ -54,4 +55,4 @@ Use the cited decisions and shared integration handoffs in the master design as 
 
 ## Verification
 
-Use real PostgreSQL for atomicity, migration, Workspace routing and cross-process signalling. Use worker's shared Jobs/SMTP test stack for the delivery boundary and frontend MSW for deterministic UX tests. Run each task's focused check and team gate, and verify deterministic OpenAPI generation. The implementation handoff includes the replicated stream/edge results, unread-count p95 and confirmation that migrated review decisions queue a single email.
+Use real PostgreSQL for atomicity, migration, Workspace routing and cross-process signalling. Use worker's shared Jobs/SMTP test stack for the delivery boundary and frontend MSW for deterministic UX tests. Run each task's focused check and team gate, and verify deterministic OpenAPI generation. The implementation handoff includes the replicated stream/edge results, unread-count p95 and confirmation that each migrated review decision queues a single email with the AC-005.10 button order and fallback.

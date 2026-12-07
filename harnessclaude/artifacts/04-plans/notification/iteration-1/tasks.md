@@ -22,7 +22,7 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
 **Story:** STORY-001, STORY-007  
 **Feature:** notification-persistence  
 **ACs:** AC-001.1, AC-001.2, AC-001.3, AC-001.4, AC-001.5, AC-001.6, AC-001.7, AC-001.8, AC-007.2, AC-007.3, AC-007.4  
-**Description:** Implement N2 DTOs and interface, tenant migration and commit-aware writes. Return immediately for an empty recipient set before any other validation, and validate nonempty calls before writing. Return only inserted records to the internal post-commit delivery path. Show duplicate suppression against real PostgreSQL and repeat without an event key as a separate call. Wire producers in Task 6 once delivery is available.  
+**Description:** Implement the thirteen-value N2 `NotificationType` enum and `NotificationTarget` with optional `jiraIssueKey`. Add the nullable `jira_issue_key` column to `notification` in the tenant Liquibase changeset and map it in persistence. Implement the port and commit-aware writes. Return immediately for an empty recipient set before any other validation, and validate nonempty calls before writing. Return only inserted records to the internal post-commit delivery path. Show duplicate suppression against real PostgreSQL and repeat without an event key as a separate call. Wire producers in Task 6 once delivery is available.  
 **Files:** backend/src/main/java/vn/tsolve/notification/{dto,entity,repository,service,service/impl}/; backend/src/main/resources/db/changelog/{db.changelog-master.xml,changes/NNN-create-notification.sql}; backend/src/test/java/vn/tsolve/notification/{NotificationPersistenceIT.java,service/impl/NotificationServiceImplTest.java}  
 **Dependencies:** Tenant migration, identity Account lookup and D6 recipient storage. R1–R3.  
 **Estimated size:** Medium  
@@ -32,6 +32,7 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
 
 - `NotificationPersistenceIT`
   - `AC_001_1_storesUnreadSnapshotPerDistinctRecipient`
+  - `AC_001_1_roundTripsAllThirteenTypesAndNullableSolutionJiraIssueKey`
   - `AC_001_2_commitsSeparatelyAndSkipsSenderRollback`
   - `AC_001_3_concurrentReplayInsertsOnce`
   - `AC_001_4_skipsInactiveOrMissingAccounts`
@@ -49,9 +50,9 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
 **Story:** STORY-002, STORY-003, STORY-007  
 **Feature:** notification-read-api  
 **ACs:** AC-002.1, AC-002.6, AC-003.1, AC-003.2, AC-003.8, AC-007.1  
-**Description:** Write GET OpenAPI shapes first and regenerate. Implement validated paging, stable mapping and target links, including `/issue-assist/<issueKey>` for Issue notifications, with tenant and signed-in Account scoping. Measure HTTP p95 under 200 ms with 10,000 rows for one Account; record query plan and test setup.  
+**Description:** Write GET OpenAPI shapes with all thirteen N2 enum values first and regenerate. Implement validated paging, stable mapping and scoped target links. Use `/issue-assist/<issueKey>` for Issues, `/tickets/<uuid>` for Solutions, `/knowledge-gaps/<uuid>` for Knowledge gaps once the screen is available, `/review-queue` for PROJECT_HANDED_OVER and `/jira-integration/projects/<uuid>` for DEFAULT_RESOLVER_CLEARED. Measure HTTP p95 under 200 ms with 10,000 rows for one Account; record query plan and test setup.  
 **Files:** frontend/openapi/tsolve-api.yaml; frontend/src/shared/api/{index.ts,generated/}; backend/src/main/java/vn/tsolve/notification/{controller,dto,mapper,repository,service,service/impl}/; backend/src/test/java/vn/tsolve/notification/NotificationReadApiIT.java  
-**Dependencies:** Task 1; Issue Assist detail route owned by triage and fe-foundation, shared API review. R1, R4.  
+**Dependencies:** Task 1, shared API review and target route handoffs in the iteration design. R1, R4.  
 **Estimated size:** Small  
 **Verification:** mvn '-Dit.test=NotificationReadApiIT' verify; run frontend gate; run backend gate.
 
@@ -61,7 +62,7 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
   - `AC_002_1_countsOnlyOwnUnread`
   - `AC_002_6_rejectsAnonymousWithMsg07`
   - `AC_003_1_filtersAndPagesInStableOrder`
-  - `AC_003_2_returnsSnapshotAndTargetLinksIncludingIssueAssistDetail`
+  - `AC_003_2_returnsSnapshotAndMapsIssueSolutionKnowledgeGapAndBothProjectLinks`
   - `AC_003_8_rejectsMalformedAndOutOfRangeAndAnonymous`
   - `AC_007_1_isolatesListAndCountAcrossAccountsAndWorkspaces`
 
@@ -112,8 +113,8 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
 
 **Story:** STORY-001, STORY-005, STORY-007  
 **Feature:** notification-action-email  
-**ACs:** AC-001.3, AC-005.1, AC-005.2, AC-005.3, AC-005.4, AC-005.5, AC-005.6, AC-005.7, AC-005.8, AC-005.9, AC-007.2, AC-007.4  
-**Description:** Use N2 flags and snapshot, compose both parts, link Issue emails to `/issue-assist/<issueKey>` on the Workspace site, and retain conditional Jira links for Issue emails. In the two migrated review emails use the Solution's Open in T-Solve button only when its origin is available, and use the target title in the subject brackets when the source ticket key is missing. Enqueue only after persistence commits. Assert that email failures and ineligible recipients leave the inbox intact and process the remaining recipients. Use existing Jobs/SMTP integration facilities for retry.  
+**ACs:** AC-001.3, AC-005.1, AC-005.2, AC-005.3, AC-005.4, AC-005.5, AC-005.6, AC-005.7, AC-005.8, AC-005.9, AC-005.10, AC-007.2, AC-007.4  
+**Description:** Use N2 flags and the persisted snapshot for both email parts. Link Issue emails to `/issue-assist/<issueKey>` on the Workspace site and add “Open in Jira” when its key and a usable HTTPS Jira site are available. In both migrated review emails add “Update in Jira” before “Open in T-Solve” using `jiraIssueKey` and the same site checks. Keep the available T-Solve link when the Jira key or site is unusable. Omit the T-Solve button when its Workspace origin cannot be built. Use the target title in the subject brackets when the source ticket key is missing. Enqueue only after persistence commits. Assert that email failures and ineligible recipients leave the inbox intact and process the remaining recipients. Use existing Jobs/SMTP integration facilities for retry.  
 **Files:** backend/src/main/java/vn/tsolve/notification/{dto,service,service/impl}/; backend/src/test/java/vn/tsolve/notification/{NotificationEmailOutboxIT.java,service/impl/NotificationEmailRendererTest.java}  
 **Dependencies:** Task 1 and worker STORY-004; Workspace origin, Jira site and Working hours contracts. Use the Issue Assist detail route from the triage and fe-foundation handoff. R2, R6.  
 **Estimated size:** Medium  
@@ -132,33 +133,43 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
 - `NotificationEmailRendererTest`
   - `AC_005_2_keepsLegacySubjectPhrasesWithSourceKeyOrTargetTitleAndBodyParity`
   - `AC_005_3_rendersSharedLayoutWithOptionalValues`
-  - `AC_005_3_reviewEmailsShowOnlyTheSolutionTsolveButton`
+  - `AC_005_3_rendersBothReviewEmailButtonsInTheSharedLayout`
   - `AC_005_4_escapesValuesAndPreservesLineBreaks`
   - `AC_005_5_linksIssueEmailToWorkspaceIssueAssistDetail`
   - `AC_005_5_omitsTsolveButtonWithoutOrigin`
-  - `AC_005_9_omitsJiraButtonAndPlainTextLinkWithoutUsableSiteOrKeyForIssue`
-  - `AC_005_9_omitsJiraButtonsAndLinksFromBothPartsOfMigratedReviewEmails`
+  - `AC_005_9_linksIssueEmailToUsableHttpsJiraSiteInBothParts`
+  - `AC_005_9_omitsOpenInJiraForMissingServiceAccountNonHttpsSiteOrBlankIssueKey`
+  - `AC_005_10_linksBothReviewEmailsToJiraBeforeTsolveUsingSolutionJiraIssueKey`
+  - `AC_005_10_keepsAvailableTsolveLinkWithoutUpdateInJiraForMissingAccountNonHttpsSiteOrBlankKey`
 
-## Task 6: Connect tracker, review and ticket-repository producers
+Use distinct source ticket and Jira issue keys in the review fixtures. Assert button order in HTML and matching destinations in plain text for both outcomes.
+
+## Task 6: Connect and verify notification producers
 
 **Story:** STORY-001, STORY-005, STORY-007  
 **Feature:** notification-sender-ports  
-**ACs:** AC-001.1, AC-001.2, AC-001.3, AC-005.1, AC-005.3, AC-005.9, AC-007.3  
-**Description:** Use the master sender mappings, D1–D2 and the N4 due-date key. Route manually reported and review-triggered Needs update through the one committed repository event, and exercise both paths. Migrate review Reject and Request Changes from the legacy producer in one cutover. Verify each queues a single email with only the Solution's Open in T-Solve button when available. Coordinate the AC-010.7–010.8 changes with the ticket-review owner. Exercise selection/access at the producer and end-to-end delivery in the notification test scope. Follow ADR-0004 for version IDs; tracker keeps TR8.  
-**Files:** backend/src/main/java/vn/tsolve/{tracker,review,ticket,worker}/ at owning port call sites, review decision mail bridge and JOB-02; backend/src/main/java/vn/tsolve/integration/ for cross-module bridges; backend/src/test/java/vn/tsolve/notification/NotificationSenderPortsIT.java  
-**Dependencies:** Tasks 1, 4 and 5. Use identity AC-016.1–016.6 as the PROJECT_HANDED_OVER integration contract with the identity owner. Coordinate owner changes, legacy email cutover and the proposed ticket-review AC-010.7–010.8 changes and existing sender regressions. R1, R6.  
+**ACs:** AC-001.1, AC-001.2, AC-001.3, AC-005.1, AC-005.3, AC-005.9, AC-005.10, AC-007.3  
+**Description:** Use the master sender mappings, D1–D2 and the N4 due-date key. Route manually reported and review-triggered Needs update through the one committed repository event, and exercise both paths. Migrate review Reject and Request Changes from the legacy producer in one cutover and pass the Ticket's optional `jiraIssueKey` with the Solution target. Verify each queues a single email carrying “Update in Jira” before “Open in T-Solve” when both URLs can be built, with the fallback from AC-005.9–005.10. Coordinate the AC-010.7–010.8 changes with the ticket-review owner. Verify the knowledge-gap assignment, hand-over and reopening call sites (AC-004.2, AC-008.2 and AC-006.2) and project-integration's `JiraSyncFinished` default Resolver clearing call site (AC-020.3) against the master sender mappings. Exercise selection/access at the producer and end-to-end delivery in the notification test scope. Follow ADR-0004 for version IDs; tracker keeps TR8.  
+**Files:** backend/src/main/java/vn/tsolve/{tracker,review,ticket,worker}/ at owning port call sites, review decision mail bridge and JOB-02; owner call-site handoffs for knowledge-gap, project-integration and identity; backend/src/main/java/vn/tsolve/integration/ for cross-module bridges; backend/src/test/java/vn/tsolve/notification/NotificationSenderPortsIT.java  
+**Dependencies:** Tasks 1, 4 and 5. Use knowledge-gap AC-004.2, AC-006.2 and AC-008.2, project-integration AC-020.3 and identity AC-016.1–016.6 as owner integration contracts. Verify consumer mappings when building the bridge and exercise each owning call site as it becomes available. Coordinate owner changes, legacy email cutover and the proposed ticket-review AC-010.7–010.8 changes and existing sender regressions. R1, R6.  
 **Estimated size:** Medium  
-**Verification:** mvn '-Dit.test=NotificationSenderPortsIT' verify; run owning tracker, review and repository regressions in mvn verify; run backend gate.
+**Verification:** mvn '-Dit.test=NotificationSenderPortsIT' verify; run owning producer regressions in mvn verify; run backend gate.
 
 **Planned tests**
 
 - `NotificationSenderPortsIT`
   - `AC_001_1_senderPortsStoreMappedTargets`
+  - `AC_001_1_knowledgeGapAssignmentAndHandoverStoreAssigneeNotifications`
+  - `AC_001_1_knowledgeGapReopeningStoresNotificationForRetainedActiveAssignee`
+  - `AC_001_1_defaultResolverClearingStoresNotificationsForProjectManagers`
+  - `AC_001_3_replayedKnowledgeGapAndDefaultResolverEventsDoNotDuplicate`
+  - `AC_005_1_knowledgeGapReopeningAndDefaultResolverClearingStayInApp`
   - `AC_001_2_senderRollbackDoesNotNotify`
   - `AC_001_3_repeatedDeadlineDoesNotDuplicate`
   - `AC_005_1_reviewCutoverQueuesExactlyOneEmail`
-  - `AC_005_3_reviewCutoverUsesOnlyTheSolutionTsolveButton`
-  - `AC_005_9_reviewCutoverOmitsLegacyJiraButtonsAndLinks`
+  - `AC_005_3_reviewCutoverUsesSharedLayoutWithBothAvailableButtons`
+  - `AC_005_9_issueSenderOmitsOpenInJiraWithoutUsableSiteOrKey`
+  - `AC_005_10_reviewCutoverPassesSolutionJiraIssueKeyAndKeepsButtonOrderAndFallback`
   - `AC_007_3_senderPassesOnlyNotificationSnapshot`
 
 ## Task 7: Run nightly retention in Active Workspaces
@@ -185,7 +196,7 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
 **Story:** STORY-002, STORY-003  
 **Feature:** notification-bell  
 **ACs:** AC-002.2, AC-002.4, AC-003.4  
-**Description:** Mount the bell in the signed-in shell slot. Use generated count and five-row queries and the UI kit. Build reusable plain-text item rendering and shared notification MSW fixtures, handlers and reset. Expose the feature via its barrel and add the path registration for See all.  
+**Description:** Mount the bell in the signed-in shell slot. Use generated count and five-row queries and the UI kit. Build reusable plain-text item rendering for all thirteen N2 sentences and shared notification MSW fixtures, handlers and reset. Expose the feature via its barrel and add the path registration for See all.  
 **Files:** frontend/src/features/notifications/{components/NotificationBell*,components/NotificationItem*,hooks/,mocks/,index.ts}; FE Lead integration at frontend/src/{app/layout/AppShell.tsx,shared/routing/paths.ts,mocks/}  
 **Dependencies:** Task 2 and FE Lead registration. R8.  
 **Estimated size:** Small  
@@ -196,16 +207,16 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
 - `NotificationBell.test.tsx`
   - `AC-002.2 renders hidden zero and capped badges in the shell`
   - `AC-002.4 shows newest five including read rows with See all and the empty state`
-  - `AC-003.4 renders sentence text and age as text`
+  - `AC-003.4 renders all thirteen type sentences with title sender text and age as plain text`
 
 ## Task 9: List, mark and open notifications
 
 **Story:** STORY-003, STORY-004  
 **Feature:** notification-list-and-actions  
 **ACs:** AC-003.3, AC-003.4, AC-003.5, AC-003.6, AC-003.9, AC-004.1, AC-004.2, AC-004.3, AC-004.4  
-**Description:** Register the all-signed-in route and implement URL filter/paging, loading/empty/error and retry states. Reuse the item and mark-one hook in both surfaces, add mark-all and verify error recovery and navigation, including opening `/issue-assist/<issueKey>` from the bell and list. Test through route/target boundaries so the destination is responsible for access, including access revoked since send.  
+**Description:** Register the all-signed-in route and implement URL filter/paging, loading/empty/error and retry states. Reuse the item and mark-one hook in both surfaces, add mark-all and verify error recovery and navigation, including the Issue, Solution, Knowledge gap and both Project paths from the bell and list. Test through route/target boundaries so the destination is responsible for access, including access revoked since send.  
 **Files:** frontend/src/features/notifications/{pages/NotificationsPage*,components/,hooks/,mocks/,routes.ts,index.ts}; FE Lead integration at frontend/src/app/router/feature-routes.ts  
-**Dependencies:** Tasks 2, 3, 8; Issue Assist detail route and FE Lead registration. R1, R8.  
+**Dependencies:** Tasks 2, 3, 8, target route handoffs and FE Lead registration. R1, R8.  
 **Estimated size:** Medium  
 **Verification:** npm run test -- src/features/notifications; run frontend gate; browser-check both surfaces with keyboard and narrow layouts.
 
@@ -218,10 +229,10 @@ Tasks 1–7 are backend slices, with contract and generated client updates where
   - `AC-003.6 posts mark-all and refreshes`
   - `AC-003.9 handles loading empty retry and failed writes`
 - `NotificationLinks.test.tsx`
-  - `AC-004.1 marks as read and opens Issue Assist detail from both surfaces`
+  - `AC-004.1 marks as read and opens each target path from the bell and list`
   - `AC-004.2 navigates on read failure`
   - `AC-004.3 reaches the destination access check`
-  - `AC-004.4 shows an unlinked item when unavailable`
+  - `AC-004.4 shows an unlinked Knowledge gap item before the detail screen ships`
 
 ## Task 10: Keep the bell current through reconnect and sign-out
 

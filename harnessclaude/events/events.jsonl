@@ -2650,3 +2650,4 @@
 {"ts":"2026-12-07T14:05:01.376Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"pending","to":"in-progress"}
 {"ts":"2026-12-07T14:05:01.555Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T14:05:01.738Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T15:55:02.399Z","type":"spec-approved","module":"notification","specHash":"46a96bd4c4e8e54228dae0e0b19eaff4e52fdb8f866c5c505ecb2cabe3c54b71"}
