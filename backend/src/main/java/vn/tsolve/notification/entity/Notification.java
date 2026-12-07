@@ -85,6 +85,23 @@ public class Notification {
         this.createdAt = createdAt;
     }
 
+    public Notification(
+            UUID id,
+            UUID recipientAccountId,
+            NotificationType type,
+            NotificationTarget target,
+            String text,
+            String eventKey,
+            Instant createdAt,
+            Instant readAt) {
+        this(id, recipientAccountId, type, target, text, eventKey, createdAt);
+        this.readAt = readAt;
+    }
+
+    public Instant getReadAt() {
+        return readAt;
+    }
+
     public UUID getId() {
         return id;
     }

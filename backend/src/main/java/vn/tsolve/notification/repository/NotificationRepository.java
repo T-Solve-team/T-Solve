@@ -1,7 +1,10 @@
 package vn.tsolve.notification.repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -42,20 +45,53 @@ public class NotificationRepository {
                 .param("projectName", target.projectName(), Types.VARCHAR)
                 .param("text", text, Types.VARCHAR)
                 .param("eventKey", eventKey, Types.VARCHAR)
-                .query((row, index) -> new Notification(
-                        row.getObject("notification_id", UUID.class),
-                        row.getObject("recipient_account_id", UUID.class),
-                        NotificationType.valueOf(row.getString("type")),
-                        new NotificationTarget(
-                                NotificationTargetType.valueOf(row.getString("target_type")),
-                                row.getString("target_id"),
-                                row.getString("target_title"),
-                                row.getString("target_key"),
-                                row.getString("jira_issue_key"),
-                                row.getString("project_name")),
-                        row.getString("text"),
-                        row.getString("event_key"),
-                        row.getObject("created_at", OffsetDateTime.class).toInstant()))
+                .query(NotificationRepository::map)
                 .optional();
+    }
+
+    /** Newest first, the UUID breaking ties of the creation time (AC-003.1). */
+    public List<Notification> findPage(UUID recipientId, boolean unreadOnly, int limit, long offset) {
+        return jdbc.sql("""
+                        SELECT * FROM notification
+                        WHERE recipient_account_id = :recipientId AND (NOT :unreadOnly OR read_at IS NULL)
+                        ORDER BY created_at DESC, notification_id DESC
+                        LIMIT :limit OFFSET :offset
+                        """)
+                .param("recipientId", recipientId)
+                .param("unreadOnly", unreadOnly)
+                .param("limit", limit)
+                .param("offset", offset)
+                .query(NotificationRepository::map)
+                .list();
+    }
+
+    public long count(UUID recipientId, boolean unreadOnly) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM notification
+                        WHERE recipient_account_id = :recipientId AND (NOT :unreadOnly OR read_at IS NULL)
+                        """)
+                .param("recipientId", recipientId)
+                .param("unreadOnly", unreadOnly)
+                .query(Long.class)
+                .single();
+    }
+
+    private static Notification map(ResultSet row, int index) throws SQLException {
+        var readAt = row.getObject("read_at", OffsetDateTime.class);
+        return new Notification(
+                row.getObject("notification_id", UUID.class),
+                row.getObject("recipient_account_id", UUID.class),
+                NotificationType.valueOf(row.getString("type")),
+                new NotificationTarget(
+                        NotificationTargetType.valueOf(row.getString("target_type")),
+                        row.getString("target_id"),
+                        row.getString("target_title"),
+                        row.getString("target_key"),
+                        row.getString("jira_issue_key"),
+                        row.getString("project_name")),
+                row.getString("text"),
+                row.getString("event_key"),
+                row.getObject("created_at", OffsetDateTime.class).toInstant(),
+                readAt == null ? null : readAt.toInstant());
     }
 }

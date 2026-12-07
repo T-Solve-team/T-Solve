@@ -40,6 +40,8 @@ tags:
     description: Projects of the caller's Department, their Jira link and members (SRS UC-15, UC-16, screen 3.2; KAN-127).
   - name: dashboard
     description: Knowledge Dashboard figures, screen 9.1.
+  - name: notification
+    description: The bell and the notification list of the signed-in Account (notification STORY-002, STORY-003).
 paths:
   /api/v1/wiki/spaces/{spaceId}/settings:
     get:
@@ -1252,6 +1254,44 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/notifications:
+    get:
+      tags: [notification]
+      operationId: listNotifications
+      summary: The signed-in Account's notifications of this Workspace, newest first (AC-003.1).
+      parameters:
+        - name: unread
+          in: query
+          description: When true, only unread notifications.
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page; the notification UUID breaks ties of the creation time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/notifications/unread-count:
+    get:
+      tags: [notification]
+      operationId: getUnreadNotificationCount
+      summary: The number of unread notifications of the signed-in Account in this Workspace (AC-002.1).
+      responses:
+        '200':
+          description: The count.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadNotificationCount'
+        '401':
           $ref: '#/components/responses/Problem'
   /api/v1/me:
     get:
@@ -4483,6 +4523,72 @@ components:
         reviewDueDate:
           type: string
           format: date-time
+    NotificationType:
+      type: string
+      enum:
+        - ISSUE_HANDED_OVER
+        - ISSUE_ACTION_FAILED
+        - SOLUTION_WAITING_REVIEW
+        - REVIEW_DEADLINE_NEAR
+        - SOLUTION_CHANGES_REQUESTED
+        - SOLUTION_REJECTED
+        - SOLUTION_APPROVED
+        - SOLUTION_NEEDS_UPDATE
+        - SOLUTION_UPDATE_ASSIGNED
+        - KNOWLEDGE_GAP_ASSIGNED
+        - KNOWLEDGE_GAP_REOPENED
+        - PROJECT_HANDED_OVER
+        - DEFAULT_RESOLVER_CLEARED
+    NotificationTargetType:
+      type: string
+      enum: [ISSUE, SOLUTION, KNOWLEDGE_GAP, PROJECT]
+    Notification:
+      type: object
+      required: [id, type, targetType, targetId, targetTitle, text, createdAt, readAt, link]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/NotificationType'
+        targetType:
+          $ref: '#/components/schemas/NotificationTargetType'
+        targetId:
+          type: string
+          description: The Jira issue key for an Issue, else the UUID as text.
+        targetTitle:
+          type: string
+        text:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        link:
+          type: string
+          description: In-app path on the Workspace site (spec table "Targets and links").
+    NotificationPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    UnreadNotificationCount:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+          format: int64
+          minimum: 0
     PageMetadata:
       type: object
       description: Spring Data PagedModel metadata.
