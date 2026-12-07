@@ -1,6 +1,7 @@
 package vn.tsolve.identity.controller;
 
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,6 +22,7 @@ import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.identity.exception.JiraDirectoryUnavailableException;
 import vn.tsolve.identity.service.JiraMappingService;
 
 @WebMvcTest(
@@ -36,6 +38,28 @@ class JiraMappingControllerTest {
 
     @MockBean
     private JiraMappingService service;
+
+    @Test
+    @WithTSolveUser
+    void rejectsAnonymousAndNonAdminOptionsWithoutJira_AC_012_6() throws Exception {
+        mvc.perform(get(PATH + "/options").with(anonymous()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        mvc.perform(get(PATH + "/options"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void rendersUnavailableOptionsAsProblemDetail_AC_012_3() throws Exception {
+        when(service.getOptions()).thenThrow(new JiraDirectoryUnavailableException());
+
+        mvc.perform(get(PATH + "/options"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+    }
 
     @Test
     @WithTSolveUser

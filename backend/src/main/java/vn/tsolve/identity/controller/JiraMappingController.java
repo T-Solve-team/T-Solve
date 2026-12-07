@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.security.Roles;
+import vn.tsolve.identity.dto.JiraMappingOptionsResponse;
 import vn.tsolve.identity.dto.JiraMappingResponse;
 import vn.tsolve.identity.dto.ReplaceJiraMappingRequest;
 import vn.tsolve.identity.service.JiraMappingService;
@@ -37,6 +38,16 @@ public class JiraMappingController {
     @PreAuthorize("hasRole('" + Roles.ADMIN + "')")
     public ResponseEntity<JiraMappingResponse> getMapping() {
         return ResponseEntity.ok(service.getMapping());
+    }
+
+    @GetMapping("/options")
+    @Operation(operationId = "getJiraMappingOptions", summary = "Read the Workspace's Jira mapping options")
+    @ApiResponse(responseCode = "401", description = "Sign-in required (MSG07)")
+    @ApiResponse(responseCode = "403", description = "Admin role required (MSG08)")
+    @ApiResponse(responseCode = "503", description = "Jira mapping options are unavailable (MSG06)")
+    @PreAuthorize("hasRole('" + Roles.ADMIN + "')")
+    public ResponseEntity<JiraMappingOptionsResponse> getOptions() {
+        return ResponseEntity.ok(service.getOptions());
     }
 
     @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -127,6 +127,8 @@ export * from './jiraLinkConfirmed';
 export * from './jiraLinkConfirmRequest';
 export * from './jiraLinkRequestInfo';
 export * from './jiraMapping';
+export * from './jiraMappingOption';
+export * from './jiraMappingOptions';
 export * from './jiraProject';
 export * from './jiraProjectLink';
 export * from './jiraProjectList';

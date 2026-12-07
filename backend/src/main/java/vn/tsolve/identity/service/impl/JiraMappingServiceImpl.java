@@ -8,11 +8,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
+import vn.tsolve.identity.dto.JiraMappingOptionsResponse;
 import vn.tsolve.identity.dto.JiraMappingResponse;
 import vn.tsolve.identity.dto.JiraMappingResponse.CategoryMapping;
 import vn.tsolve.identity.dto.JiraMappingResponse.GroupMapping;
 import vn.tsolve.identity.dto.ReplaceJiraMappingRequest;
 import vn.tsolve.identity.repository.JiraMappingRepository;
+import vn.tsolve.identity.service.JiraDirectoryReader;
 import vn.tsolve.identity.service.JiraMappingService;
 import vn.tsolve.identity.signin.port.TenantScope;
 
@@ -21,11 +23,14 @@ public class JiraMappingServiceImpl implements JiraMappingService {
     private final TenantScope scope;
     private final JiraMappingRepository repository;
     private final AuditService audit;
+    private final JiraDirectoryReader directory;
 
-    public JiraMappingServiceImpl(TenantScope scope, JiraMappingRepository repository, AuditService audit) {
+    public JiraMappingServiceImpl(
+            TenantScope scope, JiraMappingRepository repository, AuditService audit, JiraDirectoryReader directory) {
         this.scope = scope;
         this.repository = repository;
         this.audit = audit;
+        this.directory = directory;
     }
 
     @Override
@@ -33,6 +38,14 @@ public class JiraMappingServiceImpl implements JiraMappingService {
     public JiraMappingResponse getMapping() {
         scope.currentWorkspaceId();
         return repository.read(false);
+    }
+
+    @Override
+    public JiraMappingOptionsResponse getOptions() {
+        scope.currentWorkspaceId();
+        var options = directory.readOptions();
+        return new JiraMappingOptionsResponse(
+                options.projectRoles(), options.groups(), options.categories(), repository.findActiveDepartments());
     }
 
     @Override

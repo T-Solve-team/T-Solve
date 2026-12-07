@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -81,6 +82,13 @@ public class JiraMappingRepository {
             }
             return departments;
         });
+    }
+
+    public List<DepartmentRefResponse> findActiveDepartments() {
+        return jdbc.query("""
+                SELECT public_id, name AS department_name FROM department
+                WHERE status = 'ACTIVE' ORDER BY lower(name), public_id
+                """, Map.of(), (rs, row) -> departmentRef(rs));
     }
 
     public void replace(JiraMappingResponse mapping) {

@@ -1125,6 +1125,26 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/identity/jira-mapping/options:
+    get:
+      tags: [identity]
+      operationId: getJiraMappingOptions
+      summary: Read the bound Workspace's Jira mapping options as an Admin.
+      responses:
+        '200':
+          description: Jira project roles, groups and categories ordered by name ignoring case, and Active Departments.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraMappingOptions' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '503':
+          description: Jira mapping options are unavailable (MSG06).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/users:
     post:
       tags: [users]
@@ -4411,6 +4431,32 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JiraCategoryMapping'
+    JiraMappingOptions:
+      type: object
+      required: [projectRoles, groups, categories, departments]
+      properties:
+        projectRoles:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraMappingOption'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraMappingOption'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraMappingOption'
+        departments:
+          type: array
+          items:
+            $ref: '#/components/schemas/DepartmentRef'
+    JiraMappingOption:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
     JiraProjectRoleMapping:
       type: object
       required: [jiraRoleId, jiraRoleName, projectRole]

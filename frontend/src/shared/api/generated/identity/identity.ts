@@ -22,7 +22,7 @@ import type {
   UseQueryResult,
 } from '@tanstack/react-query';
 
-import type { JiraMapping, ProblemResponse } from '../model';
+import type { JiraMapping, JiraMappingOptions, ProblemDetail, ProblemResponse } from '../model';
 
 import { http } from '../../http';
 import type { ErrorType } from '../../http';
@@ -266,3 +266,129 @@ export const useUpdateJiraMapping = <TError = ErrorType<ProblemResponse>, TConte
 > => {
   return useMutation(getUpdateJiraMappingMutationOptions(options), queryClient);
 };
+export const getGetJiraMappingOptionsUrl = () => {
+  return `/api/v1/identity/jira-mapping/options`;
+};
+
+/**
+ * @summary Read the bound Workspace's Jira mapping options as an Admin.
+ */
+export const getJiraMappingOptions = async (
+  options?: Parameters<typeof http>[1],
+): Promise<JiraMappingOptions> => {
+  return http<JiraMappingOptions>(getGetJiraMappingOptionsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetJiraMappingOptionsQueryKey = () => {
+  return [`/api/v1/identity/jira-mapping/options`] as const;
+};
+
+export const getGetJiraMappingOptionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getJiraMappingOptions>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getJiraMappingOptions>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetJiraMappingOptionsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getJiraMappingOptions>>> = ({ signal }) =>
+    getJiraMappingOptions({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getJiraMappingOptions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetJiraMappingOptionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getJiraMappingOptions>>
+>;
+export type GetJiraMappingOptionsQueryError = ErrorType<ProblemResponse | ProblemDetail>;
+
+export function useGetJiraMappingOptions<
+  TData = Awaited<ReturnType<typeof getJiraMappingOptions>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getJiraMappingOptions>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getJiraMappingOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getJiraMappingOptions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetJiraMappingOptions<
+  TData = Awaited<ReturnType<typeof getJiraMappingOptions>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getJiraMappingOptions>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getJiraMappingOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getJiraMappingOptions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetJiraMappingOptions<
+  TData = Awaited<ReturnType<typeof getJiraMappingOptions>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getJiraMappingOptions>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read the bound Workspace's Jira mapping options as an Admin.
+ */
+
+export function useGetJiraMappingOptions<
+  TData = Awaited<ReturnType<typeof getJiraMappingOptions>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getJiraMappingOptions>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetJiraMappingOptionsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}

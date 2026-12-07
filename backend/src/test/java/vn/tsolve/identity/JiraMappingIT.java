@@ -3,6 +3,7 @@ package vn.tsolve.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
@@ -31,11 +33,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.identity.dto.ReplaceJiraMappingRequest;
+import vn.tsolve.identity.service.JiraDirectoryReader;
 import vn.tsolve.identity.service.JiraMappingService;
 import vn.tsolve.identity.signin.port.TenantScope;
 
@@ -78,6 +82,9 @@ class JiraMappingIT {
     @Autowired
     private JiraMappingService service;
 
+    @MockBean
+    private JiraDirectoryReader directory;
+
     private final UUID acmeDepartment = UUID.randomUUID();
     private final UUID betaDepartment = UUID.randomUUID();
     private final List<UUID> seededDepartments = new ArrayList<>();
@@ -98,6 +105,28 @@ class JiraMappingIT {
                 db.update("DELETE FROM department WHERE public_id = ?", id);
             }
         }
+    }
+
+    @Test
+    void includesOnlyActiveDepartmentOptions_AC_012_2() throws Exception {
+        UUID inactiveDepartment = UUID.randomUUID();
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        seedDepartment(db, inactiveDepartment);
+        db.update("UPDATE department SET status = 'DEACTIVATED' WHERE public_id = ?", inactiveDepartment);
+        when(directory.readOptions()).thenAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            assertThat(scope.currentWorkspaceId()).isEqualTo(ACME);
+            return new JiraDirectoryReader.Options(List.of(), List.of(), List.of());
+        });
+
+        perform(ACME, get(PATH + "/options"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectRoles").isEmpty())
+                .andExpect(jsonPath("$.groups").isEmpty())
+                .andExpect(jsonPath("$.categories").isEmpty())
+                .andExpect(jsonPath("$.departments[*].departmentId", contains(acmeDepartment.toString())))
+                .andExpect(jsonPath("$.departments[0].name").value("Mapping fixture " + acmeDepartment));
     }
 
     @Test

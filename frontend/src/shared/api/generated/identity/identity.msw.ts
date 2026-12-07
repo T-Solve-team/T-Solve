@@ -11,7 +11,7 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import type { JiraMapping } from '../model';
+import type { JiraMapping, JiraMappingOptions } from '../model';
 
 export const getGetJiraMappingResponseMock = (
   overrideResponse: Partial<Extract<JiraMapping, object>> = {},
@@ -79,6 +79,36 @@ export const getUpdateJiraMappingResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetJiraMappingOptionsResponseMock = (
+  overrideResponse: Partial<Extract<JiraMappingOptions, object>> = {},
+): JiraMappingOptions => ({
+  projectRoles: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
+  groups: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
+  categories: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
+  departments: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      departmentId: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
+  ...overrideResponse,
+});
+
 export const getGetJiraMappingMockHandler = (
   overrideResponse?:
     | JiraMapping
@@ -124,7 +154,32 @@ export const getUpdateJiraMappingMockHandler = (
     options,
   );
 };
+
+export const getGetJiraMappingOptionsMockHandler = (
+  overrideResponse?:
+    | JiraMappingOptions
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<JiraMappingOptions> | JiraMappingOptions),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/identity/jira-mapping/options',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetJiraMappingOptionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getIdentityMock = () => [
   getGetJiraMappingMockHandler(),
   getUpdateJiraMappingMockHandler(),
+  getGetJiraMappingOptionsMockHandler(),
 ];
