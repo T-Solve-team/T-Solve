@@ -4,14 +4,26 @@ Date: 06/12/2026. Source: brief `02-discovery/issue-assist-redesign.md` stories 
 The user (Minh) delegated these choices (standing rule of 11/11): each was decided without asking and is listed here
 for the PO's review in the pull request. Changing one changes only the criteria named.
 
+## Status (07/12/2026)
+
+- **Accepted** (user, 07/12: "use the proposals as the answers"): C1b, C1c, C3, C4, C4b, C4c, C5, C6, C7, C8, C9 — the
+  proposal in the Choice column is the answer. C0 and C1 were already the user's own decisions.
+- **Open — the only question left for the PO: Confluence permissions (C2 and C2b).** The spec carries it as
+  `[NEEDS CLARIFICATION]` at AC-009.10; AC-009.10, AC-009.11 and the note of AC-009.20 are written with the proposal
+  and change if the PO chooses otherwise. Question for the PO:
+  1. A page with Confluence view restrictions (on it or an ancestor): (a, proposed) only the Space's Knowledge Managers
+     see it and it never reaches AI · (b) map the restricted users and groups to T-Solve accounts · (c) skip the page.
+  2. Confluence space permissions: (proposed) not mapped — everyone who can view the T-Solve Space reads the
+     unrestricted pages, and the link form says so · map them to Departments.
+
 | # | Question | Options | Choice | Why | Criteria |
 |---|----------|---------|--------|-----|----------|
 | C0 | How do pages arrive? | Periodic sync · Sync now button · both | Both: every `WIKI_CONFLUENCE_SYNC_INTERVAL` minutes (default 60, ≥ 15) plus "Sync now" | User decision 06/12 (asked) | AC-009.5, AC-009.6 |
 | C1 | Which credential reads Confluence? | (a) the T-Solve Jira App's app token with Confluence read scopes, through `JiraServiceAccount` · (b) a Confluence API token | (b) | **User decision 07/12** (first chosen (a) on 06/12): (a) needs the Forge app installed on the site's Confluence as well, with no fallback | AC-009.1 to AC-009.3, AC-009.22 |
 | C1b | Who enters the token, and for what? | Knowledge Manager per linked Space · Admin once per Workspace | Knowledge Manager, on the link form of the Space, with the account email; replaceable later ("Replace API token") | Stays inside wiki (no workspace settings change); the account's Confluence permissions bound what the Space reads; Atlassian API tokens expire, so replacement is needed | AC-009.2, AC-009.22 |
 | C1c | Which site, and how is the token kept? | Site entered on the form · the Workspace's bound Atlassian site | The bound site (`JiraServiceAccount.current()`); token encrypted with workspace `TokenCipher` (AES-GCM, Workspace key), never logged or returned | One Atlassian site per Workspace; reuses the existing cipher | AC-009.1 |
-| C2 | A page with Confluence view restrictions? | (a) "access cannot be mapped": only the Space's Knowledge Managers see it, never AI · (b) map restricted users and groups through identity's sync · (c) skip the page | (a) | Brief story 80 names exactly this rule; (b) needs restriction mapping identity does not offer and is easy to get wrong in the leaking direction; (c) hides the page from the Knowledge Manager who must explain why it is missing | AC-009.10, AC-009.11 |
-| C2b | Confluence **space** permissions? | Map them · not mapped, the Knowledge Manager links knowingly | Not mapped; the link form says who will read the pages | Space permissions cannot be read as T-Solve Departments; the Knowledge Manager picks which Space to link, and the T-Solve Space's view rule (AC-001.1) still applies | AC-009.20 |
+| C2 | A page with Confluence view restrictions? | (a) "access cannot be mapped": only the Space's Knowledge Managers see it, never AI · (b) map restricted users and groups through identity's sync · (c) skip the page | **Open** — proposed (a) | Brief story 80 names exactly this rule; (b) needs restriction mapping identity does not offer and is easy to get wrong in the leaking direction; (c) hides the page from the Knowledge Manager who must explain why it is missing | AC-009.10, AC-009.11 |
+| C2b | Confluence **space** permissions? | Map them · not mapped, the Knowledge Manager links knowingly | **Open** — proposed: not mapped; the link form says who will read the pages | Space permissions cannot be read as T-Solve Departments; the Knowledge Manager picks which Space to link, and the T-Solve Space's view rule (AC-001.1) still applies | AC-009.20 |
 | C3 | Link a Space that holds documents or folders? | Refuse (empty Space only) · keep uploads read-only next to the pages | Refuse with 409 MSG06 | One kind of document per Space; no mixed read-only uploads to explain; unlinking stays simple (C4) | AC-009.4 |
 | C4 | Unlink: what happens to the pages? | Delete them and their passages · keep them as uploads without a file | Delete them, with no trash | With C3 the Space returns to the empty state it was linked in; a document without a file breaks AC-002.12 and AC-002.19 | AC-009.15 |
 | C4b | Audit action? | `TRACKER_CONFIGURATION_CHANGE` · new `KNOWLEDGE_SOURCE_CHANGE` | New `KNOWLEDGE_SOURCE_CHANGE`, labelled "Knowledge source change" | Wiki already added its own `FOLDER_CHANGE`; a tracker action would mislabel the entry | AC-009.16, AC-009.21 |
