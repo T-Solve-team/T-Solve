@@ -3897,6 +3897,7 @@ components:
           DEPARTMENT_CHANGE,
           PROJECT_MEMBER_CHANGE,
           FOLDER_CHANGE,
+          KNOWLEDGE_SOURCE_CHANGE,
         ]
     AuditEntry:
       type: object

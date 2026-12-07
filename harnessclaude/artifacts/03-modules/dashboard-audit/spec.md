@@ -25,6 +25,7 @@ status: draft
 | 2026-12-06 | STORY-002 | New AC-002.12 to AC-002.15: the `TenantAuditLog` port for `platform` (restore entry `WORKSPACE_RESTORED`, no signed-in user, own transaction, `ops` profile); `AuditAction` gains `WORKSPACE_RESTORED`, target types gain `WORKSPACE`; Interface Contracts and Required from other modules updated | Platform design "Ports owed by other modules" (WP-11, Task 35), Hiếu 06/12 (KAN-518 / KAN-528); Q10 = A (actor and target shown as given) |
 | 2026-12-06 | STORY-004, STORY-005, new STORY-006..STORY-008 | **Issue Assist redesign (WP-06, KAN-505).** Decisions DA1–DA12. New STORY-006 the Issue Assist, MTTR, Chatbot deflection and Knowledge figures of the brief with their numerators and denominators (AC-006.1–006.19); STORY-007 a nightly read model of Jira Issues and daily Chatbot session counts (AC-007.1–007.10); STORY-008 the page shows them with the formula beside each number and the time of the figures (AC-008.1–008.10). AC-004.11 and AC-004.12 replaced by AC-006.15 and AC-006.2–006.6; AC-004.1, AC-005.1, AC-005.6 and AC-005.11 reworded; Requirements 8–10, Out of Scope, Interface Contracts (`KnowledgeDashboard`, `Rate`, read model, formulas, messages), Required from other modules, Proposed shared changes, Sources and Definition of Done follow | Brief `02-discovery/issue-assist-redesign.md` stories 65–69, "Dashboard formulas" and "Dashboard also counts Solutions in Needs update"; handoff WP-06; notification N1 (no shared event table). User decisions 06/12 (grill Q1–Q12, R1–R4): one endpoint; outcomes now, waiting shown; MTTR from a nightly read model, Closed for no response left out; baseline from the first time Assist was turned on, at least 10 Issues; accuracy = Solved and not reopened; Knowledge gap topics replace the old gaps; the old Suggestion results go; deflection counted nightly against any Issue the asker reported; coverage only with Assist on, with threshold history; formulas in the frontend catalog with numerator ÷ denominator; "as of" time and a warning after a failed run; Resolver use of suggestions left to the PO |
 | 2026-12-07 | STORY-006, STORY-008 | "Resolver use of suggestions" (brief story 67) moved from Out of Scope into scope: Decision DA13; new AC-006.20, AC-006.21 and AC-008.11; Interface Contracts (`resolverUse`, Formulas, Required from other modules `SolutionUses`), Proposed shared changes and Definition of Done follow | User decisions 07/12 (KAN-505): count it from the brief story 31 signal (the Issue was solved with an existing Solution), only when that Solution is the suggested one, over the Issues handed to a person with a suggested Solution and resolved in the period |
+| 2026-12-07 | STORY-002, STORY-004, STORY-006, STORY-007 | New AC-002.16: `AuditAction` gains `KNOWLEDGE_SOURCE_CHANGE` and target types gain `WIKI_SPACE`, which wiki AC-009.16 writes. The dashboard's days follow the Workspace's time zone (`WorkingHours`) instead of `Asia/Ho_Chi_Minh`: AC-004.2, AC-004.3, AC-006.2, AC-007.5 and the `from`/`to` contract reworded (same default value, so a Workspace in Vietnam sees no change). The Audit Log (STORY-001, STORY-003) keeps `Asia/Ho_Chi_Minh` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D4 and C1, fix F-C1): the database constraint of AC-002.6 would refuse the wiki's audit entries; tracker, knowledge-gap and notification count days in `WorkingHours`, so MTTR and the period would use two time zones. Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
 
@@ -132,6 +133,9 @@ status: draft
     in the contract's enum, and as the label "Workspace restored" in the Audit Log action filter. (platform WP-11)
   - AC-002.15: THE backend SHALL offer the `TenantAuditLog` bean in the `ops` profile, so that the start-up check of
     `platform` finds it. (platform WP-11)
+  - AC-002.16: THE `AuditAction` values SHALL include `KNOWLEDGE_SOURCE_CHANGE`, in the database constraint of
+    AC-002.6, in the contract's enum and as the label "Knowledge source change" in the Audit Log action filter, and
+    THE target type `WIKI_SPACE` SHALL be accepted, so that the entries of wiki AC-009.16 are stored.
 
 ### STORY-003: Serve the audit log (KAN-152, for KAN-153)
 - As an Admin, I want the Audit Log screen to show the recorded entries of my Workspace so that I can find who did
@@ -164,10 +168,12 @@ status: draft
   - AC-004.1: WHEN a Project Manager or an Admin sends `GET /api/v1/dashboard`, THE backend SHALL answer
     `KnowledgeDashboard` with the period, the filter options and the groups of Interface Contracts, for the period
     and scope asked, in one response.
-  - AC-004.2: WHEN `from` and `to` are both absent, THE backend SHALL use the last 30 days in `Asia/Ho_Chi_Minh`
+  - AC-004.2: WHEN `from` and `to` are both absent, THE backend SHALL use the last 30 days in the Workspace's time
+    zone (`WorkingHours`, stand-in `Asia/Ho_Chi_Minh`)
     (from 29 days before today through today, GBR-18) and SHALL return that period.
   - AC-004.3: IF the date pair is invalid, THEN THE backend SHALL answer 400 with MSG39; invalid means only one date
-    given, a malformed date, `from` after `to`, a date after today in `Asia/Ho_Chi_Minh`, or more than 366 days.
+    given, a malformed date, `from` after `to`, a date after today in the Workspace's time zone, or more than 366
+    days.
   - AC-004.4: WHILE the user is a Project Manager and not an Admin, THE backend SHALL count only their own Department
     (`app_user.department_id`), optionally one of its Projects with `projectId`.
   - AC-004.5: IF a Project Manager's request is outside their Department, THEN THE backend SHALL answer 403 with
@@ -243,7 +249,7 @@ status: draft
   numbers cannot be inflated (brief stories 65–68).
 - Acceptance:
   - AC-006.1: THE backend SHALL return every rate of the `issueAssist` and `chatbot` groups as a `Rate` with its `numerator`, its `denominator` and its `value` (numerator ÷ denominator, null when the denominator is 0).
-  - AC-006.2: THE backend SHALL count as Issues with an Automatic comment the Issues of Projects of the scope whose Automatic comment was posted in the period (by the comment time in `Asia/Ho_Chi_Minh`), each with its tracker outcome at the time of the request (DA3).
+  - AC-006.2: THE backend SHALL count as Issues with an Automatic comment the Issues of Projects of the scope whose Automatic comment was posted in the period (by the comment time in the Workspace's time zone, AC-004.2), each with its tracker outcome at the time of the request (DA3).
   - AC-006.3: THE backend SHALL return, over the Issues with an Automatic comment, the rates solved automatically (outcome SOLVED_AUTOMATICALLY), Closed for no response (CLOSED_NO_RESPONSE), handed to a person (HANDED_TO_PERSON or REOPENED) and waiting (WAITING_FOR_REPORTER), whose four numerators add up to their common denominator.
   - AC-006.4: THE backend SHALL return the suggestion accuracy over the Issues with an Automatic comment: numerator the Issues whose Reporter answered Solved and whose outcome is not REOPENED, denominator the Issues whose Reporter answered Solved or I need a person (DA4).
   - AC-006.5: THE backend SHALL return the coverage: numerator the new Issues of Projects of the scope created in the period (by the time the tracker recorded them) that triage classified Simple, denominator the same new Issues except those classified Complex with the reason ASSIST_OFF (DA5).
@@ -272,7 +278,7 @@ status: draft
   - AC-007.2: WHEN the job runs, THE job SHALL read, for each ACTIVE Project, through the tracker port `TrackerIssueHistory`, the Issues created or resolved since the start of the Project's previous successful run (the overlap is read again) and SHALL store per issue key the Project, the created time, the resolved time and the Reporter's Jira accountId, replacing the stored row of the same key.
   - AC-007.3: WHEN a Project has no stored Issue yet, THE job SHALL first read its Issues created or resolved from 366 days before today, or from 3 months before Issue Assist was first turned on for it when that is earlier.
   - AC-007.4: THE job SHALL take as the resolved time the Jira resolution date, or, when it is empty and the Issue is in the Done status category, the time of the last status category change; an Issue that is no longer in the Done status category SHALL have no resolved time.
-  - AC-007.5: WHEN the job runs, THE job SHALL count each day from the day after the latest counted day (on the first run, 30 days before today) through 3 days before today, in `Asia/Ho_Chi_Minh`, and store per day and Department of the asker the conversations whose first question was on that day and the deflected ones among them (DA9).
+  - AC-007.5: WHEN the job runs, THE job SHALL count each day from the day after the latest counted day (on the first run, 30 days before today) through 3 days before today, in the Workspace's time zone (AC-004.2), and store per day and Department of the asker the conversations whose first question was on that day and the deflected ones among them (DA9).
   - AC-007.6: THE job SHALL count a web conversation (`chat_session`) as a conversation with a question when it has at least one `ANSWERED` or `NO_SOURCE` answer, and as deflected when at least one of its answers is rated Helpful and the read model holds no Issue reported by the asker's linked Jira account (`jira_account_links`) created within 3 days after the conversation's last question; an asker with no linked Jira account SHALL count as having reported no Issue.
   - AC-007.7: THE job SHALL take the asker's Department from `app_user.department_id` at the time of counting, SHALL count a day only once, and SHALL leave out the Jira App's Ask T-Solve answers, which belong to no conversation.
   - AC-007.8: IF the tracker read fails for a Project, THEN THE job SHALL keep that Project's stored rows unchanged, record the run as failed and read the Project again from its previous successful run at the next run; IF the job fails as a whole, THEN THE worker SHALL retry it as other tenant jobs and the read model SHALL stay as it was.
@@ -340,8 +346,8 @@ The API below started as a frontend proposal (STORY-001, MSW); STORY-003 impleme
 | Workspace | Resolved from the request host; never selected by a query parameter or a custom header |
 
 AuditAction values reuse be-foundation AC-004.1: `APPROVE`, `REJECT`, `REQUEST_CHANGES`, `PUBLISH`,
-`UNPUBLISH`, `IMPORT`, `DELETE`, `ROLE_CHANGE`, `PERMISSION_CHANGE`, `TRACKER_CONFIGURATION_CHANGE`, and
-`WORKSPACE_RESTORED` (AC-002.14, platform WP-11).
+`UNPUBLISH`, `IMPORT`, `DELETE`, `ROLE_CHANGE`, `PERMISSION_CHANGE`, `TRACKER_CONFIGURATION_CHANGE`,
+`WORKSPACE_RESTORED` (AC-002.14, platform WP-11) and `KNOWLEDGE_SOURCE_CHANGE` (AC-002.16, wiki AC-009.16).
 `Target` displays the resource type and id; it does not navigate to another feature.
 `summary` is an optional read-model field for the SRS Summary column, not a proposed database migration.
 
@@ -367,7 +373,7 @@ dates, not UTC timestamps, so browser timezone changes do not move the requested
 `record(AuditAction action, String targetType, UUID targetId, Map<String, Object> details)`. It sits in `common`
 so that every module can call it without depending on `analytics` (which will read other modules for the
 dashboard). It joins the caller's transaction (no own transaction) and takes the actor from the signed-in
-`TSolveUser`. Target types used now: `TICKET`, `PROJECT`, `WORKSPACE` (AC-002.12). This replaces be-foundation STORY-004 (`audit_events`,
+`TSolveUser`. Target types used now: `TICKET`, `PROJECT`, `WORKSPACE` (AC-002.12), `WIKI_SPACE` (AC-002.16). This replaces be-foundation STORY-004 (`audit_events`,
 `TenantContext`), which predates the database-per-Workspace decision; retiring that story is a follow-up.
 
 Table `audit_log_entry` (from the team DDL `database/02_tenant.sql`, adapted): UUID key as every tenant table;
@@ -391,7 +397,7 @@ Screen 9.1 uses the existing `/knowledge-dashboard` route (`PROJECT_MANAGER`, `A
 
 | Parameter | Shape |
 |-----------|-------|
-| `from`, `to` | Optional pair of calendar dates `YYYY-MM-DD` (`Asia/Ho_Chi_Minh`), inclusive; absent → last 30 days |
+| `from`, `to` | Optional pair of calendar dates `YYYY-MM-DD` (the Workspace's time zone, `WorkingHours`), inclusive; absent → last 30 days |
 | `departmentId` | Optional Department `public_id` (UUID); Admin only, a Project Manager may send only their own |
 | `projectId` | Optional Project `public_id` (UUID) inside the chosen scope |
 
@@ -495,7 +501,7 @@ declared with a stand-in until their owner provides them.
 | `tracker` | New port `TrackerIssueHistory.issues(projectKey, since)`: the Issues of a Jira project created or resolved since a time, each with key, created time, resolution date, status category, last status category change time and the Reporter's accountId (STORY-007) | none: the job records a failed run |
 | `triage` | The classification and Complex reason of each new Issue (`IssueSuggestion`, triage AC-007.1) | — |
 | `project-integration` | `AssistSettings(projectId)` (the threshold) and new `AssistSettingsHistory(projectId)`: the time Issue Assist was first turned on, and the threshold changes with time, old and new value | triage's stand-in for the threshold; no history (no baseline, no change) |
-| `workspace` | `WorkingHours` of the Workspace (as tracker TR4) | 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh |
+| `workspace` | `WorkingHours` of the Workspace (as tracker TR4) and its time zone for the dashboard's days (AC-004.2) | 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh |
 | `ticket-repository` | The Needs update status of a Solution (ADR-0004) | — |
 | `knowledge-gap` | New port `KnowledgeGapTopics.openCount(departmentIds)` | null |
 | `jira-app`, `ticket-repository` | New port `SolutionUses.forIssues(issueKeys)`: for each Issue solved with an existing Solution (brief story 31), the Ticket chosen, the Resolver and the time (DA13) | unavailable: `resolverUse` null (AC-006.21) |

@@ -78,38 +78,112 @@ Items of one wave run in parallel; "after" names the items that must be on `main
 **Story:** STORY-008, STORY-001
 **Feature:** local-data-plane
 **Assignee:** Trần Trung Hiếu (KAN-94); Jira sub-task KAN-249
-**After this task you can:** run `docker compose up db redis garage garage-init`, see all four healthy, open `psql` and
-list the Registry, Jobs and template databases, and see the private bucket in Garage.
-**Covers:** AC-008.10, AC-008.11, AC-008.6 (data-plane part), AC-001.32 (the Registry and Jobs users are neither
-superuser nor `BYPASSRLS`), AC-001.33 (Jobs database, its user connects only to it), AC-007.15 (private bucket).
-**Design:** Roles and grants; Redis; Infrastructure (Garage); Configuration.
-**Description:**
-- `infra/postgres/init/10-tsolve-roles.sh`: the owner role, the Registry and Jobs databases with their runtime users
-  (`CONNECT` on their own database only), the template database `tsolve_template` with `vector` installed (decision R6).
-  Replaces `TSOLVE_DATABASES` and the per-database app passwords of the pool model.
-- `docker-compose.yml`: `db` (pgvector:pg16, `max_connections = 300`, init mounted), `redis` (pinned, `appendonly yes`,
-  `requirepass`, `noeviction`, no published port, health check), `garage` (pinned, single node, volumes, no published
-  port) and the one-shot `garage-init` (`infra/scripts/garage-init.sh`: layout, private bucket `FILE_STORAGE_BUCKET`, one
-  access key limited to that bucket; exits non-zero on failure). `infra/garage/garage.toml` sets no `root_domain` in
-  `[s3_api]`, so Garage reads the Workspace hosts as path-style (RESEARCH-005, Task 17). Removes `FILE_STORAGE_ROOT`, `TSOLVE_DATABASES`,
-  `DB_NAME`, `DB_USER`, `DB_PASSWORD` from the files.
-- `.env.example` lists the new variable names with no value; `infra/README.md` (new) has the start command and the
-  variable table of this task.
-**Edge rows (test targets):** #46 (bucket init fails → `garage-init` exits non-zero, backend and worker do not start;
-checked in Task 11).
-**Tests (`infra/tests/data-plane.test.sh`, about 8 checks):** the three databases exist and the template has `vector`;
-Registry and Jobs users cannot connect to each other's database and are not superuser or `BYPASSRLS` (AC-001.32,
-AC-001.33); Redis refuses a client without the password and does not evict (AC-008.10); no port of `db`, `redis`,
-`garage` is published; the bucket exists and an unsigned read gets 403 (AC-007.15); `garage-init` run twice changes
-nothing; `.env.example` holds no value (AC-008.6).
-**Files:**
-- Create: `infra/postgres/init/10-tsolve-roles.sh`, `infra/scripts/garage-init.sh`, `infra/garage/garage.toml`
-- Modify: `docker-compose.yml`, `.env.example`
-- Create: `infra/README.md`
-- Test: `infra/tests/data-plane.test.sh`
+**After this task you can:** start the local data plane with the command of `infra/README.md`, open `psql` and list the
+app, Keycloak, Jobs, Registry and template databases, and see the private bucket in Garage.
+**Covers:** AC-008.10, AC-008.11, AC-008.6 (data-plane part), AC-001.26 and AC-001.33 (each database user connects to
+its own database only), AC-001.32 (the app, Keycloak, Jobs and Registry users are neither superuser nor `BYPASSRLS`),
+AC-007.15 (private bucket).
+**Design:** Roles and grants; Redis; Infrastructure (`db-init`, Garage, local ports); Configuration; Key Decisions
+(07/12).
+**Two PRs (Hiếu, 07/12; Q10), merged in this order, one feature:** PR 1 PostgreSQL (it unblocks KAN-255), PR 2 Redis and
+Garage. The feature stays open until PR 2 is merged.
+**Common to both:** `DB_NAME`, `DB_USER` and `DB_PASSWORD` stay and nothing that reads them changes (Q2);
+`FILE_STORAGE_ROOT` and `TSOLVE_DATABASES` are in no compose or env file. `docker-compose.yml` publishes no port for
+`db`, `redis` or `garage`; `compose.host-dev.yml` publishes them on `127.0.0.1` only and is on by default through
+`.env.example` (Q3; Task 11 flips that default).
 **Dependencies:** none (coordinate `docker-compose.yml` / `.env.example` with `identity` Task 10)
-**Estimated size:** medium
-**Done when:** `data-plane.test.sh` passes on a clean volume and a developer can do the walkthrough above from
+**Estimated size:** medium (each PR)
+**CI (07/12):** CI runs nothing in `infra/tests`. The role, grant and template checks are a backend IT
+(`DataPlaneRolesIT`, run by CI); `data-plane.test.sh` is run by hand and its output goes into the PR.
+
+### PR 1: PostgreSQL roles and databases (`db-init`), local and staging
+
+**After this PR you can:** run `docker compose up -d db db-init`, on an empty volume or on one that already has the
+superuser `postgres`, open `psql` and see the owner role, the app, Keycloak, Jobs and Registry databases with their
+users, and `tsolve_template` with `vector`.
+**Description:**
+- `infra/postgres/init/10-tsolve-dbs.sh` keeps its name and becomes idempotent: it creates a role, database, extension,
+  grant or revoke only when missing and never changes an existing password. It creates what "Roles and grants" of the
+  design lists, including `REVOKE CONNECT … FROM PUBLIC` (also on `postgres` and `template1`, with `CONNECT` on
+  `postgres` granted to the owner). It reads the connection from the `PG*` variables, refuses to run when a required
+  variable of the design's list is unset or empty and names it, stops on an existing T-Solve user that is `SUPERUSER` or
+  `BYPASSRLS` (naming role and attribute), and prints no password (`\getenv`).
+- `docker-compose.yml`: `db` has the superuser `postgres` with `POSTGRES_PASSWORD` from `.env` (Q5),
+  `max_connections = 300`, the init folder mounted, no literal password and no published port; new one-shot `db-init`
+  (same image and script, `PGHOST=db`, every `up`, after `db` is healthy); `keycloak` depends on it
+  `service_completed_successfully`; `keycloak-db-init` is removed.
+- `compose.host-dev.yml` (new): `127.0.0.1:5432` for `db`. `.env.example`: `POSTGRES_PASSWORD`, `DB_MIGRATION_USER`,
+  `DB_MIGRATION_PASSWORD`, `JOBS_DB_NAME`, `COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml` and
+  `COMPOSE_PATH_SEPARATOR=:` (Decided in planning: the same two lines work on Windows and elsewhere), and the comments
+  that name the removed service.
+- Staging (Q7): `infra/compose.staging.yml` gets the same `db-init` (Keycloak, backend and worker depend on it) and the
+  `DB_MIGRATION_*` names on `db`; `infra/staging.env.example` adds them and loses the `registry-db-init.sh` comment.
+- `infra/README.md` (exists, the staging runbook): a local section (start command, variable table, the one-time
+  `docker compose down -v`, the `COMPOSE_FILE` switch) and the staging lines that name `registry-db-init.sh`. The rule:
+  a realm change goes into `infra/keycloak/realm-*.json`, never only into the database. Root `README.md` "Run locally"
+  matches the new start command and users.
+- `PostgresTestBase` (Q1): mounts the script, passes the new variables and exposes the owner user, its password and the
+  template name `tsolve_template`.
+- Removed: `infra/scripts/registry-db-init.sh`, `infra/tests/registry-db.test.sh` (their checks move below).
+**Before the merge (Hiếu):** add `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD` to the staging `.env` (CD fails on a
+missing name). **After the deploy (Hiếu):** CD starts only backend, worker and web (`--no-deps`) and warns "Manual step
+needed", so run `dc up -d --wait` once (`infra/README.md` section 12); `db-init` then runs on the existing volume.
+**Local (every developer, once):** `docker compose down -v` (local data is lost; the realms are imported again; Q6). A
+server volume is never reset.
+**Edge rows:** #73, #74, #75, #14.
+**Tests (`DataPlaneRolesIT` on `PostgresTestBase`, CI):** the owner role has `LOGIN`, `CREATEDB`, `CREATEROLE` and is
+not superuser or `BYPASSRLS`; the four databases exist; `tsolve_template` has `vector` and the owner can create a
+database from it; each of the four users connects to its own database and is refused on the others (AC-001.26,
+AC-001.33); none is superuser or `BYPASSRLS` (AC-001.32); on `postgres` the owner connects and the app, Keycloak, Jobs
+and Registry users are refused, and all of them are refused on `template1`; an existing user that is `SUPERUSER` or
+`BYPASSRLS` stops the script, which names the role and the attribute. The other ITs on `PostgresTestBase` pass in CI.
+**Tests (`infra/tests/data-plane.test.sh`, by hand):** an unset or empty required variable stops the script, which names
+it and creates nothing (#73); an existing volume ends in the same state as a new one (#74); a second run, even with
+other passwords, changes nothing and the first passwords still work (#75); no password in the output (#14); compose
+wiring (no `ports:` on `db` in `docker-compose.yml`, every port of `compose.host-dev.yml` bound to `127.0.0.1`); the
+compose files hold no password and `.env.example` no value for a credential (AC-008.6).
+**Files:**
+- Modify: `infra/postgres/init/10-tsolve-dbs.sh`, `docker-compose.yml`, `.env.example`, `infra/compose.staging.yml`,
+  `infra/staging.env.example`, `infra/README.md`, `README.md`
+- Create: `compose.host-dev.yml`
+- Delete: `infra/scripts/registry-db-init.sh`, `infra/tests/registry-db.test.sh`
+- Test: `infra/tests/data-plane.test.sh` (create), `backend/src/test/java/vn/tsolve/platform/DataPlaneRolesIT.java`
+  (create), `backend/src/test/java/vn/tsolve/support/PostgresTestBase.java`
+**Done when:** `data-plane.test.sh` passes on a new and on an existing volume, CI is green, and a developer can do the
+walkthrough above from `infra/README.md` alone.
+
+### PR 2: Redis volume and Garage (local only; staging Garage is Task 13)
+
+**After this PR you can:** run `docker compose up -d redis garage garage-init`, see Redis and Garage healthy and
+`garage-init` completed, and see the private bucket `FILE_STORAGE_BUCKET`.
+**Description:**
+- `docker-compose.yml`: `redis` gets a named volume and loses its published port (pinned image, `appendonly yes`,
+  `requirepass`, `noeviction` and health check are already there); `garage` (pinned `dxflrs/garage`, single node, data
+  and metadata volumes, no published port); one-shot `garage-init`.
+- `infra/scripts/garage-init.sh`, run by `garage-init` in its own small container with curl and a shell (the Garage
+  image has none), calls Garage's Admin API v2 on the internal network (Q8). Each step checks first: assign and apply
+  the layout only if the node has no role; create the private bucket if missing (no anonymous access, no website);
+  import the key `FILE_STORAGE_ACCESS_KEY` / `FILE_STORAGE_SECRET_KEY` if missing; allow it read and write on that
+  bucket only. It exits non-zero on any failure.
+- `infra/garage/garage.toml`: no secret in the file (`GARAGE_RPC_SECRET` and `GARAGE_ADMIN_TOKEN` come from the
+  environment, Q9); no `root_domain` in `[s3_api]`, so Garage reads the Workspace hosts as path-style (RESEARCH-005,
+  Task 17).
+- `compose.host-dev.yml`: `127.0.0.1:6379` (Redis) and `127.0.0.1:3900` (Garage S3); never the admin or RPC port.
+  `.env.example`: `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `GARAGE_CAPACITY` (Decided in planning: the name of the
+  layout capacity). `infra/README.md`: the commands that generate the Garage key, secret and tokens, and the new rows.
+**Edge rows:** #46 (bucket init fails → `garage-init` exits non-zero; that backend and worker then do not start is
+checked in Task 11).
+**Tests (`infra/tests/data-plane.test.sh`, about 7 more checks):** Redis refuses a client without the password, has
+`noeviction` and keeps a key after the container is recreated (AC-008.10); no `ports:` on `redis` or `garage` in
+`docker-compose.yml`, and `compose.host-dev.yml` binds only `127.0.0.1` and not the Garage admin or RPC port; the bucket
+exists and an unsigned read gets 403 (AC-007.15); the imported key reads and writes that bucket only; a second
+`garage-init` run changes nothing; a failing step (wrong admin token) exits non-zero (#46); `garage.toml` and the
+compose files hold no secret and `.env.example` no value for one (AC-008.6).
+**Files:**
+- Create: `infra/garage/garage.toml`, `infra/scripts/garage-init.sh`
+- Modify: `docker-compose.yml`, `compose.host-dev.yml`, `.env.example`, `infra/README.md`
+- Test: `infra/tests/data-plane.test.sh`
+**Done when:** `data-plane.test.sh` passes (both parts) and a developer can do the walkthrough above from
 `infra/README.md` alone.
 
 ---
@@ -229,6 +303,10 @@ script on a fresh volume (edge #74).
 **Estimated size:** small (4 production files, 4 checks)
 **Done when:** `bash infra/tests/registry-db.test.sh` passes S1–S4 and its output is pasted in the PR; staging still
 starts after the script has run and the variables are set.
+
+**Folded into `db-init` (Hiếu, 07/12; KAN-249):** Task 1 PR 1 removes `registry-db-init.sh` and `registry-db.test.sh`,
+because the idempotent `10-tsolve-dbs.sh` now also runs on an existing volume. The checks of edges #73, #74, #75 and
+#14 move to `infra/tests/data-plane.test.sh`. The text above records what Task 3b built.
 
 ---
 
@@ -1377,11 +1455,12 @@ AC-010.12, AC-001.33 and AC-001.26 (users reach only their own database, checked
 **Design:** Infrastructure — Application VPS; Redis; Key Decisions P9, R14.
 **Description:** Manual first (Hiếu): buy the application VPS (KVM, Ubuntu LTS, snapshots). `infra/scripts/bootstrap.sh`
 (deploy user, key-only SSH, ufw 22/80/443, unattended upgrades, Docker + Compose, swap, log rotation, `/srv/tsolve`
-layout; the `--role ai` variant is Task 22). `infra/compose.edge.yml` (PostgreSQL with the init script of Task 1,
-private network only, no published port; **replaces `TSOLVE_DATABASES=tsolve_staging`**; Caddy placeholder until Task
-14). `infra/compose.staging.yml` (backend, worker, web by `:staging`, **its own Redis and its own Garage** with
-`garage-init`, `env_file /srv/tsolve/staging/.env`, memory and CPU limits, health checks, `restart: unless-stopped`,
-**no `ports:`**, no Ollama). `infra-checks.yml` runs the two tests below.
+layout; the `--role ai` variant is Task 22). `infra/compose.edge.yml` (PostgreSQL, private network only, no published
+port; Caddy placeholder until Task 14). `infra/compose.staging.yml` (backend, worker, web by `:staging`, **its own
+`db-init`** of Task 1 with its own `tsolve_<env>_owner`, **its own Redis and its own Garage** with `garage-init` (the
+same `infra/garage/garage.toml` and `infra/scripts/garage-init.sh` as locally, Admin API v2; Task 1 PR 2),
+`env_file /srv/tsolve/staging/.env`, memory and CPU limits, health checks, `restart: unless-stopped`, **no `ports:`**,
+no Ollama; `infra/staging.env.example` gets the Garage names). `infra-checks.yml` runs the two tests below.
 **Edge rows (Critical/High):** #51 (Docker publishing PostgreSQL, Redis or Garage ports around ufw), #45 (staging
 backend not healthy without Redis).
 **Tests (about 12 checks):** `infra/tests/ports.test.sh` from a hosted runner (only 22/80/443 open, Edge #51);
@@ -1476,7 +1555,8 @@ that the test downloads straight from Garage; the same URL fails after the TTL, 
 object name `<workspaceId>/<uuid>`, key = the UUID only, `S3Presigner` signed for `FILE_STORAGE_PUBLIC_URL_PATTERN` with
 the site name from `WorkspaceCatalog.findById`), `StoredFile`, `FileTooLargeException`, `InvalidFileKeyException` (extends
 `NotFoundException`, 404 `MSG06`), `StorageConfig` (`tsolve.storage.*`). `GarageTestBase` starts the pinned Garage image
-as a generic container with the bootstrap of `garage-init.sh`. Six production files.
+as a generic container with the bootstrap steps of `garage-init.sh` (layout, private bucket, imported key limited to
+it); it may run that script (Admin API v2) instead of parsing Garage CLI output. Six production files.
 **Edge rows (Critical/High):** #35 (traversal and malformed keys refused before any object call), #36 (A's key while B is
 bound: `read`, `delete`, `signedUrl`), #37 (10 MB, +1 byte, 0 bytes), #38 (Garage down or broken connection during
 `store`), #39 (expired or altered URL, unsigned request). Low: #42.

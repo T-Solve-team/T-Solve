@@ -180,3 +180,27 @@ Department scope counts a question by its asker's Department or, without an aske
 **Files:** Modify `backend/src/main/java/vn/tsolve/analytics/repository/DashboardRepository.java`; test the query in the
 dashboard repository IT (CI).
 **Estimated size:** small
+
+---
+
+## Task 10: Knowledge source change audit action (KAN-499)
+
+**Story:** STORY-002
+**Feature:** knowledge-source-audit-action
+**Description:** AC-002.16: `AuditAction` gains `KNOWLEDGE_SOURCE_CHANGE`; a new changeset replaces the
+`ck_audit_log_entry_action` constraint with the same list plus `KNOWLEDGE_SOURCE_CHANGE`; the contract's `AuditAction`
+enum and the Audit Log action filter label "Knowledge source change" follow. The target type `WIKI_SPACE` needs no
+change: `target_type` is a `VARCHAR` with no constraint. The Workspace time zone of AC-004.2/004.3 waits for tracker's
+`WorkingHours`; its default stays `Asia/Ho_Chi_Minh`, so the dashboard keeps its current zone until then.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`
+- Create: `backend/src/main/resources/db/changelog/changes/060-audit-knowledge-source-change.sql`
+- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`
+- Modify: `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/model/auditAction.ts` (generated)
+- Modify: `frontend/src/features/audit-log/hooks/audit-filters.ts`
+- Test: `backend/src/test/java/vn/tsolve/analytics/AuditLogEntryIT.java` (AC-002.16: a `KNOWLEDGE_SOURCE_CHANGE`
+  entry with target type `WIKI_SPACE` is stored), `frontend/src/features/audit-log/hooks/audit-filters.test.ts`
+  (AC-002.16 label)
+**Covers:** AC-002.16
+**Dependencies:** approved spec
+**Estimated size:** small

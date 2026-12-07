@@ -7,6 +7,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 /**
  * Provides the low-cardinality {@code workspace} metric tag for the currently bound Workspace (STORY-016).
@@ -45,6 +47,27 @@ public final class TenantMetrics {
             return NONE_TAG;
         }
         return siteName == null ? NONE_TAG : Tag.of(WORKSPACE_TAG, siteName);
+    }
+
+    /**
+     * Writes the bound Workspace's site name on the current web request for {@link
+     * TenantServerRequestObservationConvention}, unless the request already has one, so a request whose Workspace a
+     * service binds (a Jira App call on {@code api.}) is not counted under {@code _none} (BUG-431). No-op off a request.
+     */
+    static void labelCurrentRequest() {
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        try {
+            if (request == null || request.getAttribute(REQUEST_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) != null) {
+                return;
+            }
+            String siteName = workspaceTag().getValue();
+            if (!NONE.equals(siteName)) {
+                request.setAttribute(REQUEST_ATTRIBUTE, siteName, RequestAttributes.SCOPE_REQUEST);
+            }
+        } catch (IllegalStateException finished) {
+            // A metric label must never fail the work that binds the Workspace (as for BUG-430).
+            log.debug("Request already finished; workspace label not written");
+        }
     }
 
     public static void install(TenantContext tenantContext, Function<UUID, Optional<String>> siteNameLookup) {
