@@ -2725,3 +2725,7 @@
 {"ts":"2026-12-07T21:16:53.419Z","type":"feature-status","module":"identity","feature":"active-users-24h-gauge","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T21:16:56.948Z","type":"feature-status","module":"identity","feature":"active-users-24h-gauge","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T21:16:57.152Z","type":"commit-recorded","module":"identity","repo":"default","sha":"f3fe91145c46ad2d800bf0fc0e2944147f8c479e"}
+{"ts":"2026-12-07T21:16:57.388Z","type":"feature-status","module":"identity","feature":"jira-user-sync-gauges","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T21:30:12.488Z","type":"feature-status","module":"identity","feature":"jira-user-sync-gauges","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T21:30:16.453Z","type":"feature-status","module":"identity","feature":"jira-user-sync-gauges","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T21:30:16.658Z","type":"commit-recorded","module":"identity","repo":"default","sha":"44e3865ba2e48b66ac565b1636d4c947d68d15d7"}
