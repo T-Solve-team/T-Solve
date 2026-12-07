@@ -2686,3 +2686,7 @@
 {"ts":"2026-12-07T17:39:30.330Z","type":"feature-status","module":"identity","feature":"jira-account-write-guards","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T17:39:30.575Z","type":"commit-recorded","module":"identity","repo":"default","sha":"832b6b413798e6c39a3caed5b2abb1d95d6e1a99"}
 {"ts":"2026-12-07T17:39:30.647Z","type":"feature-status","module":"identity","feature":"jira-user-sync-snapshot","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T18:13:07.106Z","type":"feature-status","module":"identity","feature":"jira-user-sync-snapshot","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T18:13:07.187Z","type":"feature-status","module":"identity","feature":"jira-user-sync-snapshot","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T18:13:07.400Z","type":"commit-recorded","module":"identity","repo":"default","sha":"c998d4dce3ca22dd4ef96ab3e347e7e240175c8b"}
+{"ts":"2026-12-07T18:13:07.454Z","type":"feature-status","module":"identity","feature":"jira-user-sync-reconcile","from":"pending","to":"in-progress"}

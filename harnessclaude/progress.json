@@ -159,8 +159,8 @@
         "identity-jira-mapping-tab": "passing",
         "jira-account-source": "passing",
         "jira-account-write-guards": "passing",
-        "jira-user-sync-snapshot": "in-progress",
-        "jira-user-sync-reconcile": "pending",
+        "jira-user-sync-snapshot": "passing",
+        "jira-user-sync-reconcile": "in-progress",
         "jira-removal-space-handover": "pending",
         "jira-project-manager-handover": "pending",
         "jira-user-sync-runner": "pending",
@@ -172,13 +172,13 @@
         "jira-user-sync-gauges": "pending",
         "ops-grafana-client": "pending"
       },
-      "lastUpdated": "2026-12-07T17:39:30.646Z",
+      "lastUpdated": "2026-12-07T18:13:07.453Z",
       "branch": "feat/identity",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "832b6b413798e6c39a3caed5b2abb1d95d6e1a99"
+        "default": "c998d4dce3ca22dd4ef96ab3e347e7e240175c8b"
       }
     },
     "workspace": {
