@@ -3,12 +3,16 @@ package vn.tsolve.notification.repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -128,6 +132,20 @@ public class NotificationRepository {
                             RETURNING recipient_account_id)
                         SELECT recipient_account_id, count(*) AS changed FROM changed GROUP BY recipient_account_id
                         """).param("recipientId", recipientId));
+    }
+
+    /** Strictly older rows only, so a row created exactly at the cutoff stays. Returns who lost an unread row. */
+    public Set<UUID> deleteCreatedBefore(Instant cutoff) {
+        Set<UUID> unreadOwners = new HashSet<>();
+        jdbc.sql("""
+                        WITH deleted AS (
+                            DELETE FROM notification WHERE created_at < :cutoff
+                            RETURNING recipient_account_id, read_at)
+                        SELECT DISTINCT recipient_account_id FROM deleted WHERE read_at IS NULL
+                        """).param("cutoff", cutoff.atOffset(ZoneOffset.UTC)).query(row -> {
+            unreadOwners.add(row.getObject("recipient_account_id", UUID.class));
+        });
+        return unreadOwners;
     }
 
     private static Map<UUID, Integer> changedByRecipient(JdbcClient.StatementSpec statement) {
