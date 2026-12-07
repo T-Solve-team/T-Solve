@@ -2638,3 +2638,9 @@
 {"ts":"2026-12-07T14:05:01.376Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"pending","to":"in-progress"}
 {"ts":"2026-12-07T14:05:01.555Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T14:05:01.738Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T16:03:56.150Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":null,"to":"pending"}
+{"ts":"2026-12-07T16:11:32.532Z","type":"spec-approved","module":"search","specHash":"579dbfaa310615293f7e4aeecc59251760d1f0878539ebcad5221f6398a5a0dc"}
+{"ts":"2026-12-07T16:11:32.855Z","type":"spec-approved","module":"chatbot","specHash":"970fff86f18ad6c0ebf68de84341b4247cc470b5810570b0e20d6705c481532a"}
+{"ts":"2026-12-07T18:06:17.249Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T18:06:17.557Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T18:06:19.060Z","type":"commit-recorded","module":"chatbot","repo":"default","sha":"9cd86e8da00ae7419a2fa1eececd8202b77ff77f"}
