@@ -2632,3 +2632,9 @@
 {"ts":"2026-12-06T17:35:40.666Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-backend","from":null,"to":"pending"}
 {"ts":"2026-12-06T17:35:40.959Z","type":"feature-status","module":"ticket-repository","feature":"solution-versions-detail","from":null,"to":"pending"}
 {"ts":"2026-12-06T17:35:41.261Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-web","from":null,"to":"pending"}
+{"ts":"2026-12-07T14:05:00.808Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T14:05:00.985Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T14:05:01.173Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T14:05:01.376Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T14:05:01.555Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T14:05:01.738Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"evaluating","to":"passing"}
