@@ -153,8 +153,8 @@
         "one-jira-link-per-account": "in-progress",
         "jira-project-roles-port": "passing",
         "jira-account-directory": "passing",
-        "identity-jira-mapping": "pending",
-        "identity-jira-mapping-options": "pending",
+        "identity-jira-mapping": "passing",
+        "identity-jira-mapping-options": "in-progress",
         "jira-category-department-port": "pending",
         "identity-jira-mapping-tab": "pending",
         "jira-account-source": "pending",
@@ -172,13 +172,13 @@
         "jira-user-sync-gauges": "pending",
         "ops-grafana-client": "pending"
       },
-      "lastUpdated": "2026-12-07T15:51:37.665Z",
+      "lastUpdated": "2026-12-07T16:15:36.143Z",
       "branch": "feat/identity",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "d31458edc3ced26eaec711a78ebad090cb0f68ca"
+        "default": "3b18186c3744085aca0745a03ecc357a1a85ed3d"
       }
     },
     "workspace": {
