@@ -1,20 +1,26 @@
 ---
 module: project-integration
-date: 2026-11-13
+date: 2026-12-06
 owner: BA
 depth: Deep
 ---
 
 # Spec: project-integration
 
+> **Platform asks (06/12, KAN-518 / KAN-528):** criteria AC-015.9, AC-015.10 and AC-015.11 were added by the platform owner. Plan and implement them; do not drop or reword them without Hiếu's OK.
+
 Covers UC-15 Add Ticket Resolver to Project (Jira KAN-128; numbered UC-17 in the Jira title and the module map before the SRS renumbering), STORY-001..STORY-002, and UC-16 Remove a member from a Project (Jira KAN-129, titled UC-18), STORY-003. Source: SRS v3460 (`_context/Report`): UC-15, UC-16, screen 3.2 Project Detail, GBR-02, GBR-20, MSG04, MSG05, MSG06, MSG08, MSG55. The other stories of this module (KAN-125, KAN-126, KAN-127 Add Project) are added later in Change Mode. Decision (user, 13/11): plan and build KAN-128 alone, before KAN-127.
 
 Covers UC-16 Add a Project only (KAN-127), including reconnecting a Removed Project and the add flow on screen 3.1 Jira Integration. Sources: SRS v3460 in `Sua_31-10`, UC-16, screens 3.1 and 3.2 (the initial settings), GBR-04, GBR-10, GBR-14, GBR-20 and GBR-21; `Report_3_BreakDown/System_Messages.docx.md`; the four Jira acceptance criteria in the KAN-127 brief. Verified context: `artifacts/04-plans/project-integration/iteration-1/kan-127-scout.md`. Decisions: `artifacts/04-plans/project-integration/iteration-1/kan-127-decisions.md`, D19-D37; later decisions supersede the scout where they differ. Deep depth is required by the schema change and shared API contract. This run writes the specs and module definitions only; design, tasks, approval and status changes follow separately.
+
+Issue Assist redesign (WP-07, Jira KAN-506, 06/12/2026): the Admin activates the Jira site's projects; a Project's Project Managers, Resolvers and Department come from Jira; Project Detail gets the settings Issue Assist reads (Assist on/off, confidence threshold, automatic closing, default Resolver, the four Needs update thresholds, review deadline) and this module offers them as the ports `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers` and `NeedsUpdateThresholds`. STORY-001 is reworded, STORY-013 to STORY-022 are new and STORY-002 to STORY-012 are retired (Decisions P1–P15, Retired ids).
 
 ## Changelog
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-06 | STORY-015 | **Platform asks, WP-11 (KAN-518 / KAN-528).** New AC-015.9 to AC-015.11: the projects sync metrics `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync="projects"}` and `tsolve_jira_sync_last_failure_timestamp_seconds{workspace, sync="projects"}`, read from a stored per-Workspace record of the last Department pass, which AC-015.10 writes; a failed read of one Workspace leaves out only its series. Non-Functional 6, the Persistence contract (new table) and "Required from other modules" (`platform`) follow. Decisions: Q4 = two gauges, Q5 = read from stored data, Q6 = the label `sync` is allowed in platform AC-016.7, Q7 = the "projects sync" is the Department pass of AC-015.1; `TENANT_METRICS_INTERVAL_MINUTES` added to Non-Functional 6 | Platform design "Ports owed by other modules" (WP-11); Hiếu, 2026-12-06 (answers Q4, Q5, Q7) |
+| 2026-12-06 | STORY-001, STORY-013..022; retired STORY-002..012 | **Issue Assist redesign, WP-07 (KAN-506).** Decisions P1–P15. Reworded STORY-001 (AC-001.1 to AC-001.7: every Project Manager of the Project or an Admin; members read-only "From Jira"). New STORY-013 (the Jira site's projects for the Admin), STORY-014 (Activate, with an immediate Jira sync), STORY-015 (Department from the Jira category, else the Project Managers' shared Department; "Waiting to complete"), STORY-016 (Deactivate), STORY-017 (My Projects for a Project Manager), STORY-018 to STORY-021 (Settings tab: Issue Assist, threshold, review deadline, automatic closing, default Resolver, Needs update thresholds), STORY-022 (ports `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers`, `NeedsUpdateThresholds`). Retired: STORY-002, 003, 011 (members by hand) and STORY-004 to 010, 012 (the Project Manager's Add projects flow). Requirements, Out of Scope, Interface Contracts and Proposed shared changes follow | Brief stories 18–21, 76, 77; handoff WP-07; identity ID1–ID3, ID14 (WP-09); user decisions 06/12 (P1–P15) |
 | 2026-12-01 | STORY-009 | **No Done statuses in Add projects; "Review deadline (days)" (KAN-496).** AC-009.7 drops the "Done statuses" multi-select and renames "Review range" to "Review deadline (days)" with a help text; AC-009.9 renames the "Apply to all" field; AC-009.11 drops the Done statuses check; AC-009.12 sends the test's `doneStatusIds`, or every returned status id when it is empty. The API and the backend do not change | User, 2026-12-01: T-Solve decides Done from Jira's Done status category, so the chosen statuses are not used; "Review range" was unclear (KAN-496) |
 | 2026-12-01 | STORY-009, STORY-010, STORY-012 | **Pick several Projects from the Jira site's list (KAN-495).** New STORY-012 (AC-012.1 to AC-012.7): `GET /api/v1/projects/jira-projects` lists the projects the Jira App can see with their link state, without naming another Department. STORY-009 rewritten (AC-009.1 to AC-009.18): a two-step "Add projects" popup (choose projects, then settings per project from today's connection test, Review range can be applied to all) that saves with today's `POST /api/v1/projects` once per project; the typed "Project key" field is removed. AC-010.1 and AC-010.8 cover the four endpoints. STORY-004 to STORY-006 are unchanged | User, 2026-12-01: one request per project, linked rows without the Department name, list only (KAN-495) |
 | 2026-11-13 | STORY-001, STORY-002 | Initial spec: UC-15 Add Ticket Resolver to Project | KAN-128; scope "KAN-128 only" chosen by the user on 13/11 |
@@ -28,7 +34,51 @@ Covers UC-16 Add a Project only (KAN-127), including reconnecting a Removed Proj
 | 2026-11-17 | STORY-008 | AC-008.2 reworded: the Projects table drops the "Project ID" column and starts with a "No." column (the row's position, from 1). New AC-008.11: the Jira project key of a Project whose Project Manager is the signed-in user is a link to 3.2 Project Detail; on other rows it is plain text, because 3.2 answers 403 to anyone else (AC-001.3) | KAN-360: the Project UUID is noise in the table, users open a Project from its key (user, 17/11) |
 | 2026-11-18 | STORY-011 (new), STORY-002 | New STORY-011 (KAN-367, AC-011.1 to AC-011.11): the Add member popup gets a "From Jira" tab that lists the people of a chosen role of the Jira project, read with the T-Solve Jira App's token; addable people (linked, Active Ticket Resolvers, not members) can be ticked, the others are greyed with a reason, group actors are named but not expanded. AC-002.10 now describes the "Search" tab. Out of Scope adds removing members who left the Jira role and expanding groups | RESEARCH-007; user decisions of 18/11: role chosen in the popup (not stored), greyed rows with a reason, two tabs, never remove automatically, groups not expanded |
 
+## Decisions (Issue Assist redesign, WP-07, 06/12/2026)
+
+Sources: brief `02-discovery/issue-assist-redesign.md` (stories 18–21, 76, 77; "Automatic closing", "Confidence =
+similarity"), handoff WP-07, ADR-0004, ADR-0005, identity decisions ID1–ID19 (WP-09, merged), the "Required from other
+modules" tables of triage (`AssistSettings`), tracker (`AutoCloseSettings`, `ProjectResolvers`) and ticket-review
+(`NeedsUpdateThresholds`). Every decision below is a user decision of 06/12/2026 (Đặng Tấn Bình, WP-07 grilling).
+
+| Id | Topic | Decision |
+|----|-------|----------|
+| P1 | Members | A Project's Project Managers and Resolvers come from the Jira synchronisation (identity ID2, AC-013.8). Project Detail shows them read-only, labelled "From Jira". Adding and removing members by hand and the "From Jira" suggestion tab end (STORY-002, STORY-003, STORY-011 retired). |
+| P2 | Who opens Project Detail | Every Project Manager of the Project (identity `ProjectRoles`, several per Project, ID3) and every Admin opens it and changes its settings. |
+| P3 | How a Project enters T-Solve | The Admin activates a Jira project on Jira Integration (brief story 76). The Project Manager's "Add projects" flow, its connection test and the Department of the caller end (STORY-004 to STORY-010 and STORY-012 retired). |
+| P4 | Discovery | The Jira projects are read from Jira through the tracker each time the Admin opens Jira Integration; no job and no stored "discovered" row. |
+| P5 | Activate and the synchronisation | Activate saves the Project and asks identity for a synchronisation run at once ("Sync now", identity AC-013.2), so the Project gets its people within the run instead of at the next 15-minute run. |
+| P6 | Department of a Project | The Department its Jira project category maps to (identity `ProjectCategoryDepartments`); for a project with no mapped category, the Department every one of its Project Managers belongs to; otherwise none. Decided again after every synchronisation run, never chosen by hand. |
+| P7 | Waiting to complete | An `ACTIVE` Project with no Project Manager or no Department is shown "Waiting to complete" with the reason and what to do in Jira; it is not a stored status. While it waits, Issue Assist is off for it (`AssistSettings` answers off). |
+| P8 | Deactivate | The Admin deactivates a Project (status `REMOVED`, Issue Assist off) and activates it again later; its Solutions, members and settings are kept. |
+| P9 | Defaults of a new Project | Issue Assist on; no confidence threshold of its own (the Workspace default `SUGGESTION_MIN_SIMILARITY`, 0.70, applies); automatic closing off with X = 8 and Y = 16; no default Resolver; no Needs update thresholds of its own (the environment defaults of ticket-review D-R3 apply); review deadline 3 days. |
+| P10 | Confidence threshold | 0.50 to 0.95 in steps of 0.05, or empty for the Workspace default. |
+| P11 | Automatic closing | X and Y are whole working hours, X ≥ 2, Y ≥ 1, X + Y ≤ 40. Turning it on checks, by reading the Jira project's statuses through the tracker, that the project has a status in the Done category (brief story 20). |
+| P12 | Needs update thresholds | Four optional values; an empty value uses the environment default. Helpful rate 0.00–1.00 (two decimals), minimum ratings 1–100, wrong marks 1–100, window 1–365 days. |
+| P13 | Default Resolver | Optional; chosen among the Project's Resolvers. WHEN a synchronisation run leaves it no longer a Resolver, it is cleared and the Project Managers are told — the hand-over part of WP-07; a Project Manager change itself is handed over by identity (STORY-016). |
+| P14 | Accuracy per threshold (brief story 22) | Not in this module: triage or dashboard-audit shows it (Proposed shared changes). |
+| P15 | Review deadline | Editable on the Settings tab (the "Add projects" popup that set it is retired); whole days, at least 1; a change applies to Solutions that enter the review queue afterwards. |
+
 ## Requirements
+
+### Functional — Issue Assist redesign (WP-07, KAN-506; STORY-001, STORY-013..022)
+The blocks below for KAN-128/129 and KAN-127 describe stories retired on 06/12 (Retired ids); they are kept for
+history until their code is removed.
+
+1. The Admin sees every project of the Workspace's Jira site with its state in T-Solve and activates or deactivates it (P3, P4, P8).
+2. A Project's Project Managers and Resolvers come from the Jira synchronisation; its Department comes from its Jira category or its Project Managers (P1, P6). Nobody sets them by hand in T-Solve.
+3. A Project with no Project Manager or no Department waits, with the reason and the fix in Jira, and Issue Assist is off for it (P7).
+4. A Project Manager of the Project, or an Admin, sets on Project Detail: Issue Assist on or off, the confidence threshold, automatic closing (on or off, X, Y), the default Resolver, the four Needs update thresholds and the review deadline (P2, P9–P15).
+5. The other modules read these settings only through the ports `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers` and `NeedsUpdateThresholds` (STORY-022).
+6. Every change of a Project's state, Department or settings is recorded in the Audit Log.
+
+### Non-Functional — Issue Assist redesign (WP-07)
+1. Every read and write uses only the bound Workspace's database and that Workspace's Jira App token; no request supplies a Workspace.
+2. No Jira call runs inside a database transaction; a Jira failure changes no stored data.
+3. A settings Save is all-or-nothing: either every changed field and its audit entry are stored, or nothing is.
+4. The four ports only read; they never call Jira, so Issue Assist does not slow down or fail when Jira is unreachable.
+5. Logs and responses contain no Jira App token and no Jira response body.
+6. The projects sync metrics (AC-015.9) use only the label `workspace` (the site name, from `TenantMetrics.workspaceTag()`) and `sync`; never an email, an Account id or another UUID; they are refreshed every `TENANT_METRICS_INTERVAL_MINUTES` minutes (default 15, defined in the identity spec and the platform spec); publishing them changes no stored data (platform WP-11).
 
 ### Functional — KAN-128/129 (STORY-001..003)
 1. Only the Project Manager of a Project opens its Project Detail (screen 3.2) and manages its members (GBR-20).
@@ -76,236 +126,147 @@ These are known limits of the current dependencies, not defects of this story.
 
 ## User Stories
 
-### STORY-001: View the members of a Project
-- As a Project Manager, I want to see who is a member of my Project so that I know who can write Solutions for it.
+### STORY-001: View a Project and its members
+- As a Project Manager of a Project, or an Admin, I want to see the Project and who works on it, so that I know its state and who Issue Assist hands Issues to.
 - Acceptance:
-  - AC-001.1: WHEN the Project Manager of a Project requests `GET /api/v1/projects/{projectId}`, THE backend SHALL answer 200 with the Project id, Jira project key, Department name, the Project Manager's full name and the status (`ACTIVE` or `REMOVED`).
-  - AC-001.2: WHEN the Project Manager of a Project requests `GET /api/v1/projects/{projectId}/members`, THE backend SHALL answer 200 with every member of the Project — user id, full name, email, role in the Project (`PROJECT_MANAGER` or `MEMBER`) and date added — the Project Manager first, then the other members by full name, ascending, ignoring letter case, members without a full name last.
-  - AC-001.3: IF the caller is not the Project Manager of the Project (no `PROJECT_MANAGER` membership row for it, or no `PROJECT_MANAGER` role, or an account that is not Active), THEN THE backend SHALL answer 403 to every endpoint of this spec and return no Project data.
-  - AC-001.4: IF a caller with the `PROJECT_MANAGER` role gives a `projectId` no Project has, THEN THE backend SHALL answer 404 to every endpoint of this spec.
-  - AC-001.5: WHEN the Project Manager opens Project Detail, THE web app SHALL show the header (Jira project key, Department, Project Manager, status) and the Members tab with the columns Full name, Email, Role, Added on, with "Added on" as a date in the app time zone.
+  - AC-001.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}`, THE backend SHALL answer 200 with the Project id, Jira project key, Jira project name, Department name (or null), the full names of its Project Managers, the status (`ACTIVE` or `REMOVED`) and its state (STORY-015).
+  - AC-001.2: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/members`, THE backend SHALL answer 200 with every member of the Project — user id, full name, email, role in the Project (`PROJECT_MANAGER` or `MEMBER`) and date added — the Project Managers first, then the other members, each group by full name, ascending, ignoring letter case, members without a full name last.
+  - AC-001.3: IF the caller is neither a Project Manager of the Project (identity `ProjectRoles.isProjectManager`) nor an Active Admin, THEN THE backend SHALL answer 403 to every `/api/v1/projects/{projectId}…` endpoint of this spec and return no Project data.
+  - AC-001.4: IF a caller with the `PROJECT_MANAGER` or `ADMIN` role gives a `projectId` no Project has, THEN THE backend SHALL answer 404 to every `/api/v1/projects/{projectId}…` endpoint of this spec.
+  - AC-001.5: WHEN a Project Manager of the Project or an Admin opens Project Detail, THE web app SHALL show the header (Jira project key and name, Department, Project Managers, state) and two tabs, Members (Full name, Email, Role, Added on, with "Added on" as a date in the app time zone) and Settings (STORY-018).
   - AC-001.6: IF the backend answers 403, THEN THE web app SHALL show MSG08 in place of the screen; IF it answers 404, THEN THE web app SHALL show MSG04; IF it fails otherwise, THEN THE web app SHALL show MSG06.
-  - AC-001.7: THE web app SHALL show no Remove button on the Project Manager's row of the Members tab.
+  - AC-001.7: THE Members tab SHALL be read-only and labelled "From Jira": no Add member button, no Remove button and no member suggestions (P1).
 
-### STORY-002: Add Ticket Resolvers to a Project
-- As a Project Manager, I want to add Ticket Resolvers to my Project so that only the people who handle its issues write Solutions for it.
+### STORY-013: The Jira site's projects for the Admin (brief story 76)
+- As an Admin, I want every project of our Jira site listed with its state in T-Solve, so that I know which ones to activate without typing keys.
 - Acceptance:
-  - AC-002.1: WHEN the Project Manager requests `GET /api/v1/projects/{projectId}/member-candidates?q={text}`, THE backend SHALL answer 200 with at most 20 accounts — user id, full name, email — that are Active, hold the `TICKET_RESOLVER` role, are not members of the Project, and whose full name or email contains `q` (trimmed) literally, ignoring letter case, sorted by full name ascending ignoring letter case, accounts without a full name last. Candidates are not limited to the Project's Department (UC-15 step 6).
-  - AC-002.2: WHERE `q` is missing or blank after trimming, THE backend SHALL apply no name or email filter to the candidates of AC-002.1.
-  - AC-002.3: IF `q` is longer than 100 characters after trimming, THEN THE backend SHALL answer 400 and return no candidates.
-  - AC-002.4: WHEN the Project Manager posts `POST /api/v1/projects/{projectId}/members` with `{"userIds": [...]}` of 1 to 50 distinct ids, each an Active `TICKET_RESOLVER` account that is not a member of the Project, THE backend SHALL add each as a member with role `MEMBER` and date added = the database time of the insert, and answer 201 with the full member list in the form and order of AC-001.2.
-  - AC-002.5: WHEN members are added, THE backend SHALL record one audit entry with action `PROJECT_MEMBER_CHANGE`, target type `PROJECT`, target id the Project id, and details `{"added": [<user ids in the order sent>]}`, in the same transaction as the rows.
-  - AC-002.6: IF `userIds` is missing, empty, longer than 50, or contains a duplicate or a null, THEN THE backend SHALL answer 400 and add nobody.
-  - AC-002.7: IF any id in `userIds` is not an Active account with the `TICKET_RESOLVER` role, or is already a member of the Project, THEN THE backend SHALL answer 409, add nobody and record no audit entry.
-  - AC-002.8: IF the Project is `REMOVED`, THEN THE backend SHALL answer 409 to `POST …/members`, add nobody and record no audit entry.
-  - AC-002.9: WHILE the Project is `ACTIVE`, THE web app SHALL show the "Add member" button in the Members tab; WHILE it is `REMOVED`, THE web app SHALL not show it.
-  - AC-002.10: WHEN the Project Manager clicks "Add member", THE web app SHALL open the Add member popup whose "Search" tab (STORY-011) has a search box (name or email) and the candidate list of AC-002.1, loaded at once with an empty `q` and refreshed 300 ms after the last keystroke, where one or more candidates can be selected.
-  - AC-002.11: IF the candidate list is empty, THEN THE web app SHALL show MSG04 in the popup.
-  - AC-002.12: WHILE no candidate is selected or an add is in progress, THE web app SHALL disable the Add button of the popup.
-  - AC-002.13: WHEN the Project Manager clicks Add and the backend answers 201, THE web app SHALL close the popup, show MSG05 and show the returned member list.
-  - AC-002.14: IF the add fails, THEN THE web app SHALL keep the popup open with the selection and show MSG06 (any error, 409 included).
-  - AC-002.15: WHEN the Project Manager clicks Cancel or closes the popup, THE web app SHALL send no add request and change nothing.
-  - AC-002.16: THE audit log screen SHALL label the action `PROJECT_MEMBER_CHANGE` "Project member change".
+  - AC-013.1: WHEN a signed-in Admin requests `GET /api/v1/projects/site`, THE backend SHALL read the projects through `TrackerProjectService.listProjects()` with the Workspace's Jira App token and answer 200 with one row per Jira project — Jira project key, name, Jira category name (or null) — ordered by key with `COLLATE "C"` ordering.
+  - AC-013.2: THE backend SHALL give each row a `state`: `NOT_IN_TSOLVE` when no Project of the Workspace holds its key, `REMOVED` for a `REMOVED` Project, and for an `ACTIVE` Project `ACTIVE` or `WAITING_TO_COMPLETE` (STORY-015); a row with a Project SHALL also carry the Project id, Department name (or null) and the full names of its Project Managers.
+  - AC-013.3: WHEN an `ACTIVE` Project holds a key that is no longer among Jira's projects, THE backend SHALL still list it, with name and category null and the mark `NOT_IN_JIRA`.
+  - AC-013.4: IF the tracker answers `DENIED` or `UNAVAILABLE`, THEN THE backend SHALL answer 503 MSG06 with no partial list and change nothing.
+  - AC-013.5: IF the caller is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller is not an Active Admin, THEN 403 MSG08; in both cases it SHALL make no Jira call.
+  - AC-013.6: THE request SHALL write no Project, membership, audit entry or other stored data.
+  - AC-013.7: WHEN an Admin opens Jira Integration (`/jira-integration`), THE web app SHALL show the rows of AC-013.1 in a table with the columns "Key", "Name", "Category", "Department", "Project Managers", "State" and "Action", where "State" reads "Not in T-Solve", "Active", "Waiting to complete" (with its reason, AC-015.6), "Removed" or "Not in Jira", and "Action" holds "Activate" for `NOT_IN_TSOLVE` and `REMOVED` rows and "Deactivate" for `ACTIVE` and `WAITING_TO_COMPLETE` rows.
+  - AC-013.8: IF the list cannot be loaded, THEN THE web app SHALL show MSG06 and a "Try again" action that sends the request again; IF the list is empty, THEN it SHALL show MSG04.
+  - AC-013.9: THE key of a row with a Project SHALL be a link to its Project Detail (`/jira-integration/projects/{projectId}`).
 
-### STORY-003: Remove a member from a Project
-- As a Project Manager, I want to remove a member from my Project so that people who no longer handle its issues stop writing Solutions for it.
+### STORY-014: Activate a Jira project (brief story 76)
+- As an Admin, I want to activate a Jira project with one click, so that Issue Assist starts on it once Jira gives it its people.
 - Acceptance:
-  - AC-003.1: WHEN the Project Manager sends `DELETE /api/v1/projects/{projectId}/members/{userId}` for a member with role `MEMBER`, THE backend SHALL delete that membership row and answer 200 with the full member list in the form and order of AC-001.2.
-  - AC-003.2: WHEN a member is removed, THE backend SHALL record one audit entry with action `PROJECT_MEMBER_CHANGE`, target type `PROJECT`, target id the Project id, and details `{"removed": [<user id>]}`, in the same transaction as the delete.
-  - AC-003.3: IF `userId` has no `MEMBER` row in the Project (not a member, already removed, or the Project's `PROJECT_MANAGER` row), THEN THE backend SHALL answer 409, delete nothing and record no audit entry.
-  - AC-003.4: IF the Project is `REMOVED`, THEN THE backend SHALL answer 409 to `DELETE …/members/{userId}`, delete nothing and record no audit entry.
-  - AC-003.5: WHEN a member is removed, THE backend SHALL keep every ticket and Solution in the Project unchanged, those the removed person wrote included.
-  - AC-003.6: WHILE the Project is `ACTIVE`, THE web app SHALL show a Remove button on every `MEMBER` row of the Members tab; WHILE it is `REMOVED`, THE web app SHALL show no Remove button.
-  - AC-003.7: WHEN the Project Manager clicks Remove, THE web app SHALL ask for confirmation with MSG55, where `user_name` is the member's full name (else email) and `project_key` is the Jira project key, and send no request yet.
-  - AC-003.8: WHEN the Project Manager confirms and the backend answers 200, THE web app SHALL show MSG05 and show the returned member list.
-  - AC-003.9: IF the remove fails, THEN THE web app SHALL show MSG06 and keep the member list unchanged (any error, 409 included).
-  - AC-003.10: WHEN the Project Manager cancels the confirmation, THE web app SHALL send no remove request and change nothing.
+  - AC-014.1: WHEN a signed-in Admin sends `POST /api/v1/projects/activations` with a `jiraProjectKey` of the Jira site that no Project of the Workspace holds, THE backend SHALL read the project again through `TrackerProjectService.findProject`, insert one `ACTIVE` Project with Jira's canonical key, no Department, no membership row and the default settings of P9, and answer 201 with the row of AC-013.2.
+  - AC-014.2: WHEN the key belongs to a `REMOVED` Project, THE backend SHALL set that Project `ACTIVE` again, keeping its id, Solutions, membership rows and settings, and answer 200 with the row of AC-013.2.
+  - AC-014.3: WHEN a Project is activated, THE backend SHALL record one `TRACKER_CONFIGURATION_CHANGE` audit entry (target the Project; details `{operation: "ACTIVATE", jiraProjectKey}`) in the same transaction as the Project row.
+  - AC-014.4: WHEN the activation has committed, THE backend SHALL ask identity for a synchronisation run of the Workspace (`JiraSync.requestRun()`, identity AC-013.2: no second run while one is queued or running) and SHALL decide the Project's Department after that run (STORY-015).
+  - AC-014.5: IF asking for the run fails, THEN THE backend SHALL keep the activation, log the failure with the Project id only, and leave the Project to the next scheduled run.
+  - AC-014.6: IF the key is missing, blank or longer than 20 characters, THEN THE backend SHALL answer 400 MSG01 or MSG02 on `jiraProjectKey` and change nothing; IF Jira answers `NOT_FOUND` or `DENIED`, THEN 409 MSG48; IF it answers `UNAVAILABLE`, THEN 503 MSG06; IF an `ACTIVE` Project already holds the key, THEN 409 `MSG_NEW_PI_7`; in each case it SHALL change nothing.
+  - AC-014.7: IF two activations of one key compete, THEN THE backend SHALL commit one, answer it 201 or 200, and answer the other 409 `MSG_NEW_PI_7`.
+  - AC-014.8: THE backend SHALL make every Jira call before and outside the write transaction.
+  - AC-014.9: IF the caller is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller is not an Active Admin, THEN 403 MSG08; in both cases it SHALL make no Jira call and change nothing.
+  - AC-014.10: WHEN the Admin clicks "Activate" and the backend answers 201 or 200, THE web app SHALL show MSG05, show the row as "Reading people from Jira…" and reload the list when the synchronisation run has ended (identity AC-013.19) or after 60 seconds, whichever comes first.
+  - AC-014.11: IF the activation fails, THEN THE web app SHALL show the message of the returned code and keep the row unchanged.
 
-### STORY-004: Test the connection to a Jira project
-- As a Project Manager, I want to check the Jira project and see its settings before adding a Project to my Department.
+### STORY-015: A Project's Department and state after each synchronisation
+- As an Admin, I want each Project to take its Department and its people from Jira by itself, and to see what is missing when it cannot, so that I never assign them by hand.
 - Acceptance:
-  - AC-004.1: WHEN an authorised caller sends `POST /api/v1/projects/connection-test` with a valid key, THE system SHALL use that key stripped with `String.strip()` and upper-cased with `Locale.ROOT` for the link lookup and `TrackerProjectService.findProject`.
-  - AC-004.2: IF `jiraProjectKey` is missing, null, empty or only whitespace, THEN THE system SHALL answer 400 MSG01 on field `jiraProjectKey` with params `{field_name: "jiraProjectKey"}`, without a Jira call.
-  - AC-004.3: IF a nonblank `jiraProjectKey` exceeds 20 UTF-16 code units as received, THEN THE system SHALL answer 400 MSG02 on field `jiraProjectKey` with params `{field_name: "jiraProjectKey", max_length: 20}`, without a Jira call.
-  - AC-004.4: IF the normalised key fails `[A-Z][A-Z0-9_]*`, THEN THE system SHALL answer 409 MSG48 with params `{tracker_name: "Jira"}` and no field error, without a Jira call.
-  - AC-004.5: IF the normalised key belongs to an Active Project in any Department of the bound Workspace, THEN THE system SHALL answer 409 MSG49 on field `jiraProjectKey` with params `{tracker_name: "Jira", department_name: <owning Department name>}`, without a Jira call.
-  - AC-004.6: IF the normalised key belongs to a Removed Project of another Department, THEN THE system SHALL answer 409 MSG49 on field `jiraProjectKey` with params `{tracker_name: "Jira", department_name: <owning Department name>}`, without a Jira call.
-  - AC-004.7: IF the normalised key belongs to a Removed Project of the caller's Department and its previous Project Manager is a different user who is still Active, holds the Project Manager role and belongs to that Department, THEN THE system SHALL answer 409 MSG49 on field `jiraProjectKey` with params `{tracker_name: "Jira", department_name: <owning Department name>}`, without a Jira call.
-  - AC-004.8: WHEN the local link check allows the key, THE system SHALL obtain the Browse result and project statuses only through `tracker.service.TrackerProjectService.findProject(key)` as defined by tracker STORY-013.
-  - AC-004.9: WHEN the tracker returns `FOUND` for an allowed key, THE system SHALL answer 200 `ProjectConnectionTest` with Jira's canonical `jiraProjectKey` and every returned project status once as `{id, name, done}`.
-  - AC-004.10: WHEN the tested Jira project has no existing Project, THE system SHALL return `reconnect: false` and omit `projectId`.
-  - AC-004.11: WHEN the tested key belongs to an eligible Removed Project of the caller's Department, THE system SHALL return `reconnect: true` and that Project's existing `projectId`.
-  - AC-004.12: WHEN the tested Jira project is new, THE system SHALL prefill `doneStatusIds` with the returned statuses whose `done` is true and `reviewRange` with 3.
-  - AC-004.13: WHEN the tested Jira project reconnects a Removed Project, THE system SHALL prefill `doneStatusIds` with its stored ids still in the returned statuses, falling back to the Done-category ids if no stored id remains.
-  - AC-004.14: WHEN the tested Jira project reconnects a Removed Project, THE system SHALL prefill `reviewRange` with its stored value or 3 if that value is SQL NULL.
-  - AC-004.15: IF the tracker returns `NOT_FOUND` or `DENIED`, THEN THE system SHALL answer 409 MSG48 with params `{tracker_name: "Jira"}` and no field error.
-  - AC-004.16: IF the tracker returns `UNAVAILABLE`, THEN THE system SHALL answer 503 MSG06 with params `{}` and no field error.
-  - AC-004.17: THE system SHALL exclude the service-account email, token and Jira response bodies from all Project responses and logs.
-  - AC-004.18: THE connection test SHALL write no Project, membership, audit entry or other persisted data, on success or failure.
-  - AC-004.19: IF Jira's canonical key differs from the requested normalised key and belongs to a Project refused by AC-004.5, AC-004.6 or AC-004.7, THEN THE system SHALL answer the corresponding 409 MSG49 instead of returning a successful test.
-  - AC-004.20: IF the JSON body is unreadable, THEN THE system SHALL answer 400 MSG06 with params `{}` and no field error, without a Jira call.
-  - AC-004.21: IF the requested normalised key and Jira's canonical key are held by two different Projects, THEN THE system SHALL answer 409 MSG49 on field `jiraProjectKey` with params `{tracker_name: "Jira", department_name: <Department of the Project holding the canonical key>}` and write nothing.
-  - AC-004.22: WHEN exactly one of the requested normalised key and Jira's canonical key is held by a Project and that Project is an eligible Removed Project of the caller's Department, THE system SHALL treat it as the reconnect (`reconnect: true` with its `projectId`), and a Save SHALL store Jira's canonical key on that Project.
+  - AC-015.1: WHEN identity publishes `JiraSyncFinished` for a committed run, THE backend SHALL read the Jira projects and their category ids through `TrackerProjectService.listProjects()` and decide the Department of every `ACTIVE` Project of the Workspace as in AC-015.2.
+  - AC-015.2: THE Department of a Project SHALL be the Active Department its Jira category maps to (`ProjectCategoryDepartments.departmentOf`); IF its category is not mapped or it has none, THEN THE Department SHALL be the one Department every one of its Project Managers belongs to; IF it has no Project Manager, one of them has no Department, or they belong to two or more Departments, THEN THE Project SHALL have no Department.
+  - AC-015.3: WHEN the decided Department differs from the stored one, THE backend SHALL store it and record one `TRACKER_CONFIGURATION_CHANGE` audit entry with the actor "Jira sync" and the Department before and after; WHEN it is the same, THE backend SHALL change nothing.
+  - AC-015.4: IF the tracker answers `DENIED` or `UNAVAILABLE` in AC-015.1, THEN THE backend SHALL keep every stored Department, log the failure with the Workspace id only, and decide again after the next run.
+  - AC-015.5: THE state of an `ACTIVE` Project SHALL be `ACTIVE` WHILE it has at least one Project Manager (identity AC-015.2) and a Department, and `WAITING_TO_COMPLETE` otherwise; it SHALL be computed when read and never stored.
+  - AC-015.6: WHILE a Project is `WAITING_TO_COMPLETE`, THE backend SHALL return one reason with it — `NO_PROJECT_MANAGER`, `PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS` (with each Project Manager's full name and Department) or `PROJECT_MANAGER_WITHOUT_DEPARTMENT` (with that person's full name) — checked in that order, and THE web app SHALL show it as `MSG_NEW_PI_8`, `MSG_NEW_PI_9` or `MSG_NEW_PI_10`.
+  - AC-015.7: WHILE a Project is `WAITING_TO_COMPLETE` or `REMOVED`, THE port `AssistSettings` SHALL answer Assist off for it (STORY-022).
+  - AC-015.8: THE listener of AC-015.1 SHALL read and write only the database of the run's Workspace.
+  - AC-015.9: THE backend SHALL publish for every Workspace the gauges `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync="projects"}` (end time of the last pass of AC-015.1 that decided every Department, Unix seconds) and `tsolve_jira_sync_last_failure_timestamp_seconds{workspace, sync="projects"}` (end time of the last pass that ended as AC-015.4), read from the stored record of AC-015.10 and refreshed every `TENANT_METRICS_INTERVAL_MINUTES` (default 15); a Workspace with no pass of that result SHALL have no such series, and no label other than `workspace` and `sync` SHALL be used (platform AC-016.7) (platform WP-11)
+  - AC-015.10: WHEN a pass of AC-015.1 ends, THE backend SHALL store its end time and its result (decided every Department, or ended as AC-015.4) in the database of its Workspace, replacing that result's previous time (platform WP-11)
+  - AC-015.11: IF reading one Workspace's stored pass fails, THEN THE backend SHALL leave out only that Workspace's series and log the site name and the gauge name, with no email or Account id (platform WP-11)
 
-### STORY-005: Add the Project
-- As a Project Manager, I want to save the Project and its initial settings so that my Department can use its Jira project.
+### STORY-016: Deactivate a Project
+- As an Admin, I want to deactivate a Project and activate it again later, so that T-Solve stops answering its Issues without losing its knowledge.
 - Acceptance:
-  - AC-005.1: WHEN an authorised caller sends `POST /api/v1/projects`, THE system SHALL apply AC-004.1 through AC-004.7 and AC-004.19 to `jiraProjectKey` with the same HTTP statuses, codes, params, fields and local-conflict ordering.
-  - AC-005.2: WHEN a Save passes local validation and link checks, THE system SHALL read the Jira project and its statuses again through `TrackerProjectService.findProject` before any write, whether or not a connection test was previously sent.
-  - AC-005.3: IF the Save lookup returns `NOT_FOUND`, `DENIED` or `UNAVAILABLE`, THEN THE system SHALL answer respectively 409 MSG48, 409 MSG48 or 503 MSG06 with the params and absence of field errors defined in AC-004.15 and AC-004.16, and write nothing.
-  - AC-005.4: IF `doneStatusIds` is missing, null or empty, THEN THE system SHALL answer 400 MSG01 on field `doneStatusIds` with params `{field_name: "doneStatusIds"}` and write nothing.
-  - AC-005.5: IF a selected id is null, blank or absent from the project's freshly read statuses, THEN THE system SHALL answer 400 MSG01 on field `doneStatusIds` with params `{field_name: "doneStatusIds"}` and write nothing.
-  - AC-005.6: IF `reviewRange` is missing or null, THEN THE system SHALL answer 400 MSG01 on field `reviewRange` with params `{field_name: "reviewRange"}` and write nothing.
-  - AC-005.7: IF numeric `reviewRange` is fractional, below 1 or above 2,147,483,647, THEN THE system SHALL answer 400 MSG44 on field `reviewRange` with params `{}` and write nothing.
-  - AC-005.8: WHEN a valid Save adds a new Jira project, THE system SHALL insert exactly one `project` row with a generated `projectId`, the caller's Department, Jira's canonical key, the selected ids as a JSONB array in `done_status`, the entered `review_range`, `status = 'ACTIVE'` and `field_mapping = NULL`.
-  - AC-005.9: WHEN a new Project is inserted, THE system SHALL insert exactly one `PROJECT_MANAGER` membership for the caller in the same transaction.
-  - AC-005.10: WHEN a new Project is inserted, THE system SHALL record exactly one audit entry in that transaction with the signed-in caller as actor, action `TRACKER_CONFIGURATION_CHANGE`, target type `PROJECT`, target id its `projectId`, and details `{operation: "CREATE", jiraProjectKey, departmentId, doneStatusIds, reviewRange}` matching the stored values.
-  - AC-005.11: IF two Saves compete to add the same Jira key, THEN THE system SHALL commit one Project, one caller membership and one audit entry, answer the winner 201, and answer the loser 409 MSG49 on `jiraProjectKey` with params `{tracker_name: "Jira", department_name: <winning Department name>}`.
-  - AC-005.12: IF inserting the membership or audit entry fails, THEN THE system SHALL roll back all writes from that Save and answer 500 MSG06 with params `{}` and no field error.
-  - AC-005.13: WHEN a new Project commits, THE system SHALL answer 201 with its `Project` response.
-  - AC-005.14: WHEN a new Project commits, THE existing `ProjectService.findActivePublicIdByJiraProjectKey` SHALL return its `projectId` for the stored canonical key.
-  - AC-005.15: WHEN a Save contains repeated valid status ids, THE system SHALL store and return each id once in first-seen order.
-  - AC-005.16: IF the JSON body is unreadable, `doneStatusIds` is not an array, or `reviewRange` cannot be read as a number (for example `"abc"`), THEN THE system SHALL answer 400 MSG06 with params `{}` and no field error, and write nothing.
-  - AC-005.17: WHEN the write transaction begins after the Jira read, THE system SHALL recheck the caller's eligibility and the current link state before changing any Project or membership.
-  - AC-005.18: THE system SHALL execute every Jira call before and outside any active database transaction in the add and reconnect flows.
-  - AC-005.19: WHEN changeset `036-project-done-statuses.sql` applies to an existing database, THE migration SHALL convert each non-null legacy `done_status` scalar to a JSONB singleton string array and preserve SQL NULL as SQL NULL without changing another column, row or reference.
-  - AC-005.21: IF `reviewRange` breaks AC-005.7 or a selected id is null or blank, THEN THE system SHALL refuse the Save after the Workspace, eligibility and key format checks and before the link check, without a Jira call; an id absent from the project's statuses (AC-005.5) is refused only after the Jira read.
-  - AC-005.20: THE migration SHALL leave `review_range` nullable with no new database CHECK, default or backfill, so existing zero and negative fixtures retain their review fallback behaviour (D38).
+  - AC-016.1: WHEN a signed-in Admin sends `POST /api/v1/projects/{projectId}/deactivation` for an `ACTIVE` Project, THE backend SHALL set it `REMOVED`, keep its Solutions, membership rows and settings, record one `TRACKER_CONFIGURATION_CHANGE` audit entry (details `{operation: "DEACTIVATE", jiraProjectKey}`) in the same transaction, and answer 200 with the row of AC-013.2.
+  - AC-016.2: IF the Project is already `REMOVED`, THEN THE backend SHALL answer 409 MSG06 and change nothing; IF no Project has the id, THEN 404 MSG04; IF the caller is not an Active Admin, THEN 403 MSG08.
+  - AC-016.3: WHEN the Admin clicks "Deactivate", THE web app SHALL ask for confirmation with `MSG_NEW_PI_6` (`project_key` the Jira project key) and send no request yet; WHEN the Admin cancels, it SHALL send nothing and change nothing.
+  - AC-016.4: WHEN the Admin confirms and the backend answers 200, THE web app SHALL show MSG05 and the row as "Removed"; IF it fails, THEN THE web app SHALL show the message of the returned code and keep the row unchanged.
 
-### STORY-006: Reconnect a Removed Project
-- As a Project Manager, I want to reconnect an eligible Removed Project so that its tickets and members remain with the same Project.
+### STORY-017: My Projects for a Project Manager
+- As a Project Manager, I want to see the Projects I manage and open their Project Detail, so that I set Issue Assist for my team.
 - Acceptance:
-  - AC-006.1: WHEN a valid Save identifies an eligible Removed Project of the caller's Department, THE system SHALL update that row to `ACTIVE` with Jira's canonical key and the saved `doneStatusIds` and `reviewRange`, using all validation and tracker failure rules of STORY-005.
-  - AC-006.2: WHEN a Removed Project reconnects, THE system SHALL keep its existing `projectId`, Department, tickets, Ticket Resolver memberships and `field_mapping` unchanged.
-  - AC-006.3: WHEN the previous Project Manager re-adds the Removed Project, THE system SHALL keep the Project's membership rows unchanged.
-  - AC-006.4: WHEN another eligible Project Manager re-adds the Removed Project, THE system SHALL delete the previous Project Manager membership if present before upserting the caller's membership as `PROJECT_MANAGER`, including when the caller already has a `MEMBER` row.
-  - AC-006.5: WHEN a Removed Project reconnects, THE system SHALL record one audit entry in the same transaction with the signed-in caller as actor, action `TRACKER_CONFIGURATION_CHANGE`, target type `PROJECT`, target id its retained `projectId`, and details `{operation: "RECONNECT", jiraProjectKey, departmentId, doneStatusIds, reviewRange}` matching the saved values.
-  - AC-006.6: WHEN the reconnect commits, THE system SHALL answer 200 with the updated `Project` response.
-  - AC-006.7: IF the Removed Project belongs to another Department or still has another Active Project Manager holding that role in its Department, THEN THE system SHALL answer 409 MSG49 on field `jiraProjectKey` with params `{tracker_name: "Jira", department_name: <owning Department name>}` and write nothing.
-  - AC-006.8: IF simultaneous reconnect or add Saves compete for the same Removed row, THEN THE system SHALL commit one reconnect with one audit entry, answer the winner 200 and the loser 409 MSG49 on `jiraProjectKey` with params `{tracker_name: "Jira", department_name: <owning Department name>}`.
-  - AC-006.9: IF a membership change or the audit write fails while reconnecting, THEN THE system SHALL answer 500 MSG06 with params `{}` and restore the original Removed row, settings and membership rows with no audit entry from that Save.
-  - AC-006.10: WHEN the reconnect commits, THE existing `ProjectService.findActivePublicIdByJiraProjectKey` SHALL return the retained `projectId` for the canonical key.
+  - AC-017.1: WHEN a signed-in caller with the `PROJECT_MANAGER` role requests `GET /api/v1/projects`, THE backend SHALL answer 200 with every Project of which the caller is a Project Manager (identity `ProjectRoles`) — Project id, Jira project key, Department name (or null), the full names of its Project Managers, the number of its Resolvers, status and state — ordered by key, without a Jira call.
+  - AC-017.2: IF the caller is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller has no `PROJECT_MANAGER` role, THEN 403 MSG08.
+  - AC-017.3: WHEN a Project Manager who is not an Admin opens Jira Integration, THE web app SHALL show the rows of AC-017.1 in a table with the columns "No.", "Jira project key" (a link to its Project Detail), "Department", "Project Managers", "Resolvers" and "State"; IF the list is empty, THEN it SHALL show MSG04; IF it fails, THEN MSG06 with a "Try again" action.
+  - AC-017.4: WHEN a user is both an Admin and a Project Manager, THE web app SHALL show the Admin table of AC-013.7.
 
-### STORY-007: Projects of my Department
-- As a Project Manager, I want to list the Projects of my Department so that I can see the result of adding or reconnecting them.
+### STORY-018: Issue Assist and review deadline on the Settings tab (brief stories 18, 21)
+- As a Project Manager, I want to turn Issue Assist on or off, set the confidence threshold and the review deadline of my Project, so that each team chooses its level of automation and its review pace.
 - Acceptance:
-  - AC-007.1: WHEN an authorised caller sends `GET /api/v1/projects`, THE system SHALL answer 200 `ProjectList` with the caller's own Department as `{departmentId, name}` and all its Active and Removed Projects.
-  - AC-007.2: WHEN the system lists Projects, THE system SHALL order them by `jiraProjectKey` ascending without paging.
-  - AC-007.3: WHEN the system lists a Project, THE system SHALL return its `projectId`, `jiraProjectKey`, `projectManager`, `memberCount` and `status` as `ProjectRow`.
-  - AC-007.4: WHEN a Project's `PROJECT_MANAGER` membership names an Active account, THE system SHALL return that account as `projectManager: {userId, fullName}`.
-  - AC-007.5: IF a Project has no `PROJECT_MANAGER` membership or that account is not Active, THEN THE system SHALL return `projectManager: null`.
-  - AC-007.6: WHEN the system lists a Project, THE system SHALL set `memberCount` to the count of all its membership rows, including the Project Manager.
-  - AC-007.7: IF the caller's Department has no Projects, THEN THE system SHALL answer 200 with its Department and `projects: []`.
-  - AC-007.8: THE Projects list SHALL make no Jira call and write no persisted data.
+  - AC-018.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/settings`, THE backend SHALL answer 200 with `assistEnabled`, `confidenceThreshold` (or null), `autoClose {enabled, reminderHours, closeHours}`, `defaultResolverId` (or null), `needsUpdate {helpfulRate, minRatings, wrongMarks, wrongDays}` (each or null), `reviewRange`, and the Workspace defaults that apply to a null value (`confidenceThreshold` and the four Needs update values).
+  - AC-018.2: WHEN a Project Manager of the Project or an Admin sends `PUT /api/v1/projects/{projectId}/settings` with the full settings of AC-018.1 that pass AC-018.3 to AC-018.5, AC-019.2, AC-019.3, AC-020.2 and AC-021.2, THE backend SHALL store them in one transaction with one `TRACKER_CONFIGURATION_CHANGE` audit entry (details: the changed fields before and after) and answer 200 with the stored settings; a `PUT` that changes nothing SHALL record no audit entry.
+  - AC-018.3: IF `confidenceThreshold` is not null and is not one of 0.50, 0.55 … 0.95, THEN THE backend SHALL answer 400 `MSG_NEW_PI_1` on `confidenceThreshold` and store nothing.
+  - AC-018.4: IF `reviewRange` is missing or null, THEN THE backend SHALL answer 400 MSG01 on `reviewRange`; IF it is not a whole number from 1 to 2,147,483,647, THEN 400 MSG44; in both cases it SHALL store nothing.
+  - AC-018.5: IF `assistEnabled` is missing or not a boolean, or the body cannot be read, THEN THE backend SHALL answer 400 MSG06 and store nothing.
+  - AC-018.6: WHILE a Project is `REMOVED`, THE backend SHALL answer 409 MSG06 to `PUT …/settings` and store nothing; THE web app SHALL show its settings read-only.
+  - AC-018.7: WHEN the Settings tab opens, THE web app SHALL show "Issue Assist" (on/off), "Confidence threshold" (a list of 0.50 to 0.95 in steps of 0.05, and "Workspace default (`{value}`)"), "Automatic closing" (STORY-019), "Default Resolver" (STORY-020), "Needs update" (STORY-021) and "Review deadline (days)" with the help text "Days the Project Manager has to review a Solution before it expires.", and a Save button.
+  - AC-018.8: WHEN Save is answered 200, THE web app SHALL show MSG05 and the stored settings; IF it fails, THEN THE web app SHALL keep the unsaved values and show each field error below its field and any other error as its message.
+  - AC-018.9: WHEN `reviewRange` changes, THE new value SHALL apply only to Solutions that enter the review queue afterwards (ticket-review AC-007.4 recalculates on send-back).
+  - AC-018.10: IF the caller is neither a Project Manager of the Project nor an Active Admin, THEN THE backend SHALL answer 403 MSG08 to `GET` and `PUT …/settings` (AC-001.3).
 
-### STORY-008: Projects on Jira Integration (web app, screen 3.1)
-- As a Project Manager, I want to see my Department and its Projects on Jira Integration so that I can manage the add flow from one screen.
+### STORY-019: Automatic closing on the Settings tab (brief stories 19, 20)
+- As a Project Manager, I want to turn automatic closing on or off and set when the reminder and the closing happen, with a check that the Jira project can be closed, so that closing never fails silently.
 - Acceptance:
-  - AC-008.1: WHEN a Project Manager opens `/jira-integration`, THE web app SHALL load `GET /api/v1/projects` and show the returned Department name in a read-only field labelled "Department".
-  - AC-008.2: WHEN the list loads, THE web app SHALL show a Projects table with columns "No." (the row's position, from 1), "Jira project key", "Project Manager", "Members" and "Status" using the returned order.
-  - AC-008.3: WHEN a row has a `projectManager`, THE web app SHALL show its `fullName` in the Project Manager column.
-  - AC-008.4: IF a row has `projectManager: null`, THEN THE web app SHALL show MSG54 in that column.
-  - AC-008.5: WHEN a row has status `ACTIVE` or `REMOVED`, THE web app SHALL show respectively "Active" or "Removed".
-  - AC-008.6: WHILE the Projects query is loading, THE web app SHALL show the loading state in place of the table.
-  - AC-008.7: IF the Projects query fails, THEN THE web app SHALL show the returned message by code and an error state with a retry action.
-  - AC-008.8: IF the loaded list is empty, THEN THE web app SHALL show MSG04 in place of the table.
-  - AC-008.9: WHEN an Admin without the Project Manager role opens screen 3.1, THE web app SHALL keep the existing Jira Integration placeholder without sending a Projects request or showing the Add project button.
-  - AC-008.10: IF a signed-in user has neither Admin nor Project Manager role, THEN THE web app SHALL show the route guard's MSG08 no-permission page without sending a Projects request.
-  - AC-008.11: WHEN a row's `projectManager.userId` is the signed-in user's id, THE web app SHALL show its Jira project key as a link to 3.2 Project Detail of that Project (`/jira-integration/projects/{projectId}`); IF it is not, THEN THE web app SHALL show the key as plain text.
+  - AC-019.1: THE settings SHALL hold automatic closing as `enabled` (default false), `reminderHours` X (default 8) and `closeHours` Y (default 16), in working hours.
+  - AC-019.2: IF `reminderHours` or `closeHours` is not a whole number, X is below 2, Y is below 1, or X + Y is above 40, THEN THE backend SHALL answer 400 `MSG_NEW_PI_2` on the field and store nothing.
+  - AC-019.3: WHEN a `PUT` changes `autoClose.enabled` from false to true, THE backend SHALL read the Jira project's statuses through `TrackerProjectService.findProject` before the write transaction; IF no status has `done` true, THEN THE backend SHALL answer 409 `MSG_NEW_PI_5` with `project_key` and store nothing.
+  - AC-019.4: IF that read answers `NOT_FOUND`, `DENIED` or `UNAVAILABLE`, THEN THE backend SHALL answer 503 MSG06 and store nothing.
+  - AC-019.5: WHEN a `PUT` keeps `autoClose.enabled` true or sets it false, THE backend SHALL make no Jira call.
+  - AC-019.6: THE Settings tab SHALL show "Automatic closing" (on/off, off by default), "Reminder after (working hours)" and "Close after the reminder (working hours)", with the help text "T-Solve reminds the Reporter after X working hours and closes the Issue Y working hours later if nobody answers."
 
-### STORY-009: Add projects popup (web app)
-- As a Project Manager, I want to pick several Jira projects from a list and set each one's initial settings in one
-  popup, so that I can add or reconnect my Department's Projects without typing keys.
+### STORY-020: Default Resolver on the Settings tab (tracker TR7)
+- As a Project Manager, I want to choose the Resolver who gets an Issue that has no assignee, so that a handed-over Issue always reaches someone.
 - Acceptance:
-  - AC-009.1: WHEN a Project Manager clicks "Add project" on screen 3.1, THE web app SHALL open a popup titled "Add
-    projects" at its first step, "Choose projects", and send one `GET /api/v1/projects/jira-projects`, showing the
-    loading state until it answers.
-  - AC-009.2: THE first step SHALL list the answered projects in a table with a checkbox column and the columns "Key",
-    "Name" and "In T-Solve", the last showing "—" for `AVAILABLE`, "Removed" for `REMOVED`, "This Department" for
-    `THIS_DEPARTMENT` and "Already linked" for `LINKED`; rows `THIS_DEPARTMENT` and `LINKED` SHALL not be selectable.
-  - AC-009.3: THE header checkbox SHALL select every selectable row shown, or clear the selection when all of them are
-    selected; a "Search" field SHALL filter the rows by key or name, ignoring case, without a request, keeping the
-    selection, and an empty result SHALL show MSG04 in the table.
-  - AC-009.4: THE first step SHALL show "<n> selected" and a "Next" button that is disabled while nothing is selected and
-    reads "Next (<n>)" otherwise, and a Cancel button.
-  - AC-009.5: IF the list cannot be loaded, THEN THE web app SHALL show in the popup the message of the returned code and
-    a "Try again" action that sends the list request again; IF the list is empty, THEN it SHALL show MSG04.
-  - AC-009.6: WHEN the Project Manager clicks Next, THE web app SHALL show the second step, "Settings", with one row per
-    selected project in key order, and SHALL send one `POST /api/v1/projects/connection-test` per row with its key.
-  - AC-009.7: WHEN a row's connection test answers 200, THE row SHALL show the project's key and name and a "Review
-    deadline (days)" field prefilled from `reviewRange` with the help text "Days the Project Manager has to review a
-    Solution before the ticket expires.", and no Done statuses field; WHILE its test runs, the row SHALL show the
-    loading state.
-  - AC-009.8: IF a row's connection test fails, THEN THE row SHALL show the message of the returned code with its
-    params and no settings, and that project SHALL not be saved; the other rows are not affected.
-  - AC-009.9: THE second step SHALL offer a "Review deadline (days)" field with an "Apply to all" button that copies
-    its value into the Review deadline of every row that has settings.
-  - AC-009.10: THE second step SHALL give each row a remove action that takes the project out of the selection;
-    removing the last row SHALL return to the first step. "Back" SHALL return to the first step keeping the selection.
-  - AC-009.11: IF a row has an empty Review deadline, or one that is not a whole number from 1 through 2,147,483,647 when Save is clicked, THEN THE web app SHALL show below that row's field MSG01 with params `{field_name: "Review deadline (days)"}` or MSG44 respectively, and send no request.
-  - AC-009.12: WHEN Save is clicked and every row that has settings passes the checks of AC-009.11, THE web app SHALL send one `POST /api/v1/projects` per such row, one at a time in row order, with the row's tested canonical `jiraProjectKey`, the test's `doneStatusIds` (every returned status id when that list is empty) and the numeric Review deadline as `reviewRange`, however often Save is clicked while they run; the button SHALL read "Save <n> projects" with n those rows.
-  - AC-009.13: WHEN every Save request answers 201 or 200, THE web app SHALL close the popup, show MSG05 as a toast and
-    invalidate the generated `listProjects` query key.
-  - AC-009.14: IF one or more Save requests fail, THEN THE web app SHALL keep the popup open on the second step, take
-    the saved rows out, show on each failed row the message of its returned code with its params, and, when at least
-    one row was saved, show MSG05 as a toast and invalidate `listProjects`.
-  - AC-009.15: WHILE the list request, a connection test or a Save request runs, THE web app SHALL prevent Next, Back,
-    Save, removals and field edits, and SHALL ignore Cancel, the close icon, Escape and mask dismissal.
-  - AC-009.16: WHEN the Project Manager dismisses the idle popup, THE web app SHALL close it without a request and
-    clear its selection, search, settings, messages and test results before the next opening.
-  - AC-009.17: THE popup SHALL have no "Project key" text field, and no token, service-account email, credential or
-    field mapping editor.
-  - AC-009.18: THE second step SHALL send no connection test for a project already tested in this opening of the popup
-    unless it was removed and selected again.
+  - AC-020.1: THE Settings tab SHALL offer "Default Resolver" as a list of the Project's Resolvers (identity `ProjectRoles.resolvers`, by full name) and "None".
+  - AC-020.2: IF `defaultResolverId` is not null and is not a Resolver of the Project, THEN THE backend SHALL answer 400 `MSG_NEW_PI_4` on `defaultResolverId` and store nothing.
+  - AC-020.3: WHEN identity publishes `JiraSyncFinished` and the stored default Resolver of a Project is no longer one of its Resolvers, THE backend SHALL clear it, record one `TRACKER_CONFIGURATION_CHANGE` audit entry with the actor "Jira sync", and call `NotificationService.notify` with type `DEFAULT_RESOLVER_CLEARED` for every Project Manager of the Project, with the event key `<run id>:<project id>`.
+  - AC-020.4: IF `notify` throws, THEN THE backend SHALL keep the cleared value and log the failure with the Project id only.
+  - AC-020.5: WHILE the stored default Resolver is not a Resolver of the Project (before the listener of AC-020.3 has run), THE port `ProjectResolvers` SHALL answer no default Resolver.
 
-### STORY-010: Restrict Project operations to the caller's Workspace and Department
-- As the Workspace, I want all three Project endpoints restricted to eligible Project Managers so that Project links cannot cross Departments or Workspaces.
+### STORY-021: Needs update thresholds on the Settings tab (ticket-review D-R3)
+- As a Project Manager, I want to set when a Solution of my Project moves to Needs update, so that the rule fits how often my team rates and marks Solutions.
 - Acceptance:
-  - AC-010.1: THE handlers for `POST /api/v1/projects/connection-test`, `POST /api/v1/projects`, `GET /api/v1/projects` and `GET /api/v1/projects/jira-projects` SHALL each declare `@PreAuthorize` using `Roles.PROJECT_MANAGER`.
-  - AC-010.2: IF the caller has no signed-in session, THEN THE system SHALL answer 401 MSG07 with params `{}` and no field error, without a write or Jira call.
-  - AC-010.3: IF a signed-in caller without the Project Manager role sends a request with a valid body, THEN THE system SHALL answer 403 MSG08 with params `{}` and no field error, without a write or Jira call.
-  - AC-010.4: IF an authenticated Project Manager has no Department, the Department is not Active, or the caller account is not Active or no longer holds that role, THEN THE system SHALL answer 403 MSG08 with params `{}` and no field error, without a write or Jira call.
-  - AC-010.5: IF no Workspace is bound for an authenticated Project Manager, THEN THE system SHALL answer 500 MSG06 with params `{}` and no field error, without a write or Jira call.
-  - AC-010.6: WHILE any of the three endpoints runs in a bound Workspace, THE system SHALL read and write Project, Department, membership and audit data only in that Workspace's database, allowing the same Jira key in a different Workspace database.
-  - AC-010.7: THE system SHALL derive the Workspace from `TenantScope` and the caller's own Department from `app_user.department_id` joined to `department`, without accepting either scope from request content.
-  - AC-010.8: THE system SHALL check the bound Workspace and the caller's eligibility (AC-010.4) before the key format check, the link check and any Jira call, for all four endpoints.
+  - AC-021.1: THE settings SHALL hold four optional values — helpful-rate threshold, minimum number of ratings, wrong-mark threshold and window in days — each null by default, a null value using the environment default of ticket-review AC-017.5.
+  - AC-021.2: IF the helpful rate is not null and is not a number from 0.00 to 1.00 with at most two decimals, or the minimum ratings or wrong marks is not null and not a whole number from 1 to 100, or the window is not null and not a whole number from 1 to 365, THEN THE backend SHALL answer 400 `MSG_NEW_PI_3` on that field (`field_name`, `min`, `max`) and store nothing.
+  - AC-021.3: THE Settings tab SHALL show the four values under "Needs update" as "Helpful rate below", "with at least … ratings", "Marked wrong by … Resolvers" and "within … days", each empty field showing the environment default as its placeholder.
+  - AC-021.4: WHEN a value is saved, THE new value SHALL apply to the next rating or wrong mark that ticket-review checks (AC-017.1, AC-017.2); signals already counted SHALL not be recounted.
 
-### STORY-011: Suggest members from the Jira project's roles
-- As a Project Manager, I want the Add member popup to list the people of my Jira project's team role so that I do not search again for people I already added in Jira (RESEARCH-007).
-- Terms: **role** = a project role of the Project's Jira project (team-managed: Administrator, Member, Viewer; company-managed: as the Jira admin defined them); **role person** = an actor of the role of type user (`atlassian-user-role-actor`); **group actor** = an actor of type group (`atlassian-group-role-actor`); **addable** = a role person whose Jira account is linked (identity AC-001.78) to an Active account with the `TICKET_RESOLVER` role that is not a member of the Project.
+### STORY-022: Project settings for other modules
+- As a developer of `triage`, `tracker` or `ticket-review`, I want one port per setting that answers from stored data, so that Issue Assist reads each Project's settings without knowing this module's tables.
 - Acceptance:
-  - AC-011.1: WHEN the Project Manager requests `GET /api/v1/projects/{projectId}/jira-roles`, THE backend SHALL read the roles of the Project's Jira project with the Workspace's Jira App token (tracker `JiraServiceAccount`) and answer 200 with each role's id and name, sorted by name ignoring letter case, without the role `atlassian-addons-project-access`.
-  - AC-011.2: WHEN the Project Manager requests `GET /api/v1/projects/{projectId}/jira-roles/{roleId}/people`, THE backend SHALL read that role with the Workspace's Jira App token and answer 200 with every role person — Jira account id, Jira display name and a `status`: `ADDABLE` (with the account's user id, full name and email), `NOT_LINKED`, `NOT_TICKET_RESOLVER`, `NOT_ACTIVE` or `ALREADY_MEMBER` — sorted by Jira display name ignoring letter case, and the names of the role's group actors.
-  - AC-011.3: THE backend SHALL never read the members of a group actor and SHALL never add, change or remove a membership row while answering AC-011.1 or AC-011.2.
-  - AC-011.4: IF there is no Jira App token for the Workspace, or Jira answers an error, does not answer within 10 seconds, or the role is not one of the project's roles, THEN THE backend SHALL answer 503 with `code` `MSG06` to AC-011.1 and AC-011.2, log the Jira status code only, and change nothing.
-  - AC-011.5: THE endpoints of AC-011.1 and AC-011.2 SHALL be refused like every endpoint of this spec (AC-001.3: 403 for a caller who is not the Project Manager; AC-001.4: 404 for an unknown Project), before any Jira call.
-  - AC-011.6: WHEN the Add member popup opens, THE web app SHALL show two tabs, "From Jira" (selected) and "Search" (AC-002.10, unchanged), and SHALL keep the people ticked on either tab when the Project Manager switches tabs.
-  - AC-011.7: WHEN the "From Jira" tab opens, THE web app SHALL load the roles of AC-011.1 into a role selector, select `Member` when the project has it (otherwise the first role), and load that role's people (AC-011.2); WHEN the Project Manager selects another role, THE web app SHALL load its people.
-  - AC-011.8: THE "From Jira" tab SHALL list every role person by Jira display name: an `ADDABLE` person with the T-Solve full name and email and a checkbox; any other person greyed, without a checkbox, with the reason "Not linked to T-Solve", "Not a Ticket Resolver", "Account not active" or "Already a member" (web app labels — user, 2026-11-18).
-  - AC-011.9: WHERE the role has group actors, THE "From Jira" tab SHALL show `This role also contains {groups}; their members are not listed.` with the group names, comma-separated, in place of `{groups}` (a web app label — user, 2026-11-18).
-  - AC-011.10: IF the role has no role person, THEN THE "From Jira" tab SHALL show MSG04; IF loading the roles or the people fails, THEN THE tab SHALL show "Suggestions from Jira are not available for this Project." (a web app label — user, 2026-11-18) and THE "Search" tab SHALL keep working.
-  - AC-011.11: WHEN the Project Manager clicks Add, THE web app SHALL send every ticked person of both tabs in one `POST /api/v1/projects/{projectId}/members` (AC-002.4), with the result and errors of AC-002.13 and AC-002.14.
+  - AC-022.1: THE module SHALL offer the Spring bean `AssistSettings` with `AssistSetting of(UUID projectId)` → `(boolean enabled, Optional<BigDecimal> threshold)`, answering `enabled` true only WHILE the Project is `ACTIVE` (state `ACTIVE`, AC-015.5) and its switch is on, and its stored threshold or empty.
+  - AC-022.2: THE module SHALL offer the Spring bean `AutoCloseSettings` with `AutoClose of(UUID projectId)` → `(boolean enabled, int reminderHours, int closeHours)`, answering `enabled` true only WHILE the Project is `ACTIVE` (state `ACTIVE`) and automatic closing is on.
+  - AC-022.3: THE module SHALL offer the Spring bean `ProjectResolvers` with `Set<UUID> resolvers(UUID projectId)` and `Set<UUID> projectManagers(UUID projectId)` (identity `ProjectRoles`, unchanged) and `Optional<UUID> defaultResolver(UUID projectId)` (the stored one WHILE it is a Resolver of the Project, AC-020.5).
+  - AC-022.4: THE module SHALL offer the Spring bean `NeedsUpdateThresholds` with `ProjectThresholds of(UUID projectId)` → `(Optional<BigDecimal> helpfulRate, Optional<Integer> minRatings, Optional<Integer> wrongMarks, Optional<Integer> wrongDays)`, the shape ticket-review's design names, each empty when not set.
+  - AC-022.5: IF the Project id is null or names no Project of the bound Workspace, THEN `AssistSettings` and `AutoCloseSettings` SHALL answer off, `ProjectResolvers` empty sets and no default, and `NeedsUpdateThresholds` all empty, without throwing; IF no Workspace is bound, THEN they SHALL throw the exception `TenantScope` throws.
+  - AC-022.6: THE four ports SHALL only read stored data: no Jira call, no write, no audit entry; IF the database read fails, THEN they SHALL throw, so the caller's job retries (triage AC-006.5).
+  - AC-022.7: WHEN this module provides a port, THE consumer's stand-in for it (triage AC-006.2, tracker "Required from other modules", ticket-review AC-017.8) SHALL no longer be the bean in use.
 
-### STORY-012: List the Jira site's projects for Add projects (KAN-495)
-- As a Project Manager, I want the Jira projects T-Solve can read, each with whether it is already in T-Solve, so that
-  I pick the ones to add.
-- Acceptance:
-  - AC-012.1: WHEN an authorised caller sends `GET /api/v1/projects/jira-projects`, THE system SHALL read the projects
-    only through `TrackerProjectService.listProjects()` (tracker STORY-015) and answer 200 with `projects`, each
-    `{jiraProjectKey, name, link}`, ordered by `jiraProjectKey` with `COLLATE "C"` ordering.
-  - AC-012.2: THE `link` of a project SHALL be `AVAILABLE` when no Project of the bound Workspace holds its key,
-    `THIS_DEPARTMENT` when an Active Project of the caller's Department holds it, `REMOVED` when a Removed Project of the
-    caller's Department holds it and the caller may reconnect it (AC-004.7 does not refuse it), and `LINKED` in every
-    other case.
-  - AC-012.3: THE answer SHALL contain no Department id or name, no Project id and no Project Manager of any Project.
-  - AC-012.4: IF the tracker returns `DENIED` or `UNAVAILABLE`, THEN THE system SHALL answer 503 MSG06 with params `{}`
-    and no field error, with no partial list.
-  - AC-012.5: WHEN the tracker returns `FOUND` with no project, THE system SHALL answer 200 with an empty `projects`.
-  - AC-012.6: THE endpoint SHALL apply STORY-010 (role, session, eligible Department, bound Workspace) before the Jira
-    call, and SHALL write no Project, membership, audit entry or other persisted data.
-  - AC-012.7: THE system SHALL exclude the Jira App token and Jira response bodies from the answer and the logs.
+## Retired ids
+
+These acceptance-criterion ids are retired and never reused. Issue Assist redesign, WP-07 (Changelog 2026-12-06):
+STORY-002 and AC-002.1 to AC-002.16, STORY-003 and AC-003.1 to AC-003.10, STORY-011 and AC-011.1 to AC-011.11
+(members by hand, decision P1); STORY-004 and AC-004.1 to AC-004.22, STORY-005 and AC-005.1 to AC-005.21, STORY-006
+and AC-006.1 to AC-006.10, STORY-007 and AC-007.1 to AC-007.8, STORY-008 and AC-008.1 to AC-008.11, STORY-009 and
+AC-009.1 to AC-009.18, STORY-010 and AC-010.1 to AC-010.8, STORY-012 and AC-012.1 to AC-012.7 (the Project Manager's
+Add projects flow, decision P3). The texts are in git history (commit before this change).
 
 ## Out of Scope
+
+Issue Assist redesign (WP-07):
+- Setting a Project's Project Managers, Resolvers or Department by hand in T-Solve; they come from Jira (P1, P6).
+- Writing anything back to Jira (ADR-0005), including project roles or categories.
+- A stored "discovered" list or a job that looks for new Jira projects (P4); emailing the Admin about new projects.
+- Suggestion accuracy at each threshold (brief story 22; P14).
+- Handing over a Project when its Project Manager changes — identity STORY-016.
+- Working-hours review deadlines; holidays.
+- Connecting one Workspace to several Jira sites.
 
 KAN-128/129:
 - Editing a Project's settings after it is added (the Settings tab of 3.2) and removing a Project. Adding a Project, reconnecting it and the Projects table of 3.1 are KAN-127 (STORY-004..010 below).
@@ -330,6 +291,100 @@ KAN-127:
 - CSRF shared-client changes, per-request production Workspace binding and a live browser journey requiring those dependencies.
 
 ## Interface Contracts
+
+### Exposed by this module — Issue Assist redesign (WP-07, STORY-001, STORY-013..022)
+The KAN-127 and KAN-495 operations below (`testProjectConnection`, `createProject`, the old `listProjects` shape,
+`listJiraProjects`) and the KAN-128/129 member writes and STORY-011 role reads are retired with their stories; their
+contracts stay below for history until the code is removed.
+
+REST, tag `projects`; `projectId` is `project.public_id`, user ids are `app_user.id` UUIDs; errors use `ProblemDetail`.
+
+| Method and path | operationId | Role | Success |
+|-----------------|-------------|------|---------|
+| `GET /api/v1/projects/site` | `listSiteProjects` | Admin | 200 `SiteProjectList { projects: SiteProjectRow[] }` |
+| `POST /api/v1/projects/activations` body `{ jiraProjectKey }` | `activateProject` | Admin | 201 new / 200 reactivated `SiteProjectRow` |
+| `POST /api/v1/projects/{projectId}/deactivation` | `deactivateProject` | Admin | 200 `SiteProjectRow` |
+| `GET /api/v1/projects` | `listMyProjects` | Project Manager | 200 `MyProjectRow[]` |
+| `GET /api/v1/projects/{projectId}` | `getProject` | Project Manager of the Project, Admin | 200 `ProjectSummary` |
+| `GET /api/v1/projects/{projectId}/members` | `listProjectMembers` | Project Manager of the Project, Admin | 200 `ProjectMemberResponse[]` (unchanged) |
+| `GET /api/v1/projects/{projectId}/settings` | `getProjectSettings` | Project Manager of the Project, Admin | 200 `ProjectSettings` |
+| `PUT /api/v1/projects/{projectId}/settings` | `updateProjectSettings` | Project Manager of the Project, Admin | 200 `ProjectSettings` |
+
+- `SiteProjectRow { jiraProjectKey, name?, categoryName?, state: NOT_IN_TSOLVE|ACTIVE|WAITING_TO_COMPLETE|REMOVED, notInJira: boolean, projectId?, departmentName?, projectManagers: string[], waitingReason?: { code: NO_PROJECT_MANAGER|PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS|PROJECT_MANAGER_WITHOUT_DEPARTMENT, people: { fullName, departmentName? }[] } }`
+- `MyProjectRow { projectId, jiraProjectKey, departmentName?, projectManagers: string[], resolverCount, status, state, waitingReason? }`
+- `ProjectSummary { id, jiraProjectKey, jiraProjectName?, departmentName?, projectManagers: string[], status, state, waitingReason? }`
+- `ProjectSettings { assistEnabled: boolean, confidenceThreshold?: number, autoClose: { enabled: boolean, reminderHours: integer, closeHours: integer }, defaultResolverId?: uuid, needsUpdate: { helpfulRate?: number, minRatings?: integer, wrongMarks?: integer, wrongDays?: integer }, reviewRange: integer, defaults: { confidenceThreshold: number, helpfulRate: number, minRatings: integer, wrongMarks: integer, wrongDays: integer } }` — `defaults` is read-only and ignored on `PUT`.
+
+Java ports (package `vn.tsolve.project.service`, STORY-022) — the names the consumers declared:
+
+| Port | Method | Consumer |
+|------|--------|----------|
+| `AssistSettings` | `AssistSetting of(UUID projectId)` → `(boolean enabled, Optional<BigDecimal> threshold)` | triage AC-006.2 |
+| `AutoCloseSettings` | `AutoClose of(UUID projectId)` → `(boolean enabled, int reminderHours, int closeHours)` | tracker TR4 |
+| `ProjectResolvers` | `resolvers(UUID)`, `projectManagers(UUID)` → `Set<UUID>`; `defaultResolver(UUID)` → `Optional<UUID>` | tracker TR7 |
+| `NeedsUpdateThresholds` | `ProjectThresholds of(UUID projectId)` → four `Optional` values | ticket-review D-R3, AC-017.8 |
+
+Messages (provisional codes until the catalog owner numbers them):
+
+| Code | Text |
+|------|------|
+| `MSG_NEW_PI_1` | The confidence threshold must be from 0.50 to 0.95, in steps of 0.05. |
+| `MSG_NEW_PI_2` | The reminder needs at least 2 working hours, the closing at least 1, and the two together at most 40. |
+| `MSG_NEW_PI_3` | `{field_name}` must be from `{min}` to `{max}`. |
+| `MSG_NEW_PI_4` | This person is not a Resolver of this Project. Choose another one. |
+| `MSG_NEW_PI_5` | Automatic closing cannot be turned on: the Jira project `{project_key}` has no status in the Done category. |
+| `MSG_NEW_PI_6` | Deactivate `{project_key}`? T-Solve stops answering its new Issues. Its Solutions, members and settings are kept. |
+| `MSG_NEW_PI_7` | This Jira project is already active in T-Solve. |
+| `MSG_NEW_PI_8` | No Project Manager. In Jira, add a person to the project’s role mapped to Project Manager. |
+| `MSG_NEW_PI_9` | Its Project Managers belong to different Departments: `{people}`. In Jira, give the project a category mapped to a Department. |
+| `MSG_NEW_PI_10` | `{user_name}` has no Department. In Jira, add `{user_name}` to a group mapped to a Department, or give the project a mapped category. |
+
+Persistence (the design names the changeset): `project.department_id` becomes nullable; new columns on `project`:
+`assist_enabled` (boolean, default true), `confidence_threshold` (numeric(3,2), null), `auto_close_enabled` (boolean,
+default false), `auto_close_reminder_hours` (integer, default 8), `auto_close_close_hours` (integer, default 16),
+`default_resolver_id` (reference to `app_user`, null), `needs_update_helpful_rate` (numeric(3,2), null),
+`needs_update_min_ratings`, `needs_update_wrong_marks`, `needs_update_wrong_days` (integer, null). Existing Projects
+get the defaults of P9 and keep their Department until the first `JiraSyncFinished` decides it (AC-015.1).
+
+WP-11 (platform asks, AC-015.10): one new small table per Workspace database holding the end time of the last
+Department pass that decided every Department (`last_success_at`, null until one has) and the end time of the last pass
+that ended as AC-015.4 (`last_failure_at`, null until one has). The design names the table and the changeset. It holds
+no Project data, no email and no Jira response.
+
+### Required from other modules — Issue Assist redesign (WP-07)
+| Owner | Interface | Use |
+|-------|-----------|-----|
+| identity | `ProjectRoles` (AC-015.1, AC-015.2) | Project Managers and Resolvers of a Project; access to Project Detail (AC-001.3) |
+| identity | `ProjectCategoryDepartments.departmentOf` (AC-015.4) | Department of a Jira category (AC-015.2) |
+| identity | Department of an Account (identity ID5, `AccountDirectory` or the Account row) | Department of the Project Managers (AC-015.2) |
+| identity | `JiraSync.requestRun()` — the "Sync now" of AC-013.2 as a Java call | Activate (AC-014.4) — proposed below |
+| identity | Spring event `JiraSyncFinished(workspaceId, runId)` after a committed run | Department, state and default Resolver after each run (AC-015.1, AC-020.3) — proposed below |
+| tracker | `TrackerProjectService.listProjects()` with each project's category id and name | Site list and Department (AC-013.1, AC-015.1) — proposed below |
+| tracker | `TrackerProjectService.findProject(key)` (unchanged) | Activate (AC-014.1), Done-status check (AC-019.3) |
+| notification | `NotificationService.notify` with type `DEFAULT_RESOLVER_CLEARED` | AC-020.3 — proposed below |
+| common | `AuditService`, `Roles.ADMIN`, `Roles.PROJECT_MANAGER`, `ProblemDetail` | Audit entries and access |
+| platform | `TenantMetrics` (`workspaceTag()`), the Prometheus registry and the `/actuator/prometheus` exposure (platform Task 31) | The projects sync metrics (AC-015.9) (platform WP-11) |
+| platform | `WorkspaceCatalog.findAll()` (platform Task 27) | The Workspaces whose stored pass AC-015.9 reads (platform WP-11) |
+
+### Proposed shared changes (for the PO; not edited in this work package)
+- `identity` (WP-09): offer `JiraSync.requestRun()` (AC-013.2 as a Java call) and publish `JiraSyncFinished(workspaceId,
+  runId)` after each committed run; confirm decision ID1 — `project-integration` implements `ProjectResolvers` from
+  `ProjectRoles` plus its default Resolver (STORY-022). Department of a Project is decided here (P6), so identity's
+  "Project discovery takes the Department of a category" note is covered.
+- `tracker`: `TrackerProjectService.listProjects()` returns each project's category id and name (Jira `project/search`
+  already returns `projectCategory`).
+- `notification` (WP-14): add the type `DEFAULT_RESOLVER_CLEARED` (sender `project-integration`, target `PROJECT`, text
+  "`{user_name}` is no longer a Resolver of `{project_key}`; the Project has no default Resolver.").
+- `triage`, `tracker`, `ticket-review`: replace the stand-ins of `AssistSettings`, `AutoCloseSettings`,
+  `ProjectResolvers` and `NeedsUpdateThresholds` with these beans (AC-022.7); a Project that is `WAITING_TO_COMPLETE`
+  answers Assist and automatic closing off.
+- `triage` or `dashboard-audit`: brief story 22 (accuracy at each threshold once 30 Reporter answers exist) is not in
+  Project Detail (P14); one of them should own it.
+- `ticket-review` / `workspace`: the brief counts the review deadline in Working hours; this spec keeps it in days
+  (`reviewRange`) until that change is decided.
+- Brief (PO): an outsourcing company working on its clients' Jira sites needs one Workspace per site today (one Jira
+  site per Workspace, story 78); and an Admin switch to turn off the "whole company" Solution scope would protect
+  clients' knowledge. Both are later.
 
 ### Exposed by this module — KAN-128/129 (STORY-001..003)
 - REST, tag `projects`, all `@PreAuthorize` `PROJECT_MANAGER` role plus the per-Project check of AC-001.3:

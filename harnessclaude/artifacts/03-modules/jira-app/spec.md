@@ -9,15 +9,22 @@ depth: Normal
 
 The T-Solve Jira App (Forge UI Kit, `jira-app/`) and the Jira App API endpoints it calls
 (`/api/v1/jira-app/**`). STORY-001 to STORY-008 (KAN-126): Solution Form, AI Rewrite, Issue Panel (STORY-003, STORY-006
-and STORY-009 retired). STORY-010 (KAN-294): Ask T-Solve page. STORY-012 (KAN-130): resubmit after Changes requested. STORY-014: link the Jira account to T-Solve. STORY-011 (KAN-336): daily Draft reminder email. KAN-371: no AI draft, a Draft made when an issue moves to Done (STORY-005), reminders only while Done. Sources: Report3 (UC-19, GBR-04, 06, 08, 10, 12, 19, 26,
-33, 36, System Messages), RESEARCH-003, RESEARCH-004, the `ticket-review` spec (STORY-009, STORY-012), the `chatbot`
-spec (STORY-005 to STORY-007). Terms: **user** = the active T-Solve Account linked to the Jira account in the FIT
-`principal`; **Project** = the ACTIVE T-Solve Project whose `jira_project_key` is the issue's project key;
-**member** = a user with a `project_membership` row in that Project (`MEMBER` or `PROJECT_MANAGER`); **form** = 4.1
-Solution Form; **panel** = 3.3 Issue Panel; **Solution Form ticket** = a `ticket` row with source `SOLUTION_FORM`,
-the one `ticket-review` reviews; **the issue's ticket** = the `ticket` row whose Ticket ID is the issue key, whatever
-its source (a Solution Form ticket, a Jira import or a CSV import) — Ticket IDs are unique (`uq_ticket_ticket_id`), so
-an issue has at most one.
+and STORY-009 retired). STORY-010 (KAN-294): Ask T-Solve page. STORY-012 (KAN-130): resubmit after Changes requested. STORY-014 (retired by KAN-500): link the Jira account to T-Solve. STORY-011 (KAN-336): daily Draft reminder email. KAN-371: no AI draft, a Draft made when an issue moves to Done (STORY-005), reminders only while Done. KAN-500 (Issue Assist redesign, WP-01): the Issue Assist part of the panel — the suggested Solution, the Possible duplicate and the outcome (STORY-015) — and the review feedback of the new Solution statuses (STORY-008); the link of a Jira account comes from identity's Jira synchronisation. Sources: Report3 (UC-19, GBR-04, 06, 08, 10, 12, 19, 26,
+33, 36, System Messages), RESEARCH-003, RESEARCH-004, the `ticket-review` spec (STORY-009, STORY-012, STORY-016 to STORY-018), the `chatbot`
+spec (STORY-005 to STORY-007), the `triage` spec (STORY-007 to STORY-009), the `tracker` spec (STORY-020, STORY-021),
+the `ticket-repository` spec (STORY-011 to STORY-013), the `identity` spec (STORY-013, decision ID15) and the brief
+`02-discovery/issue-assist-redesign.md` (stories 11–13, 16, 24, 43, 95). Terms: **user** = the active T-Solve Account
+that identity's Jira synchronisation linked to the Jira account in the FIT `principal` (identity AC-001.77, AC-013.6);
+**Project** = the ACTIVE T-Solve Project whose `jira_project_key` is the issue's project key;
+**member** = a user with a `project_membership` row in that Project (`MEMBER` or `PROJECT_MANAGER`); **Resolver
+member** = a member who holds the Ticket Resolver role in that Project (as triage AC-008.1 and AC-009.8 check it);
+**form** = 4.1 Solution Form; **panel** = 3.3 Issue Panel; **Solution Form ticket** = a `ticket` row with source
+`SOLUTION_FORM`, the one `ticket-review` reviews; **the issue's
+ticket** = among the `ticket` rows whose Ticket ID is the issue key, whatever their source (a Solution Form ticket, a
+Jira import or a CSV import), the one with the highest version that is not a Draft (ticket-repository D44, D45) — a
+Ticket ID belongs to one chain of versions, so an issue has at most one; **Issue Assist result** = what triage holds
+for the issue (triage AC-009.4): classification, Confidence, suggested Solution, Possible duplicate, wrong marks,
+outcome and Resolver (tracker TR8).
 
 ## Changelog
 
@@ -55,6 +62,7 @@ an issue has at most one.
 | 2026-11-27 | STORY-002 | AC-002.3 and AC-002.5: only Root cause and Resolution steps are required; Symptoms and Scope of applicability may be empty, like Workaround. | User decision 2026-11-27 (KAN-474): a Solution requires only Root cause and Resolution steps; Symptoms, Workaround and Scope of applicability may be empty, everywhere a Solution is written. An empty section is stored as null and not shown, as Workaround already was. |
 | 2026-11-27 | STORY-005 | New AC-005.11 and AC-005.12: after the Done webhook creates the Draft, a background job replaces it with an AI draft written from the issue title, description and comments, empty where the AI cannot tell, unless the user saved the Draft first. | User decision 2026-11-27 (KAN-474): when an issue moves to Done, AI fills the whole Solution form from the issue title, description and comment conversation, and leaves empty what it cannot tell; the job runs in the background so nobody waits for it. |
 | 2026-11-30 | STORY-011 | AC-011.3: each row of the Draft reminder table gets an "Open issue" button that opens the issue on the Workspace's connected tracker site (its site URL + `/browse/` + the key), and the issue key links there too; the site comes from the Workspace's connected tracker account (`tracker` `JiraServiceAccount`), not the environment variable `JIRA_SITE_URL`, and only an https site gives a link, as in ticket-review AC-010.8. Without one, the row has no button and no link. The closing line no longer names Jira: "Open the issue and use Continue draft in the T-Solve panel to submit it." The `tracker` row of Required interfaces names `JiraServiceAccount` | User 30/11: the reminder listed issue keys with no way to open them (staging has no `JIRA_SITE_URL`, and one site per server does not fit many Workspaces); the user wants a button that goes straight to the issue, and its text must not say "Jira" because T-Solve connects to several ticket trackers. User chose the per-row button labelled "Open issue" |
+| 2026-12-06 | new STORY-015; STORY-008, STORY-013, STORY-014 (retired) | **Issue Assist redesign, WP-01 (KAN-500).** New term "the issue's ticket" = the highest non-Draft version of the issue key's chain (ticket-repository D44, D45); new terms "Resolver member" and "Issue Assist result". New STORY-015 (AC-015.1–015.14): the panel shows members the outcome in words, the Resolver and a link "Open in T-Solve"; the suggested Solution the viewer may open with its Confidence and a Needs update warning; `Possible duplicate of {issue_key} (open)` with "Confirm duplicate" / "Not a duplicate" for a Resolver member (triage AC-009.7); "Mark as wrong" with triage's reasons (triage AC-008.1). STORY-008: AC-008.1 reworded (no link: an unmatched Jira account sees a Jira App text); AC-008.10 reworded (adds the Solution scope); new AC-008.12 (Needs update with its reason), AC-008.13 (Unpublished: withdrawn with its reason, or a new version being written), AC-008.14 (Expired), AC-008.15 (feedback read fails), AC-008.16 (the user only through the synchronised link). STORY-014 retired (AC-014.1–014.11 removed; the `jira:globalPage` and both `account-link` endpoints go). AC-013.2 reworded, new AC-013.4: no new Forge scope for identity's synchronisation; reading users' emails is a spike before code. Requirements 4 and 6, new 7, Out of Scope, the Exposed table and Required from other modules follow | Brief stories 11–13, 16, 24, 43, 95 and identity decision ID15 (the manual link is retired; the synchronisation links every matched user). User decisions 06/12: duplicate warning with both buttons in the panel; outcome + Resolver + link, the timeline stays on the web; the suggested Solution with the Needs update warning and "Mark as wrong"; the Issue Assist part for every member, actions for Resolver members only; retire the "T-Solve account" page altogether; Needs update, Unpublished and Expired shown with their reason; no new scope, email access checked in a spike |
 
 ## Requirements
 
@@ -66,13 +74,17 @@ an issue has at most one.
    ticket to `ticket-review`. Moving an issue into Done anywhere — the board included — gives its assignee (or the
    person who moved it) a Draft, so the daily reminder covers it (STORY-005, STORY-011).
 3. Rewrite with AI shows 4.2 AI Rewrite Preview (STORY-007).
-4. The panel shows the issue's Solution status, including a Project Manager's change request (STORY-008); the writer
-   edits and resubmits a ticket in Changes requested from the panel (STORY-012, KAN-130).
+4. The panel shows the issue's Solution status with the review feedback behind it — a change request, a rejection,
+   the scope it was published with, Needs update, withdrawn or expired (STORY-008); the writer edits and resubmits a
+   ticket in Changes requested from the panel (STORY-012, KAN-130).
 5. An "Ask T-Solve" page in each Jira project lets a linked user ask the Knowledge Chatbot before creating an issue;
    "Not solved, create ticket" opens Jira's Create dialog prefilled with the conversation (STORY-010). Requirements 1
    to 4 belong to KAN-126.
-6. A "T-Solve account" page in Jira's Apps section links the Jira account to a T-Solve Account and shows the linked
-   Account; every Jira App call finds its T-Solve user through that link (STORY-014).
+6. Every Jira App call finds its T-Solve user through the link that identity's Jira synchronisation records for a
+   matched Jira account; the app offers no linking of its own (AC-008.16, STORY-014 retired, identity ID15).
+7. The panel shows the Project's members what T-Solve did with the issue — the outcome, the Resolver, the suggested
+   Solution and a Possible duplicate — and lets a Resolver member confirm or dismiss the Possible duplicate and mark
+   the suggestion wrong without leaving Jira (STORY-015, KAN-500).
 
 ### Non-Functional
 1. Every Jira App API call is verified with a FIT (tracker STORY-001); the user comes from the FIT `principal`.
@@ -140,13 +152,18 @@ an issue has at most one.
 ### STORY-008: Issue Panel
 - As a Ticket Resolver, I want the panel to show the issue's Solution status so that I know what is left to do for it.
 - Acceptance:
-  - AC-008.1: IF the Jira account is not linked to an active T-Solve Account, THEN THE panel SHALL show MSG62 and a link "Open T-Solve account settings" (a Jira App label — user, 2026-11-17) that opens the settings page of STORY-014, and nothing else.
+  - AC-008.1: IF the Jira account is not linked to an active T-Solve Account, THEN THE panel SHALL show "Your Jira account is not matched to a T-Solve account. Ask your T-Solve Admin if you need access." (a Jira App text, not an SRS message — user, 2026-12-06) and nothing else, with no link or button.
   - AC-008.2: WHILE the issue's ticket is in Pending review, THE panel SHALL show MSG65.
   - AC-008.3: WHILE the user has a Draft for the issue, the issue's ticket does not exist and the issue is in a status of the Done status category, THE panel SHALL show MSG77 with a button that reopens the form with the Draft.
   - AC-008.7: WHILE the issue's Solution Form ticket written by the user is in Changes requested, THE panel SHALL show MSG64 with the Project Manager's name and comment, read from `ticket-review`'s `GET /api/v1/jira-app/issues/{issueKey}/review-feedback`, as `Changes requested by {manager_name}: "{comment}".` — the SRS text without its last sentence "Update the solution and resubmit." (user, 2026-11-14).
   - AC-008.9: WHILE the issue's Solution Form ticket written by the user is in Rejected, THE panel SHALL show `Rejected by {manager_name}: "{reason}".` (a Jira App text, not an SRS message — user, 2026-11-15) with the Project Manager's name and the reason read from `ticket-review`'s `GET /api/v1/jira-app/issues/{issueKey}/review-feedback` (its AC-009.13), and SHALL offer no button that opens the form.
   - AC-008.11: WHILE the issue is not in a status of the Done status category, THE panel SHALL show neither MSG77 nor a button that opens the form, and THE Jira App SHALL keep the user's Draft for the issue unchanged, so it shows again and fills the form when the issue is Done again (AC-001.1, AC-005.2).
-  - AC-008.10: WHILE the issue's ticket is in Published, THE panel SHALL show "Solution approved and published." (a Jira App text, not an SRS message — user, 2026-11-15) and SHALL offer no button that opens the form.
+  - AC-008.10: WHILE the issue's ticket is in Published, THE panel SHALL show "Solution approved and published." (a Jira App text, not an SRS message — user, 2026-11-15) followed by `Scope: {scope}.` with the ticket's Solution scope worded as on Ticket Detail — "Department", "Whole company" or "This Project only" (ticket-repository AC-011.6) — and SHALL offer no button that opens the form.
+  - AC-008.12: WHILE the issue's ticket is in Needs update, THE panel SHALL show to every member `This Solution may be outdated or wrong: "{reason}".` (a Jira App text — user, 2026-12-06) with the reason of its latest NEEDS_UPDATE decision — the signal ("Marked wrong by 2 Resolvers in 30 days", ticket-review AC-017.3) or the report's reason (ticket-repository AC-012.1) — read from `ticket-review`'s `GET /api/v1/jira-app/issues/{issueKey}/review-feedback` (code `NEEDS_UPDATE`), and SHALL offer no button that opens the form.
+  - AC-008.13: WHILE the issue's ticket is in Unpublished, THE panel SHALL show to every member, from the same endpoint, "A new version of this Solution is being written." when the ticket has an open new version (ticket-repository D49, code `NEW_VERSION_OPEN`), and otherwise `Withdrawn by {manager_name}.` followed by ` "{reason}"` when the Unpublish decision has a reason (code `UNPUBLISHED`) (Jira App texts — user, 2026-12-06), and SHALL offer no button that opens the form.
+  - AC-008.14: WHILE the issue's ticket is in Expired, THE panel SHALL show to every member "Review overdue. A Project Manager can send it back to review." (a Jira App text — user, 2026-12-06) and SHALL offer no button that opens the form.
+  - AC-008.15: IF the feedback of AC-008.12 or AC-008.13 cannot be read (the call fails, or the endpoint returns no feedback because the name or reason is missing), THEN THE panel SHALL still show the status — "This Solution may be outdated or wrong." for Needs update, "Solution withdrawn." for Unpublished — without the name or the reason, and show no error.
+  - AC-008.16: THE server SHALL find the T-Solve user of every Jira App call — the panel, the Solution Form, the resubmission, the Issue Assist actions (STORY-015) and the Ask T-Solve answer (AC-010.4) — only as the Account that identity's `JiraAccountLinkLookup` returns for the FIT's Jira account (identity AC-001.77, filled by the synchronisation, AC-013.6): no link, or a link to an Account that is not Active, means not linked; THE server SHALL read no `TSOLVE_STUB_JIRA_ASKERS` setting and SHALL ask identity for no link request.
 
 ### STORY-010: Ask T-Solve before creating an issue
 - As an Employee, I want to ask T-Solve about my problem inside Jira before I create an issue, so that I fix it myself when a known Solution exists and, when not, the issue I create says what I already tried.
@@ -192,26 +209,33 @@ an issue has at most one.
     upgrade events, each invoking the remote endpoint of `POST /api/v1/jira-app/app-token` directly (not through a
     Forge function), with `auth` `appSystemToken: true` and no user token.
   - AC-013.2: THE manifest SHALL request the scopes `read:jira-work`, `write:jira-work` and `read:jira-user` and no
-    administration scope (`manage:*`), so the app token can read issues, projects, comments and a user's display name
-    (AC-014.6) and add comments and issues only.
+    administration scope (`manage:*`), so the app token can read issues, projects, comments, users, groups, project
+    roles and project categories and add comments, issue links, assignees and issues only.
   - AC-013.3: WHEN the backend answers the token call with an error, THE Jira App SHALL do nothing else; the next run
     sends a new call (no retry loop in the app).
+  - AC-013.4: THE manifest SHALL add no scope for identity's Jira synchronisation, which reads users with their
+    email, groups and their members, project roles and their actors and project categories with the app token
+    (identity AC-013.3); a user whose email Jira does not return is skipped by identity as `EMAIL_HIDDEN` (identity
+    AC-013.4). Whether the app needs Atlassian's email access approval is a spike before code (Out of Scope).
 
-### STORY-014: Link the Jira account to T-Solve
-- As a Ticket Resolver, I want to link my Jira account to my T-Solve Account once, from the T-Solve app in Jira, so that the panel and the Solution Form know who I am in T-Solve (GBR-19, UC-59).
-- Terms: **settings page** = the app's "T-Solve account" page in the Apps section of Jira's navigation; **linked Account** = the Active T-Solve Account that identity's `jira_account_links` row of the FIT's Jira account points to, in the Workspace of the FIT's site (identity AC-001.77).
+### STORY-015: Issue Assist in the panel (KAN-500)
+- As a Resolver, I want to see in the issue what T-Solve did with it — the suggested Solution, a Possible duplicate and the outcome — and act on them without leaving Jira, so that two people do not handle one incident and a wrong suggestion is measured (brief stories 11–13, 16, 24, 95).
+- Terms: **Issue Assist part** = the part of the panel below the Solution status that this story adds; **outcome words** = WAITING_FOR_REPORTER "Waiting for the Reporter", SOLVED_AUTOMATICALLY "Solved automatically", CLOSED_NO_RESPONSE "Closed for no response", HANDED_TO_PERSON "Handed to a person", REOPENED "Reopened", NO_SUGGESTION "No suggestion" (tracker TR8; the words of triage's Issue Assist screen); **open duplicate** = a Possible duplicate of the Issue Assist result that no Resolver has confirmed or dismissed yet.
 - Acceptance:
-  - AC-014.1: THE Jira App SHALL add a page titled "T-Solve account" (Forge `jira:globalPage`) to the Apps section of Jira's navigation for every Jira user of the site.
-  - AC-014.2: WHEN the settings page opens, THE Jira App SHALL call `GET /api/v1/jira-app/account-link`, which SHALL answer, for the FIT's site and Jira user only, `status` `LINKED` with the linked Account's full name and email and the link time, `NOT_LINKED`, or `SITE_NOT_CONNECTED` (the site belongs to no Workspace), and SHALL call no AI and store nothing.
-  - AC-014.3: WHILE the status is `NOT_LINKED`, THE settings page SHALL show "Your Jira account is not linked to T-Solve." and a button "Sign in to T-Solve" (Jira App labels — user, 2026-11-17).
-  - AC-014.4: WHILE the status is `LINKED`, THE settings page SHALL show `Linked to T-Solve as {full_name} ({email}).` with the linked Account's full name and email, and a button "Link another account" (Jira App labels — user, 2026-11-17), and SHALL offer no unlink.
-  - AC-014.5: WHILE the status is `SITE_NOT_CONNECTED`, THE settings page SHALL show MSG124 and no button.
-  - AC-014.6: WHEN the user clicks "Sign in to T-Solve" or "Link another account", THE Jira App SHALL call `POST /api/v1/jira-app/account-link`; THE server SHALL read the display name of the FIT's Jira account from Jira (`GET /rest/api/3/user?accountId=`) with the Workspace's app token (STORY-013), ask identity's `JiraLinkRequestService` for a link request with the Workspace of the FIT's site, the FIT's Jira account, that display name and the Jira site name (the host of the Workspace's Jira site URL) (identity AC-001.69), and answer with the link it returns.
-  - AC-014.7: WHEN the link arrives, THE Jira App SHALL open it in a new browser tab and, instead of the button, show MSG74 with "page" in place of "panel": "Finish signing in in the new tab. This page will update when you are done." (user, 2026-11-17).
-  - AC-014.8: WHILE MSG74 is shown, THE Jira App SHALL call `GET /api/v1/jira-app/account-link` every 5 seconds and SHALL show the state of AC-014.4 as soon as the answer is `LINKED` with a link time later than the click; WHEN 10 minutes have passed without that answer (the link request has expired), THE Jira App SHALL stop calling and show the state of the last answer again, with its button.
-  - AC-014.9: IF the site belongs to no Workspace, THEN THE server SHALL answer `POST /api/v1/jira-app/account-link` with 403 MSG124; IF the FIT has no Jira user (`principal`), THEN with 403 MSG08; IF Jira or the link request store cannot be reached, or Jira returns no display name, THEN with 503 MSG06; in every case THE server SHALL create no link request, and THE Jira App SHALL show that message, open no tab and keep the button.
-  - AC-014.10: THE server SHALL take the site and the Jira account of a link request only from the verified FIT, never from the request body, a parameter or a header (identity AC-001.38, GBR-19).
-  - AC-014.11: THE server SHALL find the T-Solve user of every Jira App call — the panel, the Solution Form, the resubmission and the Ask T-Solve answer (AC-010.4) — only as the linked Account (identity AC-001.77): no link, or a link to an Account that is not Active, means not linked; THE server SHALL no longer read the `TSOLVE_STUB_JIRA_ASKERS` setting.
+  - AC-015.1: WHILE the user is a member and the issue has an Issue Assist result, THE panel SHALL show the Issue Assist part with the outcome words of the issue, the Resolver's full name when the tracker has one, and a link "Open in T-Solve" that opens the issue's Issue Assist detail on the Workspace site (triage AC-009.10), where its timeline is.
+  - AC-015.2: WHILE the Issue Assist result has a suggested Solution that the user may open (ticket-repository AC-008.1), THE panel SHALL show its title, its Confidence as a whole percentage, and its non-empty sections in the order Symptoms, Root cause, Resolution steps, Workaround, Scope of applicability, as plain text.
+  - AC-015.3: WHILE the suggested Solution of AC-015.2 is in Needs update, THE panel SHALL show the warning "This Solution may be outdated or wrong" above it (as ticket-repository AC-012.6).
+  - AC-015.4: IF the user may not open the suggested Solution, THEN THE server SHALL return none of its title, sections or id and THE panel SHALL show no suggested Solution.
+  - AC-015.5: WHILE the Issue Assist result has an open duplicate, THE panel SHALL show `Possible duplicate of {issue_key} (open)` (a Jira App text — user, 2026-12-06), with the key opening that issue in Jira.
+  - AC-015.6: WHILE AC-015.5 applies and the user is a Resolver member, THE panel SHALL show the buttons "Confirm duplicate" and "Not a duplicate".
+  - AC-015.7: WHEN the user clicks "Confirm duplicate", THE Jira App SHALL call `POST /api/v1/jira-app/issues/{issueKey}/duplicate/confirm`, THE server SHALL ask triage to confirm the Possible duplicate (triage AC-009.7, tracker AC-020.1), and on success THE panel SHALL show `Linked as a duplicate of {issue_key}.` without the buttons.
+  - AC-015.8: WHEN the user clicks "Not a duplicate", THE Jira App SHALL call `POST /api/v1/jira-app/issues/{issueKey}/duplicate/dismiss`, THE server SHALL ask triage to dismiss it (triage AC-009.7, tracker AC-020.2 — the Automatic comment follows when the Confidence reaches the threshold), and on success THE panel SHALL hide the warning and the buttons and show the flag "Marked as not a duplicate".
+  - AC-015.9: IF a duplicate action is refused — the user is not a Resolver member (403 MSG08), the issue has no open duplicate (409 MSG06) — or triage or the tracker fails (tracker AC-020.3), THEN THE server SHALL answer with that status and message, THE panel SHALL show the message and keep the warning and the buttons, and nothing SHALL change.
+  - AC-015.10: WHILE the panel shows a suggested Solution, the user is a Resolver member and has not marked this suggestion wrong, THE panel SHALL show "Mark as wrong"; WHEN the user clicks it, THE panel SHALL offer the reasons of triage T6 and, for OTHER, a text box.
+  - AC-015.11: WHEN the user sends a reason, THE Jira App SHALL call `POST /api/v1/jira-app/issues/{issueKey}/suggestion/wrong-marks` with the reason and text, THE server SHALL ask triage to store the mark (triage AC-008.1), and on success THE panel SHALL show "Marked as wrong" and hide the action.
+  - AC-015.12: IF OTHER is sent without text or with more than 500 characters, THEN THE Jira App SHALL show MSG01 or MSG02 and send nothing; IF triage refuses the mark (403 MSG08, 409 MSG06, 400 MSG01 / MSG02 — triage AC-008.4 to AC-008.6), THEN THE server SHALL answer with that status and message and THE panel SHALL show it and keep the action.
+  - AC-015.13: IF the user is not a member, the issue has no Issue Assist result (created before Issue Assist, created from Ask T-Solve with `tsolve-asked`, or not in a Project), THEN THE panel SHALL show no Issue Assist part; IF reading the Issue Assist result fails, THEN THE panel SHALL show the rest of the panel and, in place of the Issue Assist part, MSG06.
+  - AC-015.14: THE server SHALL take the Jira account from the verified FIT and the issue only from the path, SHALL refuse with 403 MSG08 an issue whose project key is no Project's, and SHALL log only ids, issue keys, outcome codes and error types — never Solution text or a wrong-mark reason.
 
 ### STORY-011: Remind writers of their unsubmitted Drafts
 - As a Ticket Resolver, I want a daily email listing the Solutions I left as Drafts so that I finish and submit them.
@@ -252,8 +276,16 @@ an issue has at most one.
 - Recording "Solved" on the server — after the chatbot ratings backend (KAN-182).
 - Sources limited to the open Jira project — the page answers like the web chatbot (user, 2026-11-07).
 - Anything on Jira's own Create dialog (RESEARCH-004 Options A, A+, B).
-- Recording the link and the `/jira-link` confirm page — `identity` (AC-001.69 to AC-001.72). Unlinking a Jira
-  account (user, 2026-11-17: "Link another account" replaces the link instead).
+- Linking a Jira account to T-Solve in the app (the "T-Solve account" page, formerly STORY-014): identity's Jira
+  synchronisation links every matched user (identity ID15, user 2026-12-06); matching, skipping and adding a person
+  by hand are `identity`'s.
+- Spike before code (KAN-500): whether the app token reads users' emails as identity AC-013.3 needs, or the app
+  needs Atlassian's email access approval; until it is settled, a user whose email Jira hides is skipped by
+  `identity` (AC-013.4).
+- In the panel (KAN-500, user 2026-12-06): the Issue Assist timeline (on the web Issue Assist detail, reached by
+  "Open in T-Solve"); reassigning the Resolver (tracker AC-021.3, web); Update Solution, Still right, Withdraw and
+  reporting a Solution outdated or wrong (web, `ticket-repository` / `ticket-review`); the Reporter's answer (the
+  answer page, tracker STORY-017); suggestion accuracy and the Project's threshold (web).
 
 ## Interface Contracts
 
@@ -271,17 +303,20 @@ feedback endpoint (AC-008.7).
 | `PUT /api/v1/jira-app/issues/{issueKey}/solution-draft` (on Close) | 4.1 | 005 |
 | `POST /api/v1/jira-app/solution-rewrites` (five sections → 202 `{jobId}`; 400, 403 and 503 MSG68 at once) | 4.2 | 007 |
 | `GET /api/v1/jira-app/solution-rewrites/{jobId}` (→ `{status: PENDING \| DONE \| FAILED, sections}`: the rewritten five sections when `DONE`; 404 MSG68, 503 MSG68) | 4.2 (AC-007.1, AC-007.6) | 007 |
-| `GET /api/v1/jira-app/issues/{issueKey}/panel` → linked, ticket status, Draft, may open, may resubmit | 3.3 | 001, 008, 012 |
+| `GET /api/v1/jira-app/issues/{issueKey}/panel` → linked, ticket status, Solution scope, Draft, may open, may resubmit, `issueAssist` (outcome, Resolver name, Issue Assist detail URL, suggested Solution — id, title, Confidence, status, sections — when the user may open it, open duplicate key, `resolverMember`, `markedWrong`; absent when AC-015.13 applies, `unavailable` when the read fails) | 3.3 | 001, 008, 012, 015 |
+| `POST /api/v1/jira-app/issues/{issueKey}/duplicate/confirm` (no body → 204; 403 MSG08, 409 MSG06, 502 MSG06 when the tracker fails) | 3.3 (AC-015.7, AC-015.9) | 015 |
+| `POST /api/v1/jira-app/issues/{issueKey}/duplicate/dismiss` (no body → 204; 403 MSG08, 409 MSG06, 502 MSG06) | 3.3 (AC-015.8, AC-015.9) | 015 |
+| `POST /api/v1/jira-app/issues/{issueKey}/suggestion/wrong-marks` (`{ reason, text }` → 201; 400 MSG01 / MSG02, 403 MSG08, 409 MSG06) | 3.3 (AC-015.11, AC-015.12) | 015 |
 | `GET /api/v1/jira-app/questions/eligibility` (→ `status`: `CONNECTED`, `SITE_NOT_CONNECTED` or `PROJECT_NOT_CONNECTED` for the FIT's site and project; calls no AI) | Ask T-Solve (on open, AC-010.2, AC-010.14) | 010 |
 | `POST /api/v1/jira-app/questions` (question + history → 202 `{jobId}`; 400, 403 MSG124 / MSG08 and 503 MSG06 at once) | Ask T-Solve | 010 |
 | `GET /api/v1/jira-app/questions/{jobId}` (→ `{status: PENDING \| DONE \| FAILED, answer}`: answer = the chatbot answer — outcome, text, citations — when `DONE`; 404 MSG06) | Ask T-Solve (AC-010.3, AC-010.16) | 010 |
 | `PUT /api/v1/jira-app/questions/{answerId}/rating` (`{ rating: HELPFUL | NOT_HELPFUL }` → 204; 404 MSG04 for an answer of another Project) | Ask T-Solve, "Solved" / "Not solved" (AC-010.15) | 010 |
-| `GET /api/v1/jira-app/account-link` (→ `status` `LINKED` / `NOT_LINKED` / `SITE_NOT_CONNECTED`; when linked, `fullName`, `email`, `linkedAt`) | T-Solve account (AC-014.2) | 014 |
-| `POST /api/v1/jira-app/account-link` (no body → `{ url }`, the `/jira-link?request=<id>` link; 403 MSG124 / MSG08, 503 MSG06) | T-Solve account (AC-014.6, AC-014.9) | 014 |
+
+Removed by KAN-500: `GET` and `POST /api/v1/jira-app/account-link` (STORY-014 retired).
 
 Forge: `jira:issueViewBackgroundScript` (opens the form), a `trigger` on `avi:jira:updated:issue` straight to the
 remote (Draft at Done, AC-005.6), `jira:issuePanel` (panel), Modal for 4.1/4.2,
-`requestJira` for the issue summary/description; `jira:globalPage` for the T-Solve account page (Apps section); `jira:projectPage` for the Ask T-Solve page, `invokeRemote` to the
+`requestJira` for the issue summary/description; `jira:projectPage` for the Ask T-Solve page, `invokeRemote` to the
 endpoints above, and `CreateIssueModal`
 (`@forge/jira-bridge`) for the prefilled Create dialog — whether it can prefill labels and where the page shows in
 Jira's navigation are checked in a spike first (RESEARCH-004, open questions).
@@ -289,9 +324,11 @@ Jira's navigation are checked in a spike first (RESEARCH-004, open questions).
 ### Required from other modules
 | Owner | Needed operation |
 |-------|------------------|
-| `identity` | `JiraAccountLinkLookup`: Jira accountId → the linked Active Account (AC-001.77); `JiraLinkRequestService.create` (AC-001.69) |
+| `identity` | `JiraAccountLinkLookup`: Jira accountId → the linked Active Account (AC-001.77), filled by the Jira synchronisation (AC-013.6, ID15); `JiraLinkRequestService` is no longer used (KAN-500) |
 | `project` / `review` | Project of a Jira project key, the user's `project_membership` rows (today read by `ticket-review`'s `ProjectMembershipRepository`) |
-| `ticket-review` (Phạm Tùng Dương) | The Solution Form ticket storage it reviews (`ticket`, source `SOLUTION_FORM`, entry time and due date, AC-009.11/AC-012.2); `GET /api/v1/jira-app/issues/{issueKey}/review-feedback` (MSG64) |
+| `ticket-review` (Phạm Tùng Dương) | The Solution Form ticket storage it reviews (`ticket`, source `SOLUTION_FORM`, entry time and due date, AC-009.11/AC-012.2); `GET /api/v1/jira-app/issues/{issueKey}/review-feedback` (MSG64) — **change asked by KAN-500**: also return, to every member of the issue's Project, code `NEEDS_UPDATE` with `reason` (the latest NEEDS_UPDATE decision), `NEW_VERSION_OPEN` (an open new version, ticket-repository D49), and `UNPUBLISHED` with `manager_name` and an optional `reason` (AC-008.12, AC-008.13) |
+| `ticket-repository` (Đặng Nhật Minh) | The issue's ticket as the highest non-Draft version of its chain (D44, D45), its Solution scope (AC-011.1) and status; whether the user may open a Ticket (AC-008.1) |
+| `triage` (Trần Hải Anh) | **Asked by KAN-500**, a Java service behind its Issue Assist detail (AC-009.4) callable for an issue key and an Account: the Issue Assist result, whether its Possible duplicate is still open (neither confirmed nor dismissed) and whether the Account marked the suggestion wrong; the duplicate actions with their checks (AC-009.7, AC-009.8); storing a wrong mark with its checks (AC-008.1, AC-008.4 to AC-008.6); the reasons of T6; the URL path of the Issue Assist detail |
 | `ai` (Trần Hải Anh) | Chat client (`LlmClient`) for the rewrite only (no AI draft since KAN-371) — prompts owned here, a configured stand-in for demos |
 | `chatbot` (Trần Hải Anh) | Answer a question with history for a given T-Solve user (`ChatbotAnswerService`, chatbot STORY-005 to STORY-007), callable from the Jira App API — to agree with the owner |
 | `tracker` | Skip the suggestion job for an issue created with label `tsolve-asked` — a change of tracker AC-011.8 (tracker spec, KAN-22) |

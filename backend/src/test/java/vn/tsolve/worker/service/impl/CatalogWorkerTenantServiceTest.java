@@ -65,7 +65,14 @@ class CatalogWorkerTenantServiceTest {
 
     private static WorkspaceSummary summary(UUID id, WorkspaceStatus status) {
         return new WorkspaceSummary(
-                id, "ws-" + id, status, "example.test", Optional.empty(), Optional.empty(), Optional.empty());
+                id,
+                "ws-" + id,
+                "Company " + id,
+                status,
+                "example.test",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
     }
 
     private static void onARequestThread() {

@@ -179,16 +179,18 @@ class TenantMigratorIT {
         String stored = cipher.encrypt(workspace.id(), password);
         try (Connection connection = registryConnection(registry);
                 PreparedStatement insert = connection.prepareStatement(
-                        "INSERT INTO tenant_workspace (workspace_id, site_name, status, db_name, db_user, "
-                                + "db_password, schema_version, google_domain, created_at, updated_at) "
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?, 'x.test', now(), now())")) {
+                        "INSERT INTO tenant_workspace (workspace_id, site_name, company_name, status, db_name, "
+                                + "db_user, db_password, schema_version, google_domain, created_at, updated_at) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, now(), now())")) {
             insert.setObject(1, workspace.id());
             insert.setString(2, workspace.site());
-            insert.setString(3, status);
-            insert.setString(4, workspace.database());
-            insert.setString(5, workspace.owner());
-            insert.setString(6, stored);
-            insert.setString(7, STALE);
+            insert.setString(3, workspace.site());
+            insert.setString(4, status);
+            insert.setString(5, workspace.database());
+            insert.setString(6, workspace.owner());
+            insert.setString(7, stored);
+            insert.setString(8, STALE);
+            insert.setString(9, workspace.site() + ".test");
             insert.executeUpdate();
         }
         return stored;

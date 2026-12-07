@@ -6,6 +6,8 @@ owner: BA
 
 # Spec: ai
 
+> **Platform asks (06/12, KAN-518 / KAN-528):** criteria AC-003.9 and AC-003.10 were added by the platform owner. Plan and implement them; do not drop or reword them without Hiếu's OK.
+
 ## Changelog
 
 | Date | Story | Change | Reason |
@@ -14,6 +16,7 @@ owner: BA
 | 2026-11-06 | STORY-004 | AC-004.2 reworded: the fallback draft's Symptoms is cut to 10,000 characters and its Resolution steps to what remains of the 10,000, without splitting a character, so the fallback fits the Solution template | PR #122 review (Trần Trung Hiếu, 05/11): a description over 10,000 characters made a fallback the Solution form rejects (GBR-33), breaking AC-004.3 at the caller; Hải Anh 06/11 chose one 10,000 total, Symptoms first |
 | 2026-11-27 | STORY-004 | AC-004.1: the LLM fills only what the issue and its comments say and leaves the other sections empty; AC-004.2: an empty section no longer causes the fallback draft. | User decision 2026-11-27 (KAN-474): when an issue moves to Done, AI fills the whole Solution form from the issue title, description and comment conversation, and leaves empty what it cannot tell; the job runs in the background so nobody waits for it. |
 | 2026-12-05 | STORY-006..009 (new) | **Issue Assist redesign (WP-02, KAN-501).** New STORY-006 draft on resolve with the no-draft cases (AC-006.1–006.4), STORY-007 merge suggestion through the port `SimilarSolutions` (AC-007.1–007.6), STORY-008 sensitive-data warning by patterns and the LLM (AC-008.1–008.8, table S1), STORY-009 batch AI fill for Import (AC-009.1–009.7). New env `AI_MERGE_SIMILARITY`. Functional 6–9, Non-Functional 2, Out of Scope, Interface Contracts, Required from other modules and Definition of Done follow. STORY-001..005 unchanged | Brief `02-discovery/issue-assist-redesign.md` stories 29, 30, 32, 33, 51, 52; handoff WP-02. User decisions 05/12 (grill): the no-draft rule lives in `ai` and covers only an Issue the Reporter marked Solved, Closed for no response or a confirmed duplicate; `ai` runs the merge check, `search` embeds the content its own way and compares with the Published and Needs update Solutions the Resolver may see, threshold 0.9 from an env variable; the scan uses patterns (passwords, keys and tokens; email and phone; national id and card numbers; internal IPs and host names) plus the LLM for other kinds, warns only, shows the kind, section and a masked excerpt, and falls back to the patterns when the LLM fails; the batch runs one row at a time, can be stopped, leaves a failed row empty and scans each drafted row, with no merge check |
+| 2026-12-06 | STORY-003 | Added AC-003.9 (counter `tsolve_ai_calls_total{workspace, status}`, once per `LlmClient` / `EmbeddingClient` call, retries in one count, a refused slot counts as `failure`) and AC-003.10 (no other label, no content); Non-Functional 3 reads the bound Workspace only for the metric label; "Required from other modules" gains a `platform` row (`TenantMetrics`, registry, `WorkspaceCatalog.findAll()`) (platform WP-11) | Platform design "Ports owed by other modules" (WP-11); Hiếu 06/12 (KAN-518 / KAN-528, KAN-532): Q11 → A |
 
 ## Sources
 
@@ -54,6 +57,9 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
    line.
 3. The `ai` module stores nothing: no table, no file, no cache; it needs no Workspace (the callers keep their own
    Workspace-scoped data).
+2. No prompt, issue text, Solution text, answer or vector appears in any log line.
+3. The `ai` module stores nothing: no table, no file, no cache; it needs no Workspace; it reads the bound one only
+   for the metric label of AC-003.9 (the callers keep their own Workspace-scoped data).
 4. Timeouts, retry and concurrency come from environment variables with defaults, so they can be tuned after the
    benchmark (KAN-140) without a code change.
 
@@ -87,6 +93,8 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
   - AC-003.6: THE ai module SHALL log no message text, issue text, Solution text, answer or vector; the log line of a call SHALL hold only the operation (`chat` or `embed`), the model, the duration, the outcome and, on a failure, the class of the error.
   - AC-003.7: WHEN the backend starts while Ollama cannot be reached, THE backend SHALL start and serve the requests that need no AI.
   - AC-003.8: IF an `AiUnavailableException` is not caught by its caller and reaches the global error handler, THEN THE backend SHALL answer `503` with a `ProblemDetail` whose `code` is `MSG06`.
+  - AC-003.9: WHEN a call of `LlmClient` or `EmbeddingClient` ends, THE ai module SHALL add 1 to the counter `tsolve_ai_calls_total` labelled `workspace` (the site name from `TenantMetrics.workspaceTag()`, `_none` when no Workspace is bound) and `status` (`success` or `failure`), once per call whatever the retries of AC-003.3, and a call refused for lack of a slot (AC-003.5) SHALL count as `failure`. (platform WP-11)
+  - AC-003.10: THE counter `tsolve_ai_calls_total` SHALL carry no label other than `workspace` and `status`, and no message, issue, Solution or answer text, and no email or UUID (AC-003.6, platform AC-016.7). (platform WP-11)
 
 ### STORY-004: AI draft of a Solution (UC-19 step 3)
 - As a Ticket Resolver, I want the Solution Form to start from an AI draft of my issue so that I only correct it
@@ -269,6 +277,8 @@ public record SimilarSolution(UUID solutionId, String title, double similarity) 
 ### Required from other modules
 - `platform`: `OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` set in every environment; Ollama with `bge-m3` and the chat
   model pulled (AC-008.3, AC-011.4).
+- `platform` (WP-11): `TenantMetrics` (`workspaceTag()`), the Prometheus registry and the `/actuator/prometheus`
+  exposure (platform Task 31), and `WorkspaceCatalog.findAll()` (Task 27), for AC-003.9.
 - `be-foundation`: `MessageCodeException` and `GlobalExceptionHandler` (on `main`).
 - Callers (`tracker` for draft / rewrite; `search`, `wiki`, `triage`, `chatbot` for the clients): make AI calls
   outside a `@Transactional` method (backend `AGENTS.md`) and handle `AiUnavailableException` with their fallback.

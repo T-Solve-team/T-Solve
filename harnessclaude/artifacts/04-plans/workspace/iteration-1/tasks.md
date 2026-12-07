@@ -301,3 +301,126 @@ Branch: `feat/KAN-120-workspace-create-department` for Tasks 1 and 2 (KAN-120), 
 **Verify:** in `frontend/`: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, and `npm run generate:api` leaves no diff in `src/shared/api/generated` (tests run on CI).
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Task 16: Working hours types and working-time arithmetic
+
+**Story:** STORY-018
+**Feature:** working-hours-calculator
+**Description:** KAN-507. Master design "Issue Assist redesign design (WP-08)", decisions WH3, WH5, WH6. Create the port types in `vn.tsolve.common.workspace`: `WorkingHours` (`current()`, `plus(Instant, Duration)`, `between(Instant, Instant)`), the record `WorkingHoursSettings(LocalTime start, LocalTime end, Set<DayOfWeek> weekdays, ZoneId timeZone)` with `DEFAULT` (08:00, 17:00, Monday–Friday, Asia/Ho_Chi_Minh) and an unmodifiable `EnumSet` copy of the weekdays, and `WorkspaceSuspension` (`isSuspended()`). Then `vn.tsolve.workspace.hours.WorkingTimeCalculator`: static `plus(settings, from, workingTime)` and `between(settings, from, to)` by walking local dates (WH5) with the loop bound of WH6; negative time or a null argument → `IllegalArgumentException`. No Spring, no database.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/common/workspace/WorkingHours.java`
+- Create: `backend/src/main/java/vn/tsolve/common/workspace/WorkingHoursSettings.java`
+- Create: `backend/src/main/java/vn/tsolve/common/workspace/WorkspaceSuspension.java`
+- Create: `backend/src/main/java/vn/tsolve/workspace/hours/WorkingTimeCalculator.java`
+- Test: `backend/src/test/java/vn/tsolve/workspace/hours/WorkingTimeCalculatorTest.java`
+**Tests** (plain JUnit; names end with the AC id; edge rows WH-E8 to WH-E11):
+- AC-018.4 zero time returns `from`; Saturday 10:00 + 1 h → Monday 09:00; 18:00 on Tuesday + 1 h → Wednesday 09:00 (WH-E8); 16:00 + 1 h → 17:00 the same day, not 08:00 next day (WH-E11)
+- AC-018.5 negative time and each null argument throw `IllegalArgumentException`
+- AC-018.6 `between` over a weekend, inside one window, across several weeks; `to` ≤ `from` → zero; `from` at 17:00 counts nothing that day (WH-E9)
+- AC-018.7 `Europe/Berlin`, window 01:00–04:00: the spring change day counts 2 h, the autumn change day 4 h (WH-E10)
+- AC-018.8 default: Friday 16:00 +07 + 8 h → Monday 15:00; + 16 h → Wednesday 13:00
+- a Saturday-only Workspace and a 30-minute window terminate (WH6)
+
+**Verify:** in `backend/`: targeted `mvn -Dtest=WorkingTimeCalculatorTest test` and `mvn spotless:check`; full `mvn verify` on the PR's CI.
+**Dependencies:** none
+**Estimated size:** medium
+
+---
+
+## Task 17: Working hours in Setup, read and update (API)
+
+**Story:** STORY-016
+**Feature:** working-hours-api
+**Description:** KAN-507. Master design WP-08: "Data model", "Contract", WH1, WH2, WH9, WH12. Contract first in `frontend/openapi/tsolve-api.yaml` (`WorkingHours`, `DayOfWeek`; optional `workingHours` on both requests, required on `WorkspaceInfo`), then `npm run generate:api`. Changeset `060-workspace-working-hours.sql` and its include in `db.changelog-master.xml`. `WorkspaceInfo` entity: four columns, `workingHours()` and `changeWorkingHours(...)`. New `vn.tsolve.workspace.hours.WorkingHoursRule`: parses the `workingHours` node into `WorkingHoursSettings`, absent → empty (Setup uses the default, AC-016.2; update keeps the stored one, AC-016.9), and collects field errors in the order of the design (MSG01, `MSG_NEW_WS_1`…`4`) with field names `workingHours.start` etc. `WorkspaceServiceImpl`: Setup runs the rule with the other field checks before `JiraSiteRule` and the cloud id read (AC-016.8); update stores the new hours; audit details gain `workingHours` (AC-005.12), and `before`/`after` `workingHours` only when changed (AC-007.8, AC-016.12). `WorkspaceInfoMapper` and `WorkspaceInfoResponse` carry `workingHours` with weekdays Monday first (AC-016.10). No Jira or catalog call when only the hours are stored (AC-016.13).
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml` (+ generated `frontend/src/shared/api/generated/**`)
+- Create: `backend/src/main/resources/db/changelog/changes/060-workspace-working-hours.sql`
+- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`
+- Modify: `backend/src/main/java/vn/tsolve/workspace/entity/WorkspaceInfo.java`
+- Create: `backend/src/main/java/vn/tsolve/workspace/hours/WorkingHoursRule.java`
+- Create: `backend/src/main/java/vn/tsolve/workspace/dto/WorkingHoursDto.java`
+- Modify: `backend/src/main/java/vn/tsolve/workspace/dto/WorkspaceSetupRequest.java`, `WorkspaceUpdateRequest.java`, `WorkspaceInfoResponse.java`, `WorkspaceInfoMapper.java`
+- Modify: `backend/src/main/java/vn/tsolve/workspace/service/impl/WorkspaceServiceImpl.java`
+- Test: `backend/src/test/java/vn/tsolve/workspace/hours/WorkingHoursRuleTest.java`
+- Test: the existing workspace setup/update service and controller tests, and the PostgreSQL IT for the changeset
+**Tests** (names end with the AC id; edge rows WH-E1 to WH-E7):
+- AC-016.1, AC-006.2 GET returns `workingHours` with the four fields
+- AC-016.2, AC-005.1 Setup without `workingHours` stores the default; with it stores the given hours
+- AC-016.3 each missing sub-field → MSG01 on `workingHours.<field>`
+- AC-016.4 `08:15`, `8:00`, `24:00` → `MSG_NEW_WS_1` (WH-E1)
+- AC-016.5 start = end and start > end → `MSG_NEW_WS_2` on `workingHours.end` (WH-E2)
+- AC-016.6 `[]`, unknown day, duplicate → `MSG_NEW_WS_3` (WH-E3)
+- AC-016.7 `+07:00`, `UTC+7`, unknown id refused; `UTC`, `Etc/GMT-7`, `Asia/Tokyo` accepted (WH-E4); a non-object `workingHours` → MSG03 (WH-E5)
+- AC-016.8 invalid hours at Setup: the cloud id reader and the linker are never called (WH-E6)
+- AC-016.9, AC-007.1 update without `workingHours` keeps them; with them stores them
+- AC-016.10 weekdays sent Friday first come back Monday first
+- AC-016.11 IT: a `workspace` row inserted before changeset 060 reads the default after it (WH-E7); the CHECK refuses start ≥ end
+- AC-016.12, AC-007.8, AC-005.12 audit details as specified; no `workingHours` before/after when unchanged
+- AC-016.13 update makes no Jira or catalog call
+
+**Verify:** in `backend/`: targeted workspace tests and `mvn spotless:check` (full `mvn verify` on CI); in `frontend/`: `npm run generate:api` leaves no diff after the commit, `npm run typecheck`.
+**Dependencies:** Task 16
+**Estimated size:** large
+
+---
+
+## Task 18: WorkingHours and WorkspaceSuspension beans
+
+**Story:** STORY-018
+**Feature:** working-hours-ports
+**Description:** KAN-507. Master design WP-08: WH4, WH7, WH8. Extract `vn.tsolve.workspace.service.impl.BoundWorkspace` (`UUID id()`: the worker job's Workspace from `ObjectProvider<WorkerTenantService>`, else `TenantScope.currentWorkspaceId()`; none, null or a throw → `IllegalStateException`) and move `WorkspaceJiraServiceAccount` onto it without changing its behaviour. `WorkspaceWorkingHours implements WorkingHours`: reads the row by the bound id on each call (no cache), not set up → `WorkingHoursSettings.DEFAULT`, delegates to `WorkingTimeCalculator`. `WorkspaceSuspensionImpl implements WorkspaceSuspension`: `WorkspaceCatalog.findById(id)`; `SUSPENDED` or empty → true; a `RuntimeException` → true with `log.error` naming only the Workspace id. Neither bean writes or calls an outside service.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/workspace/service/impl/BoundWorkspace.java`
+- Modify: `backend/src/main/java/vn/tsolve/workspace/service/impl/WorkspaceJiraServiceAccount.java`
+- Create: `backend/src/main/java/vn/tsolve/workspace/hours/WorkspaceWorkingHours.java`
+- Create: `backend/src/main/java/vn/tsolve/workspace/hours/WorkspaceSuspensionImpl.java`
+- Test: `backend/src/test/java/vn/tsolve/workspace/hours/WorkspaceWorkingHoursTest.java`
+- Test: `backend/src/test/java/vn/tsolve/workspace/hours/WorkspaceSuspensionImplTest.java`
+**Tests** (Mockito for the ports, one Spring slice for AC-018.9; names end with the AC id; rows WH-E12, WH-E13):
+- AC-018.1 `current()` returns the stored hours of the request's Workspace, and of the worker job's when one is bound
+- AC-018.2 no row → default (WH-E12)
+- AC-018.3 nothing bound → `IllegalStateException` from every method of both beans
+- AC-018.9 hours saved through the service are used by the next `plus` (no cache)
+- AC-018.10 `ACTIVE` → false; `SUSPENDED` → true; not found → true
+- AC-018.11 catalog throws → true and one error log holding the id only (WH-E13)
+- AC-018.12 the beans touch no `RestClient`, Jira client or repository write (mocks verify no interaction)
+- AC-008.1 the existing `WorkspaceJiraServiceAccount` tests still pass on `BoundWorkspace`
+
+**Verify:** in `backend/`: targeted workspace tests and `mvn spotless:check` (full `mvn verify` on CI).
+**Dependencies:** Tasks 16 and 17
+**Estimated size:** medium
+
+---
+
+## Task 19: Working hours on 2.1 Setup and 2.2 Settings
+
+**Story:** STORY-017
+**Feature:** working-hours-screen
+**Description:** KAN-507. Master design WP-08: WH10, WH11. New `WorkingHoursFields` (antd: "Working hours" group; "From"/"To" `Select` of `00:00`…`23:30` every 30 minutes; "Working days" `Checkbox.Group` Monday…Sunday; "Time zone" `Select showSearch` from `Intl.supportedValuesOf('timeZone')` plus the stored zone, falling back to the stored zone and `Asia/Ho_Chi_Minh`; the help text of AC-017.1; all disabled while saving). Client rules: To later than From (`MSG_NEW_WS_2`), at least one day (`MSG_NEW_WS_3`). `WorkspaceSetupForm` starts with the default and sends `workingHours`; `WorkspaceInfoForm` loads the stored hours under "Company information", sends `companyName` and `workingHours` in one PUT, Cancel restores both. Backend field errors on `workingHours.start|end|weekdays|timeZone` map to the four fields. Add `MSG_NEW_WS_1`…`4` to `shared/messages/catalog.ts`. MSW: setup and update store and return `workingHours`; GET returns it.
+**Files:**
+- Create: `frontend/src/features/workspace/components/WorkingHoursFields.tsx`
+- Create: `frontend/src/features/workspace/lib/workingHours.ts` (time options, default, zone list)
+- Modify: `frontend/src/features/workspace/components/WorkspaceSetupForm.tsx`
+- Modify: `frontend/src/features/workspace/components/WorkspaceInfoForm.tsx`
+- Modify: `frontend/src/features/workspace/mocks/handlers.ts`
+- Modify: `frontend/src/shared/messages/catalog.ts`
+- Test: `frontend/src/features/workspace/pages/WorkspaceSetupPage.test.tsx`
+- Test: `frontend/src/features/workspace/pages/WorkspaceSettingsCompanyInfo.test.tsx`
+- Test: `frontend/src/features/workspace/lib/workingHours.test.ts`
+**Tests** (names start with the AC id; row WH-E14):
+- AC-017.1, AC-009.2 Setup shows the group, the 48 time options, seven days in order, the searchable zone select and the help text
+- AC-017.2 Setup starts at 08:00–17:00, Monday–Friday, Asia/Ho_Chi_Minh and sends them in the POST body
+- AC-017.3 To = From → `MSG_NEW_WS_2` under "To", no request
+- AC-017.4 no day → `MSG_NEW_WS_3` under "Working days", no request
+- AC-017.5 a 400 on `workingHours.timeZone` shows `MSG_NEW_WS_4` under "Time zone"; values kept
+- AC-017.6, AC-010.5 Cancel on 2.2 restores the loaded hours
+- AC-017.7 the fields are disabled while the request is held
+- AC-017.8 the four catalog texts
+- AC-010.1 2.2 shows the stored hours; AC-010.3 one PUT with `companyName` and `workingHours`
+- zone list falls back when `Intl.supportedValuesOf` is missing (WH-E14)
+
+**Verify:** in `frontend/`: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, and `npm run generate:api` leaves no diff in `src/shared/api/generated`.
+**Dependencies:** Task 17 (contract)
+**Estimated size:** medium
