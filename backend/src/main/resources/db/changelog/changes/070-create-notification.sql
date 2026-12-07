@@ -24,4 +24,8 @@ CREATE UNIQUE INDEX uq_notification_event
 CREATE INDEX idx_notification_recipient_read_created
     ON notification (recipient_account_id, read_at, created_at);
 
+-- The nightly retention delete filters on created_at alone.
+CREATE INDEX idx_notification_created_at
+    ON notification (created_at);
+
 --rollback DROP TABLE notification;

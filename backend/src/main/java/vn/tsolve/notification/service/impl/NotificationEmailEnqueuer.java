@@ -69,6 +69,12 @@ public class NotificationEmailEnqueuer {
         if (emailed.isEmpty()) {
             return;
         }
+        // BUG-226: an earlier event of the same committed transaction found the outbox down; do not wait again.
+        NotificationCommitBatch batch = NotificationCommitBatch.running();
+        if (batch != null && batch.outageSeen()) {
+            batch.outage(emailed.size());
+            return;
+        }
         try {
             // The Workspace captured at notify time, whatever is bound on this thread now (AC-007.2). The sender's
             // own transaction can still be bound while its after-completion callbacks run, and it would route the
@@ -118,10 +124,16 @@ public class NotificationEmailEnqueuer {
             } catch (EmailOutboxUnavailableException outage) {
                 // The Jobs database is down: every further queue call would wait for a connection on the sender's
                 // thread (BUG-164, BUG-226), so stop and say it once.
-                LOG.warn(
-                        "Notification emails not queued: {} of {} (the email outbox is unavailable)",
-                        entries.size() - index,
-                        entries.size());
+                NotificationCommitBatch batch = NotificationCommitBatch.running();
+                if (batch != null) {
+                    // The later events of this transaction are counted too; the batch logs one summary.
+                    batch.outage(entries.size() - index);
+                } else {
+                    LOG.warn(
+                            "Notification emails not queued: {} of {} (the email outbox is unavailable)",
+                            entries.size() - index,
+                            entries.size());
+                }
                 return;
             } catch (RuntimeException failure) {
                 // The exception text may carry the address or the mail itself.
