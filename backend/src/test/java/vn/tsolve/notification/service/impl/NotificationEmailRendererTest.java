@@ -16,9 +16,6 @@ import vn.tsolve.notification.dto.NotificationEmailContent;
 import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
-import vn.tsolve.worker.client.ReviewEmail;
-import vn.tsolve.worker.client.ReviewEmail.Decision;
-import vn.tsolve.worker.client.ReviewEmailRenderer;
 import vn.tsolve.worker.dto.OutboundEmail;
 
 class NotificationEmailRendererTest {
@@ -91,32 +88,24 @@ class NotificationEmailRendererTest {
                         .subject())
                 .isEqualTo("[Fix login] Solution needs update");
 
-        // Body parity with the legacy review email: the same facts, in both parts.
-        var legacy = new ReviewEmailRenderer();
-        for (var decision : Decision.values()) {
-            var type = decision == Decision.REJECT
-                    ? NotificationType.SOLUTION_REJECTED
-                    : NotificationType.SOLUTION_CHANGES_REQUESTED;
-            var old = new ReviewEmail(
-                    decision, "SRC-12", "Fix login", "Ops", "Rita", "Linh", CREATED, "Add the log", null, "Acme Corp");
+        // The facts the retired review email carried, in both parts.
+        for (var type : List.of(NotificationType.SOLUTION_REJECTED, NotificationType.SOLUTION_CHANGES_REQUESTED)) {
+            boolean reject = type == NotificationType.SOLUTION_REJECTED;
             var email = render(type, solution("SRC-12", "JIRA-77"), "Add the log", ORIGIN, JIRA);
-            assertThat(email.subject()).isEqualTo(legacy.subject(old));
-            String oldHtml = legacy.html(old);
             var facts = new ArrayList<>(List.of(
-                    decision == Decision.REJECT ? "Rejected" : "Changes requested",
-                    decision == Decision.REJECT ? "Your ticket was rejected" : "Your ticket needs a few changes",
-                    decision == Decision.REJECT ? "Rejection reason" : "Review comment",
+                    reject ? "Rejected" : "Changes requested",
+                    reject ? "Your ticket was rejected" : "Your ticket needs a few changes",
+                    reject ? "Rejection reason" : "Review comment",
                     "SRC-12 · Ops",
                     "Fix login",
                     "Add the log",
                     "15 Nov 2026, 01:42 (GMT+7)",
                     "automated message"));
             facts.add(
-                    decision == Decision.REJECT
+                    reject
                             ? "Hi Linh, a reviewer has rejected your ticket. The reason is below."
                             : "Hi Linh, a reviewer asked for changes before your ticket can be approved.");
             for (String fact : facts) {
-                assertThat(oldHtml).contains(fact);
                 assertThat(email.bodyHtml()).contains(fact);
                 assertThat(email.bodyText()).contains(fact);
             }
@@ -153,6 +142,19 @@ class NotificationEmailRendererTest {
             assertThat(part)
                     .contains("Hi there,", "OPS-251", "Deploy fails", "Action failed in Jira")
                     .doesNotContain("Reason", "{{", "}}", "null", "OPS-251 ·", "workspace", "Open in");
+        }
+    }
+
+    @Test
+    void AC_005_3_BUG_213_omitsProjectSeparatorWhenProjectNameIsBlank() {
+        for (String project : new String[] {null, "", " "}) {
+            var target = new NotificationTarget(
+                    NotificationTargetType.SOLUTION, TICKET, "Login fails", "ITS-1", "ITS-1", project);
+
+            var email = render(NotificationType.SOLUTION_REJECTED, target, "Evidence", ORIGIN, JIRA);
+
+            assertThat(email.bodyHtml()).contains(">ITS-1</div>").doesNotContain("ITS-1 ·");
+            assertThat(email.bodyText()).contains("\nITS-1\nLogin fails\n").doesNotContain("ITS-1 ·");
         }
     }
 

@@ -58,6 +58,9 @@ class TicketDecisionIT {
     @org.springframework.boot.test.mock.mockito.MockBean
     private vn.tsolve.common.audit.AuditService audit;
 
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private vn.tsolve.ticket.service.impl.SolutionNotifier notifier;
+
     @ServiceConnection
     static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>(
             DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
