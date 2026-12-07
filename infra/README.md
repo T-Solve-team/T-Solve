@@ -10,7 +10,7 @@ worker and the web app. Ollama and Docling run on a separate GPU server, reached
 | `staging.env.example` | template of the one env file |
 | `caddy/Caddyfile` | hosts and routing |
 | `keycloak/staging/` | realm files and the Google redirect URIs (`README.md`) |
-| `postgres/init/10-tsolve-dbs.sh` | creates the databases and users |
+| `postgres/init/10-tsolve-dbs.sh` | idempotently creates the roles, databases, `tsolve_template` and `CONNECT` revokes (initdb and `db-init`) |
 | `scripts/registry-adopt-workspace.sh` | adopts the existing Workspace into the Tenant Registry |
 | `scripts/seed-first-admin.sh` | creates the first admin Account |
 
@@ -69,18 +69,20 @@ The first run builds the backend and the web image (several minutes) and starts 
 keycloak (imports both realms), backend (runs Liquibase), worker. `--wait` returns when every service is healthy.
 `dc ps` shows the state.
 
-The databases are created by `postgres/init/10-tsolve-dbs.sh` **only when the `db-data` volume is empty** (first
-start). Changing a database password in the env file later does not change it in Postgres: change it there too
-(`dc exec db psql -U postgres -c "ALTER ROLE tsolve PASSWORD '...'"`), or reset the volume (loses all data).
+The databases, roles, `tsolve_template` (with `pgvector`) and `CONNECT` revokes are created by
+`postgres/init/10-tsolve-dbs.sh` on an empty volume during initdb **and** on every `dc up` by the one-shot `db-init`
+service. It is idempotent and leaves every existing role (and its password) as it is. Changing a database password in
+the env file later does not change it in Postgres: change it there too
+(`dc exec db psql -U postgres -c "ALTER ROLE tsolve PASSWORD '...'"`), or reset a local volume (a server volume is
+never reset).
 
-The Registry database is the exception for a volume made before it existed: run `infra/scripts/registry-db-init.sh`
-on the VPS (after the merge, before the deploy that sets `REGISTRY_DB_*` and `CATALOG_SECRET_KEY`; recreate `db`
-first so it holds the variables): `dc up -d db && dc exec -T db sh -s < infra/scripts/registry-db-init.sh`. It is
-idempotent and leaves an existing role (and its password) as it is. A developer runs the same script against the local
-`db`; there is no separate local compose file.
+Because CD (`infra/scripts/deploy.sh`) starts only `backend`, `worker` and `web` (`--no-deps`) and prints "Manual step
+needed" when `compose.staging.yml` or `postgres/init/` changes, add any new variables (`DB_MIGRATION_USER`,
+`DB_MIGRATION_PASSWORD`) to `/srv/tsolve/staging/.env` **before** merging, then run `dc up -d --wait` once on the VPS
+after the deploy so `db-init` runs on the existing volume.
 
-**An existing volume where the script ran before must re-run it** to give the Registry user the `pg_read_all_stats`
-grant; without the grant the Workspace database size metric is missing.
+`db-init` also gives the Registry user the `pg_read_all_stats` grant on every run, so an existing volume gets it with
+that `dc up`; without the grant the Workspace database size metric is missing.
 
 Once `backend` has started with `REGISTRY_DB_URL` and `CATALOG_SECRET_KEY` (so Liquibase has created `tenant_workspace`)
 and `TSOLVE_DEMO_WORKSPACE_ID` is set in `/srv/tsolve/staging/.env`, adopt the existing Workspace into the Registry with
@@ -376,3 +378,58 @@ Backend, worker and web are deployed (the new compose file applies to them), but
 services), a `keycloak/(staging/)realm-*.json` file, `keycloak/themes/` or `postgres/init/` changed and CD did not apply
 it. With no valid `DEPLOYED` file the warning lists every such file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`) and apply
 it by hand as in sections 4, 8 and 10 (for the compose file, `dc up -d --wait`; a realm file needs a realm reset).
+
+---
+
+## Local development (data plane)
+
+The local PostgreSQL stack lives in `docker-compose.yml` (no published port on `db`) plus `compose.host-dev.yml` (publishes
+`127.0.0.1:5432` for a backend running on the host). `.env.example` turns `compose.host-dev.yml` on by default through
+`COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml` and `COMPOSE_PATH_SEPARATOR=:` (the same two lines work on Windows
+and elsewhere). Remove `compose.host-dev.yml` from `COMPOSE_FILE` when every service runs inside Docker.
+
+### Start
+
+```bash
+cp .env.example .env                    # fill in the variables below (never commit .env)
+docker compose up -d db db-init         # PostgreSQL + roles, databases, tsolve_template (pgvector) and CONNECT revokes
+```
+
+To also start Redis and local Keycloak (with fake Google):
+
+```bash
+docker compose up -d db db-init redis keycloak fake-google
+```
+
+Check the result in `psql`:
+
+```bash
+docker compose exec db psql -U postgres -c '\l' -c '\du'
+```
+
+### One-time reset for an existing local volume
+
+Before KAN-249 the local `db` container used `tsolve` as the superuser. PostgreSQL cannot demote the bootstrap superuser,
+so if you already have a `tsolve-db-data` volume from before KAN-249, recreate it once:
+
+```bash
+docker compose down -v
+docker compose up -d db db-init
+```
+
+Local data is lost and Keycloak imports both realms again. **A server volume is never reset.**
+
+**Rule:** any realm change goes into `infra/keycloak/realm-*.json`, never only into the local database, so recreating the
+volume always reproduces the same Keycloak setup.
+
+### Local PostgreSQL variables (`.env`)
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | Enables `compose.host-dev.yml` (`127.0.0.1:5432`) by default | `docker-compose.yml:compose.host-dev.yml` · `:` |
+| `POSTGRES_PASSWORD` | Superuser `postgres` password (used by `db` and `db-init` only) | required |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | Owner role (`LOGIN`, `CREATEDB`, `CREATEROLE`, no superuser/`BYPASSRLS`) | required |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | App database and its non-privileged owner user | required |
+| `KEYCLOAK_DB_NAME`, `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD` | Keycloak database and user | `keycloak` · `keycloak` · required |
+| `JOBS_DB_NAME`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | JobRunr database and user | `tsolve_local_jobs` · required · required |
+| `REGISTRY_DB_NAME`, `REGISTRY_DB_USER`, `REGISTRY_DB_PASSWORD` | Tenant Registry database and its owner user | `tsolve_local_registry` · required · required |
