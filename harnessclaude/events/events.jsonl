@@ -2644,3 +2644,9 @@
 {"ts":"2026-12-07T15:08:36.934Z","type":"feature-status","module":"notification","feature":"notification-bell-stream","from":null,"to":"pending"}
 {"ts":"2026-12-07T15:10:51.007Z","type":"spec-approved","module":"notification","specHash":"f6bd1b992ac0a3b7c1db5bfb44425e30836098abeb1888dc7dbd752ad8ba7d28"}
 {"ts":"2026-12-07T15:11:20.141Z","type":"module-status","module":"notification","from":"decomposed","to":"planned"}
+{"ts":"2026-12-07T14:05:00.808Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T14:05:00.985Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T14:05:01.173Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T14:05:01.376Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T14:05:01.555Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T14:05:01.738Z","type":"feature-status","module":"platform","feature":"workspace-gauges","from":"evaluating","to":"passing"}
