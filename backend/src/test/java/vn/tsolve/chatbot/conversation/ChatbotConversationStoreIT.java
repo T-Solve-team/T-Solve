@@ -288,7 +288,7 @@ class ChatbotConversationStoreIT {
                             "SELECT citations::text FROM chat_message WHERE chatbot_answer_id = ?",
                             String.class,
                             response.answerId()))
-                    .contains("\"status\":\"NEEDS_UPDATE\"");
+                    .contains("\"status\": \"NEEDS_UPDATE\"");
 
             // Even if retrieval later returned PUBLISHED, reopening reads the stored status.
             when(solutions.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of());
