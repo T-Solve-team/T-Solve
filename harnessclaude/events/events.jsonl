@@ -2706,3 +2706,7 @@
 {"ts":"2026-12-07T20:04:43.959Z","type":"feature-status","module":"identity","feature":"jira-user-sync-runner","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T20:04:44.159Z","type":"commit-recorded","module":"identity","repo":"default","sha":"371436683865e2458727985d19e16ac4fb2c5e11"}
 {"ts":"2026-12-07T20:04:44.214Z","type":"feature-status","module":"identity","feature":"jira-user-sync-tab-status","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T20:14:05.401Z","type":"feature-status","module":"identity","feature":"jira-user-sync-tab-status","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T20:14:05.450Z","type":"feature-status","module":"identity","feature":"jira-user-sync-tab-status","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T20:14:05.650Z","type":"commit-recorded","module":"identity","repo":"default","sha":"fc1a55b2d8c0acc9fbf3b482b86c55e78592196b"}
+{"ts":"2026-12-07T20:14:05.708Z","type":"feature-status","module":"identity","feature":"jira-account-user-ui","from":"pending","to":"in-progress"}
