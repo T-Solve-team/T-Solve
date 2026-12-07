@@ -2674,3 +2674,7 @@
 {"ts":"2026-12-07T16:45:39.325Z","type":"feature-status","module":"identity","feature":"jira-category-department-port","from":"evaluating","to":"passing"}
 {"ts":"2026-12-07T16:45:39.541Z","type":"commit-recorded","module":"identity","repo":"default","sha":"18ac5be9dd30ce9837214378f5b66ea3e1cfbd2e"}
 {"ts":"2026-12-07T16:45:39.596Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-tab","from":"pending","to":"in-progress"}
+{"ts":"2026-12-07T17:01:19.533Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-tab","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-07T17:01:19.582Z","type":"feature-status","module":"identity","feature":"identity-jira-mapping-tab","from":"evaluating","to":"passing"}
+{"ts":"2026-12-07T17:01:19.780Z","type":"commit-recorded","module":"identity","repo":"default","sha":"3e406888cc4c1af931778291a389f59313821a15"}
+{"ts":"2026-12-07T17:01:19.846Z","type":"feature-status","module":"identity","feature":"jira-account-source","from":"pending","to":"in-progress"}
