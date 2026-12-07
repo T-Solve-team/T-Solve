@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Supplier;
@@ -36,9 +38,12 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.notification.dto.NotificationUnreadChanged;
 
 @SpringBootTest(
         properties = {
@@ -66,8 +71,12 @@ class NotificationReadMutationIT {
     @Autowired
     private TenantContext tenant;
 
+    @Autowired
+    private Fixtures.ChangeRecorder changes;
+
     @AfterEach
     void cleanOwnRows() {
+        changes.clear();
         for (var db : List.of(TwoTenantDatabases.tenantA(), TwoTenantDatabases.tenantB())) {
             db.update("DELETE FROM notification WHERE recipient_account_id IN (?, ?)", me, other);
         }
@@ -104,6 +113,76 @@ class NotificationReadMutationIT {
         assertThat(stamp).isNotNull();
         call(ACME, me, post(readUrl(raced))).andExpect(status().isNoContent());
         assertThat(readAt(db, raced)).isEqualTo(stamp);
+    }
+
+    @Test
+    void AC_002_8_reportsEachCommittedChangeOnceToTheRecipientWhoseCountChanged() throws Exception {
+        var db = TwoTenantDatabases.tenantA();
+        var a = insert(db, me, null);
+        insert(db, me, null);
+        insert(db, other, null);
+
+        call(ACME, me, post(readUrl(a))).andExpect(status().isNoContent());
+        assertThat(changes.recipients()).containsExactly(me);
+
+        // a repeat, a foreign row and a missing row change no count, so nothing is reported
+        call(ACME, me, post(readUrl(a))).andExpect(status().isNoContent());
+        call(ACME, me, post(readUrl(insert(db, other, null)))).andExpect(status().isNotFound());
+        assertThat(changes.recipients()).hasSize(1);
+
+        call(ACME, me, post(READ_ALL)).andExpect(jsonPath("$.count").value(1));
+        assertThat(changes.recipients()).containsExactly(me, me);
+        call(ACME, me, post(READ_ALL)).andExpect(jsonPath("$.count").value(0));
+        assertThat(changes.recipients()).hasSize(2);
+        assertThat(changes.workspaces()).containsOnly(ACME);
+    }
+
+    @Test
+    void AC_003_5_markOneRacingMarkAllReportsEveryChangeExactlyOnce() throws Exception {
+        var db = TwoTenantDatabases.tenantA();
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 15; round++) {
+                changes.clear();
+                db.update("DELETE FROM notification WHERE recipient_account_id = ?", me);
+                var ids = new ArrayList<String>();
+                for (int i = 0; i < 5; i++) {
+                    ids.add(insert(db, me, null));
+                }
+                var start = new CountDownLatch(1);
+                var all = pool.submit(() -> {
+                    start.await();
+                    return JSON.readTree(call(ACME, me, post(READ_ALL))
+                                    .andReturn()
+                                    .getResponse()
+                                    .getContentAsString())
+                            .get("count")
+                            .asInt();
+                });
+                var ones = pool.submit(() -> {
+                    start.await();
+                    for (var id : ids) {
+                        call(ACME, me, post(readUrl(id))).andExpect(status().isNoContent());
+                    }
+                    return null;
+                });
+                start.countDown();
+                int markedByAll = all.get();
+                ones.get();
+
+                assertThat(db.queryForObject(
+                                "SELECT count(*) FROM notification WHERE recipient_account_id = ? AND read_at IS NULL",
+                                Integer.class,
+                                me))
+                        .isZero();
+                // each row changed once: by mark-all (counted in its response) or by a mark-one that reported it
+                int reportedByOnes = 5 - markedByAll;
+                int expectedEvents = (markedByAll > 0 ? 1 : 0) + reportedByOnes;
+                assertThat(changes.recipients()).hasSize(expectedEvents).containsOnly(me);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test
@@ -241,6 +320,35 @@ class NotificationReadMutationIT {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Fixtures {
+        /** What the stream would be told: only changes that committed. */
+        static class ChangeRecorder {
+            private final List<NotificationUnreadChanged> seen = new CopyOnWriteArrayList<>();
+
+            @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+            void on(NotificationUnreadChanged event) {
+                seen.add(event);
+            }
+
+            void clear() {
+                seen.clear();
+            }
+
+            List<UUID> recipients() {
+                return seen.stream()
+                        .flatMap(event -> event.recipientAccountIds().stream())
+                        .toList();
+            }
+
+            List<UUID> workspaces() {
+                return seen.stream().map(NotificationUnreadChanged::workspaceId).toList();
+            }
+        }
+
+        @Bean
+        ChangeRecorder changeRecorder() {
+            return new ChangeRecorder();
+        }
+
         @Bean
         static BeanFactoryPostProcessor preferRoutingTestContext() {
             return factory ->

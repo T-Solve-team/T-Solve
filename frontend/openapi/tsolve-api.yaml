@@ -1293,6 +1293,27 @@ paths:
                 $ref: '#/components/schemas/UnreadNotificationCount'
         '401':
           $ref: '#/components/responses/Problem'
+  /api/v1/notifications/stream:
+    get:
+      tags: [notification]
+      operationId: streamNotificationUnreadCount
+      summary: Server-sent events with the unread count of the signed-in Account in this Workspace (AC-002.7, AC-002.8).
+      description: |
+        Long-lived `text/event-stream`. The event `unread-count` carries `{"count":<n>}` only, sent at once on
+        opening and again whenever the count changes (store, mark one, mark all, in any web or worker process,
+        within 5 seconds of the commit); a comment line is sent every 25 seconds. A client sends
+        `X-TSolve-Background: 1` on every handshake so the stream does not extend the session idle time
+        (AC-002.10). A request without a valid session is answered 401 (MSG07) before the stream starts, and an
+        open stream is closed when its session ends.
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Problem'
   /api/v1/notifications/read-all:
     post:
       tags: [notification]

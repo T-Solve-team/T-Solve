@@ -3,14 +3,17 @@ package vn.tsolve.notification.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.web.PagedModel;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,10 +21,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.identity.service.SessionStatusService;
 import vn.tsolve.notification.dto.NotificationResponse;
 import vn.tsolve.notification.dto.UnreadNotificationCount;
 import vn.tsolve.notification.service.NotificationReadService;
+import vn.tsolve.notification.service.NotificationStreamService;
 
 @RestController
 @RequestMapping("/api/v1/notifications")
@@ -29,9 +36,19 @@ import vn.tsolve.notification.service.NotificationReadService;
 public class NotificationController {
 
     private final NotificationReadService notifications;
+    private final NotificationStreamService stream;
+    private final SessionStatusService sessions;
+    private final TenantContext tenant;
 
-    public NotificationController(NotificationReadService notifications) {
+    public NotificationController(
+            NotificationReadService notifications,
+            NotificationStreamService stream,
+            SessionStatusService sessions,
+            TenantContext tenant) {
         this.notifications = notifications;
+        this.stream = stream;
+        this.sessions = sessions;
+        this.tenant = tenant;
     }
 
     @GetMapping
@@ -56,6 +73,20 @@ public class NotificationController {
     public ResponseEntity<UnreadNotificationCount> getUnreadNotificationCount(
             @AuthenticationPrincipal TSolveUser user) {
         return ResponseEntity.ok(notifications.unreadCount(user.id()));
+    }
+
+    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @PreAuthorize("isAuthenticated()")
+    @Operation(
+            operationId = "streamNotificationUnreadCount",
+            summary = "Stream your unread notification count as server-sent events")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    public SseEmitter streamNotificationUnreadCount(
+            @AuthenticationPrincipal TSolveUser user, HttpServletRequest request) {
+        // the session filter has already checked the cookie; no session id here means no stream
+        var sessionId = sessions.sessionIdOf(request)
+                .orElseThrow(() -> new InsufficientAuthenticationException("A web session is required"));
+        return stream.subscribe(tenant.requireWorkspaceId(), user.id(), sessionId);
     }
 
     @PostMapping("/{notificationId}/read")

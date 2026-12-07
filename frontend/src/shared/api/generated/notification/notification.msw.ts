@@ -49,6 +49,8 @@ export const getGetUnreadNotificationCountResponseMock = (
   overrideResponse: Partial<Extract<UnreadNotificationCount, object>> = {},
 ): UnreadNotificationCount => ({ count: faker.number.int({ min: 0 }), ...overrideResponse });
 
+export const getStreamNotificationUnreadCountResponseMock = (): string => faker.word.sample();
+
 export const getMarkAllNotificationsReadResponseMock = (
   overrideResponse: Partial<Extract<UnreadNotificationCount, object>> = {},
 ): UnreadNotificationCount => ({ count: faker.number.int({ min: 0 }), ...overrideResponse });
@@ -94,6 +96,31 @@ export const getGetUnreadNotificationCountMockHandler = (
           : getGetUnreadNotificationCountResponseMock(),
         { status: 200 },
       );
+    },
+    options,
+  );
+};
+
+export const getStreamNotificationUnreadCountMockHandler = (
+  overrideResponse?:
+    string | ((info: Parameters<HttpResponseResolver>[0]) => Promise<string> | string),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/notifications/stream',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStreamNotificationUnreadCountResponseMock();
+      const textBody =
+        typeof resolvedBody === 'string' ? resolvedBody : JSON.stringify(resolvedBody ?? null);
+      return HttpResponse.text(textBody, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
     },
     options,
   );
@@ -146,6 +173,7 @@ export const getMarkNotificationReadMockHandler = (
 export const getNotificationMock = () => [
   getListNotificationsMockHandler(),
   getGetUnreadNotificationCountMockHandler(),
+  getStreamNotificationUnreadCountMockHandler(),
   getMarkAllNotificationsReadMockHandler(),
   getMarkNotificationReadMockHandler(),
 ];

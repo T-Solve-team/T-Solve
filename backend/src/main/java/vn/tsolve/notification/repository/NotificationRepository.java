@@ -4,7 +4,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -77,14 +80,31 @@ public class NotificationRepository {
     }
 
     /** Conditional write: only an unread row of the recipient changes, so the first read time survives (AC-003.5). */
-    public int markRead(UUID notificationId, UUID recipientId) {
-        return jdbc.sql("""
-                        UPDATE notification SET read_at = now()
-                        WHERE notification_id = :id AND recipient_account_id = :recipientId AND read_at IS NULL
-                        """)
-                .param("id", notificationId)
-                .param("recipientId", recipientId)
-                .update();
+    public Map<UUID, Integer> markRead(UUID notificationId, UUID recipientId) {
+        return changedByRecipient(jdbc.sql("""
+                        WITH changed AS (
+                            UPDATE notification SET read_at = now()
+                            WHERE notification_id = :id AND recipient_account_id = :recipientId AND read_at IS NULL
+                            RETURNING recipient_account_id)
+                        SELECT recipient_account_id, count(*) AS changed FROM changed GROUP BY recipient_account_id
+                        """).param("id", notificationId).param("recipientId", recipientId));
+    }
+
+    /** Unread rows per Account, with 0 for an Account that has none; one query for all of them. */
+    public Map<UUID, Long> unreadCounts(Collection<UUID> recipientIds) {
+        Map<UUID, Long> counts = new HashMap<>();
+        recipientIds.forEach(id -> counts.put(id, 0L));
+        if (recipientIds.isEmpty()) {
+            return counts;
+        }
+        jdbc.sql("""
+                        SELECT recipient_account_id, count(*) AS unread FROM notification
+                        WHERE recipient_account_id IN (:recipientIds) AND read_at IS NULL
+                        GROUP BY recipient_account_id
+                        """).param("recipientIds", recipientIds).query(row -> {
+            counts.put(row.getObject("recipient_account_id", UUID.class), row.getLong("unread"));
+        });
+        return counts;
     }
 
     public boolean existsFor(UUID notificationId, UUID recipientId) {
@@ -99,11 +119,23 @@ public class NotificationRepository {
                 > 0;
     }
 
-    public int markAllRead(UUID recipientId) {
-        return jdbc.sql("""
-                        UPDATE notification SET read_at = now()
-                        WHERE recipient_account_id = :recipientId AND read_at IS NULL
-                        """).param("recipientId", recipientId).update();
+    /** The rows this call changed per recipient; rows a racing call changed first are not counted twice. */
+    public Map<UUID, Integer> markAllRead(UUID recipientId) {
+        return changedByRecipient(jdbc.sql("""
+                        WITH changed AS (
+                            UPDATE notification SET read_at = now()
+                            WHERE recipient_account_id = :recipientId AND read_at IS NULL
+                            RETURNING recipient_account_id)
+                        SELECT recipient_account_id, count(*) AS changed FROM changed GROUP BY recipient_account_id
+                        """).param("recipientId", recipientId));
+    }
+
+    private static Map<UUID, Integer> changedByRecipient(JdbcClient.StatementSpec statement) {
+        Map<UUID, Integer> changed = new HashMap<>();
+        statement.query(row -> {
+            changed.put(row.getObject("recipient_account_id", UUID.class), row.getInt("changed"));
+        });
+        return changed;
     }
 
     private static Notification map(ResultSet row, int index) throws SQLException {

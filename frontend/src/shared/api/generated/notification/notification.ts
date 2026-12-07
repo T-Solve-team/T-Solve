@@ -315,6 +315,140 @@ export function useGetUnreadNotificationCount<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getStreamNotificationUnreadCountUrl = () => {
+  return `/api/v1/notifications/stream`;
+};
+
+/**
+ * Long-lived `text/event-stream`. The event `unread-count` carries `{"count":<n>}` only, sent at once on
+ * opening and again whenever the count changes (store, mark one, mark all, in any web or worker process,
+ * within 5 seconds of the commit); a comment line is sent every 25 seconds. A client sends
+ * `X-TSolve-Background: 1` on every handshake so the stream does not extend the session idle time
+ * (AC-002.10). A request without a valid session is answered 401 (MSG07) before the stream starts, and an
+ * open stream is closed when its session ends.
+ * @summary Server-sent events with the unread count of the signed-in Account in this Workspace (AC-002.7, AC-002.8).
+ */
+export const streamNotificationUnreadCount = async (
+  options?: Parameters<typeof http>[1],
+): Promise<string> => {
+  return http<string>(getStreamNotificationUnreadCountUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getStreamNotificationUnreadCountQueryKey = () => {
+  return [`/api/v1/notifications/stream`] as const;
+};
+
+export const getStreamNotificationUnreadCountQueryOptions = <
+  TData = Awaited<ReturnType<typeof streamNotificationUnreadCount>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof streamNotificationUnreadCount>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getStreamNotificationUnreadCountQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof streamNotificationUnreadCount>>> = ({
+    signal,
+  }) => streamNotificationUnreadCount({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof streamNotificationUnreadCount>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type StreamNotificationUnreadCountQueryResult = NonNullable<
+  Awaited<ReturnType<typeof streamNotificationUnreadCount>>
+>;
+export type StreamNotificationUnreadCountQueryError = ErrorType<ProblemResponse>;
+
+export function useStreamNotificationUnreadCount<
+  TData = Awaited<ReturnType<typeof streamNotificationUnreadCount>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof streamNotificationUnreadCount>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof streamNotificationUnreadCount>>,
+          TError,
+          Awaited<ReturnType<typeof streamNotificationUnreadCount>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useStreamNotificationUnreadCount<
+  TData = Awaited<ReturnType<typeof streamNotificationUnreadCount>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof streamNotificationUnreadCount>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof streamNotificationUnreadCount>>,
+          TError,
+          Awaited<ReturnType<typeof streamNotificationUnreadCount>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useStreamNotificationUnreadCount<
+  TData = Awaited<ReturnType<typeof streamNotificationUnreadCount>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof streamNotificationUnreadCount>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Server-sent events with the unread count of the signed-in Account in this Workspace (AC-002.7, AC-002.8).
+ */
+
+export function useStreamNotificationUnreadCount<
+  TData = Awaited<ReturnType<typeof streamNotificationUnreadCount>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof streamNotificationUnreadCount>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getStreamNotificationUnreadCountQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getMarkAllNotificationsReadUrl = () => {
   return `/api/v1/notifications/read-all`;
 };
