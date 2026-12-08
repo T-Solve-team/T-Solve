@@ -9,12 +9,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import vn.tsolve.ai.client.ChatMessage;
 import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.ai.dto.IssueContent;
+import vn.tsolve.ai.dto.ResolveOutcome;
 import vn.tsolve.ai.dto.SolutionDraft;
 import vn.tsolve.ai.dto.SolutionSections;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
@@ -108,6 +110,17 @@ public class SolutionAiServiceImpl implements SolutionAiService {
         }
         LOG.info("op=draft outcome=fallback reason={}", reason);
         return fallback;
+    }
+
+    @Override
+    public Optional<SolutionDraft> draftOnResolve(IssueContent issue, ResolveOutcome outcome) {
+        if (outcome == null) {
+            throw new IllegalArgumentException("outcome");
+        }
+        return switch (outcome) {
+            case RESOLVED_BY_PERSON -> Optional.of(draft(issue));
+            case SOLVED_AUTOMATICALLY, CLOSED_NO_RESPONSE, CONFIRMED_DUPLICATE -> Optional.empty();
+        };
     }
 
     @Override
