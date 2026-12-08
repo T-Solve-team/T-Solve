@@ -670,15 +670,15 @@
         "draft-on-resolve": "evaluating",
         "merge-candidate": "evaluating",
         "sensitive-data-scan": "evaluating",
-        "batch-ai-fill": "in-progress"
+        "batch-ai-fill": "evaluating"
       },
-      "lastUpdated": "2026-12-08T13:53:51.620Z",
+      "lastUpdated": "2026-12-08T14:14:00.365Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "476b2679f953a064164c9b6f1f2c159e6719d12b"
+        "default": "0f849acf7a7d4ad2007503a574a853be0bc4800b"
       }
     },
     "tracker": {
