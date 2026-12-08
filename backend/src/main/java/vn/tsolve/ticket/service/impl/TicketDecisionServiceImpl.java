@@ -156,6 +156,13 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         if (invalidStatus) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
+        if (!unpublish
+                && !tickets.findIdsWithNewerVersion(
+                                batch.stream().map(Ticket::getId).toList())
+                        .isEmpty()) {
+            // AC-009.2, D51: a replaced Ticket, or one with an open new version, stays Unpublished.
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
         Instant now = clock.instant();
         transitions.move(batch, to, now);
         decisions.saveAll(batch.stream()

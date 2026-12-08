@@ -1648,6 +1648,118 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/versions:
+    post:
+      tags: [tickets]
+      operationId: startSolutionUpdate
+      summary: Start Update Solution on a Needs update Ticket (STORY-013).
+      description: |
+        Writer of the Ticket, the person assigned to update it, or a Project Manager of its Project (D47).
+        In one transaction creates the Draft of the next version (copy of the fields of D48, the caller as writer),
+        moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_UPDATE audit entry.
+        404 MSG04 unknown Ticket; 403 MSG08 caller not allowed; 409 MSG06 Ticket not in Needs update or a newer
+        version is already open.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: The Draft was created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketVersionCreated' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/draft:
+    put:
+      tags: [tickets]
+      operationId: saveSolutionUpdateDraft
+      summary: Save a Draft of Update Solution (STORY-013).
+      description: |
+        Writer of the Draft only. Stores title, description, resolved date and the five Solution sections without
+        checking required sections; the Draft stays a Draft. 400 MSG02 title or description too long;
+        403 MSG08 not the writer; 404 MSG04 unknown Ticket; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketDraftRequest' }
+      responses:
+        '204':
+          description: The Draft was saved.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [tickets]
+      operationId: abandonSolutionUpdateDraft
+      summary: Abandon a Draft of Update Solution (STORY-013).
+      description: |
+        Writer of the Draft or a Project Manager of its Project. Deletes the Draft and moves the old Ticket from
+        Unpublished back to Needs update in one transaction. 403 MSG08; 404 MSG04; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: The Draft was deleted.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/submit:
+    post:
+      tags: [tickets]
+      operationId: submitSolutionUpdateDraft
+      summary: Submit a Draft of Update Solution for review (STORY-013).
+      description: |
+        Writer of the Draft only. Checks the Draft as a Solution (Root cause and Resolution steps required, at most
+        10,000 characters in all) and moves it to Pending review with the review due date of its Project; publishes
+        nothing. 400 MSG01/MSG02; 403 MSG08; 404 MSG04; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: The Draft is now Pending review.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/ai-review:
     post:
       tags: [review]
@@ -5175,6 +5287,23 @@ components:
           minLength: 1
           maxLength: 1000
           pattern: '\S'
+    TicketVersionCreated:
+      type: object
+      required: [ticketId]
+      properties:
+        ticketId: { type: string, format: uuid }
+    TicketDraftRequest:
+      type: object
+      description: Fields a writer saves in a Draft of Update Solution; nothing is required here, Submit checks.
+      properties:
+        title: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 10000 }
+        resolvedDate: { type: string, format: date }
+        symptoms: { type: string }
+        rootCause: { type: string }
+        resolutionSteps: { type: string }
+        workaround: { type: string }
+        scope: { type: string }
     AiReviewFinding:
       type: object
       description: One advisory finding of AI check (STORY-015); plain text, never stored.
