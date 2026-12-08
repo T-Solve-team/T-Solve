@@ -2678,3 +2678,4 @@
 {"ts":"2026-12-07T17:54:43.195Z","type":"feature-status","module":"dashboard-audit","feature":"knowledge-source-audit-action","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T17:55:01.492Z","type":"commit-recorded","module":"dashboard-audit","repo":"default","sha":"6455530e825c055aa6f615fbbe674d854cdd36f2"}
 {"ts":"2026-12-07T14:04:24.109Z","type":"spec-approved","module":"platform","specHash":"b395859c4a990bbe64dbdda31be193fd647b6092d1c725e4a2952bc43824ad22"}
+{"ts":"2026-12-08T11:23:41.841Z","type":"spec-approved","module":"identity","specHash":"4e94c9901a3333746f5b17eff447c99041667d538314c0a53631cebdf22f12c1"}
