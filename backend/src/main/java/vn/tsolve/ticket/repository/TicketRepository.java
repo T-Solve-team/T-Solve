@@ -43,6 +43,22 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             """, nativeQuery = true)
     int sendBack(@Param("ids") Collection<UUID> ids, @Param("today") LocalDate today, @Param("now") Instant now);
 
+    /** The Jira key of a Project, found by either form of the id a Ticket stores (BUG-213). */
+    @Query(value = """
+            select p.jira_project_key from project p
+            where p.public_id = :projectId or lpad(to_hex(p.project_id), 32, '0')::uuid = :projectId
+            """, nativeQuery = true)
+    Optional<String> findProjectKey(@Param("projectId") UUID projectId);
+
+    /** The Accounts that manage a Project, for the notifications addressed to its Project Managers. */
+    @Query(value = """
+            select m.user_id from project_membership m
+            join project p on p.public_id = m.project_id
+            where m.role_in_project = 'PROJECT_MANAGER'
+              and (p.public_id = :projectId or lpad(to_hex(p.project_id), 32, '0')::uuid = :projectId)
+            """, nativeQuery = true)
+    List<UUID> findProjectManagerIds(@Param("projectId") UUID projectId);
+
     @Query("select t from Ticket t where t.id = :id or t.publicId = :id")
     Optional<Ticket> findForReviewDetail(@Param("id") UUID id);
 

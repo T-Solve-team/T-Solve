@@ -1,5 +1,4 @@
 import {
-  createUser,
   getMe,
   getUserDetail,
   getUserHandoverOptions,
@@ -59,13 +58,70 @@ describe('Workspace role and assignment contract', () => {
     { roles: ['KNOWLEDGE_MANAGER'], departmentId: null, spaceIds: [42] },
     { roles: ['KNOWLEDGE_MANAGER'], departmentId: null, spaceIds: ['unknown'] },
     { roles: ['KNOWLEDGE_MANAGER'], departmentId: null, spaceIds: [HANDBOOK, HANDBOOK] },
-    { roles: [], departmentId: null, spaceIds: [], confirmTicketResolverRemoval: 'true' },
   ])('AC-007.2 rejects invalid role or assignment JSON atomically: %j', async (body) => {
     const before = await getUserDetail(id(2));
     await expect(Reflect.apply(updateUserRoles, undefined, [id(2), body])).rejects.toMatchObject({
       status: 400,
     });
     expect(await getUserDetail(id(2))).toEqual(before);
+  });
+
+  it('AC-007.13 refuses to add or drop Project Manager or Ticket Resolver with 400 MSG01 on Roles', async () => {
+    const before = await getUserDetail(id(4));
+    for (const roles of [
+      ['PROJECT_MANAGER'],
+      ['TICKET_RESOLVER', 'PROJECT_MANAGER'],
+      [],
+    ] as const) {
+      await expect(
+        updateUserRoles(id(4), { roles: [...roles], departmentId: null, spaceIds: [] }),
+      ).rejects.toMatchObject({
+        status: 400,
+        code: 'MSG01',
+        params: { field_name: 'Roles' },
+        fieldErrors: [{ field: 'roles' }],
+      });
+    }
+    expect(await getUserDetail(id(4))).toEqual(before);
+  });
+
+  it('AC-007.13 refuses a changed Department of a JIRA Account and keeps a T_SOLVE one editable', async () => {
+    const target = store.users.find((item) => item.id === id(2));
+    if (!target) throw new Error('Missing fixture');
+    target.source = 'JIRA';
+    const before = await getUserDetail(id(2));
+    await expect(
+      updateUserRoles(id(2), { roles: [], departmentId: IT, spaceIds: [] }),
+    ).rejects.toMatchObject({ status: 400, code: 'MSG01', params: { field_name: 'Department' } });
+    expect(await getUserDetail(id(2))).toEqual(before);
+    const same = await updateUserRoles(id(2), {
+      roles: ['ADMIN'],
+      departmentId: before.department?.departmentId ?? null,
+      spaceIds: [],
+    });
+    expect(same.department).toEqual(before.department);
+    expect(same.roles).toContain('ADMIN');
+    target.source = 'T_SOLVE';
+    expect(
+      (await updateUserRoles(id(2), { roles: [], departmentId: IT, spaceIds: [] })).department,
+    ).toMatchObject({ name: 'IT' });
+  });
+
+  it('AC-007.17 refuses Project hand-over choices because Project Managers come from Jira', async () => {
+    const options = await getUserHandoverOptions(id(5));
+    const before = await getUserDetail(id(5));
+    await expect(
+      updateUserRoles(id(5), {
+        roles: ['PROJECT_MANAGER'],
+        departmentId: IT,
+        spaceIds: [],
+        projectHandovers: options.projects.map((item) => ({
+          projectId: item.project.projectId,
+          recipientId: id(9),
+        })),
+      }),
+    ).rejects.toMatchObject({ status: 400, code: 'MSG01' });
+    expect(await getUserDetail(id(5))).toEqual(before);
   });
 
   it('AC-007.2 allows a manager to retain their own Space and rejects a fourth manager with MSG117', async () => {
@@ -94,38 +150,17 @@ describe('Workspace role and assignment contract', () => {
     expect(store.spaceHistory).toEqual([]);
   });
 
-  it('AC-007.3 requires handover of Active Projects in the old Department before moving a Project Manager', async () => {
-    const hrManager = await createUser({
-      email: 'hr.pm@company.example',
-      roles: ['PROJECT_MANAGER'],
-      departmentId: HR,
-    });
-    const options = await getUserHandoverOptions(id(5));
-    const body: UpdateUserRolesRequest = {
+  it('AC-007.13 lets a Project Manager of the manual source move Department without any Project hand-over', async () => {
+    const before = await getUserDetail(id(5));
+    const after = await updateUserRoles(id(5), {
       roles: ['PROJECT_MANAGER'],
       departmentId: HR,
       spaceIds: [],
-      projectHandovers: options.projects.map((item) => ({
-        projectId: item.project.projectId,
-        recipientId: hrManager.id,
-      })),
-    };
-    const before = await getUserDetail(id(5));
-    await expect(updateUserRoles(id(5), body)).rejects.toMatchObject({ status: 400 });
-    expect(await getUserDetail(id(5))).toEqual(before);
-    const after = await updateUserRoles(id(5), {
-      ...body,
-      projectHandovers: options.projects.map((item) => ({
-        projectId: item.project.projectId,
-        recipientId: id(9),
-      })),
     });
     expect(after.department?.departmentId).toBe(HR);
-    expect(
-      after.projects
-        .filter((project) => project.isActive)
-        .every((project) => project.managerId === id(9)),
-    ).toBe(true);
+    expect(after.projects.map((project) => project.managerId)).toEqual(
+      before.projects.map((project) => project.managerId),
+    );
   });
 
   it('AC-007.3 hands over only removed Spaces while retaining and adding selected Spaces', async () => {
@@ -148,30 +183,19 @@ describe('Workspace role and assignment contract', () => {
   });
 
   it('AC-007.3 rejects missing, duplicate and extra responsibility choices without role or ownership changes', async () => {
-    const before = await getUserDetail(id(5));
-    const options = await getUserHandoverOptions(id(5));
-    const first = options.projects[0];
-    expect(first).toBeDefined();
-    if (!first) return;
-    for (const projectHandovers of [
+    const before = await getUserDetail(id(7));
+    const owned = { spaceId: HR_SPACE, recipientId: id(3) };
+    for (const spaceHandovers of [
       [],
-      [
-        { projectId: first.project.projectId, recipientId: id(9) },
-        { projectId: first.project.projectId, recipientId: id(9) },
-      ],
-      [
-        ...options.projects.map((item) => ({
-          projectId: item.project.projectId,
-          recipientId: id(9),
-        })),
-        { projectId: 'unknown', recipientId: id(9) },
-      ],
+      [owned, owned],
+      [owned, { spaceId: 'unknown', recipientId: id(3) }],
     ]) {
-      await expect(updateUserRoles(id(5), { ...EMPLOYEE, projectHandovers })).rejects.toMatchObject(
-        { status: 400 },
-      );
-      expect(await getUserDetail(id(5))).toEqual(before);
+      await expect(updateUserRoles(id(7), { ...EMPLOYEE, spaceHandovers })).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(await getUserDetail(id(7))).toEqual(before);
     }
+    expect(store.spaceHistory).toEqual([]);
   });
 
   it('AC-007.4 rejects removing own Admin with MSG113 and the last Active Admin with MSG56', async () => {
@@ -181,73 +205,17 @@ describe('Workspace role and assignment contract', () => {
     expect((await getUserDetail(id(1))).roles).toContain('ADMIN');
   });
 
-  it('AC-007.5 requires MSG78 confirmation and removes memberships while retaining Project history', async () => {
+  it('AC-007.13 keeps Ticket Resolver memberships and Project history when an update leaves the derived roles as they are', async () => {
     const before = await getUserDetail(id(4));
-    await expect(updateUserRoles(id(4), EMPLOYEE)).rejects.toMatchObject({
-      code: 'MSG78',
-      params: { user_name: 'Phạm Quốc Bảo', count: 4 },
+    const after = await updateUserRoles(id(4), {
+      roles: ['TICKET_RESOLVER', 'ADMIN'],
+      departmentId: null,
+      spaceIds: [],
     });
-    expect(await getUserDetail(id(4))).toEqual(before);
-    const after = await updateUserRoles(id(4), { ...EMPLOYEE, confirmTicketResolverRemoval: true });
-    expect(after.ticketResolverProjectIds).toEqual([]);
+    expect(after.ticketResolverProjectIds).toEqual(before.ticketResolverProjectIds);
     expect(after.projects.map((project) => project.projectId)).toEqual(
       before.projects.map((project) => project.projectId),
     );
-    setDevUser('tr');
-    const session = await getMe();
-    expect(session.roles).toEqual(['EMPLOYEE']);
-    expect(session.projects).toEqual([]);
-  });
-
-  it('AC-007.5 requires confirmation for memberships in handed-over Projects when removing PM and TR (BUG-041)', async () => {
-    await updateUserRoles(id(5), {
-      roles: ['PROJECT_MANAGER', 'TICKET_RESOLVER'],
-      departmentId: IT,
-      spaceIds: [],
-    });
-    const before = await getUserDetail(id(5));
-    const options = await getUserHandoverOptions(id(5));
-    const body: UpdateUserRolesRequest = {
-      ...EMPLOYEE,
-      projectHandovers: options.projects.map((item) => ({
-        projectId: item.project.projectId,
-        recipientId: id(9),
-      })),
-    };
-    await expect(updateUserRoles(id(5), body)).rejects.toMatchObject({
-      code: 'MSG78',
-      params: { user_name: 'Ngô Thị Mai', count: 2 },
-    });
-    expect(await getUserDetail(id(5))).toEqual(before);
-    await updateUserRoles(id(5), { ...body, confirmTicketResolverRemoval: true });
-    expect((await getUserDetail(id(5))).roles).toEqual(['EMPLOYEE']);
-    for (const item of options.projects) {
-      const project = store.projects.find(
-        (project) => project.projectId === item.project.projectId,
-      );
-      expect(project?.managerId).toBe(id(9));
-      expect(project?.memberIds).not.toContain(id(5));
-      expect(project?.formerMemberIds).toContain(id(5));
-    }
-  });
-
-  it('AC-007.5 excludes retained PM ownership from the removal confirmation and preserves management', async () => {
-    await updateUserRoles(id(5), {
-      roles: ['PROJECT_MANAGER', 'TICKET_RESOLVER'],
-      departmentId: IT,
-      spaceIds: [],
-    });
-    expect((await getUserDetail(id(5))).ticketResolverProjectIds).toEqual([]);
-    const after = await updateUserRoles(id(5), {
-      roles: ['PROJECT_MANAGER'],
-      departmentId: IT,
-      spaceIds: [],
-    });
-    expect(
-      after.projects
-        .filter((project) => project.isActive)
-        .every((project) => project.managerId === id(5)),
-    ).toBe(true);
   });
 
   it('AC-007.6 updates /me and next-request API authorization after role grants and removals', async () => {
@@ -260,25 +228,6 @@ describe('Workspace role and assignment contract', () => {
     setDevUser('employee');
     expect((await getMe()).roles).toEqual(['EMPLOYEE']);
     await expect(getUsers()).rejects.toMatchObject({ status: 403 });
-  });
-
-  it('AC-007.6 drops former Project permissions while retaining handover history after PM removal (BUG-027)', async () => {
-    const before = await getUserDetail(id(5));
-    const options = await getUserHandoverOptions(id(5));
-    await updateUserRoles(id(5), {
-      ...EMPLOYEE,
-      projectHandovers: options.projects.map((item) => ({
-        projectId: item.project.projectId,
-        recipientId: id(9),
-      })),
-    });
-    expect((await getUserDetail(id(5))).projects.map((project) => project.projectId)).toEqual(
-      before.projects.map((project) => project.projectId),
-    );
-    setDevUser('tr-two-departments');
-    const session = await getMe();
-    expect(session.roles).toEqual(['EMPLOYEE']);
-    expect(session.projects).toEqual([]);
   });
 
   it('AC-007.6 keeps explicit assignments authoritative when changed back to initial list values', async () => {
@@ -310,38 +259,37 @@ describe('Workspace role and assignment contract', () => {
     expect(resolver.department).toBeNull();
     expect(resolver.departments).toEqual([{ departmentId: IT, name: 'IT' }]);
     setDevUser('admin');
+    // The Jira sync, not this request, grants Project Manager: the fixture gets the role directly.
+    const manager = store.users.find((item) => item.id === id(2));
+    if (!manager) throw new Error('Missing fixture');
+    manager.roles = ['EMPLOYEE', 'PROJECT_MANAGER'];
     await updateUserRoles(id(2), { roles: ['PROJECT_MANAGER'], departmentId: HR, spaceIds: [] });
     setDevUser('employee');
-    const manager = await getMe();
-    expect(manager.department).toEqual({ departmentId: HR, name: 'HR' });
-    expect(manager.departments).toEqual([{ departmentId: HR, name: 'HR' }]);
+    const managerSession = await getMe();
+    expect(managerSession.department).toEqual({ departmentId: HR, name: 'HR' });
+    expect(managerSession.departments).toEqual([{ departmentId: HR, name: 'HR' }]);
     setDevUser('admin');
-    await updateUserRoles(id(4), {
-      roles: [],
-      departmentId: HR,
-      spaceIds: [],
-      confirmTicketResolverRemoval: true,
-    });
+    const resolver4 = store.users.find((item) => item.id === id(4));
+    if (!resolver4) throw new Error('Missing fixture');
+    resolver4.roles = ['EMPLOYEE'];
+    await updateUserRoles(id(4), { roles: [], departmentId: HR, spaceIds: [] });
     setDevUser('tr');
     const employee = await getMe();
     expect(employee.department).toBeNull();
     expect(employee.departments).toEqual([]);
   });
 
-  it('AC-007.7 validates combined Project/Space handovers before committing any role, assignment or history writes', async () => {
+  it('AC-007.7 validates Space hand-overs before committing any role, assignment or history writes', async () => {
     await updateUserRoles(id(5), {
       roles: ['PROJECT_MANAGER', 'KNOWLEDGE_MANAGER'],
       departmentId: IT,
       spaceIds: [HANDBOOK],
     });
     const before = await getUserDetail(id(5));
-    const options = await getUserHandoverOptions(id(5));
     const body: UpdateUserRolesRequest = {
-      ...EMPLOYEE,
-      projectHandovers: options.projects.map((item) => ({
-        projectId: item.project.projectId,
-        recipientId: id(9),
-      })),
+      roles: ['PROJECT_MANAGER'],
+      departmentId: IT,
+      spaceIds: [],
       spaceHandovers: [{ spaceId: HANDBOOK, recipientId: id(2) }],
     };
     await expect(updateUserRoles(id(5), body)).rejects.toMatchObject({ status: 400 });
@@ -351,7 +299,7 @@ describe('Workspace role and assignment contract', () => {
       ...body,
       spaceHandovers: [{ spaceId: HANDBOOK, recipientId: id(3) }],
     });
-    expect((await getUserDetail(id(5))).roles).toEqual(['EMPLOYEE']);
+    expect((await getUserDetail(id(5))).roles).toEqual(['EMPLOYEE', 'PROJECT_MANAGER']);
     expect(store.spaceHistory).toContainEqual({
       spaceId: HANDBOOK,
       previousUserId: id(5),
@@ -360,26 +308,17 @@ describe('Workspace role and assignment contract', () => {
   });
 
   it('AC-007.7 rechecks replacement eligibility rather than trusting earlier option responses', async () => {
-    const options = await getUserHandoverOptions(id(5));
-    const other = await getUserHandoverOptions(id(9));
-    await updateUserStatus(id(9), {
-      status: 'DEACTIVATED',
-      projectHandovers: other.projects.map((item) => ({
-        projectId: item.project.projectId,
-        recipientId: id(13),
-      })),
-    });
-    const before = await getUserDetail(id(5));
+    const options = await getUserHandoverOptions(id(7));
+    expect(options.spaces[0]?.recipients.map((item) => item.id)).toContain(id(15));
+    await updateUserStatus(id(15), { status: 'DEACTIVATED' });
+    const before = await getUserDetail(id(7));
     await expect(
-      updateUserRoles(id(5), {
+      updateUserRoles(id(7), {
         ...EMPLOYEE,
-        projectHandovers: options.projects.map((item) => ({
-          projectId: item.project.projectId,
-          recipientId: id(9),
-        })),
+        spaceHandovers: [{ spaceId: HR_SPACE, recipientId: id(15) }],
       }),
     ).rejects.toMatchObject({ status: 400 });
-    expect(await getUserDetail(id(5))).toEqual(before);
+    expect(await getUserDetail(id(7))).toEqual(before);
   });
 
   it('AC-007.7 rejects foreign targets and non-Admin or signed-out actors', async () => {

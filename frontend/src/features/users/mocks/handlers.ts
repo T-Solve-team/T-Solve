@@ -16,9 +16,13 @@ import { accountAccessError as accessError, resetUserState, store } from './stat
 import { statusHandlers } from './status-handlers';
 import { rolesHandler } from './roles-handler';
 import { isRecord } from './handover';
+import { jiraMappingHandlers, resetJiraMapping } from './jira-mapping-handlers';
+import { jiraSyncHandlers, resetJiraSync } from './jira-sync-handlers';
 
 export function resetMockData(): void {
   resetUserState();
+  resetJiraMapping();
+  resetJiraSync();
 }
 
 const SORT_VALUE: Record<string, (user: UserAccount) => string> = {
@@ -79,15 +83,18 @@ export const handlers: HttpHandler[] = [
       );
     if (
       !Array.isArray(input.roles) ||
-      !input.roles.every((role: unknown) => typeof role === 'string' && isRole(role))
+      !input.roles.every(
+        (role: unknown) =>
+          typeof role === 'string' &&
+          isRole(role) &&
+          role !== Role.PROJECT_MANAGER &&
+          role !== Role.TICKET_RESOLVER,
+      )
     )
       return fieldError('roles', 'MSG01', { field_name: 'Roles' });
     const roles = [...new Set([Role.EMPLOYEE, ...input.roles.filter(isRole)])];
     const department = DEPARTMENTS.find((item) => item.departmentId === input.departmentId) ?? null;
-    if (
-      (input.departmentId !== undefined && input.departmentId !== null && !department) ||
-      (roles.includes(Role.PROJECT_MANAGER) && !department)
-    )
+    if (input.departmentId !== undefined && input.departmentId !== null && !department)
       return fieldError('departmentId', 'MSG01', { field_name: 'Department' });
     const spaceIds: unknown = input.spaceIds ?? [];
     if (
@@ -113,6 +120,10 @@ export const handlers: HttpHandler[] = [
       department,
       status: UserAccountStatus.ACTIVE,
       lastSignInAt: null,
+      source: 'T_SOLVE',
+      deactivationReason: null,
+      departmentConflict: false,
+      handoverOpen: false,
     };
     store.users.push({ ...user, workspaceId: WORKSPACE_ID, spaceIds: [...new Set(spaceIds)] });
     return HttpResponse.json<UserAccount>(user, { status: 201 });
@@ -171,4 +182,6 @@ export const handlers: HttpHandler[] = [
   }),
   ...statusHandlers,
   rolesHandler,
+  ...jiraMappingHandlers,
+  ...jiraSyncHandlers,
 ];

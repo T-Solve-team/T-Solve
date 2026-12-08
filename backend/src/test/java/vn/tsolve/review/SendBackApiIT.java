@@ -83,6 +83,9 @@ class SendBackApiIT {
     @MockBean
     private TenantJobService jobs;
 
+    @MockBean
+    private vn.tsolve.notification.service.NotificationService notifications;
+
     @TestConfiguration(proxyBeanMethods = false)
     static class WorkspaceAccessConfiguration {
 
@@ -177,6 +180,15 @@ class SendBackApiIT {
         inAcme(request(body(List.of(first, second, zero, negative, longer))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(5));
+        // Each Solution that re-enters Pending review tells its Project Managers (N2).
+        org.mockito.Mockito.verify(notifications, org.mockito.Mockito.atLeastOnce())
+                .notify(
+                        org.mockito.ArgumentMatchers.anySet(),
+                        org.mockito.ArgumentMatchers.eq(
+                                vn.tsolve.notification.dto.NotificationType.SOLUTION_WAITING_REVIEW),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.isNull(),
+                        org.mockito.ArgumentMatchers.isNull());
         Instant after = db.queryForObject("select statement_timestamp()", OffsetDateTime.class)
                 .toInstant();
         for (UUID id : List.of(first, second, zero, negative, longer)) {

@@ -68,6 +68,9 @@ management:
         include: health,info,prometheus
 
 tsolve:
+  identity:
+    jira-sync:
+      interval-minutes: ${IDENTITY_JIRA_SYNC_INTERVAL_MINUTES:15}
   wiki:
     search:
       min-similarity: ${WIKI_SEARCH_MIN_SIMILARITY:0.55}
