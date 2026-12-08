@@ -166,19 +166,38 @@ public class JiraUserSyncRepository {
         });
     }
 
-    public void deriveProjectRoles() {
+    public void deriveProjectRoles(Collection<UUID> excluded) {
+        if (excluded.isEmpty()) {
+            jdbc.update("""
+                    DELETE FROM user_role r WHERE r.role IN ('PROJECT_MANAGER', 'TICKET_RESOLVER')
+                      AND NOT EXISTS (
+                        SELECT 1 FROM project_membership m WHERE m.user_id = r.user_id
+                          AND m.role_in_project = CASE WHEN r.role = 'PROJECT_MANAGER' THEN 'PROJECT_MANAGER' ELSE 'MEMBER' END)
+                    """, Map.of());
+            jdbc.update("""
+                    INSERT INTO user_role(user_id, role, assigned_at)
+                    SELECT DISTINCT user_id,
+                        CASE WHEN role_in_project = 'PROJECT_MANAGER' THEN 'PROJECT_MANAGER' ELSE 'TICKET_RESOLVER' END, now()
+                    FROM project_membership
+                    ON CONFLICT (user_id, role) DO NOTHING
+                    """, Map.of());
+            return;
+        }
+        Map<String, Object> params = Map.of("excluded", excluded);
         jdbc.update("""
                 DELETE FROM user_role r WHERE r.role IN ('PROJECT_MANAGER', 'TICKET_RESOLVER')
+                  AND r.user_id NOT IN (:excluded)
                   AND NOT EXISTS (
                     SELECT 1 FROM project_membership m WHERE m.user_id = r.user_id
                       AND m.role_in_project = CASE WHEN r.role = 'PROJECT_MANAGER' THEN 'PROJECT_MANAGER' ELSE 'MEMBER' END)
-                """, Map.of());
+                """, params);
         jdbc.update("""
                 INSERT INTO user_role(user_id, role, assigned_at)
                 SELECT DISTINCT user_id,
                     CASE WHEN role_in_project = 'PROJECT_MANAGER' THEN 'PROJECT_MANAGER' ELSE 'TICKET_RESOLVER' END, now()
                 FROM project_membership
+                WHERE user_id NOT IN (:excluded)
                 ON CONFLICT (user_id, role) DO NOTHING
-                """, Map.of());
+                """, params);
     }
 }

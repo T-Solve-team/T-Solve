@@ -367,6 +367,49 @@ class NotificationSenderPortsIT {
         assertThat(notifications(project)).isZero();
     }
 
+    @Test
+    void AC_001_1_AC_016_2_projectHandoverSkipsDeactivatedPreviousManagerAndNotifiesOnlyActiveNewManagers() {
+        UUID previous = UUID.randomUUID();
+        UUID secondManager = UUID.randomUUID();
+        db.update(
+                "INSERT INTO app_user (id, email, full_name, status, deactivation_reason, created_at)"
+                        + " VALUES (?, ?, 'Previous', 'DEACTIVATED', 'REMOVED_FROM_JIRA', now())",
+                previous,
+                previous + "@example.test");
+        account(secondManager, secondManager + "@example.test", "An");
+        String eventKey = UUID.randomUUID() + ":" + previous;
+        var event = new ProjectHandedOver(
+                project,
+                previous,
+                Set.of(manager, secondManager),
+                Instant.parse("2026-12-08T10:00:00Z"),
+                projectKey,
+                "Support",
+                "Handed over from Previous to An, Mai",
+                eventKey);
+        try {
+            tenant.runIn(ACME, () -> context.publishEvent(event));
+
+            var stored = db.queryForList("SELECT * FROM notification WHERE target_id = ?", project.toString());
+            assertThat(stored).hasSize(2).allSatisfy(row -> assertThat(row)
+                    .containsEntry("type", "PROJECT_HANDED_OVER")
+                    .containsEntry("target_type", "PROJECT")
+                    .containsEntry("target_id", project.toString())
+                    .containsEntry("target_title", projectKey)
+                    .containsEntry("project_name", "Support")
+                    .containsEntry("text", "Handed over from Previous to An, Mai")
+                    .containsEntry("event_key", eventKey));
+            assertThat(stored)
+                    .extracting(row -> row.get("recipient_account_id"))
+                    .containsExactlyInAnyOrder(manager, secondManager)
+                    .doesNotContain(previous);
+            assertThat(queued()).isEmpty();
+        } finally {
+            db.update("DELETE FROM notification WHERE target_id = ?", project.toString());
+            db.update("DELETE FROM app_user WHERE id IN (?, ?)", previous, secondManager);
+        }
+    }
+
     private void decide(UUID ticket, Action action, String feedback) {
         tenant.runIn(ACME, () -> decisions.decide(REVIEWER_ID, Set.of(project), List.of(ticket), action, feedback));
     }
