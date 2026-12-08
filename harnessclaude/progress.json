@@ -753,9 +753,9 @@
         "review-needs-update-signals": "evaluating",
         "review-needs-update-api": "evaluating",
         "review-needs-update-tab": "evaluating",
-        "review-tabs": "evaluating"
+        "review-tabs": "pending"
       },
-      "lastUpdated": "2026-12-08T17:50:55.962Z",
+      "lastUpdated": "2026-12-08T17:21:00.022Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
