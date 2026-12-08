@@ -2,7 +2,6 @@ package vn.tsolve.ticket.repository;
 
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -74,45 +73,6 @@ public interface TicketDecisionRepository extends JpaRepository<TicketDecision, 
         String getAuthorName();
 
         Instant getDecidedAt();
-
-        String getFeedback();
-    }
-
-    /** Review email facts; no row when the ticket has no writer account. */
-    @Query(value = """
-                    select d.decision as decision, u.email as email, t.source_ticket_id as ticketKey,
-                           d.feedback as feedback, t.ticket_id as ticketId, t.title as ticketTitle,
-                           p.jira_project_key as projectName,
-                           coalesce(nullif(btrim(r.full_name), ''), r.email) as reviewerName,
-                           u.full_name as writerName, d.decided_at as decidedAt
-                    from ticket_decision d
-                    join ticket t on t.ticket_id = d.ticket_id and t.source = 'SOLUTION_FORM'
-                    join app_user u on u.id = t.writer_id
-                    left join project p on (p.public_id = t.project_id
-                        or lpad(to_hex(p.project_id), 32, '0')::uuid = t.project_id)
-                    left join app_user r on r.id = d.reviewer_id
-                    where d.ticket_decision_id = :decisionId
-                    """, nativeQuery = true)
-    Optional<WriterNotificationRow> findWriterNotification(@Param("decisionId") UUID decisionId);
-
-    interface WriterNotificationRow {
-        UUID getTicketId();
-
-        String getTicketTitle();
-
-        String getProjectName();
-
-        String getReviewerName();
-
-        String getWriterName();
-
-        Instant getDecidedAt();
-
-        String getDecision();
-
-        String getEmail();
-
-        String getTicketKey();
 
         String getFeedback();
     }

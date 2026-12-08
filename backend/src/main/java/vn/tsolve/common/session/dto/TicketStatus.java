@@ -10,5 +10,7 @@ public enum TicketStatus {
     PUBLISHED,
     REJECTED,
     UNPUBLISHED,
-    EXPIRED
+    EXPIRED,
+    DRAFT,
+    NEEDS_UPDATE
 }

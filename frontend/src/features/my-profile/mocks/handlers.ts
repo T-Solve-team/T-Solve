@@ -36,10 +36,10 @@ export const handlers: HttpHandler[] = [
     if (!user) return problem(401, 'MSG07');
     if (!canSeeMySolutions(roles)) return problem(403, 'MSG08');
     const all = MY_SOLUTIONS[user] ?? [];
-    const counts: Record<string, number> = Object.fromEntries(STATUS_VALUES.map((s) => [s, 0]));
+    const counts: Record<string, number> = Object.fromEntries(SUMMARY_STATUSES.map((s) => [s, 0]));
     const byId = new Map<string, string>();
     for (const r of all) {
-      counts[r.status] = (counts[r.status] ?? 0) + 1;
+      if (r.status in counts) counts[r.status] = (counts[r.status] ?? 0) + 1;
       byId.set(r.projectId, r.projectName);
     }
     const projects = [...byId]
@@ -119,6 +119,15 @@ export const handlers: HttpHandler[] = [
 ];
 
 const STATUS_VALUES: string[] = Object.values(TicketStatus);
+/** The six statuses counted by MySolutionSummary (identity spec AC-003.8, AC-003.18, AC-003.21); DRAFT and NEEDS_UPDATE are excluded. */
+const SUMMARY_STATUSES = [
+  'PENDING_REVIEW',
+  'CHANGES_REQUESTED',
+  'PUBLISHED',
+  'REJECTED',
+  'UNPUBLISHED',
+  'EXPIRED',
+] as const;
 
 /** Restores this feature's mock data to its starting state — called after every test (src/test/setup.ts). */
 export function resetMockData(): void {

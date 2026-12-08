@@ -1,10 +1,12 @@
 package vn.tsolve.identity.repository;
 
+import java.sql.Types;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -84,6 +86,18 @@ public class UserRoleUpdateRepository {
                 """, Map.of(), Long.class);
     }
 
+    public void lockProjectMemberships(UUID userId) {
+        // Sync takes the same tenant update lock and must lock membership rows before reconciling them.
+        jdbc.query("""
+                SELECT m.project_id, m.user_id FROM project_membership m
+                WHERE m.project_id IN (
+                    SELECT own.project_id FROM project_membership own
+                    JOIN project p ON p.public_id = own.project_id
+                    WHERE own.user_id = :user AND own.role_in_project = 'PROJECT_MANAGER' AND p.status = 'ACTIVE')
+                ORDER BY m.project_id, m.user_id FOR UPDATE OF m
+                """, Map.of("user", userId), (rs, row) -> rs.getObject(1, UUID.class));
+    }
+
     public void lockRecipients(Collection<UUID> ids) {
         if (!ids.isEmpty()) {
             jdbc.query(
@@ -91,22 +105,6 @@ public class UserRoleUpdateRepository {
                     Map.of("ids", ids),
                     (rs, row) -> rs.getObject(1, UUID.class));
         }
-    }
-
-    public void transferProject(UUID userId, UUID projectId, UUID recipientId, boolean retainMember) {
-        if (retainMember) {
-            jdbc.update(
-                    "UPDATE project_membership SET role_in_project = 'MEMBER' WHERE user_id = :user AND project_id = :project",
-                    Map.of("user", userId, "project", projectId));
-        } else {
-            jdbc.update(
-                    "DELETE FROM project_membership WHERE user_id = :user AND project_id = :project",
-                    Map.of("user", userId, "project", projectId));
-        }
-        jdbc.update("""
-                INSERT INTO project_membership(user_id, project_id, role_in_project) VALUES (:user, :project, 'PROJECT_MANAGER')
-                ON CONFLICT (user_id, project_id) DO UPDATE SET role_in_project = 'PROJECT_MANAGER'
-                """, Map.of("user", recipientId, "project", projectId));
     }
 
     public void transferSpace(UUID spaceId, UUID recipientId) {
@@ -117,29 +115,31 @@ public class UserRoleUpdateRepository {
                 """, Map.of("user", recipientId, "space", spaceId));
     }
 
-    public void removeMembers(UUID userId) {
-        jdbc.update(
-                "DELETE FROM project_membership WHERE user_id = :user AND role_in_project = 'MEMBER'",
-                Map.of("user", userId));
-    }
-
     public void updateStatus(UUID userId, AccountStatus status) {
-        jdbc.update(
-                "UPDATE app_user SET status = :status WHERE id = :id", Map.of("id", userId, "status", status.name()));
+        jdbc.update("""
+                UPDATE app_user SET status = :status,
+                    deactivation_reason = CASE WHEN :status = 'DEACTIVATED' THEN 'ADMIN' ELSE NULL END
+                WHERE id = :id
+                """, Map.of("id", userId, "status", status.name()));
     }
 
-    public void replaceAssignments(UUID userId, Collection<Role> roles, Long departmentId, Collection<UUID> spaces) {
-        jdbc.update("DELETE FROM user_role WHERE user_id = :user", Map.of("user", userId));
+    public void replaceAssignments(
+            UUID userId, Collection<Role> roles, Long departmentId, Collection<UUID> spaces, boolean editDepartment) {
+        jdbc.update("""
+                DELETE FROM user_role WHERE user_id = :user AND role IN ('ADMIN', 'KNOWLEDGE_MANAGER')
+                """, Map.of("user", userId));
         for (Role role : roles) {
-            if (role != Role.EMPLOYEE) {
+            if (role == Role.ADMIN || role == Role.KNOWLEDGE_MANAGER) {
                 jdbc.update(
                         "INSERT INTO user_role(user_id, role, assigned_at) VALUES (:user, :role, now())",
                         Map.of("user", userId, "role", role.name()));
             }
         }
-        var department = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("user", userId)
-                .addValue("department", departmentId, java.sql.Types.BIGINT);
-        jdbc.update("UPDATE app_user SET department_id = :department WHERE id = :user", department);
+        if (editDepartment) {
+            var department =
+                    new MapSqlParameterSource("user", userId).addValue("department", departmentId, Types.BIGINT);
+            jdbc.update("UPDATE app_user SET department_id = :department WHERE id = :user", department);
+        }
         if (spaces.isEmpty()) {
             removeSpaceAssignments(userId);
         } else {

@@ -19,6 +19,7 @@ import {
 import { resetReviewState, reviewStore, type ReviewHistoryEntry } from './state';
 import { expiredHandlers } from './expired-handlers';
 import { historyHandlers } from './history-handlers';
+import { needsUpdateHandlers } from './needs-update-handlers';
 
 export const resetMockData = resetReviewState;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -165,6 +166,7 @@ async function decide(
 export const handlers: HttpHandler[] = [
   ...historyHandlers,
   ...expiredHandlers,
+  ...needsUpdateHandlers,
   http.get('*/api/v1/review-queue', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
     const user = await actor();
@@ -208,8 +210,22 @@ export const handlers: HttpHandler[] = [
       workspaceId: _workspaceId,
       enteredQueueAt: _enteredQueueAt,
       jiraStatus: _jiraStatus,
-      ...detail
+      version: _version,
+      enteredNeedsUpdateAt: _enteredNeedsUpdateAt,
+      reportCount: _reportCount,
+      helpfulRate: _helpfulRate,
+      ratingCount: _ratingCount,
+      wrongMarkCount: _wrongMarkCount,
+      assigneeId: _assigneeId,
+      assigneeName: _assigneeName,
+      openVersionStatus: _openVersionStatus,
+      status,
+      ...rest
     } = ticket;
+    const detail: ReviewTicketDetail = {
+      ...rest,
+      status: status === 'NEEDS_UPDATE' ? 'PUBLISHED' : status,
+    };
     return HttpResponse.json<ReviewTicketDetail>(detail);
   }),
   // AI check (STORY-015): the decisions' scope, refused before the "AI" answers; stores nothing.

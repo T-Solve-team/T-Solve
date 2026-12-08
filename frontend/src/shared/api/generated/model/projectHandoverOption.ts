@@ -9,6 +9,9 @@
 import type { UserAccount } from './userAccount';
 import type { UserProject } from './userProject';
 
+/**
+ * An Active Project of which this Account is the only Active Project Manager. Recipients is always empty.
+ */
 export interface ProjectHandoverOption {
   project: UserProject;
   recipients: UserAccount[];

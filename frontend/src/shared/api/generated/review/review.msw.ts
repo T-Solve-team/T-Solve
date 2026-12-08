@@ -11,17 +11,27 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import { ReviewHistoryDecision, TicketSource, TicketStatus } from '../model';
+import {
+  OpenVersionStatus,
+  ReviewHistoryDecision,
+  SolutionScope,
+  TicketSource,
+  TicketStatus,
+} from '../model';
 import type {
   AiReviewResult,
   ApproveTicketsRequest,
+  AssignUpdateRequest,
   ExpiredTicketPage,
+  NeedsUpdateAssignee,
+  NeedsUpdateTicketPage,
   RejectTicketsRequest,
   RequestChangesRequest,
   ReviewDecisionResult,
   ReviewHistoryPage,
   ReviewQueuePage,
   ReviewTicketDetail,
+  StillRightRequest,
   TicketIdList,
 } from '../model';
 
@@ -47,6 +57,10 @@ export const getGetReviewTicketDetailResponseMock = (
   ]),
   source: faker.helpers.arrayElement(Object.values(TicketSource)),
   status: faker.helpers.arrayElement(Object.values(TicketStatus)),
+  solutionScope: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(Object.values(SolutionScope)),
+    undefined,
+  ]),
   authorId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   authorName: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -122,7 +136,7 @@ export const getGetReviewHistoryResponseMock = (
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
       decision: faker.helpers.arrayElement(Object.values(ReviewHistoryDecision)),
-      actorId: faker.string.uuid(),
+      actorId: faker.helpers.arrayElement([faker.string.uuid(), null]),
       actorName: faker.string.alpha({ length: { min: 10, max: 20 } }),
       authorName: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -198,6 +212,69 @@ export const getGetExpiredTicketIdsResponseMock = (
   ),
   ...overrideResponse,
 });
+
+export const getListNeedsUpdateTicketsResponseMock = (
+  overrideResponse: Partial<Extract<NeedsUpdateTicketPage, object>> = {},
+): NeedsUpdateTicketPage => ({
+  content: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      ticketId: faker.string.uuid(),
+      sourceTicketId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      version: faker.number.int({ min: 1 }),
+      title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      project: {
+        projectId: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+      department: {
+        departmentId: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+      writerName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      enteredNeedsUpdateAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      reportCount: faker.number.int({ min: 0 }),
+      helpfulRate: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+      ratingCount: faker.number.int({ min: 0 }),
+      wrongMarkCount: faker.number.int({ min: 0 }),
+      assigneeId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      assigneeName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      openVersionStatus: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(OpenVersionStatus)),
+        null,
+      ]),
+    }),
+  ),
+  page: {
+    size: faker.number.int(),
+    number: faker.number.int(),
+    totalElements: faker.number.int(),
+    totalPages: faker.number.int(),
+  },
+  ...overrideResponse,
+});
+
+export const getListNeedsUpdateAssigneesResponseMock = (): NeedsUpdateAssignee[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    id: faker.string.uuid(),
+    fullName: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    email: faker.internet.email(),
+  }));
+
+export const getMarkStillRightResponseMock = (
+  overrideResponse: Partial<Extract<ReviewDecisionResult, object>> = {},
+): ReviewDecisionResult => ({ count: faker.number.int(), ...overrideResponse });
 
 export const getSendBackTicketsResponseMock = (
   overrideResponse: Partial<Extract<ReviewDecisionResult, object>> = {},
@@ -378,6 +455,99 @@ export const getGetExpiredTicketIdsMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getGetExpiredTicketIdsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListNeedsUpdateTicketsMockHandler = (
+  overrideResponse?:
+    | NeedsUpdateTicketPage
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<NeedsUpdateTicketPage> | NeedsUpdateTicketPage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/needs-update-tickets',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListNeedsUpdateTicketsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListNeedsUpdateAssigneesMockHandler = (
+  overrideResponse?:
+    | NeedsUpdateAssignee[]
+    | ((
+        info: Parameters<HttpResponseResolver<{ ticketId: string }>>[0],
+      ) => Promise<NeedsUpdateAssignee[]> | NeedsUpdateAssignee[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ ticketId: string }>(
+    '*/api/v1/needs-update-tickets/:ticketId/assignees',
+    async (info: Parameters<HttpResponseResolver<{ ticketId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListNeedsUpdateAssigneesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getAssignUpdateMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, AssignUpdateRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<PathParams, AssignUpdateRequest>(
+    '*/api/v1/reviews/assign-update',
+    async (info: Parameters<HttpResponseResolver<PathParams, AssignUpdateRequest>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getMarkStillRightMockHandler = (
+  overrideResponse?:
+    | ReviewDecisionResult
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, StillRightRequest>>[0],
+      ) => Promise<ReviewDecisionResult> | ReviewDecisionResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<PathParams, StillRightRequest>(
+    '*/api/v1/reviews/still-right',
+    async (info: Parameters<HttpResponseResolver<PathParams, StillRightRequest>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getMarkStillRightResponseMock(),
         { status: 200 },
       );
     },
@@ -603,6 +773,10 @@ export const getReviewMock = () => [
   getGetReviewHistoryMockHandler(),
   getGetExpiredTicketsMockHandler(),
   getGetExpiredTicketIdsMockHandler(),
+  getListNeedsUpdateTicketsMockHandler(),
+  getListNeedsUpdateAssigneesMockHandler(),
+  getAssignUpdateMockHandler(),
+  getMarkStillRightMockHandler(),
   getSendBackTicketsMockHandler(),
   getUnpublishTicketsMockHandler(),
   getRepublishTicketsMockHandler(),

@@ -1,11 +1,14 @@
 import { Descriptions, Flex, Typography } from 'antd';
 import { Link } from 'react-router';
 import { formatDateTime } from '@/shared/lib';
+import { UserAccountSource } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { ErrorState, LoadingState, SectionCard, StatusTag } from '@/shared/ui';
 import { useUserDetail } from '../hooks/useUserDetail';
 import { UserStatusActions } from './UserStatusActions';
+import { FromJiraLabel } from './FromJiraLabel';
+import { UserMarks } from './UserMarks';
 import { UserRolesForm } from './UserRolesForm';
 
 type UserAccountDetailProps = { userId: string };
@@ -16,6 +19,7 @@ export function UserAccountDetail({ userId }: UserAccountDetailProps) {
   if (detail.isError)
     return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
   const user = detail.data;
+  const isJira = user.source === UserAccountSource.JIRA;
   return (
     <Flex vertical gap="middle">
       <Flex justify="space-between" align="center" wrap>
@@ -26,9 +30,36 @@ export function UserAccountDetail({ userId }: UserAccountDetailProps) {
         <Descriptions
           column={1}
           items={[
-            { key: 'fullName', label: 'Full name', children: user.fullName ?? '' },
-            { key: 'email', label: 'Email', children: user.email },
-            { key: 'status', label: 'Status', children: <StatusTag status={user.status} /> },
+            {
+              key: 'fullName',
+              label: 'Full name',
+              children: (
+                <Flex gap="small" wrap>
+                  {user.fullName ?? ''}
+                  {isJira && <FromJiraLabel />}
+                </Flex>
+              ),
+            },
+            {
+              key: 'email',
+              label: 'Email',
+              children: (
+                <Flex gap="small" wrap>
+                  {user.email}
+                  {isJira && <FromJiraLabel />}
+                </Flex>
+              ),
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              children: (
+                <Flex gap="small" wrap align="center">
+                  <StatusTag status={user.status} />
+                  <UserMarks user={user} />
+                </Flex>
+              ),
+            },
             {
               key: 'lastSignIn',
               label: 'Last sign-in',

@@ -17,6 +17,7 @@ import type {
   ChatbotAsk,
   ChatbotConversation,
   ChatbotConversationSummaryPage,
+  ChatbotIssueAccess,
   ChatbotIssueDraft,
   ChatbotIssueRequest,
   ChatbotJiraIssue,
@@ -108,6 +109,13 @@ export const getGetChatbotConversationResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 60 } }),
         undefined,
       ]),
+      jiraIssue: faker.helpers.arrayElement([
+        {
+          issueKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          issueUrl: faker.internet.url(),
+        },
+        undefined,
+      ]),
     },
     rating: faker.helpers.arrayElement([
       faker.helpers.arrayElement(['HELPFUL', 'NOT_HELPFUL'] as const),
@@ -174,6 +182,13 @@ export const getAskChatbotResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 60 } }),
     undefined,
   ]),
+  jiraIssue: faker.helpers.arrayElement([
+    {
+      issueKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      issueUrl: faker.internet.url(),
+    },
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -186,6 +201,10 @@ export const getListUnavailableCitedDocumentsResponseMock = (
   ).map(() => faker.string.uuid()),
   ...overrideResponse,
 });
+
+export const getGetChatbotIssueAccessResponseMock = (
+  overrideResponse: Partial<Extract<ChatbotIssueAccess, object>> = {},
+): ChatbotIssueAccess => ({ jiraAccountMatched: faker.datatype.boolean(), ...overrideResponse });
 
 export const getDraftChatbotIssueResponseMock = (
   overrideResponse: Partial<Extract<ChatbotIssueDraft, object>> = {},
@@ -375,6 +394,30 @@ export const getRemoveChatbotAnswerRatingMockHandler = (
   );
 };
 
+export const getGetChatbotIssueAccessMockHandler = (
+  overrideResponse?:
+    | ChatbotIssueAccess
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<ChatbotIssueAccess> | ChatbotIssueAccess),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/chatbot/issue-access',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetChatbotIssueAccessResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getDraftChatbotIssueMockHandler = (
   overrideResponse?:
     | ChatbotIssueDraft
@@ -432,6 +475,7 @@ export const getChatbotMock = () => [
   getListUnavailableCitedDocumentsMockHandler(),
   getRateChatbotAnswerMockHandler(),
   getRemoveChatbotAnswerRatingMockHandler(),
+  getGetChatbotIssueAccessMockHandler(),
   getDraftChatbotIssueMockHandler(),
   getCreateChatbotIssueMockHandler(),
 ];

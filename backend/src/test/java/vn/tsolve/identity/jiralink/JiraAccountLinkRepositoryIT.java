@@ -14,13 +14,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 
 /**
- * The shape of {@code jira_account_links} in a company database (AC-001.71). The writes and the replace rule are
- * driven end to end in {@code JiraLinkControllerTest}; this class guards what only the database can enforce.
+ * The shape of {@code jira_account_links} in a company database (AC-001.77 to AC-001.79).
  */
 @SpringBootTest
 @Import(TwoTenantDatabases.class)
@@ -49,8 +50,8 @@ class JiraAccountLinkRepositoryIT {
     }
 
     @Test
-    @DisplayName("AC-001.71 edge 1 jira_account_links has no workspace_id column and tracker_account_id is unique")
-    void hasNoWorkspaceIdAndTrackerAccountIdIsUnique() {
+    @DisplayName("AC-001.79 jira_account_links has no workspace_id column and tracker_account_id is unique")
+    void hasNoWorkspaceIdAndTrackerAccountIdIsUnique_AC_001_79() {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
 
         List<String> columns = db.queryForList(
@@ -97,6 +98,35 @@ class JiraAccountLinkRepositoryIT {
 
         assertThat(links.find("jira-acct-1")).contains(new JiraAccountLink("jira-acct-1", account, linkedAt));
         assertThat(links.find("jira-acct-2")).isEmpty();
+    }
+
+    @Test
+    void replacesLinksInOneTransaction_AC_001_79() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        UUID account = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        for (UUID id : List.of(account, other)) {
+            db.update(
+                    "INSERT INTO app_user (id, email, status, created_at) VALUES (?, ?, 'ACTIVE', now())",
+                    id,
+                    id + "@acme.example");
+        }
+        var links = new JiraAccountLinkRepository(db);
+        var transaction = new TransactionTemplate(new JdbcTransactionManager(db.getDataSource()));
+        Instant linkedAt = Instant.parse("2026-12-08T00:00:00Z");
+        var original = new JiraAccountLink("original", account, linkedAt);
+        var replacement = new JiraAccountLink("replacement", account, linkedAt);
+        links.upsert(original);
+        links.upsert(new JiraAccountLink("replacement", other, linkedAt));
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(
+                        ignored -> links.upsert(new JiraAccountLink("x".repeat(129), account, linkedAt))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(links.find("original")).contains(original);
+
+        transaction.executeWithoutResult(ignored -> links.upsert(replacement));
+        assertThat(links.find("original")).isEmpty();
+        assertThat(links.find("replacement")).contains(replacement);
     }
 
     @Test
