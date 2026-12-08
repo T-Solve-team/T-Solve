@@ -3429,6 +3429,20 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/chatbot/issue-access:
+    get:
+      tags: [chatbot]
+      operationId: getChatbotIssueAccess
+      summary: Check whether the signed-in user has a linked Jira account.
+      responses:
+        '200':
+          description: Whether the user's account matches a Jira account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatbotIssueAccess'
+        '401':
+          $ref: '#/components/responses/Problem'
   /api/v1/chatbot/answers/{answerId}/issue-draft:
     parameters:
       - name: answerId
@@ -6349,6 +6363,9 @@ components:
           description: >-
             A short AI-written name for a new conversation (chatbot AC-009.9); only on the answer to a first
             question that the classifier named. The server also stores it as the conversation title (AC-013.1), else the question.
+        jiraIssue:
+          description: The created Jira issue, present only on a saved conversation turn when the Jira site is readable.
+          $ref: '#/components/schemas/ChatbotJiraIssue'
     ChatbotCitation:
       description: A source of an answer. A ticket source carries only its Solution, never the ticket's details (GBR-36).
       oneOf:
@@ -6386,7 +6403,7 @@ components:
           $ref: '#/components/schemas/CitedSolution'
     CitedSolution:
       type: object
-      required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability]
+      required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability, status]
       properties:
         symptoms:
           type: [string, 'null']
@@ -6398,6 +6415,9 @@ components:
           type: [string, 'null']
         scopeOfApplicability:
           type: [string, 'null']
+        status:
+          type: string
+          enum: [PUBLISHED, NEEDS_UPDATE]
     ChatbotRating:
       type: object
       required: [rating]
@@ -6414,6 +6434,12 @@ components:
           items:
             type: string
             format: uuid
+    ChatbotIssueAccess:
+      type: object
+      required: [jiraAccountMatched]
+      properties:
+        jiraAccountMatched:
+          type: boolean
     ChatbotIssueDraft:
       type: object
       required: [summary, description, departmentId, departments]

@@ -10,4 +10,5 @@ public record RetrievedSolution(
         String resolutionSteps,
         String workaround,
         String scopeOfApplicability,
+        String status,
         double similarity) {}

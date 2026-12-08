@@ -1,11 +1,25 @@
-import { Button } from 'antd';
+import { ExportOutlined } from '@ant-design/icons';
+import { Button, Flex, Typography, type FormInstance } from 'antd';
 import { useId } from 'react';
-import type { ChatbotAnswer } from '@/shared/api';
-import { msg } from '@/shared/messages';
+import type { ChatbotAnswer, ChatbotIssueDraft, ChatbotIssueRequest } from '@/shared/api';
+import { msg, type MsgParams } from '@/shared/messages';
+import type { InlineIssueErrorCode, IssueFormValues } from '../hooks/useChatbotIssue';
 import type { ChatTurn } from '../model';
 import { CitationList } from './CitationList';
+import { CreateIssueCard } from './CreateIssueCard';
 import { RatingButtons } from './RatingButtons';
 import styles from './Conversation.module.css';
+
+export type AnswerIssueControls = {
+  jiraAccountMatched?: boolean;
+  isDrafting: boolean;
+  openDraft?: ChatbotIssueDraft;
+  inlineError?: { code: InlineIssueErrorCode; params: MsgParams };
+  isCreating: boolean;
+  onStartDraft: () => void;
+  onCreateIssue: (values: ChatbotIssueRequest, form: FormInstance<IssueFormValues>) => void;
+  onCancelIssue: () => void;
+};
 
 type ChatAnswerProps = {
   answer: ChatbotAnswer;
@@ -17,6 +31,7 @@ type ChatAnswerProps = {
   onRate: (rating: ChatTurn['rating']) => void;
   highlightedCitationId?: string;
   onHighlightCitation: (id: string) => void;
+  issue?: AnswerIssueControls;
 };
 
 const ANSWER_MESSAGES = {
@@ -38,9 +53,10 @@ export function ChatAnswer({
   onRate,
   highlightedCitationId,
   onHighlightCitation,
+  issue,
 }: ChatAnswerProps) {
   const citationPrefix = useId();
-  const { outcome } = answer;
+  const { outcome, jiraIssue } = answer;
   const isAnswered = outcome === 'ANSWERED';
   const canRate = isAnswered || outcome === 'NO_SOURCE';
 
@@ -87,7 +103,51 @@ export function ChatAnswer({
           highlightedId={highlightedCitationId}
         />
       )}
-      {canRate && <RatingButtons rating={rating} disabled={isRating} onRate={onRate} />}
+      {canRate && (
+        <>
+          <Flex align="center" gap="small" wrap>
+            <RatingButtons rating={rating} disabled={isRating} onRate={onRate} />
+            {jiraIssue ? (
+              <a
+                href={jiraIssue.issueUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={styles.issueLink}
+              >
+                {jiraIssue.issueKey}
+                <ExportOutlined aria-hidden />
+              </a>
+            ) : (
+              issue?.jiraAccountMatched === true && (
+                <Button
+                  size="small"
+                  type={outcome === 'NO_SOURCE' ? 'primary' : 'default'}
+                  loading={issue.isDrafting}
+                  disabled={Boolean(issue.openDraft) || issue.isCreating}
+                  onClick={issue.onStartDraft}
+                >
+                  {outcome === 'NO_SOURCE' ? 'Create issue' : msg('MSG145')}
+                </Button>
+              )
+            )}
+          </Flex>
+          {!jiraIssue && issue?.jiraAccountMatched === false && (
+            <Typography.Text type="secondary" className={styles.issueHint}>
+              {msg('MSG_NEW_CHATBOT_1')}
+            </Typography.Text>
+          )}
+          {!jiraIssue && issue?.openDraft && (
+            <CreateIssueCard
+              key={answer.answerId}
+              draft={issue.openDraft}
+              inlineError={issue.inlineError}
+              isSubmitting={issue.isCreating}
+              onSubmit={issue.onCreateIssue}
+              onCancel={issue.onCancelIssue}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 }

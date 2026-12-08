@@ -159,6 +159,23 @@ class TicketReportApiIT {
     }
 
     @Test
+    void acceptsStrippedAndCodePointReasonsUpToLimit_AC_012_2() throws Exception {
+        String padded = "  " + "x".repeat(1000) + "  ";
+        postReport(ticket, "{\"reason\":\"" + padded + "\"}").andExpect(status().isCreated());
+        assertThat(db.queryForObject("select reason from ticket_report where ticket_id = ?", String.class, ticket))
+                .isEqualTo("x".repeat(1000));
+
+        UUID emojiTicket = insertTicket(db, project, "PUBLISHED");
+        postReport(emojiTicket, "{\"reason\":\"" + "😀".repeat(1001) + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG02"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("reason"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"));
+        postReport(emojiTicket, "{\"reason\":\"" + "😀".repeat(1000) + "\"}").andExpect(status().isCreated());
+        assertThat(statusOf(emojiTicket)).isEqualTo("NEEDS_UPDATE");
+    }
+
+    @Test
     void rejectsNonPublishedStatusWithConflict_AC_012_3() throws Exception {
         db.update("update ticket set status = 'NEEDS_UPDATE' where ticket_id = ?", ticket);
 

@@ -379,8 +379,8 @@
         "ticket-detail-feedback": "evaluating",
         "search-start-layout": "evaluating",
         "nullable-sections": "passing",
-        "feedback-event-counts": "pending",
-        "member-project-scope": "pending",
+        "feedback-event-counts": "evaluating",
+        "member-project-scope": "evaluating",
         "solutions-contract-mocks": "pending",
         "solutions-table": "pending",
         "solutions-search": "pending",
@@ -396,7 +396,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "8f9146c1a38397eaf17de32bd3f8607b8b3ebb53"
+        "default": "63a125ca90d5733e1ef52d44cf5b93d6a3d086e5"
       }
     },
     "triage": {
@@ -462,7 +462,10 @@
         "answer-sources": "passing",
         "rag-eval-runner": "passing",
         "nullable-cited-sections": "passing",
-        "answer-quality-kan-492": "evaluating"
+        "answer-quality-kan-492": "evaluating",
+        "needs-update-citations": "evaluating",
+        "issue-access-api": "evaluating",
+        "create-issue-ui": "evaluating"
       },
       "lastUpdated": "2026-12-08T10:13:47.444Z",
       "branch": "feat/chatbot",
@@ -470,7 +473,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "6277172b4ad06907d75c649c6c4b36fd8f5661e4"
+        "default": "2a534818e83ef72d109efcc49260ac859eacdd3c"
       }
     },
     "jira-app": {
@@ -666,15 +669,19 @@
         "solution-draft": "passing",
         "solution-rewrite": "passing",
         "solution-review-fixes": "passing",
-        "draft-leaves-unknown-empty": "passing"
+        "draft-leaves-unknown-empty": "passing",
+        "draft-on-resolve": "evaluating",
+        "merge-candidate": "evaluating",
+        "sensitive-data-scan": "evaluating",
+        "batch-ai-fill": "evaluating"
       },
-      "lastUpdated": "2026-11-27T12:12:11.102Z",
+      "lastUpdated": "2026-12-08T14:14:00.365Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "54224653b22b6612f6a8aa2c9198e9a749b942cc"
+        "default": "0f849acf7a7d4ad2007503a574a853be0bc4800b"
       }
     },
     "tracker": {

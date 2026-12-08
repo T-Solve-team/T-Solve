@@ -2,11 +2,13 @@ package vn.tsolve.search.feedback.service.impl;
 
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.search.feedback.dto.TicketFeedbackRequest;
+import vn.tsolve.search.feedback.event.TicketFeedbackChangedEvent;
 import vn.tsolve.search.feedback.repository.FeedbackTicketRepository;
 import vn.tsolve.search.feedback.repository.TicketFeedbackRepository;
 import vn.tsolve.search.feedback.service.TicketFeedbackService;
@@ -17,12 +19,17 @@ public class TicketFeedbackServiceImpl implements TicketFeedbackService {
     private final FeedbackTicketRepository tickets;
     private final TicketFeedbackRepository feedback;
     private final VisibleScope visibleScope;
+    private final ApplicationEventPublisher events;
 
     public TicketFeedbackServiceImpl(
-            FeedbackTicketRepository tickets, TicketFeedbackRepository feedback, VisibleScope visibleScope) {
+            FeedbackTicketRepository tickets,
+            TicketFeedbackRepository feedback,
+            VisibleScope visibleScope,
+            ApplicationEventPublisher events) {
         this.tickets = tickets;
         this.feedback = feedback;
         this.visibleScope = visibleScope;
+        this.events = events;
     }
 
     @Override
@@ -38,5 +45,6 @@ public class TicketFeedbackServiceImpl implements TicketFeedbackService {
         String comment = request.comment() == null ? null : request.comment().trim();
         if (comment != null && comment.isBlank()) comment = null;
         feedback.upsert(ticket.getId(), user.id(), request.isHelpful() ? "HELPFUL" : "NOT_HELPFUL", comment, "WEB");
+        events.publishEvent(new TicketFeedbackChangedEvent(ticket.getPublicId()));
     }
 }

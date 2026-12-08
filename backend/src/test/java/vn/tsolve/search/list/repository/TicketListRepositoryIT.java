@@ -162,7 +162,8 @@ class TicketListRepositoryIT {
         ticket(project(deleted, "OLD"), "OLD-1", "REJECTED", USER.id(), "Deleted Department");
         ticket(UUID.randomUUID(), "ORPHAN-1", "PUBLISHED", USER.id(), "No Project");
         when(scope.of(any()))
-                .thenReturn(new VisibleScope.Scope(Set.of(department), Set.of(managedProject), Optional.of(USER.id())));
+                .thenReturn(new VisibleScope.Scope(
+                        Set.of(department), Set.of(managedProject), Set.of(managedProject), Optional.of(USER.id())));
     }
 
     @Test

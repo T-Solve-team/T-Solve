@@ -30,6 +30,7 @@ public class SolutionRetrievalImpl implements SolutionRetrieval {
                         row.getResolutionSteps(),
                         blankToNull(row.getWorkaround()),
                         blankToNull(row.getScopeOfApplicability()),
+                        row.getStatus(),
                         row.getSimilarity()))
                 .toList();
     }

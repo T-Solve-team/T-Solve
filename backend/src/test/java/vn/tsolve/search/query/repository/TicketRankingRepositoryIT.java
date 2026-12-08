@@ -288,7 +288,7 @@ class TicketRankingRepositoryIT {
     }
 
     private Scope scope() {
-        return new Scope(Set.of(department, deletedDepartment), Set.of(), Optional.empty());
+        return new Scope(Set.of(department, deletedDepartment), Set.of(), Set.of(), Optional.empty());
     }
 
     private static float[] queryVector() {

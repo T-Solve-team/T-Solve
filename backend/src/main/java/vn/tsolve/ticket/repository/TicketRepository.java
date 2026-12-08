@@ -70,6 +70,10 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             """)
     boolean hasOpenVersion(@Param("id") UUID id);
 
+    /** Highest version number already used by any Ticket with this Ticket ID, including Rejected rows (BUG-433). */
+    @Query("select coalesce(max(t.version), 0) from Ticket t where t.ticketId = :ticketId")
+    int findMaxVersionByTicketId(@Param("ticketId") String ticketId);
+
     /** Which of these Tickets have a Published or open newer version, so Re-publish must refuse them (D51). */
     @Query("""
             select distinct t.replacesTicketId from Ticket t

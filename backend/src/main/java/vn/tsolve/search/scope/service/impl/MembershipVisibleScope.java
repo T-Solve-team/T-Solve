@@ -42,11 +42,15 @@ public class MembershipVisibleScope implements VisibleScope {
                 .filter(department -> access.canAccessDepartment(accountId, department.getPublicId()))
                 .map(ScopeTicketRepository.ActiveDepartment::getDepartmentId)
                 .collect(Collectors.toUnmodifiableSet());
-        Set<UUID> managed = memberships.findProjects(accountId).stream()
+        var projectMemberships = memberships.findProjects(accountId);
+        Set<UUID> managed = projectMemberships.stream()
                 .filter(membership -> membership.roleInProject() == ProjectRole.PROJECT_MANAGER)
                 .map(ProjectMembership::projectId)
                 .collect(Collectors.toUnmodifiableSet());
         Set<Long> managedProjects = managed.isEmpty() ? Set.of() : repository.projectIds(managed);
-        return new Scope(departments, managedProjects, Optional.of(accountId));
+        Set<UUID> member =
+                projectMemberships.stream().map(ProjectMembership::projectId).collect(Collectors.toUnmodifiableSet());
+        Set<Long> memberProjects = member.equals(managed) ? managedProjects : repository.projectIds(member);
+        return new Scope(departments, managedProjects, memberProjects, Optional.of(accountId));
     }
 }
