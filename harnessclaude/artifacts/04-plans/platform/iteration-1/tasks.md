@@ -1159,6 +1159,82 @@ another Workspace in another case → `MSG138` (AC_013_25), two Workspaces with 
 
 ---
 
+## Task 7c: New ownership on a fresh volume and in local development
+
+**Story:** STORY-001
+**Feature:** new-server-ownership
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-255 (one PR with Tasks 7a, 7b and 7d)
+**After this task you can:** run `docker compose down -v` once, then `up`, and see in `psql \l` that `DB_NAME` is owned
+by `DB_MIGRATION_USER`; start the backend with `dev` and use `acme.localhost` and `beta.localhost` as before.
+**Covers:** AC-001.26, AC-001.28 (the runtime user cannot write `tenant_identity`), AC-001.32 (the runtime user does not
+own the tables a policy depends on), AC-001.33.
+**Design:** Roles and grants — Who owns `DB_NAME` (ownership, init grants, safety net, `dev`, no routing, local volume;
+answers Q1, Q2, Q4, Q5).
+**Description:** `10-tsolve-dbs.sh`: `ensure_db` takes the user that gets `CONNECT` as a third argument; a new `DB_NAME`
+is owned by `DB_MIGRATION_USER`; an existing one keeps its owner (no `ALTER DATABASE … OWNER`); on every run the grant
+and default-privilege step inside `DB_NAME` and the revoke on `tenant_identity` when it exists and `DB_USER` does not own
+it. New `application-dev.yml`: the datasource connects as the owner. `application.yml`: `spring.liquibase.user/password`
+are the owner values; a context without `DB_MIGRATION_*` set starts as it does today (check the existing ITs). README
+"Local development": the one-time `down -v` reset; `dev` runs as the owner; without routing use `dev` (otherwise no row
+is visible). `.env.example` comments: `DB_USER` is the runtime user, `dev` uses `DB_MIGRATION_*`. `e2e/README.md`: one
+note saying the same. Do not change the row guard or any policy.
+**Edge rows (Critical/High):** #120 (an existing owner is not replaced), #121 (no write on `tenant_identity`).
+**Tests (about 6):** `DataPlaneRolesIT`: `DB_NAME` is owned by the owner role and the other three by their own users;
+the owner is refused on the Keycloak, Jobs and Registry databases and allowed on `DB_NAME`; `DB_USER` connects to
+`DB_NAME` only (AC_001_26, AC_001_33); a table the owner creates is readable and writable by `DB_USER`, which cannot
+`CREATE TABLE` in `public` or `TRUNCATE` (42501, AC_001_32); a second run exits 0 and keeps the owner, and a probe
+database pre-created `OWNER DB_USER` (run with a `DB_NAME` override) keeps it, then is dropped; after the owner creates
+`tenant_identity` and the script runs, `DB_USER` gets 42501 on INSERT (AC_001_28). `LocalDatabaseUsersTest`: with `dev`
+the datasource user is the owner; without it the datasource user is `DB_USER` and the Liquibase user is the owner.
+**Files:**
+- Modify: `infra/postgres/init/10-tsolve-dbs.sh`, `backend/src/main/resources/application.yml`, `.env.example`,
+  `infra/README.md` (Local development), `e2e/README.md`
+- Create: `backend/src/main/resources/application-dev.yml`
+- Test: `backend/src/test/java/vn/tsolve/platform/DataPlaneRolesIT.java` (modify), `LocalDatabaseUsersTest.java` (new,
+  same folder)
+**Dependencies:** Tasks 1, 5, 6-2.
+**Estimated size:** small
+**Done when:** `DataPlaneRolesIT` and `LocalDatabaseUsersTest` pass.
+
+---
+
+## Task 7d: New server: the first migration, `tenant_identity` and then the Registry row
+
+**Story:** STORY-001
+**Feature:** new-server-bootstrap
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-255 (one PR with Tasks 7a, 7b and 7c)
+**After this task you can:** on an empty volume with routing on, start `db`, `db-init` and `backend`, run
+`registry-adopt-workspace.sh` once, and see `DB_NAME` migrated, `tenant_identity` written, the Registry row there with
+its `schema_version`, and `seed-first-admin.sh` working without a restart.
+**Covers:** AC-001.28 (the row is written, then writes revoked), AC-001.32; fixes BUG-434.
+**Design:** Roles and grants — Who owns `DB_NAME` (new server; answer Q3).
+**Description:** `TenantBootstrapCli` (values by environment, none on argv, no password in the output; the
+`RegistryPasswordCli` pattern): connected as `DB_MIGRATION_USER`, `TenantMigrator.apply` on `DB_NAME`, then in one
+transaction `tenant_identity` = `TSOLVE_DEMO_WORKSPACE_ID` (`ON CONFLICT DO NOTHING`), refuse another id, revoke
+`INSERT, UPDATE, DELETE, TRUNCATE` from `DB_USER`; print the last changeset id. `registry-adopt-workspace.sh`: the
+fresh branch of the design (owner owns `DB_NAME`, no Registry row, and no `databasechangelog` or no identity row), then
+the script goes on as today; refuse and point to the hand-over when the changelog is missing and `DB_USER` owns the
+database. README section 4 "New server": the order `db`, `db-init`, `backend`, adopt, first Admin.
+`TenantDatabaseProvisioner` stays unchanged.
+**Edge rows (Critical/High):** #121, #122 (a stopped bootstrap finishes on a rerun), #123 (another identity is refused).
+**Tests (about 8):** `TenantBootstrapCliIT` (shared `PostgresTestBase` container, its own probe database): migrates an
+empty database, writes the identity and prints the changeset id; `DB_USER` then gets 42501 on writing
+`tenant_identity` and sees no row without the tenant setting (BUG_434, AC_001_28); a second run succeeds and changes
+nothing; a migrated database with no identity row gets it; another id is refused. `infra/tests/registry-adopt.test.sh`:
+fresh database → bootstrap and Registry row (BUG-434); rerun → "already adopted; nothing changed"; refusal when
+`DB_USER` owns the database with no changelog.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/tenantdb/TenantBootstrapCli.java`
+- Modify: `infra/scripts/registry-adopt-workspace.sh`, `infra/README.md` (New server), `docs/bug-log.md` (BUG-434:
+  Status, Fixed in, Test)
+- Test: `backend/src/test/java/vn/tsolve/platform/tenantdb/TenantBootstrapCliIT.java` (new),
+  `infra/tests/registry-adopt.test.sh` (modify)
+**Dependencies:** Tasks 7c, 7a (`TenantMigrator.apply`), 4a-2.
+**Estimated size:** small
+**Done when:** `TenantBootstrapCliIT` and `registry-adopt.test.sh` pass, and the bug row is updated.
+
+---
+
 ## Task 8: Invitation job queue: the minimal `InvitationJobQueue` on JobRunr in the Jobs database
 
 **Story:** STORY-013, STORY-001

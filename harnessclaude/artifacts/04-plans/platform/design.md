@@ -283,11 +283,13 @@ Decided in planning (KAN-253, Q4): a malformed `app.tenant_id` (not a UUID, not 
 
 - `infra/postgres/init/10-tsolve-dbs.sh` is one **idempotent** script (07/12, KAN-249): it creates a role, database,
   extension, grant or revoke only when missing and never changes an existing password. It creates the owner role
-  `DB_MIGRATION_USER` (`tsolve_<env>_owner`; LOGIN, `CREATEDB`, `CREATEROLE`, not superuser; it owns every database it
-  creates and runs Liquibase); the app database and user (`DB_*`, while they stay); the Keycloak database and user; the
-  Registry DB with its one owner user (`REGISTRY_DB_USER`, no runtime split yet) and the Jobs DB with its user
-  (`JOBS_DB_USER`). None of these users is a superuser or `BYPASSRLS`; `CONNECT` is revoked from `PUBLIC` on each
-  database and granted to its own user only (AC-001.26, AC-001.33). It also creates the **template database**
+  `DB_MIGRATION_USER` (`tsolve_<env>_owner`; LOGIN, `CREATEDB`, `CREATEROLE`, not superuser; it owns the Workspace
+  databases and runs Liquibase); the app database `DB_NAME` (owned by the owner role, see "Who owns `DB_NAME`" below)
+  and its runtime user `DB_USER` (`DB_*`, while they stay); the Keycloak database and user; the Registry DB with its one
+  owner user (`REGISTRY_DB_USER`, no runtime split yet) and the Jobs DB with its user (`JOBS_DB_USER`). None of these
+  users is a superuser or `BYPASSRLS`; `CONNECT` is revoked from `PUBLIC` on each database and granted to one user only,
+  `DB_USER` on `DB_NAME` and its own user on the others (AC-001.26, AC-001.33); the owner role reaches `DB_NAME` as its
+  owner. It also creates the **template database**
   `tsolve_template` (owned by the owner role or marked `IS_TEMPLATE`) with `CREATE EXTENSION vector` already done (only
   the superuser can, so a Workspace database is created `TEMPLATE tsolve_template` and the owner never needs superuser).
   It also runs `REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC` and `GRANT CONNECT ON DATABASE postgres` to
@@ -319,6 +321,50 @@ Decided in planning (KAN-253, Q4): a malformed `app.tenant_id` (not a UUID, not 
   policies); then the tenant changelog; then `INSERT INTO
   tenant_identity` and `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON tenant_identity FROM <db_user>` (AC-001.28).
 - `db_name = db_user = tsolve_<env>_ws_<32 hex of the Workspace id>` (50 characters, within PostgreSQL's 63).
+
+#### Who owns `DB_NAME`: fresh volume, new server, local development (Hiếu, 09/12, KAN-255; Tasks 7c, 7d)
+
+- **Ownership.** A new `DB_NAME` is created owned by `DB_MIGRATION_USER`, with `CONNECT` for `DB_USER`
+  (`ensure_db` takes the user that gets `CONNECT` as a third argument; the three service databases stay owner = connect
+  user). An existing `DB_NAME` keeps its owner: the script never runs `ALTER DATABASE … OWNER`, and staging's database
+  is handed over only by the runbook (`infra/README.md` section 4).
+- **Init grants, every run, grant only.** As the superuser inside `DB_NAME`: `GRANT USAGE ON SCHEMA public TO DB_USER`;
+  `ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES` and
+  `GRANT USAGE, SELECT ON SEQUENCES` to `DB_USER`. The same grants as provisioning; never TRUNCATE. `CREATE EXTENSION
+  vector` in `DB_NAME` stays. No password, role attribute or compose change.
+- **Safety net (Q4 = A).** On every run, when `public.tenant_identity` exists in `DB_NAME` and `DB_USER` does not own
+  it: `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON tenant_identity FROM DB_USER`. It only removes rights, so the
+  "only when missing" rule holds (AC-001.28).
+- **`dev` runs as the owner (Q1 = A).** `application-dev.yml` (new) sets `spring.datasource.username/password` to
+  `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD`. As the table owner, `dev` skips the row guard as it does today, so
+  both dev Workspaces (acme, beta) keep working on one `DB_NAME`. The policies and the guard do not change.
+- **No routing and no `dev` (Q2 = A).** `application.yml` sets `spring.liquibase.user/password` to the owner values;
+  the datasource stays `DB_USER`. The process migrates and starts, and `DB_USER` sees no row; the README says to use
+  `dev` or routing. Only the no-routing path has Boot Liquibase (routing removes the bean). Decided in planning: a
+  context without `DB_MIGRATION_*` set (a test, for example) starts as it does today (builder check).
+- **Existing local volume (Q5 = A).** One-time `docker compose down -v`, documented like the KAN-249 reset. A server
+  volume is never reset.
+- **New server (Q3 = A): migrate first, write the Registry row last**, the order provisioning uses.
+  1. `up -d db db-init`, then start `backend`: the Registry changelog creates `tenant_workspace`, and
+     `TenantStartupMigrator` finds no row and starts.
+  2. `infra/scripts/registry-adopt-workspace.sh` has a fresh-database branch: when `DB_NAME` has no
+     `databasechangelog` and the owner role owns it, it runs `vn.tsolve.platform.tenantdb.TenantBootstrapCli` in the
+     backend container (the `RegistryPasswordCli` pattern: values by environment, none on argv). Connected as
+     `DB_MIGRATION_USER`, the CLI applies the tenant changelog (`TenantMigrator.apply`), writes `tenant_identity` =
+     `TSOLVE_DEMO_WORKSPACE_ID` (`ON CONFLICT DO NOTHING`), refuses when the table holds another id, revokes
+     `INSERT, UPDATE, DELETE, TRUNCATE` on it from `DB_USER` and prints the last changeset id (`schema_version`).
+     When the changelog is missing and `DB_USER` owns the database, the script refuses and points to the hand-over.
+     Decided in planning (builder check): the script also takes this branch when the owner owns `DB_NAME`, there is no
+     Registry row and `tenant_identity` is missing or empty, so a bootstrap that stopped part-way finishes on a rerun;
+     the CLI is safe to repeat, and it writes the identity and revokes in one transaction.
+  3. The script goes on as today: identity check, Jira site none on the empty tenant table, Registry row with that
+     `schema_version`. Pools open lazily, so no restart; `seed-first-admin.sh` is unchanged. A rerun takes the
+     existing-row path ("already adopted; nothing changed"), as staging always does.
+- Between the migration and the revoke, `DB_USER` holds writes on `tenant_identity` through the default privileges. No
+  process connects to `DB_NAME` as `DB_USER` then: there is no Registry row, so nothing routes there, and the CLI runs
+  both steps one after the other.
+- `TenantDatabaseProvisioner` is unchanged. Not chosen: a switch that keeps `DB_USER` as the local owner (local would
+  differ from servers); writing the Registry row first; repairing the identity at every start (a spec change).
 
 ### Convention guard test data
 
@@ -875,6 +921,10 @@ High row into a task.
 | 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | RestoreOpsIT (T35) |
 | 118 | STORY-013 | Timing | Two creations race for one Google domain | High | One created; the other refused with `MSG138` at step 4, before step 5, undone | WorkspaceProvisioningRulesIT (T7b) |
 | 119 | STORY-013 | Input extremes | Company name of 200 characters after trimming; 201 | Low | 200 accepted (stored trimmed); 201 refused on `companyName` | WorkspaceRulesTest (T7b) |
+| 120 | STORY-001 | State transitions | `db-init` runs on a volume where `DB_USER` still owns `DB_NAME` (staging before the hand-over, an old local volume) | Critical | The owner is not changed; the script exits 0 | DataPlaneRolesIT (T7c) |
+| 121 | STORY-001 | Authorization | `tenant_identity` in `DB_NAME` is writable by `DB_USER` through the default privileges | Critical | Revoked by the bootstrap, and again by every `db-init` run; an INSERT as `DB_USER` gets 42501 (AC-001.28) | DataPlaneRolesIT (T7c), TenantBootstrapCliIT (T7d) |
+| 122 | STORY-001 | State transitions | The bootstrap stops part-way (changelog partly or fully applied, no `tenant_identity` row) | High | No Registry row, so nothing routes to `DB_NAME`; a rerun takes the fresh branch again and finishes | TenantBootstrapCliIT, registry-adopt.test.sh (T7d) |
+| 123 | STORY-001 | Data integrity | `tenant_identity` already holds another id | Critical | Refused; no Registry row is written | TenantBootstrapCliIT (T7d) |
 
 Open questions for the spec owner: none (the spec settles the Redis cache as out of scope and defines `schema_version` in AC-001.15).
 

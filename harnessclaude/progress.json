@@ -606,9 +606,11 @@
         "workspace-gauges": "passing",
         "grafana-tenant-dashboard": "pending",
         "tenant-alerts": "pending",
-        "workspace-restore": "pending"
+        "workspace-restore": "pending",
+        "new-server-ownership": "pending",
+        "new-server-bootstrap": "pending"
       },
-      "lastUpdated": "2026-12-07T14:05:01.737Z",
+      "lastUpdated": "2026-12-08T17:11:31.180Z",
       "branch": "feat/platform",
       "repos": [
         "default"
