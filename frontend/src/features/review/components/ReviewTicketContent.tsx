@@ -79,6 +79,9 @@ export function ReviewTicketContent({
             },
             { key: 'source', label: 'Source', children: TICKET_SOURCE_LABELS[ticket.source] },
             { key: 'status', label: 'Status', children: <StatusTag status={ticket.status} /> },
+            ...(ticket.version !== undefined
+              ? [{ key: 'version', label: 'Version', children: `Version ${ticket.version}` }]
+              : []),
             ...(ticket.solutionScope
               ? [
                   {

@@ -14,4 +14,10 @@ export const ticketsRoutes: FeatureRoute[] = [
     roles: ['TICKET_RESOLVER', 'PROJECT_MANAGER'],
     lazy: () => import('./pages/TicketDetailPage'),
   },
+  {
+    path: `${paths.ticketDetail()}/edit`,
+    title: 'Update Solution', // STORY-013, T8
+    roles: ['TICKET_RESOLVER', 'PROJECT_MANAGER'],
+    lazy: () => import('./pages/TicketDraftEditorPage'),
+  },
 ];

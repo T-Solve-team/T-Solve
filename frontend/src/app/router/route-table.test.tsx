@@ -23,6 +23,7 @@ const SCREENS: readonly Row[] = [
   ['5.2', 'Import Preview', '/import/preview', ['PROJECT_MANAGER']],
   ['5.4', 'Import History', '/import/history', ['PROJECT_MANAGER']],
   ['5.5', 'Ticket Detail', '/tickets/:ticketId', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  ['-', 'Update Solution', '/tickets/:ticketId/edit', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.1', 'Search', '/search', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.2', 'Ticket List', '/tickets', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['7.1', 'Review Queue', '/review-queue', ['PROJECT_MANAGER']],
