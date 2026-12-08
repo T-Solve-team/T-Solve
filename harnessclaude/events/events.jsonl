@@ -2848,3 +2848,5 @@
 {"ts":"2026-12-08T12:58:13.969Z","type":"feature-status","module":"ticket-repository","feature":"issue-assist-ticket-schema","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T13:43:43.989Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T13:43:44.026Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T14:07:47.694Z","type":"feature-status","module":"ticket-repository","feature":"needs-update-report","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T14:07:47.728Z","type":"feature-status","module":"ticket-repository","feature":"needs-update-report","from":"in-progress","to":"evaluating"}

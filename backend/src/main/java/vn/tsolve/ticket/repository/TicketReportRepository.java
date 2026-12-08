@@ -18,8 +18,7 @@ public interface TicketReportRepository extends JpaRepository<TicketReport, UUID
         String getReason();
     }
 
-    @Query(
-            value = """
+    @Query(value = """
             select coalesce(u.full_name, u.email, cast(r.reporter_id as text)) as reporter,
                    r.reported_at as reportedAt,
                    r.reason as reason
@@ -27,7 +26,6 @@ public interface TicketReportRepository extends JpaRepository<TicketReport, UUID
             left join app_user u on u.id = r.reporter_id
             where r.ticket_id = :ticketId
             order by r.reported_at desc, r.ticket_report_id desc
-            """,
-            nativeQuery = true)
+            """, nativeQuery = true)
     List<ReportRow> findReportsForTicket(@Param("ticketId") UUID ticketId);
 }

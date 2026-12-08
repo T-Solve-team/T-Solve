@@ -52,12 +52,7 @@ class TicketReportServiceTest {
     private final ScopeAccessService scopeAccess = mock(ScopeAccessService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final TicketReportServiceImpl service = new TicketReportServiceImpl(
-            tickets,
-            reports,
-            decisions,
-            scopeAccess,
-            new TicketTransitions(events),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            tickets, reports, decisions, scopeAccess, new TicketTransitions(events), Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final List<Ticket> store = new ArrayList<>();
 

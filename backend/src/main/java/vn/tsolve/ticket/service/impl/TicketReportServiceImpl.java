@@ -110,17 +110,9 @@ public class TicketReportServiceImpl implements TicketReportService {
         decisions.saveAll(batch.stream()
                 .map(ticket -> actorId != null
                         ? new TicketDecision(
-                                ticket.getId(),
-                                actorId,
-                                TicketDecision.Decision.NEEDS_UPDATE.name(),
-                                reason,
-                                now)
+                                ticket.getId(), actorId, TicketDecision.Decision.NEEDS_UPDATE.name(), reason, now)
                         : TicketDecision.bySystem(
-                                ticket.getId(),
-                                systemReviewer,
-                                TicketDecision.Decision.NEEDS_UPDATE,
-                                reason,
-                                now))
+                                ticket.getId(), systemReviewer, TicketDecision.Decision.NEEDS_UPDATE, reason, now))
                 .toList());
         return movedIds;
     }

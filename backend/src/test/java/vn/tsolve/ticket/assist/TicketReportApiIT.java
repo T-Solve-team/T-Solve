@@ -73,9 +73,11 @@ class TicketReportApiIT {
                 "insert into app_user(id, email, full_name, status, created_at) values (?, ?, 'Outsider User', 'ACTIVE', now())",
                 OUTSIDER_ID,
                 OUTSIDER + "@example.test");
-        db.update("insert into user_role(user_id, role, assigned_at) values (?, 'TICKET_RESOLVER', now())", RESOLVER_ID);
+        db.update(
+                "insert into user_role(user_id, role, assigned_at) values (?, 'TICKET_RESOLVER', now())", RESOLVER_ID);
         db.update("insert into user_role(user_id, role, assigned_at) values (?, 'PROJECT_MANAGER', now())", MANAGER_ID);
-        db.update("insert into user_role(user_id, role, assigned_at) values (?, 'TICKET_RESOLVER', now())", OUTSIDER_ID);
+        db.update(
+                "insert into user_role(user_id, role, assigned_at) values (?, 'TICKET_RESOLVER', now())", OUTSIDER_ID);
     }
 
     @BeforeEach
@@ -114,9 +116,7 @@ class TicketReportApiIT {
         assertThat(statusOf(ticket)).isEqualTo("NEEDS_UPDATE");
         Map<String, Object> reportRow = db.queryForMap(
                 "select reporter_id, reason, reported_at from ticket_report where ticket_id = ?", ticket);
-        assertThat(reportRow)
-                .containsEntry("reporter_id", RESOLVER_ID)
-                .containsEntry("reason", "Steps fail on v2.4");
+        assertThat(reportRow).containsEntry("reporter_id", RESOLVER_ID).containsEntry("reason", "Steps fail on v2.4");
         assertThat(reportRow.get("reported_at")).isNotNull();
 
         Map<String, Object> decisionRow = db.queryForMap(
@@ -218,22 +218,21 @@ class TicketReportApiIT {
         UUID published = insertTicket(db, project, "PUBLISHED");
 
         scope.runIn(TwoTenantDatabases.ACME, () -> {
-            try {
-                return mvc.perform(post("/api/v1/reviews/unpublish")
-                        .with(csrf())
-                        .contentType("application/json")
-                        .content("{\"ticketIds\":[\"" + ticket + "\",\"" + published + "\"]}"));
-            } catch (Exception error) {
-                throw new AssertionError(error);
-            }
-        })
+                    try {
+                        return mvc.perform(post("/api/v1/reviews/unpublish")
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content("{\"ticketIds\":[\"" + ticket + "\",\"" + published + "\"]}"));
+                    } catch (Exception error) {
+                        throw new AssertionError(error);
+                    }
+                })
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(2));
 
         assertThat(statusOf(ticket)).isEqualTo("UNPUBLISHED");
         assertThat(statusOf(published)).isEqualTo("UNPUBLISHED");
-        assertThat(db.queryForList(
-                        "select decision from ticket_decision where ticket_id = ?", String.class, ticket))
+        assertThat(db.queryForList("select decision from ticket_decision where ticket_id = ?", String.class, ticket))
                 .containsExactly("UNPUBLISH");
         assertThat(db.queryForList(
                         "select action from audit_log_entry where target_type = 'TICKET' and target_id = ?",
