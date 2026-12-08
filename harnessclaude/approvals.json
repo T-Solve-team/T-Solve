@@ -387,8 +387,8 @@
     }
   },
   "identity": {
-    "specHash": "beb85b49633c45b634c1e1ed9433678e2531a9443cd3f64524cbed32c598c3c4",
-    "approvedAt": "2026-12-08T11:34:29.448Z",
+    "specHash": "772929147a10dbdfdbd2ad5c4f6afa31fdbb1a2042597e2a5f6efce474125d72",
+    "approvedAt": "2026-12-08T12:11:51.357Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -639,7 +639,7 @@
       "AC-016.1": "WHEN a committed run removes an Account's  row of an  Project, or deactivates an Account that has one, and the Project has at least one Project Manager after the run (AC-015.2), THE backend SHALL publish the Spring application event  (Project public id, previous Project Manager's Account id, recipient Account ids, time), whose recipients are the Project Managers that run added to the Project, else every Project Manager the Project still has.",
       "AC-016.2": "WHEN  is published, THE backend SHALL call  with the previous Project Manager and the recipients, the type , the target  (the Project public id, its Jira project key as title, its Department name as ), the text \"Handed over from <previous full name, else email> to <recipients' full names, else emails, comma-separated>\", and the event key .",
       "AC-016.3": "WHILE a Project whose Project Manager was removed has no Project Manager, THE backend SHALL keep a pending hand-over of that Project and that previous Project Manager, and SHALL publish AC-016.1 and call AC-016.2 at the first later run that gives the Project a Project Manager, with those Project Managers as recipients.",
-      "AC-016.4": "IF the  call or a listener of  throws, THEN THE backend SHALL keep the run's committed changes, keep the hand-over pending and repeat the event and the call at the next run with the same event key, so nobody is told twice (notification AC-001.3).",
+      "AC-016.4": "IF the  call or a listener of  throws, THEN THE backend SHALL keep the run's committed changes, keep the hand-over pending and repeat the event and the call at the next run with the same event key, so nobody is told twice (notification AC-001.3). A failure to store the notifications that notification logs and does not throw (notification AC-001.6) is not such a failure: the hand-over is then removed from pending and its notification is lost, which is accepted.",
       "AC-016.5": "WHEN a run only adds Project Managers to a Project and removes none, THE backend SHALL publish no  and call no .",
       "AC-016.6": "WHEN a Project is handed over, THE backend SHALL move no Solution, review or decision row: the review queue of a Project follows its Project Managers through , and the Knowledge gaps assigned to the previous Project Manager are moved by  on ."
     }
