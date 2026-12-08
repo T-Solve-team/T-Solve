@@ -2842,3 +2842,4 @@
 {"ts":"2026-12-08T10:13:46.726Z","type":"feature-status","module":"chatbot","feature":"clear-box-on-send","from":"evaluating","to":"passing"}
 {"ts":"2026-12-08T10:13:47.059Z","type":"feature-status","module":"chatbot","feature":"focus-layout","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T10:13:47.446Z","type":"feature-status","module":"chatbot","feature":"focus-layout","from":"evaluating","to":"passing"}
+{"ts":"2026-12-08T11:34:29.450Z","type":"spec-approved","module":"identity","specHash":"beb85b49633c45b634c1e1ed9433678e2531a9443cd3f64524cbed32c598c3c4"}

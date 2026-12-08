@@ -192,21 +192,50 @@ class JiraUserReconciliationIT {
 
     @Test
     void restoresEarlierLinkWhenReplacementFails_AC_001_79_AC_013_25() {
-        UUID id = account("manual", "T_SOLVE", "ACTIVE", null);
+        var support = department("Support");
+        var ops = department("Operations");
+        var managed = project(support, "MANAGED", "ACTIVE");
+        var resolved = project(support, "RESOLVED", "ACTIVE");
+        UUID id = account("manual", "T_SOLVE", "ACTIVE", null, "PROJECT_MANAGER", "TICKET_RESOLVER");
+        db.update(
+                "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?)"
+                        + " WHERE id = ?",
+                support.departmentId(),
+                id);
+        addMember(managed, id, "PROJECT_MANAGER");
+        addMember(resolved, id, "MEMBER");
         addLink("previous", id);
+        var before = account(id);
+        var mapping = new JiraMappingResponse(
+                roleMapping().projectRoles(), List.of(new GroupMapping("ops", "Ops", ops)), List.of());
         db.execute(
                 "ALTER TABLE jira_account_links ADD CONSTRAINT reject_link CHECK (tracker_account_id NOT LIKE 'reject%')");
         try {
             var result = reconcile(snapshot(
-                    new User("reject", "Jira Name", "manual@example.test"), user("reject-new"), user("other")));
+                    mapping,
+                    List.of(managed, resolved),
+                    List.of(new User("reject", "Jira Name", "manual@example.test"), user("reject-new"), user("other")),
+                    Map.of("ops", Set.of("reject")),
+                    Map.of(managed.projectId(), Map.of("resolver", Set.of("other")))));
             assertThat(result.skipped())
                     .containsExactly(
                             new SkippedUser("Jira Name", SkipReason.IDENTITY_CONFLICT),
                             new SkippedUser("reject-new", SkipReason.IDENTITY_CONFLICT));
             assertThat(result.created()).isEqualTo(1);
+            assertThat(result.updated()).isZero();
+            assertThat(result.deactivated()).isZero();
             assertThat(link("previous")).isEqualTo(id);
             assertThat(link("reject")).isNull();
-            assertThat(account(id)).containsEntry("source", "T_SOLVE").containsEntry("full_name", "manual");
+            assertThat(account(id))
+                    .isEqualTo(before)
+                    .containsEntry("source", "T_SOLVE")
+                    .containsEntry("full_name", "manual")
+                    .containsEntry("status", "ACTIVE")
+                    .containsEntry("department", support.departmentId());
+            assertThat(roles(id)).containsExactlyInAnyOrder("PROJECT_MANAGER", "TICKET_RESOLVER");
+            assertThat(members(managed))
+                    .containsExactlyInAnyOrderEntriesOf(Map.of(id, "PROJECT_MANAGER", accountId("other"), "MEMBER"));
+            assertThat(members(resolved)).containsExactlyEntriesOf(Map.of(id, "MEMBER"));
             assertThat(accountId("reject-new")).isNull();
             assertThat(registry.releases).containsExactly("reject-new@example.test");
         } finally {
