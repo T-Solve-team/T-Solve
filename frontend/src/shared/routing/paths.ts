@@ -22,8 +22,9 @@ export const paths = {
   importPreview: '/import/preview', // 5.2
   importHistory: '/import/history', // 5.4
   ticketDetail: (ticketId: Id = ':ticketId') => `/tickets/${ticketId}`, // 5.5
-  search: '/search', // 6.1
-  ticketList: '/tickets', // 6.2
+  solutions: '/solutions', // 6.1 + 6.2 merged (KAN-503)
+  search: '/search', // redirects to /solutions (AC-001.18)
+  ticketList: '/tickets', // redirects to /solutions (AC-001.18)
   reviewQueue: '/review-queue', // 7.1
   reviewHistory: '/review-history', // 7.4
   expiredTickets: '/expired-tickets', // 7.5

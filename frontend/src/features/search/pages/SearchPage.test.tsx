@@ -1,26 +1,45 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http } from 'msw';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { server } from '@/mocks/server';
-import type { TicketSearchResult } from '@/shared/api';
+import { getGetMeQueryKey, type TicketSearchResult } from '@/shared/api';
 import { getSearchTicketsMockHandler } from '@/shared/api/generated/search/search.msw';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
-import { renderApp } from '@/test/render';
+import { renderWithProviders } from '@/test/render';
+import { SearchPage } from './SearchPage';
 
-type Options = Parameters<typeof renderApp>[1];
+type Options = Parameters<typeof renderWithProviders>[1];
 
 /** The fixture users' Departments (src/mocks/session.ts). */
 const IT_ID = '00000000-0000-4000-8000-0000000000d1';
 const HR_ID = '00000000-0000-4000-8000-0000000000d2';
 
-/** The Search page with no query; resolves once the Search box is shown. */
+/** Mounts SearchPage directly until Task 32 moves these tests into SolutionsPage.test.tsx (/search redirects). */
 async function openSearch(path = '/search', options: Options = {}) {
   const user = userEvent.setup();
-  const view = renderApp(path, options);
-  // The first render also loads the lazy page module (BUG-004: 5 s for the first findBy, guideline 10 §6).
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/search',
+        element: (
+          <>
+            <h1>Search</h1>
+            <SearchPage />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: [path] },
+  );
+  const view = renderWithProviders(<RouterProvider router={router} />, options);
   await screen.findByRole('searchbox', { name: 'Search' }, { timeout: 5000 });
-  return { user, ...view };
+  await waitFor(() =>
+    expect(view.queryClient.getQueryState(getGetMeQueryKey())?.status).toBe('success'),
+  );
+  return { user, router, ...view };
 }
 
 /** The Search page with a query in the URL; resolves once the results are shown. */

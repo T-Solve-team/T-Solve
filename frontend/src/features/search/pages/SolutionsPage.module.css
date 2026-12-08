@@ -1,4 +1,4 @@
-/* Figma 6.2 "Card · Ticket table": white, radius 8, padding 24, shadow/card (same as 7.1). */
+/* Solutions screen layout (KAN-503): white card container for the table, antd tokens only. */
 .card {
   padding: var(--ant-padding-lg);
   border-radius: var(--ant-border-radius-lg);

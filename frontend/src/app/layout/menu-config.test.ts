@@ -5,13 +5,12 @@ const labels = (entries: readonly { label: string }[]) => entries.map((entry) =>
 describe('MENUS', () => {
   it('AC-004.1 has the menu of each role in the order of the UI decisions (brief §3)', () => {
     expect(labels(MENUS.EMPLOYEE)).toEqual(['Knowledge Chatbot', 'Wiki']);
-    expect(labels(MENUS.TICKET_RESOLVER)).toEqual(['Search', 'Ticket List']);
+    expect(labels(MENUS.TICKET_RESOLVER)).toEqual(['Solutions']);
     expect(labels(MENUS.PROJECT_MANAGER)).toEqual([
       'Review Queue',
       'Expired Tickets',
       'Review History',
-      'Search',
-      'Ticket List',
+      'Solutions',
       'Import Tickets',
       'Import History',
       'Knowledge Dashboard',
@@ -33,8 +32,7 @@ describe('menuFor', () => {
       'Review Queue',
       'Expired Tickets',
       'Review History',
-      'Search',
-      'Ticket List',
+      'Solutions',
       'Import Tickets',
       'Import History',
       'Knowledge Dashboard',
@@ -47,8 +45,7 @@ describe('menuFor', () => {
       'Workspace Settings',
       'Knowledge Dashboard',
       'Audit Log',
-      'Search',
-      'Ticket List',
+      'Solutions',
       'Knowledge Chatbot',
       'Wiki',
     ]);
@@ -79,7 +76,7 @@ describe('selectedMenuPath', () => {
   const pm = MENUS.PROJECT_MANAGER;
 
   it('AC-004.3 highlights the list for a detail screen', () => {
-    expect(selectedMenuPath(pm, '/tickets/42')).toBe('/tickets');
+    expect(selectedMenuPath(pm, '/jira-integration/projects/42')).toBe('/jira-integration');
   });
 
   it('AC-004.3 prefers the longest matching path', () => {

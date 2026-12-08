@@ -32,18 +32,38 @@
   box-shadow: 0 0 0 var(--ant-control-outline-width) var(--ant-control-outline);
 }
 
+.project,
 .department,
+.status,
+.scope,
 .source,
 .resolved {
   min-width: 0;
+}
+
+.project {
+  width: 136px;
 }
 
 .department {
   width: 148px;
 }
 
+.status {
+  width: 156px;
+}
+
+.scope {
+  width: 156px;
+}
+
 .source {
-  width: 118px;
+  width: 132px;
+}
+
+.mine {
+  gap: var(--ant-margin-xs);
+  padding-inline: var(--ant-padding-sm);
 }
 
 .resolved {

@@ -2,13 +2,14 @@ import type { ApiError, TicketSummary } from '@/shared/api';
 import { PAGE_SIZE, TICKET_SOURCE_LABELS, type TableSort } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
+import { SOLUTION_SCOPE_LABELS } from '../model';
 
-/** Figma 6.2 columns and widths (callout 3). Sort keys are the API field names. */
+/** Columns of the Solutions table (AC-001.1, AC-001.3, AC-001.8). Sort keys are the API field names. */
 const COLUMNS: DataTableColumn<TicketSummary>[] = [
   {
     key: 'title',
     title: 'Title',
-    width: 212,
+    width: 240,
     sortable: true,
     render: (_, t) => cells.link(paths.ticketDetail(t.ticketId), t.title),
   },
@@ -22,13 +23,19 @@ const COLUMNS: DataTableColumn<TicketSummary>[] = [
   {
     key: 'department',
     title: 'Department',
-    width: 100,
+    width: 110,
     render: (_, t) => cells.text(t.department.name),
+  },
+  {
+    key: 'solutionScope',
+    title: 'Scope',
+    width: 140,
+    render: (_, t) => SOLUTION_SCOPE_LABELS[t.solutionScope],
   },
   {
     key: 'source',
     title: 'Source',
-    width: 110,
+    width: 120,
     render: (_, t) => TICKET_SOURCE_LABELS[t.source],
   },
   {
@@ -38,11 +45,18 @@ const COLUMNS: DataTableColumn<TicketSummary>[] = [
     render: (_, t) => cells.tag(t.status),
   },
   {
+    key: 'helpfulRate',
+    title: 'Helpful',
+    width: 140,
+    render: (_, t) =>
+      t.helpfulRate !== null ? `${t.helpfulRate}% helpful (${t.ratingCount})` : '—',
+  },
+  {
     key: 'reviewDueDate',
     title: 'Review due date',
     width: 150,
     sortable: true,
-    render: (_, t) => cells.dateTime(t.reviewDueDate) || '—', // only while in review (spec AC-001.3)
+    render: (_, t) => cells.dateTime(t.reviewDueDate) || '—',
   },
   {
     key: 'updatedAt',
@@ -52,9 +66,9 @@ const COLUMNS: DataTableColumn<TicketSummary>[] = [
     render: (_, t) => cells.dateTime(t.updatedAt),
   },
 ];
-const TABLE_WIDTH = 64 + 212 + 110 + 100 + 110 + 150 + 150 + 150;
+const TABLE_WIDTH = 64 + 240 + 110 + 110 + 140 + 120 + 150 + 140 + 150 + 150;
 
-type TicketListTableProps = {
+type SolutionsTableProps = {
   rows: TicketSummary[] | undefined;
   total: number;
   isLoading: boolean;
@@ -66,8 +80,8 @@ type TicketListTableProps = {
   onSortChange: (sort: TableSort | null) => void;
 };
 
-/** The ticket table of the Ticket List. */
-export function TicketListTable({
+/** The Solutions table shown when there is no search query (STORY-001). */
+export function SolutionsTable({
   rows,
   total,
   isLoading,
@@ -77,10 +91,10 @@ export function TicketListTable({
   onPageChange,
   sort,
   onSortChange,
-}: TicketListTableProps) {
+}: SolutionsTableProps) {
   return (
     <DataTable<TicketSummary>
-      label="Tickets"
+      label="Solutions"
       columns={[
         {
           key: 'rowNumber',

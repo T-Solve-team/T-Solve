@@ -1,0 +1,9 @@
+import { useGetTickets, type GetTicketsParams } from '@/shared/api';
+
+/**
+ * One page of the Solutions table without a query (STORY-001). No placeholder data: every new filter,
+ * sort or page shows the loading state (AC-001.11).
+ */
+export function useSolutionList(params: GetTicketsParams) {
+  return useGetTickets(params);
+}
