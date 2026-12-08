@@ -2,6 +2,7 @@ import {
   askChatbot,
   deleteChatbotConversation,
   getChatbotConversation,
+  getChatbotIssueAccess,
   listChatbotConversations,
   isApiError,
   listUnavailableCitedDocuments,
@@ -32,6 +33,10 @@ async function askError(question: string) {
 }
 
 describe('chatbot mock handlers', () => {
+  it('AC-004.9 reports a matched Jira account by default', async () => {
+    await expect(getChatbotIssueAccess()).resolves.toEqual({ jiraAccountMatched: true });
+  });
+
   it('AC-004.8 isolates conversations between users and keeps them through a new sign-in', async () => {
     setDevUser('employee');
     const answer = await ask('VPN');

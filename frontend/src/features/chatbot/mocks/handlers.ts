@@ -4,6 +4,7 @@ import type {
   ChatbotAsk,
   ChatbotConversation,
   ChatbotConversationSummaryPage,
+  ChatbotIssueAccess,
   ChatbotRating,
   UnavailableDocuments,
 } from '@/shared/api';
@@ -28,6 +29,11 @@ function userConversations() {
  * endpoints without one fall back to orval's generated fake-data handlers (src/mocks/handlers.ts).
  */
 export const handlers: HttpHandler[] = [
+  http.get('*/api/v1/chatbot/issue-access', async () => {
+    await delay(MOCK_DELAY_MS);
+    return HttpResponse.json<ChatbotIssueAccess>({ jiraAccountMatched: true });
+  }),
+
   http.post('*/api/v1/chatbot/answers', async ({ request }) => {
     const conversations = userConversations();
     await delay(MOCK_DELAY_MS);

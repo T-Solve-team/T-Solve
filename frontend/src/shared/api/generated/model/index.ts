@@ -26,6 +26,7 @@ export * from './chatbotConversationSummary';
 export * from './chatbotConversationSummaryPage';
 export * from './chatbotConversationTurn';
 export * from './chatbotConversationTurnRating';
+export * from './chatbotIssueAccess';
 export * from './chatbotIssueDraft';
 export * from './chatbotIssueRequest';
 export * from './chatbotJiraIssue';

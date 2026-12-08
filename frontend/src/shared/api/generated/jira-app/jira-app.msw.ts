@@ -164,6 +164,13 @@ export const getGetJiraAppQuestionJobResponseMock = (
           faker.string.alpha({ length: { min: 10, max: 60 } }),
           undefined,
         ]),
+        jiraIssue: faker.helpers.arrayElement([
+          {
+            issueKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            issueUrl: faker.internet.url(),
+          },
+          undefined,
+        ]),
       },
     },
     undefined,

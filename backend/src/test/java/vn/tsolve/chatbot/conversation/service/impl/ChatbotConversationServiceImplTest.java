@@ -17,6 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse.Outcome;
@@ -28,18 +30,23 @@ import vn.tsolve.chatbot.conversation.entity.ChatSession;
 import vn.tsolve.chatbot.conversation.exception.ChatbotConversationNotFoundException;
 import vn.tsolve.chatbot.conversation.repository.ChatMessageRepository;
 import vn.tsolve.chatbot.conversation.repository.ChatSessionRepository;
+import vn.tsolve.chatbot.issue.dto.ChatbotJiraIssueResponse;
 import vn.tsolve.chatbot.rating.entity.ChatbotRating;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 
 class ChatbotConversationServiceImplTest {
     private final ChatSessionRepository sessions = mock(ChatSessionRepository.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final ChatbotAnswerRepository answers = mock(ChatbotAnswerRepository.class);
     private final AuditService audit = mock(AuditService.class);
+    private final ObjectMapper json = new ObjectMapper();
+    private final JiraServiceAccount jiraAccounts = mock(JiraServiceAccount.class);
     private final ChatbotConversationServiceImpl service =
-            new ChatbotConversationServiceImpl(sessions, messages, answers, new ObjectMapper(), audit);
+            new ChatbotConversationServiceImpl(sessions, messages, answers, json, audit, jiraAccounts);
     private final TSolveUser user = new TSolveUser(UUID.randomUUID(), "owner@example.test", "Owner", Set.of());
     private final UUID id = UUID.randomUUID();
 
@@ -99,6 +106,48 @@ class ChatbotConversationServiceImplTest {
         assertThat(result.turns().getLast().rating()).isNull();
         assertThat(result.turns().getLast().answer().outcome()).isEqualTo(Outcome.GREETING);
         assertThat(result.turns().getLast().answer().citations()).isEmpty();
+        verifyNoInteractions(jiraAccounts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void opensStoredTurnsWithIssueLinksWhenTheJiraSiteIsReadable_AC_017_3_AC_017_4(boolean readable) {
+        when(sessions.findByIdAndUserId(id, user.id()))
+                .thenReturn(Optional.of(session(id, "Title", Instant.parse("2026-11-17T00:00:00Z"))));
+        UUID withIssueId = UUID.randomUUID();
+        UUID withoutIssueId = UUID.randomUUID();
+        var withIssue = mock(ChatbotAnswer.class);
+        when(withIssue.getId()).thenReturn(withIssueId);
+        when(withIssue.getJiraIssueKey()).thenReturn("HELP-12");
+        var withoutIssue = mock(ChatbotAnswer.class);
+        when(withoutIssue.getId()).thenReturn(withoutIssueId);
+        when(messages.findByChatSessionIdOrderByCreatedAtAsc(id))
+                .thenReturn(List.of(
+                        message(withIssueId, "Question", "NO_SOURCE", "", "[]"),
+                        message(withoutIssueId, "Follow-up", "NO_SOURCE", "", "[]")));
+        when(answers.findAllById(List.of(withIssueId, withoutIssueId))).thenReturn(List.of(withIssue, withoutIssue));
+        when(jiraAccounts.current())
+                .thenReturn(
+                        readable
+                                ? Optional.of(new JiraAccount("https://workspace.atlassian.net/", "cloud-id", "token"))
+                                : Optional.empty());
+
+        var result = service.get(user, id.toString());
+
+        assertThat(result.chatSessionId()).isEqualTo(id);
+        assertThat(result.turns()).extracting("question").containsExactly("Question", "Follow-up");
+        var first = result.turns().getFirst().answer();
+        if (readable) {
+            assertThat(first.jiraIssue())
+                    .isEqualTo(
+                            new ChatbotJiraIssueResponse("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"));
+            assertThat(json.valueToTree(first).has("jiraIssue")).isTrue();
+        } else {
+            assertThat(json.valueToTree(first).has("jiraIssue")).isFalse();
+        }
+        assertThat(json.valueToTree(result.turns().getLast().answer()).has("jiraIssue"))
+                .isFalse();
+        verify(jiraAccounts).current();
     }
 
     @Test
