@@ -1653,7 +1653,7 @@ paths:
       tags: [review]
       operationId: getReviewHistory
       summary: Read-only decision history of managed Projects (KAN-159).
-      description: Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. Production returns the stored Approve, Reject and Request Changes decisions; the other decision values return an empty page.
+      description: Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. UNPUBLISH and REPUBLISH filters return an empty page. Returns stored decisions including APPROVE, REJECT, REQUEST_CHANGES, SEND_BACK, NEEDS_UPDATE and STILL_RIGHT; a NEEDS_UPDATE decision with no user has actorId null and actorName "T-Solve" (AC-018.6).
       parameters:
         - name: departmentId
           in: query
@@ -1743,6 +1743,140 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/needs-update-tickets:
+    get:
+      tags: [review]
+      operationId: listNeedsUpdateTickets
+      summary: Tickets in Needs update of the Projects the caller is Project Manager of (STORY-018, AC-018.1).
+      description: |
+        Returns only Tickets in NEEDS_UPDATE of Projects managed by the signed-in Project Manager in the current
+        Workspace. An optional Department narrows those Projects; a Department without a managed Project returns an
+        empty page. Signals (reportCount, helpfulRate, ratingCount, wrongMarkCount) are counted since the Ticket's
+        last STILL_RIGHT decision. Sort by enteredAt (default ascending), sourceTicketId, title or project, ascending
+        or descending, with ticket UUID as tie-breaker. Unknown sort fields or directions, negative page or size
+        outside 1–100 return 400 MSG06.
+      parameters:
+        - name: departmentId
+          in: query
+          description: One Department; omitted = all Departments of the Project Manager.
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: One page of Needs update tickets. Default sort enteredAt,asc.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NeedsUpdateTicketPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/needs-update-tickets/{ticketId}/assignees:
+    get:
+      tags: [review]
+      operationId: listNeedsUpdateAssignees
+      summary: Accounts eligible to be assigned the update of a Needs update ticket (STORY-018, D-R6).
+      description: |
+        Active accounts of the signed-in Workspace holding TICKET_RESOLVER or PROJECT_MANAGER that may open the
+        Ticket (access to the Ticket's Department), ordered by name. The Ticket must be in NEEDS_UPDATE in a Project
+        the caller manages: 401 unauthenticated, 403 MSG08 unmanaged Project or non-Project Manager, 404 MSG04 missing
+        in this Workspace, 409 MSG06 not in NEEDS_UPDATE.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Eligible assignees ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NeedsUpdateAssignee'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/reviews/assign-update:
+    post:
+      tags: [review]
+      operationId: assignUpdate
+      summary: Assigns an eligible account to update a Needs update ticket (STORY-018, AC-018.2).
+      description: |
+        Sets update_assignee_id on the Ticket (replacing any earlier assignee) and records one ASSIGN_UPDATE audit
+        entry. Checked in order: 401 unauthenticated, 404 MSG04 missing in this Workspace, 403 MSG08 unmanaged Project
+        or non-Project Manager, 409 MSG06 Ticket not in NEEDS_UPDATE, 400 MSG06 invalid input or assignee not allowed
+        by D-R6. On any refusal nothing is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignUpdateRequest'
+      responses:
+        '204':
+          description: Update assigned; no response body.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/reviews/still-right:
+    post:
+      tags: [review]
+      operationId: markStillRight
+      summary: Confirms Needs update tickets are still right and publishes them again (STORY-018, AC-018.4).
+      description: |
+        Validate and authorize the entire unique 1–500 UUID batch with one nonblank reason of at most 1,000 characters
+        in the signed-in Workspace. Only NEEDS_UPDATE tickets of Projects the caller manages that have no open new
+        version are eligible. Atomically moves every Ticket to PUBLISHED and records one STILL_RIGHT decision per
+        Ticket with the caller and the reason (resetting signals from that time). Invalid shapes or blank/oversized
+        reason return 400, missing Workspace tickets return 404 MSG04, unmanaged Projects return 403 MSG08, and a
+        Ticket not in NEEDS_UPDATE or with an open new version returns 409 MSG06; every refused batch leaves all
+        tickets and decisions unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StillRightRequest'
+      responses:
+        '200':
+          description: Confirmed still right and published again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewDecisionResult'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
   /api/v1/reviews/send-back:
     post:
@@ -4585,7 +4719,7 @@ components:
           type: string
     ReviewHistoryDecision:
       type: string
-      enum: [APPROVE, REJECT, REQUEST_CHANGES, UNPUBLISH, REPUBLISH, SEND_BACK]
+      enum: [APPROVE, REJECT, REQUEST_CHANGES, UNPUBLISH, REPUBLISH, SEND_BACK, NEEDS_UPDATE, STILL_RIGHT]
     ReviewHistoryItem:
       type: object
       required: [decisionId, ticketId, sourceTicketId, title, project, decision, actorId, actorName, authorName, timestamp, reason, comment]
@@ -4596,8 +4730,13 @@ components:
         title: { type: string }
         project: { $ref: '#/components/schemas/ProjectRef' }
         decision: { $ref: '#/components/schemas/ReviewHistoryDecision' }
-        actorId: { type: string, format: uuid }
-        actorName: { type: string }
+        actorId:
+          type: [string, 'null']
+          format: uuid
+          description: Null when the decision was made automatically by T-Solve (e.g. NEEDS_UPDATE with no user).
+        actorName:
+          type: string
+          description: Reviewer full name (or email when no name is stored), or "T-Solve" when the decision has no user (AC-018.6).
         authorName: { type: string, nullable: true }
         timestamp: { type: string, format: date-time }
         reason: { type: string, nullable: true }
@@ -4630,6 +4769,104 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ExpiredTicketItem' }
         page: { $ref: '#/components/schemas/PageMetadata' }
+    OpenVersionStatus:
+      type: string
+      description: Status of a Ticket's open new version (source Update, STORY-018).
+      enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, EXPIRED]
+    NeedsUpdateTicketItem:
+      type: object
+      required:
+        [
+          ticketId,
+          sourceTicketId,
+          version,
+          title,
+          project,
+          department,
+          writerName,
+          enteredNeedsUpdateAt,
+          reportCount,
+          helpfulRate,
+          ratingCount,
+          wrongMarkCount,
+          assigneeId,
+          assigneeName,
+          openVersionStatus,
+        ]
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        sourceTicketId:
+          type: string
+          description: The Jira issue key, e.g. ITSUP-1031.
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        project:
+          $ref: '#/components/schemas/ProjectRef'
+        department:
+          $ref: '#/components/schemas/DepartmentRef'
+        writerName:
+          type: [string, 'null']
+          description: T-Solve user, or the Jira assignee name; null when unknown.
+        enteredNeedsUpdateAt:
+          type: string
+          format: date-time
+          description: Time of the latest NEEDS_UPDATE decision.
+        reportCount:
+          type: integer
+          minimum: 0
+          description: Number of reports recorded since the last STILL_RIGHT decision.
+        helpfulRate:
+          type: [number, 'null']
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Share of HELPFUL ratings (0–1) since the last STILL_RIGHT decision; null when ratingCount is 0.
+        ratingCount:
+          type: integer
+          minimum: 0
+          description: Total HELPFUL and NOT_HELPFUL ratings since the last STILL_RIGHT decision.
+        wrongMarkCount:
+          type: integer
+          minimum: 0
+          description: Distinct Ticket Resolvers who marked a suggestion of this Ticket wrong within the Project window and after the last STILL_RIGHT decision.
+        assigneeId:
+          type: [string, 'null']
+          format: uuid
+          description: Account UUID currently assigned to update this Ticket; null when unassigned.
+        assigneeName:
+          type: [string, 'null']
+          description: Assigned account's full name (or email when no name is stored); null when unassigned.
+        openVersionStatus:
+          description: Status of the Ticket's open new version, if any; null when none exists.
+          anyOf:
+            - $ref: '#/components/schemas/OpenVersionStatus'
+            - type: 'null'
+    NeedsUpdateTicketPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/NeedsUpdateTicketItem' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    NeedsUpdateAssignee:
+      type: object
+      description: An account eligible to be assigned an update (STORY-018, D-R6).
+      required: [id, fullName, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
+        email:
+          type: string
+          format: email
     ReviewQueueItem:
       type: object
       required: [ticketId, sourceTicketId, title, project, source, enteredQueueAt, reviewDueDate]
@@ -5054,6 +5291,34 @@ components:
           maxLength: 1000
           pattern: '\S'
           description: Shown to each author in Jira (MSG64).
+    AssignUpdateRequest:
+      type: object
+      required: [ticketId, assigneeId]
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        assigneeId:
+          type: string
+          format: uuid
+    StillRightRequest:
+      type: object
+      required: [ticketIds, reason]
+      properties:
+        ticketIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '\S'
+          description: Stored on each STILL_RIGHT decision and shown in Review History.
     ReviewSolution:
       type: object
       required: [symptoms, rootCause, resolutionSteps, workaround, scope]

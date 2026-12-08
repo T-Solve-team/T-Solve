@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.jdbc.core.SqlTypeValue;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -167,26 +168,13 @@ public class JiraUserSyncRepository {
     }
 
     public void deriveProjectRoles(Collection<UUID> excluded) {
-        if (excluded.isEmpty()) {
-            jdbc.update("""
-                    DELETE FROM user_role r WHERE r.role IN ('PROJECT_MANAGER', 'TICKET_RESOLVER')
-                      AND NOT EXISTS (
-                        SELECT 1 FROM project_membership m WHERE m.user_id = r.user_id
-                          AND m.role_in_project = CASE WHEN r.role = 'PROJECT_MANAGER' THEN 'PROJECT_MANAGER' ELSE 'MEMBER' END)
-                    """, Map.of());
-            jdbc.update("""
-                    INSERT INTO user_role(user_id, role, assigned_at)
-                    SELECT DISTINCT user_id,
-                        CASE WHEN role_in_project = 'PROJECT_MANAGER' THEN 'PROJECT_MANAGER' ELSE 'TICKET_RESOLVER' END, now()
-                    FROM project_membership
-                    ON CONFLICT (user_id, role) DO NOTHING
-                    """, Map.of());
-            return;
-        }
-        Map<String, Object> params = Map.of("excluded", excluded);
+        UUID[] excludedIds = excluded.toArray(UUID[]::new);
+        SqlTypeValue excludedArray = (ps, paramIndex, sqlType, typeName) ->
+                ps.setArray(paramIndex, ps.getConnection().createArrayOf("uuid", excludedIds));
+        Map<String, Object> params = Map.of("excluded", excludedArray);
         jdbc.update("""
                 DELETE FROM user_role r WHERE r.role IN ('PROJECT_MANAGER', 'TICKET_RESOLVER')
-                  AND r.user_id NOT IN (:excluded)
+                  AND r.user_id <> ALL(:excluded)
                   AND NOT EXISTS (
                     SELECT 1 FROM project_membership m WHERE m.user_id = r.user_id
                       AND m.role_in_project = CASE WHEN r.role = 'PROJECT_MANAGER' THEN 'PROJECT_MANAGER' ELSE 'MEMBER' END)
@@ -196,7 +184,7 @@ public class JiraUserSyncRepository {
                 SELECT DISTINCT user_id,
                     CASE WHEN role_in_project = 'PROJECT_MANAGER' THEN 'PROJECT_MANAGER' ELSE 'TICKET_RESOLVER' END, now()
                 FROM project_membership
-                WHERE user_id NOT IN (:excluded)
+                WHERE user_id <> ALL(:excluded)
                 ON CONFLICT (user_id, role) DO NOTHING
                 """, params);
     }

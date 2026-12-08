@@ -745,10 +745,10 @@
         "review-whole-company": "pending",
         "review-needs-update-signals": "pending",
         "review-needs-update-api": "pending",
-        "review-needs-update-tab": "pending",
+        "review-needs-update-tab": "evaluating",
         "review-tabs": "pending"
       },
-      "lastUpdated": "2026-12-05T13:28:02.241Z",
+      "lastUpdated": "2026-12-08T12:35:02.016Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
