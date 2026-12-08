@@ -268,4 +268,27 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("writerId") UUID writerId,
             @Param("issueKey") String issueKey,
             Pageable page);
+
+    interface RatingCounts {
+        long getTotal();
+
+        long getHelpful();
+    }
+
+    /** Total and HELPFUL ratings of a Ticket recorded or updated after {@code since} (STORY-017, AC-017.1). */
+    @Query(value = """
+            select count(*) as total,
+                   count(*) filter (where f.rating = 'HELPFUL') as helpful
+            from ticket_feedback f
+            where f.ticket_id = :ticketId and f.updated_at > :since
+            """, nativeQuery = true)
+    RatingCounts countRatingsAfter(@Param("ticketId") UUID ticketId, @Param("since") Instant since);
+
+    /** Latest STILL_RIGHT decision time on a Ticket, or empty if never confirmed still right (STORY-017, D-R3). */
+    @Query("""
+            select max(d.decidedAt)
+            from TicketDecision d
+            where d.ticketId = :ticketId and d.decision = 'STILL_RIGHT'
+            """)
+    Optional<Instant> findLastStillRightAt(@Param("ticketId") UUID ticketId);
 }

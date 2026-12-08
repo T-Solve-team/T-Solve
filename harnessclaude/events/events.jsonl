@@ -2894,3 +2894,4 @@
 {"ts":"2026-12-08T13:53:51.623Z","type":"feature-status","module":"ai","feature":"batch-ai-fill","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T14:13:58.691Z","type":"commit-recorded","module":"ai","repo":"default","sha":"0f849acf7a7d4ad2007503a574a853be0bc4800b"}
 {"ts":"2026-12-08T14:14:00.370Z","type":"feature-status","module":"ai","feature":"batch-ai-fill","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T16:21:54.465Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-signals","from":"pending","to":"in-progress"}
