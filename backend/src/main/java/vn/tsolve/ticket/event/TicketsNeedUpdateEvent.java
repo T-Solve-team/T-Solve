@@ -1,0 +1,11 @@
+package vn.tsolve.ticket.event;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Tickets moved to Needs update (ticket.ticket_id values), e.g. to stop sending them in automatic comments and warn
+ * readers (AC-012.8). Published inside the request's transaction, so listen with
+ * {@code @TransactionalEventListener(phase = AFTER_COMMIT)}.
+ */
+public record TicketsNeedUpdateEvent(List<UUID> ticketIds) {}

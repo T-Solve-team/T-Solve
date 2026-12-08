@@ -10,6 +10,7 @@ import type { ProjectRef } from './projectRef';
 import type { ReviewEvidence } from './reviewEvidence';
 import type { ReviewSolution } from './reviewSolution';
 import type { ReviewTicketDetailDepartment } from './reviewTicketDetailDepartment';
+import type { SolutionScope } from './solutionScope';
 import type { TicketSource } from './ticketSource';
 import type { TicketStatus } from './ticketStatus';
 
@@ -30,6 +31,7 @@ export interface ReviewTicketDetail {
   sourceLink?: string | null;
   source: TicketSource;
   status: TicketStatus;
+  solutionScope?: SolutionScope;
   /** @nullable */
   authorId: string | null;
   /** @nullable */

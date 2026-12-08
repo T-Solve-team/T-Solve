@@ -4435,7 +4435,7 @@ components:
       enum: [PROJECT_MANAGER, MEMBER]
     TicketSource:
       type: string
-      enum: [SOLUTION_FORM, JIRA_IMPORT, CSV, MANUAL]
+      enum: [SOLUTION_FORM, JIRA_IMPORT, CSV, MANUAL, UPDATE]
     UserSummary:
       type: object
       required: [id, fullName, email]
@@ -5068,7 +5068,7 @@ components:
             $ref: '#/components/schemas/ProjectRef'
     TicketStatus:
       type: string
-      enum: [PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED]
+      enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED, NEEDS_UPDATE]
     TicketProject:
       type: object
       required: [projectId, name]
@@ -5350,6 +5350,10 @@ components:
         filename: { type: string }
         sizeBytes: { type: integer, minimum: 0 }
         url: { type: [string, 'null'] }
+    SolutionScope:
+      type: string
+      description: Where a Solution may be used (STORY-011, D52).
+      enum: [DEPARTMENT, COMPANY, PROJECT]
     ReviewTicketDetail:
       type: object
       description: Frontend proposal; read-only content, author identity and review state. Does not implement production audit or Jira delivery.
@@ -5385,6 +5389,7 @@ components:
         sourceLink: { type: [string, 'null'] }
         source: { $ref: '#/components/schemas/TicketSource' }
         status: { $ref: '#/components/schemas/TicketStatus' }
+        solutionScope: { $ref: '#/components/schemas/SolutionScope' }
         authorId: { type: [string, 'null'], format: uuid }
         authorName: { type: [string, 'null'] }
         reviewDueDate: { type: [string, 'null'], format: date-time }

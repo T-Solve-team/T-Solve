@@ -21,9 +21,10 @@ import vn.tsolve.search.scope.service.VisibleScope;
 
 @Service
 public class TicketListServiceImpl implements TicketListService {
-    private static final Set<String> SOURCES = Set.of("SOLUTION_FORM", "JIRA_IMPORT", "CSV", "MANUAL");
-    private static final Set<String> STATUSES =
-            Set.of("PENDING_REVIEW", "CHANGES_REQUESTED", "PUBLISHED", "REJECTED", "UNPUBLISHED", "EXPIRED");
+    private static final Set<String> SOURCES = Set.of("SOLUTION_FORM", "JIRA_IMPORT", "CSV", "MANUAL", "UPDATE");
+    // DRAFT is left out on purpose (D44): a Draft is visible only to its writer and Project Managers.
+    private static final Set<String> STATUSES = Set.of(
+            "PENDING_REVIEW", "CHANGES_REQUESTED", "PUBLISHED", "REJECTED", "UNPUBLISHED", "EXPIRED", "NEEDS_UPDATE");
     private static final Map<String, String> SORT_KEYS = Map.of(
             "sourceTicketId",
             "sourceTicketId",
