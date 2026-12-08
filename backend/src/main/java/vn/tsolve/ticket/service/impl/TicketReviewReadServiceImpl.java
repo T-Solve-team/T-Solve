@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,8 @@ import vn.tsolve.ticket.dto.TicketReviewView.QueueItem;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueRow;
 import vn.tsolve.ticket.dto.TicketReviewView.Report;
 import vn.tsolve.ticket.dto.TicketReviewView.ReviewText;
+import vn.tsolve.ticket.dto.TicketReviewView.VersionSummary;
+import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.InvalidReviewHistoryFilterException;
@@ -393,6 +396,21 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         List<Report> ticketReports = reports.findReportsForTicket(ticket.getId()).stream()
                 .map(row -> new Report(row.getReporter(), row.getReportedAt(), row.getReason()))
                 .toList();
+        List<Ticket> visibleChain = visibleVersions(
+                tickets.findVersions(ticket.getTicketId(), ticket.getProjectId()),
+                accountId,
+                projectManager,
+                placement.getDepartmentId(),
+                departmentVisible);
+        List<VersionSummary> versions = visibleChain.stream()
+                .map(version -> new VersionSummary(
+                        version.getId(),
+                        version.getVersion(),
+                        version.getStatus().name(),
+                        version.getWriter(),
+                        version.getCreatedAt()))
+                .toList();
+        UUID replacedByTicketId = findReplacedByTicketId(ticket, visibleChain);
         return mapper.detail(
                 ticket,
                 new Project(placement.getProjectPublicId(), placement.getProjectKey()),
@@ -411,7 +429,61 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         && project.managed()
                         && ticket.getSource() == TicketSource.SOLUTION_FORM
                         && ticket.getStatus() == TicketStatus.PENDING_REVIEW,
-                ticketReports);
+                ticketReports,
+                replacedByTicketId,
+                versions);
+    }
+
+    private List<Ticket> visibleVersions(
+            List<Ticket> chain,
+            UUID accountId,
+            boolean projectManager,
+            UUID departmentId,
+            boolean alreadyAllowedDepartment) {
+        Boolean canAccessDepartment = alreadyAllowedDepartment ? Boolean.TRUE : null;
+        List<Ticket> visible = new ArrayList<>(chain.size());
+        for (Ticket candidate : chain) {
+            boolean candidateDepartmentVisible = candidate.getStatus() == TicketStatus.PUBLISHED
+                    || candidate.getStatus() == TicketStatus.NEEDS_UPDATE;
+            boolean allowed;
+            if (candidateDepartmentVisible) {
+                if (canAccessDepartment == null) {
+                    canAccessDepartment = scopeAccess.canAccessDepartment(accountId, departmentId);
+                }
+                allowed = canAccessDepartment;
+            } else {
+                allowed = Objects.equals(candidate.getWriterId(), accountId) || projectManager;
+            }
+            if (allowed) {
+                visible.add(candidate);
+            }
+        }
+        return visible;
+    }
+
+    private static UUID findReplacedByTicketId(Ticket ticket, List<Ticket> visibleChain) {
+        UUID direct = visibleChain.stream()
+                .filter(candidate -> ticket.getId().equals(candidate.getReplacesTicketId()))
+                .filter(candidate -> isPublishedLineage(candidate.getStatus()))
+                .map(Ticket::getId)
+                .reduce((first, second) -> second)
+                .orElse(null);
+        if (direct != null) {
+            return direct;
+        }
+        return visibleChain.stream()
+                .filter(candidate -> candidate.getVersion() > ticket.getVersion())
+                .filter(candidate -> candidate.getStatus() == TicketStatus.PUBLISHED
+                        || candidate.getStatus() == TicketStatus.NEEDS_UPDATE)
+                .map(Ticket::getId)
+                .reduce((first, second) -> second)
+                .orElse(null);
+    }
+
+    private static boolean isPublishedLineage(TicketStatus status) {
+        return status == TicketStatus.PUBLISHED
+                || status == TicketStatus.NEEDS_UPDATE
+                || status == TicketStatus.UNPUBLISHED;
     }
 
     @Override

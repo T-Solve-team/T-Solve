@@ -105,6 +105,22 @@ export const getGetReviewTicketDetailResponseMock = (
     })),
     undefined,
   ]),
+  version: faker.helpers.arrayElement([faker.number.int({ min: 1 }), undefined]),
+  replacesTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  replacedByTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  versions: faker.helpers.arrayElement([
+    Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      ticketId: faker.string.uuid(),
+      version: faker.number.int({ min: 1 }),
+      status: faker.helpers.arrayElement(Object.values(TicketStatus)),
+      writer: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 

@@ -69,6 +69,8 @@ public final class TicketReviewView {
 
     public record Report(String reporter, Instant reportedAt, String reason) {}
 
+    public record VersionSummary(UUID ticketId, int version, String status, String writer, Instant createdAt) {}
+
     /** The ticket text AI check reads (STORY-015): no identity, no Evidence. */
     public record ReviewText(String title, String description, Solution solution) {}
 
@@ -137,5 +139,9 @@ public final class TicketReviewView {
             List<Evidence> evidence,
             String lastReviewComment,
             boolean canDecide,
-            List<Report> reports) {}
+            List<Report> reports,
+            int version,
+            UUID replacesTicketId,
+            UUID replacedByTicketId,
+            List<VersionSummary> versions) {}
 }

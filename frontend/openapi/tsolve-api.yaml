@@ -5554,6 +5554,32 @@ components:
           type: array
           description: Reports that this Solution is outdated or wrong (STORY-012, AC-012.5).
           items: { $ref: '#/components/schemas/TicketReport' }
+        version:
+          type: integer
+          minimum: 1
+          description: Version number of this Solution, starting at 1 (STORY-013, AC-013.12).
+        replacesTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Previous version replaced by this Ticket, or null for version 1.
+        replacedByTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Newer version that replaced this Ticket, or null when none replaces it.
+        versions:
+          type: array
+          description: Versions of this Ticket's chain visible to the caller, oldest first (AC-013.12).
+          items: { $ref: '#/components/schemas/TicketVersionSummary' }
+    TicketVersionSummary:
+      type: object
+      description: One version in a Ticket's version chain (STORY-013, AC-013.12).
+      required: [ticketId, version, status, writer, createdAt]
+      properties:
+        ticketId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/TicketStatus' }
+        writer: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
     TicketReport:
       type: object
       required: [reporter, reportedAt, reason]

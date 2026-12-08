@@ -336,10 +336,10 @@
         "solution-scope": "evaluating",
         "needs-update-report": "evaluating",
         "update-solution-backend": "evaluating",
-        "solution-versions-detail": "pending",
-        "update-solution-web": "pending"
+        "solution-versions-detail": "evaluating",
+        "update-solution-web": "evaluating"
       },
-      "lastUpdated": "2026-12-08T14:16:41.647Z",
+      "lastUpdated": "2026-12-08T16:17:09.565Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"

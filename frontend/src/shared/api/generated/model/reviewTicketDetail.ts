@@ -14,6 +14,7 @@ import type { SolutionScope } from './solutionScope';
 import type { TicketReport } from './ticketReport';
 import type { TicketSource } from './ticketSource';
 import type { TicketStatus } from './ticketStatus';
+import type { TicketVersionSummary } from './ticketVersionSummary';
 
 /**
  * Frontend proposal; read-only content, author identity and review state. Does not implement production audit or Jira delivery.
@@ -52,4 +53,21 @@ export interface ReviewTicketDetail {
   canDecide?: boolean;
   /** Reports that this Solution is outdated or wrong (STORY-012, AC-012.5). */
   reports?: TicketReport[];
+  /**
+   * Version number of this Solution, starting at 1 (STORY-013, AC-013.12).
+   * @minimum 1
+   */
+  version?: number;
+  /**
+   * Previous version replaced by this Ticket, or null for version 1.
+   * @nullable
+   */
+  replacesTicketId?: string | null;
+  /**
+   * Newer version that replaced this Ticket, or null when none replaces it.
+   * @nullable
+   */
+  replacedByTicketId?: string | null;
+  /** Versions of this Ticket's chain visible to the caller, oldest first (AC-013.12). */
+  versions?: TicketVersionSummary[];
 }
