@@ -111,11 +111,11 @@ describe('Workspace Setup', () => {
 describe('landing page in the app', () => {
   it.each([
     ['admin', '/users', 'User List'],
-    ['pm', '/review-queue', 'Review Queue'],
+    ['pm', '/review', 'Review'],
     ['km', '/wiki', 'Wiki Home'],
     ['tr', '/search', 'Search'],
     ['employee', '/chatbot', 'Knowledge Chatbot'],
-    ['pm-km', '/review-queue', 'Review Queue'],
+    ['pm-km', '/review', 'Review'],
   ] as const)('AC-003.1 sends %s from "/" to %s', async (user, path, title) => {
     const { router } = renderApp('/', { user });
     expect(await heading(title)).toBeInTheDocument();

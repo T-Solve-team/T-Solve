@@ -2906,3 +2906,5 @@
 {"ts":"2026-12-08T16:33:55.151Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-signals","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T16:33:55.179Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T16:33:55.209Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T17:50:55.933Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T17:50:55.963Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":"in-progress","to":"evaluating"}
