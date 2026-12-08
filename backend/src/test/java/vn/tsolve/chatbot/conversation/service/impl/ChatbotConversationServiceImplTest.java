@@ -112,8 +112,8 @@ class ChatbotConversationServiceImplTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void opensStoredTurnsWithIssueLinksWhenTheJiraSiteIsReadable_AC_017_3_AC_017_4(boolean readable) {
-        when(sessions.findByIdAndUserId(id, user.id()))
-                .thenReturn(Optional.of(session(id, "Title", Instant.parse("2026-11-17T00:00:00Z"))));
+        var stored = session(id, "Title", Instant.parse("2026-11-17T00:00:00Z"));
+        when(sessions.findByIdAndUserId(id, user.id())).thenReturn(Optional.of(stored));
         UUID withIssueId = UUID.randomUUID();
         UUID withoutIssueId = UUID.randomUUID();
         var withIssue = mock(ChatbotAnswer.class);
@@ -121,10 +121,10 @@ class ChatbotConversationServiceImplTest {
         when(withIssue.getJiraIssueKey()).thenReturn("HELP-12");
         var withoutIssue = mock(ChatbotAnswer.class);
         when(withoutIssue.getId()).thenReturn(withoutIssueId);
-        when(messages.findByChatSessionIdOrderByCreatedAtAsc(id))
-                .thenReturn(List.of(
-                        message(withIssueId, "Question", "NO_SOURCE", "", "[]"),
-                        message(withoutIssueId, "Follow-up", "NO_SOURCE", "", "[]")));
+        var storedMessages = List.of(
+                message(withIssueId, "Question", "NO_SOURCE", "", "[]"),
+                message(withoutIssueId, "Follow-up", "NO_SOURCE", "", "[]"));
+        when(messages.findByChatSessionIdOrderByCreatedAtAsc(id)).thenReturn(storedMessages);
         when(answers.findAllById(List.of(withIssueId, withoutIssueId))).thenReturn(List.of(withIssue, withoutIssue));
         when(jiraAccounts.current())
                 .thenReturn(
