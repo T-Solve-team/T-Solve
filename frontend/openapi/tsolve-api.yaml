@@ -3161,7 +3161,7 @@ paths:
     get:
       tags: [tickets]
       operationId: getTickets
-      summary: One page of the tickets the user may see (UC-27; Published tickets of own Departments plus own tickets).
+      summary: One page of the Solutions the user may see (UC-27; searchable by Solution scope plus own or managed-Project tickets).
       parameters:
         - name: keyword
           in: query
@@ -3175,6 +3175,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: projectId
+          in: query
+          description: One Project; omitted = every Project the user may see.
+          schema:
+            type: string
+            format: uuid
         - name: source
           in: query
           schema:
@@ -3183,6 +3189,16 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/TicketStatus'
+        - name: scope
+          in: query
+          schema:
+            $ref: '#/components/schemas/SolutionScope'
+        - name: mine
+          in: query
+          description: True keeps only Solutions written by the signed-in user.
+          schema:
+            type: boolean
+            default: false
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
         - $ref: '#/components/parameters/Sort'
@@ -3201,11 +3217,27 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/tickets/filter-options:
+    get:
+      tags: [tickets]
+      operationId: getSolutionFilterOptions
+      summary: Distinct Projects and Departments of the Solutions the user may see (STORY-013).
+      responses:
+        '200':
+          description: Projects and Departments sorted by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SolutionFilterOptions'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/search/tickets:
     get:
       tags: [search]
       operationId: searchTickets
-      summary: One page of the Published tickets of the user's Departments that match a query, ranked by relevance (UC-26).
+      summary: One page of the Published and Needs update Solutions usable by the user that match a query, ranked by relevance (UC-26).
       parameters:
         - name: q
           in: query
@@ -3221,10 +3253,31 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: projectId
+          in: query
+          description: One Project; omitted = every Project usable by the user.
+          schema:
+            type: string
+            format: uuid
         - name: source
           in: query
           schema:
             $ref: '#/components/schemas/TicketSource'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PUBLISHED, NEEDS_UPDATE]
+        - name: scope
+          in: query
+          schema:
+            $ref: '#/components/schemas/SolutionScope'
+        - name: mine
+          in: query
+          description: True keeps only Solutions written by the signed-in user.
+          schema:
+            type: boolean
+            default: false
         - name: resolvedFrom
           in: query
           description: First resolved day, included.
@@ -4206,7 +4259,7 @@ components:
       enum: [PROJECT_MANAGER, MEMBER]
     TicketSource:
       type: string
-      enum: [SOLUTION_FORM, JIRA_IMPORT, CSV, MANUAL]
+      enum: [SOLUTION_FORM, JIRA_IMPORT, CSV, MANUAL, UPDATE]
     UserSummary:
       type: object
       required: [id, fullName, email]
@@ -4578,7 +4631,10 @@ components:
             $ref: '#/components/schemas/ProjectRef'
     TicketStatus:
       type: string
-      enum: [PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED]
+      enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, NEEDS_UPDATE, REJECTED, UNPUBLISHED, EXPIRED]
+    SolutionScope:
+      type: string
+      enum: [DEPARTMENT, COMPANY, PROJECT]
     TicketProject:
       type: object
       required: [projectId, name]
@@ -4597,6 +4653,18 @@ components:
           format: uuid
         name:
           type: string
+    SolutionFilterOptions:
+      type: object
+      required: [projects, departments]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketProject'
+        departments:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketDepartment'
     TicketSummary:
       type: object
       required:
@@ -4608,6 +4676,9 @@ components:
           department,
           source,
           status,
+          solutionScope,
+          helpfulRate,
+          ratingCount,
           reviewDueDate,
           updatedAt,
         ]
@@ -4628,6 +4699,17 @@ components:
           $ref: '#/components/schemas/TicketSource'
         status:
           $ref: '#/components/schemas/TicketStatus'
+        solutionScope:
+          $ref: '#/components/schemas/SolutionScope'
+        helpfulRate:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+          description: Rounded percent of Helpful Feedback; null = no Feedback yet.
+        ratingCount:
+          type: integer
+          minimum: 0
+          description: Number of Feedback rows.
         reviewDueDate:
           type: [string, 'null']
           format: date-time
@@ -4647,7 +4729,19 @@ components:
           $ref: '#/components/schemas/PageMetadata'
     TicketSearchResult:
       type: object
-      required: [ticketId, title, project, department, excerpt, helpfulRate, resolvedAt]
+      required:
+        [
+          ticketId,
+          title,
+          project,
+          department,
+          status,
+          solutionScope,
+          excerpt,
+          helpfulRate,
+          ratingCount,
+          resolvedAt,
+        ]
       properties:
         ticketId:
           type: string
@@ -4658,6 +4752,11 @@ components:
           $ref: '#/components/schemas/TicketProject'
         department:
           $ref: '#/components/schemas/TicketDepartment'
+        status:
+          type: string
+          enum: [PUBLISHED, NEEDS_UPDATE]
+        solutionScope:
+          $ref: '#/components/schemas/SolutionScope'
         excerpt:
           type: string
           description: Short excerpt of the Symptoms and Resolution steps, plain text.
@@ -4666,6 +4765,10 @@ components:
           minimum: 0
           maximum: 100
           description: Rounded percent of Helpful Feedback; null = no Feedback yet.
+        ratingCount:
+          type: integer
+          minimum: 0
+          description: Number of Feedback rows.
         resolvedAt:
           type: [string, 'null']
           format: date-time

@@ -108,8 +108,11 @@ const RESULT: TicketSearchResult = {
   title: 'VPN disconnects every 10 minutes on home Wi-Fi',
   project: { projectId: '00000000-0000-4000-8000-000000000101', name: 'ITSUP' },
   department: { departmentId: IT_ID, name: 'IT' },
+  status: 'PUBLISHED',
+  solutionScope: 'COMPANY',
   excerpt: 'Renew the VPN client certificate.',
   helpfulRate: 92,
+  ratingCount: 12,
   resolvedAt: '2026-10-02T04:24:00Z',
 };
 

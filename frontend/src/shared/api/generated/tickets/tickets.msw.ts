@@ -11,8 +11,8 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
-import { TicketSource, TicketStatus } from '../model';
-import type { TicketSummaryPage } from '../model';
+import { SolutionScope, TicketSource, TicketStatus } from '../model';
+import type { SolutionFilterOptions, TicketSummaryPage } from '../model';
 
 export const getGetTicketsResponseMock = (
   overrideResponse: Partial<Extract<TicketSummaryPage, object>> = {},
@@ -32,6 +32,9 @@ export const getGetTicketsResponseMock = (
       },
       source: faker.helpers.arrayElement(Object.values(TicketSource)),
       status: faker.helpers.arrayElement(Object.values(TicketStatus)),
+      solutionScope: faker.helpers.arrayElement(Object.values(SolutionScope)),
+      helpfulRate: faker.helpers.arrayElement([faker.number.int({ min: 0, max: 100 }), null]),
+      ratingCount: faker.number.int({ min: 0 }),
       reviewDueDate: faker.helpers.arrayElement([
         faker.date.past().toISOString().slice(0, 19) + 'Z',
         null,
@@ -45,6 +48,24 @@ export const getGetTicketsResponseMock = (
     totalElements: faker.number.int(),
     totalPages: faker.number.int(),
   },
+  ...overrideResponse,
+});
+
+export const getGetSolutionFilterOptionsResponseMock = (
+  overrideResponse: Partial<Extract<SolutionFilterOptions, object>> = {},
+): SolutionFilterOptions => ({
+  projects: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      projectId: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
+  departments: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      departmentId: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
   ...overrideResponse,
 });
 
@@ -71,4 +92,31 @@ export const getGetTicketsMockHandler = (
     options,
   );
 };
-export const getTicketsMock = () => [getGetTicketsMockHandler()];
+
+export const getGetSolutionFilterOptionsMockHandler = (
+  overrideResponse?:
+    | SolutionFilterOptions
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<SolutionFilterOptions> | SolutionFilterOptions),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/tickets/filter-options',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSolutionFilterOptionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+export const getTicketsMock = () => [
+  getGetTicketsMockHandler(),
+  getGetSolutionFilterOptionsMockHandler(),
+];

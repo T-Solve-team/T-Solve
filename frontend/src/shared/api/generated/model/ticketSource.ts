@@ -14,4 +14,5 @@ export const TicketSource = {
   JIRA_IMPORT: 'JIRA_IMPORT',
   CSV: 'CSV',
   MANUAL: 'MANUAL',
+  UPDATE: 'UPDATE',
 } as const;

@@ -6,14 +6,18 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { SolutionScope } from './solutionScope';
 import type { TicketDepartment } from './ticketDepartment';
 import type { TicketProject } from './ticketProject';
+import type { TicketSearchResultStatus } from './ticketSearchResultStatus';
 
 export interface TicketSearchResult {
   ticketId: string;
   title: string;
   project: TicketProject;
   department: TicketDepartment;
+  status: TicketSearchResultStatus;
+  solutionScope: SolutionScope;
   /** Short excerpt of the Symptoms and Resolution steps, plain text. */
   excerpt: string;
   /**
@@ -23,6 +27,11 @@ export interface TicketSearchResult {
    * @nullable
    */
   helpfulRate: number | null;
+  /**
+   * Number of Feedback rows.
+   * @minimum 0
+   */
+  ratingCount: number;
   /** @nullable */
   resolvedAt: string | null;
 }
