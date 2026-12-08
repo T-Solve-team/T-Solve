@@ -209,6 +209,7 @@ export * from './solutionFormRequest';
 export * from './solutionRewriteJob';
 export * from './solutionRewriteJobResult';
 export * from './solutionRewriteJobResultStatus';
+export * from './solutionScope';
 export * from './solutionSections';
 export * from './sortParameter';
 export * from './spaceHandover';

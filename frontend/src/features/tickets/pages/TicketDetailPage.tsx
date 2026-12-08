@@ -5,6 +5,7 @@ import { GiveFeedbackButton } from '@/features/feedback';
 import { ReviewTicketDetail } from '@/features/review';
 import { NeedsUpdateWarning } from '../components/NeedsUpdateWarning';
 import { ReportOutdatedButton } from '../components/ReportOutdatedButton';
+import { SolutionScopeTag } from '../components/SolutionScopeTag';
 import { TicketPublicationActions } from '../components/TicketPublicationActions';
 
 export function TicketDetailPage() {
@@ -17,7 +18,11 @@ export function TicketDetailPage() {
         <ReportOutdatedButton key={`report-${ticketId}`} ticketId={ticketId} />
         <GiveFeedbackButton key={`feedback-${ticketId}`} ticketId={ticketId} />
       </Flex>
-      <ReviewTicketDetail key={`detail-${ticketId}`} ticketId={ticketId} />
+      <ReviewTicketDetail
+        key={`detail-${ticketId}`}
+        ticketId={ticketId}
+        renderSolutionScope={(scope) => <SolutionScopeTag scope={scope} />}
+      />
     </Flex>
   );
 }

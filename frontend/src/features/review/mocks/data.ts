@@ -196,6 +196,7 @@ export function seedReviewTickets(): MockReviewTicket[] {
       index === 1 ? '00000000-0000-4000-8000-000000000004' : '00000000-0000-4000-8000-000000000005',
     description: `Reported issue: ${ticket.title}`,
     status: 'PENDING_REVIEW',
+    solutionScope: 'DEPARTMENT',
     workspaceId: REVIEW_WORKSPACE_ID,
     jiraStatus: 'Resolved',
     lastReviewComment: null,

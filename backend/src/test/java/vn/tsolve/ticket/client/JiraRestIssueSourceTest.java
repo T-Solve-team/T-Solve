@@ -123,7 +123,7 @@ class JiraRestIssueSourceTest {
                             .isEqualTo("project = \"KAN\" AND resolved >= \"2026-09-30\" AND resolved < \"2026-11-02\""
                                     + " ORDER BY resolved ASC, key ASC");
                 })
-                .andExpect(queryParam("fields", "summary,description,assignee,resolutiondate,comment"))
+                .andExpect(queryParam("fields", "summary,description,assignee,resolutiondate,comment,security"))
                 .andExpect(queryParam("maxResults", "100"))
                 .andRespond(withSuccess(
                         "{\"issues\":[" + issue("KAN-7", "2026-10-02T10:15:30.000+0700", "Hà", NO_COMMENTS)
@@ -517,6 +517,30 @@ class JiraRestIssueSourceTest {
                         Duration.ZERO,
                         Duration.ZERO,
                         Duration.ZERO);
+    }
+
+    @Test
+    void readsWhetherEachIssueHasAJiraSecurityLevel_AC_011_2() {
+        String restricted = "{\"key\":\"KAN-1\",\"fields\":{\"summary\":\"Restricted\","
+                + "\"resolutiondate\":\"2026-10-02T10:15:30.000+0700\","
+                + "\"comment\":" + NO_COMMENTS + ","
+                + "\"security\":{\"id\":\"10000\",\"name\":\"Confidential\"}}}";
+        String nullSecurity = "{\"key\":\"KAN-2\",\"fields\":{\"summary\":\"Open\","
+                + "\"resolutiondate\":\"2026-10-03T10:15:30.000+0700\","
+                + "\"comment\":" + NO_COMMENTS + ","
+                + "\"security\":null}}";
+        String missingSecurity = issue("KAN-3", "2026-10-04T10:15:30.000+0700", null, NO_COMMENTS);
+        searchReturns("{\"issues\":[" + restricted + "," + nullSecurity + "," + missingSecurity + "],\"isLast\":true}");
+
+        List<JiraIssue> issues =
+                source().pull("KAN", FROM, TO, DEADLINE).page(null).issues();
+
+        assertThat(issues)
+                .extracting(JiraIssue::key, JiraIssue::hasSecurityLevel)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("KAN-1", true),
+                        org.assertj.core.groups.Tuple.tuple("KAN-2", false),
+                        org.assertj.core.groups.Tuple.tuple("KAN-3", false));
     }
 
     @Test

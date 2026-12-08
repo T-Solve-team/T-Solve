@@ -158,6 +158,8 @@ describe('TicketListPage', () => {
       '26',
       '27',
       '28',
+      '29',
+      '30',
     ]);
     expect(
       screen.getByRole('link', { name: 'Insurance card request form returns an error' }),
@@ -184,7 +186,7 @@ describe('TicketListPage', () => {
     await user.clear(keyword);
     await user.type(keyword, '   {Enter}');
     await waitFor(() => expect(router.state.location.search).toBe(''));
-    expect(await screen.findByText('Total 28 items')).toBeInTheDocument();
+    expect(await screen.findByText('Total 30 items')).toBeInTheDocument();
   });
 
   it('AC-001.4 removes the keyword when the clear icon is clicked', async () => {
@@ -299,10 +301,10 @@ describe('TicketListPage', () => {
   it('AC-001.9 shows the total and loads another page with the same filters and sort', async () => {
     const requests = recordRequests();
     const { user, router } = await openList('/tickets?sort=title%2Casc');
-    expect(screen.getByText('Total 28 items')).toBeInTheDocument();
+    expect(screen.getByText('Total 30 items')).toBeInTheDocument();
     await user.click(screen.getByTitle('2'));
     await waitFor(() => expect(router.state.location.search).toBe('?sort=title%2Casc&page=2'));
-    await waitFor(() => expect(dataRows()).toHaveLength(8));
+    await waitFor(() => expect(dataRows()).toHaveLength(10));
     const last = requests.at(-1);
     expect(last?.get('page')).toBe('1');
     expect(last?.getAll('sort')).toEqual(['title,asc']);
