@@ -361,7 +361,7 @@
         "nullable-sections": "passing",
         "feedback-event-counts": "pending",
         "member-project-scope": "pending",
-        "solutions-contract-mocks": "pending",
+        "solutions-contract-mocks": "evaluating",
         "solutions-table": "pending",
         "solutions-search": "pending",
         "solutions-list-scope": "pending",
@@ -370,13 +370,13 @@
         "retrieval-solution-scope": "pending",
         "similar-solutions": "pending"
       },
-      "lastUpdated": "2026-12-08T08:14:51.081Z",
+      "lastUpdated": "2026-12-08T09:04:43.622Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "8f9146c1a38397eaf17de32bd3f8607b8b3ebb53"
+        "default": "4c2ab73b92d562b33f68ad52db2626e2f0f16e82"
       }
     },
     "triage": {
