@@ -2,8 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { getGetUsersQueryKey } from '@/shared/api';
+import { createUser, getGetUsersQueryKey } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
+import { setDevUser } from '@/shared/auth';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { IT_SPACE_ID } from '../mocks/data';
@@ -85,28 +86,26 @@ describe('UserDetailPage creation', () => {
     expect(employee).toBeDisabled();
   });
 
-  it('AC-005.5 requires Department for Project Managers', async () => {
+  it('AC-005.4 AC-005.5 offers only Admin and Knowledge Manager and an optional Department', async () => {
     const user = userEvent.setup();
     renderApp('/users/new', { role: 'ADMIN' });
-    await user.type(
-      await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 }),
-      'new@company.example',
-    );
-    await user.click(screen.getByRole('checkbox', { name: 'Project Manager' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG01', { field_name: 'Department' }))).toBeInTheDocument();
+    await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 });
+    expect(screen.getByRole('checkbox', { name: 'Admin' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Knowledge Manager' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Employee' })).toBeDisabled();
+    expect(screen.queryByRole('checkbox', { name: 'Project Manager' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Ticket Resolver' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('combobox', { name: 'Department' }));
     expect(await screen.findByRole('option', { name: 'IT' })).toBeInTheDocument();
   });
 
-  it('AC-005.5 creates a Project Manager after selecting a UUID Department (BUG-014, BUG-021)', async () => {
+  it('AC-005.5 creates an Account without a Department and with a UUID Department (BUG-014, BUG-021)', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/users/new', { role: 'ADMIN' });
     await user.type(
       await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 }),
       'preview@company.example',
     );
-    await user.click(screen.getByRole('checkbox', { name: 'Project Manager' }));
     await user.click(screen.getByRole('combobox', { name: 'Department' }));
     await user.click(await screen.findByRole('option', { name: 'IT' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -115,6 +114,19 @@ describe('UserDetailPage creation', () => {
     expect(
       await screen.findByRole('link', { name: 'preview@company.example' }, { timeout: 5000 }),
     ).toBeInTheDocument();
+    expect(store.users.find((item) => item.email === 'preview@company.example')).toMatchObject({
+      source: 'T_SOLVE',
+      department: { name: 'IT' },
+    });
+  });
+
+  it('AC-005.12 refuses a Project Manager or Ticket Resolver role from the API with MSG01', async () => {
+    setDevUser('admin');
+    for (const role of ['PROJECT_MANAGER', 'TICKET_RESOLVER'] as const) {
+      await expect(
+        createUser({ email: 'by-hand@company.example', roles: [role], departmentId: null }),
+      ).rejects.toMatchObject({ status: 400, code: 'MSG01' });
+    }
   });
 
   it('AC-005.6 requires API-provided Spaces and shows assignment conflicts', async () => {
@@ -205,6 +217,10 @@ describe('UserDetailPage creation', () => {
             department: null,
             status: 'ACTIVE',
             lastSignInAt: null,
+            source: 'T_SOLVE',
+            deactivationReason: null,
+            departmentConflict: false,
+            handoverOpen: false,
           },
           { status: 201 },
         );

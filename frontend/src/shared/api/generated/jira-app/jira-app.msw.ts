@@ -18,8 +18,6 @@ import type {
   IssueCreatedPayload,
   IssuePanel,
   IssueUpdatedPayload,
-  JiraAccountLinkStart,
-  JiraAccountLinkStatus,
   JiraAppQuestionJob,
   JiraAppQuestionJobResult,
   JiraAskerEligibility,
@@ -58,32 +56,6 @@ export const getGetJiraReviewFeedbackResponseMock = (
     { ...getGetJiraReviewFeedbackResponseMessageRefMock() },
     null,
   ]),
-  ...overrideResponse,
-});
-
-export const getGetJiraAccountLinkResponseMock = (
-  overrideResponse: Partial<Extract<JiraAccountLinkStatus, object>> = {},
-): JiraAccountLinkStatus => ({
-  status: faker.helpers.arrayElement(['LINKED', 'NOT_LINKED', 'SITE_NOT_CONNECTED'] as const),
-  fullName: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
-  email: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
-  linkedAt: faker.helpers.arrayElement([
-    faker.date.past().toISOString().slice(0, 19) + 'Z',
-    undefined,
-  ]),
-  ...overrideResponse,
-});
-
-export const getStartJiraAccountLinkResponseMock = (
-  overrideResponse: Partial<Extract<JiraAccountLinkStart, object>> = {},
-): JiraAccountLinkStart => ({
-  url: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
 
@@ -135,6 +107,7 @@ export const getGetJiraAppQuestionJobResponseTicketSolutionCitationMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
+      status: faker.helpers.arrayElement(['PUBLISHED', 'NEEDS_UPDATE'] as const),
     },
   },
   ...overrideResponse,
@@ -162,6 +135,13 @@ export const getGetJiraAppQuestionJobResponseMock = (
         chatSessionId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         title: faker.helpers.arrayElement([
           faker.string.alpha({ length: { min: 10, max: 60 } }),
+          undefined,
+        ]),
+        jiraIssue: faker.helpers.arrayElement([
+          {
+            issueKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            issueUrl: faker.internet.url(),
+          },
           undefined,
         ]),
       },
@@ -332,54 +312,6 @@ export const getReceiveJiraAppTokenMockHandler = (
       }
 
       return new HttpResponse(null, { status: 204 });
-    },
-    options,
-  );
-};
-
-export const getGetJiraAccountLinkMockHandler = (
-  overrideResponse?:
-    | JiraAccountLinkStatus
-    | ((
-        info: Parameters<HttpResponseResolver>[0],
-      ) => Promise<JiraAccountLinkStatus> | JiraAccountLinkStatus),
-  options?: RequestHandlerOptions,
-) => {
-  return http.get(
-    '*/api/v1/jira-app/account-link',
-    async (info: Parameters<HttpResponseResolver>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getGetJiraAccountLinkResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getStartJiraAccountLinkMockHandler = (
-  overrideResponse?:
-    | JiraAccountLinkStart
-    | ((
-        info: Parameters<HttpResponseResolver>[0],
-      ) => Promise<JiraAccountLinkStart> | JiraAccountLinkStart),
-  options?: RequestHandlerOptions,
-) => {
-  return http.post(
-    '*/api/v1/jira-app/account-link',
-    async (info: Parameters<HttpResponseResolver>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getStartJiraAccountLinkResponseMock(),
-        { status: 200 },
-      );
     },
     options,
   );
@@ -627,8 +559,6 @@ export const getJiraAppMock = () => [
   getReceiveIssueCreatedMockHandler(),
   getReceiveIssueUpdatedMockHandler(),
   getReceiveJiraAppTokenMockHandler(),
-  getGetJiraAccountLinkMockHandler(),
-  getStartJiraAccountLinkMockHandler(),
   getGetJiraAskerEligibilityMockHandler(),
   getAskJiraAppQuestionMockHandler(),
   getGetJiraAppQuestionJobMockHandler(),

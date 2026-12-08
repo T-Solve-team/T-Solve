@@ -8,6 +8,7 @@
  */
 import type { ChatbotAnswerOutcome } from './chatbotAnswerOutcome';
 import type { ChatbotCitation } from './chatbotCitation';
+import type { ChatbotJiraIssue } from './chatbotJiraIssue';
 
 export interface ChatbotAnswer {
   /** Identifies the answer for its rating (UC-53). */
@@ -24,4 +25,6 @@ export interface ChatbotAnswer {
    * @maxLength 60
    */
   title?: string;
+  /** The created Jira issue, present only on a saved conversation turn when the Jira site is readable. */
+  jiraIssue?: ChatbotJiraIssue;
 }

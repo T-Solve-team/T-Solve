@@ -15,6 +15,36 @@ class StagingRealmFilesTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
+    @DisplayName("AC-001.80 the staging tsolve-ops realm has the confidential grafana client for the deployed base")
+    void stagingOpsRealmHasTheGrafanaClient_AC_001_80() throws IOException {
+        Path path = Path.of("../infra/keycloak/staging/realm-tsolve-ops.json")
+                .toAbsolutePath()
+                .normalize();
+        JsonNode grafana = null;
+        for (JsonNode client : JSON.readTree(path.toFile()).path("clients")) {
+            if ("grafana".equals(client.path("clientId").asText())) {
+                grafana = client;
+            }
+        }
+        assertThat(grafana)
+                .as("the staging realm tsolve-ops has the client grafana")
+                .isNotNull();
+        assertThat(grafana.path("publicClient").asBoolean(true)).isFalse();
+        assertThat(grafana.path("clientAuthenticatorType").asText()).isEqualTo("client-secret");
+        assertThat(grafana.path("secret").asText()).isEqualTo("${GRAFANA_OIDC_CLIENT_SECRET}");
+        assertThat(grafana.path("standardFlowEnabled").asBoolean()).isTrue();
+        assertThat(grafana.path("implicitFlowEnabled").asBoolean(true)).isFalse();
+        assertThat(grafana.path("directAccessGrantsEnabled").asBoolean(true)).isFalse();
+        assertThat(grafana.path("serviceAccountsEnabled").asBoolean(true)).isFalse();
+        assertThat(grafana.path("attributes").path("pkce.code.challenge.method").asText())
+                .isEqualTo("S256");
+        assertThat(grafana.path("redirectUris")).hasSize(1);
+        assertThat(grafana.path("redirectUris").get(0).asText())
+                .isEqualTo("https://grafana.${TSOLVE_DOMAIN}/login/generic_oauth");
+        assertThat(grafana.path("defaultClientScopes").toString()).contains("email");
+    }
+
+    @Test
     @DisplayName("BUG-322 the staging Google identity providers keep prompt=select_account")
     void stagingGoogleIdpsAskForTheAccountChooser_BUG_322() throws IOException {
         for (String file : new String[] {"realm-tsolve.json", "realm-tsolve-ops.json"}) {

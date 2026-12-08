@@ -7,11 +7,12 @@ import { featureRoutes } from './feature-routes';
 
 type Row = readonly [number: string, title: string, path: string, roles: readonly Role[] | 'GUEST'];
 
-/** The screen table of spec AC-005.1 (Permission Matrix, UC list 4.4); 10.1 is left out while AC-004.5 hides it. */
+/** The screen table of spec AC-005.1 and the User List tab route from identity AC-012.9. AC-004.5 hides 10.1. */
 const SCREENS: readonly Row[] = [
   ['1.1.1', 'Login', '/login', 'GUEST'],
   ['1.2.1', 'My Profile', '/profile', ['EMPLOYEE']],
   ['1.3.1', 'User List', '/users', ['ADMIN']],
+  ['1.3.1', 'User List', '/users/jira-mapping', ['ADMIN']],
   ['1.3.2', 'User Detail', '/users/new', ['ADMIN']],
   ['1.3.2', 'User Detail', '/users/:userId', ['ADMIN']],
   ['2.1', 'Workspace Setup', '/workspace-setup', ['ADMIN']],
@@ -34,6 +35,7 @@ const SCREENS: readonly Row[] = [
   ['11.4', 'Upload Documents', '/wiki/upload', ['KNOWLEDGE_MANAGER']],
   ['11.7', 'Space Settings', '/wiki/spaces/:spaceId/settings', ['KNOWLEDGE_MANAGER']],
   ['12.1', 'Knowledge Chatbot', '/chatbot', ['EMPLOYEE']],
+  ['-', 'Notifications', '/notifications', ['EMPLOYEE']], // header bell, notification STORY-003
 ];
 
 /** Popups of AC-005.2: no path, named in their feature's routes.ts. */
@@ -60,7 +62,7 @@ const sortedRoles = (roles: FeatureRoute['roles']) =>
   roles === 'GUEST' ? roles : [...roles].sort();
 
 describe('route map', () => {
-  it('AC-005.1 has exactly the routed screens of the spec table, with their paths and titles', () => {
+  it('AC-005.1 and identity AC-012.9 register exactly the specified paths and titles', () => {
     expect(featureRoutes.map((route) => [route.title, route.path])).toEqual(
       expect.arrayContaining(SCREENS.map(([, title, path]) => [title, path])),
     );
