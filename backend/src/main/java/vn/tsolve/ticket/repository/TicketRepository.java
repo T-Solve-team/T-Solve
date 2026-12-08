@@ -276,4 +276,169 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("writerId") UUID writerId,
             @Param("issueKey") String issueKey,
             Pageable page);
+
+    interface RatingCounts {
+        long getTotal();
+
+        long getHelpful();
+    }
+
+    /** Total and HELPFUL ratings of a Ticket recorded or updated after {@code since} (STORY-017, AC-017.1). */
+    @Query(value = """
+            select count(*) as total,
+                   count(*) filter (where f.rating = 'HELPFUL') as helpful
+            from ticket_feedback f
+            where f.ticket_id = :ticketId and f.updated_at > :since
+            """, nativeQuery = true)
+    RatingCounts countRatingsAfter(@Param("ticketId") UUID ticketId, @Param("since") Instant since);
+
+    /** Latest STILL_RIGHT decision time on a Ticket, or empty if never confirmed still right (STORY-017, D-R3). */
+    @Query("""
+            select max(d.decidedAt)
+            from TicketDecision d
+            where d.ticketId = :ticketId and d.decision = 'STILL_RIGHT'
+            """)
+    Optional<Instant> findLastStillRightAt(@Param("ticketId") UUID ticketId);
+
+    /** Which of these Tickets have an open new version (Draft, Pending review, Changes requested or Expired). */
+    @Query("""
+            select distinct t.replacesTicketId from Ticket t
+            where t.replacesTicketId in :ids
+              and t.status in (vn.tsolve.ticket.entity.TicketStatus.DRAFT,
+                               vn.tsolve.ticket.entity.TicketStatus.PENDING_REVIEW,
+                               vn.tsolve.ticket.entity.TicketStatus.CHANGES_REQUESTED,
+                               vn.tsolve.ticket.entity.TicketStatus.EXPIRED)
+            """)
+    Set<UUID> findIdsWithOpenVersion(@Param("ids") Collection<UUID> ids);
+
+    interface NeedsUpdateRow {
+        UUID getTicketId();
+
+        String getSourceTicketId();
+
+        int getVersion();
+
+        String getTitle();
+
+        UUID getProjectId();
+
+        UUID getDepartmentId();
+
+        String getDepartmentName();
+
+        String getWriterName();
+
+        Instant getEnteredNeedsUpdateAt();
+
+        Instant getLastStillRightAt();
+
+        long getReportCount();
+
+        long getRatingCount();
+
+        long getHelpfulCount();
+
+        UUID getAssigneeId();
+
+        String getAssigneeName();
+
+        String getOpenVersionStatus();
+    }
+
+    /** NEEDS_UPDATE tickets of managed Projects with signals since the last STILL_RIGHT decision (STORY-018). */
+    @Query(value = """
+            select t.ticket_id as "ticketId",
+                   t.source_ticket_id as "sourceTicketId",
+                   t.version as "version",
+                   t.title as "title",
+                   t.project_id as "projectId",
+                   d.public_id as "departmentId",
+                   d.name as "departmentName",
+                   t.writer as "writerName",
+                   coalesce(
+                       (select max(dec.decided_at)
+                        from ticket_decision dec
+                        where dec.ticket_id = t.ticket_id and dec.decision = 'NEEDS_UPDATE'),
+                       t.updated_at,
+                       t.created_at
+                   ) as "enteredNeedsUpdateAt",
+                   sr.last_still_right_at as "lastStillRightAt",
+                   (select count(*)
+                    from ticket_report r
+                    where r.ticket_id = t.ticket_id
+                      and r.reported_at > coalesce(sr.last_still_right_at, cast('-infinity' as timestamptz))
+                   ) as "reportCount",
+                   (select count(*)
+                    from ticket_feedback f
+                    where f.ticket_id = t.ticket_id
+                      and f.updated_at > coalesce(sr.last_still_right_at, cast('-infinity' as timestamptz))
+                   ) as "ratingCount",
+                   (select count(*)
+                    from ticket_feedback f
+                    where f.ticket_id = t.ticket_id
+                      and f.rating = 'HELPFUL'
+                      and f.updated_at > coalesce(sr.last_still_right_at, cast('-infinity' as timestamptz))
+                   ) as "helpfulCount",
+                   t.update_assignee_id as "assigneeId",
+                   coalesce(nullif(btrim(u.full_name), ''), u.email) as "assigneeName",
+                   (select nv.status
+                    from ticket nv
+                    where nv.replaces_ticket_id = t.ticket_id
+                      and nv.status in ('DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED')
+                    limit 1
+                   ) as "openVersionStatus"
+            from ticket t
+            left join lateral (
+                select max(dec.decided_at) as last_still_right_at
+                from ticket_decision dec
+                where dec.ticket_id = t.ticket_id and dec.decision = 'STILL_RIGHT'
+            ) sr on true
+            left join project p
+                   on p.public_id = t.project_id
+                   or lpad(to_hex(p.project_id), 32, '0')::uuid = t.project_id
+            left join department d on d.department_id = p.department_id
+            left join app_user u on u.id = t.update_assignee_id
+            where t.project_id in (:projects)
+              and t.status = 'NEEDS_UPDATE'
+            """, nativeQuery = true)
+    List<NeedsUpdateRow> findNeedsUpdateTickets(@Param("projects") Collection<UUID> projectIds);
+
+    interface AssigneeAccountRow {
+        UUID getId();
+
+        String getFullName();
+
+        String getEmail();
+    }
+
+    /** Active accounts holding TICKET_RESOLVER or PROJECT_MANAGER, ordered by display name (STORY-018, D-R6). */
+    @Query(value = """
+            select u.id as "id",
+                   u.full_name as "fullName",
+                   u.email as "email"
+            from app_user u
+            where u.status = 'ACTIVE'
+              and exists (
+                  select 1 from user_role r
+                  where r.user_id = u.id
+                    and r.role in ('TICKET_RESOLVER', 'PROJECT_MANAGER')
+              )
+            order by lower(coalesce(nullif(btrim(u.full_name), ''), u.email)), u.id
+            """, nativeQuery = true)
+    List<AssigneeAccountRow> findEligibleUpdateAssigneeAccounts();
+
+    /** Whether the account is ACTIVE in this Workspace and holds TICKET_RESOLVER or PROJECT_MANAGER (D-R6). */
+    @Query(value = """
+            select exists (
+                select 1 from app_user u
+                where u.id = :accountId
+                  and u.status = 'ACTIVE'
+                  and exists (
+                      select 1 from user_role r
+                      where r.user_id = u.id
+                        and r.role in ('TICKET_RESOLVER', 'PROJECT_MANAGER')
+                  )
+            )
+            """, nativeQuery = true)
+    boolean isEligibleUpdateAssigneeAccount(@Param("accountId") UUID accountId);
 }

@@ -22,4 +22,10 @@ public interface TicketDecisionService {
 
     /** The caller supplies a verified Account and its managed Projects in the bound Workspace. */
     int decide(UUID reviewerId, Set<UUID> managedProjectIds, List<UUID> ticketIds, Action action, String feedback);
+
+    /** Assigns an account allowed by D-R6 to update a Needs update Ticket (STORY-018, AC-018.2). */
+    void assignUpdate(UUID reviewerId, Set<UUID> managedProjectIds, UUID ticketId, UUID assigneeId);
+
+    /** Confirms Needs update Tickets are still right and publishes them again, whole batch or none (STORY-018). */
+    int stillRight(UUID reviewerId, Set<UUID> managedProjectIds, List<UUID> ticketIds, String reason);
 }

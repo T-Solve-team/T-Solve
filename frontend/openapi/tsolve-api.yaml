@@ -5535,6 +5535,10 @@ components:
         source: { $ref: '#/components/schemas/TicketSource' }
         status: { $ref: '#/components/schemas/TicketStatus' }
         solutionScope: { $ref: '#/components/schemas/SolutionScope' }
+        updateAssigneeId:
+          type: [string, 'null']
+          format: uuid
+          description: Account UUID assigned to update this Ticket while in Needs update; null when unassigned.
         authorId: { type: [string, 'null'], format: uuid }
         authorName: { type: [string, 'null'] }
         reviewDueDate: { type: [string, 'null'], format: date-time }

@@ -50,10 +50,12 @@ export function UpdateSolutionButton({ ticketId }: { ticketId: string }) {
     (item) => item.version > currentVersion && OPEN_VERSION_STATUSES.has(item.status),
   );
   const isWriter = Boolean(session?.user.id && ticket.authorId === session.user.id);
+  // D47: the Account a Project Manager assigned the update to may start it too.
+  const isAssignee = Boolean(session?.user.id && ticket.updateAssigneeId === session.user.id);
   const isProjectManager =
     hasRole('PROJECT_MANAGER') && isProjectManagerOf(ticket.project.projectId);
 
-  if (hasOpenNewVersion || (!isWriter && !isProjectManager)) {
+  if (hasOpenNewVersion || (!isWriter && !isAssignee && !isProjectManager)) {
     return null;
   }
 

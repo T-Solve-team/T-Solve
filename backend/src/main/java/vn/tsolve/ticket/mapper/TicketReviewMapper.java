@@ -26,6 +26,7 @@ public interface TicketReviewMapper {
     @Mapping(target = "ticketId", source = "ticket.id")
     @Mapping(target = "sourceTicketId", source = "ticket.ticketId")
     @Mapping(target = "description", source = "ticket.description", defaultExpression = "java(\"\")")
+    @Mapping(target = "updateAssigneeId", source = "ticket.updateAssigneeId")
     @Mapping(target = "authorId", source = "ticket.writerId")
     @Mapping(target = "authorName", source = "ticket.writer")
     @Mapping(target = "reviewDueDate", source = "reviewDueDate")

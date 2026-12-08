@@ -34,6 +34,11 @@ export interface ReviewTicketDetail {
   source: TicketSource;
   status: TicketStatus;
   solutionScope?: SolutionScope;
+  /**
+   * Account UUID assigned to update this Ticket while in Needs update; null when unassigned.
+   * @nullable
+   */
+  updateAssigneeId?: string | null;
   /** @nullable */
   authorId: string | null;
   /** @nullable */
