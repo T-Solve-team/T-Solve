@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # KAN-252 Task 4a-2: infra/scripts/registry-adopt-workspace.sh adopts bluefin into the Tenant Registry DB.
-# Check names start with the id A1..A9.
+# Check names start with the id A1..A12; S1, S2 are infra/scripts/seed-first-admin.sh.
 #
 #   A1 edge 14               refuses without a required variable (or with an invalid one), names it, writes nothing
 #   A2 AC-001.15 AC-001.24   writes the bluefin row with an encrypted password and prints no password
@@ -12,6 +12,11 @@
 #   A8 edge 14               no secret on any docker command line or in any output
 #   A9 edge 78               a tenant workspace_id other than TSOLVE_DEMO_WORKSPACE_ID is refused, nothing written
 #   A10 BUG-414              schema_version holds the newest non-runAlways changeset, never 053-platform-tenant-guard-policies
+# After the KAN-255 hand-over (the owner role owns the tables, the row guard applies to DB_USER):
+#   A11 AC-001.30            adopt still copies the Jira site, and a rerun changes nothing
+#   A12 AC-001.30            a tenant_identity of another Workspace is refused, nothing written
+#   S1  AC-001.30            seed-first-admin creates the ADMIN account, and a rerun changes nothing
+#   S2  AC-001.30            seed-first-admin with another Workspace id is refused by the row guard
 #
 # Run by hand (not in CI), Git Bash on Windows, Docker running:
 #   MSYS_NO_PATHCONV=1 bash infra/tests/registry-adopt.test.sh
@@ -27,6 +32,9 @@ C001_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C001-regist
 C002_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C002-registry-workspace-email.sql"
 C003_SQL="$REPO_ROOT/backend/src/main/resources/db/changelog/catalog/C003-registry-company-name.sql"
 MASTER_XML="$REPO_ROOT/backend/src/main/resources/db/changelog/db.changelog-master.xml"
+CHANGES="$REPO_ROOT/backend/src/main/resources/db/changelog/changes"
+GUARD_SQL="$CHANGES/053-platform-tenant-guard-policies.sql"
+SEED_SCRIPT="$INFRA/scripts/seed-first-admin.sh"
 
 JAR_PATH=""
 for candidate in "$REPO_ROOT"/backend/target/t-solve-backend-*.jar; do
@@ -309,6 +317,7 @@ sql_tenant "
     CONSTRAINT ck_workspace_singleton CHECK (singleton)
   );
 " >/dev/null || exit 2
+dc exec -T db psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q <"$CHANGES/051-platform-tenant-identity.sql" >/dev/null || exit 2
 
 reset_state
 
@@ -684,6 +693,106 @@ if [[ $a10_ok -eq 1 ]]; then
   pass "A10 BUG-414 schema_version holds the newest non-runAlways changeset, never 053-platform-tenant-guard-policies"
 else
   bad "A10 BUG-414 schema_version holds the newest non-runAlways changeset, never 053-platform-tenant-guard-policies"
+fi
+
+# ---- hand-over (KAN-255): the owner role owns the tables, DB_USER reads and writes under the real row guard ----------
+reset_state
+seed_tenant_workspace "https://bluefin.atlassian.net" "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+sql_su postgres "CREATE ROLE tsolve_owner;" >/dev/null || exit 2
+# Only the columns seed-first-admin.sh writes (006-identity-app-user, 019-identity-user-role-department)
+sql_su "$DB_NAME" "
+  CREATE TABLE app_user (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), email VARCHAR(254) NOT NULL UNIQUE,
+                         full_name VARCHAR(100), status VARCHAR(20) NOT NULL, created_at TIMESTAMPTZ NOT NULL);
+  CREATE TABLE user_role (user_id UUID NOT NULL REFERENCES app_user (id), role VARCHAR(30) NOT NULL,
+                          assigned_at TIMESTAMPTZ NOT NULL);
+" >/dev/null || exit 2
+dc exec -T db psql -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 -q <"$CHANGES/052-platform-tenant-guard-function.sql" >/dev/null || exit 2
+dc exec -T db psql -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 -q <"$GUARD_SQL" >/dev/null || exit 2
+sql_su "$DB_NAME" "
+  ALTER TABLE workspace OWNER TO tsolve_owner;
+  ALTER TABLE app_user OWNER TO tsolve_owner;
+  ALTER TABLE user_role OWNER TO tsolve_owner;
+  ALTER TABLE tenant_identity OWNER TO tsolve_owner;
+  ALTER TABLE databasechangelog OWNER TO tsolve_owner;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO \"$DB_USER\";
+  REVOKE INSERT, UPDATE, DELETE ON tenant_identity FROM \"$DB_USER\";
+  INSERT INTO tenant_identity (tenant_id) VALUES ('$WS_ID');
+" >/dev/null || exit 2
+if [[ "$(sql_tenant "SELECT count(*) FROM workspace;")" != "0" ]]; then
+  echo "harness: the row guard does not apply to DB_USER"
+  exit 2
+fi
+
+# ---- A11 AC-001.30 ---------------------------------------------------------------------------------------------------
+a11_ok=1
+out="$(run_script)"
+rc=$?
+capture_stored_v1 >/dev/null
+jira_h="$(sql_reg "SELECT coalesce(jira_site_url,'<NULL>') || '|' || coalesce(jira_cloud_id,'<NULL>') FROM tenant_workspace WHERE workspace_id = '$WS_ID';")"
+if [[ $rc -ne 0 || "$jira_h" != "https://bluefin.atlassian.net|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" ]]; then
+  a11_ok=0
+  note "A11 first run: rc=$rc, jira=[$jira_h], last line: $(safe_tail "$out")"
+fi
+snap="$(snap_registry_row)"
+out="$(run_script)"
+rc=$?
+if [[ $rc -ne 0 ]] || [[ "$(snap_registry_row)" != "$snap" ]] || ! no_secrets_in "$out"; then
+  a11_ok=0
+  note "A11 rerun: rc=$rc, last line: $(safe_tail "$out")"
+fi
+
+if [[ $a11_ok -eq 1 ]]; then
+  pass "A11 AC-001.30 after the hand-over adopt copies the Jira site, and a rerun changes nothing"
+else
+  bad "A11 AC-001.30 after the hand-over adopt copies the Jira site, and a rerun changes nothing"
+fi
+
+# ---- A12 AC-001.30 ---------------------------------------------------------------------------------------------------
+sql_reg "TRUNCATE TABLE workspace_email, tenant_workspace CASCADE;" >/dev/null
+sql_su "$DB_NAME" "UPDATE tenant_identity SET tenant_id = '$OTHER_WS_ID';" >/dev/null
+out="$(run_script)"
+rc=$?
+if [[ $rc -ne 0 ]] && grep -q "tenant_identity" <<<"$out" &&
+   [[ "$(sql_reg "SELECT count(*) FROM tenant_workspace;")" == "0" ]] && no_secrets_in "$out"; then
+  pass "A12 AC-001.30 a tenant_identity of another Workspace is refused, nothing written"
+else
+  bad "A12 AC-001.30 a tenant_identity of another Workspace is refused, nothing written"
+  note "A12 rc=$rc, last line: $(safe_tail "$out")"
+fi
+sql_su "$DB_NAME" "UPDATE tenant_identity SET tenant_id = '$WS_ID';" >/dev/null
+
+# ---- S1, S2 AC-001.30 ------------------------------------------------------------------------------------------------
+run_seed() {
+  local out rc
+  out="$(env FIRST_ADMIN_EMAIL="Admin@$GOOGLE_DOMAIN_LOWER" FIRST_ADMIN_NAME="First Admin" "$@" \
+    TSOLVE_COMPOSE_FILE="$COMPOSE_M" TSOLVE_ENV_FILE="$ENV_FILE_M" bash "$SEED_SCRIPT" 2>&1)"
+  rc=$?
+  printf '%s' "$out"
+  return $rc
+}
+accounts() {
+  sql_su "$DB_NAME" "SELECT count(*) || '|' || (SELECT count(*) FROM user_role WHERE role = 'ADMIN') FROM app_user;"
+}
+
+out="$(run_seed TSOLVE_DEMO_WORKSPACE_ID="$OTHER_WS_ID")"
+rc=$?
+if [[ $rc -ne 0 ]] && grep -q "row-level security" <<<"$out" && [[ "$(accounts)" == "0|0" ]] && no_secrets_in "$out"; then
+  pass "S2 AC-001.30 seed-first-admin with another Workspace id is refused by the row guard"
+else
+  bad "S2 AC-001.30 seed-first-admin with another Workspace id is refused by the row guard"
+  note "S2 rc=$rc, accounts=[$(accounts)], last line: $(safe_tail "$out")"
+fi
+
+out="$(run_seed)"
+rc=$?
+out2="$(run_seed)"
+rc2=$?
+if [[ $rc -eq 0 && $rc2 -eq 0 ]] && grep -q "created first admin" <<<"$out" && grep -q "already exists" <<<"$out2" &&
+   [[ "$(accounts)" == "1|1" ]] && no_secrets_in "$out$out2"; then
+  pass "S1 AC-001.30 after the hand-over seed-first-admin creates the ADMIN account, and a rerun changes nothing"
+else
+  bad "S1 AC-001.30 after the hand-over seed-first-admin creates the ADMIN account, and a rerun changes nothing"
+  note "S1 rc=$rc/$rc2, accounts=[$(accounts)], last line: $(safe_tail "$out")"
 fi
 
 # ---- result ----------------------------------------------------------------------------------------------------------

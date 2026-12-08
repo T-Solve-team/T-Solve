@@ -83,22 +83,30 @@ cleanup() {
 trap cleanup EXIT
 
 read_tenant_jira() {
-    local row count tenant_id addr cloud _end
+    local row count tenant_id addr cloud identity _end
     export PGPASSWORD="$db_password"
+    # Once DB_USER no longer owns the tables, the row guard shows rows only to a session that names the Workspace.
     row="$("${compose[@]}" exec -T -e PGPASSWORD db \
-        psql -X -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" -Atq -F '|' <<'SQL'
+        psql -X -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" -Atq -F '|' -v ws_id="$ws_id" <<'SQL'
+SET app.tenant_id = :'ws_id';
 SELECT count(*)::text,
        coalesce(max(workspace_id::text), ''),
        coalesce(max(btrim(jira_site_address)), ''),
        coalesce(max(btrim(jira_cloud_id)), ''),
+       (SELECT coalesce(max(tenant_id::text), '') FROM tenant_identity),
        'END'
 FROM workspace;
 SQL
     )"
     unset PGPASSWORD
     row="${row%$'\r'}"
-    IFS='|' read -r count tenant_id addr cloud _end <<<"$row"
+    IFS='|' read -r count tenant_id addr cloud identity _end <<<"$row"
     tenant_ws_count="${count:-0}"
+    # Another id here hides every row, which would read as "no Jira site".
+    if [[ -n "$identity" && "$identity" != "$ws_id" ]]; then
+        echo "registry-adopt-workspace: tenant_identity differs from TSOLVE_DEMO_WORKSPACE_ID; nothing written" >&2
+        exit 1
+    fi
     if [[ -n "$tenant_id" && "$tenant_id" != "$ws_id" ]]; then
         echo "registry-adopt-workspace: tenant workspace.workspace_id differs from TSOLVE_DEMO_WORKSPACE_ID; nothing written" >&2
         exit 1

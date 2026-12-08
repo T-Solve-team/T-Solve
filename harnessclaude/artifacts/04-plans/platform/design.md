@@ -309,8 +309,10 @@ Decided in planning (KAN-253, Q4): a malformed `app.tenant_id` (not a UUID, not 
   AC-001.32 does not apply to ownership there; `worker` leaves table creation to JobRunr — this replaces the old
   "who creates the JobRunr tables" item).
 - Per Workspace, `TenantDatabaseProvisioner` (as the owner user) runs the SQL of provisioning, in order: `CREATE ROLE
-  <db_user> LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`; `CREATE DATABASE <db_name> OWNER <owner> TEMPLATE
-  tsolve_template`; `REVOKE ALL ON DATABASE … FROM PUBLIC; GRANT CONNECT ON DATABASE … TO <db_user>` (AC-001.26);
+  <db_user> LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`; `GRANT <db_user> TO <owner>` (Hiếu, 08/12: so that
+  compensation's `DROP DATABASE … WITH (FORCE)` can end an open runtime-user connection; without membership in that role
+  it fails with SQLState 42501. The grant goes one way: the runtime user gets nothing from the owner); `CREATE DATABASE
+  <db_name> OWNER <owner> TEMPLATE tsolve_template`; `REVOKE ALL ON DATABASE … FROM PUBLIC; GRANT CONNECT ON DATABASE … TO <db_user>` (AC-001.26);
   inside the new database `GRANT USAGE ON SCHEMA public`, `ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES` and `GRANT USAGE, SELECT ON SEQUENCES` to `<db_user>` (so every
   future table is reachable without a GRANT in a changeset; the runtime user is never granted TRUNCATE, which ignores row

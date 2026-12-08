@@ -142,6 +142,151 @@ dc exec worker wget -qO- http://127.0.0.1:8080/actuator/health
 To roll back, redeploy the previous version: the SHA in the `previous:` line of `/srv/tsolve/staging/deploy.log` (section
 12, "Redeploy or roll back").
 
+### Workspace database ownership: once, before the deploy that migrates as the owner role (KAN-255)
+
+The new backend migrates every Workspace database as `DB_MIGRATION_USER`. bluefin's database (`DB_NAME`) is owned by
+`DB_USER`, so without this step the backend does not start. The step makes the owner role own the database and its
+objects and leaves `DB_USER` with read and write access.
+
+**It also turns the row guard on for bluefin.** A table's owner skips the row policies; `DB_USER` no longer will. So the
+step writes bluefin's Registry id into `tenant_identity`, without which the app would see no row.
+
+Run it **just before the merge** (CD deploys every merge), at a quiet time. From the step until the new backend is up,
+**do not restart or recreate `backend`** (no `dc up`, no reboot): the old version migrates as `DB_USER`, which can no
+longer do that, so it would not start. If the merge is put off, undo the step.
+
+It needs `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD` in the env file and in the `db` container (section 4), and the
+`dc` shorthand of section 3. The commands read every name and password inside the `db` container.
+
+1. Back up the database (the dump holds personal data; delete it once the deploy is accepted):
+
+   ```bash
+   (umask 077; dc exec -T db sh -c 'pg_dump -Fc "$DB_NAME"' > /srv/tsolve/staging/before-kan255.dump)
+   ```
+
+2. Check, changing nothing:
+
+   ```bash
+   dc exec -T db sh -s <<'EOF'
+   set -eu
+   q() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
+   echo "databases owned by DB_USER:"
+   q -d postgres -c "SELECT datname FROM pg_database WHERE pg_get_userbyid(datdba) = '$DB_USER'"
+   echo "Registry rows (id|db_name|db_user):"
+   q -d "$REGISTRY_DB_NAME" -c "SELECT workspace_id, db_name, db_user FROM tenant_workspace"
+   echo "tenant_identity:"
+   q -d "$DB_NAME" -c "SELECT tenant_id FROM tenant_identity"
+   echo "accounts:"
+   q -d "$DB_NAME" -c "SELECT count(*) FROM app_user"
+   echo "owner login:"
+   PGPASSWORD="$DB_MIGRATION_PASSWORD" q -h db -U "$DB_MIGRATION_USER" -d postgres -c "SELECT current_user"
+   EOF
+   ```
+
+   Go on only if: the first list is `DB_NAME` alone; there is one Registry row, with `db_name` = `DB_NAME` and
+   `db_user` = `DB_USER`; `tenant_identity` is empty or equals that row's id; and the owner login prints the owner role
+   (if it fails, the password in the env file is not the role's: section 4). Note the number of accounts.
+
+3. Hand over. It is one transaction: on any error nothing changes, and it is safe to run again.
+
+   ```bash
+   dc exec -T db sh -s <<'EOF'
+   set -eu
+   ws="$(psql -X -v ON_ERROR_STOP=1 -Atq -d "$REGISTRY_DB_NAME" -v db="$DB_NAME" <<'SQL'
+   SELECT workspace_id FROM tenant_workspace WHERE db_name = :'db';
+   SQL
+   )"
+   psql -X -v ON_ERROR_STOP=1 -1 -d "$DB_NAME" \
+     -v db="$DB_NAME" -v run="$DB_USER" -v own="$DB_MIGRATION_USER" -v ws="$ws" <<'SQL'
+   SET lock_timeout = '10s';
+   ALTER DATABASE :"db" OWNER TO :"own";
+   -- Tables, views and sequences (a column's own sequence follows its table), then routines and types
+   SELECT format('ALTER TABLE %s OWNER TO %I', c.oid::regclass, :'own') FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = :'run'::regrole
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+      AND NOT (c.relkind = 'S' AND EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass
+               AND d.objid = c.oid AND d.deptype IN ('a', 'i')))
+   \gexec
+   SELECT format('ALTER ROUTINE %s OWNER TO %I', p.oid::regprocedure, :'own') FROM pg_proc p
+    WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = :'run'::regrole
+   \gexec
+   SELECT format('ALTER TYPE %s OWNER TO %I', t.oid::regtype, :'own') FROM pg_type t
+    WHERE t.typnamespace = 'public'::regnamespace AND t.typowner = :'run'::regrole AND t.typtype IN ('e', 'd')
+   \gexec
+   -- What a provisioned Workspace's runtime user has
+   GRANT CONNECT ON DATABASE :"db" TO :"run";
+   GRANT USAGE ON SCHEMA public TO :"run";
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"run";
+   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"run";
+   ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"run";
+   ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO :"run";
+   INSERT INTO tenant_identity (tenant_id) VALUES (:'ws'::uuid) ON CONFLICT (singleton) DO NOTHING;
+   REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON tenant_identity FROM :"run";
+   -- Stops with "division by zero" (and changes nothing) when tenant_identity holds another id
+   SELECT 1 / count(*) AS identity_ok FROM tenant_identity WHERE tenant_id = :'ws'::uuid;
+   SQL
+   EOF
+   ```
+
+4. Verify:
+
+   ```bash
+   dc exec -T db sh -s <<'EOF'
+   set -eu
+   q() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
+   ws="$(q -d "$DB_NAME" -c "SELECT tenant_id FROM tenant_identity")"
+   echo "database owner:"
+   q -d postgres -c "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DB_NAME'"
+   echo "objects still owned by DB_USER:"
+   q -d "$DB_NAME" -c "SELECT (SELECT count(*) FROM pg_class WHERE pg_get_userbyid(relowner) = '$DB_USER')
+     + (SELECT count(*) FROM pg_proc WHERE pg_get_userbyid(proowner) = '$DB_USER')"
+   echo "owner connects:"
+   PGPASSWORD="$DB_MIGRATION_PASSWORD" q -h db -U "$DB_MIGRATION_USER" -d "$DB_NAME" -c "SELECT current_user"
+   echo "accounts DB_USER sees without, then with, the Workspace id:"
+   PGPASSWORD="$DB_PASSWORD" q -h db -U "$DB_USER" -d "$DB_NAME" -c "SELECT count(*) FROM app_user"
+   PGOPTIONS="-c app.tenant_id=$ws" PGPASSWORD="$DB_PASSWORD" \
+     q -h db -U "$DB_USER" -d "$DB_NAME" -c "SELECT count(*) FROM app_user"
+   EOF
+   ```
+
+   Expected: the owner role; `0`; the owner role; `0`; then the number of accounts from step 2. Then sign in on bluefin
+   and open a list that has data. After the merge, check the backend and the worker as in the KAN-254 block above.
+
+**Undo** (also before rolling back to a version older than this change, which migrates as `DB_USER`): give everything in
+this database back, then redeploy the previous version if the new one is already deployed. The `tenant_identity` row
+stays; `DB_USER` owns the tables again, so the row guard no longer applies to it. Do not use `REASSIGN OWNED BY` the
+owner role: it would also take away every other Workspace's database.
+
+```bash
+dc exec -T db sh -s <<'EOF'
+set -eu
+psql -X -v ON_ERROR_STOP=1 -1 -d "$DB_NAME" -v db="$DB_NAME" -v run="$DB_USER" -v own="$DB_MIGRATION_USER" <<'SQL'
+SET lock_timeout = '10s';
+ALTER DATABASE :"db" OWNER TO :"run";
+SELECT format('ALTER TABLE %s OWNER TO %I', c.oid::regclass, :'run') FROM pg_class c
+ WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = :'own'::regrole
+   AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+   AND NOT (c.relkind = 'S' AND EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass
+            AND d.objid = c.oid AND d.deptype IN ('a', 'i')))
+\gexec
+SELECT format('ALTER ROUTINE %s OWNER TO %I', p.oid::regprocedure, :'run') FROM pg_proc p
+ WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = :'own'::regrole
+\gexec
+SELECT format('ALTER TYPE %s OWNER TO %I', t.oid::regtype, :'run') FROM pg_type t
+ WHERE t.typnamespace = 'public'::regnamespace AND t.typowner = :'own'::regrole AND t.typtype IN ('e', 'd')
+\gexec
+GRANT CONNECT ON DATABASE :"db" TO :"run";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM :"run";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public REVOKE USAGE, SELECT ON SEQUENCES FROM :"run";
+SQL
+EOF
+```
+
+`scripts/seed-first-admin.sh` and `scripts/registry-adopt-workspace.sh` work before and after the hand-over: they
+connect as `DB_USER` and name the Workspace (`TSOLVE_DEMO_WORKSPACE_ID`) for the row guard. Use the versions of this
+change; the older ones are refused or copy no Jira site after the hand-over. This step does not cover a new server (an
+empty volume).
+
 ## 5. AI: the GPU server
 
 `COMPOSE_PROFILES` in the env file picks where the AI runs: `gpu` (staging) or `local-ai` (Ollama on this VPS, CPU,
@@ -195,7 +340,8 @@ dc --profile models run --rm ollama-pull
 
 ## 6. Create the first admin
 
-Accounts are never created by sign-in. Set `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_NAME` in the env file, then:
+Accounts are never created by sign-in. Set `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_NAME` in the env file (the script also
+reads `TSOLVE_DEMO_WORKSPACE_ID` there), then:
 
 ```bash
 infra/scripts/seed-first-admin.sh

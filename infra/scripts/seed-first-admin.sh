@@ -7,13 +7,14 @@
 #
 # FIRST_ADMIN_EMAIL / FIRST_ADMIN_NAME are read from the environment, else from the env file
 # (TSOLVE_ENV_FILE, default /srv/tsolve/staging/.env). The Workspace has its own database (one database per
-# Workspace), so the row needs no Workspace id; the email must be on the Workspace's Google domain.
+# Workspace), so the row has no Workspace id, but the row guard lets DB_USER write only when the session names the
+# Workspace (TSOLVE_DEMO_WORKSPACE_ID); the email must be on the Workspace's Google domain.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 env_file="${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}"
 cd "$root"
-compose=(docker compose -f infra/compose.staging.yml --env-file "$env_file")
+compose=(docker compose -f "${TSOLVE_COMPOSE_FILE:-infra/compose.staging.yml}" --env-file "$env_file")
 
 # Reads NAME from the env file without sourcing it (values may hold spaces or $).
 from_file() {
@@ -32,8 +33,10 @@ name="$(pick FIRST_ADMIN_NAME)"
 db_name="$(pick DB_NAME)"
 db_user="$(pick DB_USER)"
 db_password="$(pick DB_PASSWORD)"
+ws_id="$(pick TSOLVE_DEMO_WORKSPACE_ID)"
 
-for pair in "FIRST_ADMIN_EMAIL:$email" "FIRST_ADMIN_NAME:$name" "DB_NAME:$db_name" "DB_USER:$db_user" "DB_PASSWORD:$db_password"; do
+for pair in "FIRST_ADMIN_EMAIL:$email" "FIRST_ADMIN_NAME:$name" "DB_NAME:$db_name" "DB_USER:$db_user" "DB_PASSWORD:$db_password" \
+    "TSOLVE_DEMO_WORKSPACE_ID:$ws_id"; do
     [ -n "${pair#*:}" ] || { echo "seed-first-admin: ${pair%%:*} is empty (set it in $env_file or the environment)" >&2; exit 1; }
 done
 case "$email" in
@@ -47,7 +50,8 @@ esac
 export PGPASSWORD="$db_password"
 "${compose[@]}" exec -T -e PGPASSWORD db \
     psql -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" -h 127.0.0.1 \
-    -v email="$email" -v fullname="$name" <<'SQL'
+    -v email="$email" -v fullname="$name" -v ws_id="$ws_id" <<'SQL'
+SET app.tenant_id = :'ws_id';
 WITH new_account AS (
     INSERT INTO app_user (email, full_name, status, created_at)
     VALUES (lower(:'email'), :'fullname', 'ACTIVE', now())
