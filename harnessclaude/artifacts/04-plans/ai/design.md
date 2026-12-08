@@ -217,7 +217,8 @@ service/impl/SensitiveDataScannerImpl ──► SensitivePatterns (table S1)  + 
 - `draftBatch` (builder check): runs on the caller's thread in a plain loop, so one LLM call at a time (AC-009.1);
   each `DRAFTED` row is scanned before `progress` is called for it; `NOT_RUN` and `FAILED` carry null sections and
   scan. A `progress` callback that throws is the caller's bug and propagates (AC-009.7 covers AI failures only).
-  `issues` null → `IllegalArgumentException`.
+  `issues` null → `IllegalArgumentException`. `position` is the 0-based index of the issue in `issues`, `done` the
+  number of results ready (position + 1), `total` the size of `issues`.
 
 ### File Structure (added)
 

@@ -2853,3 +2853,6 @@
 {"ts":"2026-12-08T12:35:02.016Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-tab","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T12:40:00.755Z","type":"spec-approved","module":"jira-app","specHash":"5ad6496c66a1c248ed405bb646b2d1d5ddd57666b20ee0ba21fa4e6a05d82801"}
 {"ts":"2026-12-08T12:42:52.564Z","type":"spec-approved","module":"jira-app","specHash":"d793cb37da03698ff6e87c3dc88a816d5b4e3e90684d263d2d43c0f503ce1d33"}
+{"ts":"2026-12-08T13:04:50.846Z","type":"feature-status","module":"ai","feature":"draft-on-resolve","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T13:16:04.811Z","type":"commit-recorded","module":"ai","repo":"default","sha":"189f931c6e9c2bf54388e572d6179c5859a8e82d"}
+{"ts":"2026-12-08T13:16:05.132Z","type":"feature-status","module":"ai","feature":"draft-on-resolve","from":"in-progress","to":"evaluating"}

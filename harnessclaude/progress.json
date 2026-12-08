@@ -667,18 +667,18 @@
         "solution-rewrite": "passing",
         "solution-review-fixes": "passing",
         "draft-leaves-unknown-empty": "passing",
-        "draft-on-resolve": "pending",
+        "draft-on-resolve": "evaluating",
         "merge-candidate": "pending",
         "sensitive-data-scan": "pending",
         "batch-ai-fill": "pending"
       },
-      "lastUpdated": "2026-12-08T10:25:14.350Z",
+      "lastUpdated": "2026-12-08T13:16:05.131Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "54224653b22b6612f6a8aa2c9198e9a749b942cc"
+        "default": "189f931c6e9c2bf54388e572d6179c5859a8e82d"
       }
     },
     "tracker": {
