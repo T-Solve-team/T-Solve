@@ -19,12 +19,14 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import liquibase.exception.LiquibaseException;
 import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -38,6 +40,7 @@ import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.account.AccountSignInService;
 import vn.tsolve.identity.dto.ActiveJiraProject;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
@@ -882,6 +885,45 @@ class JiraUserReconciliationIT {
         @Primary
         TwoTenantDatabases.RoutingTenantScope reconciliationScope() {
             return new TwoTenantDatabases.RoutingTenantScope();
+        }
+
+        @Bean
+        static BeanFactoryPostProcessor preferRoutingTestContext() {
+            return factory ->
+                    factory.getBeanDefinition("threadLocalTenantContext").setPrimary(false);
+        }
+
+        @Bean
+        @Primary
+        TenantContext reconciliationTenantContext(TwoTenantDatabases.RoutingTenantScope scope) {
+            return new TenantContext() {
+                @Override
+                public Optional<UUID> currentWorkspaceId() {
+                    try {
+                        return Optional.of(scope.currentWorkspaceId());
+                    } catch (IllegalStateException unbound) {
+                        return Optional.empty();
+                    }
+                }
+
+                @Override
+                public UUID requireWorkspaceId() {
+                    return scope.currentWorkspaceId();
+                }
+
+                @Override
+                public <T> T runIn(UUID workspaceId, Supplier<T> action) {
+                    return scope.runIn(workspaceId, action);
+                }
+
+                @Override
+                public void runIn(UUID workspaceId, Runnable action) {
+                    scope.runIn(workspaceId, () -> {
+                        action.run();
+                        return null;
+                    });
+                }
+            };
         }
 
         @Bean
