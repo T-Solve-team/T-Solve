@@ -159,6 +159,23 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-014.6 / AC-013.16 holds MSG_NEW_IDENTITY_1 with the spec text as an inline message', () => {
+    expect(entry('MSG_NEW_IDENTITY_1')).toEqual({
+      type: 'inline',
+      text: 'This user was removed from Jira. Add them back in Jira; T-Solve reactivates them at the next synchronisation.',
+    });
+  });
+
+  it('AC-006.6 holds MSG_NEW_IDENTITY_2 with the spec text and its project_names placeholder', () => {
+    expect(entry('MSG_NEW_IDENTITY_2')).toEqual({
+      type: 'inline',
+      text: 'This user is the only Project Manager of {project_names}. Change the Project Manager in Jira and run Sync now, then deactivate this user.',
+    });
+    expect(msg('MSG_NEW_IDENTITY_2', { project_names: 'IT Support, IT Network' })).toContain(
+      'only Project Manager of IT Support, IT Network.',
+    );
+  });
+
   it('AC-006.9 holds MSG_NEW_3, a duplicate Ticket ID inside one CSV file, until System_Messages numbers it', () => {
     expect(MESSAGES.MSG_NEW_3).toEqual({
       type: 'inline',
@@ -202,6 +219,8 @@ describe('message catalog', () => {
       'MSG_NEW_5',
       'MSG_NEW_6',
       'MSG_NEW_7',
+      'MSG_NEW_IDENTITY_1',
+      'MSG_NEW_IDENTITY_2',
       // ticket-review STORY-015: AI check.
       'MSG_NEW_AI_REVIEW_1',
       'MSG_NEW_AI_REVIEW_2',

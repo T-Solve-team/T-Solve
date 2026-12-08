@@ -83,6 +83,26 @@
         "post.logout.redirect.uris": "https://admin.${TSOLVE_DOMAIN}/login"
       },
       "defaultClientScopes": ["email", "profile"]
+    },
+    {
+      "clientId": "grafana",
+      "name": "Grafana (Tenant load dashboard)",
+      "baseUrl": "https://grafana.${TSOLVE_DOMAIN}/",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${GRAFANA_OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://grafana.${TSOLVE_DOMAIN}/login/generic_oauth"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["email", "profile"]
     }
   ],
   "identityProviders": [

@@ -21,6 +21,13 @@ const heading = (name: string) =>
   screen.findByRole('heading', { level: 1, name }, { timeout: 5000 });
 
 describe('guards', () => {
+  it('deniesJiraMappingWithoutAdmin_AC_012_9', async () => {
+    const { router } = renderApp('/users/jira-mapping', { role: 'PROJECT_MANAGER' });
+    expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/users/jira-mapping');
+    expect(screen.queryByRole('heading', { name: 'Jira project roles' })).not.toBeInTheDocument();
+  });
+
   it('AC-002.1 opens a screen when the user has any of its roles', async () => {
     const { router } = renderApp('/search', { user: 'admin-tr' });
     expect(await heading('Search')).toBeInTheDocument();

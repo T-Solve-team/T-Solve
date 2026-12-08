@@ -24,6 +24,107 @@ describe('User Detail roles and assignments', () => {
     await import('./UserDetailPage');
   });
 
+  function makeJira(n: number) {
+    const target = store.users.find((item) => item.id === account(n));
+    if (!target) throw new Error('Missing fixture');
+    target.source = 'JIRA';
+    return target;
+  }
+
+  it('AC-014.2 shows read-only Jira fields and editable manual fields', async () => {
+    makeJira(3);
+    const user = userEvent.setup();
+    renderApp(`/users/${account(3)}`, { role: 'ADMIN' });
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    // Email, full name, Department, Project Manager and Resolver are each labelled.
+    expect(screen.getAllByText('From Jira')).toHaveLength(5);
+    expect(screen.queryByText('Added by hand')).not.toBeInTheDocument();
+    const form = within(screen.getByRole('form', { name: 'User roles' }));
+    expect(form.getByRole('combobox', { name: 'Department' })).toBeDisabled();
+    expect(form.getByRole('checkbox', { name: 'Project Manager' })).toBeDisabled();
+    expect(form.getByRole('checkbox', { name: 'Ticket Resolver' })).toBeDisabled();
+    expect(form.getByRole('checkbox', { name: 'Admin' })).toBeEnabled();
+    expect(form.getByRole('checkbox', { name: 'Knowledge Manager' })).toBeEnabled();
+    await user.click(form.getByRole('checkbox', { name: 'Admin' }));
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect((await getUserDetail(account(3))).roles).toContain('ADMIN');
+  });
+
+  it('AC-014.2 lets the Admin edit the Department of a manual Account but not its derived roles', async () => {
+    renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    const form = within(screen.getByRole('form', { name: 'User roles' }));
+    expect(screen.queryByText('From Jira')).not.toBeInTheDocument();
+    expect(form.getByRole('combobox', { name: 'Department' })).toBeEnabled();
+    expect(form.getByRole('checkbox', { name: 'Project Manager' })).toBeDisabled();
+    expect(form.getByRole('checkbox', { name: 'Ticket Resolver' })).toBeDisabled();
+    expect(form.getByRole('checkbox', { name: 'Admin' })).toBeEnabled();
+  });
+
+  it('AC-014.3 shows the conflict, hand-over and removal marks on User Detail', async () => {
+    const target = makeJira(11);
+    target.departmentConflict = true;
+    target.handoverOpen = true;
+    target.status = 'DEACTIVATED';
+    target.deactivationReason = 'REMOVED_FROM_JIRA';
+    renderApp(`/users/${account(11)}`, { role: 'ADMIN' });
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    for (const mark of ['Department conflict', 'Hand-over open', 'Removed from Jira']) {
+      expect(screen.getByText(mark)).toBeInTheDocument();
+    }
+  });
+
+  it('AC-014.3 shows no mark for an Account without a conflict, hand-over or removal', async () => {
+    renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    for (const mark of ['Department conflict', 'Hand-over open', 'Removed from Jira']) {
+      expect(screen.queryByText(mark)).not.toBeInTheDocument();
+    }
+  });
+
+  it('AC-014.4 labels a manual Account "Added by hand" on User Detail', async () => {
+    renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    expect(screen.getByText('Added by hand')).toBeInTheDocument();
+  });
+
+  it('AC-014.5 shows the synchronised fields read-only after a sync takeover', async () => {
+    const { queryClient } = renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    expect(screen.getByRole('combobox', { name: 'Department' })).toBeEnabled();
+    makeJira(2);
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: getGetUserDetailQueryKey(account(2)) });
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled(),
+    );
+    expect(screen.getAllByText('From Jira')).toHaveLength(5);
+    expect(screen.queryByText('Added by hand')).not.toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
+  it('AC-014.7 keeps the unsaved form when the server refuses a Jira-owned edit with MSG01', async () => {
+    server.use(
+      http.put('*/api/v1/users/:userId', () =>
+        problem(400, 'MSG01', {
+          params: { field_name: 'Roles' },
+          fieldErrors: [{ field: 'roles', code: 'MSG01', params: { field_name: 'Roles' } }],
+        }),
+      ),
+    );
+    makeJira(2);
+    const user = userEvent.setup();
+    renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    await user.click(screen.getByRole('checkbox', { name: 'Admin' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG01', { field_name: 'Roles' }))).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Admin' })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+  });
+
   it('AC-007.1 loads confirmed roles, Department and managed Spaces into the edit form', async () => {
     renderApp(`/users/${account(3)}`, { role: 'ADMIN' });
     expect(
@@ -37,27 +138,22 @@ describe('User Detail roles and assignments', () => {
     expect(screen.getByRole('combobox', { name: 'Spaces' })).toBeInTheDocument();
   });
 
-  it('AC-007.2 requires a Department for PM and saves valid UUID assignments retaining Employee', async () => {
+  it('AC-007.2 saves a valid UUID Department retaining Employee', async () => {
     const user = userEvent.setup();
     renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
     const form = within(screen.getByRole('form', { name: 'User roles' }));
-    await user.click(form.getByRole('checkbox', { name: 'Project Manager' }));
-    await user.click(form.getByRole('button', { name: 'Clear' }));
-    await user.click(form.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG01', { field_name: 'Department' }))).toBeInTheDocument();
     await user.click(form.getByRole('combobox', { name: 'Department' }));
     await user.click(await screen.findByRole('option', { name: 'IT' }));
     await user.click(form.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Project Manager' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Employee' })).toBeChecked();
     expect((await getUserDetail(account(2))).department?.departmentId).toBe(
       '00000000-0000-4000-8000-0000000000d1',
     );
   });
 
-  it('AC-007.3 / AC-008.2 hands over old-Department Projects before a Department change', async () => {
+  it('AC-007.3 changes the Department of a manual Project Manager without a Project hand-over', async () => {
     const user = userEvent.setup();
     renderApp(`/users/${account(5)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
@@ -65,23 +161,11 @@ describe('User Detail roles and assignments', () => {
     await user.click(form.getByRole('combobox', { name: 'Department' }));
     await user.click(await screen.findByRole('option', { name: 'HR' }));
     await user.click(form.getByRole('button', { name: 'Save' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
-    for (const name of ['IT Support', 'IT Network']) {
-      await user.click(await within(dialog).findByRole('combobox', { name }));
-      await user.click(
-        await screen.findByRole('option', { name: /Bùi Anh Tuấn/, selected: false }),
-      );
-    }
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const after = await getUserDetail(account(5));
     expect(after.department?.name).toBe('HR');
     expect(new Set(after.roles)).toEqual(new Set(['EMPLOYEE', 'PROJECT_MANAGER']));
-    expect(
-      after.projects
-        .filter((project) => project.isActive)
-        .every((project) => project.managerId === account(9)),
-    ).toBe(true);
   });
 
   it('AC-007.4 explains the disabled own Admin role without hover (BUG-036)', async () => {
@@ -96,30 +180,24 @@ describe('User Detail roles and assignments', () => {
     expect(screen.getByText(msg('MSG113'))).toBeVisible();
   });
 
-  it('AC-007.5 confirms MSG78, preserves unsaved roles on cancel, then removes only current memberships', async () => {
+  it('AC-007.5 keeps the Ticket Resolver role and its memberships on an update', async () => {
     const user = userEvent.setup();
     const { queryClient } = renderApp(`/users/${account(4)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    await user.click(screen.getByRole('checkbox', { name: 'Ticket Resolver' }));
+    const resolver = screen.getByRole('checkbox', { name: 'Ticket Resolver' });
+    expect(resolver).toBeChecked();
+    expect(resolver).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Admin' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    let dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent(msg('MSG78', { user_name: 'Phạm Quốc Bảo', count: 4 }));
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('checkbox', { name: 'Ticket Resolver' })).not.toBeChecked();
-    expect(
-      queryClient.getQueryData<UserDetail>(getGetUserDetailQueryKey(account(4)))?.roles,
-    ).toContain('TICKET_RESOLVER');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const after = await getUserDetail(account(4));
-    expect(after.roles).not.toContain('TICKET_RESOLVER');
-    expect(after.ticketResolverProjectIds).toEqual([]);
-    expect(after.projects.map((project) => project.name)).toContain('IT Support');
+    expect(after.roles).toEqual(expect.arrayContaining(['TICKET_RESOLVER', 'ADMIN']));
+    expect(after.ticketResolverProjectIds).toHaveLength(4);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
-  it('AC-007.7 exposes assignment errors and restores editing after MSG78 confirmation (BUG-039)', async () => {
+  it('AC-007.7 exposes assignment errors and restores editing after a refused assignment (BUG-039)', async () => {
     server.use(
       http.put('*/api/v1/users/:userId', () =>
         problem(409, 'MSG117', {
@@ -133,82 +211,20 @@ describe('User Detail roles and assignments', () => {
     const user = userEvent.setup();
     const { queryClient } = renderApp(`/users/${account(4)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    await user.click(screen.getByRole('checkbox', { name: 'Ticket Resolver' }));
     await user.click(screen.getByRole('checkbox', { name: 'Knowledge Manager' }));
     await user.click(screen.getByRole('combobox', { name: 'Spaces' }));
     await user.click(await screen.findByRole('option', { name: 'Engineering Handbook' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
     await waitFor(() =>
       expect(screen.getByText(msg('MSG117', { space_name: 'Engineering Handbook' }))).toBeVisible(),
     );
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('checkbox', { name: 'Knowledge Manager' })).toBeEnabled();
     expect(screen.getByRole('checkbox', { name: 'Knowledge Manager' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Ticket Resolver' })).not.toBeChecked();
-    expect((await getUserDetail(account(4))).roles).toContain('TICKET_RESOLVER');
+    expect((await getUserDetail(account(4))).roles).not.toContain('KNOWLEDGE_MANAGER');
     server.resetHandlers();
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect((await getUserDetail(account(4))).roles).not.toContain('TICKET_RESOLVER');
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-  });
-
-  it('AC-007.5 confirms server MSG78 with the current membership count after stale detail (BUG-040)', async () => {
-    setDevUser('admin');
-    const current = await getUserDetail(account(4));
-    server.use(
-      http.get(
-        `*/api/v1/users/${account(4)}`,
-        () => HttpResponse.json<UserDetail>({ ...current, ticketResolverProjectIds: [] }),
-        { once: true },
-      ),
-    );
-    const user = userEvent.setup();
-    const { queryClient } = renderApp(`/users/${account(4)}`, { role: 'ADMIN' });
-    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    await user.click(screen.getByRole('checkbox', { name: 'Ticket Resolver' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent(msg('MSG78', { user_name: 'Phạm Quốc Bảo', count: 4 }));
-    expect((await getUserDetail(account(4))).roles).toContain('TICKET_RESOLVER');
-    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect((await getUserDetail(account(4))).roles).not.toContain('TICKET_RESOLVER');
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-  });
-
-  it('AC-007.5 confirms the handed-over membership count before removing PM and TR (BUG-041)', async () => {
-    setDevUser('admin');
-    await updateUserRoles(account(5), {
-      roles: ['EMPLOYEE', 'PROJECT_MANAGER', 'TICKET_RESOLVER'],
-      departmentId: '00000000-0000-4000-8000-0000000000d1',
-      spaceIds: [],
-    });
-    const user = userEvent.setup();
-    const { queryClient } = renderApp(`/users/${account(5)}`, { role: 'ADMIN' });
-    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    await user.click(screen.getByRole('checkbox', { name: 'Project Manager' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Ticket Resolver' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    const confirmation = await screen.findByRole('dialog');
-    expect(confirmation).toHaveTextContent(msg('MSG78', { user_name: 'Ngô Thị Mai', count: 2 }));
-    expect((await getUserDetail(account(5))).roles).toContain('TICKET_RESOLVER');
-    await user.click(within(confirmation).getByRole('button', { name: 'OK' }));
-    const handover = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
-    for (const name of ['IT Support', 'IT Network']) {
-      await user.click(await within(handover).findByRole('combobox', { name }));
-      await user.click(
-        await screen.findByRole('option', { name: /Bùi Anh Tuấn/, selected: false }),
-      );
-    }
-    await user.click(within(handover).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect((await getUserDetail(account(5))).roles).toEqual(['EMPLOYEE']);
-    expect((await getUserDetail(account(5))).projects.map((project) => project.name)).toContain(
-      'IT Support',
-    );
+    expect((await getUserDetail(account(4))).roles).toContain('KNOWLEDGE_MANAGER');
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
@@ -350,7 +366,7 @@ describe('User Detail roles and assignments', () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
-  it('AC-007.5 confirms MSG78 before handing over a Space and removing current memberships', async () => {
+  it('AC-007.17 hands over only Spaces when removing Knowledge Manager and keeps the Ticket Resolver role', async () => {
     setDevUser('admin');
     await updateUserRoles(account(4), {
       roles: ['EMPLOYEE', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
@@ -360,13 +376,12 @@ describe('User Detail roles and assignments', () => {
     const user = userEvent.setup();
     const { queryClient } = renderApp(`/users/${account(4)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    await user.click(screen.getByRole('checkbox', { name: 'Ticket Resolver' }));
     await user.click(screen.getByRole('checkbox', { name: 'Knowledge Manager' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    const confirmation = await screen.findByRole('dialog');
-    expect(confirmation).toHaveTextContent(msg('MSG78', { user_name: 'Phạm Quốc Bảo', count: 4 }));
-    await user.click(within(confirmation).getByRole('button', { name: 'OK' }));
     const handover = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
+    expect(
+      within(handover).queryByRole('combobox', { name: 'IT Support' }),
+    ).not.toBeInTheDocument();
     await user.click(
       await within(handover).findByRole('combobox', { name: 'Engineering Handbook' }),
     );
@@ -374,10 +389,9 @@ describe('User Detail roles and assignments', () => {
     await user.click(within(handover).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     const after = await getUserDetail(account(4));
-    expect(after.roles).toEqual(['EMPLOYEE']);
-    expect(after.ticketResolverProjectIds).toEqual([]);
+    expect(after.roles).toEqual(['EMPLOYEE', 'TICKET_RESOLVER']);
+    expect(after.ticketResolverProjectIds).toHaveLength(4);
     expect(after.managedSpaces).toEqual([]);
-    expect(after.projects.map((project) => project.name)).toContain('IT Support');
     expect((await getUserDetail(account(7))).managedSpaces.map((space) => space.spaceId)).toContain(
       HANDBOOK_SPACE_ID,
     );
