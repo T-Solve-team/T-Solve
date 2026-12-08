@@ -363,20 +363,20 @@
         "member-project-scope": "pending",
         "solutions-contract-mocks": "evaluating",
         "solutions-table": "evaluating",
-        "solutions-search": "pending",
+        "solutions-search": "evaluating",
         "solutions-list-scope": "pending",
         "solutions-search-scope": "pending",
         "solutions-filter-options": "pending",
         "retrieval-solution-scope": "pending",
         "similar-solutions": "pending"
       },
-      "lastUpdated": "2026-12-08T09:21:48.404Z",
+      "lastUpdated": "2026-12-08T09:33:02.526Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "500795e07c89b4a98f05ce3c2e77cdb593e56f4a"
+        "default": "3b2a7f15437e1ab422f77f2ea3ae7011df88de53"
       }
     },
     "triage": {
