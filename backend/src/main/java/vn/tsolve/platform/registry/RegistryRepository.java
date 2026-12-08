@@ -49,6 +49,13 @@ public class RegistryRepository {
                 .optional();
     }
 
+    public Optional<WorkspaceSummary> findByGoogleDomain(String googleDomain) {
+        return jdbc.sql("SELECT " + SUMMARY_COLUMNS + " FROM tenant_workspace WHERE lower(google_domain) = lower(?)")
+                .param(googleDomain)
+                .query(RegistryRepository::mapSummary)
+                .optional();
+    }
+
     public Optional<WorkspaceSummary> findByCloudId(String cloudId) {
         if (cloudId == null) {
             return Optional.empty();

@@ -5,12 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.registry.PasswordCipher;
 import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.registry.RegistryRepository.NewWorkspace;
@@ -39,6 +41,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final InvitationJobQueue invitationJobQueue;
     private final TenantContext tenantContext;
     private final TransactionTemplate transactions;
+    private final WorkspaceRules rules;
 
     public WorkspaceProvisioningService(
             TenantDatabaseProvisioner dbProvisioner,
@@ -61,10 +64,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.invitationJobQueue = invitationJobQueue;
         this.tenantContext = tenantContext;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.rules = new WorkspaceRules(registry);
     }
 
     @Override
     public WorkspaceSummary create(String siteName, String adminEmail, String googleDomain, String companyName) {
+        rules.check(siteName, adminEmail, googleDomain, companyName);
+
         String normalizedSiteName = siteName.trim().toLowerCase(Locale.ROOT);
         String normalizedEmail = adminEmail.trim().toLowerCase(Locale.ROOT);
         String normalizedGoogleDomain = googleDomain.trim().toLowerCase(Locale.ROOT);
@@ -128,6 +134,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     currentStep,
                     failure.getClass().getSimpleName());
             compensate(workspaceId, currentStep);
+            if (currentStep == 4 && failure instanceof DuplicateKeyException duplicate) {
+                // Thrown with no cause: the duplicate key message names the value.
+                Optional<WorkspaceRuleException> refusal = WorkspaceRules.lostRace(duplicate);
+                if (refusal.isPresent()) {
+                    throw refusal.get();
+                }
+            }
             throw new IllegalStateException(
                     "Workspace provisioning failed at step " + currentStep + " for " + normalizedSiteName,
                     currentStep < 4 ? failure : withoutMessage(failure));
