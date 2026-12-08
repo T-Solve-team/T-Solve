@@ -2857,6 +2857,11 @@
 {"ts":"2026-12-08T10:13:46.726Z","type":"feature-status","module":"chatbot","feature":"clear-box-on-send","from":"evaluating","to":"passing"}
 {"ts":"2026-12-08T10:13:47.059Z","type":"feature-status","module":"chatbot","feature":"focus-layout","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T10:13:47.446Z","type":"feature-status","module":"chatbot","feature":"focus-layout","from":"evaluating","to":"passing"}
+{"ts":"2026-12-08T10:22:28.708Z","type":"spec-approved","module":"ai","specHash":"463f4e55316c33d0ce3838d7de13736d7f948b6ee258201f807c3c3205451e0d"}
+{"ts":"2026-12-08T10:25:13.471Z","type":"feature-status","module":"ai","feature":"draft-on-resolve","from":null,"to":"pending"}
+{"ts":"2026-12-08T10:25:13.745Z","type":"feature-status","module":"ai","feature":"merge-candidate","from":null,"to":"pending"}
+{"ts":"2026-12-08T10:25:14.034Z","type":"feature-status","module":"ai","feature":"sensitive-data-scan","from":null,"to":"pending"}
+{"ts":"2026-12-08T10:25:14.351Z","type":"feature-status","module":"ai","feature":"batch-ai-fill","from":null,"to":"pending"}
 {"ts":"2026-12-08T11:34:29.450Z","type":"spec-approved","module":"identity","specHash":"beb85b49633c45b634c1e1ed9433678e2531a9443cd3f64524cbed32c598c3c4"}
 {"ts":"2026-12-08T12:11:51.365Z","type":"spec-approved","module":"identity","specHash":"772929147a10dbdfdbd2ad5c4f6afa31fdbb1a2042597e2a5f6efce474125d72"}
 {"ts":"2026-12-08T12:58:13.936Z","type":"feature-status","module":"ticket-repository","feature":"issue-assist-ticket-schema","from":"pending","to":"in-progress"}

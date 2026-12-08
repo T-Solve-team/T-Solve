@@ -224,11 +224,11 @@ rule included), each sorted by name; empty scope → two empty lists; 401 and 40
 
 **Story:** STORY-015
 **Feature:** similar-solutions
-**Jira:** KAN-503 (or ai KAN-501's branch, decided when ai is planned)
+**Jira:** KAN-503 · after ai Task 7 (KAN-501, `feat/KAN-501-ai-issue-assist`) is on `main`; no `ai` file changes (ai design Q5)
 **Description:** `SearchSimilarSolutions implements SimilarSolutions` (design, "SimilarSolutions for ai"): null
 checks, `EmbeddingText` from `SolutionContent`, embedding outside a transaction, viewer through
 `AccountLookupService.findActive` and `VisibleScope`, one nearest searchable ticket with a `ticket_embedding` row,
-`AiUnavailableException` thrown on, the only bean (AC-015.1–015.6).
+`AiUnavailableException` thrown on, the only bean, nothing of `ai` to remove (AC-015.1–015.6).
 **Files:**
 - Create: `B/retrieval/service/impl/SearchSimilarSolutions.java`, a native query in
   `B/retrieval/repository/SolutionRetrievalRepository.java`
