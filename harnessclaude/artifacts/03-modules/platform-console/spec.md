@@ -292,8 +292,8 @@ texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG1
   - `WorkspaceCatalog` able to count Workspaces by status and list them with company name.
 - `identity` (Phạm Tùng Dương): add `/api/v1/console/**` to the Console list of AC-001.29; a port giving the number
   of Active Accounts of a Workspace and its Active Admins' emails (AC-007.1, AC-008.3).
-- `worker` (Phạm Tùng Dương): the email outbox accepts a platform email with no Workspace bound (AC-003.1;
-  worker AC-004.2 refuses it today).
+- `worker` (Phạm Tùng Dương): `EmailOutbox.queuePlatform` stores a platform email with no Workspace bound (AC-003.1;
+  worker AC-004.13, 08/12).
 - `fe-foundation`: the route tree of the base domain (`features/signup`); the page shown to users of a Suspended
   Workspace (`MSG150`, C11 / Q5d).
 - `jira-app` (Đặng Tấn Bình): the Issue Panel shows `MSG150` for a Suspended Workspace.
