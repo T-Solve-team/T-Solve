@@ -44,6 +44,14 @@ public class TenantPoolRegistry implements TenantDataSources, AutoCloseable {
         return pools.computeIfAbsent(workspaceId, this::open);
     }
 
+    /** Closes and removes the cached pool for a Workspace (used by provisioning compensation, AC-013.6). */
+    public void evict(UUID workspaceId) {
+        HikariDataSource pool = pools.remove(workspaceId);
+        if (pool != null) {
+            pool.close();
+        }
+    }
+
     @Override
     public void close() {
         pools.values().forEach(HikariDataSource::close);

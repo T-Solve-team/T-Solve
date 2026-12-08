@@ -89,6 +89,10 @@ tsolve:
     host: ${TENANT_DB_HOST:}
     port: ${TENANT_DB_PORT:5432}
     pool-max: ${TENANT_DB_POOL_MAX:5}
+    # The owner role of the Workspace databases: the startup migrator and provisioning connect with it. Unset, the
+    # migrator connects as each Workspace's own user.
+    owner-user: ${DB_MIGRATION_USER:}
+    owner-password: ${DB_MIGRATION_PASSWORD:}
   # File storage (STORY-007) on Garage through the S3 API. Empty endpoint = no storage beans (see StorageConfig).
   storage:
     endpoint: ${FILE_STORAGE_ENDPOINT:}

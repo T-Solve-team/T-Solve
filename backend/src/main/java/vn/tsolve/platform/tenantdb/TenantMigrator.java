@@ -19,8 +19,9 @@ import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.registry.RegistryRepository.WorkspaceDatabase;
 
 /**
- * Applies the tenant changelog to every Workspace database in the Registry, as that database's user (AC-008.4). A bean
- * through {@link TenantMigratorConfig}.
+ * Applies the tenant changelog to Workspace databases as the owner user (AC-008.4, AC-013.1 step 2): the runtime user
+ * cannot run the runAlways changeset. Built without an owner, {@link #applyAll()} connects as each row's own user, for
+ * databases that user owns. A bean through {@link TenantMigratorConfig}.
  */
 public class TenantMigrator {
 
@@ -37,12 +38,43 @@ public class TenantMigrator {
     private final PasswordCipher cipher;
     private final String serverUrl;
     private final ChangelogRunner runner;
+    private final String ownerUser;
+    private final String ownerPassword;
 
     public TenantMigrator(RegistryRepository registry, PasswordCipher cipher, String host, int port, String changeLog) {
-        this(registry, cipher, host, port, (url, user, password) -> update(changeLog, url, user, password));
+        this(registry, cipher, host, port, (url, user, password) -> update(changeLog, url, user, password), null, null);
+    }
+
+    public TenantMigrator(
+            RegistryRepository registry,
+            PasswordCipher cipher,
+            String host,
+            int port,
+            String changeLog,
+            String ownerUser,
+            String ownerPassword) {
+        this(
+                registry,
+                cipher,
+                host,
+                port,
+                (url, user, password) -> update(changeLog, url, user, password),
+                requireNonBlank(ownerUser, "DB_MIGRATION_USER"),
+                requireNonBlank(ownerPassword, "DB_MIGRATION_PASSWORD"));
     }
 
     TenantMigrator(RegistryRepository registry, PasswordCipher cipher, String host, int port, ChangelogRunner runner) {
+        this(registry, cipher, host, port, runner, null, null);
+    }
+
+    private TenantMigrator(
+            RegistryRepository registry,
+            PasswordCipher cipher,
+            String host,
+            int port,
+            ChangelogRunner runner,
+            String ownerUser,
+            String ownerPassword) {
         // This runs before the routing DataSource and its own check of the host exist (AC-008.5).
         if (host.isBlank()) {
             throw new IllegalStateException("TENANT_DB_HOST must be set where tenant routing is on");
@@ -51,6 +83,19 @@ public class TenantMigrator {
         this.cipher = cipher;
         this.serverUrl = "jdbc:postgresql://" + host + ":" + port + "/";
         this.runner = runner;
+        this.ownerUser = ownerUser;
+        this.ownerPassword = ownerPassword;
+    }
+
+    /** Applies the tenant changelog to one Workspace database as the owner user; returns the newest non-runAlways id. */
+    public String apply(String databaseName) {
+        if (databaseName == null || !DATABASE_NAME.matcher(databaseName).matches()) {
+            throw new IllegalStateException("db_name is not a plain database name");
+        }
+        if (ownerUser == null) {
+            throw new IllegalStateException("DB_MIGRATION_USER must be set to migrate a Workspace database");
+        }
+        return runner.apply(serverUrl + databaseName, ownerUser, ownerPassword);
     }
 
     /** Every row in {@code site_name} order. The first failure stops the run and names its Workspace (AC-008.9). */
@@ -69,12 +114,19 @@ public class TenantMigrator {
         if (!DATABASE_NAME.matcher(workspace.dbName()).matches()) {
             throw new IllegalStateException("db_name is not a plain database name");
         }
-        String version = runner.apply(
-                serverUrl + workspace.dbName(),
-                workspace.dbUser(),
-                cipher.decrypt(workspace.workspaceId(), workspace.dbPassword()));
+        String user = ownerUser != null ? ownerUser : workspace.dbUser();
+        String password =
+                ownerUser != null ? ownerPassword : cipher.decrypt(workspace.workspaceId(), workspace.dbPassword());
+        String version = runner.apply(serverUrl + workspace.dbName(), user, password);
         registry.updateSchemaVersion(workspace.workspaceId(), version);
         LOG.info("The database of Workspace {} is at changeset {}", workspace.siteName(), version);
+    }
+
+    private static String requireNonBlank(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(name + " must be set");
+        }
+        return value;
     }
 
     private static String update(String changeLog, String url, String user, String password) {

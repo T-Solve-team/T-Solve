@@ -1,0 +1,164 @@
+package vn.tsolve.platform.service.impl;
+
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner;
+import vn.tsolve.platform.dto.WorkspaceStatus;
+import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.registry.PasswordCipher;
+import vn.tsolve.platform.registry.RegistryRepository;
+import vn.tsolve.platform.registry.RegistryRepository.NewWorkspace;
+import vn.tsolve.platform.registry.TenantPoolRegistry;
+import vn.tsolve.platform.service.FirstAdminCreator;
+import vn.tsolve.platform.service.InvitationJobQueue;
+import vn.tsolve.platform.service.WorkspaceProvisioning;
+import vn.tsolve.platform.tenantdb.TenantDatabaseProvisioner;
+import vn.tsolve.platform.tenantdb.TenantMigrator;
+
+/**
+ * All-or-nothing saga that creates a Workspace database, applies its changelog, records it in the Registry, sets up
+ * Keycloak sign-in, creates its first Admin and queues the invitation after commit (STORY-013).
+ */
+public class WorkspaceProvisioningService implements WorkspaceProvisioning {
+
+    private static final Logger LOG = LoggerFactory.getLogger(WorkspaceProvisioningService.class);
+
+    private final TenantDatabaseProvisioner dbProvisioner;
+    private final TenantMigrator migrator;
+    private final RegistryRepository registry;
+    private final PasswordCipher cipher;
+    private final TenantPoolRegistry poolRegistry;
+    private final WorkspaceSignInProvisioner signInProvisioner;
+    private final FirstAdminCreator firstAdminCreator;
+    private final InvitationJobQueue invitationJobQueue;
+    private final TenantContext tenantContext;
+    private final TransactionTemplate transactions;
+
+    public WorkspaceProvisioningService(
+            TenantDatabaseProvisioner dbProvisioner,
+            TenantMigrator migrator,
+            RegistryRepository registry,
+            PasswordCipher cipher,
+            TenantPoolRegistry poolRegistry,
+            WorkspaceSignInProvisioner signInProvisioner,
+            FirstAdminCreator firstAdminCreator,
+            InvitationJobQueue invitationJobQueue,
+            TenantContext tenantContext,
+            PlatformTransactionManager transactionManager) {
+        this.dbProvisioner = dbProvisioner;
+        this.migrator = migrator;
+        this.registry = registry;
+        this.cipher = cipher;
+        this.poolRegistry = poolRegistry;
+        this.signInProvisioner = signInProvisioner;
+        this.firstAdminCreator = firstAdminCreator;
+        this.invitationJobQueue = invitationJobQueue;
+        this.tenantContext = tenantContext;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    @Override
+    public WorkspaceSummary create(String siteName, String adminEmail, String googleDomain, String companyName) {
+        String normalizedSiteName = siteName.trim().toLowerCase(Locale.ROOT);
+        String normalizedEmail = adminEmail.trim().toLowerCase(Locale.ROOT);
+        String normalizedGoogleDomain = googleDomain.trim().toLowerCase(Locale.ROOT);
+        String trimmedCompanyName = companyName.trim();
+
+        UUID workspaceId = UUID.randomUUID();
+        String dbName = dbProvisioner.databaseName(workspaceId);
+
+        int currentStep = 0;
+        UUID firstAdminAccountId;
+        WorkspaceSummary summary;
+
+        try {
+            currentStep = 1;
+            String rawPassword = dbProvisioner.createDatabase(workspaceId);
+
+            currentStep = 2;
+            String schemaVersion = migrator.apply(dbName);
+
+            currentStep = 3;
+            dbProvisioner.writeIdentity(workspaceId);
+
+            currentStep = 4;
+            String encryptedPassword = cipher.encrypt(workspaceId, rawPassword);
+            var row = new NewWorkspace(
+                    workspaceId,
+                    normalizedSiteName,
+                    trimmedCompanyName,
+                    WorkspaceStatus.ACTIVE,
+                    dbName,
+                    dbName,
+                    encryptedPassword,
+                    schemaVersion,
+                    normalizedGoogleDomain,
+                    normalizedEmail);
+            transactions.executeWithoutResult(status -> registry.insert(row));
+
+            currentStep = 5;
+            Optional<String> orgId =
+                    signInProvisioner.provision(workspaceId, normalizedSiteName, normalizedGoogleDomain);
+            if (orgId.isPresent()) {
+                String id = orgId.get();
+                transactions.executeWithoutResult(status -> registry.updateKeycloakOrganizationId(workspaceId, id));
+            }
+
+            currentStep = 6;
+            firstAdminAccountId = tenantContext.runIn(
+                    workspaceId, () -> firstAdminCreator.createFirstAdmin(workspaceId, normalizedEmail));
+            transactions.executeWithoutResult(
+                    status -> registry.updateFirstAdminAccountId(workspaceId, firstAdminAccountId));
+
+            summary = registry.findById(workspaceId)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Workspace row missing after creation for " + normalizedSiteName));
+        } catch (RuntimeException failure) {
+            // Logged before the undo: an undo failure is thrown as it is, and would otherwise lose the step.
+            LOG.error(
+                    "Provisioning of Workspace {} ({}) failed at step {} ({}); undoing",
+                    normalizedSiteName,
+                    workspaceId,
+                    currentStep,
+                    failure.getClass().getSimpleName());
+            compensate(workspaceId, currentStep);
+            throw new IllegalStateException(
+                    "Workspace provisioning failed at step " + currentStep + " for " + normalizedSiteName,
+                    currentStep < 4 ? failure : withoutMessage(failure));
+        }
+
+        try {
+            invitationJobQueue.queueFirstAdminInvitation(workspaceId, firstAdminAccountId);
+        } catch (RuntimeException failure) {
+            LOG.error(
+                    "Failed to queue first-Admin invitation for Workspace {} ({}): {}",
+                    normalizedSiteName,
+                    workspaceId,
+                    failure.getClass().getSimpleName());
+        }
+
+        return summary;
+    }
+
+    private void compensate(UUID workspaceId, int failedStep) {
+        if (failedStep >= 5) {
+            signInProvisioner.remove(workspaceId);
+        }
+        poolRegistry.evict(workspaceId);
+        transactions.executeWithoutResult(status -> registry.deleteWorkspace(workspaceId));
+        dbProvisioner.drop(workspaceId);
+    }
+
+    /** From step 4 on a failure's message can name the Admin's email (a duplicate key does): keep type and trace. */
+    private static RuntimeException withoutMessage(RuntimeException failure) {
+        var safe = new RuntimeException(failure.getClass().getName());
+        safe.setStackTrace(failure.getStackTrace());
+        return safe;
+    }
+}
