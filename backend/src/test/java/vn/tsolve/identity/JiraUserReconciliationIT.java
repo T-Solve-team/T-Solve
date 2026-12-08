@@ -244,6 +244,126 @@ class JiraUserReconciliationIT {
     }
 
     @Test
+    void leavesJiraAccountsUntouchedAndUnauditedWhenLinkReplacementFails_AC_013_25_AC_013_20() {
+        var support = department("Support");
+        var ops = department("Operations");
+        var managed = project(support, "MANAGED", "ACTIVE");
+        var resolved = project(support, "RESOLVED", "ACTIVE");
+        UUID activeId = account("active-jira", "JIRA", "ACTIVE", null, "PROJECT_MANAGER", "TICKET_RESOLVER");
+        UUID removedId = account("removed-jira", "JIRA", "DEACTIVATED", "REMOVED_FROM_JIRA", "TICKET_RESOLVER");
+        for (UUID id : List.of(activeId, removedId)) {
+            db.update(
+                    "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?)"
+                            + " WHERE id = ?",
+                    support.departmentId(),
+                    id);
+        }
+        addMember(managed, activeId, "PROJECT_MANAGER");
+        addMember(resolved, activeId, "MEMBER");
+        addMember(resolved, removedId, "MEMBER");
+        addLink("previous-active", activeId);
+        addLink("previous-removed", removedId);
+        var beforeActive = account(activeId);
+        var beforeRemoved = account(removedId);
+        var mapping = new JiraMappingResponse(
+                roleMapping().projectRoles(), List.of(new GroupMapping("ops", "Ops", ops)), List.of());
+        db.execute(
+                "ALTER TABLE jira_account_links ADD CONSTRAINT reject_link CHECK (tracker_account_id NOT LIKE 'reject%')");
+        try {
+            var result = reconcile(snapshot(
+                    mapping,
+                    List.of(managed, resolved),
+                    List.of(
+                            new User("reject-active", "Renamed Active", "active-jira@example.test"),
+                            new User("reject-removed", "Renamed Removed", "removed-jira@example.test"),
+                            user("other")),
+                    Map.of("ops", Set.of("reject-active", "reject-removed")),
+                    Map.of(managed.projectId(), Map.of("resolver", Set.of("other")))));
+            assertThat(result.skipped())
+                    .containsExactlyInAnyOrder(
+                            new SkippedUser("Renamed Active", SkipReason.IDENTITY_CONFLICT),
+                            new SkippedUser("Renamed Removed", SkipReason.IDENTITY_CONFLICT));
+            assertThat(result.created()).isEqualTo(1);
+            assertThat(result.updated()).isZero();
+            assertThat(result.deactivated()).isZero();
+            assertThat(result.reactivated()).isZero();
+            assertThat(link("previous-active")).isEqualTo(activeId);
+            assertThat(link("reject-active")).isNull();
+            assertThat(link("previous-removed")).isEqualTo(removedId);
+            assertThat(link("reject-removed")).isNull();
+            assertThat(account(activeId))
+                    .isEqualTo(beforeActive)
+                    .containsEntry("source", "JIRA")
+                    .containsEntry("full_name", "active-jira")
+                    .containsEntry("status", "ACTIVE")
+                    .containsEntry("deactivation_reason", null)
+                    .containsEntry("department", support.departmentId());
+            assertThat(account(removedId))
+                    .isEqualTo(beforeRemoved)
+                    .containsEntry("source", "JIRA")
+                    .containsEntry("full_name", "removed-jira")
+                    .containsEntry("status", "DEACTIVATED")
+                    .containsEntry("deactivation_reason", "REMOVED_FROM_JIRA")
+                    .containsEntry("department", support.departmentId());
+            assertThat(roles(activeId)).containsExactlyInAnyOrder("PROJECT_MANAGER", "TICKET_RESOLVER");
+            assertThat(roles(removedId)).containsExactly("TICKET_RESOLVER");
+            assertThat(members(managed))
+                    .containsExactlyInAnyOrderEntriesOf(
+                            Map.of(activeId, "PROJECT_MANAGER", accountId("other"), "MEMBER"));
+            assertThat(members(resolved))
+                    .containsExactlyInAnyOrderEntriesOf(Map.of(activeId, "MEMBER", removedId, "MEMBER"));
+            assertThat(audit.events).extracting(AuditEvent::accountId).containsExactly(accountId("other"));
+        } finally {
+            db.execute("ALTER TABLE jira_account_links DROP CONSTRAINT reject_link");
+        }
+    }
+
+    @Test
+    void keepsUnbackedProjectRolesOfConflictingUser_BUG_432_AC_013_25() {
+        UUID conflicting = account("same", "JIRA", "ACTIVE", null, "PROJECT_MANAGER", "TICKET_RESOLVER");
+        UUID stale = account("stale", "T_SOLVE", "ACTIVE", null, "PROJECT_MANAGER");
+        addLink("first", conflicting);
+        var before = account(conflicting);
+
+        var result = reconcile(snapshot(
+                new User("first", "One", "SAME@example.test"), new User("second", "Two", "same@example.test")));
+
+        assertThat(result.skipped())
+                .containsExactly(
+                        new SkippedUser("One", SkipReason.IDENTITY_CONFLICT),
+                        new SkippedUser("Two", SkipReason.IDENTITY_CONFLICT));
+        assertThat(result.deactivated()).isZero();
+        assertThat(account(conflicting)).isEqualTo(before);
+        assertThat(roles(conflicting)).containsExactlyInAnyOrder("PROJECT_MANAGER", "TICKET_RESOLVER");
+        assertThat(roles(stale)).isEmpty();
+        assertThat(audit.events).extracting(AuditEvent::accountId).containsExactly(stale);
+    }
+
+    @Test
+    void keepsUnbackedProjectRolesWhenLinkWriteFails_BUG_432_AC_013_25() {
+        UUID id = account("manual", "T_SOLVE", "ACTIVE", null, "PROJECT_MANAGER", "TICKET_RESOLVER");
+        addLink("previous", id);
+        var before = account(id);
+        db.execute(
+                "ALTER TABLE jira_account_links ADD CONSTRAINT reject_link CHECK (tracker_account_id NOT LIKE 'reject%')");
+        try {
+            var result = reconcile(snapshot(new User("reject", "Jira Name", "manual@example.test")));
+
+            assertThat(result.skipped()).containsExactly(new SkippedUser("Jira Name", SkipReason.IDENTITY_CONFLICT));
+            assertThat(result.created()).isZero();
+            assertThat(result.updated()).isZero();
+            assertThat(result.deactivated()).isZero();
+            assertThat(link("previous")).isEqualTo(id);
+            assertThat(link("reject")).isNull();
+            assertThat(account(id)).isEqualTo(before);
+            assertThat(roles(id)).containsExactlyInAnyOrder("PROJECT_MANAGER", "TICKET_RESOLVER");
+            assertThat(audit.events).isEmpty();
+        } finally {
+            db.execute("ALTER TABLE jira_account_links DROP CONSTRAINT reject_link");
+        }
+    }
+
+    @Test
     void setsClearsAndFlagsDepartment_AC_013_7() {
         var support = department("Support");
         var ops = department("Operations");

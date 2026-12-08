@@ -164,7 +164,7 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         }
 
         reconcileMemberships(snapshot, before, activeProjects, synchronizedAccounts, untouched);
-        repository.deriveProjectRoles();
+        repository.deriveProjectRoles(untouched);
         Set<UUID> warned = deactivateMissing(before, present);
         List<AccountState> after = repository.accounts();
         projectHandovers.stage(runId, before, after);
