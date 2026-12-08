@@ -11,6 +11,7 @@ import type { ReviewEvidence } from './reviewEvidence';
 import type { ReviewSolution } from './reviewSolution';
 import type { ReviewTicketDetailDepartment } from './reviewTicketDetailDepartment';
 import type { SolutionScope } from './solutionScope';
+import type { TicketReport } from './ticketReport';
 import type { TicketSource } from './ticketSource';
 import type { TicketStatus } from './ticketStatus';
 
@@ -44,4 +45,6 @@ export interface ReviewTicketDetail {
   lastReviewComment: string | null;
   /** Whether the current user may decide this pending Solution Form ticket in its managed Project. */
   canDecide?: boolean;
+  /** Reports that this Solution is outdated or wrong (STORY-012, AC-012.5). */
+  reports?: TicketReport[];
 }

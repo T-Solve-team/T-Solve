@@ -59,6 +59,44 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             """, nativeQuery = true)
     List<UUID> findProjectManagerIds(@Param("projectId") UUID projectId);
 
+    /** Whether the Ticket already has an open new version: Draft, Pending review, Changes requested or Expired (D49). */
+    @Query("""
+            select count(t) > 0 from Ticket t
+            where t.replacesTicketId = :id
+              and t.status in (vn.tsolve.ticket.entity.TicketStatus.DRAFT,
+                               vn.tsolve.ticket.entity.TicketStatus.PENDING_REVIEW,
+                               vn.tsolve.ticket.entity.TicketStatus.CHANGES_REQUESTED,
+                               vn.tsolve.ticket.entity.TicketStatus.EXPIRED)
+            """)
+    boolean hasOpenVersion(@Param("id") UUID id);
+
+    /** Highest version number already used by any Ticket with this Ticket ID, including Rejected rows (BUG-433). */
+    @Query("select coalesce(max(t.version), 0) from Ticket t where t.ticketId = :ticketId")
+    int findMaxVersionByTicketId(@Param("ticketId") String ticketId);
+
+    /** Which of these Tickets have a Published or open newer version, so Re-publish must refuse them (D51). */
+    @Query("""
+            select distinct t.replacesTicketId from Ticket t
+            where t.replacesTicketId in :ids
+              and t.status in (vn.tsolve.ticket.entity.TicketStatus.PUBLISHED,
+                               vn.tsolve.ticket.entity.TicketStatus.DRAFT,
+                               vn.tsolve.ticket.entity.TicketStatus.PENDING_REVIEW,
+                               vn.tsolve.ticket.entity.TicketStatus.CHANGES_REQUESTED,
+                               vn.tsolve.ticket.entity.TicketStatus.EXPIRED)
+            """)
+    Set<UUID> findIdsWithNewerVersion(@Param("ids") Collection<UUID> ids);
+
+    /** Gives a submitted Draft the review due date of its Project, counted like a Solution Form submission (GBR-10). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update ticket t
+               set review_due_date = cast(:today as date)
+                       + (case when p.review_range > 0 then p.review_range else 3 end)
+              from project p
+             where p.public_id = t.project_id and t.ticket_id = :id
+            """, nativeQuery = true)
+    int setReviewDueDate(@Param("id") UUID id, @Param("today") LocalDate today);
+
     @Query("select t from Ticket t where t.id = :id or t.publicId = :id")
     Optional<Ticket> findForReviewDetail(@Param("id") UUID id);
 

@@ -65,6 +65,8 @@ public final class TicketReviewView {
 
     public record Evidence(UUID id, String filename, long sizeBytes, String url) {}
 
+    public record Report(String reporter, Instant reportedAt, String reason) {}
+
     /** The ticket text AI check reads (STORY-015): no identity, no Evidence. */
     public record ReviewText(String title, String description, Solution solution) {}
 
@@ -112,5 +114,6 @@ public final class TicketReviewView {
             Solution solution,
             List<Evidence> evidence,
             String lastReviewComment,
-            boolean canDecide) {}
+            boolean canDecide,
+            List<Report> reports) {}
 }

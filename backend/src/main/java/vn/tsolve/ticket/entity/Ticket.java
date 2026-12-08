@@ -213,6 +213,55 @@ public class Ticket {
         return t;
     }
 
+    /**
+     * The Draft of the next version of {@code old} (STORY-013, D48): same Project, Ticket ID, title, description,
+     * resolved date, source link, Solution scope and five sections; the caller is its writer. Not Evidence, decisions,
+     * feedback, use count or review due date.
+     */
+    public static Ticket newVersion(Ticket old, UUID writerId, String writerName, int version) {
+        Ticket t = new Ticket();
+        t.ticketId = old.ticketId;
+        t.projectId = old.projectId;
+        t.source = TicketSource.UPDATE;
+        t.status = TicketStatus.DRAFT;
+        t.title = old.title;
+        t.description = old.description;
+        t.writer = writerName;
+        t.writerId = writerId;
+        t.resolvedDate = old.resolvedDate;
+        t.sourceLink = old.sourceLink;
+        t.solutionScope = old.solutionScope;
+        t.symptoms = old.symptoms;
+        t.rootCause = old.rootCause;
+        t.resolutionSteps = old.resolutionSteps;
+        t.workaround = old.workaround;
+        t.scope = old.scope;
+        t.version = version;
+        t.replacesTicketId = old.id;
+        return t;
+    }
+
+    /** Stores what the writer typed in a Draft without checking required sections (AC-013.5); empty text is null. */
+    public void editDraft(String newTitle, String newDescription, LocalDate newResolvedDate, Solution solution) {
+        if (status != TicketStatus.DRAFT) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
+        if (newTitle != null && !newTitle.isBlank()) {
+            title = newTitle.strip();
+        }
+        description = blankToNull(newDescription);
+        resolvedDate = newResolvedDate;
+        symptoms = blankToNull(solution.symptoms());
+        rootCause = blankToNull(solution.rootCause());
+        resolutionSteps = blankToNull(solution.resolutionSteps());
+        workaround = blankToNull(solution.workaround());
+        scope = blankToNull(solution.scope());
+    }
+
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text.strip();
+    }
+
     /** The five Solution sections (GBR-33); Symptoms, Workaround and Scope are optional, null when empty (KAN-474). */
     public record Solution(
             String symptoms, String rootCause, String resolutionSteps, String workaround, String scope) {}
