@@ -11,7 +11,13 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import { OpenVersionStatus, ReviewHistoryDecision, TicketSource, TicketStatus } from '../model';
+import {
+  OpenVersionStatus,
+  ReviewHistoryDecision,
+  SolutionScope,
+  TicketSource,
+  TicketStatus,
+} from '../model';
 import type {
   AiReviewResult,
   ApproveTicketsRequest,
@@ -51,6 +57,10 @@ export const getGetReviewTicketDetailResponseMock = (
   ]),
   source: faker.helpers.arrayElement(Object.values(TicketSource)),
   status: faker.helpers.arrayElement(Object.values(TicketStatus)),
+  solutionScope: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(Object.values(SolutionScope)),
+    undefined,
+  ]),
   authorId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   authorName: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),

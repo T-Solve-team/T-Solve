@@ -185,12 +185,22 @@ class TicketListServiceImplTest {
         verify(repository).count(any(Specification.class));
     }
 
+    @Test
+    void acceptsTheNeedsUpdateStatusAndTheUpdateSource_AC_006_9_AC_005_1() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<SearchTicket>(List.of()));
+        service.list(user, query(null, null, "UPDATE", "NEEDS_UPDATE", null, null, null));
+        verify(repository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
     private static Stream<TicketListQuery> invalidQueries() {
         return Stream.of(
                 query(null, "bad", null, null, null, null, null),
                 query(null, "1-1-1-1-1", null, null, null, null, null),
                 query(null, null, "OTHER", null, null, null, null),
                 query(null, null, null, "DEFERRED", null, null, null),
+                // D44: a Draft is visible only to its writer and Project Managers, so the list never filters by it.
+                query(null, null, null, "DRAFT", null, null, null),
                 query(null, null, null, null, -1, null, null),
                 query(null, null, null, null, null, 0, null),
                 query(null, null, null, null, null, 101, null),

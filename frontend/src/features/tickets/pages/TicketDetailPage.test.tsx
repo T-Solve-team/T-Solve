@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { ReviewTicketDetail, TicketStatus } from '@/shared/api';
+import type { ReviewTicketDetail, SolutionScope, TicketStatus } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { formatDate, formatDateTime } from '@/shared/lib';
 import { msg } from '@/shared/messages';
@@ -119,5 +119,15 @@ describe('TicketDetailPage', () => {
       expect(document.querySelector('.ant-message')).toHaveTextContent(msg('MSG06')),
     );
     expect(screen.queryByText('Solution')).not.toBeInTheDocument();
+  });
+
+  it.each<[SolutionScope, string]>([
+    ['DEPARTMENT', 'Department'],
+    ['COMPANY', 'Whole company'],
+    ['PROJECT', 'This Project only'],
+  ])('AC-011.6 shows Solution scope %s as "%s"', async (solutionScope, label) => {
+    showTicket({ solutionScope });
+    const row = (await screen.findByText('Solution scope', {}, { timeout: 5000 })).closest('tr');
+    expect(row).toHaveTextContent(label);
   });
 });
