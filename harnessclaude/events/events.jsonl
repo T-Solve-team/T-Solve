@@ -2951,3 +2951,4 @@
 {"ts":"2026-12-08T19:21:21.058Z","type":"spec-approved","module":"identity","specHash":"4d88a7df5ed96771dfa6eaa469e5bbb61cf5f6753fd01813eeab647f0bd41f0e"}
 {"ts":"2026-12-08T19:21:26.765Z","type":"spec-approved","module":"jira-app","specHash":"14d38aa6deb4b31c36341b952fc792bc214cffa7866d290df49a68a749c75e75"}
 {"ts":"2026-12-08T19:21:33.647Z","type":"spec-approved","module":"notification","specHash":"ae3a015f8f09d04adbeedad570736bc9893c5f45e5d7e76e30391e8e8923cfeb"}
+{"ts":"2026-12-08T19:35:31.628Z","type":"spec-approved","module":"import-ticket-list","specHash":"75c91afac90f25714b3e2cefd33007ba743ff35f422906465529a7ce69a3911e"}

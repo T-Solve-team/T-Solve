@@ -78,8 +78,8 @@
     }
   },
   "import-ticket-list": {
-    "specHash": "307191b28fa0964c0a79949cdb37870fbf6325be1037270ed7af05638d2e13c2",
-    "approvedAt": "2026-11-27T07:57:42.362Z",
+    "specHash": "75c91afac90f25714b3e2cefd33007ba743ff35f422906465529a7ce69a3911e",
+    "approvedAt": "2026-12-08T19:35:31.623Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -190,7 +190,31 @@
       "AC-017.7": "IF the preview belongs to another user or no longer exists, or the row does not exist in it, THEN THE system SHALL reject the request with HTTP 404 and publish nothing.",
       "AC-017.8": "WHEN the popup opens for a Needs Solution or Valid row of a preview of a file without Solutions or of a Jira preview, THE web app SHALL show Apply & publish next to Apply; WHEN Apply & publish is clicked, it SHALL save the Solution as AC-015.2 says and then publish the row.",
       "AC-017.9": "WHEN Apply & publish succeeds, THE web app SHALL show MSG32, close the popup, and refresh the Summary and the rows.",
-      "AC-017.10": "IF saving the Solution or publishing the row is rejected, THEN THE web app SHALL show the message the backend returned and keep the popup open with what was written."
+      "AC-017.10": "IF saving the Solution or publishing the row is rejected, THEN THE web app SHALL show the message the backend returned and keep the popup open with what was written.",
+      "AC-018.1": "WHEN the Project Manager starts AI fill on their preview of a file without Solutions or their Jira preview, THE system SHALL mark as Drafting the first 100 rows, by row number, that are Needs Solution and neither Drafting nor AI drafted, record the preview's AI fill as  with done 0 and total = the number of rows marked, queue one background job for the preview, and answer 202 with the .",
+      "AC-018.2": "IF the preview is a file with Solutions or a manual entry, has no row that AC-018.1 would mark, or its AI fill is already , THEN THE system SHALL reject the start with HTTP 409 (MSG06) and change nothing.",
+      "AC-018.3": "IF the preview belongs to another user, has been confirmed or finished, or no longer exists, THEN THE system SHALL reject a start or stop of AI fill with HTTP 404 (MSG04); IF the caller no longer manages the preview's Project or the Project is no longer Active, THEN with HTTP 403 (MSG08); in both cases it SHALL change nothing.",
+      "AC-018.4": "WHEN the background job runs, THE system SHALL draft the Drafting rows one at a time in row-number order through , sending for each row its title as the summary, its description, and for a row of a Jira preview its comments oldest first (no comment for a CSV row).",
+      "AC-018.5": "WHEN the draft of a row is  and the row is still Needs Solution and Drafting, THE system SHALL store the sections on the row (trimmed, an empty section as null), mark the row AI drafted and not opened, store the findings of the scan (kind, section, masked excerpt, label) and whether AI checked the text, remove the Drafting mark, mark the row Valid when it has Root cause and Resolution steps and its sections are at most 10,000 characters in total (otherwise keep it Needs Solution with the stored sections), and add 1 to done.",
+      "AC-018.6": "IF the draft of a row is , THEN THE system SHALL mark the row \"AI could not draft\", keep it Needs Solution with no Solution, add 1 to done, and go on with the next row.",
+      "AC-018.7": "IF, when the draft of a row is ready, the row is no longer Needs Solution and Drafting (the Project Manager saved a Solution for it, removed it or published it), THEN THE system SHALL discard that draft and change nothing on the row.",
+      "AC-018.8": "WHEN the Project Manager stops AI fill while it is , THE system SHALL answer stop to the  module at the next row, remove the Drafting mark of every row not drafted yet, set the AI fill to , and answer 202 with the ; IF the AI fill is not , THEN THE system SHALL reject the stop with HTTP 409 (MSG06) and change nothing.",
+      "AC-018.9": "WHEN the preview is confirmed, finished, deleted (Cancel, a Draft deleted, the daily cleanup) or replaced by a new upload or pull while its AI fill is , THE job SHALL answer stop to the  module at the next row and store nothing more.",
+      "AC-018.10": "WHEN every Drafting row of the run has a result, THE system SHALL set the AI fill to ; IF the job ends with Drafting rows left (application restart or an unexpected error), THEN THE system SHALL remove their Drafting mark, set the AI fill to , and log at WARN only the preview id and the error class.",
+      "AC-018.11": "THE system SHALL never write a row's title, description, comments, sections or sensitive-data findings to a log line.",
+      "AC-018.12": "WHEN the Project Manager saves a Solution for a row by Fill solution or Apply (AC-013.1,  AC-002.3), THE system SHALL remove the row's AI drafted mark, its findings and its \"AI could not draft\" mark.",
+      "AC-018.13": "WHEN the Project Manager opens one row (AC-003.3,  AC-002.2), THE system SHALL mark an AI-drafted row opened.",
+      "AC-018.14": "THE  SHALL hold  (null until AI fill is first started, otherwise its status ,  or , done and total) and  (rows AI drafted, not Removed and not opened); each row of the rows list SHALL hold  (null,  or ), ,  and the number of findings; the row detail SHALL also hold the findings and .",
+      "AC-018.15": "WHEN Confirm (AC-014.2), Finish ( AC-003.1) or the publication of one row (AC-017.1) saves an AI-drafted row, THE system SHALL save it as any Valid row — Published, with an approve decision by the Project Manager — and SHALL keep no AI mark and no finding on the Ticket.",
+      "AC-018.16": "WHEN a preview is deleted, THE system SHALL delete the AI fill state and the findings of its rows with it.",
+      "AC-019.1": "WHILE a preview of a file without Solutions or a Jira preview has a row that AC-018.1 would mark and its AI fill is not , THE web app SHALL enable \"AI fill\"; otherwise it SHALL disable it; previews of a file with Solutions SHALL not show it.",
+      "AC-019.2": "WHEN the Project Manager clicks \"AI fill\", THE web app SHALL start it and, WHILE the AI fill is , show \"AI drafting <done> / <total>\" with a progress bar and a Stop button, refresh the Summary and the rows every 5 seconds, and keep every other action of the screen usable.",
+      "AC-019.3": "WHEN the AI fill becomes  or , THE web app SHALL stop refreshing and refresh the Summary and the rows once.",
+      "AC-019.4": "IF starting or stopping AI fill is rejected, THEN THE web app SHALL show the message the backend returned and refresh the Summary.",
+      "AC-019.5": "THE web app SHALL show in the rows list and in the popup an \"AI drafted\" tag on an AI-drafted row, a \"Not opened\" tag WHILE it is not opened, a \"Drafting…\" tag on a Drafting row, an \"AI could not draft\" tag on a row so marked, and a warning icon with the number of findings on a row that has findings.",
+      "AC-019.6": "WHEN the popup opens an AI-drafted row, THE web app SHALL show its Solution sections as editable fields filled with the draft (AC-015.2,  STORY-002) and, above them, each finding as \"Possible <kind> in <section>: <masked excerpt>\"; WHILE  is false, it SHALL also show \"AI could not check this text; only the patterns were checked.\"",
+      "AC-019.7": "WHEN the Project Manager clicks Confirm or Finish while  is above 0, THE web app SHALL ask  with that number and send the Confirm or Finish only on confirmation; on refusal it SHALL send nothing and keep the Import Preview as it was.",
+      "AC-019.8": "WHILE the Summary is shown, THE web app SHALL show the number of AI-drafted rows not opened next to the Valid count when it is above 0."
     }
   },
   "be-foundation": {
