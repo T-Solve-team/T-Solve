@@ -1,0 +1,62 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: tsolve-infra
+    folder: T-Solve
+    interval: 20s
+    rules:
+      - uid: tsolve-redis-unreachable
+        title: Redis unreachable
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: count(tsolve:redis_down)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          # The recorded value can be 0, so the query counts the series and the threshold is on the count.
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        for: 0s
+        noDataState: OK
+        # A failed query (Prometheus down) arrives as "DatasourceError", not as a false "Redis unreachable".
+        execErrState: Error
+        annotations:
+          summary: Redis has been unreachable for at least 1 minute.
+        labels:
+          severity: critical
+          service: redis
+
+contactPoints:
+  - orgId: 1
+    name: tsolve-discord
+    receivers:
+      - uid: tsolve-discord-webhook
+        type: discord
+        settings:
+          url: $GRAFANA_ALERT_WEBHOOK_URL
+
+policies:
+  - orgId: 1
+    receiver: tsolve-discord
+    group_by:
+      - grafana_folder
+      - alertname
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 4h
