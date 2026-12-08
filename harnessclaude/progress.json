@@ -150,15 +150,35 @@
         "multi-km-per-space-frontend": "passing",
         "jira-linked-account-ids": "evaluating",
         "my-solutions-hidden": "evaluating",
-        "one-jira-link-per-account": "in-progress"
+        "one-jira-link-per-account": "in-progress",
+        "jira-project-roles-port": "passing",
+        "jira-account-directory": "passing",
+        "identity-jira-mapping": "passing",
+        "identity-jira-mapping-options": "passing",
+        "jira-category-department-port": "passing",
+        "identity-jira-mapping-tab": "passing",
+        "jira-account-source": "passing",
+        "jira-account-write-guards": "passing",
+        "jira-user-sync-snapshot": "passing",
+        "jira-user-sync-reconcile": "passing",
+        "jira-removal-space-handover": "passing",
+        "jira-project-manager-handover": "passing",
+        "jira-user-sync-runner": "passing",
+        "jira-user-sync-tab-status": "passing",
+        "jira-account-user-ui": "passing",
+        "jira-account-status-ui": "passing",
+        "first-admin-has-signed-in": "passing",
+        "active-users-24h-gauge": "passing",
+        "jira-user-sync-gauges": "passing",
+        "ops-grafana-client": "passing"
       },
-      "lastUpdated": "2026-11-30T14:59:31.246Z",
+      "lastUpdated": "2026-12-07T22:01:51.782Z",
       "branch": "feat/identity",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "1cca1e01d1ffffd19f538ccfabc289202b419235"
+        "default": "e6e69397b734f7d95836d325dc96601086263f0f"
       }
     },
     "workspace": {
@@ -311,9 +331,15 @@
         "ticket-decision-table": "passing",
         "drop-legacy-solution-tables": "passing",
         "jira-import-workspace-account": "passing",
-        "optional-solution-sections": "passing"
+        "optional-solution-sections": "passing",
+        "issue-assist-ticket-schema": "pending",
+        "solution-scope": "pending",
+        "needs-update-report": "pending",
+        "update-solution-backend": "pending",
+        "solution-versions-detail": "pending",
+        "update-solution-web": "pending"
       },
-      "lastUpdated": "2026-11-27T11:51:54.866Z",
+      "lastUpdated": "2026-12-06T17:35:41.259Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
@@ -328,19 +354,19 @@
       "features": {
         "ticket-list": "passing",
         "ticket-search": "passing",
-        "give-feedback": "pending",
-        "search-public-ids": "in-progress",
-        "ticket-updated-at": "in-progress",
+        "give-feedback": "passing",
+        "search-public-ids": "passing",
+        "ticket-updated-at": "passing",
         "ticket-embedding-schema": "passing",
         "search-log-schema": "passing",
         "ticket-feedback-schema": "passing",
-        "visible-scope": "in-progress",
+        "visible-scope": "passing",
         "ticket-embedding-pipeline": "passing",
-        "ticket-list-api": "in-progress",
-        "ticket-list-connect": "in-progress",
+        "ticket-list-api": "passing",
+        "ticket-list-connect": "passing",
         "ticket-ranking": "passing",
         "ticket-search-api": "passing",
-        "ticket-search-connect": "pending",
+        "ticket-search-connect": "passing",
         "ticket-feedback-api": "passing",
         "give-feedback-connect": "evaluating",
         "ticket-suggestion-api": "passing",
@@ -352,9 +378,19 @@
         "list-review-due-date": "evaluating",
         "ticket-detail-feedback": "evaluating",
         "search-start-layout": "evaluating",
-        "nullable-sections": "passing"
+        "nullable-sections": "passing",
+        "feedback-event-counts": "pending",
+        "member-project-scope": "pending",
+        "solutions-contract-mocks": "pending",
+        "solutions-table": "pending",
+        "solutions-search": "pending",
+        "solutions-list-scope": "pending",
+        "solutions-search-scope": "pending",
+        "solutions-filter-options": "pending",
+        "retrieval-solution-scope": "pending",
+        "similar-solutions": "pending"
       },
-      "lastUpdated": "2026-11-27T12:08:32.760Z",
+      "lastUpdated": "2026-12-08T10:13:37.450Z",
       "branch": "feat/search",
       "repos": [
         "default"
@@ -372,9 +408,14 @@
         "suggestion-history-api": "passing",
         "suggestion-generation": "passing",
         "jira-site": "passing",
-        "managed-projects": "passing"
+        "managed-projects": "passing",
+        "issue-classification": "pending",
+        "suggestion-wrong-mark": "pending",
+        "issue-assist-api": "pending",
+        "issue-assist-screen": "pending",
+        "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-11-17T10:17:33.860Z",
+      "lastUpdated": "2026-12-05T18:26:52.407Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -405,12 +446,12 @@
         "classify-outcome-schema": "evaluating",
         "classify-question": "passing",
         "classify-question-ui": "passing",
-        "combined-answer-prompt": "in-progress",
-        "open-solution-citations": "pending",
-        "conversation-title-api": "pending",
-        "conversation-title-ui": "pending",
-        "clear-box-on-send": "pending",
-        "focus-layout": "pending",
+        "combined-answer-prompt": "passing",
+        "open-solution-citations": "passing",
+        "conversation-title-api": "passing",
+        "conversation-title-ui": "passing",
+        "clear-box-on-send": "passing",
+        "focus-layout": "passing",
         "conversation-store": "passing",
         "conversation-api": "passing",
         "conversation-ui": "passing",
@@ -423,7 +464,7 @@
         "nullable-cited-sections": "passing",
         "answer-quality-kan-492": "evaluating"
       },
-      "lastUpdated": "2026-11-30T20:06:00.306Z",
+      "lastUpdated": "2026-12-08T10:13:47.444Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -499,15 +540,16 @@
         "dashboard-reuse-gaps": "passing",
         "dashboard-page": "passing",
         "dashboard-sections": "passing",
-        "jira-questions-gap": "evaluating"
+        "jira-questions-gap": "evaluating",
+        "knowledge-source-audit-action": "evaluating"
       },
-      "lastUpdated": "2026-11-17T10:24:20.052Z",
+      "lastUpdated": "2026-12-07T17:55:01.489Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "46ae603f6822b4133fe056c98bb34b56a6c2b24f"
+        "default": "6455530e825c055aa6f615fbbe674d854cdd36f2"
       }
     },
     "platform": {
@@ -560,13 +602,13 @@
         "resend-invitation": "pending",
         "ops-operator-audit": "pending",
         "base-domain-host": "passing",
-        "tenant-metrics-tag": "pending",
-        "workspace-gauges": "pending",
+        "tenant-metrics-tag": "passing",
+        "workspace-gauges": "passing",
         "grafana-tenant-dashboard": "pending",
         "tenant-alerts": "pending",
         "workspace-restore": "pending"
       },
-      "lastUpdated": "2026-12-06T12:25:36.926Z",
+      "lastUpdated": "2026-12-07T14:05:01.737Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -703,10 +745,10 @@
         "review-whole-company": "pending",
         "review-needs-update-signals": "pending",
         "review-needs-update-api": "pending",
-        "review-needs-update-tab": "pending",
+        "review-needs-update-tab": "evaluating",
         "review-tabs": "pending"
       },
-      "lastUpdated": "2026-12-05T13:28:02.241Z",
+      "lastUpdated": "2026-12-08T12:35:02.016Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
@@ -716,10 +758,28 @@
       }
     },
     "notification": {
-      "status": "decomposed",
-      "currentPhase": "decompose",
-      "features": {},
-      "lastUpdated": "2026-12-05T10:47:58.955Z"
+      "status": "implementing",
+      "currentPhase": "implement",
+      "features": {
+        "notification-persistence": "passing",
+        "notification-read-api": "passing",
+        "notification-read-mutations": "passing",
+        "notification-stream-api": "passing",
+        "notification-action-email": "passing",
+        "notification-sender-ports": "in-progress",
+        "notification-retention": "passing",
+        "notification-bell": "passing",
+        "notification-list-and-actions": "passing",
+        "notification-bell-stream": "passing"
+      },
+      "lastUpdated": "2026-12-07T22:26:52.443Z",
+      "branch": "feat/notification",
+      "repos": [
+        "default"
+      ],
+      "lastCommit": {
+        "default": "50b3355d5c426f1c7a5e678e2e6825b89de10f8e"
+      }
     },
     "knowledge-gap": {
       "status": "decomposed",

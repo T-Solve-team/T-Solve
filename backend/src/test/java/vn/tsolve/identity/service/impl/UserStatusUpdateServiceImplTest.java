@@ -3,7 +3,6 @@ package vn.tsolve.identity.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -37,13 +36,16 @@ import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
+import vn.tsolve.identity.account.DeactivationReason;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.SpaceRefResponse;
 import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.dto.UserDetailResponse;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse;
 import vn.tsolve.identity.dto.UserProjectResponse;
+import vn.tsolve.identity.repository.AccountHandoverRepository;
 import vn.tsolve.identity.repository.UserDetailRepository;
 import vn.tsolve.identity.repository.UserRoleUpdateRepository;
 import vn.tsolve.identity.service.UserDetailService;
@@ -53,10 +55,11 @@ class UserStatusUpdateServiceImplTest {
     private final TenantScope scope = mock(TenantScope.class);
     private final UserDetailRepository read = mock(UserDetailRepository.class);
     private final UserRoleUpdateRepository write = mock(UserRoleUpdateRepository.class);
+    private final AccountHandoverRepository handovers = mock(AccountHandoverRepository.class);
     private final UserDetailService detail = mock(UserDetailService.class);
     private final AuditService audit = mock(AuditService.class);
     private final UserStatusUpdateServiceImpl service =
-            new UserStatusUpdateServiceImpl(scope, read, write, detail, audit);
+            new UserStatusUpdateServiceImpl(scope, read, write, handovers, detail, audit);
     private final UUID target = UUID.randomUUID();
     private final UUID departmentId = UUID.randomUUID();
     private final UUID projectId = UUID.randomUUID();
@@ -71,10 +74,10 @@ class UserStatusUpdateServiceImplTest {
         when(scope.currentWorkspaceId()).thenReturn(UUID.randomUUID());
         when(write.lockTarget(target)).thenReturn(true);
         account(AccountStatus.ACTIVE, Role.EMPLOYEE);
-        when(read.handoverOptions(target)).thenReturn(new UserHandoverOptionsResponse(List.of(), List.of()));
+
         when(write.soleManagedSpaces(eq(target), any())).thenAnswer(call -> {
             Collection<UUID> candidates = call.getArgument(1);
-            return read.handoverOptions(target).spaces().stream()
+            return read.spaceHandoverOptions(target).stream()
                     .map(item -> item.space().spaceId())
                     .filter(candidates::contains)
                     .toList();
@@ -84,7 +87,17 @@ class UserStatusUpdateServiceImplTest {
     private void account(AccountStatus status, Role... roles) {
         when(read.account(target))
                 .thenReturn(Optional.of(new UserAccountResponse(
-                        target, "Target", "target@example.test", List.of(roles), null, status, null)));
+                        target,
+                        "Target",
+                        "target@example.test",
+                        List.of(roles),
+                        null,
+                        status,
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false)));
     }
 
     private ObjectNode body(String status) {
@@ -93,10 +106,7 @@ class UserStatusUpdateServiceImplTest {
 
     private void noWrites() {
         verify(write, never()).updateStatus(any(), any());
-        verify(write, never()).transferProject(any(), any(), any(), anyBoolean());
         verify(write, never()).transferSpace(any(), any());
-        verify(write, never()).replaceAssignments(any(), any(), any(), any());
-        verify(write, never()).removeMembers(any());
         verifyNoInteractions(audit);
     }
 
@@ -124,7 +134,7 @@ class UserStatusUpdateServiceImplTest {
         failure(body, code, Map.of(), caller);
     }
 
-    private void options(boolean projectEligible, boolean spaceEligible) {
+    private void options(boolean spaceEligible) {
         UserAccountResponse recipient = new UserAccountResponse(
                 recipientId,
                 "Recipient",
@@ -132,33 +142,42 @@ class UserStatusUpdateServiceImplTest {
                 List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.KNOWLEDGE_MANAGER),
                 null,
                 AccountStatus.ACTIVE,
-                null);
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(new UserHandoverOptionsResponse.ProjectOption(
-                                new UserProjectResponse(
-                                        projectId,
-                                        "SUP",
-                                        new DepartmentRefResponse(departmentId, "Support"),
-                                        true,
-                                        target),
-                                projectEligible ? List.of(recipient) : List.of())),
-                        List.of(new UserHandoverOptionsResponse.SpaceOption(
-                                new SpaceRefResponse(spaceId, "Support space"),
-                                spaceEligible ? List.of(recipient) : List.of()))));
+                null,
+                AccountSource.T_SOLVE,
+                null,
+                false,
+                false);
+        when(read.spaceHandoverOptions(target))
+                .thenReturn(List.of(new UserHandoverOptionsResponse.SpaceOption(
+                        new SpaceRefResponse(spaceId, "Support space"),
+                        spaceEligible ? List.of(recipient) : List.of())));
     }
 
     private ObjectNode handovers() {
         ObjectNode body = body("DEACTIVATED");
-        body.putArray("projectHandovers")
-                .addObject()
-                .put("projectId", projectId.toString())
-                .put("recipientId", recipientId.toString());
         body.putArray("spaceHandovers")
                 .addObject()
                 .put("spaceId", spaceId.toString())
                 .put("recipientId", recipientId.toString());
         return body;
+    }
+
+    @Test
+    void refusesActivationOfJiraRemovedAccount_AC_013_16() {
+        when(read.account(target))
+                .thenReturn(Optional.of(new UserAccountResponse(
+                        target,
+                        "Target",
+                        "target@example.test",
+                        List.of(Role.EMPLOYEE),
+                        null,
+                        AccountStatus.DEACTIVATED,
+                        null,
+                        AccountSource.JIRA,
+                        DeactivationReason.REMOVED_FROM_JIRA,
+                        false,
+                        false)));
+        failure(body("ACTIVE"), "MSG_NEW_IDENTITY_1");
     }
 
     @Test
@@ -222,7 +241,7 @@ class UserStatusUpdateServiceImplTest {
         var order = inOrder(write);
         order.verify(write).lockActiveAdmins();
         order.verify(write).activeAdminCount();
-        verify(read, never()).handoverOptions(any());
+        verify(read, never()).spaceHandoverOptions(any());
     }
 
     @Test
@@ -234,7 +253,7 @@ class UserStatusUpdateServiceImplTest {
                 "MSG112",
                 Map.of(),
                 new TSolveUser(target, "self@example.test", "Self", Set.of(Role.ADMIN)));
-        verify(read, never()).handoverOptions(any());
+        verify(read, never()).spaceHandoverOptions(any());
     }
 
     @Test
@@ -246,54 +265,46 @@ class UserStatusUpdateServiceImplTest {
     }
 
     @Test
-    void projectUnavailableBeforeSpaceAndMatching_AC_006_14_AC_006_16() {
-        options(false, false);
-        failure(body("DEACTIVATED"), "MSG59", Map.of("department_name", "Support"), caller);
+    void protectsOnlyActiveManagerBeforeSpaceAndMatching_AC_006_14_AC_006_16() {
+        when(read.protectedProjects(target))
+                .thenReturn(List.of(new UserHandoverOptionsResponse.ProjectOption(
+                        new UserProjectResponse(
+                                projectId, "SUP", new DepartmentRefResponse(departmentId, "Support"), true, target),
+                        List.of())));
+        failure(body("DEACTIVATED"), "MSG_NEW_IDENTITY_2", Map.of("project_names", "SUP"), caller);
+        var order = inOrder(write, read);
+        order.verify(write).serializeUpdates();
+        order.verify(write).lockProjectMemberships(target);
+        order.verify(read).protectedProjects(target);
+        verify(read, never()).spaceHandoverOptions(any());
     }
 
     @Test
     void spaceUnavailableBeforeMatching_AC_006_14_AC_006_16() {
-        options(true, false);
+        options(false);
         failure(body("DEACTIVATED"), "MSG118");
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "missingProject",
-                "missingSpace",
-                "duplicateProject",
-                "duplicateSpace",
-                "extraProject",
-                "extraSpace",
-                "badProject",
-                "badSpace",
-                "badRecipient"
-            })
+    @ValueSource(strings = {"missingSpace", "duplicateSpace", "extraSpace", "badSpace", "badRecipient", "projectInput"})
     void exactEligibleChoicesRequired_AC_006_14(String invalid) {
-        options(true, true);
+        options(true);
         ObjectNode body = handovers();
         switch (invalid) {
-            case "missingProject" -> body.remove("projectHandovers");
+            case "projectInput" ->
+                body.putArray("projectHandovers")
+                        .addObject()
+                        .put("projectId", projectId.toString())
+                        .put("recipientId", recipientId.toString());
             case "missingSpace" -> body.remove("spaceHandovers");
-            case "duplicateProject" ->
-                body.withArray("projectHandovers")
-                        .add(body.withArray("projectHandovers").get(0).deepCopy());
             case "duplicateSpace" ->
                 body.withArray("spaceHandovers")
                         .add(body.withArray("spaceHandovers").get(0).deepCopy());
-            case "extraProject" ->
-                body.withArray("projectHandovers")
-                        .addObject()
-                        .put("projectId", UUID.randomUUID().toString())
-                        .put("recipientId", recipientId.toString());
             case "extraSpace" ->
                 body.withArray("spaceHandovers")
                         .addObject()
                         .put("spaceId", UUID.randomUUID().toString())
                         .put("recipientId", recipientId.toString());
-            case "badProject" ->
-                ((ObjectNode) body.withArray("projectHandovers").get(0)).put("projectId", "bad");
             case "badSpace" -> ((ObjectNode) body.withArray("spaceHandovers").get(0)).put("spaceId", "bad");
             case "badRecipient" ->
                 ((ObjectNode) body.withArray("spaceHandovers").get(0)).put("recipientId", "bad");
@@ -308,16 +319,15 @@ class UserStatusUpdateServiceImplTest {
     }
 
     @Test
-    void transfersWithRetainedMemberAndAudits_AC_006_9_AC_006_15_AC_006_17() {
+    void transfersSpaceAndAudits_AC_006_9_AC_006_15_AC_006_17() {
         account(AccountStatus.ACTIVE, Role.TICKET_RESOLVER);
-        options(true, true);
+        options(true);
         UserDetailResponse response = mock(UserDetailResponse.class);
         when(detail.getDetail(target, caller)).thenReturn(response);
         assertThat(service.update(target, handovers(), caller)).isSameAs(response);
         var order = inOrder(write, read, audit, detail);
         order.verify(write).lockRecipients(Set.of(recipientId));
-        order.verify(read).handoverOptions(target);
-        order.verify(write).transferProject(target, projectId, recipientId, true);
+        order.verify(read).spaceHandoverOptions(target);
         order.verify(write).transferSpace(spaceId, recipientId);
         order.verify(write).updateStatus(target, AccountStatus.DEACTIVATED);
         ArgumentCaptor<Map<String, Object>> history = ArgumentCaptor.captor();
@@ -330,18 +340,9 @@ class UserStatusUpdateServiceImplTest {
                         "statusAfter",
                         AccountStatus.DEACTIVATED,
                         "projectHandovers",
-                        List.of(Map.of("projectId", projectId.toString(), "recipientId", recipientId.toString())),
+                        List.of(),
                         "spaceHandovers",
                         List.of(Map.of("spaceId", spaceId.toString(), "recipientId", recipientId.toString()))));
-        verify(write, never()).replaceAssignments(any(), any(), any(), any());
-        verify(write, never()).removeMembers(any());
-    }
-
-    @Test
-    void transfersWithoutRetainingMember_AC_006_15() {
-        options(true, true);
-        service.update(target, handovers(), caller);
-        verify(write).transferProject(target, projectId, recipientId, false);
     }
 
     @Test
@@ -349,12 +350,9 @@ class UserStatusUpdateServiceImplTest {
         account(AccountStatus.DEACTIVATED, Role.ADMIN);
         service.update(target, body("ACTIVE"), new TSolveUser(target, "self@example.test", "Self", Set.of(Role.ADMIN)));
         verify(write).updateStatus(target, AccountStatus.ACTIVE);
-        verify(read, never()).handoverOptions(any());
+        verify(read, never()).spaceHandoverOptions(any());
         verify(write, never()).lockActiveAdmins();
         verify(write, never()).lockRecipients(any());
-        verify(write, never()).replaceAssignments(any(), any(), any(), any());
-        verify(write, never()).removeMembers(any());
-        verify(write, never()).transferProject(any(), any(), any(), anyBoolean());
         verify(write, never()).transferSpace(any(), any());
     }
 
@@ -371,7 +369,7 @@ class UserStatusUpdateServiceImplTest {
     @Test
     void sameStatusStillAppliesRequiredHandovers_AC_006_16_AC_006_17() {
         account(AccountStatus.DEACTIVATED, Role.EMPLOYEE);
-        options(true, true);
+        options(true);
         service.update(target, handovers(), caller);
         verify(write).transferSpace(spaceId, recipientId);
         verify(audit).record(eq(AuditAction.ROLE_CHANGE), eq("USER"), eq(target), any());
@@ -386,22 +384,6 @@ class UserStatusUpdateServiceImplTest {
     }
 
     @Test
-    void managerConstraintMapsToInternalError_AC_006_16() {
-        options(true, true);
-        doThrow(new DataIntegrityViolationException("uq_membership_one_manager"))
-                .when(write)
-                .transferProject(target, projectId, recipientId, false);
-        assertThatThrownBy(() -> service.update(target, handovers(), caller))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error -> {
-                    MessageCodeException coded = (MessageCodeException) error;
-                    assertThat(coded.getCode()).isEqualTo("MSG06");
-                    assertThat(coded.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-                });
-        verifyNoInteractions(audit, detail);
-    }
-
-    @Test
     void unrelatedDatabaseFailurePropagates_AC_006_16() {
         DataIntegrityViolationException failure = new DataIntegrityViolationException("other constraint");
         doThrow(failure).when(write).updateStatus(target, AccountStatus.DEACTIVATED);
@@ -412,11 +394,9 @@ class UserStatusUpdateServiceImplTest {
 
     @Test
     void deactivatesCoManagerWithoutHandoverAndRemovesAllRows_AC_006_14_AC_006_15() {
-        when(read.handoverOptions(target))
-                .thenReturn(new UserHandoverOptionsResponse(
-                        List.of(),
-                        List.of(new UserHandoverOptionsResponse.SpaceOption(
-                                new SpaceRefResponse(spaceId, "Wiki"), List.of()))));
+        when(read.spaceHandoverOptions(target))
+                .thenReturn(List.of(
+                        new UserHandoverOptionsResponse.SpaceOption(new SpaceRefResponse(spaceId, "Wiki"), List.of())));
         org.mockito.Mockito.doReturn(List.of()).when(write).soleManagedSpaces(eq(target), any());
         service.update(target, body("DEACTIVATED"), caller);
         verify(write).removeSpaceAssignments(target);

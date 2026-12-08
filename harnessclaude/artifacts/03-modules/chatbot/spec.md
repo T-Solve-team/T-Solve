@@ -39,22 +39,26 @@ owner: BA
 | 2026-11-25 | STORY-005 | AC-005.5: a reply with no letter or digit outside its `[n]` markers (only `[2]` or `[2].`) counts as no answer, like a reply with no marker: one more chat call, then `NO_SOURCE`. The reminder asks for an answer in words | BUG-364 (KAN-390, W-3.04): a follow-up was ANSWERED with the text `[2]` and one citation, so the user saw no answer |
 | 2026-11-27 | STORY-001 | AC-001.11 and `CitedSolution`: Symptoms and Scope of applicability may be null and are shown only when present, like Workaround. | User decision 2026-11-27 (KAN-474): a Solution requires only Root cause and Resolution steps; Symptoms, Workaround and Scope of applicability may be empty, everywhere a Solution is written. An empty section is stored as null and not shown, as Workaround already was. |
 | 2026-12-01 | STORY-001, STORY-005, STORY-009 | **Backend and frontend change.** AC-009.2: questions about the chatbot itself are `OFF_TOPIC`, and the category is decided from the new message (earlier turns only resolve references). AC-005.3, AC-005.5: the model replies `NO_ANSWER` when the sources do not answer; that reply is `NO_SOURCE` with no reminder call, and a reminder reply containing it is `NO_SOURCE` even with markers; the answer is written wholly in the question's language. AC-005.2: up to 3 × the limit of ticket Solutions are fetched and a ticket repeating a kept Solution (same Root cause and Resolution steps) is skipped. AC-001.7: a marker joins the word before it | Chatbot test 01/12: "làm toán được ko" after two audit-log questions was classified `QUESTION`, five near-identical HTTP 401 tickets passed the threshold, and the reminder call made the model cite all five while saying none answers; answers began with "The"; copied text read "7 năm ." |
+| 2026-12-06 | new STORY-016..STORY-019; STORY-004 | **Issue Assist redesign (WP-05, KAN-504).** New STORY-016 the "Create issue" button and Jira issue form in the web app, hidden with MSG_NEW_CHATBOT_1 for a user whose account matches no Jira account (AC-016.1–016.13; the web form of KAN-242 leaves Out of Scope); STORY-017 `getChatbotIssueAccess` and the created issue (`jiraIssue`) on a reopened answer (AC-017.1–017.4); STORY-018 one `ChatbotKnowledgeGapEvent` per `NO_SOURCE` answer for `knowledge-gap` (AC-018.1–018.6); STORY-019 Solutions in Needs update kept as sources with a warning on their citation (AC-019.1–019.6). New AC-004.9, AC-004.10 (mocks). Requirements 2, 4 and 10 reworded, Requirement 13 added; Out of Scope, Interface Contracts (`ChatbotIssueAccess`, `ChatbotAnswer.jiraIssue`, `CitedSolution.status`, the event, MSG_NEW_CHATBOT_1), Required from other modules and Definition of Done follow. Earlier criteria unchanged | Brief `02-discovery/issue-assist-redesign.md` stories 49, 50, 56, 95; handoff WP-05; identity ID15 (the Jira synchronisation records `jira_account_links`, the manual link of UC-59 is retired); search WP-04 (PR #402) left Needs update in the Chatbot to WP-05. User decision 06/12 (grill): the button and the form are specified here and built under KAN-242; the web app asks a chatbot endpoint once whether the account matches; Needs update Solutions are sources with a warning, ranked as usual, the status as at the time of the answer, the prompt unchanged, the Jira App path unchanged (Published only); the Chatbot keeps the WP-04 decision (Solutions of every Department, not Project only); the button opens the form on click (no automatic draft); one line MSG_NEW_CHATBOT_1 in place of the button; every `NO_SOURCE` answer, web and Jira App, sends one event with the question, the query vector and the Departments and no user id; a reopened answer shows its created issue |
+| 2026-12-07 | none (Required from other modules) | The `search` row no longer a Proposed shared change: search AC-010.2 and AC-010.3 now return Solutions in Needs update with their `status` (search Changelog 07/12). No criterion changed | `02-discovery/issue-assist-spec-conflicts.md` A2, fix F2. Asked by the user (Đặng Nhật Minh) 07/12 |
 
 ## Requirements
 
 ### Functional
 1. Every signed-in user asks the Knowledge Chatbot questions and follow-up questions on screen 12.1 (UC-51).
-2. Answers come only from the Solutions of all Published tickets of the user's Workspace and the Wiki documents of
-   that Workspace the user can view (GBR-31), checked by the server on every question (GBR-36). The server decides
+2. Answers come only from the Published and Needs update Solutions of the user's Workspace whose Solution scope is
+   not Project only, whatever their Department (search AC-010.3, WP-04 user decision 05/12), and the Wiki documents
+   of that Workspace the user can view (GBR-31), checked by the server on every question (GBR-36). The server decides
    the Workspace from the Workspace site of the request; no request can choose it, and no answer source,
    conversation, answer or rating ever crosses Workspaces (GBR-37).
 3. Every answer cites its sources with numbered citations. A ticket source shows only its Solution, never the
    ticket's details, and cannot be opened (GBR-36, Permission Matrix note ⁹). The answer is one text written from the
    sources, not a walk through them one by one; the Solutions it used are shown under it, open (KAN-380).
-4. With no source the Chatbot says so (MSG109) instead of answering and records a knowledge gap; if the AI module
-   fails, MSG06 and the question is kept (UC-51 alternative flows). A knowledge gap is only a Knowledge Chatbot
-   question for which no source was found: a Not helpful rating, a Complex triage result and a failed answer are not
-   knowledge gaps (D28, GBR-36).
+4. With no source the Chatbot says so (MSG109) instead of answering and records a knowledge gap, which it also sends
+   to `knowledge-gap` as one Knowledge gap signal (STORY-018); if the AI module fails, MSG06 and the question is kept
+   (UC-51 alternative flows). A knowledge gap is only a Knowledge Chatbot question for which no source was found: a
+   Not helpful rating, a Complex triage result and a failed answer are not knowledge gaps (D28, GBR-36). Grouping
+   the signals into Knowledge gap topics is `knowledge-gap`'s.
 5. A user's conversations are stored in the Workspace database and kept 30 days after their last message, so they
    survive a reload, a logout and another device; the user can delete one (UC-52, KAN-183, user 17/11). Only the
    asker sees their conversations.
@@ -76,13 +80,16 @@ owner: BA
 9. Answers (backend): every `200` answer, of the web Chatbot or of the Jira App's Ask T-Solve page (STORY-012), is stored as one `chatbot_answer` row; its id is the `answerId` the rating
    (STORY-003) uses. A web answer is also one `chat_message` of a `chat_session` (STORY-013). A failed ask stores
    nothing.
-10. Jira issue from the Chatbot (backend, UC-58, GBR-40): after an answer of their own (`ANSWERED` or `NO_SOURCE`),
-    a user who has linked a Jira account (UC-59) gets a form prefilled by the AI from the conversation (summary,
+10. Jira issue from the Chatbot (UC-58, GBR-40, brief stories 49 and 50): after an answer of their own (`ANSWERED`
+    or `NO_SOURCE`), a user whose T-Solve account matches a Jira account (the Jira synchronisation records the link in
+    `jira_account_links`, identity ID15; the manual link of UC-59 is retired) clicks "Create issue" and gets a form
+    prefilled by the AI from the conversation (summary,
     description, Department) and creates one Jira issue of type Task, label `tsolve-chatbot`, in the default
     Project of a Department that has one (UC-13), with the T-Solve Jira App's token (GBR-14, KAN-349) and their
     linked Jira account as reporter. Nothing reaches Jira before the user clicks "Create in Jira"; when Jira
     refuses, nothing is created. The new issue gets its AI Solution Suggestion through the tracker like any other
-    issue (GBR-35, tracker AC-011.8).
+    issue (GBR-35, tracker AC-011.8). A user whose account matches no Jira account sees why in place of the button
+    (MSG_NEW_CHATBOT_1).
 11. The Chatbot answers only about company knowledge (GBR-39, UC-51, KAN-243): a greeting or thank-you gets a fixed
     reply with no AI call, an off-topic question or an attempt to change the Chatbot's instructions is refused and
     not searched, and any other question is searched with a short stand-alone query that is never shown or stored.
@@ -91,6 +98,9 @@ owner: BA
     their similarity and which were cited, for debugging, never shown; an offline evaluation runs a gold set of
     questions with known sources through the Chatbot's retrieval, without the chat model, and reports how often the
     right source is kept.
+13. A Solution in Needs update (ADR-0004) is a source of the web Chatbot like a Published one, and its citation
+    carries a "Needs update" warning, as on the Solutions screen (brief story 95); the warning is the status at the
+    time of the answer. The Jira App's Ask T-Solve page keeps Published Solutions only.
 
 ### Non-Functional
 1. Every acceptance criterion has a test whose `it` name starts with its id; `sdd.ts trace chatbot` passes for the
@@ -244,6 +254,12 @@ owner: BA
     endpoints answer from them;
     an unknown `chatSessionId` gives 404 MSG04; a saved or removed rating is kept on its turn; `resetMockData()`
     clears them (AC-004.5).
+  - AC-004.9: THE mock SHALL answer `getChatbotIssueAccess` with `jiraAccountMatched` true unless a test sets it to
+    false, `draftChatbotIssue` with a filled draft and at least two Departments, and `createChatbotIssue` with 201
+    and an issue the first time and 200 with the same issue afterwards; the created issue SHALL be kept on its turn
+    as `jiraIssue`, and `resetMockData()` SHALL clear it (STORY-016, STORY-017).
+  - AC-004.10: THE mock SHALL give every ticket Solution citation a `status`, and at least one `ANSWERED` mock
+    answer SHALL cite a ticket Solution with `status` `NEEDS_UPDATE` (STORY-019).
 
 ### STORY-005: Answer a question on the backend
 - As an Employee, I want my question answered only from the Solutions and Wiki passages of my Workspace that I may
@@ -571,6 +587,98 @@ owner: BA
   - AC-015.8: THE repository SHALL hold `backend/rag-eval/gold.example.jsonl` with at least three valid lines of
     both kinds and at least one `groups` object.
 
+### STORY-016: Create a Jira issue from a Chatbot answer in the web app
+- As an Employee, I want to create an Issue from a Chatbot answer under my own name with the text prepared, and to
+  see why I cannot when my T-Solve account matches no Jira account, so that I hand over to a person without
+  retyping (brief stories 49, 50; UC-58, GBR-40; built under KAN-242).
+- Acceptance:
+  - AC-016.1: WHEN `/chatbot` is opened, THE web app SHALL call `getChatbotIssueAccess` once and use its
+    `jiraAccountMatched` for every answer shown on the page.
+  - AC-016.2: WHILE `jiraAccountMatched` is true, THE web app SHALL show a "Create issue" button under every
+    `NO_SOURCE` answer and a "Create issue anyway" button (MSG145) under every `ANSWERED` answer, and no button
+    under a `GREETING`, `OFF_TOPIC` or `INJECTION` answer.
+  - AC-016.3: WHILE `jiraAccountMatched` is false, THE web app SHALL show MSG_NEW_CHATBOT_1 as one line in place of
+    the button of AC-016.2 under every `ANSWERED` and `NO_SOURCE` answer.
+  - AC-016.4: IF `getChatbotIssueAccess` fails, THEN THE web app SHALL show neither the button nor
+    MSG_NEW_CHATBOT_1 and no MSG06 for it, and the rest of the screen SHALL work; a 401 instead signs the user out
+    with MSG07 (fe-foundation).
+  - AC-016.5: WHEN the user clicks the button of an answer, THE web app SHALL call `draftChatbotIssue` for that
+    answer, show the button as loading, and then open the issue form with MSG144, the summary, the description and
+    a Department select offering the draft's `departments` with its `departmentId` chosen (none when null).
+  - AC-016.6: IF the draft request fails, not with a 401 or a 409, THEN THE web app SHALL show MSG06 as a toast,
+    open no form and keep the button.
+  - AC-016.7: IF a form field is invalid, THEN THE web app SHALL show MSG01 or MSG02 under it and SHALL not send
+    the form (invalid: the summary empty or only white space (MSG01) or longer than 255 characters (MSG02), the
+    description longer than 10,000 characters (MSG02), or no Department chosen (MSG01)); WHILE the draft offers no
+    Department, THE "Create in Jira" button SHALL be disabled.
+  - AC-016.8: WHEN the user clicks "Create in Jira" on a valid form, THE web app SHALL call `createChatbotIssue`
+    with the summary, the description and the chosen `departmentId`, disable the form until the response and, on
+    201 or 200, close the form and show in place of the button a link with the `issueKey` to `issueUrl`, opened in
+    a new tab.
+  - AC-016.9: IF the create request fails with code MSG148, MSG149 or MSG157, THEN THE web app SHALL show that
+    message in the form and keep its content; IF it fails with field errors, THEN under those fields; IF it fails
+    otherwise, not with a 401, THEN MSG06 as a toast with the form kept; a 401 signs the user out with MSG07.
+  - AC-016.10: IF the draft or the create request answers 409 with code MSG146, THEN THE web app SHALL close the
+    form and show MSG_NEW_CHATBOT_1 in place of the buttons of every answer, as AC-016.3.
+  - AC-016.11: WHEN the user clicks Cancel or closes the form, THE web app SHALL close it, send nothing and keep
+    the button.
+  - AC-016.12: WHEN an answer is shown with a `jiraIssue` (AC-017.3), THE web app SHALL show the link of AC-016.8
+    in place of the button and of MSG_NEW_CHATBOT_1, whatever `jiraAccountMatched` is.
+  - AC-016.13: THE web app SHALL show the form's fields and the issue link as plain text, never as HTML.
+
+### STORY-017: Issue access and the created issue on the backend
+- As an Employee, I want the web app to know whether my account matches a Jira account and which issue I already
+  created from an answer, so that I see the right button or link (brief stories 49, 50).
+- Acceptance:
+  - AC-017.1: WHEN a signed-in user calls `getChatbotIssueAccess`, THE backend SHALL answer 200 `ChatbotIssueAccess`
+    with `jiraAccountMatched` true when the user's Account has a `jira_account_links` row and false otherwise (the
+    rule of AC-010.7 and AC-011.4; `GET /api/v1/chatbot/issue-access`).
+  - AC-017.2: IF that request has no web session, THEN THE backend SHALL answer 401 with MSG07; every signed-in user
+    may call it, whatever their roles; it SHALL call no AI and no Jira and store nothing.
+  - AC-017.3: WHEN `getChatbotConversation` returns a turn whose answer has a `jira_issue_key`, THE backend SHALL
+    add `jiraIssue` to that answer, with the key and the URL built as in AC-011.3; an answer without a key SHALL
+    have no `jiraIssue`, and an `askChatbot` answer SHALL never have one.
+  - AC-017.4: IF the Workspace's Jira site cannot be read, THEN THE backend SHALL still answer the conversation,
+    with no `jiraIssue` on any turn (`JiraServiceAccount.current()` empty).
+
+### STORY-018: Send Knowledge gap signals on the backend
+- As a Project Manager or a Knowledge Manager, I want every Chatbot question without a source sent to the Knowledge
+  gaps, so that I see where knowledge is missing (brief story 56; `knowledge-gap` WP-13).
+- Acceptance:
+  - AC-018.1: WHEN a `NO_SOURCE` answer is stored, THE backend SHALL publish exactly one `ChatbotKnowledgeGapEvent`
+    (AC-005.4, AC-005.5; on the web and for a Jira project, AC-012.2) as a Spring application event in the
+    transaction that stores the row, so that a listener after commit gets it only when the row is stored.
+  - AC-018.2: THE event SHALL carry `answerId` (the row's id), `question` (the trimmed question as stored),
+    `queryVector` (the vector embedded for the retrieval of AC-005.1), `departmentIds`, `projectId` (the Project's
+    public id for a Jira App answer, null on the web), `source` (`WEB` or `JIRA_APP`) and `occurredAt` (the row's
+    `created_at`), and SHALL carry no user id, name, email, earlier turn or answer text.
+  - AC-018.3: THE `departmentIds` SHALL hold the asker's Department (`app_user.department_id`) for a web answer and
+    the Project's Department for a Jira App answer, and SHALL be empty when there is none.
+  - AC-018.4: IF the answer is not `NO_SOURCE` or nothing is stored, THEN THE backend SHALL publish no event
+    (`ANSWERED`, `GREETING`, `OFF_TOPIC`, `INJECTION`, or a failed ask: AC-005.7, AC-009.7, a 400); a rating SHALL
+    publish none either (Requirement 4).
+  - AC-018.5: IF a listener fails after commit, THEN THE stored answer and the response SHALL be unchanged.
+  - AC-018.6: THE backend SHALL write neither the question nor the vector of the event to the application log.
+
+### STORY-019: Solutions in Needs update in the Chatbot
+- As an Employee, I want a Solution in Needs update used in the Chatbot with a warning, so that I treat it with
+  care (brief story 95, ADR-0004).
+- Acceptance:
+  - AC-019.1: WHEN `SolutionRetrieval.nearest` returns a Solution with `status` `NEEDS_UPDATE`, THE backend SHALL
+    keep it as a source ranked by similarity like a Published one (AC-005.2) and SHALL return its citation with
+    `solution.status` `NEEDS_UPDATE`; a Published source's citation SHALL have `status` `PUBLISHED`.
+  - AC-019.2: THE backend SHALL send a Needs update source to the chat model exactly as a Published one, with no
+    mark of its status (AC-005.3 unchanged).
+  - AC-019.3: THE backend SHALL store the `status` in the citation in `chat_message.citations` and SHALL return it
+    as stored when a conversation is opened (AC-013.6), not the Solution's current status.
+  - AC-019.4: IF a stored ticket Solution citation has no `status`, THEN THE backend SHALL return it with `status`
+    `PUBLISHED` (a citation stored before this change).
+  - AC-019.5: THE `askForProject` path SHALL keep `nearestInProjectDepartment` (Published only, STORY-012) and
+    SHALL return `status` `PUBLISHED` on its ticket Solution citations.
+  - AC-019.6: WHILE a ticket Solution citation's `solution.status` is `NEEDS_UPDATE`, THE web app SHALL show a
+    "Needs update" tag on its "[n] Solution from a ticket" line and the line "This Solution may be outdated or
+    wrong" above its sections; a `PUBLISHED` citation SHALL show neither (as search AC-002.17).
+
 ## Out of Scope
 - Renaming a conversation, searching the conversation list, sharing a conversation with another user,
   and moving conversations kept in `sessionStorage` before KAN-183 to the server (they are dropped).
@@ -586,9 +694,17 @@ owner: BA
   now); the `INJECTION` rows can be counted later.
 - Rating a `GREETING`, `OFF_TOPIC` or `INJECTION` answer in the web app (AC-003.1); the rating endpoint itself is
   unchanged.
-- For the Chatbot's Jira issue (STORY-010, STORY-011): the web form (KAN-242, Hiếu); setting a Department's default
-  Project and its Jira checks (UC-13, KAN-121, MSG156); attachments, priority, another issue type, several issues
-  from one answer, and editing the issue after it is created; the Jira App's own "Ask T-Solve" flow (`jira-app`).
+- For the Chatbot's Jira issue (STORY-010, STORY-011, STORY-016): setting a Department's default Project and its
+  Jira checks (UC-13, KAN-121, MSG156); attachments, priority, another issue type, several issues from one answer,
+  and editing the issue after it is created; the Jira App's own "Ask T-Solve" flow (`jira-app`); matching accounts
+  to Jira accounts (`identity` synchronisation, ID15); opening the form by itself after a `NO_SOURCE` answer (user
+  decision 06/12: the user clicks the button, so no draft is made unasked).
+- For Knowledge gaps (STORY-018): grouping signals into topics, the Knowledge gap screen, anonymising examples and
+  any signal other than a `NO_SOURCE` answer (`knowledge-gap`); search queries without results (brief, Out of
+  Scope).
+- For Needs update (STORY-019): the current status of a cited Solution in a reopened conversation (AC-019.3), a
+  mark of the status in the prompt, Solutions in Needs update on the Jira App's Ask T-Solve page (`jira-app`,
+  WP-01), and Solutions of Solution scope Project only in the Chatbot (search AC-010.3).
 - PII masking (cancelled 29/10, KAN-138).
 - A similarity threshold the user picks on screen 12.1 (user, 06/11: later); until then the operator sets
   `CHATBOT_MIN_SIMILARITY` in `.env`.
@@ -677,18 +793,27 @@ ChatbotAnswer:
   citations: ChatbotCitation[]             # number order; [] unless ANSWERED
   chatSessionId: string (uuid), optional   # set on every askChatbot answer (AC-013.1); absent for the Jira App
   title:     string, optional              # AC-009.9: first question only; also stored as the conversation's title
+  jiraIssue: ChatbotJiraIssue, optional    # AC-017.3: only in a getChatbotConversation turn whose issue was created
 ChatbotCitation: oneOf, discriminator type
   WikiDocumentCitation:   { number: int, type: WIKI_DOCUMENT, wikiDocumentId: string (uuid), title: string }
   TicketSolutionCitation: { number: int, type: TICKET_SOLUTION, solution: CitedSolution }
 CitedSolution:
-  required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability]
+  required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability, status]
   symptoms, workaround, scopeOfApplicability: string | null   # null when blank (KAN-474); rootCause, resolutionSteps: string
+  status:  PUBLISHED | NEEDS_UPDATE                           # STORY-019: as at the time of the answer (AC-019.3)
 ChatbotRating:
   required: [rating]
   rating:  HELPFUL | NOT_HELPFUL
 UnavailableDocuments:
   required: [wikiDocumentIds]
   wikiDocumentIds: string (uuid)[]
+
+GET /api/v1/chatbot/issue-access                      # operationId getChatbotIssueAccess — STORY-017
+  200:      ChatbotIssueAccess
+  401:      ProblemDetail
+ChatbotIssueAccess:
+  required: [jiraAccountMatched]
+  jiraAccountMatched: boolean                         # the Account has a jira_account_links row (identity ID15)
 
 POST /api/v1/chatbot/answers/{answerId}/issue-draft   # operationId draftChatbotIssue — STORY-010 (KAN-241)
   request:  none                                      # KAN-183: the turns come from the answer's conversation
@@ -731,7 +856,28 @@ ChatbotJiraIssue:
 The Chatbot's Jira issue: type Task, label `tsolve-chatbot`, in the Department's default Project, created with the
 T-Solve Jira App's token (KAN-349), reporter = the user's linked Jira account (GBR-14, GBR-40). MSG codes of UC-58:
 MSG144 (the prefilled form), MSG145 ("Create issue anyway" under an `ANSWERED` answer) are the web app's; the backend
-returns MSG146, MSG148, MSG149 and MSG157.
+returns MSG146, MSG148, MSG149 and MSG157. MSG_NEW_CHATBOT_1 (web app, STORY-016; provisional key, decision D3):
+"You cannot create a Jira issue here: your T-Solve account matches no Jira account. Ask your Admin to use the same
+email in Jira."
+
+Knowledge gap signal (STORY-018), a Spring application event published in the transaction that stores a
+`NO_SOURCE` answer; `knowledge-gap` listens after commit (its module.md: no call from `chatbot` to it):
+
+```java
+package vn.tsolve.chatbot.answer.event;
+public record ChatbotKnowledgeGapEvent(
+        UUID answerId,            // chatbot_answer_id
+        String question,          // the trimmed question as stored
+        float[] queryVector,      // bge-m3, 1024 dims: the retrieval vector of AC-005.1
+        List<UUID> departmentIds, // the asker's Department (web) or the Project's Department (Jira App); may be empty
+        UUID projectId,           // the Project's public id for JIRA_APP; null for WEB
+        Source source,            // WEB | JIRA_APP
+        Instant occurredAt) {     // chatbot_answer.created_at
+    public enum Source { WEB, JIRA_APP }
+}
+```
+
+No user id, name, email, earlier turn or answer text is in the event (AC-018.2).
 
 A ticket citation carries no ticket id, title, link, Project, writer, snapshot or Evidence (GBR-36).
 
@@ -855,6 +1001,16 @@ Backend settings (`.env.example`): `CHATBOT_MIN_SIMILARITY=0.7`, `CHATBOT_SOURCE
   only (STORY-010, STORY-011).
 - `workspace` / `project-integration`: the tables `department` (`default_project_id`, `status`) and `project`
   (`jira_project_key`, `status`), read only; setting the default Project is KAN-121 (UC-13).
+- Change 2026-12-06 (Issue Assist redesign, WP-05):
+  - `search` (search AC-010.2, AC-010.3, changed 07/12): `SolutionRetrieval.nearest` returns the `PUBLISHED` and
+    `NEEDS_UPDATE` Workspace Solutions (Solution scope not `PROJECT`), and `RetrievedSolution` carries `status`
+    (`PUBLISHED` | `NEEDS_UPDATE`). `nearestInProjectDepartment` is unchanged (AC-019.5).
+  - `identity` (ID15): `jira_account_links` filled by the Jira synchronisation, read only (STORY-017); the asker's
+    `app_user.department_id`, read only (AC-018.3). The text of MSG146 in System_Messages still asks the user to
+    link an account, which ID15 retires (Proposed shared change: reword it).
+  - `knowledge-gap` (WP-13): listens to `ChatbotKnowledgeGapEvent` after commit, in the shape above (Proposed
+    shared change: name it in its spec's consumed interfaces).
+  - `fe-foundation`: MSG_NEW_CHATBOT_1 in `frontend/src/shared/messages/catalog.ts` (Proposed shared change).
 
 ## Definition of Done
 - [ ] Every acceptance criterion of STORY-001, STORY-002 and STORY-004 has a test whose name starts with its AC id;
@@ -879,3 +1035,8 @@ Backend settings (`.env.example`): `CHATBOT_MIN_SIMILARITY=0.7`, `CHATBOT_SOURCE
 - [ ] RAG measurement: every acceptance criterion of STORY-014 and STORY-015 has a backend test named with its id;
       `sdd.ts trace chatbot STORY-014 STORY-015` passes; a gold set of at least 50 real questions for the demo
       Workspace is run once on the AI server and its report is attached to the PR
+- [ ] Issue Assist redesign (WP-05): every acceptance criterion of STORY-016 to STORY-019, AC-004.9 and AC-004.10
+      has a test named with its id; `sdd.ts trace chatbot STORY-016 STORY-017 STORY-018 STORY-019` passes; with
+      `VITE_API_MOCKING=false` an issue is created from an answer by a matched user and MSG_NEW_CHATBOT_1 is shown
+      to an unmatched one; the `knowledge-gap` and `search` owners are told about `ChatbotKnowledgeGapEvent` and
+      `RetrievedSolution.status`

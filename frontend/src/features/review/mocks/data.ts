@@ -1,4 +1,11 @@
-import type { AiReviewFinding, ReviewQueueItem, ReviewTicketDetail } from '@/shared/api';
+import type {
+  AiReviewFinding,
+  NeedsUpdateAssignee,
+  OpenVersionStatus,
+  ReviewQueueItem,
+  ReviewTicketDetail,
+  TicketStatus,
+} from '@/shared/api';
 
 /** Department ids equal the ones of the mock session (src/mocks/session.ts). */
 const IT_DEPARTMENT_ID = '00000000-0000-4000-8000-0000000000d1';
@@ -169,12 +176,23 @@ export function seedReviewQueue(): ReviewQueueItem[] {
 }
 
 export const REVIEW_WORKSPACE_ID = '00000000-0000-4000-8000-0000000000c1';
-export type MockReviewTicket = ReviewTicketDetail & {
+export type MockTicketStatus = TicketStatus | 'NEEDS_UPDATE';
+export type MockReviewTicket = Omit<ReviewTicketDetail, 'status'> & {
+  status: MockTicketStatus;
   workspaceId: string;
   enteredQueueAt: string | null;
   jiraStatus: string;
   expiredAt?: string;
   previousStatus?: 'PENDING_REVIEW' | 'CHANGES_REQUESTED';
+  version?: number;
+  enteredNeedsUpdateAt?: string;
+  reportCount?: number;
+  helpfulRate?: number | null;
+  ratingCount?: number;
+  wrongMarkCount?: number;
+  assigneeId?: string | null;
+  assigneeName?: string | null;
+  openVersionStatus?: OpenVersionStatus | null;
 };
 
 /** Extra records never inflate the 58 pending tickets of the default Project Manager. */
@@ -187,6 +205,47 @@ export const DETAIL_TICKET_IDS = {
   foreign: ticketUuid(106),
   selfAuthored: ticketUuid(107),
 } as const;
+
+export const NEEDS_UPDATE_TICKET_IDS = {
+  first: ticketUuid(401),
+  second: ticketUuid(402),
+  third: ticketUuid(403),
+  unmanaged: ticketUuid(404),
+} as const;
+
+export const MOCK_DEPARTMENTS = {
+  [IT_DEPARTMENT_ID]: { departmentId: IT_DEPARTMENT_ID, name: 'IT' },
+  [HR_DEPARTMENT_ID]: { departmentId: HR_DEPARTMENT_ID, name: 'HR' },
+} as const;
+
+export const MOCK_NEEDS_UPDATE_ASSIGNEES: (NeedsUpdateAssignee & {
+  departmentIds: readonly string[];
+})[] = [
+  {
+    id: '00000000-0000-4000-8000-000000000004',
+    fullName: 'Phạm Quốc Bảo',
+    email: 'bao.pham@company.example',
+    departmentIds: [IT_DEPARTMENT_ID],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000005',
+    fullName: 'Ngô Thị Mai',
+    email: 'mai.ngo@company.example',
+    departmentIds: [IT_DEPARTMENT_ID, HR_DEPARTMENT_ID],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000003',
+    fullName: 'Đỗ Minh Quân',
+    email: 'quan.do@company.example',
+    departmentIds: [IT_DEPARTMENT_ID],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000007',
+    fullName: 'Võ Thanh Tâm',
+    email: 'tam.vo@company.example',
+    departmentIds: [HR_DEPARTMENT_ID],
+  },
+];
 
 export function seedReviewTickets(): MockReviewTicket[] {
   const tickets: MockReviewTicket[] = seedReviewQueue().map((ticket, index) => ({
@@ -263,6 +322,76 @@ export function seedReviewTickets(): MockReviewTicket[] {
         }),
       );
   }
+  tickets.push(
+    extra(NEEDS_UPDATE_TICKET_IDS.first, {
+      sourceTicketId: 'ITSUP-2001',
+      version: 1,
+      title: 'Outlook keeps asking for password after M365 migration',
+      project: projectRef(MOCK_PROJECTS[0].projectId),
+      authorName: 'Nguyễn Thị Thu Hà',
+      status: 'NEEDS_UPDATE',
+      reviewDueDate: null,
+      enteredNeedsUpdateAt: '2026-10-10T08:00:00Z',
+      reportCount: 2,
+      helpfulRate: 0.33,
+      ratingCount: 6,
+      wrongMarkCount: 2,
+      assigneeId: null,
+      assigneeName: null,
+      openVersionStatus: null,
+    }),
+    extra(NEEDS_UPDATE_TICKET_IDS.second, {
+      sourceTicketId: 'ITNET-2002',
+      version: 2,
+      title: 'Meeting room 7A display does not detect laptops',
+      project: projectRef(MOCK_PROJECTS[1].projectId),
+      authorName: 'Phạm Quốc Bảo',
+      status: 'NEEDS_UPDATE',
+      reviewDueDate: null,
+      enteredNeedsUpdateAt: '2026-10-11T09:30:00Z',
+      reportCount: 0,
+      helpfulRate: null,
+      ratingCount: 0,
+      wrongMarkCount: 3,
+      assigneeId: '00000000-0000-4000-8000-000000000004',
+      assigneeName: 'Phạm Quốc Bảo',
+      openVersionStatus: 'DRAFT',
+    }),
+    extra(NEEDS_UPDATE_TICKET_IDS.third, {
+      sourceTicketId: 'ITSUP-2003',
+      version: 1,
+      title: 'Shared mailbox not visible in Outlook',
+      project: projectRef(MOCK_PROJECTS[0].projectId),
+      authorName: null,
+      status: 'NEEDS_UPDATE',
+      reviewDueDate: null,
+      enteredNeedsUpdateAt: '2026-10-12T14:15:00Z',
+      reportCount: 1,
+      helpfulRate: 0.4,
+      ratingCount: 5,
+      wrongMarkCount: 0,
+      assigneeId: null,
+      assigneeName: null,
+      openVersionStatus: null,
+    }),
+    extra(NEEDS_UPDATE_TICKET_IDS.unmanaged, {
+      sourceTicketId: 'HRHELP-2004',
+      version: 1,
+      title: 'Payslip PDF shows wrong overtime hours',
+      project: projectRef(MOCK_PROJECTS[2].projectId),
+      authorName: 'Trần Thị Mai',
+      status: 'NEEDS_UPDATE',
+      reviewDueDate: null,
+      enteredNeedsUpdateAt: '2026-10-09T07:00:00Z',
+      reportCount: 1,
+      helpfulRate: 0.25,
+      ratingCount: 4,
+      wrongMarkCount: 1,
+      assigneeId: null,
+      assigneeName: null,
+      openVersionStatus: null,
+    }),
+  );
   return tickets;
 }
 

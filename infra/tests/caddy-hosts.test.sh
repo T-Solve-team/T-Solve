@@ -79,6 +79,8 @@ https() {
   shift 2
   STATUS="$(curl -sk --retry 30 --retry-delay 1 --retry-all-errors -X "$method" \
     --resolve "$BARE:443:127.0.0.1" --resolve "$WWW:443:127.0.0.1" \
+    --resolve "acme.$TSOLVE_DOMAIN:443:127.0.0.1" --resolve "admin.$TSOLVE_DOMAIN:443:127.0.0.1" \
+    --resolve "api.$TSOLVE_DOMAIN:443:127.0.0.1" --resolve "login.$TSOLVE_DOMAIN:443:127.0.0.1" \
     -D /tmp/headers -o /tmp/body -w '%{http_code}' "$@" "$url" || true)"
   HEADERS="$(tr -d '\r' </tmp/headers)"
   BODY="$(cat /tmp/body)"
@@ -163,6 +165,54 @@ if [[ "$OK" == 1 ]]; then
   pass "AC-009.12 /, /signup and /actuator/health on the bare domain reach the web app, never the backend"
 else
   bad "AC-009.12 expected the web stub for /, /signup and /actuator/health; got:$DETAIL"
+fi
+
+# AC-016.8: /actuator/prometheus answers 404 on every public host and reaches no stub.
+BACKEND_BEFORE="$(lines backend)"
+WEB_BEFORE="$(lines web)"
+OK=1
+DETAIL=""
+for host in "acme.$TSOLVE_DOMAIN" "admin.$TSOLVE_DOMAIN" "api.$TSOLVE_DOMAIN" "login.$TSOLVE_DOMAIN" "$BARE" "$WWW"; do
+  https GET "https://$host/actuator/prometheus"
+  if [[ "$STATUS" != 404 ]]; then
+    OK=0
+    DETAIL+=" [$host -> $STATUS]"
+  fi
+done
+if [[ "$(lines backend)" != "$BACKEND_BEFORE" || "$(lines web)" != "$WEB_BEFORE" ]]; then
+  OK=0
+  DETAIL+=" [log counts: backend $BACKEND_BEFORE -> $(lines backend), web $WEB_BEFORE -> $(lines web)]"
+fi
+if [[ "$OK" == 1 ]]; then
+  pass "AC-016.8 /actuator/prometheus answers 404 on every public host and reaches no stub"
+else
+  bad "AC-016.8 expected 404 on every public host and no stub reached; got:$DETAIL"
+fi
+
+# AC-016.8 edge 121: no variant of /actuator/prometheus reaches the backend.
+BACKEND_BEFORE="$(lines backend)"
+OK=1
+DETAIL=""
+for host in "acme.$TSOLVE_DOMAIN" "$BARE"; do
+  for path in "/actuator/prometheus?x=1" "/ACTUATOR/Prometheus" "/actuator/%70rometheus"; do
+    https GET "https://$host$path"
+    if [[ "$STATUS" != 404 ]]; then
+      OK=0
+      DETAIL+=" [$host$path -> $STATUS]"
+    fi
+  done
+  for path in "/api/../actuator/prometheus" "//actuator/prometheus"; do
+    https GET "https://$host$path" --path-as-is
+  done
+done
+if [[ "$(lines backend)" != "$BACKEND_BEFORE" ]]; then
+  OK=0
+  DETAIL+=" [backend log grew: $BACKEND_BEFORE -> $(lines backend)]"
+fi
+if [[ "$OK" == 1 ]]; then
+  pass "AC-016.8 edge 121 no variant of /actuator/prometheus reaches the backend"
+else
+  bad "AC-016.8 edge 121 expected 404 for variants and no backend reach; got:$DETAIL"
 fi
 
 if [[ "$FAILURES" -ne 0 ]]; then

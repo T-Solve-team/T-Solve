@@ -50,6 +50,33 @@ export async function http<T>(url: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+/**
+ * The request of a server-sent event stream (spec notification AC-002.10): `fetch` instead of EventSource, so the
+ * request can carry headers and its failure status is readable. Always sends `Accept: text/event-stream`, the
+ * session cookie and `X-TSolve-Background: 1` (a stream is not user activity). Resolves with the response once the
+ * server answers 2xx and the body is still open; rejects with ApiError like `http()` for every other answer
+ * (noted in the site state too) and for network errors. Reading the body is `readEventStream`'s job.
+ */
+export async function httpStream(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set('Accept', 'text/event-stream');
+  headers.set(BACKGROUND_HEADER, '1');
+
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, method: 'GET', headers, credentials: 'include' });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiError({ status: 0, code: 'MSG06', detail: 'Network error' });
+  }
+  if (!response.ok) {
+    const error = apiErrorFromResponse(response.status, await readBody(response));
+    noteFailedResponse(error.status, error.code);
+    throw error;
+  }
+  return response;
+}
+
 async function readBody(response: Response): Promise<unknown> {
   if (response.status === 204) return undefined;
   const type = response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();

@@ -19,15 +19,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
-import vn.tsolve.ticket.event.ReviewFeedbackDecidedEvent;
 
 /** Unpublish / re-publish over HTTP with the real database and the real Project scope (STORY-009, KAN-136). */
 @SpringBootTest(
@@ -43,7 +40,6 @@ import vn.tsolve.ticket.event.ReviewFeedbackDecidedEvent;
         })
 @AutoConfigureMockMvc
 @Import(TwoTenantDatabases.class)
-@RecordApplicationEvents
 @WithTSolveUser(id = TicketPublicationIT.MANAGER, roles = Role.PROJECT_MANAGER)
 class TicketPublicationIT {
     static final String MANAGER = "00000000-0136-4000-8000-000000000001";
@@ -54,9 +50,6 @@ class TicketPublicationIT {
 
     @Autowired
     private TenantScope scope;
-
-    @Autowired
-    private ApplicationEvents events;
 
     private final JdbcTemplate db = TwoTenantDatabases.tenantA();
     private UUID project;
@@ -118,8 +111,13 @@ class TicketPublicationIT {
                         first))
                 .containsEntry("reviewer_id", MANAGER_ID)
                 .containsEntry("feedback", null);
-        // No writer email for these decisions (design P9).
-        assertThat(events.stream(ReviewFeedbackDecidedEvent.class)).isEmpty();
+        // No writer notification and so no email for these decisions (design P9).
+        assertThat(db.queryForObject(
+                        "select count(*) from notification where target_id in (?, ?)",
+                        Integer.class,
+                        first.toString(),
+                        second.toString()))
+                .isZero();
     }
 
     @Test

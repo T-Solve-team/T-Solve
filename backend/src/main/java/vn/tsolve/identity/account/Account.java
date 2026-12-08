@@ -35,6 +35,17 @@ public class Account {
     @Column(nullable = false)
     private AccountStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 7)
+    private AccountSource source = AccountSource.T_SOLVE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "deactivation_reason", length = 17)
+    private DeactivationReason deactivationReason;
+
+    @Column(name = "department_conflict", nullable = false)
+    private boolean departmentConflict;
+
     @Column(name = "first_sign_in_at")
     private Instant firstSignInAt;
 
@@ -94,6 +105,10 @@ public class Account {
 
     public AccountStatus getStatus() {
         return status;
+    }
+
+    public AccountSource getSource() {
+        return source;
     }
 
     public Instant getFirstSignInAt() {

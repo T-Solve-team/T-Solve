@@ -352,3 +352,13 @@ Master registry of all artifacts in this workspace.
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-30-base-domain-host-test-report.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-27-catalog-company-name-review.md |
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-27-catalog-company-name.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-31-tenant-metrics-tag-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-31-tenant-metrics-tag-test-report.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-32-workspace-gauges-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-32-workspace-gauges-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-32-workspace-gauges.md |
+| — | review | platform | fail | artifacts/06-evaluation/platform/task-1-local-data-plane-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-1-local-data-plane-test-report.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-431-api-workspace-label-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-431-api-workspace-label-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/quick-bug-431-api-workspace-label.md |

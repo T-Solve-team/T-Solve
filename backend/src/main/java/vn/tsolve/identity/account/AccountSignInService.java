@@ -45,8 +45,8 @@ public class AccountSignInService {
     /**
      * Finds the Account by the token {@code sub}, or, when none holds it, by email (any case). A sub-less Active
      * Account gets the sub bound by a conditional update; a different sub, or a lost bind, is a SUB_CONFLICT. An
-     * Active Account then gets its full name from the {@code name} claim and the sign-in time (AC-001.12, .13, .16,
-     * .56).
+     * Active Account then gets the sign-in time and, while its source is T_SOLVE, the name from the {@code name} claim
+     * (AC-001.12, .13, .16, .56).
      *
      * <p>Not {@code @Transactional}: a unique violation inside one transaction would leave it rollback-only, so the
      * bind and the save each run in their own repository transaction and the violation is handled here.
@@ -94,12 +94,12 @@ public class AccountSignInService {
             }
         }
         String fullName = usableName(name);
-        if (fullName != null) {
+        if (fullName != null && account.getSource() == AccountSource.T_SOLVE) {
             account.rename(fullName);
         }
         Instant now = clock.now();
         account.recordSignIn(now);
-        // a targeted update (active rows only): a save would write every column back and could undo a deactivation
+        // A targeted update checks the current status and source, which can change after the lookup.
         UUID id = account.getId();
         transactions.execute(status -> accounts.recordSignIn(id, fullName, now));
         return new Result(Status.SIGNED_IN, account.getId());

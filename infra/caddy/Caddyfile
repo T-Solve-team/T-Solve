@@ -38,6 +38,10 @@
 		output stdout
 		format json
 	}
+	# A path matcher, not a named one: Caddy sorts it before every wider `handle` and every named matcher.
+	handle /actuator/prometheus* {
+		respond 404
+	}
 }
 
 (proxy_headers) {
@@ -137,7 +141,9 @@ api.{$TSOLVE_DOMAIN} {
 
 www.{$TSOLVE_DOMAIN} {
 	import common
-	redir https://{$TSOLVE_DOMAIN}{uri} 308
+	handle {
+		redir https://{$TSOLVE_DOMAIN}{uri} 308
+	}
 }
 
 # ---- bare base domain: /api -> backend, everything else -> web (sign-up pages) ----

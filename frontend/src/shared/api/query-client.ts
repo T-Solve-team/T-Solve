@@ -71,5 +71,17 @@ export function createQueryClient(handlers: GlobalErrorHandlers = {}): QueryClie
       mutations: { retry: 0 },
     },
   });
+  reporters.set(client, (error) => handle(error, 'query', false));
   return client;
+}
+
+const reporters = new WeakMap<QueryClient, (error: ApiError) => void>();
+
+/**
+ * Gives the app's global error behaviour an error that did not come from a query or a mutation, e.g. the 401 of
+ * a server-sent event stream: a 401 is signed-out handling, MSG119 / MSG120 the site page, any other error is
+ * left to the caller (nothing is shown).
+ */
+export function reportApiError(client: QueryClient, error: ApiError): void {
+  reporters.get(client)?.(error);
 }

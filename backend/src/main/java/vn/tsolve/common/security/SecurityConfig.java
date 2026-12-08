@@ -44,6 +44,10 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/swagger-ui/**")
                         .permitAll()
+                        // Prometheus scrapes this on the private network without signing in. Only the exact path:
+                        // infra/caddy/Caddyfile answers 404 for it on every public host (AC-016.8).
+                        .requestMatchers("/actuator/prometheus")
+                        .permitAll()
                         .requestMatchers("/api/**")
                         .authenticated()
                         .anyRequest()

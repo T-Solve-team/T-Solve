@@ -579,3 +579,105 @@ architecture, the cost is small, and the assumptions were checked in the code.
 | Credential source | `tracker.service.JiraServiceAccount.current()` once at the start of each pull (AC-001.12): site URL for the `/browse/{key}` links, cloud id and scoped token, Bearer through the gateway | `JIRA_SITE_URL`/`JIRA_CLOUD_ID`/`JIRA_API_TOKEN` (removed) | BUG-308; one account per Workspace, the same one tracker uses (KAN-344) |
 | No account | `JiraUnavailableException("The Jira connection is not configured")` before any call → MSG50 + Failed batch (AC-001.14), unchanged path of AC-001.7 | A new message | AC-001.7 already covers "not configured" |
 | Client per pull | `JiraRestIssueSource` builds the `RestClient` from the account in `resolvedIssues` and passes it with the site URL down to the issue and comment reads; the builder (timeouts, retries, `Sleeper`, `Clock`) is unchanged | Cache a client per Workspace | A pull is a few calls; nothing to invalidate when the Admin replaces the token |
+
+## Change 2026-12-07: Issue Assist redesign — Solution scope, Needs update, Update Solution (STORY-011..013, KAN-514)
+
+Spec: STORY-011..013 and decisions D44–D53 (approved 2026-12-05, version 7d3b93cc). Work package WP-15 of
+`02-discovery/issue-assist-spec-handoff.md`. The planning decisions T1–T9 below were taken without the PO (the module
+owner's standing rule of 11/11); each is marked **PO to decide** and listed in the pull request. Changing one changes
+only the tasks named.
+
+### Planning decisions (PO to decide)
+
+| # | Question | Options | Chosen | Why | Tasks |
+|---|----------|---------|--------|-----|-------|
+| T1 | Column of the Solution scope (D52 says `scope`, but `ticket.scope` already holds the section "Scope of applicability") | (a) new column `solution_scope` · (b) rename the section column to `applicability` and use `scope` | (a) | No rename of a column every reader (search, review, jira-app, chatbot) already maps; the API already calls it `solutionScope` | 33, 34 |
+| T2 | How "at most one open new version" (D49) is enforced | (a) service check + partial unique index · (b) service check only | (a): `CREATE UNIQUE INDEX uq_ticket_open_version ON ticket (replaces_ticket_id) WHERE status IN ('DRAFT','PENDING_REVIEW','CHANGES_REQUESTED','EXPIRED')`, plus `SELECT … FOR UPDATE` on the old Ticket | Two people clicking Update Solution at once must not both win | 33, 36 |
+| T3 | A Draft has no Root cause yet, but `root_cause` and `resolution_steps` are NOT NULL | (a) nullable, with `CHECK (status = 'DRAFT' OR (root_cause IS NOT NULL AND resolution_steps IS NOT NULL))` · (b) store empty strings in a Draft | (a) | Keeps "an empty section is null" (KAN-474) and the database still refuses a non-Draft Ticket without them | 33 |
+| T4 | Abandon of a Draft (AC-013.7) | (a) hard delete of the row · (b) a status ABANDONED | (a), as D50 says "Draft deleted"; the audit entry of AC-013.17 keeps the trace | No status nobody reads; nothing references a Draft (no decision, feedback or embedding) | 36 |
+| T5 | Audit action of AC-013.17 | (a) new `SOLUTION_UPDATE` with detail `operation` = START, SAVE, SUBMIT, ABANDON and both Ticket ids · (b) four new actions | (a); the `ck_audit_log_entry_action` CHECK is widened in the same changeset, as ticket-review P3 does for `ASSIGN_UPDATE` | One label on the Audit Log screen; dashboard-audit adds the label "Solution update" | 36 |
+| T6 | Readers that look a Ticket up by its Ticket ID (jira-app `findStatusByTicketId`, review `jiraFeedback`, the "taken" checks) once several versions share it | (a) take the highest `version` · (b) only `replaces IS NULL` | (a); the "taken" checks (AC-013.2) keep `EXISTS` over every version | The Issue Panel shows the newest knowledge, as ticket-review already decided for its feedback reads | 33 |
+| T7 | The version comparison of AC-013.15 | (a) a word-level LCS in `shared/lib/wordDiff.ts` (about 30 lines) · (b) add the `diff` npm package | (a) | Two texts of at most 10,000 characters; no new dependency for a few lines | 37 |
+| T8 | Where the Draft editor lives | (a) route `/tickets/:ticketId/edit` in `features/tickets` · (b) a modal on Ticket Detail | (a) | The reports sit beside the fields (AC-013.13); a page survives a reload | 38 |
+| T9 | **Spec gap, not a design choice:** may a Ticket Resolver of another Department open a COMPANY-scope Ticket's detail? AC-008.1 still checks the Department only | (a) yes: scope COMPANY opens to every Resolver and PM of the Workspace · (b) no: Ticket Detail keeps AC-008.1; COMPANY only widens search and suggestions | (b) until the PO decides; (a) is a spec change of AC-008.1 first | The spec does not say it; the design must not widen access on its own | 34 |
+
+### Provided by other modules (not built here)
+
+| From | What this change uses |
+|------|-----------------------|
+| ticket-review (WP-16, KAN-515) | sets `update_assignee_id` and the scope COMPANY on approval; widens the review triggers (changesets 009, 019) to source UPDATE, so a submitted version gets its review due date and enters the queue (AC-013.6); calls `UpdateSolutionService.onVersionRejected` inside its Reject transaction (AC-013.8); moves Tickets Published ⇄ Needs update through `TicketTransitions` (AC-012.4) |
+| search, triage, chatbot | listen to `TicketsNeedUpdateEvent`; keep a Needs update Ticket out of the Automatic comment and show it with a warning (their specs) |
+| dashboard-audit | the label of `SOLUTION_UPDATE` on the Audit Log screen |
+
+### Data model (one forward-only changeset `060-ticket-issue-assist.sql`, author `ticket`, next free number at merge)
+
+- `ticket`: `solution_scope VARCHAR(20) NOT NULL DEFAULT 'DEPARTMENT' CHECK (… IN ('DEPARTMENT','COMPANY','PROJECT'))`
+  (AC-011.1, T1); `version INT NOT NULL DEFAULT 1`; `replaces_ticket_id UUID NULL REFERENCES ticket (ticket_id)`;
+  `update_assignee_id UUID NULL` (D47; written by ticket-review); `root_cause` and `resolution_steps` drop NOT NULL with
+  the CHECK of T3; the status CHECK gains DRAFT and NEEDS_UPDATE; the source CHECK gains UPDATE.
+- `uq_ticket_ticket_id` (on `source_ticket_id`, name kept from changeset 003) is replaced by
+  `uq_ticket_ticket_id_version UNIQUE (source_ticket_id, version)` (D45); the partial index of T2.
+- `import_preview_row.has_security_level BOOLEAN NOT NULL DEFAULT false` (AC-011.2).
+- `ticket_report (ticket_report_id UUID PK, ticket_id UUID NOT NULL REFERENCES ticket, reporter_id UUID NOT NULL,
+  reason VARCHAR(1000) NOT NULL, reported_at TIMESTAMPTZ NOT NULL)`, index on `ticket_id` (AC-012.1).
+- `ck_ticket_decision` gains NEEDS_UPDATE and STILL_RIGHT (AC-010.6); `ck_audit_log_entry_action` gains
+  `SOLUTION_UPDATE` (T5).
+- Rollback: drops the new columns, table and indexes and restores the old CHECKs and constraint; it fails if a row
+  uses a new value — never relabel data (as changeset 038).
+
+### Code
+
+- **State machine (AC-005.1)** — `TicketStatus` gains `DRAFT` and `NEEDS_UPDATE`; new moves: Published → Needs update;
+  Needs update → Published (Still right) and → Unpublished (start of an update, unpublish AC-009.1); Unpublished →
+  Needs update (D50); Draft → Pending review. `TicketTransitions.move` publishes `TicketsNeedUpdateEvent(ids)` for a
+  move to NEEDS_UPDATE (AC-012.8), as it does for Published and Unpublished. `TicketSource.UPDATE` is added; its
+  `isReviewed()` is ticket-review's (WP-16).
+- **Scope (STORY-011)** — `Ticket.solutionScope` (enum `SolutionScope`); `JiraRestIssueSource` adds `security` to the
+  requested fields and `JiraIssue.hasSecurityLevel`; `JiraImportServiceImpl` stores it on the row; `ImportConfirmServiceImpl`
+  (Finish) saves PROJECT for such a row, DEPARTMENT otherwise; CSV and manual entry keep the default. A request
+  changing a PROJECT scope (ticket-review's approval) is refused by `Ticket.widenScope()` throwing MSG06 (AC-011.4).
+- **Report (STORY-012)** — `TicketReportController` `POST /api/v1/tickets/{ticketId}/reports` → `TicketReportService.report`:
+  validates the reason (400), loads the Ticket `FOR UPDATE` (404), checks Ticket Detail access with the same rule as
+  `reads.detail` (403), status Published (409), then inserts the report, moves it through `TicketTransitions`, stores a
+  NEEDS_UPDATE decision with the caller and the reason — one `@Transactional` method (AC-012.1–012.3). Access check
+  before status, so a Resolver who may not open it learns nothing about its status.
+- **Update Solution (STORY-013)** — `UpdateSolutionController` (`POST /tickets/{id}/versions`, `PUT /tickets/{id}/draft`,
+  `POST /tickets/{id}/submit`, `DELETE /tickets/{id}/draft`) → `UpdateSolutionService`:
+  - `start`: lock the old Ticket; 404, then D47 (writer, `update_assignee_id`, or a PM of its Project) → 403, then status
+    NEEDS_UPDATE and no open version → 409; create the Draft by copying D48's fields (`Ticket.newVersion(caller)`),
+    move the old one to Unpublished with an UNPUBLISH decision by the caller, write the audit entry (AC-013.3, 013.4,
+    013.17). A unique-index violation of T2 maps to 409 MSG06.
+  - `save` / `submit` / `abandon`: AC-013.5–013.7, 013.10, 013.11. Submit runs the same section check as manual entry
+    (`SolutionSections` validation, MSG01 / MSG02) and moves Draft → Pending review; the review due date comes from
+    ticket-review's trigger. Abandon deletes the Draft and moves the old Ticket Unpublished → Needs update.
+  - `onVersionRejected(List<UUID>)`: for each rejected Ticket of source UPDATE, its `replaces` goes Unpublished → Needs
+    update (AC-013.8); called by ticket-review in its own transaction.
+  - Publish of a version (approval in ticket-review) needs nothing here: the replaced Ticket stays Unpublished
+    (AC-013.9). `TicketDecisionServiceImpl.republish` refuses a Ticket with a Published or open newer version (AC-009.2).
+- **Ticket Detail (AC-011.5, 012.5, 013.12)** — `TicketReviewReadServiceImpl.detail` adds `solutionScope`, `version`,
+  `replacesTicketId`, `replacedByTicketId`, `versions` (one query over the chain by `source_ticket_id` and `project_id`,
+  oldest first, filtered by the same access rule; a Draft only for its writer and the PMs) and `reports`. A Draft opens
+  only for its writer and the PMs of its Project (AC-013.10).
+- **Web** — `features/tickets`: `SolutionScopeTag`, `NeedsUpdateWarning` (with the reports), `ReportOutdatedButton`
+  (dialog with a 1,000-character reason), `UpdateSolutionButton`, `VersionList` + `VersionCompare` (T7),
+  `ReplacedByNotice`; page `TicketDraftEditorPage` at `/tickets/:ticketId/edit` (T8) with Save, Submit and Abandon
+  (confirmation). All through the generated client; OpenAPI first.
+
+### Edge cases
+
+| Case | Handling |
+|------|----------|
+| Two Update Solution starts on one Ticket at once | `FOR UPDATE` on the old Ticket, then the partial index of T2 → one 201, one 409 |
+| A report while an update is being started | Both lock the Ticket; the second sees Unpublished → 409 |
+| A Draft whose old Ticket was unpublished by a PM meanwhile | Not possible: the old Ticket is already Unpublished; Re-publish refuses it (AC-009.2) |
+| A Jira pull of a key that has versions 1 and 2 | Taken (AC-013.2); skipped as today |
+| Rollback of the changeset after a version 2 exists | Fails on the unique constraint; documented, not relabelled |
+| An Expired new version (D50) | Nothing changes until ticket-review sends it back or rejects it |
+| Writer left the company (no account) | D47 still lets the assignee or a PM start the update |
+
+### Risks
+
+- Readers that assume one Ticket per Ticket ID (T6): `TicketRepository.findStatusByTicketId`, the review Jira feedback
+  reads, jira-app's draft on Done (changeset 033 comment). Task 33 lists and fixes them, each with a test that has two
+  versions.
+- The changeset touches the largest table's constraints; it runs inside one transaction on each tenant schema.
