@@ -105,6 +105,7 @@ public final class TicketReviewView {
             String sourceLink,
             String source,
             String status,
+            String solutionScope,
             UUID authorId,
             String authorName,
             OffsetDateTime reviewDueDate,

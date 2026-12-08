@@ -142,6 +142,32 @@ public class Ticket {
             LocalDate resolvedDate,
             String sourceLink,
             Solution solution) {
+        return imported(
+                ticketId,
+                projectId,
+                source,
+                importBatchId,
+                title,
+                description,
+                writer,
+                resolvedDate,
+                sourceLink,
+                SolutionScope.DEPARTMENT,
+                solution);
+    }
+
+    public static Ticket imported(
+            String ticketId,
+            UUID projectId,
+            TicketSource source,
+            Long importBatchId,
+            String title,
+            String description,
+            String writer,
+            LocalDate resolvedDate,
+            String sourceLink,
+            SolutionScope solutionScope,
+            Solution solution) {
         Ticket t = new Ticket();
         t.ticketId = ticketId;
         t.projectId = projectId;
@@ -153,6 +179,7 @@ public class Ticket {
         t.writer = writer;
         t.resolvedDate = resolvedDate;
         t.sourceLink = sourceLink;
+        t.solutionScope = solutionScope == null ? SolutionScope.DEPARTMENT : solutionScope;
         t.symptoms = solution.symptoms();
         t.rootCause = solution.rootCause();
         t.resolutionSteps = solution.resolutionSteps();
@@ -189,6 +216,17 @@ public class Ticket {
     /** The five Solution sections (GBR-33); Symptoms, Workaround and Scope are optional, null when empty (KAN-474). */
     public record Solution(
             String symptoms, String rootCause, String resolutionSteps, String workaround, String scope) {}
+
+    /**
+     * Widens this ticket's Solution scope to the whole company (STORY-011, D52). A PROJECT-scope ticket comes from a
+     * Jira issue with a security level and can never be widened (AC-011.4).
+     */
+    public void widenScope() {
+        if (solutionScope == SolutionScope.PROJECT) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
+        solutionScope = SolutionScope.COMPANY;
+    }
 
     /** Changes the status, only as {@link TicketStatus#canMoveTo} allows (STORY-005); otherwise MSG06. */
     public void moveTo(TicketStatus to, Instant at) {

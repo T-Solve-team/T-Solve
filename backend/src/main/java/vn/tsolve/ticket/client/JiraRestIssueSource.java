@@ -44,7 +44,7 @@ public class JiraRestIssueSource implements JiraIssueSource {
     private static final DateTimeFormatter JIRA_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
     // Jira project keys: an upper-case letter, then letters, digits or _. Anything else could change the JQL.
     private static final Pattern PROJECT_KEY = Pattern.compile("[A-Z][A-Z0-9_]*");
-    private static final String FIELDS = "summary,description,assignee,resolutiondate,comment";
+    private static final String FIELDS = "summary,description,assignee,resolutiondate,comment,security";
     private static final int PAGE_SIZE = 100;
     private static final int MAX_RETRIES = 2;
     private static final int MAX_RETRY_SECONDS = 5;
@@ -161,7 +161,8 @@ public class JiraRestIssueSource implements JiraIssueSource {
                 assignee.hasNonNull("displayName") ? assignee.get("displayName").asText() : null,
                 time(fields.path("resolutiondate").asText(null)),
                 jira.siteUrl() + "/browse/" + key,
-                comments(jira, projectKey, key, fields.path("comment"), deadline));
+                comments(jira, projectKey, key, fields.path("comment"), deadline),
+                fields.hasNonNull("security"));
     }
 
     /** The comments the search returned, and the rest from the comment endpoint when the search left some out. */

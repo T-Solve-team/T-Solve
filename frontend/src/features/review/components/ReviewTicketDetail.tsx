@@ -1,7 +1,7 @@
 import { Button, Flex } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useGetReviewTicketDetail } from '@/shared/api';
+import { useGetReviewTicketDetail, type SolutionScope } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { showMessage } from '@/shared/messages';
 import { paths } from '@/shared/routing';
@@ -14,7 +14,13 @@ import { ReviewTicketContent } from './ReviewTicketContent';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function ReviewTicketDetail({ ticketId }: { ticketId: string }) {
+export function ReviewTicketDetail({
+  ticketId,
+  renderSolutionScope,
+}: {
+  ticketId: string;
+  renderSolutionScope?: (scope: SolutionScope) => ReactNode;
+}) {
   const validId = UUID_PATTERN.test(ticketId);
   const detail = useGetReviewTicketDetail(ticketId, { query: { enabled: validId } });
   const { hasRole, isProjectManagerOf } = useSession();
@@ -92,7 +98,7 @@ export function ReviewTicketDetail({ ticketId }: { ticketId: string }) {
               </Flex>
             )}
             {canDecide && <AiReviewPanel ticketId={ticketId} />}
-            <ReviewTicketContent ticket={ticket} />
+            <ReviewTicketContent ticket={ticket} renderSolutionScope={renderSolutionScope} />
           </>
         )
       )}
