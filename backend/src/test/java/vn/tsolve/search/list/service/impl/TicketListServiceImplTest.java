@@ -43,7 +43,8 @@ class TicketListServiceImplTest {
 
     @BeforeEach
     void scope() {
-        when(visibleScope.of(user)).thenReturn(new VisibleScope.Scope(Set.of(1L), Set.of(7L), Optional.of(WRITER_ID)));
+        when(visibleScope.of(user))
+                .thenReturn(new VisibleScope.Scope(Set.of(1L), Set.of(7L), Set.of(7L), Optional.of(WRITER_ID)));
     }
 
     @Test

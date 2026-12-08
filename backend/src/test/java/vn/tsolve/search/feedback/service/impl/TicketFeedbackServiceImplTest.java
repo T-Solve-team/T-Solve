@@ -39,7 +39,8 @@ class TicketFeedbackServiceImplTest {
     @MethodSource("validFeedback")
     void storesRatingTrimmedCommentAndWebChannel_AC_008_1(boolean isHelpful, String comment, String storedComment) {
         SearchTicket ticket = mock(SearchTicket.class);
-        when(visibleScope.of(user)).thenReturn(new VisibleScope.Scope(Set.of(1L), Set.of(), Optional.empty()));
+        when(visibleScope.of(user))
+                .thenReturn(new VisibleScope.Scope(Set.of(1L), Set.of(), Set.of(), Optional.empty()));
         when(tickets.findByPublicId(publicId)).thenReturn(Optional.of(ticket));
         when(ticket.getStatus()).thenReturn("PUBLISHED");
         when(ticket.getDepartmentStatus()).thenReturn("ACTIVE");
@@ -68,9 +69,9 @@ class TicketFeedbackServiceImplTest {
         VisibleScope.Scope scope =
                 switch (scenario) {
                     case "empty" -> VisibleScope.Scope.empty();
-                    case "managedOnly" -> new VisibleScope.Scope(Set.of(), Set.of(7L), Optional.empty());
-                    case "writerOnly" -> new VisibleScope.Scope(Set.of(), Set.of(), Optional.of(WRITER_ID));
-                    default -> new VisibleScope.Scope(Set.of(1L), Set.of(7L), Optional.of(WRITER_ID));
+                    case "managedOnly" -> new VisibleScope.Scope(Set.of(), Set.of(7L), Set.of(7L), Optional.empty());
+                    case "writerOnly" -> new VisibleScope.Scope(Set.of(), Set.of(), Set.of(), Optional.of(WRITER_ID));
+                    default -> new VisibleScope.Scope(Set.of(1L), Set.of(7L), Set.of(7L), Optional.of(WRITER_ID));
                 };
         when(visibleScope.of(user)).thenReturn(scope);
         if (!"empty".equals(scenario)) {
