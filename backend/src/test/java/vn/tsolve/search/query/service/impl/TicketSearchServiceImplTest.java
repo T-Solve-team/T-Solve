@@ -41,7 +41,7 @@ class TicketSearchServiceImplTest {
     private final TicketSearchServiceImpl service = new TicketSearchServiceImpl(visibleScope, ranking, logs);
     private final TSolveUser user =
             new TSolveUser(UUID.randomUUID(), "writer@example.test", "Writer", Set.of(Role.TICKET_RESOLVER));
-    private final VisibleScope.Scope scope = new VisibleScope.Scope(Set.of(7L), Set.of(), Optional.empty());
+    private final VisibleScope.Scope scope = new VisibleScope.Scope(Set.of(7L), Set.of(), Set.of(), Optional.empty());
 
     @Test
     void returnsResultsWhenSearchLogFailsWithoutLoggingQuery_BUG_156() {
