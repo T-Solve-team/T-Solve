@@ -2,6 +2,7 @@ package vn.tsolve.ticket.repository;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -52,6 +53,19 @@ public interface TicketDecisionRepository extends JpaRepository<TicketDecision, 
             @Param("fromInclusive") Instant fromInclusive,
             @Param("toExclusive") Instant toExclusive,
             Pageable page);
+
+    /**
+     * The feedback of the Ticket's newest decision when that decision is NEEDS_UPDATE, so a move that stored no
+     * decision of its own (a rejected new version) never shows an older move's reason; empty otherwise.
+     */
+    @Query(value = """
+            select d.feedback from ticket_decision d
+            where d.ticket_id = :ticketId and d.decision = 'NEEDS_UPDATE'
+              and not exists (select 1 from ticket_decision n where n.ticket_id = d.ticket_id
+                              and (n.decided_at > d.decided_at
+                                   or (n.decided_at = d.decided_at and n.ticket_decision_id > d.ticket_decision_id)))
+            """, nativeQuery = true)
+    Optional<String> findNewestNeedsUpdateReason(@Param("ticketId") UUID ticketId);
 
     interface HistoryRow {
         UUID getDecisionId();

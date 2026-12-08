@@ -33,6 +33,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.ticket.service.TicketDecisionService;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
+import vn.tsolve.ticket.service.TicketReportService;
 
 /**
  * The producers of ticket-review wired to {@code NotificationService.notify} (Task 6): real tenant database for the
@@ -74,6 +75,9 @@ class NotificationSenderPortsIT {
 
     @Autowired
     private SolutionFormTicketService submissions;
+
+    @Autowired
+    private TicketReportService reports;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -124,7 +128,11 @@ class NotificationSenderPortsIT {
         db.update(
                 "DELETE FROM ticket_decision WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE project_id = ?)",
                 project);
+        db.update(
+                "DELETE FROM ticket_report WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE project_id = ?)",
+                project);
         db.update("DELETE FROM ticket WHERE project_id = ?", project);
+        db.update("DELETE FROM user_role WHERE user_id = ?", manager);
         db.update("DELETE FROM project_membership WHERE project_id = ?", project);
         db.update("DELETE FROM project WHERE public_id = ?", project);
         db.update("DELETE FROM department WHERE department_id = ?", department);
@@ -410,6 +418,86 @@ class NotificationSenderPortsIT {
         }
     }
 
+    @Test
+    void AC_001_1_needsUpdateSignalStoresNotificationForAuthorAndProjectManagersWithOneEmailEach() {
+        UUID id = ticket("SRC-557-N1", "PUBLISHED");
+
+        tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, "Low helpful rate: 2 of 6"));
+
+        var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
+        assertThat(rows).extracting(r -> r.get("recipient_account_id")).containsExactlyInAnyOrder(writer, manager);
+        assertThat(rows).allSatisfy(r -> assertThat(r)
+                .containsEntry("type", "SOLUTION_NEEDS_UPDATE")
+                .containsEntry("target_type", "SOLUTION")
+                .containsEntry("target_title", "Login restored")
+                .containsEntry("target_key", "SRC-557-N1")
+                .containsEntry("jira_issue_key", null)
+                .containsEntry("project_name", projectKey)
+                .containsEntry("text", "Low helpful rate: 2 of 6")
+                .containsEntry("read_at", null));
+        assertThat(rows.get(0).get("event_key")).isNotNull();
+        // The type sends an email (N2): one per recipient, with the reason (AC-005.1).
+        assertThat(queued())
+                .extracting(mail -> mail.get("recipient"))
+                .containsExactlyInAnyOrder(writerEmail, managerEmail);
+        assertThat((String) mailOf("SRC-557-N1").get("body_text")).contains("Low helpful rate: 2 of 6");
+    }
+
+    @Test
+    void AC_001_1_manualReportStoresNeedsUpdateNotificationWithTheStoredReason() {
+        UUID id = ticket("SRC-557-N2", "PUBLISHED");
+        db.update("INSERT INTO user_role (user_id, role, assigned_at) VALUES (?, 'PROJECT_MANAGER', now())", manager);
+
+        tenant.runIn(ACME, () -> reports.report(manager, true, id, "The steps no longer work"));
+
+        var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
+        assertThat(rows).extracting(r -> r.get("recipient_account_id")).containsExactlyInAnyOrder(writer, manager);
+        assertThat(rows).allSatisfy(r -> assertThat(r)
+                .containsEntry("type", "SOLUTION_NEEDS_UPDATE")
+                .containsEntry("text", "The steps no longer work"));
+    }
+
+    @Test
+    void AC_001_2_needsUpdateRollbackDoesNotNotify() {
+        UUID id = ticket("SRC-557-N3", "PUBLISHED");
+
+        tenant.runIn(ACME, () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            reports.moveToNeedsUpdate(List.of(id), null, null, "Marked wrong by 2 Resolvers in 30 days");
+            status.setRollbackOnly();
+        }));
+
+        assertThat(notifications(id)).isZero();
+        assertThat(queued()).isEmpty();
+    }
+
+    @Test
+    void AC_001_3_eachMoveToNeedsUpdateHasItsOwnKeySoARepeatedMoveNotifiesAgain() {
+        UUID id = ticket("SRC-557-N4", "PUBLISHED");
+
+        tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, "First signal"));
+        tenant.runIn(ACME, () -> reports.confirmStillRight(List.of(id), REVIEWER_ID, "Still correct"));
+        tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, "Second signal"));
+
+        var rows = db.queryForList(
+                "SELECT text, event_key FROM notification WHERE target_id = ? AND recipient_account_id = ? ORDER BY created_at",
+                id.toString(),
+                manager);
+        assertThat(rows).extracting(r -> r.get("text")).containsExactly("First signal", "Second signal");
+        assertThat(rows.stream().map(r -> r.get("event_key")).distinct()).hasSize(2);
+    }
+
+    @Test
+    void AC_001_1_needsUpdateOfATicketWithoutAWriterAccountNotifiesOnlyTheProjectManagers() {
+        UUID id = ticket("SRC-557-N5", "PUBLISHED");
+        db.update("UPDATE ticket SET writer_id = NULL WHERE ticket_id = ?", id);
+
+        tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, null));
+
+        var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
+        assertThat(rows).extracting(r -> r.get("recipient_account_id")).containsExactly(manager);
+        assertThat(rows.get(0)).containsEntry("text", null);
+    }
+
     private void decide(UUID ticket, Action action, String feedback) {
         tenant.runIn(ACME, () -> decisions.decide(REVIEWER_ID, Set.of(project), List.of(ticket), action, feedback));
     }
@@ -423,13 +511,17 @@ class NotificationSenderPortsIT {
     }
 
     private UUID ticket(String key) {
+        return ticket(key, "PENDING_REVIEW");
+    }
+
+    private UUID ticket(String key, String status) {
         return db.queryForObject("""
                 INSERT INTO ticket (source_ticket_id, project_id, source, status, writer_id, title, symptoms,
                                     root_cause, resolution_steps, scope, review_due_date)
-                VALUES (?, ?, 'SOLUTION_FORM', 'PENDING_REVIEW', ?, 'Login restored', 'Login failed', 'Token',
+                VALUES (?, ?, 'SOLUTION_FORM', ?, ?, 'Login restored', 'Login failed', 'Token',
                         'Refresh token', 'Users', '2026-12-31')
                 RETURNING ticket_id
-                """, UUID.class, key, project, writer);
+                """, UUID.class, key, project, status, writer);
     }
 
     private UUID decisionId(UUID ticket) {
