@@ -2856,3 +2856,7 @@
 {"ts":"2026-12-08T13:04:50.846Z","type":"feature-status","module":"ai","feature":"draft-on-resolve","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T13:16:04.811Z","type":"commit-recorded","module":"ai","repo":"default","sha":"189f931c6e9c2bf54388e572d6179c5859a8e82d"}
 {"ts":"2026-12-08T13:16:05.132Z","type":"feature-status","module":"ai","feature":"draft-on-resolve","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T13:16:05.836Z","type":"feature-status","module":"ai","feature":"merge-candidate","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T13:33:51.850Z","type":"commit-recorded","module":"ai","repo":"default","sha":"485ab6bc7bf8f761ff4d942b307e6af892e233c4"}
+{"ts":"2026-12-08T13:33:52.387Z","type":"feature-status","module":"ai","feature":"merge-candidate","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T13:33:52.879Z","type":"feature-status","module":"ai","feature":"sensitive-data-scan","from":"pending","to":"in-progress"}
