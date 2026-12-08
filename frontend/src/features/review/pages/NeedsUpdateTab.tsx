@@ -3,6 +3,7 @@ import { Button, Flex, Select, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useSession } from '@/shared/auth';
+import type { TableSort } from '@/shared/lib';
 import { useListSearchParams } from '@/shared/routing';
 import { ConfirmDialog } from '@/shared/ui';
 import { AssignUpdateModal } from '../components/AssignUpdateModal';
@@ -34,9 +35,33 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
   const query = useNeedsUpdateTickets({ departmentId, ...list.apiPaging });
   const withdraw = useWithdrawNeedsUpdateAction();
 
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selection, setSelection] = useState<string[]>([]);
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
   const submitting = useRef(false);
+
+  const viewKey = [
+    departmentId ?? 'all',
+    list.apiPaging.page,
+    list.apiPaging.size,
+    ...list.apiPaging.sort,
+  ].join('|');
+  const [prevViewKey, setPrevViewKey] = useState(viewKey);
+  const viewChanged = prevViewKey !== viewKey;
+  if (viewChanged) {
+    setPrevViewKey(viewKey);
+    if (selection.length > 0) setSelection([]);
+  }
+
+  const rows = query.data?.content;
+  const visibleIds =
+    rows && !query.isPlaceholderData ? new Set(rows.map((row) => row.ticketId)) : null;
+  const selectedIds = viewChanged
+    ? []
+    : visibleIds
+      ? selection.filter((id) => visibleIds.has(id))
+      : selection;
+  // Persist pruning so a ticket returning later is not silently selected again.
+  if (!viewChanged && selectedIds.length !== selection.length) setSelection(selectedIds);
 
   const hasValidSelection = selectedIds.length > 0 && selectedIds.length <= MAX_REVIEW_SELECTION;
   const isBusy = withdraw.isPending || openDialog !== null || query.isError;
@@ -44,12 +69,22 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
 
   function finishAction() {
     setOpenDialog(null);
-    setSelectedIds([]);
+    setSelection([]);
   }
 
   function handleDepartmentChange(value: string) {
     list.setFilter('departmentId', value === 'ALL' ? null : value);
-    setSelectedIds([]);
+    setSelection([]);
+  }
+
+  function handlePageChange(nextPage: number) {
+    list.setPage(nextPage);
+    setSelection([]);
+  }
+
+  function handleSortChange(nextSort: TableSort | null) {
+    list.setSort(nextSort);
+    setSelection([]);
   }
 
   function runWithdraw() {
@@ -125,12 +160,12 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
           error={query.isError ? query.error : null}
           onRetry={() => void query.refetch()}
           page={list.page}
-          onPageChange={list.setPage}
+          onPageChange={handlePageChange}
           sort={list.sort}
-          onSortChange={list.setSort}
+          onSortChange={handleSortChange}
           selectedIds={selectedIds}
           isDisabled={isBusy}
-          onSelectionChange={setSelectedIds}
+          onSelectionChange={setSelection}
         />
       </div>
 

@@ -1653,7 +1653,7 @@ paths:
       tags: [review]
       operationId: getReviewHistory
       summary: Read-only decision history of managed Projects (KAN-159).
-      description: Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. Returns stored decisions including APPROVE, REJECT, REQUEST_CHANGES, SEND_BACK, NEEDS_UPDATE and STILL_RIGHT; a NEEDS_UPDATE decision with no user has actorId null and actorName "T-Solve" (AC-018.6).
+      description: Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. UNPUBLISH and REPUBLISH filters return an empty page. Returns stored decisions including APPROVE, REJECT, REQUEST_CHANGES, SEND_BACK, NEEDS_UPDATE and STILL_RIGHT; a NEEDS_UPDATE decision with no user has actorId null and actorName "T-Solve" (AC-018.6).
       parameters:
         - name: departmentId
           in: query

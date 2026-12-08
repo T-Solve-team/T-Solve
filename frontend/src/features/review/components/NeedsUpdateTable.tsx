@@ -124,7 +124,6 @@ export function NeedsUpdateTable({
       scrollX={TABLE_WIDTH}
       rowSelection={{
         selectedRowKeys: selectedIds,
-        preserveSelectedRowKeys: true,
         columnWidth: 48,
         onChange: (keys) => onSelectionChange(keys.map(String)),
         getCheckboxProps: (t) => ({

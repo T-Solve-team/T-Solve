@@ -256,4 +256,137 @@ describe('NeedsUpdateTab', () => {
     expect(await screen.findByText(msg('MSG22'))).toBeInTheDocument();
     expect(calls).toBe(1);
   });
+
+  it('AC-018.8 clears selection when changing pages', async () => {
+    server.use(
+      http.get('*/api/v1/needs-update-tickets', ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get('page') ?? '0');
+        const content =
+          page === 0
+            ? [
+                {
+                  ticketId: NEEDS_UPDATE_TICKET_IDS.first,
+                  sourceTicketId: 'ITSUP-2001',
+                  version: 1,
+                  title: 'Outlook keeps asking for password after M365 migration',
+                  project: {
+                    projectId: '00000000-0000-4000-8000-000000000101',
+                    name: 'IT Support',
+                  },
+                  department: {
+                    departmentId: '00000000-0000-4000-8000-0000000000d1',
+                    name: 'IT',
+                  },
+                  writerName: 'Nguyễn Thị Thu Hà',
+                  enteredNeedsUpdateAt: '2026-10-10T08:00:00Z',
+                  reportCount: 2,
+                  helpfulRate: 0.33,
+                  ratingCount: 6,
+                  wrongMarkCount: 2,
+                  assigneeId: null,
+                  assigneeName: null,
+                  openVersionStatus: null,
+                },
+              ]
+            : [
+                {
+                  ticketId: NEEDS_UPDATE_TICKET_IDS.second,
+                  sourceTicketId: 'ITNET-2002',
+                  version: 2,
+                  title: 'Meeting room 7A display does not detect laptops',
+                  project: {
+                    projectId: '00000000-0000-4000-8000-000000000102',
+                    name: 'IT Network',
+                  },
+                  department: {
+                    departmentId: '00000000-0000-4000-8000-0000000000d1',
+                    name: 'IT',
+                  },
+                  writerName: 'Phạm Quốc Bảo',
+                  enteredNeedsUpdateAt: '2026-10-11T09:30:00Z',
+                  reportCount: 0,
+                  helpfulRate: null,
+                  ratingCount: 0,
+                  wrongMarkCount: 3,
+                  assigneeId: null,
+                  assigneeName: null,
+                  openVersionStatus: 'DRAFT',
+                },
+              ];
+        return HttpResponse.json({
+          content,
+          page: { size: 20, number: page, totalElements: 21, totalPages: 2 },
+        });
+      }),
+    );
+
+    const view = renderNeedsUpdateTab();
+    await screen.findByText('ITSUP-2001 v1');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select ITSUP-2001' }));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Withdraw' })).toBeEnabled();
+
+    fireEvent.click(screen.getByTitle('2'));
+
+    await waitFor(() => expect(view.router.state.location.search).toContain('page=2'));
+    expect(await screen.findByText('ITNET-2002 v2')).toBeInTheDocument();
+    expect(screen.getByText('0 selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select ITNET-2002' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Withdraw' })).toBeDisabled();
+  });
+
+  it('AC-018.10 drops a stale selected id after a refused action and keeps remaining rows selected', async () => {
+    renderNeedsUpdateTab();
+    await screen.findByText('ITSUP-2001 v1');
+    await screen.findByText('ITSUP-2003 v1');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select ITSUP-2001' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select ITSUP-2003' }));
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Assign update' })).toBeDisabled();
+
+    const staleTicket = reviewStore.tickets.find(
+      (ticket) => ticket.ticketId === NEEDS_UPDATE_TICKET_IDS.first,
+    );
+    if (!staleTicket) throw new Error('Missing Needs update fixture');
+    staleTicket.status = 'UNPUBLISHED';
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Withdraw' }));
+
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('ITSUP-2001 v1')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('1 selected')).toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: 'Select ITSUP-2003' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Assign update' })).toBeEnabled();
+  });
+
+  it('AC-018.9 shows MSG02 and sends nothing when Still right reason exceeds 1,000 characters', async () => {
+    let calls = 0;
+    server.use(
+      http.post('*/api/v1/reviews/still-right', () => {
+        calls += 1;
+        return HttpResponse.json({ count: 1 });
+      }),
+    );
+
+    renderNeedsUpdateTab();
+    await screen.findByText('ITSUP-2001 v1');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select ITSUP-2001' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Still right' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'a'.repeat(1001) },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    expect(
+      await within(dialog).findByText(msg('MSG02', { field_name: 'Reason', max_length: 1000 })),
+    ).toBeInTheDocument();
+    expect(calls).toBe(0);
+  });
 });
