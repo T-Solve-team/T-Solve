@@ -2858,3 +2858,5 @@
 {"ts":"2026-12-08T14:16:41.648Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-backend","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T16:05:19.250Z","type":"feature-status","module":"ticket-repository","feature":"solution-versions-detail","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T16:05:19.281Z","type":"feature-status","module":"ticket-repository","feature":"solution-versions-detail","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T16:17:09.534Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-web","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T16:17:09.566Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-web","from":"in-progress","to":"evaluating"}

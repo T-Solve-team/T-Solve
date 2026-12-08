@@ -8,6 +8,7 @@ import { ReplacedByNotice } from '../components/ReplacedByNotice';
 import { ReportOutdatedButton } from '../components/ReportOutdatedButton';
 import { SolutionScopeTag } from '../components/SolutionScopeTag';
 import { TicketPublicationActions } from '../components/TicketPublicationActions';
+import { UpdateSolutionButton } from '../components/UpdateSolutionButton';
 import { VersionList } from '../components/VersionList';
 
 export function TicketDetailPage() {
@@ -18,6 +19,7 @@ export function TicketDetailPage() {
       <NeedsUpdateWarning key={`needs-update-${ticketId}`} ticketId={ticketId} />
       <Flex gap="small" wrap>
         <TicketPublicationActions key={ticketId} ticketId={ticketId} />
+        <UpdateSolutionButton key={`update-${ticketId}`} ticketId={ticketId} />
         <ReportOutdatedButton key={`report-${ticketId}`} ticketId={ticketId} />
         <GiveFeedbackButton key={`feedback-${ticketId}`} ticketId={ticketId} />
       </Flex>

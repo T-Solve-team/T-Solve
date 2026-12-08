@@ -337,9 +337,9 @@
         "needs-update-report": "evaluating",
         "update-solution-backend": "evaluating",
         "solution-versions-detail": "evaluating",
-        "update-solution-web": "pending"
+        "update-solution-web": "evaluating"
       },
-      "lastUpdated": "2026-12-08T16:05:19.280Z",
+      "lastUpdated": "2026-12-08T16:17:09.565Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
