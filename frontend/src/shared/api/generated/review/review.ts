@@ -25,12 +25,16 @@ import type {
 import type {
   AiReviewResult,
   ApproveTicketsRequest,
+  AssignUpdateRequest,
   ExpiredTicketPage,
   GetExpiredTicketIdsParams,
   GetExpiredTicketsParams,
   GetReviewHistoryParams,
   GetReviewQueueParams,
   GetReviewQueueTicketIdsParams,
+  ListNeedsUpdateTicketsParams,
+  NeedsUpdateAssignee,
+  NeedsUpdateTicketPage,
   ProblemResponse,
   RejectTicketsRequest,
   RequestChangesRequest,
@@ -38,6 +42,7 @@ import type {
   ReviewHistoryPage,
   ReviewQueuePage,
   ReviewTicketDetail,
+  StillRightRequest,
   TicketIdList,
 } from '../model';
 
@@ -316,7 +321,7 @@ export const getGetReviewHistoryUrl = (params?: GetReviewHistoryParams) => {
 };
 
 /**
- * Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. Production returns the stored Approve, Reject and Request Changes decisions; the other decision values return an empty page.
+ * Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. Returns stored decisions including APPROVE, REJECT, REQUEST_CHANGES, SEND_BACK, NEEDS_UPDATE and STILL_RIGHT; a NEEDS_UPDATE decision with no user has actorId null and actorName "T-Solve" (AC-018.6).
  * @summary Read-only decision history of managed Projects (KAN-159).
  */
 export const getReviewHistory = async (
@@ -738,6 +743,530 @@ export function useGetExpiredTicketIds<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getListNeedsUpdateTicketsUrl = (params?: ListNeedsUpdateTicketsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['sort'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/needs-update-tickets?${stringifiedParams}`
+    : `/api/v1/needs-update-tickets`;
+};
+
+/**
+ * Returns only Tickets in NEEDS_UPDATE of Projects managed by the signed-in Project Manager in the current
+ * Workspace. An optional Department narrows those Projects; a Department without a managed Project returns an
+ * empty page. Signals (reportCount, helpfulRate, ratingCount, wrongMarkCount) are counted since the Ticket's
+ * last STILL_RIGHT decision. Sort by enteredAt (default ascending), sourceTicketId, title or project, ascending
+ * or descending, with ticket UUID as tie-breaker. Unknown sort fields or directions, negative page or size
+ * outside 1–100 return 400 MSG06.
+ * @summary Tickets in Needs update of the Projects the caller is Project Manager of (STORY-018, AC-018.1).
+ */
+export const listNeedsUpdateTickets = async (
+  params?: ListNeedsUpdateTicketsParams,
+  options?: Parameters<typeof http>[1],
+): Promise<NeedsUpdateTicketPage> => {
+  return http<NeedsUpdateTicketPage>(getListNeedsUpdateTicketsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListNeedsUpdateTicketsQueryKey = (params?: ListNeedsUpdateTicketsParams) => {
+  return [`/api/v1/needs-update-tickets`, ...(params ? [params] : [])] as const;
+};
+
+export const getListNeedsUpdateTicketsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listNeedsUpdateTickets>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListNeedsUpdateTicketsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateTickets>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListNeedsUpdateTicketsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listNeedsUpdateTickets>>> = ({ signal }) =>
+    listNeedsUpdateTickets(params, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listNeedsUpdateTickets>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListNeedsUpdateTicketsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listNeedsUpdateTickets>>
+>;
+export type ListNeedsUpdateTicketsQueryError = ErrorType<ProblemResponse>;
+
+export function useListNeedsUpdateTickets<
+  TData = Awaited<ReturnType<typeof listNeedsUpdateTickets>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params: undefined | ListNeedsUpdateTicketsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateTickets>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listNeedsUpdateTickets>>,
+          TError,
+          Awaited<ReturnType<typeof listNeedsUpdateTickets>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListNeedsUpdateTickets<
+  TData = Awaited<ReturnType<typeof listNeedsUpdateTickets>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListNeedsUpdateTicketsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateTickets>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listNeedsUpdateTickets>>,
+          TError,
+          Awaited<ReturnType<typeof listNeedsUpdateTickets>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListNeedsUpdateTickets<
+  TData = Awaited<ReturnType<typeof listNeedsUpdateTickets>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListNeedsUpdateTicketsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateTickets>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Tickets in Needs update of the Projects the caller is Project Manager of (STORY-018, AC-018.1).
+ */
+
+export function useListNeedsUpdateTickets<
+  TData = Awaited<ReturnType<typeof listNeedsUpdateTickets>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListNeedsUpdateTicketsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateTickets>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListNeedsUpdateTicketsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListNeedsUpdateAssigneesUrl = (ticketId: string) => {
+  return `/api/v1/needs-update-tickets/${ticketId}/assignees`;
+};
+
+/**
+ * Active accounts of the signed-in Workspace holding TICKET_RESOLVER or PROJECT_MANAGER that may open the
+ * Ticket (access to the Ticket's Department), ordered by name. The Ticket must be in NEEDS_UPDATE in a Project
+ * the caller manages: 401 unauthenticated, 403 MSG08 unmanaged Project or non-Project Manager, 404 MSG04 missing
+ * in this Workspace, 409 MSG06 not in NEEDS_UPDATE.
+ * @summary Accounts eligible to be assigned the update of a Needs update ticket (STORY-018, D-R6).
+ */
+export const listNeedsUpdateAssignees = async (
+  ticketId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<NeedsUpdateAssignee[]> => {
+  return http<NeedsUpdateAssignee[]>(getListNeedsUpdateAssigneesUrl(ticketId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListNeedsUpdateAssigneesQueryKey = (ticketId: string) => {
+  return [`/api/v1/needs-update-tickets/${ticketId}/assignees`] as const;
+};
+
+export const getListNeedsUpdateAssigneesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listNeedsUpdateAssignees>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateAssignees>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListNeedsUpdateAssigneesQueryKey(ticketId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listNeedsUpdateAssignees>>> = ({
+    signal,
+  }) => listNeedsUpdateAssignees(ticketId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: ticketId !== null && ticketId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listNeedsUpdateAssignees>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListNeedsUpdateAssigneesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listNeedsUpdateAssignees>>
+>;
+export type ListNeedsUpdateAssigneesQueryError = ErrorType<ProblemResponse>;
+
+export function useListNeedsUpdateAssignees<
+  TData = Awaited<ReturnType<typeof listNeedsUpdateAssignees>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateAssignees>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listNeedsUpdateAssignees>>,
+          TError,
+          Awaited<ReturnType<typeof listNeedsUpdateAssignees>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListNeedsUpdateAssignees<
+  TData = Awaited<ReturnType<typeof listNeedsUpdateAssignees>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateAssignees>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listNeedsUpdateAssignees>>,
+          TError,
+          Awaited<ReturnType<typeof listNeedsUpdateAssignees>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListNeedsUpdateAssignees<
+  TData = Awaited<ReturnType<typeof listNeedsUpdateAssignees>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateAssignees>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Accounts eligible to be assigned the update of a Needs update ticket (STORY-018, D-R6).
+ */
+
+export function useListNeedsUpdateAssignees<
+  TData = Awaited<ReturnType<typeof listNeedsUpdateAssignees>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listNeedsUpdateAssignees>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListNeedsUpdateAssigneesQueryOptions(ticketId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getAssignUpdateUrl = () => {
+  return `/api/v1/reviews/assign-update`;
+};
+
+/**
+ * Sets update_assignee_id on the Ticket (replacing any earlier assignee) and records one ASSIGN_UPDATE audit
+ * entry. Checked in order: 401 unauthenticated, 404 MSG04 missing in this Workspace, 403 MSG08 unmanaged Project
+ * or non-Project Manager, 409 MSG06 Ticket not in NEEDS_UPDATE, 400 MSG06 invalid input or assignee not allowed
+ * by D-R6. On any refusal nothing is stored.
+ * @summary Assigns an eligible account to update a Needs update ticket (STORY-018, AC-018.2).
+ */
+export const assignUpdate = async (
+  assignUpdateRequest: AssignUpdateRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getAssignUpdateUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assignUpdateRequest),
+  });
+};
+
+export const getAssignUpdateMutationKey = () => ['assignUpdate'] as const;
+
+export const getAssignUpdateMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof assignUpdate>>,
+    TError,
+    AssignUpdateMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof assignUpdate>>,
+  TError,
+  AssignUpdateMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAssignUpdateMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof assignUpdate>>,
+    AssignUpdateMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return assignUpdate(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AssignUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof assignUpdate>>>;
+export type AssignUpdateMutationBody = AssignUpdateRequest;
+export type AssignUpdateMutationError = ErrorType<ProblemResponse>;
+export type AssignUpdateMutationVariables = { data: AssignUpdateRequest };
+
+/**
+ * @summary Assigns an eligible account to update a Needs update ticket (STORY-018, AC-018.2).
+ */
+export const useAssignUpdate = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof assignUpdate>>,
+      TError,
+      AssignUpdateMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof assignUpdate>>,
+  TError,
+  AssignUpdateMutationVariables,
+  TContext
+> => {
+  return useMutation(getAssignUpdateMutationOptions(options), queryClient);
+};
+export const getMarkStillRightUrl = () => {
+  return `/api/v1/reviews/still-right`;
+};
+
+/**
+ * Validate and authorize the entire unique 1–500 UUID batch with one nonblank reason of at most 1,000 characters
+ * in the signed-in Workspace. Only NEEDS_UPDATE tickets of Projects the caller manages that have no open new
+ * version are eligible. Atomically moves every Ticket to PUBLISHED and records one STILL_RIGHT decision per
+ * Ticket with the caller and the reason (resetting signals from that time). Invalid shapes or blank/oversized
+ * reason return 400, missing Workspace tickets return 404 MSG04, unmanaged Projects return 403 MSG08, and a
+ * Ticket not in NEEDS_UPDATE or with an open new version returns 409 MSG06; every refused batch leaves all
+ * tickets and decisions unchanged.
+ * @summary Confirms Needs update tickets are still right and publishes them again (STORY-018, AC-018.4).
+ */
+export const markStillRight = async (
+  stillRightRequest: StillRightRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<ReviewDecisionResult> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<ReviewDecisionResult>(getMarkStillRightUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(stillRightRequest),
+  });
+};
+
+export const getMarkStillRightMutationKey = () => ['markStillRight'] as const;
+
+export const getMarkStillRightMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof markStillRight>>,
+    TError,
+    MarkStillRightMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof markStillRight>>,
+  TError,
+  MarkStillRightMutationVariables,
+  TContext
+> => {
+  const mutationKey = getMarkStillRightMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof markStillRight>>,
+    MarkStillRightMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return markStillRight(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MarkStillRightMutationResult = NonNullable<Awaited<ReturnType<typeof markStillRight>>>;
+export type MarkStillRightMutationBody = StillRightRequest;
+export type MarkStillRightMutationError = ErrorType<ProblemResponse>;
+export type MarkStillRightMutationVariables = { data: StillRightRequest };
+
+/**
+ * @summary Confirms Needs update tickets are still right and publishes them again (STORY-018, AC-018.4).
+ */
+export const useMarkStillRight = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof markStillRight>>,
+      TError,
+      MarkStillRightMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof markStillRight>>,
+  TError,
+  MarkStillRightMutationVariables,
+  TContext
+> => {
+  return useMutation(getMarkStillRightMutationOptions(options), queryClient);
+};
 export const getSendBackTicketsUrl = () => {
   return `/api/v1/reviews/send-back`;
 };

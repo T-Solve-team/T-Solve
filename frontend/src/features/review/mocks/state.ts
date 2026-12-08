@@ -1,5 +1,5 @@
-import type { ReviewHistoryDecision, TicketStatus } from '@/shared/api';
-import { seedReviewTickets } from './data';
+import type { ReviewHistoryDecision } from '@/shared/api';
+import { seedReviewTickets, type MockTicketStatus } from './data';
 
 export type ReviewHistoryEntry = {
   decisionId: string;
@@ -8,8 +8,8 @@ export type ReviewHistoryEntry = {
   actorName: string;
   action: ReviewHistoryDecision;
   timestamp: string;
-  beforeStatus: TicketStatus;
-  afterStatus: TicketStatus;
+  beforeStatus: MockTicketStatus;
+  afterStatus: MockTicketStatus;
   reason: string | null;
   comment: string | null;
 };
