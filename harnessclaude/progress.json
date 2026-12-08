@@ -434,15 +434,15 @@
         "nullable-cited-sections": "passing",
         "answer-quality-kan-492": "evaluating",
         "issue-access-api": "evaluating",
-        "create-issue-ui": "pending"
+        "create-issue-ui": "evaluating"
       },
-      "lastUpdated": "2026-12-08T05:35:54.857Z",
+      "lastUpdated": "2026-12-08T06:10:52.008Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "01fef0c52a159bd71f98944c29c0d334982fa9a1"
+        "default": "2a534818e83ef72d109efcc49260ac859eacdd3c"
       }
     },
     "jira-app": {
