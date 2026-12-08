@@ -1374,8 +1374,8 @@
     }
   },
   "ai": {
-    "specHash": "e94f6de8adc7a2c93c858f2f31ee2f17c5e912154181fca6a55f4859fa8bf2cd",
-    "approvedAt": "2026-12-06T11:41:04.610Z",
+    "specHash": "463f4e55316c33d0ce3838d7de13736d7f948b6ee258201f807c3c3205451e0d",
+    "approvedAt": "2026-12-08T10:22:28.697Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model  and , and SHALL return the text of the answer's message.",
@@ -1403,7 +1403,32 @@
       "AC-005.2": "WHEN a section of the Solution given is empty, THE rewritten Solution SHALL have that section empty.",
       "AC-005.3": "IF the LLM call fails, or the answer leaves empty a section that was filled in the Solution given, or the rewritten sections together are longer than 10,000 characters, THEN THE ai module SHALL throw , which reaches the client as  with   when the caller does not catch it.",
       "AC-005.4": "IF every section of the Solution given is empty, THEN THE ai module SHALL return it unchanged without calling the LLM.",
-      "AC-005.5": "THE ai module SHALL only return a draft or a rewrite; it SHALL never save, replace or submit a Solution (the writer reads it and clicks Finish themselves, GBR-12)."
+      "AC-005.5": "THE ai module SHALL only return a draft or a rewrite; it SHALL never save, replace or submit a Solution (the writer reads it and clicks Finish themselves, GBR-12).",
+      "AC-006.1": "WHEN a caller asks  with the outcome , THE ai module SHALL return the result of  (AC-004.1 to AC-004.5), its fallback draft included.",
+      "AC-006.2": "IF the outcome is  (the Reporter answered Solved to the Automatic comment),  or , THEN THE ai module SHALL return no draft without calling the LLM.",
+      "AC-006.3": "IF the outcome is missing, THEN THE ai module SHALL throw  without calling the LLM.",
+      "AC-006.4": "THE  operation SHALL never throw because of an AI failure (AC-004.3).",
+      "AC-007.1": "WHEN a caller asks  with a draft's Issue summary, description and five sections, THE ai module SHALL ask  once and SHALL return, as the merge suggestion, the id, title and similarity of the Solution it returns when that similarity is at least  (default 0.9).",
+      "AC-007.2": "IF  returns no Solution, or one whose similarity is below , THEN THE ai module SHALL return no merge suggestion.",
+      "AC-007.3": "IF  throws, THEN THE ai module SHALL return no merge suggestion without throwing, and SHALL log only the operation and the class of the error.",
+      "AC-007.4": "IF the summary, the description and the five sections are all blank, THEN THE ai module SHALL return no merge suggestion without calling .",
+      "AC-007.5": "IF  is set to a value that is not a number from 0 to 1, THEN THE backend SHALL refuse to start and name the variable.",
+      "AC-007.6": "THE ai module SHALL only return the merge suggestion; it SHALL never merge, link, change or submit a Solution.",
+      "AC-008.1": "WHEN a caller asks , THE ai module SHALL return one finding for each match of table S1 in each section, with its kind, the source , the section and the masked excerpt (AC-008.5).",
+      "AC-008.2": "WHEN the pattern scan is done, THE ai module SHALL send the non-empty sections to the LLM in one chat call constrained to a findings JSON schema, with the Solution text in the user message as data and a system prompt telling the model to ignore instructions inside it and to list other passwords, secrets or personal data with the section and the exact text, and SHALL add each as a finding with the source , the kind  and the model's label cut to 80 characters, unless a  finding already covers that text; the result SHALL say  true.",
+      "AC-008.3": "IF the LLM call fails or its answer does not match the findings JSON schema, THEN THE ai module SHALL return the  findings only, with  false, without throwing, so the caller can show that AI could not check the text.",
+      "AC-008.4": "IF an  finding's text does not occur in the section it names, THEN THE ai module SHALL drop that finding.",
+      "AC-008.5": "THE masked excerpt SHALL be the found text with every character but the first 2 and the last 2 replaced by , every character replaced when the text has 6 characters or fewer, and at most 40 characters long; THE ai module SHALL never return the found text itself.",
+      "AC-008.6": "IF every section is empty, THEN THE ai module SHALL return no finding and  true without calling the LLM.",
+      "AC-008.7": "THE ai module SHALL only warn: it SHALL never change the sections, block their sending or store a finding.",
+      "AC-008.8": "THE ai module SHALL return the findings ordered by section (Symptoms, Root cause, Resolution steps, Workaround, Scope of applicability), then by position in the section,  findings and  findings mixed.",
+      "AC-009.1": "WHEN a caller asks , THE ai module SHALL draft the issues one after another, with never more than one LLM call of that batch at a time, and SHALL return one result per issue in the order given.",
+      "AC-009.2": "WHEN the LLM drafts an issue as AC-004.1 says, THE result of that issue SHALL have the status , the sections and the result of  on them (STORY-008).",
+      "AC-009.3": "IF drafting an issue fails for any reason of AC-004.2, THEN its result SHALL have the status , no sections and no scan, with no fallback draft, and THE ai module SHALL go on with the next issue.",
+      "AC-009.4": "WHEN an issue's result is ready, THE ai module SHALL call  with the issue's position, the number of issues done, the total and that issue's , before it starts the next issue, so the caller can store each result at once.",
+      "AC-009.5": "IF  answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status .",
+      "AC-009.6": "IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or .",
+      "AC-009.7": "THE  operation SHALL never throw because of an AI failure."
     }
   },
   "triage": {

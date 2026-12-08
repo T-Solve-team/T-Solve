@@ -646,9 +646,13 @@
         "solution-draft": "passing",
         "solution-rewrite": "passing",
         "solution-review-fixes": "passing",
-        "draft-leaves-unknown-empty": "passing"
+        "draft-leaves-unknown-empty": "passing",
+        "draft-on-resolve": "pending",
+        "merge-candidate": "pending",
+        "sensitive-data-scan": "pending",
+        "batch-ai-fill": "pending"
       },
-      "lastUpdated": "2026-11-27T12:12:11.102Z",
+      "lastUpdated": "2026-12-08T10:25:14.350Z",
       "branch": "feat/ai",
       "repos": [
         "default"
