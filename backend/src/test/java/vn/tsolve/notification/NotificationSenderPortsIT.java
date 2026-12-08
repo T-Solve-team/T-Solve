@@ -498,6 +498,72 @@ class NotificationSenderPortsIT {
         assertThat(rows.get(0)).containsEntry("text", null);
     }
 
+    @Test
+    void AC_001_1_updateAssignmentNotifiesTheAssigneeOnceAndAReassignmentNotifiesTheNewAssignee() {
+        UUID id = ticket("SRC-557-U1", "NEEDS_UPDATE");
+        UUID first = resolver("Bao");
+        UUID second = resolver("Chi");
+
+        assign(id, first);
+
+        var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("recipient_account_id", first)
+                .containsEntry("type", "SOLUTION_UPDATE_ASSIGNED")
+                .containsEntry("target_type", "SOLUTION")
+                .containsEntry("target_key", "SRC-557-U1")
+                .containsEntry("target_title", "Login restored")
+                .containsEntry("project_name", projectKey);
+        assertThat(rows.get(0).get("event_key").toString()).startsWith("update-assigned:" + id + ":");
+        assertThat(queued()).extracting(mail -> mail.get("recipient")).containsExactly(first + "@example.test");
+
+        assign(id, second);
+
+        assertThat(db.queryForList(
+                        "SELECT recipient_account_id FROM notification WHERE target_id = ? ORDER BY created_at",
+                        UUID.class,
+                        id.toString()))
+                .containsExactly(first, second);
+        db.update("DELETE FROM notification WHERE recipient_account_id IN (?, ?)", first, second);
+        db.update("DELETE FROM project_membership WHERE user_id IN (?, ?)", first, second);
+        db.update("DELETE FROM user_role WHERE user_id IN (?, ?)", first, second);
+        db.update("DELETE FROM app_user WHERE id IN (?, ?)", first, second);
+    }
+
+    @Test
+    void AC_001_5_aFailingNotificationDoesNotUndoTheAssignment() {
+        UUID id = ticket("SRC-557-U2", "NEEDS_UPDATE");
+        UUID assignee = resolver("Dung");
+        // A blank title makes notify reject the call after the assignment has committed (N9).
+        db.update("UPDATE ticket SET title = ' ' WHERE ticket_id = ?", id);
+
+        assign(id, assignee);
+
+        assertThat(db.queryForObject("SELECT update_assignee_id FROM ticket WHERE ticket_id = ?", UUID.class, id))
+                .isEqualTo(assignee);
+        assertThat(notifications(id)).isZero();
+        db.update("DELETE FROM project_membership WHERE user_id = ?", assignee);
+        db.update("DELETE FROM user_role WHERE user_id = ?", assignee);
+        db.update("DELETE FROM app_user WHERE id = ?", assignee);
+    }
+
+    private void assign(UUID ticket, UUID assignee) {
+        tenant.runIn(ACME, () -> decisions.assignUpdate(REVIEWER_ID, Set.of(project), ticket, assignee));
+    }
+
+    /** An Active Resolver with a Project membership, so the assignee rules of AC-018.2 pass. */
+    private UUID resolver(String name) {
+        UUID id = UUID.randomUUID();
+        account(id, id + "@example.test", name);
+        db.update("INSERT INTO user_role (user_id, role, assigned_at) VALUES (?, 'TICKET_RESOLVER', now())", id);
+        db.update(
+                "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?, 'MEMBER')",
+                id,
+                project);
+        return id;
+    }
+
     private void decide(UUID ticket, Action action, String feedback) {
         tenant.runIn(ACME, () -> decisions.decide(REVIEWER_ID, Set.of(project), List.of(ticket), action, feedback));
     }
