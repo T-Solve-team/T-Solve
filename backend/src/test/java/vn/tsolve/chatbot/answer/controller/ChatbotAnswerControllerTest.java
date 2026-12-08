@@ -88,7 +88,7 @@ class ChatbotAnswerControllerTest {
 
     @Test
     @WithTSolveUser
-    void ignoresHistoryOnAWebQuestionAndPassesTheConversation_AC_007_3_AC_013_2() throws Exception {
+    void returnsWebAnswerWithItsConversationAndNoJiraIssue_AC_007_3_AC_013_2_AC_017_3() throws Exception {
         UUID session = UUID.randomUUID();
         when(answers.ask(any(), any()))
                 .thenReturn(new ChatbotAnswerResponse(ANSWER_ID, Outcome.NO_SOURCE, "", List.of(), session, null));
@@ -99,7 +99,8 @@ class ChatbotAnswerControllerTest {
                         .content(
                                 "{\"question\":\"question\",\"chatSessionId\":\"" + session + "\",\"history\":[null]}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.chatSessionId").value(session.toString()));
+                .andExpect(jsonPath("$.chatSessionId").value(session.toString()))
+                .andExpect(jsonPath("$.jiraIssue").doesNotHaveJsonPath());
         verify(answers).ask(any(), eq(new ChatbotAskRequest("question", session.toString())));
     }
 
@@ -139,7 +140,7 @@ class ChatbotAnswerControllerTest {
                         "Answer [1]",
                         List.of(
                                 new TicketSolutionCitation(
-                                        1, new CitedSolution("symptoms", "cause", "steps", null, "scope")),
+                                        1, new CitedSolution("symptoms", "cause", "steps", null, "scope", "PUBLISHED")),
                                 new WikiDocumentCitation(2, ANSWER_ID, "Policy"))));
         mvc.perform(post(PATH)
                         .with(authentication(new UsernamePasswordAuthenticationToken(user, null, user.authorities())))
@@ -168,7 +169,9 @@ class ChatbotAnswerControllerTest {
                         List.of(
                                 new WikiDocumentCitation(1, document, "Policy"),
                                 new TicketSolutionCitation(
-                                        3, new CitedSolution("symptoms", "cause", "steps", "workaround", "scope")))));
+                                        3,
+                                        new CitedSolution(
+                                                "symptoms", "cause", "steps", "workaround", "scope", "PUBLISHED")))));
         mvc.perform(post(PATH)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

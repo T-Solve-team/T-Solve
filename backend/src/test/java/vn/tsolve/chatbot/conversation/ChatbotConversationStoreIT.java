@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -47,6 +50,7 @@ import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse.Outcome;
 import vn.tsolve.chatbot.answer.dto.ChatbotAskRequest;
 import vn.tsolve.chatbot.answer.dto.ChatbotTurnRequest;
+import vn.tsolve.chatbot.answer.dto.TicketSolutionCitation;
 import vn.tsolve.chatbot.answer.repository.ChatbotAnswerRepository;
 import vn.tsolve.chatbot.answer.service.ChatbotAnswerService;
 import vn.tsolve.chatbot.answer.service.ChatbotRetrieval;
@@ -55,10 +59,14 @@ import vn.tsolve.chatbot.conversation.exception.ChatbotConversationNotFoundExcep
 import vn.tsolve.chatbot.conversation.repository.ChatMessageRepository;
 import vn.tsolve.chatbot.conversation.repository.ChatSessionRepository;
 import vn.tsolve.chatbot.conversation.service.impl.ChatConversationServiceImpl;
+import vn.tsolve.chatbot.conversation.service.impl.ChatbotConversationServiceImpl;
 import vn.tsolve.chatbot.source.service.WikiSources;
+import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.search.retrieval.dto.RetrievedSolution;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 
 /** STORY-013 on a real database: the conversation tables and the turns stored with their answers. */
 class ChatbotConversationStoreIT {
@@ -71,6 +79,7 @@ class ChatbotConversationStoreIT {
     private static ChatMessageRepository messages;
     private final EmbeddingClient embeddings = mock(EmbeddingClient.class);
     private final LlmClient llm = mock(LlmClient.class);
+    private final SolutionRetrieval solutions = mock(SolutionRetrieval.class);
     private TSolveUser owner;
     private TSolveUser other;
 
@@ -258,6 +267,74 @@ class ChatbotConversationStoreIT {
         assertThat(store.turnsBefore(answer(owner))).isEmpty();
     }
 
+    @Test
+    void storesCitationStatusAndReturnsItAsStoredOnReopen_AC_019_3() {
+        when(solutions.nearest(any(), anyDouble(), anyInt()))
+                .thenReturn(List.of(new RetrievedSolution(
+                        UUID.randomUUID(),
+                        "VPN drops",
+                        "Bad token",
+                        "Reconnect",
+                        null,
+                        "Windows",
+                        "NEEDS_UPDATE",
+                        0.9)));
+        when(llm.chat(any(), isNull())).thenReturn("Reconnect the VPN [1].");
+
+        run(service -> {
+            var response = service.ask(owner, new ChatbotAskRequest("How to fix VPN?", null));
+
+            assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+            assertThat(jdbc.queryForObject(
+                            "SELECT citations::text FROM chat_message WHERE chatbot_answer_id = ?",
+                            String.class,
+                            response.answerId()))
+                    .contains("\"status\": \"NEEDS_UPDATE\"");
+
+            // Even if retrieval later returned PUBLISHED, reopening reads the stored status.
+            when(solutions.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of());
+            var reader = new ChatbotConversationServiceImpl(
+                    sessions,
+                    messages,
+                    answers,
+                    new ObjectMapper(),
+                    mock(AuditService.class),
+                    mock(JiraServiceAccount.class));
+            var reopened = reader.get(owner, response.chatSessionId().toString());
+            var citation = (TicketSolutionCitation)
+                    reopened.turns().getFirst().answer().citations().getFirst();
+            assertThat(citation.solution().status()).isEqualTo("NEEDS_UPDATE");
+        });
+    }
+
+    @Test
+    void readsStoredTicketCitationWithoutStatusAsPublished_AC_019_4() {
+        UUID sessionId = session(owner, "Legacy");
+        UUID answerId = answer(owner);
+        String legacyCitations =
+                "[{\"type\":\"TICKET_SOLUTION\",\"number\":1,\"solution\":{\"symptoms\":\"Old symptom\","
+                        + "\"rootCause\":\"Old cause\",\"resolutionSteps\":\"Old steps\","
+                        + "\"workaround\":null,\"scopeOfApplicability\":\"Old scope\"}}]";
+        jdbc.update("""
+                INSERT INTO chat_message
+                    (chat_session_id, chatbot_answer_id, question, outcome, answer_text, citations)
+                VALUES (?, ?, 'Old question', 'ANSWERED', 'Old answer [1]', ?::jsonb)
+                """, sessionId, answerId, legacyCitations);
+
+        var reader = new ChatbotConversationServiceImpl(
+                sessions,
+                messages,
+                answers,
+                new ObjectMapper(),
+                mock(AuditService.class),
+                mock(JiraServiceAccount.class));
+        var reopened = reader.get(owner, sessionId.toString());
+        var citation = (TicketSolutionCitation)
+                reopened.turns().getFirst().answer().citations().getFirst();
+        assertThat(citation.solution().status()).isEqualTo("PUBLISHED");
+        assertThat(citation.solution().rootCause()).isEqualTo("Old cause");
+    }
+
     private void run(Consumer<ChatbotAnswerService> test) {
         run(messages, test);
     }
@@ -276,7 +353,7 @@ class ChatbotConversationStoreIT {
                 .withBean(EmbeddingClient.class, () -> embeddings)
                 .withBean(LlmClient.class, () -> llm)
                 .withBean(ObjectMapper.class, ObjectMapper::new)
-                .withBean(SolutionRetrieval.class, () -> mock(SolutionRetrieval.class))
+                .withBean(SolutionRetrieval.class, () -> solutions)
                 .withBean(WikiSources.class, () -> mock(WikiSources.class))
                 .withBean(ChatbotAnswerRepository.class, () -> answers)
                 .withBean(ChatSessionRepository.class, () -> sessionRepository)
