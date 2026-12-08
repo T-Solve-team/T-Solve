@@ -12,7 +12,7 @@ import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
 import { TicketSource, TicketStatus } from '../model';
-import type { TicketSummaryPage } from '../model';
+import type { TicketReportRequest, TicketSummaryPage } from '../model';
 
 export const getGetTicketsResponseMock = (
   overrideResponse: Partial<Extract<TicketSummaryPage, object>> = {},
@@ -48,6 +48,29 @@ export const getGetTicketsResponseMock = (
   ...overrideResponse,
 });
 
+export const getReportTicketOutdatedMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ ticketId: string }, TicketReportRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ ticketId: string }, TicketReportRequest>(
+    '*/api/v1/tickets/:ticketId/reports',
+    async (
+      info: Parameters<HttpResponseResolver<{ ticketId: string }, TicketReportRequest>>[0],
+    ) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 201 });
+    },
+    options,
+  );
+};
+
 export const getGetTicketsMockHandler = (
   overrideResponse?:
     | TicketSummaryPage
@@ -71,4 +94,7 @@ export const getGetTicketsMockHandler = (
     options,
   );
 };
-export const getTicketsMock = () => [getGetTicketsMockHandler()];
+export const getTicketsMock = () => [
+  getReportTicketOutdatedMockHandler(),
+  getGetTicketsMockHandler(),
+];

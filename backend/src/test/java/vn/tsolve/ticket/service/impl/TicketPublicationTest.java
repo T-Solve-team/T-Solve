@@ -101,7 +101,10 @@ class TicketPublicationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = TicketStatus.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = TicketStatus.class,
+            names = {"PUBLISHED", "NEEDS_UPDATE"},
+            mode = EnumSource.Mode.EXCLUDE)
     void unpublishRefusesAMixedBatchWithAnyOtherStatus_AC_009_3(TicketStatus wrong) {
         Ticket published = stored(1, TicketStatus.PUBLISHED, PROJECT);
         Ticket other = stored(2, wrong, PROJECT);

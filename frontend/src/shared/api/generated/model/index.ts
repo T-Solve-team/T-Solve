@@ -227,6 +227,8 @@ export * from './ticketDepartment';
 export * from './ticketFeedbackRequest';
 export * from './ticketIdList';
 export * from './ticketProject';
+export * from './ticketReport';
+export * from './ticketReportRequest';
 export * from './ticketSearchResult';
 export * from './ticketSearchResultPage';
 export * from './ticketSolutionCitation';

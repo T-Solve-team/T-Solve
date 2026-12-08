@@ -6,20 +6,28 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
 
-import type { GetTicketsParams, ProblemResponse, TicketSummaryPage } from '../model';
+import type {
+  GetTicketsParams,
+  ProblemResponse,
+  TicketReportRequest,
+  TicketSummaryPage,
+} from '../model';
 
 import { http } from '../../http';
 import type { ErrorType } from '../../http';
@@ -42,6 +50,116 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getReportTicketOutdatedUrl = (ticketId: string) => {
+  return `/api/v1/tickets/${ticketId}/reports`;
+};
+
+/**
+ * Ticket Resolver or Project Manager who may open the Published Ticket (AC-008.1).
+ * Stores the report, moves the Ticket to Needs update and records one NEEDS_UPDATE decision in one transaction.
+ * 400 MSG01/MSG02 on missing, blank or >1,000-character reason; 404 MSG04 unknown Ticket;
+ * 403 MSG08 caller may not open it; 409 MSG06 Ticket is not Published.
+ * @summary Report a Published Solution as outdated or wrong (STORY-012).
+ */
+export const reportTicketOutdated = async (
+  ticketId: string,
+  ticketReportRequest: TicketReportRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getReportTicketOutdatedUrl(ticketId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(ticketReportRequest),
+  });
+};
+
+export const getReportTicketOutdatedMutationKey = () => ['reportTicketOutdated'] as const;
+
+export const getReportTicketOutdatedMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reportTicketOutdated>>,
+    TError,
+    ReportTicketOutdatedMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reportTicketOutdated>>,
+  TError,
+  ReportTicketOutdatedMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReportTicketOutdatedMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reportTicketOutdated>>,
+    ReportTicketOutdatedMutationVariables
+  > = (props) => {
+    const { ticketId, data } = props ?? {};
+
+    return reportTicketOutdated(ticketId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReportTicketOutdatedMutationResult = NonNullable<
+  Awaited<ReturnType<typeof reportTicketOutdated>>
+>;
+export type ReportTicketOutdatedMutationBody = TicketReportRequest;
+export type ReportTicketOutdatedMutationError = ErrorType<ProblemResponse>;
+export type ReportTicketOutdatedMutationVariables = { ticketId: string; data: TicketReportRequest };
+
+/**
+ * @summary Report a Published Solution as outdated or wrong (STORY-012).
+ */
+export const useReportTicketOutdated = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof reportTicketOutdated>>,
+      TError,
+      ReportTicketOutdatedMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof reportTicketOutdated>>,
+  TError,
+  ReportTicketOutdatedMutationVariables,
+  TContext
+> => {
+  return useMutation(getReportTicketOutdatedMutationOptions(options), queryClient);
+};
 export const getGetTicketsUrl = (params?: GetTicketsParams) => {
   const normalizedParams = new URLSearchParams();
 

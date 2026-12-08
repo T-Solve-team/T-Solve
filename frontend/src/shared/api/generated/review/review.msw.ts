@@ -82,6 +82,14 @@ export const getGetReviewTicketDetailResponseMock = (
     null,
   ]),
   canDecide: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  reports: faker.helpers.arrayElement([
+    Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      reporter: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reportedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
