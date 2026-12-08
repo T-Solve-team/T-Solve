@@ -12,7 +12,7 @@ import { getGetReviewQueueTicketIdsQueryOptions } from '@/shared/api';
 const clients = new Set<ReturnType<typeof renderApp>['queryClient']>();
 
 /** The Review Queue with the mock Project Manager; resolves once the first page is shown. */
-async function openQueue(path = '/review-queue') {
+async function openQueue(path = '/review') {
   const user = userEvent.setup();
   const view = renderApp(path, { role: 'PROJECT_MANAGER' });
   clients.add(view.queryClient);
@@ -74,7 +74,7 @@ describe('ReviewQueuePage', () => {
   // BUG-004: load the lazy page module once before the tests, so the first test's 5 s wait covers only the
   // render, not the module load as well (guideline 10 §6 forbids longer timeouts).
   beforeAll(async () => {
-    await import('./ReviewQueuePage');
+    await import('./ReviewPage');
   });
 
   it('AC-001.1 lists the pending tickets of my Projects, earliest review due date first, 20 per page (BUG-004)', async () => {

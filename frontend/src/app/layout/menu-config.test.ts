@@ -7,9 +7,7 @@ describe('MENUS', () => {
     expect(labels(MENUS.EMPLOYEE)).toEqual(['Knowledge Chatbot', 'Wiki']);
     expect(labels(MENUS.TICKET_RESOLVER)).toEqual(['Search', 'Ticket List']);
     expect(labels(MENUS.PROJECT_MANAGER)).toEqual([
-      'Review Queue',
-      'Expired Tickets',
-      'Review History',
+      'Review',
       'Search',
       'Ticket List',
       'Import Tickets',
@@ -30,9 +28,7 @@ describe('MENUS', () => {
 describe('menuFor', () => {
   it('AC-004.2 lists Admin, Project Manager, Knowledge Manager, Ticket Resolver, Employee items, each once', () => {
     expect(labels(menuFor(['EMPLOYEE', 'PROJECT_MANAGER', 'KNOWLEDGE_MANAGER']))).toEqual([
-      'Review Queue',
-      'Expired Tickets',
-      'Review History',
+      'Review',
       'Search',
       'Ticket List',
       'Import Tickets',
@@ -89,5 +85,13 @@ describe('selectedMenuPath', () => {
 
   it('AC-004.4 highlights nothing for screens outside the menu', () => {
     expect(selectedMenuPath(pm, '/profile')).toBeNull();
+  });
+
+  it('AC-019.2 highlights Review for /review and the legacy review paths', () => {
+    expect(selectedMenuPath(pm, '/review')).toBe('/review');
+    expect(selectedMenuPath(pm, '/review-queue')).toBe('/review');
+    expect(selectedMenuPath(pm, '/expired-tickets')).toBe('/review');
+    expect(selectedMenuPath(pm, '/review-history')).toBe('/review');
+    expect(selectedMenuPath(MENUS.TICKET_RESOLVER, '/review-queue')).toBeNull();
   });
 });

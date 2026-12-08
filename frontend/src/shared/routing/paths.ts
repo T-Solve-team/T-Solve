@@ -25,6 +25,7 @@ export const paths = {
   ticketDetail: (ticketId: Id = ':ticketId') => `/tickets/${ticketId}`, // 5.5
   search: '/search', // 6.1
   ticketList: '/tickets', // 6.2
+  review: '/review', // Review screen with tabs (STORY-019)
   reviewQueue: '/review-queue', // 7.1
   reviewHistory: '/review-history', // 7.4
   expiredTickets: '/expired-tickets', // 7.5

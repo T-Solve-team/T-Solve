@@ -26,6 +26,7 @@ const SCREENS: readonly Row[] = [
   ['-', 'Update Solution', '/tickets/:ticketId/edit', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.1', 'Search', '/search', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.2', 'Ticket List', '/tickets', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  ['-', 'Review', '/review', ['PROJECT_MANAGER']],
   ['7.1', 'Review Queue', '/review-queue', ['PROJECT_MANAGER']],
   ['7.4', 'Review History', '/review-history', ['PROJECT_MANAGER']],
   ['7.5', 'Expired Tickets', '/expired-tickets', ['PROJECT_MANAGER']],

@@ -45,7 +45,8 @@ describe('route tree by host', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Review Queue' }, slow),
     ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/review-queue');
+    expect(router.state.location.pathname).toBe('/review');
+    expect(router.state.location.search).toBe('?tab=queue');
     expect(screen.queryByRole('heading', CONSOLE)).not.toBeInTheDocument();
   });
 

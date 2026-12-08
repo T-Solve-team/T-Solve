@@ -73,7 +73,7 @@ describe('Review History', () => {
       'Needs update',
       'Still right',
     ])
-      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(within(screen.getByRole('table')).getByText(label)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     const rows = within(screen.getByRole('table'))

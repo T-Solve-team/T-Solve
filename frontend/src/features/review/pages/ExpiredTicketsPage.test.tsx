@@ -243,7 +243,7 @@ describe('Expired Tickets', () => {
     expect(screen.getByText('1 selected')).toBeInTheDocument();
     await act(async () => {
       await view.router.navigate(
-        '/expired-tickets?departmentId=00000000-0000-4000-8000-0000000000d2&page=2',
+        '/review?tab=expired&departmentId=00000000-0000-4000-8000-0000000000d2&page=2',
       );
     });
     expect(await screen.findByText('0 selected')).toBeInTheDocument();
@@ -304,7 +304,7 @@ describe('Expired Tickets', () => {
       );
     });
     await act(async () => {
-      await view.router.navigate('/expired-tickets?page=2');
+      await view.router.navigate('/review?tab=expired&page=2');
     });
     expect(await screen.findByRole('link', { name: 'EXP-303' })).toBeInTheDocument();
     expect(screen.getByText('1 selected')).toBeInTheDocument();
@@ -312,7 +312,7 @@ describe('Expired Tickets', () => {
     expect(screen.getByText('2 selected')).toBeInTheDocument();
     await act(async () => {
       await view.router.navigate(
-        '/expired-tickets?departmentId=00000000-0000-4000-8000-0000000000d2',
+        '/review?tab=expired&departmentId=00000000-0000-4000-8000-0000000000d2',
       );
     });
     expect(await screen.findByText('0 selected')).toBeInTheDocument();
