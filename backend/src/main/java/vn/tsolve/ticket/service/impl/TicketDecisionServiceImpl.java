@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +23,6 @@ import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
-import vn.tsolve.ticket.event.ReviewFeedbackDecidedEvent;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.exception.ReviewSourceNotEligibleException;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
@@ -40,7 +38,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
     private final TicketRepository tickets;
     private final TicketDecisionRepository decisions;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+    private final SolutionNotifier notifier;
     private final AuditService audit;
     private final TicketTransitions transitions;
 
@@ -48,13 +46,13 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             TicketRepository tickets,
             TicketDecisionRepository decisions,
             Clock clock,
-            ApplicationEventPublisher events,
+            SolutionNotifier notifier,
             AuditService audit,
             TicketTransitions transitions) {
         this.tickets = tickets;
         this.decisions = decisions;
         this.clock = clock;
-        this.events = events;
+        this.notifier = notifier;
         this.audit = audit;
         this.transitions = transitions;
     }
@@ -97,11 +95,8 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         for (Ticket ticket : batch) {
             audit.record(auditAction, "TICKET", ticket.getId());
         }
-        if (action != Action.APPROVED) {
-            // Consumed after commit (STORY-010): the writer email never runs inside this transaction.
-            events.publishEvent(new ReviewFeedbackDecidedEvent(
-                    saved.stream().map(TicketDecision::getId).toList()));
-        }
+        // notify writes after this transaction commits (N3), so a rollback tells nobody.
+        notifier.decided(batch, saved, action);
         return batch.size();
     }
 
@@ -127,6 +122,9 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         decisions.saveAll(storedIds.stream()
                 .map(id -> new TicketDecision(id, reviewerId, "SEND_BACK", null, now))
                 .toList());
+        for (Ticket ticket : batch) {
+            notifier.waitingReview(ticket.getProjectId(), ticket.getId(), ticket.getTicketId(), ticket.getTitle());
+        }
         return count;
     }
 

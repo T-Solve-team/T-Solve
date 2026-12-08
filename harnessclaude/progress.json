@@ -740,21 +740,28 @@
       }
     },
     "notification": {
-      "status": "planned",
-      "currentPhase": "plan",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
-        "notification-persistence": "pending",
-        "notification-read-api": "pending",
-        "notification-read-mutations": "pending",
-        "notification-stream-api": "pending",
-        "notification-action-email": "pending",
-        "notification-sender-ports": "pending",
-        "notification-retention": "pending",
-        "notification-bell": "pending",
-        "notification-list-and-actions": "pending",
-        "notification-bell-stream": "pending"
+        "notification-persistence": "passing",
+        "notification-read-api": "passing",
+        "notification-read-mutations": "passing",
+        "notification-stream-api": "passing",
+        "notification-action-email": "passing",
+        "notification-sender-ports": "in-progress",
+        "notification-retention": "passing",
+        "notification-bell": "passing",
+        "notification-list-and-actions": "passing",
+        "notification-bell-stream": "passing"
       },
-      "lastUpdated": "2026-12-07T15:11:20.137Z"
+      "lastUpdated": "2026-12-07T22:26:52.443Z",
+      "branch": "feat/notification",
+      "repos": [
+        "default"
+      ],
+      "lastCommit": {
+        "default": "50b3355d5c426f1c7a5e678e2e6825b89de10f8e"
+      }
     },
     "knowledge-gap": {
       "status": "decomposed",
