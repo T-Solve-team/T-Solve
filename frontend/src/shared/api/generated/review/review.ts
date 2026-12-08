@@ -2029,7 +2029,9 @@ export const getApproveTicketsUrl = () => {
 };
 
 /**
- * Frontend proposal. Validate and authorize the entire unique 1–500 UUID batch before applying any decision; retain mock history and immutable Ticket content.
+ * Validate and authorize the entire unique 1–500 UUID batch before applying any decision. Eligible sources are
+ * SOLUTION_FORM and UPDATE. When `useForWholeCompany` is true, widens each approved Ticket whose Solution scope
+ * is DEPARTMENT to COMPANY in the same transaction; PROJECT and COMPANY stay unchanged (STORY-016, D-R2).
  * @summary Approves and publishes the tickets (MSG14).
  */
 export const approveTickets = async (
@@ -2133,7 +2135,9 @@ export const getRejectTicketsUrl = () => {
 };
 
 /**
- * Frontend proposal. Reject the entire batch on any validation, authorization, missing or stale Ticket; retain the entered reason in mock history.
+ * Reject the entire batch on any validation, authorization, missing or stale Ticket. Eligible sources are
+ * SOLUTION_FORM and UPDATE. Rejecting an UPDATE Ticket returns the Ticket it replaces to NEEDS_UPDATE in the
+ * same transaction; if that fails, the entire Reject rolls back (STORY-016, AC-016.2, AC-016.7).
  * @summary Rejects the tickets with one reason (MSG15 confirm, MSG16 result).
  */
 export const rejectTickets = async (

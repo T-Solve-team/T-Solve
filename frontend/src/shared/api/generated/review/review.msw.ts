@@ -210,6 +210,12 @@ export const getGetExpiredTicketsResponseMock = (
           null,
         ]),
         reviewDueDate: faker.date.past().toISOString().slice(0, 19) + 'Z',
+        solutionScope: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(Object.values(SolutionScope)),
+          undefined,
+        ]),
+        version: faker.helpers.arrayElement([faker.number.int({ min: 1 }), undefined]),
+        replacesTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
       },
       ...{
         expiredAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -335,6 +341,12 @@ export const getGetReviewQueueResponseMock = (
         null,
       ]),
       reviewDueDate: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      solutionScope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(SolutionScope)),
+        undefined,
+      ]),
+      version: faker.helpers.arrayElement([faker.number.int({ min: 1 }), undefined]),
+      replacesTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
     }),
   ),
   page: {

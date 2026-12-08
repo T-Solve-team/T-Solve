@@ -53,7 +53,6 @@ import vn.tsolve.ticket.dto.TicketReviewView.Report;
 import vn.tsolve.ticket.dto.TicketReviewView.ReviewText;
 import vn.tsolve.ticket.dto.TicketReviewView.VersionSummary;
 import vn.tsolve.ticket.entity.Ticket;
-import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.InvalidReviewHistoryFilterException;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
@@ -170,10 +169,13 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         row.sourceTicketId(),
                         row.title(),
                         projects.get(row.projectId()).project(),
-                        TicketSource.SOLUTION_FORM.name(),
+                        row.source().name(),
                         row.authorName(),
                         row.enteredQueueAt(),
-                        dueAt(row.reviewDueDate())))
+                        dueAt(row.reviewDueDate()),
+                        row.solutionScope().name(),
+                        row.version(),
+                        row.replacesTicketId()))
                 .sorted(order)
                 .skip(page.getOffset())
                 .limit(page.getPageSize())
@@ -204,7 +206,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         row.sourceTicketId(),
                         row.title(),
                         projects.get(row.projectId()).project(),
-                        TicketSource.SOLUTION_FORM.name(),
+                        row.source().name(),
                         row.authorName(),
                         row.enteredQueueAt(),
                         dueAt(row.reviewDueDate()),
@@ -427,7 +429,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                 manager
                         && project != null
                         && project.managed()
-                        && ticket.getSource() == TicketSource.SOLUTION_FORM
+                        && ticket.getSource().isReviewed()
                         && ticket.getStatus() == TicketStatus.PENDING_REVIEW,
                 ticketReports,
                 replacedByTicketId,
@@ -496,7 +498,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         if (!managedProjectIds.contains(ticket.getProjectId())) {
             throw new ProjectAccessDeniedException();
         }
-        if (ticket.getSource() != TicketSource.SOLUTION_FORM || ticket.getStatus() != TicketStatus.PENDING_REVIEW) {
+        if (!ticket.getSource().isReviewed() || ticket.getStatus() != TicketStatus.PENDING_REVIEW) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         return mapper.reviewText(ticket);

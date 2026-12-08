@@ -1,5 +1,6 @@
 package vn.tsolve.review.controller;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -41,7 +42,14 @@ public class ReviewDecisionController {
     @PostMapping("/approve")
     @Operation(operationId = "approveTickets")
     public DecisionResult approve(@AuthenticationPrincipal TSolveUser actor, @Valid @RequestBody ApproveRequest body) {
-        return decide(actor, body.ticketIds(), Action.APPROVED, null);
+        var managed = managedProjects(actor);
+        return new DecisionResult(decisions.decide(
+                actor.id(),
+                managed,
+                body.ticketIds(),
+                Action.APPROVED,
+                null,
+                Boolean.TRUE.equals(body.useForWholeCompany())));
     }
 
     @PostMapping("/send-back")
@@ -134,7 +142,11 @@ public class ReviewDecisionController {
                 .orElseThrow(() -> new AccessDeniedException("Verified Workspace access required"));
     }
 
-    public record ApproveRequest(@NotEmpty @Size(max = 500) List<@NotNull UUID> ticketIds) {}
+    public record ApproveRequest(
+            @NotEmpty @Size(max = 500) List<@NotNull UUID> ticketIds,
+
+            @JsonDeserialize(using = StrictBooleanDeserializer.class)
+            Boolean useForWholeCompany) {}
 
     public record RejectRequest(
             @NotEmpty @Size(max = 500) List<@NotNull UUID> ticketIds,

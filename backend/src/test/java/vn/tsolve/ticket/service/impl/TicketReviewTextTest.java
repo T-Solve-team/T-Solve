@@ -73,6 +73,15 @@ class TicketReviewTextTest {
     }
 
     @Test
+    void returnsTheTextOfAPendingUpdateVersionLikeASolutionFormTicket_AC_016_1() {
+        ticket(TicketSource.UPDATE, TicketStatus.PENDING_REVIEW);
+
+        var text = reads.reviewText(Set.of(PROJECT), ID);
+
+        assertThat(text.title()).isEqualTo("Login restored");
+    }
+
+    @Test
     void refusesAMissingOrOtherWorkspaceTicketWith404_AC_015_7() {
         when(tickets.findForReviewDetail(ID)).thenReturn(Optional.empty());
 
@@ -101,7 +110,10 @@ class TicketReviewTextTest {
     }
 
     @ParameterizedTest(name = "AC-015.7 refuses a pending {0} ticket with 409")
-    @EnumSource(value = TicketSource.class, names = "SOLUTION_FORM", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = TicketSource.class,
+            names = {"SOLUTION_FORM", "UPDATE"},
+            mode = EnumSource.Mode.EXCLUDE)
     void refusesAnImportedTicketWith409_AC_015_7(TicketSource source) {
         ticket(source, TicketStatus.PENDING_REVIEW);
 

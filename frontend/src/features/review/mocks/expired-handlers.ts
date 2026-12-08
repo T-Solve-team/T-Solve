@@ -31,7 +31,7 @@ function expired(user: CurrentUser, url: URL): ExpiredTicketItem[] {
     .filter(
       (ticket) =>
         ticket.status === 'EXPIRED' &&
-        ticket.source === 'SOLUTION_FORM' &&
+        (ticket.source === 'SOLUTION_FORM' || ticket.source === 'UPDATE') &&
         manages(user, ticket) &&
         (!departmentId ||
           MOCK_PROJECTS.find((p) => p.projectId === ticket.project.projectId)?.departmentId ===
@@ -133,7 +133,11 @@ export const expiredHandlers = [
       );
       if (!ticket) return problem(404);
       if (!manages(user, ticket)) return problem(403, 'MSG08');
-      if (ticket.status !== 'EXPIRED' || ticket.source !== 'SOLUTION_FORM') return problem(409);
+      if (
+        ticket.status !== 'EXPIRED' ||
+        (ticket.source !== 'SOLUTION_FORM' && ticket.source !== 'UPDATE')
+      )
+        return problem(409);
       tickets.push(ticket);
     }
     const now = new Date();

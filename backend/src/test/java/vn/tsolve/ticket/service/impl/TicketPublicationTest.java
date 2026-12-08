@@ -40,6 +40,7 @@ import vn.tsolve.ticket.event.TicketsUnpublishedEvent;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.UpdateSolutionService;
 
 /** Unpublish / re-publish (STORY-009, KAN-136). */
 class TicketPublicationTest {
@@ -55,8 +56,15 @@ class TicketPublicationTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final AuditService audit = mock(AuditService.class);
     private final SolutionNotifier notifier = mock(SolutionNotifier.class);
+    private final UpdateSolutionService updateSolutions = mock(UpdateSolutionService.class);
     private final TicketDecisionServiceImpl service = new TicketDecisionServiceImpl(
-            tickets, decisions, Clock.fixed(NOW, ZoneOffset.UTC), notifier, audit, new TicketTransitions(events));
+            tickets,
+            decisions,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            notifier,
+            audit,
+            new TicketTransitions(events),
+            updateSolutions);
 
     @Test
     void unpublishChangesStatusStoresDecisionAndAudit_AC_009_1() {

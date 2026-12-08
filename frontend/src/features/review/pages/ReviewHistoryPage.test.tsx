@@ -201,6 +201,7 @@ describe('Review History', () => {
     });
     await screen.findByRole('button', { name: 'Approve' });
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(reviewStore.history).toHaveLength(1));
     expect(
       view.queryClient.getQueryState(

@@ -22,6 +22,7 @@ import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.identity.service.ScopeAccessService;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
@@ -32,6 +33,7 @@ import vn.tsolve.ticket.exception.ReviewSourceNotEligibleException;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.service.TicketDecisionService;
+import vn.tsolve.ticket.service.UpdateSolutionService;
 
 @Service
 public class TicketDecisionServiceImpl implements TicketDecisionService {
@@ -45,6 +47,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
     private final SolutionNotifier notifier;
     private final AuditService audit;
     private final TicketTransitions transitions;
+    private final UpdateSolutionService updateSolutions;
     private final Optional<ScopeAccessService> scopeAccess;
 
     public TicketDecisionServiceImpl(
@@ -53,8 +56,9 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             Clock clock,
             SolutionNotifier notifier,
             AuditService audit,
-            TicketTransitions transitions) {
-        this(tickets, decisions, clock, notifier, audit, transitions, Optional.empty());
+            TicketTransitions transitions,
+            UpdateSolutionService updateSolutions) {
+        this(tickets, decisions, clock, notifier, audit, transitions, updateSolutions, Optional.empty());
     }
 
     @Autowired
@@ -65,6 +69,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             SolutionNotifier notifier,
             AuditService audit,
             TicketTransitions transitions,
+            UpdateSolutionService updateSolutions,
             Optional<ScopeAccessService> scopeAccess) {
         this.tickets = tickets;
         this.decisions = decisions;
@@ -72,13 +77,30 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         this.notifier = notifier;
         this.audit = audit;
         this.transitions = transitions;
+        this.updateSolutions = updateSolutions;
         this.scopeAccess = scopeAccess;
+    }
+
+    /**
+     * Overridden here, not left to the interface default: a default method called through the Spring proxy runs on the
+     * target, so the self-call to the six-argument method would skip its transaction.
+     */
+    @Override
+    @Transactional
+    public int decide(
+            UUID reviewerId, Set<UUID> managedProjectIds, List<UUID> ticketIds, Action action, String feedback) {
+        return decide(reviewerId, managedProjectIds, ticketIds, action, feedback, false);
     }
 
     @Override
     @Transactional
     public int decide(
-            UUID reviewerId, Set<UUID> managedProjectIds, List<UUID> ticketIds, Action action, String feedback) {
+            UUID reviewerId,
+            Set<UUID> managedProjectIds,
+            List<UUID> ticketIds,
+            Action action,
+            String feedback,
+            boolean wholeCompany) {
         Objects.requireNonNull(reviewerId, "Verified reviewer is required");
         Objects.requireNonNull(action, "Decision action is required");
         Set<UUID> ids = validatedIds(ticketIds);
@@ -99,6 +121,22 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         Instant now = clock.instant();
         List<TicketDecision> history = new ArrayList<>(batch.size());
         transitions.move(batch, outcome, now);
+        if (action == Action.APPROVED && wholeCompany) {
+            for (Ticket ticket : batch) {
+                if (ticket.getSolutionScope() == SolutionScope.DEPARTMENT) {
+                    ticket.widenScope();
+                }
+            }
+        }
+        if (action == Action.REJECTED) {
+            List<UUID> rejectedUpdateIds = batch.stream()
+                    .filter(ticket -> ticket.getSource() == TicketSource.UPDATE)
+                    .map(Ticket::getId)
+                    .toList();
+            if (!rejectedUpdateIds.isEmpty()) {
+                updateSolutions.onVersionRejected(rejectedUpdateIds);
+            }
+        }
         for (Ticket ticket : batch) {
             ticket.recordReviewFeedback(outcome, text);
             history.add(new TicketDecision(ticket.getId(), reviewerId, action.name(), text, now));
@@ -127,7 +165,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         validateScope(batch, ids.size(), managedProjectIds);
         if (batch.stream()
                 .anyMatch(ticket -> ticket.getStatus() != TicketStatus.EXPIRED
-                        || ticket.getSource() != TicketSource.SOLUTION_FORM)) {
+                        || !ticket.getSource().isReviewed())) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         Instant now = clock.instant();
@@ -287,7 +325,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             List<Ticket> batch, int expectedSize, Set<UUID> managedProjectIds, Action action) {
         validateScope(batch, expectedSize, managedProjectIds);
         boolean containsImportedTicket =
-                batch.stream().anyMatch(ticket -> ticket.getSource() != TicketSource.SOLUTION_FORM);
+                batch.stream().anyMatch(ticket -> !ticket.getSource().isReviewed());
         if (containsImportedTicket && action == Action.CHANGES_REQUESTED) {
             throw new ReviewSourceNotEligibleException();
         }
