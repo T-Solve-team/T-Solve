@@ -288,6 +288,13 @@ export const MESSAGES = {
   /** Provisional keys (ticket-review STORY-015) until System_Messages numbers them: the spec's texts for AI check. */
   MSG_NEW_AI_REVIEW_1: { type: 'inline', text: 'AI check unavailable' },
   MSG_NEW_AI_REVIEW_2: { type: 'inline', text: 'No issues found' },
+  /** Provisional keys (ticket-review STORY-018, P5) until System_Messages numbers them: Needs update actions. */
+  MSG_NEW_REVIEW_3: { type: 'toast', level: 'success', text: 'Update assigned to {name}.' },
+  MSG_NEW_REVIEW_4: {
+    type: 'toast',
+    level: 'success',
+    text: '{count} Solution(s) confirmed still right and published again.',
+  },
   // KAN-121 K121-D41: the Messages-file text; not yet in report3-messages.json.
   MSG157: {
     type: 'field',
