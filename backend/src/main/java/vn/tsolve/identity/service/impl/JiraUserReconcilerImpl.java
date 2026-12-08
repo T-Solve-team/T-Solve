@@ -115,7 +115,6 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         List<SkippedUser> skipped = new ArrayList<>(snapshot.skippedUsers());
         List<User> eligible = new ArrayList<>();
         Set<UUID> present = new HashSet<>();
-        Set<UUID> protectedLinks = new HashSet<>();
         // Accounts of conflicting users stay as they are for the whole run (AC-013.25).
         Set<UUID> untouched = new HashSet<>();
         for (User user : snapshot.users()) {
@@ -128,14 +127,10 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
             if (emailCounts.get(email) > 1 || owner != null && (match == null || !owner.equals(match.id()))) {
                 if (owner != null) {
                     present.add(owner);
-                    protectedLinks.add(owner);
                     untouched.add(owner);
                 }
                 if (match != null) {
                     untouched.add(match.id());
-                    if (match.jiraAccountId() != null) {
-                        protectedLinks.add(match.id());
-                    }
                 }
                 skipped.add(new SkippedUser(user.displayName(), SkipReason.IDENTITY_CONFLICT));
             } else {
@@ -144,9 +139,7 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         }
         eligible.removeIf(user -> {
             AccountState match = byEmail.get(normalize(user.email()));
-            if (match == null
-                    || !untouched.contains(match.id())
-                    || protectedLinks.contains(match.id()) && user.accountId().equals(match.jiraAccountId())) {
+            if (match == null || !untouched.contains(match.id())) {
                 return false;
             }
             // A second user must not change an Account left untouched by AC-013.25 or replace its link. Report it
@@ -165,7 +158,8 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
                             email,
                             byEmail.get(email),
                             departments.getOrDefault(user.accountId(), Set.of()),
-                            skipped)
+                            skipped,
+                            untouched)
                     .ifPresent(id -> synchronizedAccounts.put(user.accountId(), id));
         }
 
@@ -183,7 +177,8 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
             String email,
             AccountState previous,
             Set<UUID> departments,
-            List<SkippedUser> skipped) {
+            List<SkippedUser> skipped,
+            Set<UUID> untouched) {
         UUID id = previous == null ? UUID.randomUUID() : previous.id();
         Runnable release = null;
         if (previous == null) {
@@ -200,6 +195,8 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
             if (release != null) {
                 repository.discardUnlinkedAccount(id);
                 release.run();
+            } else {
+                untouched.add(id);
             }
             skipped.add(new SkippedUser(user.displayName(), SkipReason.IDENTITY_CONFLICT));
             return Optional.empty();
