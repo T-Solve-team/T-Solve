@@ -358,9 +358,19 @@
         "list-review-due-date": "evaluating",
         "ticket-detail-feedback": "evaluating",
         "search-start-layout": "evaluating",
-        "nullable-sections": "passing"
+        "nullable-sections": "passing",
+        "feedback-event-counts": "pending",
+        "member-project-scope": "pending",
+        "solutions-contract-mocks": "pending",
+        "solutions-table": "pending",
+        "solutions-search": "pending",
+        "solutions-list-scope": "pending",
+        "solutions-search-scope": "pending",
+        "solutions-filter-options": "pending",
+        "retrieval-solution-scope": "pending",
+        "similar-solutions": "pending"
       },
-      "lastUpdated": "2026-11-27T12:08:32.760Z",
+      "lastUpdated": "2026-12-08T08:14:51.081Z",
       "branch": "feat/search",
       "repos": [
         "default"
