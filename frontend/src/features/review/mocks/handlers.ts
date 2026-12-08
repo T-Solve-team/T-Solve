@@ -44,6 +44,10 @@ function manages(user: CurrentUser, ticket: MockReviewTicket): boolean {
   );
 }
 
+function isReviewedSource(source: MockReviewTicket['source']): boolean {
+  return source === 'SOLUTION_FORM' || source === 'UPDATE';
+}
+
 function pendingQueue(user: CurrentUser, url: URL): ReviewQueueItem[] {
   const departmentId = url.searchParams.get('departmentId');
   return reviewStore.tickets
@@ -52,7 +56,7 @@ function pendingQueue(user: CurrentUser, url: URL): ReviewQueueItem[] {
         ticket.workspaceId === REVIEW_WORKSPACE_ID &&
         manages(user, ticket) &&
         ticket.status === 'PENDING_REVIEW' &&
-        ticket.source === 'SOLUTION_FORM' &&
+        isReviewedSource(ticket.source) &&
         (!departmentId ||
           departmentOf({ ...ticket, reviewDueDate: ticket.reviewDueDate ?? '' }) === departmentId),
     )
@@ -65,6 +69,9 @@ function pendingQueue(user: CurrentUser, url: URL): ReviewQueueItem[] {
       authorName: ticket.authorName,
       enteredQueueAt: ticket.enteredQueueAt,
       reviewDueDate: ticket.reviewDueDate ?? '',
+      solutionScope: ticket.solutionScope ?? 'DEPARTMENT',
+      version: ticket.version ?? 1,
+      replacesTicketId: ticket.replacesTicketId ?? null,
     }));
 }
 
@@ -114,6 +121,14 @@ async function decide(
     return problem(400);
   }
   if (!record(body) || !validIds(body.ticketIds)) return problem(400);
+  if (
+    action === 'APPROVE' &&
+    body.useForWholeCompany !== undefined &&
+    body.useForWholeCompany !== null &&
+    typeof body.useForWholeCompany !== 'boolean'
+  ) {
+    return problem(400);
+  }
   const field = action === 'REJECT' ? 'reason' : action === 'REQUEST_CHANGES' ? 'comment' : null;
   if (field) {
     const text = body[field];
@@ -136,11 +151,12 @@ async function decide(
     if (!manages(user, ticket)) return problem(403, 'MSG08');
     tickets.push(ticket);
   }
-  if (action === 'REQUEST_CHANGES' && tickets.some((ticket) => ticket.source !== 'SOLUTION_FORM'))
+  if (action === 'REQUEST_CHANGES' && tickets.some((ticket) => !isReviewedSource(ticket.source)))
     return problem(400, 'MSG18');
   if (tickets.some((ticket) => ticket.status !== 'PENDING_REVIEW')) return problem(409, 'MSG06');
   const afterStatus =
     action === 'APPROVE' ? 'PUBLISHED' : action === 'REJECT' ? 'REJECTED' : 'CHANGES_REQUESTED';
+  const wholeCompany = action === 'APPROVE' && body.useForWholeCompany === true;
   const timestamp = new Date().toISOString();
   for (const ticket of tickets) {
     reviewStore.history.push({
@@ -157,6 +173,18 @@ async function decide(
         typeof body.comment === 'string' && action === 'REQUEST_CHANGES' ? body.comment : null,
     });
     ticket.status = afterStatus;
+    if (wholeCompany && ticket.solutionScope === 'DEPARTMENT') {
+      ticket.solutionScope = 'COMPANY';
+    }
+    if (action === 'REJECT' && ticket.source === 'UPDATE' && ticket.replacesTicketId) {
+      const replaced = reviewStore.tickets.find(
+        (item) =>
+          item.ticketId === ticket.replacesTicketId && item.workspaceId === REVIEW_WORKSPACE_ID,
+      );
+      if (replaced && replaced.status === 'UNPUBLISHED') {
+        replaced.status = 'NEEDS_UPDATE';
+      }
+    }
     if (action === 'REQUEST_CHANGES' && typeof body.comment === 'string')
       ticket.lastReviewComment = body.comment;
   }
@@ -210,7 +238,6 @@ export const handlers: HttpHandler[] = [
       workspaceId: _workspaceId,
       enteredQueueAt: _enteredQueueAt,
       jiraStatus: _jiraStatus,
-      version: _version,
       enteredNeedsUpdateAt: _enteredNeedsUpdateAt,
       reportCount: _reportCount,
       helpfulRate: _helpfulRate,
@@ -224,6 +251,8 @@ export const handlers: HttpHandler[] = [
     } = ticket;
     const detail: ReviewTicketDetail = {
       ...rest,
+      version: ticket.version ?? 1,
+      replacesTicketId: ticket.replacesTicketId ?? null,
       status: status === 'NEEDS_UPDATE' ? 'PUBLISHED' : status,
     };
     return HttpResponse.json<ReviewTicketDetail>(detail);
@@ -239,7 +268,7 @@ export const handlers: HttpHandler[] = [
     );
     if (!ticket) return problem(404, 'MSG04');
     if (!manages(user, ticket)) return problem(403, 'MSG08');
-    if (ticket.status !== 'PENDING_REVIEW' || ticket.source !== 'SOLUTION_FORM')
+    if (ticket.status !== 'PENDING_REVIEW' || !isReviewedSource(ticket.source))
       return problem(409, 'MSG06');
     return HttpResponse.json<AiReviewResult>({ findings: structuredClone(AI_REVIEW_FINDINGS) });
   }),

@@ -44,7 +44,7 @@ export interface ReviewTicketDetail {
   evidence: ReviewEvidence[];
   /** @nullable */
   lastReviewComment: string | null;
-  /** Whether the current user may decide this pending Solution Form ticket in its managed Project. */
+  /** Whether the current user may decide this pending Solution Form or Update ticket in its managed Project. */
   canDecide?: boolean;
   /** Reports that this Solution is outdated or wrong (STORY-012, AC-012.5). */
   reports?: TicketReport[];

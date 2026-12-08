@@ -233,18 +233,23 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$QueueRow(
-                t.id, t.ticketId, t.projectId, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate)
+                t.id, t.ticketId, t.projectId, t.source, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate,
+                t.solutionScope, t.version, t.replacesTicketId)
             from Ticket t
-            where t.projectId in :projects and t.status = PENDING_REVIEW and t.source = SOLUTION_FORM
+            where t.projectId in :projects and t.status = PENDING_REVIEW
+                and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                 vn.tsolve.ticket.entity.TicketSource.UPDATE)
             """)
     List<QueueRow> findReviewQueue(@Param("projects") Collection<UUID> projectIds);
 
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$ExpiredRow(
-                t.id, t.ticketId, t.projectId, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate, t.updatedAt,
-                t.expiredAt, t.statusBeforeExpiry)
+                t.id, t.ticketId, t.projectId, t.source, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate,
+                t.updatedAt, t.expiredAt, t.statusBeforeExpiry)
             from Ticket t
-            where t.projectId in :projects and t.status = EXPIRED and t.source = SOLUTION_FORM
+            where t.projectId in :projects and t.status = EXPIRED
+                and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                 vn.tsolve.ticket.entity.TicketSource.UPDATE)
             """)
     List<ExpiredRow> findExpiredTickets(@Param("projects") Collection<UUID> projectIds);
 
@@ -252,9 +257,12 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             select new vn.tsolve.ticket.dto.TicketReviewView$Feedback(d.reviewerId, d.feedback)
             from Ticket t, TicketDecision d
             where t.id = d.ticketId and t.projectId = :projectId and t.writerId = :writerId
-                and t.ticketId = :issueKey and t.source = SOLUTION_FORM and t.status = CHANGES_REQUESTED
+                and t.ticketId = :issueKey
+                and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                 vn.tsolve.ticket.entity.TicketSource.UPDATE)
+                and t.status = CHANGES_REQUESTED
                 and d.decision = 'CHANGES_REQUESTED'
-            order by d.decidedAt desc, d.id desc
+            order by t.version desc, d.decidedAt desc, d.id desc
             """)
     List<Feedback> findJiraFeedback(
             @Param("projectId") UUID projectId,
@@ -262,14 +270,17 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("issueKey") String issueKey,
             Pageable page);
 
-    /** The Reject decisions of the writer's Rejected Solution Form ticket of this issue, latest first (AC-009.13). */
+    /** The Reject decisions of the writer's Rejected reviewed ticket of this issue, latest version first (AC-009.13). */
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$Feedback(d.reviewerId, d.feedback)
             from Ticket t, TicketDecision d
             where t.id = d.ticketId and t.projectId = :projectId and t.writerId = :writerId
-                and t.ticketId = :issueKey and t.source = SOLUTION_FORM and t.status = REJECTED
+                and t.ticketId = :issueKey
+                and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                 vn.tsolve.ticket.entity.TicketSource.UPDATE)
+                and t.status = REJECTED
                 and d.decision = 'REJECTED'
-            order by d.decidedAt desc, d.id desc
+            order by t.version desc, d.decidedAt desc, d.id desc
             """)
     List<Feedback> findJiraRejection(
             @Param("projectId") UUID projectId,

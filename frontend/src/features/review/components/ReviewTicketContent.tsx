@@ -5,6 +5,7 @@ import { formatDate, formatDateTime, TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { SectionCard, StatusTag } from '@/shared/ui';
 import styles from './ReviewTicketDetail.module.css';
+import { VersionTag } from './VersionTag';
 
 const SOLUTION_SCOPE_LABELS: Record<SolutionScope, string> = {
   DEPARTMENT: 'Department',
@@ -49,7 +50,12 @@ export function ReviewTicketContent({
   return (
     <Flex vertical gap="large" className={styles.content}>
       <SectionCard title="Ticket">
-        <Typography.Title level={2}>{ticket.sourceTicketId}</Typography.Title>
+        <Flex align="center" gap="small" wrap>
+          <Typography.Title level={2}>{ticket.sourceTicketId}</Typography.Title>
+          {ticket.source === 'UPDATE' && ticket.version !== undefined && (
+            <VersionTag version={ticket.version} replacesTicketId={ticket.replacesTicketId} />
+          )}
+        </Flex>
         <Descriptions
           column={1}
           items={[
@@ -105,9 +111,9 @@ export function ReviewTicketContent({
               : []),
           ]}
         />
-        {ticket.source !== 'SOLUTION_FORM' && ticket.status === 'PUBLISHED' && (
-          <p role="note">{msg('MSG18')}</p>
-        )}
+        {ticket.source !== 'SOLUTION_FORM' &&
+          ticket.source !== 'UPDATE' &&
+          ticket.status === 'PUBLISHED' && <p role="note">{msg('MSG18')}</p>}
       </SectionCard>
       <SectionCard title="Solution">
         <Descriptions

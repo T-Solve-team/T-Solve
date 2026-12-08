@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import vn.tsolve.ticket.entity.SolutionScope;
+import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 
 public final class TicketReviewView {
@@ -21,10 +23,14 @@ public final class TicketReviewView {
             UUID ticketId,
             String sourceTicketId,
             UUID projectId,
+            TicketSource source,
             String title,
             String authorName,
             Instant enteredQueueAt,
-            LocalDate reviewDueDate) {}
+            LocalDate reviewDueDate,
+            SolutionScope solutionScope,
+            int version,
+            UUID replacesTicketId) {}
 
     public record QueueItem(
             UUID ticketId,
@@ -34,12 +40,16 @@ public final class TicketReviewView {
             String source,
             String authorName,
             Instant enteredQueueAt,
-            OffsetDateTime reviewDueDate) {}
+            OffsetDateTime reviewDueDate,
+            String solutionScope,
+            int version,
+            UUID replacesTicketId) {}
 
     public record ExpiredRow(
             UUID ticketId,
             String sourceTicketId,
             UUID projectId,
+            TicketSource source,
             String title,
             String authorName,
             Instant enteredQueueAt,

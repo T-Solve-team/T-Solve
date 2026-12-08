@@ -8,6 +8,7 @@ import { paths } from '@/shared/routing';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
 import { useApproveSelectedTickets } from '../hooks/useReviewDecisions';
 import { AiReviewPanel } from './AiReviewPanel';
+import { ApproveDialog } from './ApproveDialog';
 import { RejectTicketModal } from './RejectTicketModal';
 import { RequestChangesModal } from './RequestChangesModal';
 import { ReviewTicketContent } from './ReviewTicketContent';
@@ -26,7 +27,7 @@ export function ReviewTicketDetail({
   const { hasRole, isProjectManagerOf } = useSession();
   const approve = useApproveSelectedTickets();
   const submitting = useRef(false);
-  const [dialog, setDialog] = useState<'reject' | 'changes' | null>(null);
+  const [dialog, setDialog] = useState<'approve' | 'reject' | 'changes' | null>(null);
   const ticket = detail.data;
   const canDecide =
     !!ticket &&
@@ -43,12 +44,14 @@ export function ReviewTicketDetail({
     }
   }, [detail.error]);
 
-  function handleApprove() {
+  function handleApprove(useForWholeCompany: boolean) {
     if (!canSubmit || submitting.current) return;
     submitting.current = true;
     approve.mutate(
-      { data: { ticketIds: [ticketId] } },
+      { data: { ticketIds: [ticketId], useForWholeCompany } },
       {
+        onSuccess: () => setDialog(null),
+        onError: () => setDialog(null),
         onSettled: () => {
           submitting.current = false;
         },
@@ -78,7 +81,7 @@ export function ReviewTicketDetail({
                   type="primary"
                   loading={approve.isPending}
                   disabled={!canSubmit || approve.isPending || dialog !== null}
-                  onClick={handleApprove}
+                  onClick={() => setDialog('approve')}
                 >
                   Approve
                 </Button>
@@ -101,6 +104,19 @@ export function ReviewTicketDetail({
             <ReviewTicketContent ticket={ticket} renderSolutionScope={renderSolutionScope} />
           </>
         )
+      )}
+      {dialog === 'approve' && (
+        <ApproveDialog
+          isOpen
+          count={1}
+          allProjectScoped={ticket?.solutionScope === 'PROJECT'}
+          isSubmitting={approve.isPending}
+          isDisabled={!canSubmit}
+          onConfirm={handleApprove}
+          onCancel={() => {
+            if (!submitting.current) setDialog(null);
+          }}
+        />
       )}
       {dialog === 'reject' && (
         <RejectTicketModal

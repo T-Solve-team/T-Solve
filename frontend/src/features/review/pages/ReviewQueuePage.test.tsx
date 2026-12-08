@@ -119,10 +119,15 @@ describe('ReviewQueuePage', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('AC-002.1 / AC-002.3 approves one ticket at once (no confirm) and shows MSG14', async () => {
+  it('AC-002.1 / AC-002.3 approves one ticket through the Approve dialog and shows MSG14', async () => {
     const { queryClient } = await openQueue();
     await clickControl(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
     await clickDecision('Approve');
+    await clickControl(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /^(?:loading\s+)?OK$/,
+      }),
+    );
     await settleDecision(queryClient);
     expect(await screen.findByText(msg('MSG14', { count: 1 }))).toBeInTheDocument();
     await waitFor(() =>

@@ -17,7 +17,7 @@ public interface TicketDecisionRepository extends JpaRepository<TicketDecision, 
             join ticket t on t.ticket_id = d.ticket_id
             join app_user u on u.id = d.reviewer_id
             where t.project_id in (:projectIds)
-              and t.source = 'SOLUTION_FORM'
+              and t.source in ('SOLUTION_FORM', 'UPDATE')
               and d.decision in (:decisions)
               and d.decided_at >= :fromInclusive
               and d.decided_at < :toExclusive

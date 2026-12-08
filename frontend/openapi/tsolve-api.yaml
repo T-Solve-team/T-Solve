@@ -2202,7 +2202,10 @@ paths:
       tags: [review]
       operationId: approveTickets
       summary: Approves and publishes the tickets (MSG14).
-      description: Frontend proposal. Validate and authorize the entire unique 1–500 UUID batch before applying any decision; retain mock history and immutable Ticket content.
+      description: |
+        Validate and authorize the entire unique 1–500 UUID batch before applying any decision. Eligible sources are
+        SOLUTION_FORM and UPDATE. When `useForWholeCompany` is true, widens each approved Ticket whose Solution scope
+        is DEPARTMENT to COMPANY in the same transaction; PROJECT and COMPANY stay unchanged (STORY-016, D-R2).
       requestBody:
         required: true
         content:
@@ -2231,7 +2234,10 @@ paths:
       tags: [review]
       operationId: rejectTickets
       summary: Rejects the tickets with one reason (MSG15 confirm, MSG16 result).
-      description: Frontend proposal. Reject the entire batch on any validation, authorization, missing or stale Ticket; retain the entered reason in mock history.
+      description: |
+        Reject the entire batch on any validation, authorization, missing or stale Ticket. Eligible sources are
+        SOLUTION_FORM and UPDATE. Rejecting an UPDATE Ticket returns the Ticket it replaces to NEEDS_UPDATE in the
+        same transaction; if that fails, the entire Reject rolls back (STORY-016, AC-016.2, AC-016.7).
       requestBody:
         required: true
         content:
@@ -5052,6 +5058,16 @@ components:
         reviewDueDate:
           type: string
           format: date-time
+        solutionScope:
+          $ref: '#/components/schemas/SolutionScope'
+        version:
+          type: integer
+          minimum: 1
+          description: Version number of this Solution, starting at 1 (STORY-016).
+        replacesTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Previous version replaced by this Ticket, or null for version 1.
     NotificationType:
       type: string
       enum:
@@ -5414,6 +5430,12 @@ components:
           items:
             type: string
             format: uuid
+        useForWholeCompany:
+          type: [boolean, 'null']
+          default: false
+          description: >
+            When true, widens each approved Ticket whose Solution scope is DEPARTMENT to COMPANY in the same
+            transaction; PROJECT and COMPANY stay unchanged (STORY-016, D-R2). Null or omitted means false.
     RejectTicketsRequest:
       type: object
       required: [ticketIds, reason]
@@ -5545,7 +5567,7 @@ components:
         lastReviewComment: { type: [string, 'null'] }
         canDecide:
           type: boolean
-          description: Whether the current user may decide this pending Solution Form ticket in its managed Project.
+          description: Whether the current user may decide this pending Solution Form or Update ticket in its managed Project.
         reports:
           type: array
           description: Reports that this Solution is outdated or wrong (STORY-012, AC-012.5).
