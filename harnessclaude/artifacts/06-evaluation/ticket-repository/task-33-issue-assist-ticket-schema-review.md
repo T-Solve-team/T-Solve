@@ -46,3 +46,12 @@ One regression blocks the merge: the new enum values reach the Ticket List scree
 
 ## Test Report
 See task-33-issue-assist-ticket-schema-test-report.md.
+
+## Attempt 2
+
+Verdict: pass (attempt 2). Re-review of commit dd7cb1a5.
+
+- Issue 1 resolved: `TicketListServiceImpl` whitelists NEEDS_UPDATE and UPDATE and still rejects DRAFT (D44, commented). `TicketListFilters.tsx` filters DRAFT out of the Status dropdown, so every offered option is accepted by the API.
+- Tests: `TicketListServiceImplTest` adds an accepting test (UPDATE + NEEDS_UPDATE) and a DRAFT case in `invalidQueries`; the diff matches.
+- Verified by me: frontend `src/features/tickets`, 5 files, 71 tests pass. Backend not re-run (no mvn here); relying on the developer's 34-test result. The change is a two-set whitelist edit.
+- Issues 2-5 remain non-blocking and unchanged.
