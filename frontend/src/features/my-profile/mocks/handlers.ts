@@ -118,7 +118,10 @@ export const handlers: HttpHandler[] = [
   }),
 ];
 
-const STATUS_VALUES: string[] = Object.values(TicketStatus);
+/** The six statuses of the My Solutions summary counts (contract); Draft and Needs update are not counted. */
+const STATUS_VALUES: string[] = Object.values(TicketStatus).filter(
+  (status) => status !== TicketStatus.DRAFT && status !== TicketStatus.NEEDS_UPDATE,
+);
 
 /** Restores this feature's mock data to its starting state — called after every test (src/test/setup.ts). */
 export function resetMockData(): void {
