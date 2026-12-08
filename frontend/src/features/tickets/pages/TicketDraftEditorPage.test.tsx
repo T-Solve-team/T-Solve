@@ -233,6 +233,19 @@ describe('TicketDraftEditorPage', () => {
     expect(await screen.findByText('Pending review', {}, TIMEOUT)).toBeInTheDocument();
   });
 
+  it('AC-013.14 shows MSG06 and stays on the editor when Submit answers 409 MSG06', async () => {
+    const user = userEvent.setup();
+    const { router, getSubmittedCount } = openEditor();
+    server.use(http.post('*/api/v1/tickets/:ticketId/submit', () => problem(409, 'MSG06')));
+
+    await screen.findByLabelText('Root cause', {}, TIMEOUT);
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(getSubmittedCount()).toBe(0);
+    expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}/edit`);
+  });
+
   it('AC-013.14 sends nothing when Abandon confirmation is cancelled', async () => {
     const user = userEvent.setup();
     const { router, getAbandonedCount } = openEditor();

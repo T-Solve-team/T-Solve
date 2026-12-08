@@ -12,6 +12,9 @@ import { parseSort } from '@/shared/lib';
 import type { MsgCode, MsgParams } from '@/shared/messages';
 import { createInitialMockTicketDetails, MOCK_TICKETS, type MockTicket } from './ticket-data';
 
+/** Most characters the five Solution sections may hold together (spec AC-013.x, MSG02). */
+const SOLUTION_MAX_LENGTH = 10000;
+
 const OPEN_VERSION_STATUSES: ReadonlySet<TicketStatus> = new Set([
   'DRAFT',
   'PENDING_REVIEW',
@@ -183,14 +186,28 @@ export const handlers: HttpHandler[] = [
       fieldErrors.push({
         field: 'rootCause',
         code: 'MSG01',
-        params: { field_name: 'Root cause' },
+        params: { field_name: 'rootCause' },
       });
     }
     if (!draft.solution.resolutionSteps?.trim()) {
       fieldErrors.push({
         field: 'resolutionSteps',
         code: 'MSG01',
-        params: { field_name: 'Resolution steps' },
+        params: { field_name: 'resolutionSteps' },
+      });
+    }
+    const solutionLength = [
+      draft.solution.symptoms,
+      draft.solution.rootCause,
+      draft.solution.resolutionSteps,
+      draft.solution.workaround,
+      draft.solution.scope,
+    ].reduce((sum, text) => sum + [...(text ?? '')].length, 0);
+    if (solutionLength > SOLUTION_MAX_LENGTH) {
+      fieldErrors.push({
+        field: 'solution',
+        code: 'MSG02',
+        params: { field_name: 'Solution', max_length: SOLUTION_MAX_LENGTH },
       });
     }
     if (fieldErrors.length > 0) {

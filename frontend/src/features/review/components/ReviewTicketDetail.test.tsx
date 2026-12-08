@@ -122,7 +122,7 @@ describe('Ticket Detail review', () => {
     expect(await screen.findByRole('heading', { name: 'ITSUP-1031' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Review Queue' })).toHaveAttribute(
       'href',
-      '/review-queue',
+      '/review?tab=queue',
     );
   });
   it('AC-006.1 shows confirmed read-only Ticket, Solution and Evidence content', async () => {

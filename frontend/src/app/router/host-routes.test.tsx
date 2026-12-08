@@ -43,7 +43,7 @@ describe('route tree by host', () => {
   it('AC-013.2 uses the Workspace routes on a Workspace host and shows no Console screen', async () => {
     const { router } = renderApp('/', { host: 'acme.localhost', role: 'PROJECT_MANAGER' });
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Review Queue' }, slow),
+      await screen.findByRole('heading', { level: 1, name: 'Review' }, slow),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/review');
     expect(router.state.location.search).toBe('?tab=queue');
@@ -62,7 +62,7 @@ describe('route tree by host', () => {
     expect(featureRoutes.map((route) => route.title)).not.toContain('Platform Console');
     expect(featureRoutes.map((route) => route.path)).not.toContain('/platform-console');
     renderApp('/', { host: 'acme.localhost', role: 'PROJECT_MANAGER' });
-    await screen.findByRole('heading', { level: 1, name: 'Review Queue' }, slow);
+    await screen.findByRole('heading', { level: 1, name: 'Review' }, slow);
     expect(screen.queryByText('Platform Console')).not.toBeInTheDocument();
   });
 

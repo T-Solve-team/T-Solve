@@ -17,7 +17,7 @@ export function mockLink(type: Type, targetType: TargetType, targetId: string): 
       return `/knowledge-gaps/${targetId}`;
     case NotificationTargetType.PROJECT:
       return type === NotificationType.PROJECT_HANDED_OVER
-        ? '/review-queue'
+        ? '/review?tab=queue'
         : `/jira-integration/projects/${targetId}`;
   }
 }
