@@ -311,6 +311,10 @@ public class Ticket {
         return id;
     }
 
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
     public String getTicketId() {
         return ticketId;
     }
