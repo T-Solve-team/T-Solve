@@ -669,16 +669,16 @@
         "draft-leaves-unknown-empty": "passing",
         "draft-on-resolve": "evaluating",
         "merge-candidate": "evaluating",
-        "sensitive-data-scan": "in-progress",
-        "batch-ai-fill": "pending"
+        "sensitive-data-scan": "evaluating",
+        "batch-ai-fill": "in-progress"
       },
-      "lastUpdated": "2026-12-08T13:33:52.877Z",
+      "lastUpdated": "2026-12-08T13:53:51.620Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "485ab6bc7bf8f761ff4d942b307e6af892e233c4"
+        "default": "476b2679f953a064164c9b6f1f2c159e6719d12b"
       }
     },
     "tracker": {
