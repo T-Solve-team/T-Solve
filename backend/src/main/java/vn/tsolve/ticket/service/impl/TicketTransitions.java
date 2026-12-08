@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.event.TicketsNeedUpdateEvent;
 import vn.tsolve.ticket.event.TicketsPublishedEvent;
 import vn.tsolve.ticket.event.TicketsUnpublishedEvent;
 
@@ -33,6 +34,8 @@ public class TicketTransitions {
             events.publishEvent(new TicketsPublishedEvent(ids));
         } else if (!ids.isEmpty() && to == TicketStatus.UNPUBLISHED) {
             events.publishEvent(new TicketsUnpublishedEvent(ids));
+        } else if (!ids.isEmpty() && to == TicketStatus.NEEDS_UPDATE) {
+            events.publishEvent(new TicketsNeedUpdateEvent(ids));
         }
         return ids;
     }

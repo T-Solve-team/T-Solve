@@ -1,6 +1,7 @@
 package vn.tsolve.search.retrieval.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
@@ -103,8 +104,23 @@ class SolutionRetrievalRepositoryIT {
         insert("FIRST", "ACTIVE", "PUBLISHED", 1, 0);
         UUID publicId = jdbc.queryForObject("SELECT public_id FROM ticket WHERE symptoms = 'FIRST'", UUID.class);
         assertThat(nearest(0.7, 5))
-                .extracting(SolutionRetrievalRepository.TicketSolutionRow::getTicketId)
-                .containsExactly(publicId);
+                .extracting(
+                        SolutionRetrievalRepository.TicketSolutionRow::getTicketId,
+                        SolutionRetrievalRepository.TicketSolutionRow::getStatus)
+                .containsExactly(tuple(publicId, "PUBLISHED"));
+    }
+
+    @Test
+    void returnsNeedsUpdateWithStatusAndLeavesOutDraft_AC_010_2_AC_010_3() {
+        insert("PUB", "ACTIVE", "PUBLISHED", 1, 0);
+        insert("OUTDATED", "ACTIVE", "NEEDS_UPDATE", 0.8f, 0.6f);
+        insert("DRAFT", "ACTIVE", "DRAFT", 1, 0);
+
+        assertThat(nearest(0.7, 5))
+                .extracting(
+                        SolutionRetrievalRepository.SolutionRow::getSymptoms,
+                        SolutionRetrievalRepository.TicketSolutionRow::getStatus)
+                .containsExactly(tuple("PUB", "PUBLISHED"), tuple("OUTDATED", "NEEDS_UPDATE"));
     }
 
     @Test
@@ -163,6 +179,7 @@ class SolutionRetrievalRepositoryIT {
     void leavesOutOtherDepartmentsUnpublishedInactiveOrFar_AC_011_3() {
         UUID project = project(department("IT", "ACTIVE"), "ITA");
         ticket(project, "UNPUBLISHED", "UNPUBLISHED", 1, 0);
+        ticket(project, "OUTDATED", "NEEDS_UPDATE", 1, 0);
         ticket(project, "FAR", "PUBLISHED", 0, 1);
         ticket(project(department("HR", "ACTIVE"), "HRA"), "OTHER", "PUBLISHED", 1, 0);
         UUID deleted = project(department("OLD", "DELETED"), "OLDA");

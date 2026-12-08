@@ -642,8 +642,10 @@ PROJECT only that Project), stays `PUBLISHED` only, and returns `solution_scope`
 (the class has no `@Transactional`; AC-015.5); load the user with identity's `AccountLookupService.findActive(viewerUserId)` to call
 `VisibleScope.of` (it reads only the id); unknown or deactivated account, or empty scope → empty (AC-015.2); one native query
 `ORDER BY e.embedding <=> :vector, t.ticket_id LIMIT 1` over searchable tickets (AC-015.1). `AiUnavailableException`
-is not caught (AC-015.3). `ai`'s stand-in bean must then step aside: it is `@ConditionalOnMissingBean` in ai's task,
-or this task removes it if ai's plan says so (AC-015.6).
+is not caught (AC-015.3). `ai` has no stand-in class to remove: it reads the port through
+`ObjectProvider<SimilarSolutions>` and gives no merge suggestion while no bean exists (ai design Q5, 08/12), so this
+bean is the only one and takes over by being present (AC-015.6). Port `vn.tsolve.ai.service.SimilarSolutions`, records
+`vn.tsolve.ai.dto.SimilarSolution` and `SolutionContent` (ai Task 7).
 
 ### Web app: one Solutions screen (STORY-001, STORY-002, STORY-004)
 

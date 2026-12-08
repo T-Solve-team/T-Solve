@@ -67,6 +67,10 @@ export function seedUsers(): (UserAccount & { workspaceId: string; spaceIds: str
                 : ['EMPLOYEE', 'TICKET_RESOLVER'],
       department: DEPARTMENTS[index % 2] ?? null,
       status: index > 7 && index % 5 === 0 ? 'DEACTIVATED' : 'ACTIVE',
+      source: 'T_SOLVE',
+      deactivationReason: index > 7 && index % 5 === 0 ? 'ADMIN' : null,
+      departmentConflict: false,
+      handoverOpen: false,
       lastSignInAt:
         index % 6 === 0 ? null : `2026-10-${String(index + 1).padStart(2, '0')}T08:00:00Z`,
     })),
@@ -80,6 +84,10 @@ export function seedUsers(): (UserAccount & { workspaceId: string; spaceIds: str
       department: null,
       status: 'ACTIVE',
       lastSignInAt: null,
+      source: 'T_SOLVE',
+      deactivationReason: null,
+      departmentConflict: false,
+      handoverOpen: false,
     },
   ];
 }

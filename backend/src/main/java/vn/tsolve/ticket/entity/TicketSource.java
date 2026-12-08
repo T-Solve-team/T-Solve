@@ -4,5 +4,6 @@ public enum TicketSource {
     SOLUTION_FORM,
     JIRA_IMPORT,
     CSV,
-    MANUAL
+    MANUAL,
+    UPDATE
 }

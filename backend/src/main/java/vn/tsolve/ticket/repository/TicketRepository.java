@@ -23,8 +23,8 @@ import vn.tsolve.ticket.entity.TicketStatus;
 
 public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
-    /** The given Ticket IDs that already exist — one query for a whole file (MSG31). */
-    @Query("select t.ticketId from Ticket t where t.ticketId in :ticketIds")
+    /** The given Ticket IDs that already exist in any version — one query for a whole file (MSG31, AC-013.2). */
+    @Query("select distinct t.ticketId from Ticket t where t.ticketId in :ticketIds")
     Set<String> findExistingTicketIds(@Param("ticketIds") Collection<String> ticketIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -42,6 +42,22 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             where p.public_id = t.project_id and t.ticket_id in (:ids) and t.status = 'EXPIRED'
             """, nativeQuery = true)
     int sendBack(@Param("ids") Collection<UUID> ids, @Param("today") LocalDate today, @Param("now") Instant now);
+
+    /** The Jira key of a Project, found by either form of the id a Ticket stores (BUG-213). */
+    @Query(value = """
+            select p.jira_project_key from project p
+            where p.public_id = :projectId or lpad(to_hex(p.project_id), 32, '0')::uuid = :projectId
+            """, nativeQuery = true)
+    Optional<String> findProjectKey(@Param("projectId") UUID projectId);
+
+    /** The Accounts that manage a Project, for the notifications addressed to its Project Managers. */
+    @Query(value = """
+            select m.user_id from project_membership m
+            join project p on p.public_id = m.project_id
+            where m.role_in_project = 'PROJECT_MANAGER'
+              and (p.public_id = :projectId or lpad(to_hex(p.project_id), 32, '0')::uuid = :projectId)
+            """, nativeQuery = true)
+    List<UUID> findProjectManagerIds(@Param("projectId") UUID projectId);
 
     @Query("select t from Ticket t where t.id = :id or t.publicId = :id")
     Optional<Ticket> findForReviewDetail(@Param("id") UUID id);
@@ -90,7 +106,8 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
                    cast(:today as date) + (case when p.review_range > 0 then p.review_range else 3 end)
             from project p
             where p.public_id = :projectId and p.status = 'ACTIVE'
-            on conflict (source_ticket_id) do nothing
+              and not exists (select 1 from ticket t where t.source_ticket_id = :issueKey)
+            on conflict (source_ticket_id, version) do nothing
             returning ticket_id
             """, nativeQuery = true)
     Optional<UUID> insertSolutionFormTicket(
@@ -157,8 +174,15 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("scope") String scope,
             @Param("today") LocalDate today);
 
-    /** The status of the ticket whose Ticket ID is this issue key, whatever its source (jira-app AC-001.2, AC-008.2). */
-    @Query("select t.status from Ticket t where t.ticketId = :issueKey")
+    /**
+     * The status of the newest version whose Ticket ID is this issue key, whatever its source (jira-app AC-001.2,
+     * AC-008.2; T6).
+     */
+    @Query("""
+            select t.status from Ticket t
+            where t.ticketId = :issueKey
+              and t.version = (select max(t2.version) from Ticket t2 where t2.ticketId = :issueKey)
+            """)
     Optional<TicketStatus> findStatusByTicketId(@Param("issueKey") String issueKey);
 
     @Query("""

@@ -27,6 +27,7 @@ import type {
   ChatbotAsk,
   ChatbotConversation,
   ChatbotConversationSummaryPage,
+  ChatbotIssueAccess,
   ChatbotIssueDraft,
   ChatbotIssueRequest,
   ChatbotJiraIssue,
@@ -889,6 +890,133 @@ export const useRemoveChatbotAnswerRating = <
 > => {
   return useMutation(getRemoveChatbotAnswerRatingMutationOptions(options), queryClient);
 };
+export const getGetChatbotIssueAccessUrl = () => {
+  return `/api/v1/chatbot/issue-access`;
+};
+
+/**
+ * @summary Check whether the signed-in user has a linked Jira account.
+ */
+export const getChatbotIssueAccess = async (
+  options?: Parameters<typeof http>[1],
+): Promise<ChatbotIssueAccess> => {
+  return http<ChatbotIssueAccess>(getGetChatbotIssueAccessUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetChatbotIssueAccessQueryKey = () => {
+  return [`/api/v1/chatbot/issue-access`] as const;
+};
+
+export const getGetChatbotIssueAccessQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChatbotIssueAccess>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getChatbotIssueAccess>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChatbotIssueAccessQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChatbotIssueAccess>>> = ({ signal }) =>
+    getChatbotIssueAccess({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getChatbotIssueAccess>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetChatbotIssueAccessQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getChatbotIssueAccess>>
+>;
+export type GetChatbotIssueAccessQueryError = ErrorType<ProblemResponse>;
+
+export function useGetChatbotIssueAccess<
+  TData = Awaited<ReturnType<typeof getChatbotIssueAccess>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChatbotIssueAccess>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChatbotIssueAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getChatbotIssueAccess>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetChatbotIssueAccess<
+  TData = Awaited<ReturnType<typeof getChatbotIssueAccess>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChatbotIssueAccess>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChatbotIssueAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getChatbotIssueAccess>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetChatbotIssueAccess<
+  TData = Awaited<ReturnType<typeof getChatbotIssueAccess>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChatbotIssueAccess>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Check whether the signed-in user has a linked Jira account.
+ */
+
+export function useGetChatbotIssueAccess<
+  TData = Awaited<ReturnType<typeof getChatbotIssueAccess>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getChatbotIssueAccess>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetChatbotIssueAccessQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getDraftChatbotIssueUrl = (answerId: string) => {
   return `/api/v1/chatbot/answers/${answerId}/issue-draft`;
 };

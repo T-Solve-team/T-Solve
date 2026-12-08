@@ -34,6 +34,7 @@ import vn.tsolve.chatbot.conversation.service.impl.ChatbotConversationServiceImp
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 
 abstract class ConversationDatabaseITSupport {
     protected static JdbcTemplate jdbc;
@@ -95,6 +96,7 @@ abstract class ConversationDatabaseITSupport {
                 .withBean(ChatbotAnswerRepository.class, () -> answerRepository)
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(AuditService.class, () -> audit)
+                .withBean(JiraServiceAccount.class, () -> mock(JiraServiceAccount.class))
                 .withBean(PlatformTransactionManager.class, () -> new JpaTransactionManager(factory.getObject()))
                 .run(context -> {
                     assertThat(context).hasNotFailed();

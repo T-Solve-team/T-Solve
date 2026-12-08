@@ -18,6 +18,7 @@ owner: BA
 | 2026-12-05 | STORY-006..009 (new) | **Issue Assist redesign (WP-02, KAN-501).** New STORY-006 draft on resolve with the no-draft cases (AC-006.1–006.4), STORY-007 merge suggestion through the port `SimilarSolutions` (AC-007.1–007.6), STORY-008 sensitive-data warning by patterns and the LLM (AC-008.1–008.8, table S1), STORY-009 batch AI fill for Import (AC-009.1–009.7). New env `AI_MERGE_SIMILARITY`. Functional 6–9, Non-Functional 2, Out of Scope, Interface Contracts, Required from other modules and Definition of Done follow. STORY-001..005 unchanged | Brief `02-discovery/issue-assist-redesign.md` stories 29, 30, 32, 33, 51, 52; handoff WP-02. User decisions 05/12 (grill): the no-draft rule lives in `ai` and covers only an Issue the Reporter marked Solved, Closed for no response or a confirmed duplicate; `ai` runs the merge check, `search` embeds the content its own way and compares with the Published and Needs update Solutions the Resolver may see, threshold 0.9 from an env variable; the scan uses patterns (passwords, keys and tokens; email and phone; national id and card numbers; internal IPs and host names) plus the LLM for other kinds, warns only, shows the kind, section and a masked excerpt, and falls back to the patterns when the LLM fails; the batch runs one row at a time, can be stopped, leaves a failed row empty and scans each drafted row, with no merge check |
 | 2026-12-06 | STORY-003 | Added AC-003.9 (counter `tsolve_ai_calls_total{workspace, status}`, once per `LlmClient` / `EmbeddingClient` call, retries in one count, a refused slot counts as `failure`) and AC-003.10 (no other label, no content); Non-Functional 3 reads the bound Workspace only for the metric label; "Required from other modules" gains a `platform` row (`TenantMetrics`, registry, `WorkspaceCatalog.findAll()`) (platform WP-11) | Platform design "Ports owed by other modules" (WP-11); Hiếu 06/12 (KAN-518 / KAN-528, KAN-532): Q11 → A |
 | 2026-12-07 | STORY-009 | AC-009.4 reworded: `progress` also receives the `BatchDraft` of the issue that is done; `BatchProgress.onIssueDone` gains the parameter `draft` | Contract pair WP-02 ↔ WP-03: import-ticket-list decision A5 asked for it, so each imported row is stored as soon as it is drafted (`02-discovery/issue-assist-spec-conflicts.md` D7). Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
+| 2026-12-08 | — | Non-Functional 2 and 3 were listed twice (the 05/12 and 06/12 rows merged side by side): one item each now, 2 keeping the sensitive-data match and masked excerpt, 3 keeping the metric label of AC-003.9. No criterion changed | Planning KAN-501 (Trần Hải Anh, 08/12): a merge left duplicate items |
 
 ## Sources
 
@@ -56,9 +57,6 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
 1. No content leaves T-Solve's servers: the only AI host is `OLLAMA_BASE_URL` (D41, GBR-12).
 2. No prompt, issue text, Solution text, answer, vector, sensitive-data match or masked excerpt appears in any log
    line.
-3. The `ai` module stores nothing: no table, no file, no cache; it needs no Workspace (the callers keep their own
-   Workspace-scoped data).
-2. No prompt, issue text, Solution text, answer or vector appears in any log line.
 3. The `ai` module stores nothing: no table, no file, no cache; it needs no Workspace; it reads the bound one only
    for the metric label of AC-003.9 (the callers keep their own Workspace-scoped data).
 4. Timeouts, retry and concurrency come from environment variables with defaults, so they can be tuned after the

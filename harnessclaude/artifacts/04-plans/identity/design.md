@@ -9,6 +9,11 @@ date: 2026-10-25
 
 Spec: artifacts/03-modules/identity/spec.md
 
+The [Jira identity synchronisation extension](iteration-1/design.md#jira-identity-synchronisation--kan-539) records
+the current design for STORY-012–016 and the KAN-529 platform handoff. Where the earlier delivery below describes
+manually assigned Project roles, a single Project Manager, manual Project handovers or manual Jira linking, follow
+that extension and the current spec for the new slices.
+
 ## Architecture Overview
 
 Implement only the frontend delivery of KAN-107–110. Keep the existing Admin routes and shell. Pages use feature hooks wrapping generated API hooks; TanStack Query owns server data. MSW implements the proposed contract with synthetic data while the real identity backend remains outside this delivery.

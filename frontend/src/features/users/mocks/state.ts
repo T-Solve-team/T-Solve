@@ -143,13 +143,8 @@ export function handoverOptions(id: string): UserHandoverOptions {
       .map(
         ({ memberIds: _members, formerMemberIds: _former, jiraProjectKey: _key, ...project }) => ({
           project,
-          recipients: eligible
-            .filter(
-              (candidate) =>
-                candidate.roles.includes(Role.PROJECT_MANAGER) &&
-                candidate.department?.departmentId === project.department.departmentId,
-            )
-            .map(publicAccount),
+          // A Project is never handed over here: its Project Manager is changed in Jira (AC-006.6).
+          recipients: [],
         }),
       ),
     spaces: SPACES.filter(

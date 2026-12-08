@@ -25,7 +25,9 @@ public class TicketDecision {
         CHANGES_REQUESTED,
         SEND_BACK,
         UNPUBLISH,
-        REPUBLISH
+        REPUBLISH,
+        NEEDS_UPDATE,
+        STILL_RIGHT
     }
 
     @Id

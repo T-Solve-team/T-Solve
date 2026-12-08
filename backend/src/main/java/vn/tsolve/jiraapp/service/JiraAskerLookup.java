@@ -4,8 +4,8 @@ import java.util.Optional;
 import vn.tsolve.common.security.TSolveUser;
 
 /**
- * The T-Solve user linked to a Jira account of a site — the asker of the "Ask T-Solve" page. Replaced by identity's
- * JiraAccountLinkLookup (identity AC-001.69 to AC-001.71) when it exists.
+ * The T-Solve user linked to a Jira account of a site — the asker of the "Ask T-Solve" page. Reads identity's
+ * JiraAccountLinkLookup (identity AC-001.77).
  */
 public interface JiraAskerLookup {
 
