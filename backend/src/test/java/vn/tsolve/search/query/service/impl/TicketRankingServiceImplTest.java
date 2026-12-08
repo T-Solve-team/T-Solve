@@ -32,7 +32,7 @@ class TicketRankingServiceImplTest {
     private final TicketRankingServiceImpl service = new TicketRankingServiceImpl(embeddings, repository, mapper, 0.5);
     private final PageRequest paging = PageRequest.of(0, 20);
     private final RankFilter filter = new RankFilter(null, null, null, null);
-    private final Scope scope = new Scope(Set.of(7L), Set.of(), Optional.empty());
+    private final Scope scope = new Scope(Set.of(7L), Set.of(), Set.of(), Optional.empty());
 
     @Test
     void fallsBackToKeywordWhenOllamaFails_AC_007_2() {
@@ -57,7 +57,8 @@ class TicketRankingServiceImplTest {
         var result = service.rank("query", "query", filter, Scope.empty(), paging);
         assertThat(result.page()).isEmpty();
         assertThat(result.isFallback()).isFalse();
-        service.rank("query", "query", filter, new Scope(Set.of(), Set.of(1L), Optional.of(WRITER_ID)), paging);
+        service.rank(
+                "query", "query", filter, new Scope(Set.of(), Set.of(1L), Set.of(1L), Optional.of(WRITER_ID)), paging);
         verifyNoInteractions(embeddings, repository, mapper);
     }
 

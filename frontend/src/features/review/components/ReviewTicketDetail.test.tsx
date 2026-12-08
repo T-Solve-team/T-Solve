@@ -122,7 +122,7 @@ describe('Ticket Detail review', () => {
     expect(await screen.findByRole('heading', { name: 'ITSUP-1031' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Review Queue' })).toHaveAttribute(
       'href',
-      '/review-queue',
+      '/review?tab=queue',
     );
   });
   it('AC-006.1 shows confirmed read-only Ticket, Solution and Evidence content', async () => {
@@ -163,7 +163,7 @@ describe('Ticket Detail review', () => {
     expect(await screen.findByRole('heading', { name: 'ITSUP-1031' })).toBeInTheDocument();
   });
 
-  it('AC-006.3 AC-002.3 AC-005.7 approves a managing PM own ticket immediately and preserves content', async () => {
+  it('AC-006.3 AC-002.3 AC-005.7 approves a managing PM own ticket through ApproveDialog and preserves content', async () => {
     const record = reviewStore.tickets.find((ticket) => ticket.ticketId === firstId);
     if (!record) throw new Error('Missing fixture');
     record.authorId = '00000000-0000-4000-8000-000000000003';
@@ -171,11 +171,13 @@ describe('Ticket Detail review', () => {
     const user = userEvent.setup();
     renderApp(detailPath());
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: 'OK' }));
     expect(await screen.findByText(msg('MSG14', { count: 1 }))).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument(),
     );
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(reviewStore.history).toHaveLength(1);
     expect(record.solution).toEqual(before.solution);
     expect(record.evidence).toEqual(before.evidence);
@@ -358,11 +360,14 @@ describe('Ticket Detail review', () => {
     const user = userEvent.setup();
     renderApp(detailPath());
     const approve = await screen.findByRole('button', { name: 'Approve' });
+    await user.click(approve);
+    const okButton = within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' });
     try {
-      await user.dblClick(approve);
+      await user.dblClick(okButton);
       await waitFor(() => expect(calls).toBe(1));
+      expect(okButton).toBeDisabled();
+      expect(okButton).toHaveAttribute('aria-busy', 'true');
       expect(approve).toBeDisabled();
-      expect(approve).toHaveAttribute('aria-busy', 'true');
       expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();
     } finally {
       finish?.();

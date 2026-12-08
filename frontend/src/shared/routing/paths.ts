@@ -11,6 +11,7 @@ export const paths = {
   login: '/login', // 1.1.1
   profile: '/profile', // 1.2.1
   userList: '/users', // 1.3.1
+  jiraMapping: '/users/jira-mapping', // User List tab
   userNew: '/users/new', // 1.3.2 (add mode)
   userDetail: (userId: Id = ':userId') => `/users/${userId}`, // 1.3.2
   workspaceSetup: '/workspace-setup', // 2.1
@@ -24,7 +25,9 @@ export const paths = {
   ticketDetail: (ticketId: Id = ':ticketId') => `/tickets/${ticketId}`, // 5.5
   search: '/search', // 6.1
   ticketList: '/tickets', // 6.2
-  reviewQueue: '/review-queue', // 7.1
+  review: '/review', // Review screen with tabs (STORY-019)
+  reviewTab: (tab: 'queue' | 'expired' | 'needs-update' | 'history') => `/review?tab=${tab}`, // canonical tab link
+  reviewQueue: '/review-queue', // 7.1 (legacy path, redirects to /review?tab=queue)
   reviewHistory: '/review-history', // 7.4
   expiredTickets: '/expired-tickets', // 7.5
   knowledgeDashboard: '/dashboard', // 9.1
@@ -35,4 +38,5 @@ export const paths = {
   wikiUpload: '/wiki/upload', // 11.4
   spaceSettings: (spaceId: Id = ':spaceId') => `/wiki/spaces/${spaceId}/settings`, // 11.7
   chatbot: '/chatbot', // 12.1
+  notifications: '/notifications', // Notifications list, opened from the header bell (notification STORY-003)
 } as const;

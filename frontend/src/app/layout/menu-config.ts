@@ -2,9 +2,7 @@ import {
   ApiOutlined,
   BranchesOutlined,
   CheckSquareOutlined,
-  ClockCircleOutlined,
   DashboardOutlined,
-  FileDoneOutlined,
   FileSearchOutlined,
   HistoryOutlined,
   ImportOutlined,
@@ -22,17 +20,7 @@ import { paths } from '@/shared/routing';
 
 export type MenuEntry = { label: string; path: string; icon: ComponentType };
 
-const REVIEW_QUEUE = { label: 'Review Queue', path: paths.reviewQueue, icon: CheckSquareOutlined };
-const REVIEW_HISTORY = {
-  label: 'Review History',
-  path: paths.reviewHistory,
-  icon: FileDoneOutlined,
-};
-const EXPIRED_TICKETS = {
-  label: 'Expired Tickets',
-  path: paths.expiredTickets,
-  icon: ClockCircleOutlined,
-};
+const REVIEW = { label: 'Review', path: paths.review, icon: CheckSquareOutlined };
 const SEARCH = { label: 'Search', path: paths.search, icon: SearchOutlined };
 const TICKET_LIST = { label: 'Ticket List', path: paths.ticketList, icon: UnorderedListOutlined };
 const IMPORT_TICKETS = { label: 'Import Tickets', path: paths.importTickets, icon: ImportOutlined };
@@ -78,9 +66,7 @@ export const MENUS: Record<Role, readonly MenuEntry[]> = {
   EMPLOYEE: [KNOWLEDGE_CHATBOT, WIKI],
   TICKET_RESOLVER: [SEARCH, TICKET_LIST],
   PROJECT_MANAGER: [
-    REVIEW_QUEUE,
-    EXPIRED_TICKETS,
-    REVIEW_HISTORY,
+    REVIEW,
     SEARCH,
     TICKET_LIST,
     IMPORT_TICKETS,
@@ -111,13 +97,21 @@ export function menuFor(roles: readonly Role[]): readonly MenuEntry[] {
   );
 }
 
+const REVIEW_LEGACY_PATHS: readonly string[] = [
+  paths.reviewQueue,
+  paths.expiredTickets,
+  paths.reviewHistory,
+];
+
 /**
  * The menu item to highlight: the longest menu path the current path starts with, so detail screens
- * highlight their list (Ticket Detail → Ticket List). Null when none matches (My Profile).
+ * highlight their list (Ticket Detail → Ticket List). Legacy review paths highlight Review (AC-019.2).
+ * Null when none matches (My Profile).
  */
 export function selectedMenuPath(entries: readonly MenuEntry[], pathname: string): string | null {
+  const resolved = REVIEW_LEGACY_PATHS.includes(pathname) ? paths.review : pathname;
   const matches = entries
     .map((entry) => entry.path)
-    .filter((path) => pathname === path || pathname.startsWith(`${path}/`));
+    .filter((path) => resolved === path || resolved.startsWith(`${path}/`));
   return matches.sort((a, b) => b.length - a.length)[0] ?? null;
 }

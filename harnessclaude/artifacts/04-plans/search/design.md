@@ -560,3 +560,142 @@ Spec: AC-002.2 and AC-002.4 reworded, new AC-002.16.
 - **Edge cases.** A link with filters and no query shows the start state with the filters' values (AC-002.6, AC-002.10);
   clearing the query or going back returns to the start state with an empty box (AC-002.16); a white-space query is the
   start state (AC-002.2).
+
+## Change 2026-12-05: Solutions screen and Issue Assist (KAN-503)
+
+Spec changelog rows of 2026-12-05 and 2026-12-07. Tasks 28–37 (`iteration-2/tasks.md`). Plan agreed with the user on
+08/12: build now what needs no new column (Tasks 28–32); the backend tasks that read the Solution scope, the version
+chain or `NEEDS_UPDATE` (Tasks 33–36) start after ticket-repository Task 33 (`issue-assist-ticket-schema`, Minh) is on
+`main`; Task 37 also waits for `ai`'s port `SimilarSolutions` (ai KAN-501). No stop-gap schema in search.
+
+### Read model
+
+`SearchTicket` (`@Subselect`) gains `t.solution_scope`, `t.version` and `t.source_ticket_id` is already mapped
+(`sourceTicketId`). Columns come from ticket-repository's changeset (design T1: `solution_scope`, not `scope`, which
+stays the section "Scope of applicability"; `version INT NOT NULL DEFAULT 1`; `UNIQUE (source_ticket_id, version)`).
+Search adds no changeset in this change.
+
+### Visibility (Terms "Usable by the user", "Searchable ticket"; AC-006.1, AC-012.7)
+
+- `VisibleScope.Scope` gains `memberProjectIds` (every membership, managed included). `MembershipVisibleScope` maps all
+  rows of `ProjectMembershipLookup.findProjects` (AC-012.7); `DevAllVisibleScope` answers every Project (AC-006.11).
+  `isEmpty()` also checks the member Projects.
+- One predicate "usable": `solution_scope = 'DEPARTMENT' AND department_id IN :departments` OR
+  `solution_scope = 'COMPANY'` OR `solution_scope = 'PROJECT' AND project_id IN :memberProjects`. Searchable =
+  status `PUBLISHED` or `NEEDS_UPDATE` AND Department `ACTIVE` AND usable. AC-006.1 = searchable OR (other status AND
+  (writer OR managed Project)), Department `ACTIVE` in both.
+- Written twice, once per query style, each with a comment pointing at the other: `TicketListSpecs.visible`
+  (Criteria, Ticket List and filter options) and a SQL fragment in `TicketRankingRepository` (search, suggestions,
+  `SimilarSolutions`, Feedback lookup through `SearchTicket`). Chosen: two expressions of one rule; alternatives: a
+  database view (another module's schema change), or native SQL for the Ticket List (loses Spring Data paging and
+  sort). Rationale: the list already is Criteria and the ranking already is native SQL.
+
+### Version chain (AC-006.13, AC-006.14)
+
+A chain is the tickets sharing `source_ticket_id` (ticket-repository D45: one Ticket ID, one row per version; the
+`replaces_ticket_id` links follow the same Ticket ID). The Ticket List keeps a row only when no other row of the same
+`source_ticket_id` with a higher `version` is in the AC-006.1 scope: a `NOT EXISTS` subquery on `SearchTicket` that
+repeats `visible(scope)`, applied before the request filters (AC-006.4 filters narrow the kept rows; they never bring
+back a lower version). Chosen: `NOT EXISTS` in the Specification; alternatives: `DISTINCT ON` native query (rewrites
+the list, sort and count), a window function view. Rationale: paging, sort and the total stay Spring Data's. Search
+needs no chain rule: a replaced version is Unpublished (D51), so at most one version is searchable (Terms).
+
+### Contract (Interface Contracts, `frontend/openapi/tsolve-api.yaml`)
+
+- `getTickets` gains `projectId`, `scope`, `mine`; `TicketSummary` gains `solutionScope`, `helpfulRate`,
+  `ratingCount`. `searchTickets` gains `projectId`, `scope`, `mine`; its `status` is `PUBLISHED | NEEDS_UPDATE`;
+  `TicketSearchResult` gains `status`, `solutionScope`, `ratingCount`. New `getSolutionFilterOptions` and
+  `SolutionFilterOptions`; new enum `SolutionScope`.
+- `TicketStatus` (`DRAFT`, `NEEDS_UPDATE`) and `TicketSource` (`UPDATE`) are added by ticket-repository Task 33.
+  Decided in planning: if Task 30 lands first it adds these values itself (same lines, as the spec lists them); the
+  later branch takes the first one's version when it merges `main`.
+- The contract lands in Task 30 with the mocks, before the backend fills `solutionScope`; until Task 33 the real
+  backend does not answer the new required fields, so mock mode is the only working mode of the new screen until then.
+
+### Feedback event and counts (STORY-014)
+
+`TicketFeedbackServiceImpl.give` publishes `TicketFeedbackChangedEvent(ticket.public_id)` with
+`ApplicationEventPublisher` after the upsert, inside its `@Transactional`; listeners use
+`@TransactionalEventListener(AFTER_COMMIT)` (AC-014.1). A rejected request throws before the publish (AC-014.2).
+`TicketFeedbackCountsImpl` (`feedback/service/impl`) runs one `count(*) FILTER (WHERE rating = …)` query joined on
+`ticket.public_id`, `updated_at > :since` when `since` is not null (AC-014.3, AC-014.4); no ticket gives zero counts.
+The records live in `vn.tsolve.search.feedback.event` and `vn.tsolve.search.feedback.service` as the contract says.
+
+### Filter options (STORY-013)
+
+`GET /api/v1/tickets/filter-options` in `TicketListController`; `TicketListService.filterOptions(user)` reads the
+distinct Projects and Departments of `SearchTicket` under the same `visible(scope)` and chain rule as the list
+(AC-013.1), sorted by name (`jira_project_key` for a Project, AC-006.6). Empty scope → two empty lists (AC-013.3).
+
+### Retrieval (AC-010.3, STORY-011)
+
+`SolutionRetrievalRepository.nearest` adds `t.solution_scope <> 'PROJECT'`; its status part (`PUBLISHED` or
+`NEEDS_UPDATE`, `status` in `RetrievedSolution`) is chatbot Task 31 (PR #432). `nearestInProjectDepartment` replaces
+"same Department" with the Department Solution rule (DEPARTMENT in the Project's Department, COMPANY anywhere,
+PROJECT only that Project), stays `PUBLISHED` only, and returns `solution_scope` in
+`RetrievedTicketSolution.solutionScope` (AC-011.2).
+
+### SimilarSolutions for `ai` (STORY-015)
+
+`vn.tsolve.search.retrieval.service.impl.SearchSimilarSolutions implements ai's SimilarSolutions`: null checks
+(AC-015.4); build the text with `EmbeddingText` from `SolutionContent` (summary as title); embed outside a transaction
+(the class has no `@Transactional`; AC-015.5); load the user with identity's `AccountLookupService.findActive(viewerUserId)` to call
+`VisibleScope.of` (it reads only the id); unknown or deactivated account, or empty scope → empty (AC-015.2); one native query
+`ORDER BY e.embedding <=> :vector, t.ticket_id LIMIT 1` over searchable tickets (AC-015.1). `AiUnavailableException`
+is not caught (AC-015.3). `ai` has no stand-in class to remove: it reads the port through
+`ObjectProvider<SimilarSolutions>` and gives no merge suggestion while no bean exists (ai design Q5, 08/12), so this
+bean is the only one and takes over by being present (AC-015.6). Port `vn.tsolve.ai.service.SimilarSolutions`, records
+`vn.tsolve.ai.dto.SimilarSolution` and `SolutionContent` (ai Task 7).
+
+### Web app: one Solutions screen (STORY-001, STORY-002, STORY-004)
+
+- The screen lives in `features/search` (`pages/SolutionsPage.tsx`), replacing `SearchPage` and the Ticket List page of
+  `features/tickets` (`TicketListPage`, `TicketListTable`, `TicketListFilters`, `useTicketList`, its mocks); Ticket
+  Detail stays in `features/tickets`. Chosen: move the table into `search`; alternatives: keep two features and a
+  wrapper page. Rationale: one route, one filter bar, one URL state; `tickets` keeps only ticket-repository's screens.
+- One page, two modes by `q` (the KAN-383 class switch stays): no query → `SolutionsTable` (STORY-001); a query →
+  `SearchResultList` (STORY-002). One `SolutionFilters` bar shared by both (Project, Department, Status, Solution scope,
+  Source, Mine); its Status options are the eight statuses without a query and only Published/Needs update with one
+  (AC-002.5).
+- URL state with `useListSearchParams` (`q`, `projectId`, `departmentId`, `status`, `scope`, `source`, `mine`, `page`,
+  `sort`); a filter change resets `page` (AC-001.6, AC-002.6); adding a query drops a `status` the search does not take
+  (AC-002.5); removing the query keeps the filters and goes to page 1 (AC-002.16).
+- `useSolutionFilterOptions` (`getSolutionFilterOptions`, `staleTime` of the shared default); on error the two Selects
+  offer only their default and the list still loads (AC-001.19, AC-001.20).
+- Redirects (AC-001.18): the routes `paths.search` and `paths.ticketList` render a `RedirectToSolutions` element that
+  `navigate`s with `replace` to `paths.solutions`, keeping only the nine known parameters.
+- Cards: the KAN-383 row plus the Solution scope label in the line, "N% helpful (count)", and for `NEEDS_UPDATE` the
+  `StatusTag` "Needs update" and the line "This Solution may be outdated or wrong" (AC-002.7, AC-002.17).
+- Labels: `SOLUTION_SCOPE_LABELS` (Department · Whole company · This Project only) in `features/search/model.ts`;
+  status and source labels from `shared` (`StatusTag`, `TICKET_SOURCE_LABELS`); a missing label (`NEEDS_UPDATE`,
+  `DRAFT`, `UPDATE`) is fe-foundation's quick change, named in Task 31's dependencies.
+- Needs `paths.solutions` and the menu entry "Solutions" from `fe-foundation` (Proposed shared change); if not on
+  `main` when Task 31 starts, it is a one-line quick change in `shared/routing/paths.ts` agreed with the FE Lead.
+
+### Key Decisions (KAN-503)
+
+| Decision | Chosen | Alternatives | Rationale |
+|----------|--------|--------------|-----------|
+| Order against ticket-repository Task 33 | Wait for it; build the independent tasks first | Build Task 33 here; stop-gap "everything DEPARTMENT, version 1" | User, 08/12: no guessed schema, no work on Minh's task |
+| Chain key | `source_ticket_id` (one Ticket ID per chain, D45) | Walk `replaces_ticket_id` recursively | Same result, no recursive query |
+| Chain rule in the list | `NOT EXISTS` higher visible version, before filters | `DISTINCT ON` native list | Keeps Spring Data paging, sort and count |
+| Usable rule | Criteria in `TicketListSpecs` + SQL fragment in `TicketRankingRepository` | One DB view | No cross-module schema change; each query style keeps its tool |
+| Feedback event timing | Publish in the transaction, listeners `AFTER_COMMIT` | Publish after the method returns | Spring's standard; a rollback drops the event (AC-014.1, AC-014.2) |
+| Screen home | `features/search` | Keep `features/tickets` list + `search` page | One route and one URL state |
+
+### Edge Cases & Risks (KAN-503)
+
+| Case | Handling | Test |
+|------|----------|------|
+| A COMPANY Solution of a Department the user is not in | Usable; listed and searchable; its Department appears in the filter options | `TicketListServiceIT` AC-006.1, AC-013.1 |
+| A PROJECT Solution, user member but not manager | Usable through `memberProjectIds` | `MembershipVisibleScopeTest` AC-012.7, list IT |
+| v1 Published, v2 Pending review written by someone else | v2 not in scope → v1 is the row (AC-006.14 does not apply) | list IT AC-006.13 |
+| v1 Unpublished, v2 Published | One row: v2 | list IT AC-006.13 |
+| Filter `status=PUBLISHED` while v2 (Draft, mine) hides v1 | Chain rule first → v2 kept → filtered out → no row | list IT AC-006.13 ("only then apply the filters") |
+| `mine=true` with no writer id (dev scope) | Empty page | list IT AC-006.4 |
+| Feedback on a NEEDS_UPDATE Solution | 404 MSG04, no event | `TicketFeedbackServiceImplTest` AC-008.3, AC-014.2 |
+| Two Feedback upserts at once | One row (unchanged ON CONFLICT), one event each | existing AC-008.2 IT + event test |
+| `since` in the future | Zero counts | counts IT AC-014.3 |
+| Filter options fail | Default-only Selects, list still loads | page test AC-001.20 |
+| Old bookmark `/tickets?keyword=x&page=3` | `/solutions?page=3` (keyword dropped) | page test AC-001.18 |
+| Contract ahead of the backend (Tasks 30–32 before 33) | Real mode lacks `solutionScope`; mock mode only until Task 33 | — (risk, ordered by the tasks) |

@@ -23,8 +23,8 @@ import vn.tsolve.ticket.entity.TicketStatus;
 
 public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
-    /** The given Ticket IDs that already exist — one query for a whole file (MSG31). */
-    @Query("select t.ticketId from Ticket t where t.ticketId in :ticketIds")
+    /** The given Ticket IDs that already exist in any version — one query for a whole file (MSG31, AC-013.2). */
+    @Query("select distinct t.ticketId from Ticket t where t.ticketId in :ticketIds")
     Set<String> findExistingTicketIds(@Param("ticketIds") Collection<String> ticketIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -43,8 +43,70 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             """, nativeQuery = true)
     int sendBack(@Param("ids") Collection<UUID> ids, @Param("today") LocalDate today, @Param("now") Instant now);
 
+    /** The Jira key of a Project, found by either form of the id a Ticket stores (BUG-213). */
+    @Query(value = """
+            select p.jira_project_key from project p
+            where p.public_id = :projectId or lpad(to_hex(p.project_id), 32, '0')::uuid = :projectId
+            """, nativeQuery = true)
+    Optional<String> findProjectKey(@Param("projectId") UUID projectId);
+
+    /** The Accounts that manage a Project, for the notifications addressed to its Project Managers. */
+    @Query(value = """
+            select m.user_id from project_membership m
+            join project p on p.public_id = m.project_id
+            where m.role_in_project = 'PROJECT_MANAGER'
+              and (p.public_id = :projectId or lpad(to_hex(p.project_id), 32, '0')::uuid = :projectId)
+            """, nativeQuery = true)
+    List<UUID> findProjectManagerIds(@Param("projectId") UUID projectId);
+
+    /** Whether the Ticket already has an open new version: Draft, Pending review, Changes requested or Expired (D49). */
+    @Query("""
+            select count(t) > 0 from Ticket t
+            where t.replacesTicketId = :id
+              and t.status in (vn.tsolve.ticket.entity.TicketStatus.DRAFT,
+                               vn.tsolve.ticket.entity.TicketStatus.PENDING_REVIEW,
+                               vn.tsolve.ticket.entity.TicketStatus.CHANGES_REQUESTED,
+                               vn.tsolve.ticket.entity.TicketStatus.EXPIRED)
+            """)
+    boolean hasOpenVersion(@Param("id") UUID id);
+
+    /** Highest version number already used by any Ticket with this Ticket ID, including Rejected rows (BUG-433). */
+    @Query("select coalesce(max(t.version), 0) from Ticket t where t.ticketId = :ticketId")
+    int findMaxVersionByTicketId(@Param("ticketId") String ticketId);
+
+    /** Which of these Tickets have a Published or open newer version, so Re-publish must refuse them (D51). */
+    @Query("""
+            select distinct t.replacesTicketId from Ticket t
+            where t.replacesTicketId in :ids
+              and t.status in (vn.tsolve.ticket.entity.TicketStatus.PUBLISHED,
+                               vn.tsolve.ticket.entity.TicketStatus.DRAFT,
+                               vn.tsolve.ticket.entity.TicketStatus.PENDING_REVIEW,
+                               vn.tsolve.ticket.entity.TicketStatus.CHANGES_REQUESTED,
+                               vn.tsolve.ticket.entity.TicketStatus.EXPIRED)
+            """)
+    Set<UUID> findIdsWithNewerVersion(@Param("ids") Collection<UUID> ids);
+
+    /** Gives a submitted Draft the review due date of its Project, counted like a Solution Form submission (GBR-10). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update ticket t
+               set review_due_date = cast(:today as date)
+                       + (case when p.review_range > 0 then p.review_range else 3 end)
+              from project p
+             where p.public_id = t.project_id and t.ticket_id = :id
+            """, nativeQuery = true)
+    int setReviewDueDate(@Param("id") UUID id, @Param("today") LocalDate today);
+
     @Query("select t from Ticket t where t.id = :id or t.publicId = :id")
     Optional<Ticket> findForReviewDetail(@Param("id") UUID id);
+
+    /** Every version in this Ticket's chain, oldest first (STORY-013, AC-013.12). */
+    @Query("""
+            select t from Ticket t
+            where t.ticketId = :ticketId and t.projectId = :projectId
+            order by t.version asc, t.createdAt asc, t.id asc
+            """)
+    List<Ticket> findVersions(@Param("ticketId") String ticketId, @Param("projectId") UUID projectId);
 
     interface Placement {
         UUID getProjectPublicId();
@@ -90,7 +152,8 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
                    cast(:today as date) + (case when p.review_range > 0 then p.review_range else 3 end)
             from project p
             where p.public_id = :projectId and p.status = 'ACTIVE'
-            on conflict (source_ticket_id) do nothing
+              and not exists (select 1 from ticket t where t.source_ticket_id = :issueKey)
+            on conflict (source_ticket_id, version) do nothing
             returning ticket_id
             """, nativeQuery = true)
     Optional<UUID> insertSolutionFormTicket(
@@ -157,24 +220,36 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("scope") String scope,
             @Param("today") LocalDate today);
 
-    /** The status of the ticket whose Ticket ID is this issue key, whatever its source (jira-app AC-001.2, AC-008.2). */
-    @Query("select t.status from Ticket t where t.ticketId = :issueKey")
+    /**
+     * The status of the newest version whose Ticket ID is this issue key, whatever its source (jira-app AC-001.2,
+     * AC-008.2; T6).
+     */
+    @Query("""
+            select t.status from Ticket t
+            where t.ticketId = :issueKey
+              and t.version = (select max(t2.version) from Ticket t2 where t2.ticketId = :issueKey)
+            """)
     Optional<TicketStatus> findStatusByTicketId(@Param("issueKey") String issueKey);
 
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$QueueRow(
-                t.id, t.ticketId, t.projectId, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate)
+                t.id, t.ticketId, t.projectId, t.source, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate,
+                t.solutionScope, t.version, t.replacesTicketId)
             from Ticket t
-            where t.projectId in :projects and t.status = PENDING_REVIEW and t.source = SOLUTION_FORM
+            where t.projectId in :projects and t.status = PENDING_REVIEW
+                and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                 vn.tsolve.ticket.entity.TicketSource.UPDATE)
             """)
     List<QueueRow> findReviewQueue(@Param("projects") Collection<UUID> projectIds);
 
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$ExpiredRow(
-                t.id, t.ticketId, t.projectId, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate, t.updatedAt,
-                t.expiredAt, t.statusBeforeExpiry)
+                t.id, t.ticketId, t.projectId, t.source, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate,
+                t.updatedAt, t.expiredAt, t.statusBeforeExpiry)
             from Ticket t
-            where t.projectId in :projects and t.status = EXPIRED and t.source = SOLUTION_FORM
+            where t.projectId in :projects and t.status = EXPIRED
+                and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                 vn.tsolve.ticket.entity.TicketSource.UPDATE)
             """)
     List<ExpiredRow> findExpiredTickets(@Param("projects") Collection<UUID> projectIds);
 
@@ -182,9 +257,12 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             select new vn.tsolve.ticket.dto.TicketReviewView$Feedback(d.reviewerId, d.feedback)
             from Ticket t, TicketDecision d
             where t.id = d.ticketId and t.projectId = :projectId and t.writerId = :writerId
-                and t.ticketId = :issueKey and t.source = SOLUTION_FORM and t.status = CHANGES_REQUESTED
+                and t.ticketId = :issueKey
+                and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                 vn.tsolve.ticket.entity.TicketSource.UPDATE)
+                and t.status = CHANGES_REQUESTED
                 and d.decision = 'CHANGES_REQUESTED'
-            order by d.decidedAt desc, d.id desc
+            order by t.version desc, d.decidedAt desc, d.id desc
             """)
     List<Feedback> findJiraFeedback(
             @Param("projectId") UUID projectId,
@@ -192,18 +270,186 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("issueKey") String issueKey,
             Pageable page);
 
-    /** The Reject decisions of the writer's Rejected Solution Form ticket of this issue, latest first (AC-009.13). */
+    /** The Reject decisions of the writer's Rejected reviewed ticket of this issue, latest version first (AC-009.13). */
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$Feedback(d.reviewerId, d.feedback)
             from Ticket t, TicketDecision d
             where t.id = d.ticketId and t.projectId = :projectId and t.writerId = :writerId
-                and t.ticketId = :issueKey and t.source = SOLUTION_FORM and t.status = REJECTED
+                and t.ticketId = :issueKey
+                and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                 vn.tsolve.ticket.entity.TicketSource.UPDATE)
+                and t.status = REJECTED
                 and d.decision = 'REJECTED'
-            order by d.decidedAt desc, d.id desc
+            order by t.version desc, d.decidedAt desc, d.id desc
             """)
     List<Feedback> findJiraRejection(
             @Param("projectId") UUID projectId,
             @Param("writerId") UUID writerId,
             @Param("issueKey") String issueKey,
             Pageable page);
+
+    interface RatingCounts {
+        long getTotal();
+
+        long getHelpful();
+    }
+
+    /** Total and HELPFUL ratings of a Ticket recorded or updated after {@code since} (STORY-017, AC-017.1). */
+    @Query(value = """
+            select count(*) as total,
+                   count(*) filter (where f.rating = 'HELPFUL') as helpful
+            from ticket_feedback f
+            where f.ticket_id = :ticketId and f.updated_at > :since
+            """, nativeQuery = true)
+    RatingCounts countRatingsAfter(@Param("ticketId") UUID ticketId, @Param("since") Instant since);
+
+    /** Latest STILL_RIGHT decision time on a Ticket, or empty if never confirmed still right (STORY-017, D-R3). */
+    @Query("""
+            select max(d.decidedAt)
+            from TicketDecision d
+            where d.ticketId = :ticketId and d.decision = 'STILL_RIGHT'
+            """)
+    Optional<Instant> findLastStillRightAt(@Param("ticketId") UUID ticketId);
+
+    /** Which of these Tickets have an open new version (Draft, Pending review, Changes requested or Expired). */
+    @Query("""
+            select distinct t.replacesTicketId from Ticket t
+            where t.replacesTicketId in :ids
+              and t.status in (vn.tsolve.ticket.entity.TicketStatus.DRAFT,
+                               vn.tsolve.ticket.entity.TicketStatus.PENDING_REVIEW,
+                               vn.tsolve.ticket.entity.TicketStatus.CHANGES_REQUESTED,
+                               vn.tsolve.ticket.entity.TicketStatus.EXPIRED)
+            """)
+    Set<UUID> findIdsWithOpenVersion(@Param("ids") Collection<UUID> ids);
+
+    interface NeedsUpdateRow {
+        UUID getTicketId();
+
+        String getSourceTicketId();
+
+        int getVersion();
+
+        String getTitle();
+
+        UUID getProjectId();
+
+        UUID getDepartmentId();
+
+        String getDepartmentName();
+
+        String getWriterName();
+
+        Instant getEnteredNeedsUpdateAt();
+
+        Instant getLastStillRightAt();
+
+        long getReportCount();
+
+        long getRatingCount();
+
+        long getHelpfulCount();
+
+        UUID getAssigneeId();
+
+        String getAssigneeName();
+
+        String getOpenVersionStatus();
+    }
+
+    /** NEEDS_UPDATE tickets of managed Projects with signals since the last STILL_RIGHT decision (STORY-018). */
+    @Query(value = """
+            select t.ticket_id as "ticketId",
+                   t.source_ticket_id as "sourceTicketId",
+                   t.version as "version",
+                   t.title as "title",
+                   t.project_id as "projectId",
+                   d.public_id as "departmentId",
+                   d.name as "departmentName",
+                   t.writer as "writerName",
+                   coalesce(
+                       (select max(dec.decided_at)
+                        from ticket_decision dec
+                        where dec.ticket_id = t.ticket_id and dec.decision = 'NEEDS_UPDATE'),
+                       t.updated_at,
+                       t.created_at
+                   ) as "enteredNeedsUpdateAt",
+                   sr.last_still_right_at as "lastStillRightAt",
+                   (select count(*)
+                    from ticket_report r
+                    where r.ticket_id = t.ticket_id
+                      and r.reported_at > coalesce(sr.last_still_right_at, cast('-infinity' as timestamptz))
+                   ) as "reportCount",
+                   (select count(*)
+                    from ticket_feedback f
+                    where f.ticket_id = t.ticket_id
+                      and f.updated_at > coalesce(sr.last_still_right_at, cast('-infinity' as timestamptz))
+                   ) as "ratingCount",
+                   (select count(*)
+                    from ticket_feedback f
+                    where f.ticket_id = t.ticket_id
+                      and f.rating = 'HELPFUL'
+                      and f.updated_at > coalesce(sr.last_still_right_at, cast('-infinity' as timestamptz))
+                   ) as "helpfulCount",
+                   t.update_assignee_id as "assigneeId",
+                   coalesce(nullif(btrim(u.full_name), ''), u.email) as "assigneeName",
+                   (select nv.status
+                    from ticket nv
+                    where nv.replaces_ticket_id = t.ticket_id
+                      and nv.status in ('DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED')
+                    limit 1
+                   ) as "openVersionStatus"
+            from ticket t
+            left join lateral (
+                select max(dec.decided_at) as last_still_right_at
+                from ticket_decision dec
+                where dec.ticket_id = t.ticket_id and dec.decision = 'STILL_RIGHT'
+            ) sr on true
+            left join project p
+                   on p.public_id = t.project_id
+                   or lpad(to_hex(p.project_id), 32, '0')::uuid = t.project_id
+            left join department d on d.department_id = p.department_id
+            left join app_user u on u.id = t.update_assignee_id
+            where t.project_id in (:projects)
+              and t.status = 'NEEDS_UPDATE'
+            """, nativeQuery = true)
+    List<NeedsUpdateRow> findNeedsUpdateTickets(@Param("projects") Collection<UUID> projectIds);
+
+    interface AssigneeAccountRow {
+        UUID getId();
+
+        String getFullName();
+
+        String getEmail();
+    }
+
+    /** Active accounts holding TICKET_RESOLVER or PROJECT_MANAGER, ordered by display name (STORY-018, D-R6). */
+    @Query(value = """
+            select u.id as "id",
+                   u.full_name as "fullName",
+                   u.email as "email"
+            from app_user u
+            where u.status = 'ACTIVE'
+              and exists (
+                  select 1 from user_role r
+                  where r.user_id = u.id
+                    and r.role in ('TICKET_RESOLVER', 'PROJECT_MANAGER')
+              )
+            order by lower(coalesce(nullif(btrim(u.full_name), ''), u.email)), u.id
+            """, nativeQuery = true)
+    List<AssigneeAccountRow> findEligibleUpdateAssigneeAccounts();
+
+    /** Whether the account is ACTIVE in this Workspace and holds TICKET_RESOLVER or PROJECT_MANAGER (D-R6). */
+    @Query(value = """
+            select exists (
+                select 1 from app_user u
+                where u.id = :accountId
+                  and u.status = 'ACTIVE'
+                  and exists (
+                      select 1 from user_role r
+                      where r.user_id = u.id
+                        and r.role in ('TICKET_RESOLVER', 'PROJECT_MANAGER')
+                  )
+            )
+            """, nativeQuery = true)
+    boolean isEligibleUpdateAssigneeAccount(@Param("accountId") UUID accountId);
 }

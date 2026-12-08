@@ -6,4 +6,5 @@ export const TICKET_SOURCE_LABELS: Record<TicketSource, string> = {
   JIRA_IMPORT: 'Jira import',
   CSV: 'CSV',
   MANUAL: 'Manual',
+  UPDATE: 'Update',
 };

@@ -64,6 +64,7 @@ outcome and Resolver (tracker TR8).
 | 2026-11-30 | STORY-011 | AC-011.3: each row of the Draft reminder table gets an "Open issue" button that opens the issue on the Workspace's connected tracker site (its site URL + `/browse/` + the key), and the issue key links there too; the site comes from the Workspace's connected tracker account (`tracker` `JiraServiceAccount`), not the environment variable `JIRA_SITE_URL`, and only an https site gives a link, as in ticket-review AC-010.8. Without one, the row has no button and no link. The closing line no longer names Jira: "Open the issue and use Continue draft in the T-Solve panel to submit it." The `tracker` row of Required interfaces names `JiraServiceAccount` | User 30/11: the reminder listed issue keys with no way to open them (staging has no `JIRA_SITE_URL`, and one site per server does not fit many Workspaces); the user wants a button that goes straight to the issue, and its text must not say "Jira" because T-Solve connects to several ticket trackers. User chose the per-row button labelled "Open issue" |
 | 2026-12-06 | new STORY-015; STORY-008, STORY-013, STORY-014 (retired) | **Issue Assist redesign, WP-01 (KAN-500).** New term "the issue's ticket" = the highest non-Draft version of the issue key's chain (ticket-repository D44, D45); new terms "Resolver member" and "Issue Assist result". New STORY-015 (AC-015.1–015.14): the panel shows members the outcome in words, the Resolver and a link "Open in T-Solve"; the suggested Solution the viewer may open with its Confidence and a Needs update warning; `Possible duplicate of {issue_key} (open)` with "Confirm duplicate" / "Not a duplicate" for a Resolver member (triage AC-009.7); "Mark as wrong" with triage's reasons (triage AC-008.1). STORY-008: AC-008.1 reworded (no link: an unmatched Jira account sees a Jira App text); AC-008.10 reworded (adds the Solution scope); new AC-008.12 (Needs update with its reason), AC-008.13 (Unpublished: withdrawn with its reason, or a new version being written), AC-008.14 (Expired), AC-008.15 (feedback read fails), AC-008.16 (the user only through the synchronised link). STORY-014 retired (AC-014.1–014.11 removed; the `jira:globalPage` and both `account-link` endpoints go). AC-013.2 reworded, new AC-013.4: no new Forge scope for identity's synchronisation; reading users' emails is a spike before code. Requirements 4 and 6, new 7, Out of Scope, the Exposed table and Required from other modules follow | Brief stories 11–13, 16, 24, 43, 95 and identity decision ID15 (the manual link is retired; the synchronisation links every matched user). User decisions 06/12: duplicate warning with both buttons in the panel; outcome + Resolver + link, the timeline stays on the web; the suggested Solution with the Needs update warning and "Mark as wrong"; the Issue Assist part for every member, actions for Resolver members only; retire the "T-Solve account" page altogether; Needs update, Unpublished and Expired shown with their reason; no new scope, email access checked in a spike |
 | 2026-12-08 | STORY-004, STORY-005, STORY-015 | New AC-004.11–004.15 on Finish: the merge suggestion (`mergeCandidate`), the sensitive-data scan (`scan`), neither blocking Finish, and "Solved with an existing Solution" recorded through ticket-repository (no ticket, Draft deleted). New AC-005.13: no Draft when T-Solve closed the issue itself (Solved automatically, Closed for no response) or linked it as a duplicate. AC-005.11 calls `draftOnResolve`. AC-015.13: an issue from Ask T-Solve has an Issue Assist result. Required from other modules: `ai`, `tracker`, `triage` and `ticket-repository` rows follow | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A5, A6, A9, B3, B5; fixes F5, F6, F9). ai built stories 30, 32, 33 with no caller; dashboard-audit DA13 had no record of a Resolver's use. Flag text is my choice (user, 08/12: fix them all) |
+| 2026-12-08 | STORY-013 | AC-013.2 and AC-013.4: the manifest requests `read:email-address:jira` for identity's Jira synchronisation (the email spike is settled by RESEARCH-008; without it nearly every user is skipped as `EMAIL_HIDDEN`) | RESEARCH-008; user decision 08/12 (Duong): scope added, app redeployed and re-granted on the Jira site |
 
 ## Requirements
 
@@ -215,15 +216,17 @@ outcome and Resolver (tracker TR8).
   - AC-013.1: THE manifest SHALL declare a scheduled trigger with interval `hour` and a trigger on the app's install and
     upgrade events, each invoking the remote endpoint of `POST /api/v1/jira-app/app-token` directly (not through a
     Forge function), with `auth` `appSystemToken: true` and no user token.
-  - AC-013.2: THE manifest SHALL request the scopes `read:jira-work`, `write:jira-work` and `read:jira-user` and no
-    administration scope (`manage:*`), so the app token can read issues, projects, comments, users, groups, project
-    roles and project categories and add comments, issue links, assignees and issues only.
+  - AC-013.2: THE manifest SHALL request the scopes `read:jira-work`, `write:jira-work`, `read:jira-user` and
+    `read:email-address:jira` (the last one for AC-013.4) and no administration scope (`manage:*`), so the app token can
+    read issues, projects, comments, users with their email, groups, project roles and project categories and add
+    comments, issue links, assignees and issues only.
   - AC-013.3: WHEN the backend answers the token call with an error, THE Jira App SHALL do nothing else; the next run
     sends a new call (no retry loop in the app).
-  - AC-013.4: THE manifest SHALL add no scope for identity's Jira synchronisation, which reads users with their
-    email, groups and their members, project roles and their actors and project categories with the app token
-    (identity AC-013.3); a user whose email Jira does not return is skipped by identity as `EMAIL_HIDDEN` (identity
-    AC-013.4). Whether the app needs Atlassian's email access approval is a spike before code (Out of Scope).
+  - AC-013.4: THE manifest SHALL request the scope `read:email-address:jira` and no other scope for identity's Jira
+    synchronisation, which reads users with their email, groups and their members, project roles and their actors and
+    project categories with the app token (identity AC-013.3), so Jira returns a user's email whatever its profile
+    visibility (RESEARCH-008); a user whose email Jira still does not return is skipped by identity as `EMAIL_HIDDEN`
+    (identity AC-013.4).
 
 ### STORY-015: Issue Assist in the panel (KAN-500)
 - As a Resolver, I want to see in the issue what T-Solve did with it — the suggested Solution, a Possible duplicate and the outcome — and act on them without leaving Jira, so that two people do not handle one incident and a wrong suggestion is measured (brief stories 11–13, 16, 24, 95).
@@ -286,9 +289,6 @@ outcome and Resolver (tracker TR8).
 - Linking a Jira account to T-Solve in the app (the "T-Solve account" page, formerly STORY-014): identity's Jira
   synchronisation links every matched user (identity ID15, user 2026-12-06); matching, skipping and adding a person
   by hand are `identity`'s.
-- Spike before code (KAN-500): whether the app token reads users' emails as identity AC-013.3 needs, or the app
-  needs Atlassian's email access approval; until it is settled, a user whose email Jira hides is skipped by
-  `identity` (AC-013.4).
 - In the panel (KAN-500, user 2026-12-06): the Issue Assist timeline (on the web Issue Assist detail, reached by
   "Open in T-Solve"); reassigning the Resolver (tracker AC-021.3, web); Update Solution, Still right, Withdraw and
   reporting a Solution outdated or wrong (web, `ticket-repository` / `ticket-review`); the Reporter's answer (the
