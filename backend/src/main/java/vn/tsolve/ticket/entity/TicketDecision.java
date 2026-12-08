@@ -74,6 +74,18 @@ public class TicketDecision {
         return decision;
     }
 
+    /** A decision recorded by the system (e.g. automatic Needs update signal), with a name and no reviewer id. */
+    public static TicketDecision bySystem(
+            UUID ticketId, String reviewer, Decision decision, String feedback, Instant decidedAt) {
+        TicketDecision row = new TicketDecision();
+        row.ticketId = ticketId;
+        row.reviewer = reviewer;
+        row.decision = decision;
+        row.feedback = feedback;
+        row.decidedAt = decidedAt;
+        return row;
+    }
+
     public UUID getId() {
         return id;
     }

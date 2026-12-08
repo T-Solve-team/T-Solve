@@ -28,6 +28,7 @@ import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.mapper.TicketReviewMapper;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
+import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
 
 /** The text AI check reads, behind the same scope as the decisions (AC-015.7, AC-009.3). */
@@ -46,6 +47,9 @@ class TicketReviewTextTest {
     private TicketDecisionRepository decisions;
 
     @Mock
+    private TicketReportRepository reports;
+
+    @Mock
     private ScopeAccessService scopeAccess;
 
     private TicketReviewReadServiceImpl reads;
@@ -53,7 +57,7 @@ class TicketReviewTextTest {
     @BeforeEach
     void service() {
         reads = new TicketReviewReadServiceImpl(
-                tickets, evidence, decisions, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
+                tickets, evidence, decisions, reports, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
     }
 
     @Test

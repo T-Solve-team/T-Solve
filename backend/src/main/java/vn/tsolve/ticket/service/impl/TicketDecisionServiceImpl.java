@@ -146,9 +146,21 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         List<Ticket> batch = tickets.lockForReview(ids);
         validateScope(batch, ids.size(), managedProjectIds);
         boolean unpublish = to == TicketStatus.UNPUBLISHED;
-        // Pending review may also move to Published, so the transition table alone would let re-publish skip a review.
-        TicketStatus from = unpublish ? TicketStatus.PUBLISHED : TicketStatus.UNPUBLISHED;
-        if (batch.stream().anyMatch(ticket -> ticket.getStatus() != from)) {
+        // Pending review and Needs update may also move to Published, so the transition table alone would let
+        // re-publish skip a review or bypass Still right.
+        boolean invalidStatus = unpublish
+                ? batch.stream()
+                        .anyMatch(ticket -> ticket.getStatus() != TicketStatus.PUBLISHED
+                                && ticket.getStatus() != TicketStatus.NEEDS_UPDATE)
+                : batch.stream().anyMatch(ticket -> ticket.getStatus() != TicketStatus.UNPUBLISHED);
+        if (invalidStatus) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
+        if (!unpublish
+                && !tickets.findIdsWithNewerVersion(
+                                batch.stream().map(Ticket::getId).toList())
+                        .isEmpty()) {
+            // AC-009.2, D51: a replaced Ticket, or one with an open new version, stays Unpublished.
             throw new BusinessRuleException("MSG06", Map.of());
         }
         Instant now = clock.instant();

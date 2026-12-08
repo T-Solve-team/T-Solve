@@ -40,6 +40,7 @@ import vn.tsolve.ticket.dto.TicketReviewView.Project;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueItem;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueRow;
+import vn.tsolve.ticket.dto.TicketReviewView.Report;
 import vn.tsolve.ticket.dto.TicketReviewView.ReviewText;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
@@ -49,6 +50,7 @@ import vn.tsolve.ticket.mapper.TicketReviewMapper;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketDecisionRepository.HistoryRow;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
+import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.service.TicketReviewReadService;
 
@@ -83,6 +85,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
     private final TicketRepository tickets;
     private final TicketEvidenceRepository evidence;
     private final TicketDecisionRepository decisions;
+    private final TicketReportRepository reports;
     private final TicketReviewMapper mapper;
     private final ScopeAccessService scopeAccess;
 
@@ -90,11 +93,13 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             TicketRepository tickets,
             TicketEvidenceRepository evidence,
             TicketDecisionRepository decisions,
+            TicketReportRepository reports,
             TicketReviewMapper mapper,
             ScopeAccessService scopeAccess) {
         this.tickets = tickets;
         this.evidence = evidence;
         this.decisions = decisions;
+        this.reports = reports;
         this.mapper = mapper;
         this.scopeAccess = scopeAccess;
     }
@@ -239,7 +244,9 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         ? project.managed()
                         : tickets.isProjectManager(placement.getProjectPublicId(), accountId));
         boolean canReadReview = Objects.equals(ticket.getWriterId(), accountId) || projectManager;
-        boolean canRead = ticket.getStatus() == TicketStatus.PUBLISHED
+        boolean departmentVisible =
+                ticket.getStatus() == TicketStatus.PUBLISHED || ticket.getStatus() == TicketStatus.NEEDS_UPDATE;
+        boolean canRead = departmentVisible
                 ? scopeAccess.canAccessDepartment(accountId, placement.getDepartmentId())
                 : canReadReview;
         if (!canRead) {
@@ -247,6 +254,9 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         }
         List<Evidence> attachments = evidence.findByTicketIdOrderById(ticket.getId()).stream()
                 .map(mapper::evidence)
+                .toList();
+        List<Report> ticketReports = reports.findReportsForTicket(ticket.getId()).stream()
+                .map(row -> new Report(row.getReporter(), row.getReportedAt(), row.getReason()))
                 .toList();
         return mapper.detail(
                 ticket,
@@ -265,7 +275,8 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         && project != null
                         && project.managed()
                         && ticket.getSource() == TicketSource.SOLUTION_FORM
-                        && ticket.getStatus() == TicketStatus.PENDING_REVIEW);
+                        && ticket.getStatus() == TicketStatus.PENDING_REVIEW,
+                ticketReports);
     }
 
     @Override

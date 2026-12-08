@@ -1,0 +1,180 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { server } from '@/mocks/server';
+import type { TicketReport, TicketStatus } from '@/shared/api';
+import { problem } from '@/shared/api/mocks';
+import type { Role } from '@/shared/auth';
+import { msg } from '@/shared/messages';
+import { renderApp } from '@/test/render';
+
+const ticketId = '00000000-0000-4000-8000-000000000546';
+const PROJECT_ID = '00000000-0000-4000-8000-000000000101';
+const TIMEOUT = { timeout: 5000 };
+
+function showTicket(
+  status: TicketStatus,
+  options: { role?: Role; nextStatus?: TicketStatus; reports?: TicketReport[] } = {},
+) {
+  let currentStatus = status;
+  let currentReports: TicketReport[] = options.reports ?? [];
+  const sent: { url: string; body: unknown }[] = [];
+
+  server.use(
+    http.get('*/api/v1/tickets/:ticketId', () =>
+      HttpResponse.json({
+        ticketId,
+        sourceTicketId: 'RPT-546',
+        title: 'Login restored',
+        description: 'Description',
+        project: { projectId: PROJECT_ID, name: 'ITSUP' },
+        department: { id: PROJECT_ID, name: 'IT Support' },
+        source: 'SOLUTION_FORM',
+        status: currentStatus,
+        authorId: null,
+        authorName: 'Ticket writer',
+        resolvedDate: '2026-12-01',
+        sourceLink: null,
+        reviewDueDate: null,
+        solution: {
+          symptoms: 'Login failed',
+          rootCause: 'Token',
+          resolutionSteps: 'Refresh token',
+        },
+        evidence: [],
+        lastReviewComment: null,
+        canDecide: false,
+        reports: currentReports,
+      }),
+    ),
+    http.post('*/api/v1/tickets/:ticketId/reports', async ({ request }) => {
+      const body = (await request.json()) as { reason: string };
+      sent.push({ url: new URL(request.url).pathname, body });
+      currentStatus = options.nextStatus ?? 'NEEDS_UPDATE';
+      currentReports = [
+        {
+          reporter: 'Minh Resolver',
+          reportedAt: '2026-12-08T04:00:00Z',
+          reason: body.reason,
+        },
+      ];
+      return new HttpResponse(null, { status: 201 });
+    }),
+  );
+
+  renderApp(`/tickets/${ticketId}`, { role: options.role ?? 'TICKET_RESOLVER' });
+  return sent;
+}
+
+describe('ReportOutdatedButton', () => {
+  it('AC-012.7 validates the reason, sends the report and shows the Ticket in Needs update', async () => {
+    const user = userEvent.setup();
+    const sent = showTicket('PUBLISHED');
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Report outdated or wrong' }, TIMEOUT),
+    );
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+    expect(
+      await within(dialog).findByText(msg('MSG01', { field_name: 'Reason' })),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([]);
+
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'API changed in v3');
+    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+
+    expect(
+      await screen.findByText('This Solution may be outdated or wrong', {}, TIMEOUT),
+    ).toBeInTheDocument();
+    expect(screen.getByText('API changed in v3')).toBeInTheDocument();
+    expect(sent).toEqual([
+      { url: `/api/v1/tickets/${ticketId}/reports`, body: { reason: 'API changed in v3' } },
+    ]);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Report outdated or wrong' }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it('AC-012.7 sends nothing when the dialog is cancelled', async () => {
+    const user = userEvent.setup();
+    const sent = showTicket('PUBLISHED');
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Report outdated or wrong' }, TIMEOUT),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Draft reason');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(sent).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Report outdated or wrong' })).toBeInTheDocument();
+  });
+
+  it('AC-012.7 shows the error message and reloads Ticket Detail when rejected', async () => {
+    const user = userEvent.setup();
+    showTicket('PUBLISHED');
+    await screen.findByRole('button', { name: 'Report outdated or wrong' }, TIMEOUT);
+
+    let status: TicketStatus = 'PUBLISHED';
+    server.use(
+      http.post('*/api/v1/tickets/:ticketId/reports', () => {
+        status = 'NEEDS_UPDATE';
+        return problem(409, 'MSG06');
+      }),
+      http.get('*/api/v1/tickets/:ticketId', () =>
+        HttpResponse.json({
+          ticketId,
+          sourceTicketId: 'RPT-546',
+          title: 'Login restored',
+          description: 'Description',
+          project: { projectId: PROJECT_ID, name: 'ITSUP' },
+          department: { id: PROJECT_ID, name: 'IT Support' },
+          source: 'SOLUTION_FORM',
+          status,
+          authorId: null,
+          authorName: 'Ticket writer',
+          resolvedDate: null,
+          sourceLink: null,
+          reviewDueDate: null,
+          solution: {
+            symptoms: 'Login failed',
+            rootCause: 'Token',
+            resolutionSteps: 'Refresh token',
+          },
+          evidence: [],
+          lastReviewComment: null,
+          canDecide: false,
+          reports: [],
+        }),
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Report outdated or wrong' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Already stale');
+    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(
+      await screen.findByText('This Solution may be outdated or wrong', {}, TIMEOUT),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Report outdated or wrong' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each<TicketStatus>(['NEEDS_UPDATE', 'UNPUBLISHED', 'PENDING_REVIEW', 'REJECTED'])(
+    'AC-012.7 hides the button when status is %s',
+    async (status) => {
+      showTicket(status);
+      await screen.findByText('Refresh token', {}, TIMEOUT);
+      expect(
+        screen.queryByRole('button', { name: 'Report outdated or wrong' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+});
