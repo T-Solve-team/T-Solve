@@ -321,7 +321,7 @@ export const getGetReviewHistoryUrl = (params?: GetReviewHistoryParams) => {
 };
 
 /**
- * Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. Returns stored decisions including APPROVE, REJECT, REQUEST_CHANGES, SEND_BACK, NEEDS_UPDATE and STILL_RIGHT; a NEEDS_UPDATE decision with no user has actorId null and actorName "T-Solve" (AC-018.6).
+ * Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. UNPUBLISH and REPUBLISH filters return an empty page. Returns stored decisions including APPROVE, REJECT, REQUEST_CHANGES, SEND_BACK, NEEDS_UPDATE and STILL_RIGHT; a NEEDS_UPDATE decision with no user has actorId null and actorName "T-Solve" (AC-018.6).
  * @summary Read-only decision history of managed Projects (KAN-159).
  */
 export const getReviewHistory = async (
