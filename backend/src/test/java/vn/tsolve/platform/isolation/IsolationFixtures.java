@@ -146,7 +146,7 @@ final class IsolationFixtures {
                         }
                     }
                 }
-                return new VisibleScope.Scope(departments, managed, Optional.empty());
+                return new VisibleScope.Scope(departments, managed, managed, Optional.empty());
             };
         }
     }

@@ -379,8 +379,8 @@
         "ticket-detail-feedback": "evaluating",
         "search-start-layout": "evaluating",
         "nullable-sections": "passing",
-        "feedback-event-counts": "pending",
-        "member-project-scope": "pending",
+        "feedback-event-counts": "evaluating",
+        "member-project-scope": "evaluating",
         "solutions-contract-mocks": "pending",
         "solutions-table": "pending",
         "solutions-search": "pending",
@@ -396,7 +396,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "8f9146c1a38397eaf17de32bd3f8607b8b3ebb53"
+        "default": "63a125ca90d5733e1ef52d44cf5b93d6a3d086e5"
       }
     },
     "triage": {
