@@ -91,7 +91,7 @@ permissions:
     - write:jira-work
     # The Jira display name in the account link request (AC-014.6).
     - read:jira-user
-    # identity AC-013.4: the Jira user sync reads users' emails (RESEARCH-008).
+    # jira-app AC-013.4: the Jira user sync reads users' emails whatever their visibility (RESEARCH-008).
     - read:email-address:jira
   # KAN-478: the issue-created function calls the backend with invokeRemote.
   external:

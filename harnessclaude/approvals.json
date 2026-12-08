@@ -1679,8 +1679,8 @@
     }
   },
   "jira-app": {
-    "specHash": "a3074f96d94260bfa2d7a6cc26321b38c633f5df870c80ad5c2363783b362e73",
-    "approvedAt": "2026-12-06T10:54:45.853Z",
+    "specHash": "5ad6496c66a1c248ed405bb646b2d1d5ddd57666b20ee0ba21fa4e6a05d82801",
+    "approvedAt": "2026-12-08T12:40:00.722Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1757,7 +1757,7 @@
       "AC-013.1": "THE manifest SHALL declare a scheduled trigger with interval  and a trigger on the app's install and",
       "AC-013.2": "THE manifest SHALL request the scopes ,  and  and no",
       "AC-013.3": "WHEN the backend answers the token call with an error, THE Jira App SHALL do nothing else; the next run",
-      "AC-013.4": "THE manifest SHALL add no scope for identity's Jira synchronisation, which reads users with their",
+      "AC-013.4": "THE manifest SHALL request the scope  and no other scope for identity's Jira",
       "AC-015.1": "WHILE the user is a member and the issue has an Issue Assist result, THE panel SHALL show the Issue Assist part with the outcome words of the issue, the Resolver's full name when the tracker has one, and a link \"Open in T-Solve\" that opens the issue's Issue Assist detail on the Workspace site (triage AC-009.10), where its timeline is.",
       "AC-015.2": "WHILE the Issue Assist result has a suggested Solution that the user may open (ticket-repository AC-008.1), THE panel SHALL show its title, its Confidence as a whole percentage, and its non-empty sections in the order Symptoms, Root cause, Resolution steps, Workaround, Scope of applicability, as plain text.",
       "AC-015.3": "WHILE the suggested Solution of AC-015.2 is in Needs update, THE panel SHALL show the warning \"This Solution may be outdated or wrong\" above it (as ticket-repository AC-012.6).",
