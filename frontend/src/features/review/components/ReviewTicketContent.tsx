@@ -1,9 +1,16 @@
 import { Descriptions, Flex, Typography } from 'antd';
-import type { ReviewTicketDetail } from '@/shared/api';
+import type { ReactNode } from 'react';
+import type { ReviewTicketDetail, SolutionScope } from '@/shared/api';
 import { formatDate, formatDateTime, TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { SectionCard, StatusTag } from '@/shared/ui';
 import styles from './ReviewTicketDetail.module.css';
+
+const SOLUTION_SCOPE_LABELS: Record<SolutionScope, string> = {
+  DEPARTMENT: 'Department',
+  COMPANY: 'Whole company',
+  PROJECT: 'This Project only',
+};
 
 function safeReference(value: string | null): string | undefined {
   if (!value || /^[/\\]{2}/.test(value.trim())) return undefined;
@@ -31,7 +38,13 @@ function sourceReference(value: string | null | undefined): string | undefined {
   }
 }
 
-export function ReviewTicketContent({ ticket }: { ticket: ReviewTicketDetail }) {
+export function ReviewTicketContent({
+  ticket,
+  renderSolutionScope,
+}: {
+  ticket: ReviewTicketDetail;
+  renderSolutionScope?: (scope: SolutionScope) => ReactNode;
+}) {
   const sourceHref = sourceReference(ticket.sourceLink);
   return (
     <Flex vertical gap="large" className={styles.content}>
@@ -66,6 +79,17 @@ export function ReviewTicketContent({ ticket }: { ticket: ReviewTicketDetail }) 
             },
             { key: 'source', label: 'Source', children: TICKET_SOURCE_LABELS[ticket.source] },
             { key: 'status', label: 'Status', children: <StatusTag status={ticket.status} /> },
+            ...(ticket.solutionScope
+              ? [
+                  {
+                    key: 'solutionScope',
+                    label: 'Solution scope',
+                    children: renderSolutionScope
+                      ? renderSolutionScope(ticket.solutionScope)
+                      : SOLUTION_SCOPE_LABELS[ticket.solutionScope],
+                  },
+                ]
+              : []),
             { key: 'author', label: 'Author', children: ticket.authorName ?? '—' },
             ...(ticket.status === 'PENDING_REVIEW'
               ? [

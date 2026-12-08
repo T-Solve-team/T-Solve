@@ -34,7 +34,7 @@ type Row = [
   solution: string,
 ];
 
-/** The eight rows of the Figma frame "6.2 Ticket List", then more up to 28 (every status, source, two Departments). */
+/** The eight rows of the Figma frame "6.2 Ticket List", then more up to 30 (every status, source, two Departments). */
 const ROWS: Row[] = [
   [
     'ITSUP-1024',
@@ -288,6 +288,24 @@ const ROWS: Row[] = [
     null,
     'Verify the change with the code sent by SMS.',
   ],
+  [
+    'ITNET-0245',
+    'Router IPsec tunnel drops after ISP failover',
+    'UPDATE',
+    'DRAFT',
+    '2026-09-08T08:00:00Z',
+    null,
+    'Restart the secondary IPsec tunnel and verify BGP route failover.',
+  ],
+  [
+    'ITNET-0246',
+    'Smartcard login prompts twice on shared workstations',
+    'UPDATE',
+    'NEEDS_UPDATE',
+    '2026-09-07T08:00:00Z',
+    null,
+    'Refresh the PKCS11 middleware configuration after the Windows security patch.',
+  ],
 ];
 
 /** A fixed UUID per row, so links and tests stay stable. */
@@ -295,7 +313,7 @@ function mockTicketId(index: number): string {
   return `7a1c0000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
 }
 
-/** The 28 mock tickets. */
+/** The 30 mock tickets. */
 export const MOCK_TICKETS: readonly MockTicket[] = ROWS.map(
   ([sourceTicketId, title, source, status, updatedAt, reviewDueDate, solution], index) => ({
     ticketId: mockTicketId(index),

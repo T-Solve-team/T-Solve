@@ -29,7 +29,10 @@ const SOURCE_OPTIONS = [
 
 const STATUS_OPTIONS = [
   { value: ALL, label: 'All statuses' },
-  ...Object.values(TicketStatus).map((s) => ({ value: s, label: STATUS_TAGS[s].label })),
+  // D44: a Draft is visible only to its writer and Project Managers, so the list never filters by it.
+  ...Object.values(TicketStatus)
+    .filter((s) => s !== TicketStatus.DRAFT)
+    .map((s) => ({ value: s, label: STATUS_TAGS[s].label })),
 ];
 
 function fromOption(value: string): string | null {

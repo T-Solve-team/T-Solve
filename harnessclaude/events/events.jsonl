@@ -2849,6 +2849,10 @@
 {"ts":"2026-12-08T10:25:14.351Z","type":"feature-status","module":"ai","feature":"batch-ai-fill","from":null,"to":"pending"}
 {"ts":"2026-12-08T11:34:29.450Z","type":"spec-approved","module":"identity","specHash":"beb85b49633c45b634c1e1ed9433678e2531a9443cd3f64524cbed32c598c3c4"}
 {"ts":"2026-12-08T12:11:51.365Z","type":"spec-approved","module":"identity","specHash":"772929147a10dbdfdbd2ad5c4f6afa31fdbb1a2042597e2a5f6efce474125d72"}
+{"ts":"2026-12-08T12:58:13.936Z","type":"feature-status","module":"ticket-repository","feature":"issue-assist-ticket-schema","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T12:58:13.969Z","type":"feature-status","module":"ticket-repository","feature":"issue-assist-ticket-schema","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T13:43:43.989Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T13:43:44.026Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T12:34:58.845Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-tab","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T12:35:02.016Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-tab","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T12:40:00.755Z","type":"spec-approved","module":"jira-app","specHash":"5ad6496c66a1c248ed405bb646b2d1d5ddd57666b20ee0ba21fa4e6a05d82801"}
