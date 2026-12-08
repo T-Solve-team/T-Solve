@@ -2,6 +2,7 @@ package vn.tsolve.ticket.mapper;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import vn.tsolve.ticket.dto.TicketReviewView.Department;
@@ -10,6 +11,7 @@ import vn.tsolve.ticket.dto.TicketReviewView.Evidence;
 import vn.tsolve.ticket.dto.TicketReviewView.Project;
 import vn.tsolve.ticket.dto.TicketReviewView.Report;
 import vn.tsolve.ticket.dto.TicketReviewView.ReviewText;
+import vn.tsolve.ticket.dto.TicketReviewView.VersionSummary;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketEvidence;
 
@@ -27,6 +29,8 @@ public interface TicketReviewMapper {
     @Mapping(target = "authorId", source = "ticket.writerId")
     @Mapping(target = "authorName", source = "ticket.writer")
     @Mapping(target = "reviewDueDate", source = "reviewDueDate")
+    @Mapping(target = "version", source = "ticket.version")
+    @Mapping(target = "replacesTicketId", source = "ticket.replacesTicketId")
     Detail detail(
             Ticket ticket,
             Project project,
@@ -35,7 +39,9 @@ public interface TicketReviewMapper {
             List<Evidence> evidence,
             String lastReviewComment,
             boolean canDecide,
-            List<Report> reports);
+            List<Report> reports,
+            UUID replacedByTicketId,
+            List<VersionSummary> versions);
 
     ReviewText reviewText(Ticket ticket);
 }

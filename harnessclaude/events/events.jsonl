@@ -2856,3 +2856,5 @@
 {"ts":"2026-12-08T12:42:52.564Z","type":"spec-approved","module":"jira-app","specHash":"d793cb37da03698ff6e87c3dc88a816d5b4e3e90684d263d2d43c0f503ce1d33"}
 {"ts":"2026-12-08T14:16:41.614Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-backend","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T14:16:41.648Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-backend","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T16:05:19.250Z","type":"feature-status","module":"ticket-repository","feature":"solution-versions-detail","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T16:05:19.281Z","type":"feature-status","module":"ticket-repository","feature":"solution-versions-detail","from":"in-progress","to":"evaluating"}

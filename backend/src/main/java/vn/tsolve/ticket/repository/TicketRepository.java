@@ -96,6 +96,14 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
     @Query("select t from Ticket t where t.id = :id or t.publicId = :id")
     Optional<Ticket> findForReviewDetail(@Param("id") UUID id);
 
+    /** Every version in this Ticket's chain, oldest first (STORY-013, AC-013.12). */
+    @Query("""
+            select t from Ticket t
+            where t.ticketId = :ticketId and t.projectId = :projectId
+            order by t.version asc, t.createdAt asc, t.id asc
+            """)
+    List<Ticket> findVersions(@Param("ticketId") String ticketId, @Param("projectId") UUID projectId);
+
     interface Placement {
         UUID getProjectPublicId();
 

@@ -248,6 +248,7 @@ export * from './ticketSuggestionRequest';
 export * from './ticketSummary';
 export * from './ticketSummaryPage';
 export * from './ticketVersionCreated';
+export * from './ticketVersionSummary';
 export * from './trackerStatus';
 export * from './unavailableDocuments';
 export * from './unreadNotificationCount';

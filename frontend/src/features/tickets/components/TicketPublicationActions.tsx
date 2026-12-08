@@ -53,6 +53,7 @@ export function TicketPublicationActions({ ticketId }: { ticketId: string }) {
     !ticket ||
     detail.isError ||
     (ticket.status !== 'PUBLISHED' && ticket.status !== 'UNPUBLISHED') ||
+    (ticket.status === 'UNPUBLISHED' && Boolean(ticket.replacedByTicketId)) ||
     !hasRole('PROJECT_MANAGER') ||
     !isProjectManagerOf(ticket.project.projectId)
   ) {
