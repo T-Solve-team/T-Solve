@@ -2,8 +2,8 @@
 module: ticket-repository
 feature: needs-update-report + update-solution-backend
 task: 35-36
-verdict: fail
-attempt: 1
+verdict: pass
+attempt: 2
 date: 2026-12-08
 reviewer: harnessclaude-reviewer
 iteration: 1
@@ -12,23 +12,22 @@ iteration: 1
 # Review: ticket-repository — Tasks 35 and 36 (PR #451, KAN-545)
 
 ## Summary
-Pre-merge review of `origin/main...HEAD` (head c750a31f). The report endpoint, Update Solution start/save/submit/abandon,
-Re-publish refusals, OpenAPI and the web button/warning match the spec, with one blocking defect: after a version is
-Rejected, the replaced Ticket cannot be updated again (Issue 1). PR verdict: BLOCK.
+Attempt 1 (head c750a31f) was BLOCK: after a version is Rejected, the replaced Ticket could not be updated again (Issue 1).
+Attempt 2 (head f14b4b76) fixes it; see "Attempt 2" at the end. PR verdict: MERGE.
 
 ## Criteria
 
 | Criterion | Result | Detail |
 |-----------|--------|--------|
-| Functionality | fail | AC-012.1-012.3, 013.3-013.7, 013.10, 013.11, 013.17, 009.1, 009.2 verified in code. D50 retry after a Rejected version is broken (Issue 1). |
+| Functionality | pass | AC-012.1-012.3, 013.3-013.7, 013.10, 013.11, 013.17, 009.1, 009.2 verified in code. D50 retry after a Rejected version now works (attempt 2). |
 | Completeness | pass | AC-013.12-013.16 belong to later tasks. `onVersionRejected` has no caller until ticket-review (planned). |
-| Correctness | pass | Targeted backend (112) and frontend (242) tests green. No test starts Update Solution after a Rejected version, so Issue 1 is not caught. |
+| Correctness | pass | Attempt 1: targeted backend (112) and frontend (242) tests green; attempt 2 adds ITs for BUG-433, the Draft guard and the reason length. |
 | Integration | pass | operationIds are all new (`reportTicketOutdated`, `startSolutionUpdate`, `saveSolutionUpdateDraft`, `submitSolutionUpdateDraft`, `abandonSolutionUpdateDraft`); no existing id renamed; generated client follows the yaml. |
 
 ## Traceability
 `sdd.ts trace ticket-repository STORY-012 STORY-013`: 20/25 covered. AC-013.12 to AC-013.16 have no test (later tasks, outside Tasks 35-36). AC-009.1 and AC-009.2 are covered (TicketReportApiIT, RepublishReplacedIT).
 
-## Issues
+## Issues (attempt 1)
 
 ### Blocking
 1. `UpdateSolutionServiceImpl.java:238` + `Ticket.newVersion` (`t.version = old.version + 1`) + `071-ticket-issue-assist.sql:29` (`UNIQUE (source_ticket_id, version)`).
@@ -62,3 +61,18 @@ Rejected, the replaced Ticket cannot be updated again (Issue 1). PR verdict: BLO
 
 ## Test Report
 See `task-35-36-needs-update-pr451-test-report.md`. Backend targeted 112 passed; frontend tickets+review 242 passed. Full suites left to PR CI.
+
+## Attempt 2 (HEAD f14b4b76)
+
+Verdict: pass (MERGE)
+
+| Attempt-1 item | Result |
+|----------------|--------|
+| 1 BLOCK, version reuse after Rejected (BUG-433) | Fixed: `nextVersion = max(old.version, findMaxVersionByTicketId) + 1`, computed after the old Ticket's lock; `Ticket.newVersion` takes the version. IT `startsVersionThreeAfterARejectedVersion_BUG_433_AC_013_8` covers start, reject, start again gives v3. The 409 mapping applies only when the cause names `uq_ticket_open_version`; other integrity errors are rethrown. |
+| 2 report reason length | Fixed: strip first, count code points; DTO `@Size` removed, so the service is the single check. `acceptsStrippedAndCodePointReasonsUpToLimit_AC_012_2` covers padded 1,000 and emoji 1,000 / 1,001. |
+| 3 `writableDraft` guard | Fixed: a Draft without `replacesTicketId` gives 409 MSG06 on save and submit; `refusesSaveAndSubmitOnADraftWithoutAReplacedTicket_AC_013_11`. |
+| 4, 5, 6 | Unchanged, non-blocking. |
+
+Bug log: BUG-433 row present, status Fixed, test named with the bug id, per the steps at the top of the log.
+
+Verification: I read the full diff. I could not re-run Maven (no `mvn` or `mvnw` in this shell), so the developer's result (346 unit + 33 targeted ITs pass) is not confirmed by me; PR CI is the authority.
