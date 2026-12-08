@@ -8,6 +8,7 @@ import { ConversationList } from '../components/ConversationList';
 import { ConversationThread } from '../components/ConversationThread';
 import { QuestionBox, type QuestionFormValues } from '../components/QuestionBox';
 import { useAskQuestion } from '../hooks/useAskQuestion';
+import { useChatbotIssue } from '../hooks/useChatbotIssue';
 import { useConversations } from '../hooks/useConversations';
 import { useRateAnswer } from '../hooks/useRateAnswer';
 import styles from './KnowledgeChatbotPage.module.css';
@@ -36,8 +37,19 @@ function KnowledgeChatbot({ fullName }: { fullName: string }) {
   } = useConversations();
   const ask = useAskQuestion();
   const rating = useRateAnswer();
+  const issue = useChatbotIssue();
   // Set at once, unlike ask.isPending: a second Enter before the next render must not send the question again.
   const isAsking = useRef(false);
+
+  function handleOpenConversation(chatSessionId: string) {
+    if (chatSessionId !== openId) issue.close();
+    open(chatSessionId);
+  }
+
+  function handleStartNew() {
+    issue.close();
+    startNew();
+  }
 
   function handleAsk(question: string) {
     if (isAsking.current) return;
@@ -79,8 +91,8 @@ function KnowledgeChatbot({ fullName }: { fullName: string }) {
         list={list}
         remove={remove}
         onLoadMore={() => void loadMore()}
-        onOpen={open}
-        onNew={startNew}
+        onOpen={handleOpenConversation}
+        onNew={handleStartNew}
       />
       <ConversationThread
         turns={turns}
@@ -90,6 +102,17 @@ function KnowledgeChatbot({ fullName }: { fullName: string }) {
         onRate={(answerId, next) => {
           // A thread with turns always belongs to an open conversation.
           if (openId !== null) rating.rate(openId, answerId, next);
+        }}
+        issue={{
+          jiraAccountMatched: issue.jiraAccountMatched,
+          openForm: issue.openForm?.conversationId === openId ? issue.openForm : null,
+          draftingAnswerId: issue.draftingAnswerId,
+          isCreating: issue.isCreating,
+          onStartDraft: (answerId) => {
+            if (openId !== null) issue.startDraft(openId, answerId);
+          },
+          onCreateIssue: issue.createIssue,
+          onCancelIssue: issue.close,
         }}
         status={
           openId !== null && conversation.isPending ? (

@@ -5,15 +5,32 @@ import type {
   ChatbotConversation,
   ChatbotConversationSummaryPage,
   ChatbotIssueAccess,
+  ChatbotIssueDraft,
+  ChatbotIssueRequest,
+  ChatbotJiraIssue,
   ChatbotRating,
+  IssueDepartment,
   UnavailableDocuments,
 } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { getDevUser } from '@/shared/auth';
-import { QUESTION_MAX_LENGTH } from '../model';
+import {
+  ISSUE_DESCRIPTION_MAX_LENGTH,
+  ISSUE_SUMMARY_MAX_LENGTH,
+  QUESTION_MAX_LENGTH,
+} from '../model';
 import { classifyMockQuestion, findMockAnswer, UNAVAILABLE_DOCUMENT_IDS } from './data';
 
+const MOCK_ISSUE_DEPARTMENTS: readonly IssueDepartment[] = [
+  { departmentId: 1, name: 'IT Application Support' },
+  { departmentId: 2, name: 'Network & Infrastructure' },
+];
+const MOCK_JIRA_SITE = 'https://saomai.atlassian.net';
+
 const users = new Map<string | null, Map<string, ChatbotConversation>>();
+const createdIssues = new Map<string, ChatbotJiraIssue>();
+let nextIssueNumber = 482;
+
 function userConversations() {
   const user = getDevUser();
   let conversations = users.get(user);
@@ -130,16 +147,86 @@ export const handlers: HttpHandler[] = [
     setRating(String(params.answerId), null);
     return new HttpResponse(null, { status: 204 });
   }),
+
+  http.post('*/api/v1/chatbot/answers/:answerId/issue-draft', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const turn = findTurn(String(params.answerId));
+    const question = turn?.question ?? 'VPN client crashes when importing the new token';
+    return HttpResponse.json<ChatbotIssueDraft>({
+      summary: question.slice(0, ISSUE_SUMMARY_MAX_LENGTH),
+      description: `Question: ${question}\nNo matching Solution in T-Solve.`,
+      departmentId: MOCK_ISSUE_DEPARTMENTS[0]?.departmentId ?? null,
+      departments: [...MOCK_ISSUE_DEPARTMENTS],
+    });
+  }),
+
+  http.post('*/api/v1/chatbot/answers/:answerId/jira-issue', async ({ params, request }) => {
+    await delay(MOCK_DELAY_MS);
+    const answerId = String(params.answerId);
+    const issueKeyId = `${getDevUser() ?? ''}:${answerId}`;
+    const existing = createdIssues.get(issueKeyId);
+    if (existing) {
+      return HttpResponse.json<ChatbotJiraIssue>(existing, { status: 200 });
+    }
+    const { summary, description, departmentId } = (await request.json()) as ChatbotIssueRequest;
+    if (!summary || summary.trim() === '') {
+      return problem(400, 'MSG01', {
+        fieldErrors: [{ field: 'summary', code: 'MSG01', params: { field_name: 'Summary' } }],
+      });
+    }
+    if (summary.length > ISSUE_SUMMARY_MAX_LENGTH) {
+      return problem(400, 'MSG02', {
+        fieldErrors: [
+          {
+            field: 'summary',
+            code: 'MSG02',
+            params: { field_name: 'Summary', max_length: ISSUE_SUMMARY_MAX_LENGTH },
+          },
+        ],
+      });
+    }
+    if (description.length > ISSUE_DESCRIPTION_MAX_LENGTH) {
+      return problem(400, 'MSG02', {
+        fieldErrors: [
+          {
+            field: 'description',
+            code: 'MSG02',
+            params: { field_name: 'Description', max_length: ISSUE_DESCRIPTION_MAX_LENGTH },
+          },
+        ],
+      });
+    }
+    if (!MOCK_ISSUE_DEPARTMENTS.some((department) => department.departmentId === departmentId)) {
+      return problem(400, 'MSG06');
+    }
+    const issueKey = `IT-${nextIssueNumber++}`;
+    const created: ChatbotJiraIssue = {
+      issueKey,
+      issueUrl: `${MOCK_JIRA_SITE}/browse/${issueKey}`,
+    };
+    createdIssues.set(issueKeyId, created);
+    const turn = findTurn(answerId);
+    if (turn) turn.answer.jiraIssue = created;
+    return HttpResponse.json<ChatbotJiraIssue>(created, { status: 201 });
+  }),
 ];
 
 /** Restores this feature's mock data to its starting state — called after every test (src/test/setup.ts). */
 export function resetMockData(): void {
   users.clear();
+  createdIssues.clear();
+  nextIssueNumber = 482;
+}
+
+function findTurn(answerId: string): ChatbotConversation['turns'][number] | undefined {
+  for (const conversation of userConversations().values()) {
+    const turn = conversation.turns.find((turn) => turn.answer.answerId === answerId);
+    if (turn) return turn;
+  }
+  return undefined;
 }
 
 function setRating(answerId: string, rating: ChatbotConversation['turns'][number]['rating']) {
-  for (const conversation of userConversations().values()) {
-    const turn = conversation.turns.find((turn) => turn.answer.answerId === answerId);
-    if (turn) turn.rating = rating;
-  }
+  const turn = findTurn(answerId);
+  if (turn) turn.rating = rating;
 }
