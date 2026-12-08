@@ -1679,8 +1679,8 @@
     }
   },
   "jira-app": {
-    "specHash": "5ad6496c66a1c248ed405bb646b2d1d5ddd57666b20ee0ba21fa4e6a05d82801",
-    "approvedAt": "2026-12-08T12:40:00.722Z",
+    "specHash": "d793cb37da03698ff6e87c3dc88a816d5b4e3e90684d263d2d43c0f503ce1d33",
+    "approvedAt": "2026-12-08T12:42:52.550Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1755,7 +1755,7 @@
       "AC-012.6": "WHEN the user closes the resubmission form, THE server SHALL store the five sections as the user's Draft for the issue as in AC-005.1, the ticket SHALL stay in Changes requested, and THE Jira App SHALL show the flag \"Saved as draft\".",
       "AC-012.7": "THE resubmission form SHALL check, rewrite and retry as the first submission does (AC-002.3, AC-002.4, AC-004.4, STORY-007).",
       "AC-013.1": "THE manifest SHALL declare a scheduled trigger with interval  and a trigger on the app's install and",
-      "AC-013.2": "THE manifest SHALL request the scopes ,  and  and no",
+      "AC-013.2": "THE manifest SHALL request the scopes , ,  and",
       "AC-013.3": "WHEN the backend answers the token call with an error, THE Jira App SHALL do nothing else; the next run",
       "AC-013.4": "THE manifest SHALL request the scope  and no other scope for identity's Jira",
       "AC-015.1": "WHILE the user is a member and the issue has an Issue Assist result, THE panel SHALL show the Issue Assist part with the outcome words of the issue, the Resolver's full name when the tracker has one, and a link \"Open in T-Solve\" that opens the issue's Issue Assist detail on the Workspace site (triage AC-009.10), where its timeline is.",
