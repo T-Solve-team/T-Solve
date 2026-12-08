@@ -354,19 +354,19 @@
       "features": {
         "ticket-list": "passing",
         "ticket-search": "passing",
-        "give-feedback": "pending",
-        "search-public-ids": "in-progress",
-        "ticket-updated-at": "in-progress",
+        "give-feedback": "passing",
+        "search-public-ids": "passing",
+        "ticket-updated-at": "passing",
         "ticket-embedding-schema": "passing",
         "search-log-schema": "passing",
         "ticket-feedback-schema": "passing",
-        "visible-scope": "in-progress",
+        "visible-scope": "passing",
         "ticket-embedding-pipeline": "passing",
-        "ticket-list-api": "in-progress",
-        "ticket-list-connect": "in-progress",
+        "ticket-list-api": "passing",
+        "ticket-list-connect": "passing",
         "ticket-ranking": "passing",
         "ticket-search-api": "passing",
-        "ticket-search-connect": "pending",
+        "ticket-search-connect": "passing",
         "ticket-feedback-api": "passing",
         "give-feedback-connect": "evaluating",
         "ticket-suggestion-api": "passing",
@@ -378,9 +378,19 @@
         "list-review-due-date": "evaluating",
         "ticket-detail-feedback": "evaluating",
         "search-start-layout": "evaluating",
-        "nullable-sections": "passing"
+        "nullable-sections": "passing",
+        "feedback-event-counts": "pending",
+        "member-project-scope": "pending",
+        "solutions-contract-mocks": "pending",
+        "solutions-table": "pending",
+        "solutions-search": "pending",
+        "solutions-list-scope": "pending",
+        "solutions-search-scope": "pending",
+        "solutions-filter-options": "pending",
+        "retrieval-solution-scope": "pending",
+        "similar-solutions": "pending"
       },
-      "lastUpdated": "2026-11-27T12:08:32.760Z",
+      "lastUpdated": "2026-12-08T10:13:37.450Z",
       "branch": "feat/search",
       "repos": [
         "default"
@@ -436,12 +446,12 @@
         "classify-outcome-schema": "evaluating",
         "classify-question": "passing",
         "classify-question-ui": "passing",
-        "combined-answer-prompt": "in-progress",
-        "open-solution-citations": "pending",
-        "conversation-title-api": "pending",
-        "conversation-title-ui": "pending",
-        "clear-box-on-send": "pending",
-        "focus-layout": "pending",
+        "combined-answer-prompt": "passing",
+        "open-solution-citations": "passing",
+        "conversation-title-api": "passing",
+        "conversation-title-ui": "passing",
+        "clear-box-on-send": "passing",
+        "focus-layout": "passing",
         "conversation-store": "passing",
         "conversation-api": "passing",
         "conversation-ui": "passing",
@@ -454,7 +464,7 @@
         "nullable-cited-sections": "passing",
         "answer-quality-kan-492": "evaluating"
       },
-      "lastUpdated": "2026-11-30T20:06:00.306Z",
+      "lastUpdated": "2026-12-08T10:13:47.444Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -748,21 +758,28 @@
       }
     },
     "notification": {
-      "status": "planned",
-      "currentPhase": "plan",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
-        "notification-persistence": "pending",
-        "notification-read-api": "pending",
-        "notification-read-mutations": "pending",
-        "notification-stream-api": "pending",
-        "notification-action-email": "pending",
-        "notification-sender-ports": "pending",
-        "notification-retention": "pending",
-        "notification-bell": "pending",
-        "notification-list-and-actions": "pending",
-        "notification-bell-stream": "pending"
+        "notification-persistence": "passing",
+        "notification-read-api": "passing",
+        "notification-read-mutations": "passing",
+        "notification-stream-api": "passing",
+        "notification-action-email": "passing",
+        "notification-sender-ports": "in-progress",
+        "notification-retention": "passing",
+        "notification-bell": "passing",
+        "notification-list-and-actions": "passing",
+        "notification-bell-stream": "passing"
       },
-      "lastUpdated": "2026-12-07T15:11:20.137Z"
+      "lastUpdated": "2026-12-07T22:26:52.443Z",
+      "branch": "feat/notification",
+      "repos": [
+        "default"
+      ],
+      "lastCommit": {
+        "default": "50b3355d5c426f1c7a5e678e2e6825b89de10f8e"
+      }
     },
     "knowledge-gap": {
       "status": "decomposed",

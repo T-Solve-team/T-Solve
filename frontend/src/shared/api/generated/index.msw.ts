@@ -5,6 +5,7 @@ export { getDepartmentsMock } from './departments/departments.msw';
 export { getFeedbackMock } from './feedback/feedback.msw';
 export { getImportMock } from './import/import.msw';
 export { getJiraAppMock } from './jira-app/jira-app.msw';
+export { getNotificationMock } from './notification/notification.msw';
 export { getProfileMock } from './profile/profile.msw';
 export { getProjectsMock } from './projects/projects.msw';
 export { getReviewMock } from './review/review.msw';

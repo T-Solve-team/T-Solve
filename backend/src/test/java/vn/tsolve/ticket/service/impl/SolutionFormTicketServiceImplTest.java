@@ -40,7 +40,52 @@ class SolutionFormTicketServiceImplTest {
 
     private final TicketRepository tickets = mock(TicketRepository.class);
     private final SolutionDraftRepository drafts = mock(SolutionDraftRepository.class);
-    private final SolutionFormTicketServiceImpl service = new SolutionFormTicketServiceImpl(tickets, drafts, CLOCK);
+    private final SolutionNotifier notifier = mock(SolutionNotifier.class);
+    private final SolutionFormTicketServiceImpl service =
+            new SolutionFormTicketServiceImpl(tickets, drafts, CLOCK, notifier);
+
+    @Test
+    void AC_001_1_aSubmissionTellsTheProjectManagersTheSolutionIsWaitingForReview() {
+        givenInserted();
+
+        service.submit(submission("VPN drops", full()));
+
+        verify(notifier).waitingReview(PROJECT, TICKET, ISSUE, "VPN drops");
+    }
+
+    @Test
+    void AC_001_1_aRefusedSubmissionTellsNobody() {
+        givenNothingInserted();
+
+        assertThatThrownBy(() -> service.submit(submission("VPN drops", full())))
+                .isInstanceOf(RuntimeException.class);
+
+        verifyNoInteractions(notifier);
+    }
+
+    @Test
+    void AC_001_1_aResubmissionTellsTheProjectManagersWithTheStoredTitle() {
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any()))
+                .willReturn(Optional.of(TICKET));
+        given(tickets.findById(TICKET)).willReturn(Optional.of(stored("Stored title")));
+
+        service.resubmit(submission("VPN drops", full()));
+
+        verify(notifier).waitingReview(PROJECT, TICKET, ISSUE, "Stored title");
+    }
+
+    private static vn.tsolve.ticket.entity.Ticket stored(String title) {
+        return vn.tsolve.ticket.entity.Ticket.imported(
+                ISSUE,
+                PROJECT,
+                vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                null,
+                title,
+                null,
+                null,
+                null,
+                new vn.tsolve.ticket.entity.Ticket.Solution("s", "r", "steps", null, "scope"));
+    }
 
     @Test
     void createsAPendingReviewTicketAndDeletesTheDraft_AC_004_1() {
