@@ -36,4 +36,5 @@ export const paths = {
   wikiUpload: '/wiki/upload', // 11.4
   spaceSettings: (spaceId: Id = ':spaceId') => `/wiki/spaces/${spaceId}/settings`, // 11.7
   chatbot: '/chatbot', // 12.1
+  notifications: '/notifications', // Notifications list, opened from the header bell (notification STORY-003)
 } as const;

@@ -94,6 +94,9 @@ class AuditRecordingIT {
     @MockBean
     private ProjectAccess projects;
 
+    @MockBean
+    private vn.tsolve.ticket.service.impl.SolutionNotifier notifier;
+
     private UUID project;
     private TSolveUser user;
 

@@ -6,6 +6,7 @@ export * from './feedback/feedback';
 export * from './identity/identity';
 export * from './import/import';
 export * from './jira-app/jira-app';
+export * from './notification/notification';
 export * from './profile/profile';
 export * from './projects/projects';
 export * from './review/review';

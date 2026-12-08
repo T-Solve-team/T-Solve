@@ -35,6 +35,7 @@ const SCREENS: readonly Row[] = [
   ['11.4', 'Upload Documents', '/wiki/upload', ['KNOWLEDGE_MANAGER']],
   ['11.7', 'Space Settings', '/wiki/spaces/:spaceId/settings', ['KNOWLEDGE_MANAGER']],
   ['12.1', 'Knowledge Chatbot', '/chatbot', ['EMPLOYEE']],
+  ['-', 'Notifications', '/notifications', ['EMPLOYEE']], // header bell, notification STORY-003
 ];
 
 /** Popups of AC-005.2: no path, named in their feature's routes.ts. */
