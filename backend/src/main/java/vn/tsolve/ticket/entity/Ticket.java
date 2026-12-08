@@ -277,6 +277,15 @@ public class Ticket {
         solutionScope = SolutionScope.COMPANY;
     }
 
+    /** Assigns an account to update this Ticket while it is in Needs update (STORY-018, AC-018.2). */
+    public void assignUpdate(UUID assigneeId, Instant at) {
+        if (status != TicketStatus.NEEDS_UPDATE) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
+        updateAssigneeId = assigneeId;
+        updatedAt = at;
+    }
+
     /** Changes the status, only as {@link TicketStatus#canMoveTo} allows (STORY-005); otherwise MSG06. */
     public void moveTo(TicketStatus to, Instant at) {
         if (!status.canMoveTo(to)) {
