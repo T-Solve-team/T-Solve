@@ -16,6 +16,12 @@ public class AccountFirstAdminCreator implements FirstAdminCreator {
         this.accounts = accounts;
     }
 
+    // shortcut: stub, provisioning cannot finish until identity Task 14 (KAN-247) implements it.
+    @Override
+    public UUID createFirstAdmin(UUID workspaceId, String email) {
+        throw new UnsupportedOperationException("createFirstAdmin is not implemented yet: identity Task 14 (KAN-247)");
+    }
+
     /** Reads only; the messages carry no email and no id. Throws before answering when the scope or Account is wrong. */
     @Override
     public boolean hasSignedIn(UUID workspaceId, UUID accountId) {
