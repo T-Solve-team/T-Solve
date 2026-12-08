@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import vn.tsolve.ai.client.ChatMessage;
 import vn.tsolve.ai.client.LlmClient;
+import vn.tsolve.ai.dto.BatchDraft;
+import vn.tsolve.ai.dto.BatchDraft.Status;
 import vn.tsolve.ai.dto.IssueContent;
 import vn.tsolve.ai.dto.MergeSuggestion;
 import vn.tsolve.ai.dto.ResolveOutcome;
@@ -27,6 +29,8 @@ import vn.tsolve.ai.dto.SolutionContent;
 import vn.tsolve.ai.dto.SolutionDraft;
 import vn.tsolve.ai.dto.SolutionSections;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
+import vn.tsolve.ai.service.BatchProgress;
+import vn.tsolve.ai.service.SensitiveDataScanner;
 import vn.tsolve.ai.service.SimilarSolutions;
 import vn.tsolve.ai.service.SolutionAiService;
 
@@ -83,16 +87,19 @@ public class SolutionAiServiceImpl implements SolutionAiService {
     private final LlmClient llmClient;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<SimilarSolutions> similarSolutions;
+    private final SensitiveDataScanner scanner;
     private final double mergeSimilarity;
 
     public SolutionAiServiceImpl(
             LlmClient llmClient,
             ObjectMapper objectMapper,
             ObjectProvider<SimilarSolutions> similarSolutions,
+            SensitiveDataScanner scanner,
             @Value("${AI_MERGE_SIMILARITY:0.9}") String mergeSimilarity) {
         this.llmClient = llmClient;
         this.objectMapper = objectMapper;
         this.similarSolutions = similarSolutions;
+        this.scanner = scanner;
         this.mergeSimilarity = parseMergeSimilarity(mergeSimilarity);
     }
 
@@ -159,6 +166,31 @@ public class SolutionAiServiceImpl implements SolutionAiService {
         }
         return closest.filter(solution -> solution.similarity() >= mergeSimilarity)
                 .map(solution -> new MergeSuggestion(solution.solutionId(), solution.title(), solution.similarity()));
+    }
+
+    @Override
+    public List<BatchDraft> draftBatch(List<IssueContent> issues, BatchProgress progress) {
+        if (issues == null) {
+            throw new IllegalArgumentException("issues");
+        }
+
+        int total = issues.size();
+        List<BatchDraft> results = new ArrayList<>(total);
+        for (IssueContent issue : issues) {
+            SolutionDraft draft = draft(issue);
+            SolutionSections sections = draft.sections();
+            BatchDraft result = draft.isAiDraft()
+                    ? new BatchDraft(Status.DRAFTED, sections, scanner.scan(sections))
+                    : new BatchDraft(Status.FAILED, null, null);
+
+            int position = results.size();
+            results.add(result);
+            if (!progress.onIssueDone(position, position + 1, total, result)) {
+                results.addAll(Collections.nCopies(total - results.size(), new BatchDraft(Status.NOT_RUN, null, null)));
+                break;
+            }
+        }
+        return results;
     }
 
     @Override

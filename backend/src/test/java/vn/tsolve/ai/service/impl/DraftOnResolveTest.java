@@ -84,6 +84,7 @@ class DraftOnResolveTest {
                 new ObjectMapper(),
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
                         .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                sections -> null,
                 "0.9");
     }
 

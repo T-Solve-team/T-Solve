@@ -210,6 +210,7 @@ class SolutionAiServiceImplTest {
                         new ObjectMapper(),
                         new org.springframework.beans.factory.support.StaticListableBeanFactory()
                                 .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                        sections -> null,
                         "0.9")
                 .draft(new IssueContent("Summary", "Description", List.of("Last")));
 
@@ -510,6 +511,7 @@ class SolutionAiServiceImplTest {
                                 new ObjectMapper(),
                                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
                                         .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                                sections -> null,
                                 "0.9")
                         .rewrite(given))
                 .isInstanceOf(AiRewriteUnavailableException.class)
@@ -616,6 +618,7 @@ class SolutionAiServiceImplTest {
                 new ObjectMapper(),
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
                         .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                sections -> null,
                 "0.9");
     }
 

@@ -92,7 +92,8 @@ class MergeCandidateTest {
     @Test
     void AC_007_2_returnsEmptyWithoutLoggingWhenSearchBeanIsAbsent() {
         var beans = new StaticListableBeanFactory();
-        var service = new SolutionAiServiceImpl(llm, mapper, beans.getBeanProvider(SimilarSolutions.class), "0.9");
+        var service = new SolutionAiServiceImpl(
+                llm, mapper, beans.getBeanProvider(SimilarSolutions.class), sections -> null, "0.9");
 
         assertThat(service.mergeCandidate(VIEWER_ID, CONTENT)).isEmpty();
         assertThat(logs.list).isEmpty();
@@ -150,6 +151,7 @@ class MergeCandidateTest {
     private SolutionAiService serviceWithSearch(String threshold) {
         var beans = new StaticListableBeanFactory();
         beans.addBean("similarSolutions", similarSolutions);
-        return new SolutionAiServiceImpl(llm, mapper, beans.getBeanProvider(SimilarSolutions.class), threshold);
+        return new SolutionAiServiceImpl(
+                llm, mapper, beans.getBeanProvider(SimilarSolutions.class), sections -> null, threshold);
     }
 }

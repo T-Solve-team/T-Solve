@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import vn.tsolve.ai.service.SolutionAiService;
+import vn.tsolve.ai.service.impl.SensitiveDataScannerImpl;
 import vn.tsolve.ai.service.impl.SolutionAiServiceImpl;
 
 class AiStartupTest {
@@ -16,7 +17,11 @@ class AiStartupTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withBean(ObjectMapper.class)
             .withUserConfiguration(
-                    OllamaHttp.class, OllamaLlmClient.class, OllamaEmbeddingClient.class, SolutionAiServiceImpl.class);
+                    OllamaHttp.class,
+                    OllamaLlmClient.class,
+                    OllamaEmbeddingClient.class,
+                    SolutionAiServiceImpl.class,
+                    SensitiveDataScannerImpl.class);
 
     @Test
     @DisplayName("AC-003.1 / edge 8 without OLLAMA_BASE_URL the context refuses to start and names the variable")
