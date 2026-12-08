@@ -122,6 +122,11 @@ tsolve:
     events:
       # Review Queue event stream: interval of the keep-alive comment (ISO-8601 duration).
       heartbeat: PT25S
+    needs-update:
+      helpful-rate: ${REVIEW_NEEDS_UPDATE_HELPFUL_RATE:}
+      min-ratings: ${REVIEW_NEEDS_UPDATE_MIN_RATINGS:}
+      wrong-marks: ${REVIEW_NEEDS_UPDATE_WRONG_MARKS:}
+      wrong-days: ${REVIEW_NEEDS_UPDATE_WRONG_DAYS:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   tracker:

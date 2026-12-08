@@ -750,8 +750,8 @@
         "review-email-jira-link": "in-progress",
         "review-update-version": "evaluating",
         "review-whole-company": "evaluating",
-        "review-needs-update-signals": "pending",
-        "review-needs-update-api": "pending",
+        "review-needs-update-signals": "evaluating",
+        "review-needs-update-api": "evaluating",
         "review-needs-update-tab": "evaluating",
         "review-tabs": "pending"
       },

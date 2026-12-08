@@ -1,6 +1,8 @@
 package vn.tsolve.ticket.service.impl;
 
+import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -16,7 +18,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.ToIntBiFunction;
+import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -30,6 +35,7 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.dto.TicketReviewView.Department;
+import vn.tsolve.ticket.dto.TicketReviewView.DepartmentRef;
 import vn.tsolve.ticket.dto.TicketReviewView.Detail;
 import vn.tsolve.ticket.dto.TicketReviewView.Evidence;
 import vn.tsolve.ticket.dto.TicketReviewView.ExpiredItem;
@@ -37,6 +43,8 @@ import vn.tsolve.ticket.dto.TicketReviewView.ExpiredRow;
 import vn.tsolve.ticket.dto.TicketReviewView.Feedback;
 import vn.tsolve.ticket.dto.TicketReviewView.HistoryFilter;
 import vn.tsolve.ticket.dto.TicketReviewView.HistoryItem;
+import vn.tsolve.ticket.dto.TicketReviewView.NeedsUpdateAssignee;
+import vn.tsolve.ticket.dto.TicketReviewView.NeedsUpdateItem;
 import vn.tsolve.ticket.dto.TicketReviewView.Project;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueItem;
@@ -54,6 +62,7 @@ import vn.tsolve.ticket.repository.TicketDecisionRepository.HistoryRow;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
 import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.repository.TicketRepository.NeedsUpdateRow;
 import vn.tsolve.ticket.service.TicketReviewReadService;
 
 @Service
@@ -80,7 +89,11 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             "REQUEST_CHANGES",
             "CHANGES_REQUESTED",
             "SEND_BACK",
-            "SEND_BACK");
+            "SEND_BACK",
+            "NEEDS_UPDATE",
+            "NEEDS_UPDATE",
+            "STILL_RIGHT",
+            "STILL_RIGHT");
 
     private static final List<String> HISTORY_ONLY_DECISIONS = List.of("UNPUBLISH", "REPUBLISH");
 
@@ -90,6 +103,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
     private final TicketReportRepository reports;
     private final TicketReviewMapper mapper;
     private final ScopeAccessService scopeAccess;
+    private final Clock clock;
 
     public TicketReviewReadServiceImpl(
             TicketRepository tickets,
@@ -98,12 +112,25 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             TicketReportRepository reports,
             TicketReviewMapper mapper,
             ScopeAccessService scopeAccess) {
+        this(tickets, evidence, decisions, reports, mapper, scopeAccess, Optional.empty());
+    }
+
+    @Autowired
+    public TicketReviewReadServiceImpl(
+            TicketRepository tickets,
+            TicketEvidenceRepository evidence,
+            TicketDecisionRepository decisions,
+            TicketReportRepository reports,
+            TicketReviewMapper mapper,
+            ScopeAccessService scopeAccess,
+            Optional<Clock> clock) {
         this.tickets = tickets;
         this.evidence = evidence;
         this.decisions = decisions;
         this.reports = reports;
         this.mapper = mapper;
         this.scopeAccess = scopeAccess;
+        this.clock = clock.orElseGet(Clock::systemUTC);
     }
 
     @Override
@@ -204,6 +231,114 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                 .map(ExpiredRow::ticketId)
                 .sorted()
                 .toList();
+    }
+
+    @Override
+    public Page<NeedsUpdateItem> needsUpdate(
+            Map<UUID, ProjectAccess> projects,
+            UUID departmentId,
+            int page,
+            int size,
+            List<String> sort,
+            ToIntFunction<UUID> wrongDaysForProject,
+            ToIntBiFunction<UUID, Instant> wrongMarkCount) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new InvalidReviewHistoryFilterException(INVALID_FILTER);
+        }
+        Comparator<NeedsUpdateItem> order = needsUpdateOrder(sort);
+        Pageable paging = PageRequest.of(page, size);
+        List<UUID> managed = managedProjects(projects, departmentId);
+        if (managed.isEmpty()) {
+            return Page.empty(paging);
+        }
+        Instant now = clock.instant();
+        List<NeedsUpdateRow> rows = tickets.findNeedsUpdateTickets(managed);
+        List<NeedsUpdateItem> items = rows.stream()
+                .map(row -> needsUpdateItem(
+                        row, projects.get(row.getProjectId()), now, wrongDaysForProject, wrongMarkCount))
+                .sorted(order)
+                .skip(paging.getOffset())
+                .limit(size)
+                .toList();
+        return new PageImpl<>(items, paging, rows.size());
+    }
+
+    @Override
+    public List<NeedsUpdateAssignee> needsUpdateAssignees(Set<UUID> managedProjectIds, UUID ticketId) {
+        var ticket = tickets.findForReviewDetail(ticketId).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
+        if (!managedProjectIds.contains(ticket.getProjectId())) {
+            throw new ProjectAccessDeniedException();
+        }
+        if (ticket.getStatus() != TicketStatus.NEEDS_UPDATE) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
+        var placement =
+                tickets.findPlacement(ticket.getProjectId()).filter(TicketRepository.Placement::getDepartmentActive);
+        if (placement.isEmpty()) {
+            return List.of();
+        }
+        UUID departmentId = placement.get().getDepartmentId();
+        return tickets.findEligibleUpdateAssigneeAccounts().stream()
+                .filter(account -> scopeAccess.canAccessDepartment(account.getId(), departmentId))
+                .map(account -> new NeedsUpdateAssignee(account.getId(), account.getFullName(), account.getEmail()))
+                .toList();
+    }
+
+    private static NeedsUpdateItem needsUpdateItem(
+            NeedsUpdateRow row,
+            ProjectAccess access,
+            Instant now,
+            ToIntFunction<UUID> wrongDaysForProject,
+            ToIntBiFunction<UUID, Instant> wrongMarkCount) {
+        UUID deptId = row.getDepartmentId() != null ? row.getDepartmentId() : access.departmentId();
+        String deptName = row.getDepartmentName() != null ? row.getDepartmentName() : "";
+        long ratingCount = row.getRatingCount();
+        Double helpfulRate = ratingCount == 0 ? null : (double) row.getHelpfulCount() / (double) ratingCount;
+        Instant since = row.getLastStillRightAt() != null ? row.getLastStillRightAt() : Instant.EPOCH;
+        int wrongDays = wrongDaysForProject.applyAsInt(row.getProjectId());
+        Instant windowStart = now.minus(Duration.ofDays(wrongDays));
+        Instant markSince = since.isAfter(windowStart) ? since : windowStart;
+        int wrongMarks = wrongMarkCount.applyAsInt(row.getTicketId(), markSince);
+        return new NeedsUpdateItem(
+                row.getTicketId(),
+                row.getSourceTicketId(),
+                row.getVersion(),
+                row.getTitle(),
+                access.project(),
+                new DepartmentRef(deptId, deptName),
+                row.getWriterName(),
+                row.getEnteredNeedsUpdateAt(),
+                row.getReportCount(),
+                helpfulRate,
+                ratingCount,
+                wrongMarks,
+                row.getAssigneeId(),
+                row.getAssigneeName(),
+                row.getOpenVersionStatus());
+    }
+
+    private static Comparator<NeedsUpdateItem> needsUpdateOrder(List<String> sort) {
+        return (sort == null || sort.isEmpty() ? List.of("enteredAt,asc") : sort)
+                .stream()
+                        .map(TicketReviewReadServiceImpl::needsUpdateSortBy)
+                        .reduce(Comparator::thenComparing)
+                        .orElseThrow()
+                        .thenComparing(NeedsUpdateItem::ticketId);
+    }
+
+    private static Comparator<NeedsUpdateItem> needsUpdateSortBy(String sort) {
+        String[] parts = sort.split(",", -1);
+        if (parts.length > 2 || (parts.length == 2 && !parts[1].equals("asc") && !parts[1].equals("desc"))) {
+            throw new InvalidReviewHistoryFilterException(INVALID_FILTER);
+        }
+        boolean descending = parts.length == 2 && parts[1].equals("desc");
+        return switch (parts[0]) {
+            case "enteredAt" -> compare(NeedsUpdateItem::enteredNeedsUpdateAt, descending);
+            case "sourceTicketId" -> compare(NeedsUpdateItem::sourceTicketId, descending);
+            case "title" -> compare(NeedsUpdateItem::title, descending);
+            case "project" -> compare((NeedsUpdateItem item) -> item.project().name(), descending);
+            default -> throw new InvalidReviewHistoryFilterException(INVALID_FILTER);
+        };
     }
 
     private List<ExpiredRow> expiredRows(Map<UUID, ProjectAccess> projects, UUID departmentId) {
@@ -402,8 +537,12 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                     case "REJECTED" -> "REJECT";
                     case "CHANGES_REQUESTED" -> "REQUEST_CHANGES";
                     case "SEND_BACK" -> "SEND_BACK";
+                    case "NEEDS_UPDATE" -> "NEEDS_UPDATE";
+                    case "STILL_RIGHT" -> "STILL_RIGHT";
                     default -> throw new IllegalStateException("Unknown stored review decision");
                 };
+        boolean hasReason =
+                "REJECT".equals(decision) || "NEEDS_UPDATE".equals(decision) || "STILL_RIGHT".equals(decision);
         return new HistoryItem(
                 row.getDecisionId(),
                 row.getTicketId(),
@@ -415,7 +554,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                 row.getActorName(),
                 row.getAuthorName(),
                 row.getDecidedAt(),
-                "REJECT".equals(decision) ? row.getFeedback() : null,
+                hasReason ? row.getFeedback() : null,
                 "REQUEST_CHANGES".equals(decision) ? row.getFeedback() : null);
     }
 

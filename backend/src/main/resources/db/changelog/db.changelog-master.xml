@@ -89,6 +89,7 @@
     <include file="changes/066-identity-allow-many-project-managers.sql" relativeToChangelogFile="true"/>
     <include file="changes/070-create-notification.sql" relativeToChangelogFile="true"/>
     <include file="changes/071-ticket-issue-assist.sql" relativeToChangelogFile="true"/>
+    <include file="changes/072-review-audit-assign-update.sql" relativeToChangelogFile="true"/>
     <include file="changes/073-review-update-source.sql" relativeToChangelogFile="true"/>
 
     <!-- Last element, run on every update: gives every table above the policy tenant_guard (KAN-253, AC-001.31). -->

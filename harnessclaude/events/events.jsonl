@@ -2902,3 +2902,7 @@
 {"ts":"2026-12-08T17:20:59.964Z","type":"feature-status","module":"ticket-review","feature":"review-update-version","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T17:20:59.993Z","type":"feature-status","module":"ticket-review","feature":"review-whole-company","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T17:21:00.023Z","type":"feature-status","module":"ticket-review","feature":"review-whole-company","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T16:21:54.465Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-signals","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T16:33:55.151Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-signals","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-08T16:33:55.179Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T16:33:55.209Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":"in-progress","to":"evaluating"}

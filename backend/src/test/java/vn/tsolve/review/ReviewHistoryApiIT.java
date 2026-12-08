@@ -309,6 +309,59 @@ class ReviewHistoryApiIT {
     }
 
     @Test
+    void returnsNeedsUpdateAndStillRightIncludingSystemActorAndImportedTicket_AC_018_6_E20() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        UUID importedTicket = db.queryForObject("""
+                insert into ticket (source_ticket_id, project_id, source, status, writer, title, symptoms,
+                                    root_cause, resolution_steps, scope)
+                values ('HIS-CSV-NU', ?, 'CSV', 'PUBLISHED', 'Lan Pham', 'Imported solution', 'Error', 'Token',
+                        'Restart', 'Users')
+                returning ticket_id
+                """, UUID.class, OPS);
+        UUID needsUpdateDecision = db.queryForObject("""
+                insert into ticket_decision (ticket_id, reviewer_id, reviewer, decision, feedback, decided_at)
+                values (?, null, 'T-Solve', 'NEEDS_UPDATE', 'Low helpful rate: 1 of 5', now() + interval '1 hour')
+                returning ticket_decision_id
+                """, UUID.class, importedTicket);
+        UUID stillRightDecision = db.queryForObject("""
+                insert into ticket_decision (ticket_id, reviewer_id, decision, feedback, decided_at)
+                values (?, ?, 'STILL_RIGHT', 'Verified steps in staging', now() + interval '2 hours')
+                returning ticket_decision_id
+                """, UUID.class, importedTicket, MANAGER);
+        try {
+            inAcme(get("/api/v1/review-history").param("decision", "NEEDS_UPDATE"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[*].decisionId").value(contains(needsUpdateDecision.toString())))
+                    .andExpect(jsonPath("$.content[0].decision").value("NEEDS_UPDATE"))
+                    .andExpect(jsonPath("$.content[0].actorId").value(nullValue()))
+                    .andExpect(jsonPath("$.content[0].actorName").value("T-Solve"))
+                    .andExpect(jsonPath("$.content[0].reason").value("Low helpful rate: 1 of 5"))
+                    .andExpect(jsonPath("$.content[0].comment").value(nullValue()))
+                    .andExpect(jsonPath("$.content[0].sourceTicketId").value("HIS-CSV-NU"));
+
+            inAcme(get("/api/v1/review-history").param("decision", "STILL_RIGHT"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[*].decisionId").value(contains(stillRightDecision.toString())))
+                    .andExpect(jsonPath("$.content[0].decision").value("STILL_RIGHT"))
+                    .andExpect(jsonPath("$.content[0].actorId").value(MANAGER.toString()))
+                    .andExpect(jsonPath("$.content[0].actorName").value("Lan Pham"))
+                    .andExpect(jsonPath("$.content[0].reason").value("Verified steps in staging"))
+                    .andExpect(jsonPath("$.content[0].comment").value(nullValue()));
+
+            inAcme(get("/api/v1/review-history"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].decisionId").value(stillRightDecision.toString()))
+                    .andExpect(jsonPath("$.content[1].decisionId").value(needsUpdateDecision.toString()));
+        } finally {
+            db.update(
+                    "delete from ticket_decision where ticket_decision_id in (?, ?)",
+                    needsUpdateDecision,
+                    stillRightDecision);
+            db.update("delete from ticket where ticket_id = ?", importedTicket);
+        }
+    }
+
+    @Test
     void leavesOutTheApproveDecisionOfAnImportedTicket_AC_010_5() throws Exception {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         UUID ticket = db.queryForObject("""

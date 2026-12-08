@@ -17,6 +17,8 @@ public final class TicketReviewView {
 
     public record Department(UUID id, String name) {}
 
+    public record DepartmentRef(UUID departmentId, String name) {}
+
     public record ProjectAccess(Project project, UUID departmentId, boolean managed) {}
 
     public record QueueRow(
@@ -108,6 +110,25 @@ public final class TicketReviewView {
             String reason,
             String comment) {}
 
+    public record NeedsUpdateItem(
+            UUID ticketId,
+            String sourceTicketId,
+            int version,
+            String title,
+            Project project,
+            DepartmentRef department,
+            String writerName,
+            Instant enteredNeedsUpdateAt,
+            long reportCount,
+            Double helpfulRate,
+            long ratingCount,
+            int wrongMarkCount,
+            UUID assigneeId,
+            String assigneeName,
+            String openVersionStatus) {}
+
+    public record NeedsUpdateAssignee(UUID id, String fullName, String email) {}
+
     public record Detail(
             UUID ticketId,
             String sourceTicketId,
@@ -120,6 +141,7 @@ public final class TicketReviewView {
             String source,
             String status,
             String solutionScope,
+            UUID updateAssigneeId,
             UUID authorId,
             String authorName,
             OffsetDateTime reviewDueDate,

@@ -4,10 +4,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.web.PagedModel;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,11 +25,16 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.review.config.NeedsUpdateDefaults;
+import vn.tsolve.review.service.NeedsUpdateThresholds;
 import vn.tsolve.review.service.ReviewWorkspaceAccess;
+import vn.tsolve.review.service.SuggestionWrongMarks;
 import vn.tsolve.ticket.dto.TicketReviewView.Detail;
 import vn.tsolve.ticket.dto.TicketReviewView.ExpiredItem;
 import vn.tsolve.ticket.dto.TicketReviewView.HistoryFilter;
 import vn.tsolve.ticket.dto.TicketReviewView.HistoryItem;
+import vn.tsolve.ticket.dto.TicketReviewView.NeedsUpdateAssignee;
+import vn.tsolve.ticket.dto.TicketReviewView.NeedsUpdateItem;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueItem;
 import vn.tsolve.ticket.service.TicketReviewReadService;
@@ -37,10 +45,26 @@ public class ReviewReadController {
 
     private final TicketReviewReadService reads;
     private final Optional<ReviewWorkspaceAccess> workspaceAccess;
+    private final Optional<NeedsUpdateThresholds> needsUpdateThresholds;
+    private final Optional<NeedsUpdateDefaults> needsUpdateDefaults;
+    private final Optional<SuggestionWrongMarks> suggestionWrongMarks;
 
     public ReviewReadController(TicketReviewReadService reads, Optional<ReviewWorkspaceAccess> workspaceAccess) {
+        this(reads, workspaceAccess, Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    @Autowired
+    public ReviewReadController(
+            TicketReviewReadService reads,
+            Optional<ReviewWorkspaceAccess> workspaceAccess,
+            Optional<NeedsUpdateThresholds> needsUpdateThresholds,
+            Optional<NeedsUpdateDefaults> needsUpdateDefaults,
+            Optional<SuggestionWrongMarks> suggestionWrongMarks) {
         this.reads = reads;
         this.workspaceAccess = workspaceAccess;
+        this.needsUpdateThresholds = needsUpdateThresholds;
+        this.needsUpdateDefaults = needsUpdateDefaults;
+        this.suggestionWrongMarks = suggestionWrongMarks;
     }
 
     @GetMapping("/review-queue")
@@ -88,6 +112,40 @@ public class ReviewReadController {
         return new TicketIdList(reads.expiredIds(projects(actor), departmentId));
     }
 
+    @GetMapping("/needs-update-tickets")
+    @Operation(operationId = "listNeedsUpdateTickets", summary = "List Needs update tickets of managed Projects")
+    @ApiResponse(responseCode = "400")
+    @ApiResponse(responseCode = "403")
+    @PreAuthorize("hasRole('" + Roles.PROJECT_MANAGER + "')")
+    public PagedModel<NeedsUpdateItem> needsUpdate(
+            @AuthenticationPrincipal TSolveUser actor,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam MultiValueMap<String, String> parameters) {
+        return new PagedModel<>(reads.needsUpdate(
+                projects(actor),
+                departmentId,
+                page,
+                size,
+                parameters.getOrDefault("sort", List.of()),
+                this::wrongDaysForProject,
+                this::wrongMarkCount));
+    }
+
+    @GetMapping("/needs-update-tickets/{ticketId}/assignees")
+    @Operation(
+            operationId = "listNeedsUpdateAssignees",
+            summary = "List accounts eligible to be assigned the update of a Needs update ticket")
+    @ApiResponse(responseCode = "403")
+    @ApiResponse(responseCode = "404")
+    @ApiResponse(responseCode = "409")
+    @PreAuthorize("hasRole('" + Roles.PROJECT_MANAGER + "')")
+    public List<NeedsUpdateAssignee> needsUpdateAssignees(
+            @AuthenticationPrincipal TSolveUser actor, @PathVariable UUID ticketId) {
+        return reads.needsUpdateAssignees(managedProjects(actor), ticketId);
+    }
+
     @GetMapping("/review-history")
     @Operation(operationId = "getReviewHistory")
     @PreAuthorize("hasRole('" + Roles.PROJECT_MANAGER + "')")
@@ -122,6 +180,31 @@ public class ReviewReadController {
         return workspaceAccess
                 .flatMap(access -> access.readableProjects(actor.id()))
                 .orElseThrow(() -> new AccessDeniedException("Verified Workspace access required"));
+    }
+
+    private Set<UUID> managedProjects(TSolveUser actor) {
+        if (actor == null) {
+            throw new AccessDeniedException("Workspace Account required");
+        }
+        return workspaceAccess
+                .flatMap(access -> access.managedProjectIds(actor.id()))
+                .orElseThrow(() -> new AccessDeniedException("Verified Workspace access required"));
+    }
+
+    private int wrongDaysForProject(UUID projectId) {
+        int fallback =
+                needsUpdateDefaults.map(NeedsUpdateDefaults::wrongDays).orElse(NeedsUpdateDefaults.DEFAULT_WRONG_DAYS);
+        return needsUpdateThresholds
+                .map(thresholds -> thresholds.of(projectId))
+                .flatMap(thresholds -> thresholds == null ? Optional.empty() : thresholds.wrongDays())
+                .orElse(fallback);
+    }
+
+    private int wrongMarkCount(UUID ticketId, Instant since) {
+        return suggestionWrongMarks
+                .map(marks -> marks.distinctResolvers(ticketId, since))
+                .map(Set::size)
+                .orElse(0);
     }
 
     public record TicketIdList(List<UUID> ticketIds) {}

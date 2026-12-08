@@ -9,8 +9,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +21,13 @@ import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.exception.InvalidUpdateAssigneeException;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.exception.ReviewSourceNotEligibleException;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
@@ -44,6 +48,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
     private final AuditService audit;
     private final TicketTransitions transitions;
     private final UpdateSolutionService updateSolutions;
+    private final Optional<ScopeAccessService> scopeAccess;
 
     public TicketDecisionServiceImpl(
             TicketRepository tickets,
@@ -53,6 +58,19 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             AuditService audit,
             TicketTransitions transitions,
             UpdateSolutionService updateSolutions) {
+        this(tickets, decisions, clock, notifier, audit, transitions, updateSolutions, Optional.empty());
+    }
+
+    @Autowired
+    public TicketDecisionServiceImpl(
+            TicketRepository tickets,
+            TicketDecisionRepository decisions,
+            Clock clock,
+            SolutionNotifier notifier,
+            AuditService audit,
+            TicketTransitions transitions,
+            UpdateSolutionService updateSolutions,
+            Optional<ScopeAccessService> scopeAccess) {
         this.tickets = tickets;
         this.decisions = decisions;
         this.clock = clock;
@@ -60,6 +78,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         this.audit = audit;
         this.transitions = transitions;
         this.updateSolutions = updateSolutions;
+        this.scopeAccess = scopeAccess;
     }
 
     /**
@@ -175,6 +194,66 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
     @Transactional
     public int republish(UUID reviewerId, Set<UUID> managedProjectIds, List<UUID> ticketIds) {
         return changePublication(reviewerId, managedProjectIds, ticketIds, TicketStatus.PUBLISHED);
+    }
+
+    @Override
+    @Transactional
+    public void assignUpdate(UUID reviewerId, Set<UUID> managedProjectIds, UUID ticketId, UUID assigneeId) {
+        Objects.requireNonNull(reviewerId, "Verified reviewer is required");
+        if (ticketId == null || assigneeId == null) {
+            throw new InvalidUpdateAssigneeException();
+        }
+        List<Ticket> locked = tickets.lockForReview(List.of(ticketId));
+        if (locked.isEmpty()) {
+            throw new NotFoundException("MSG04", Map.of());
+        }
+        Ticket ticket = locked.getFirst();
+        if (!managedProjectIds.contains(ticket.getProjectId())) {
+            throw new ProjectAccessDeniedException();
+        }
+        if (ticket.getStatus() != TicketStatus.NEEDS_UPDATE) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
+        var placement =
+                tickets.findPlacement(ticket.getProjectId()).filter(TicketRepository.Placement::getDepartmentActive);
+        boolean eligible = placement.isPresent()
+                && tickets.isEligibleUpdateAssigneeAccount(assigneeId)
+                && scopeAccess
+                        .map(access -> access.canAccessDepartment(
+                                assigneeId, placement.get().getDepartmentId()))
+                        .orElse(false);
+        if (!eligible) {
+            throw new InvalidUpdateAssigneeException();
+        }
+        ticket.assignUpdate(assigneeId, clock.instant());
+        audit.record(AuditAction.ASSIGN_UPDATE, "TICKET", ticket.getId(), Map.of("assigneeId", assigneeId));
+    }
+
+    @Override
+    @Transactional
+    public int stillRight(UUID reviewerId, Set<UUID> managedProjectIds, List<UUID> ticketIds, String reason) {
+        Objects.requireNonNull(reviewerId, "Verified reviewer is required");
+        Set<UUID> ids = validatedIds(ticketIds);
+        if (reason == null || reason.isBlank() || reason.length() > MAX_FEEDBACK_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        String trimmedReason = reason.strip();
+        List<Ticket> batch = tickets.lockForReview(ids);
+        validateScope(batch, ids.size(), managedProjectIds);
+        if (batch.stream().anyMatch(ticket -> ticket.getStatus() != TicketStatus.NEEDS_UPDATE)) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
+        List<UUID> storedIds = batch.stream().map(Ticket::getId).toList();
+        if (!tickets.findIdsWithOpenVersion(storedIds).isEmpty()) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
+        Instant now = clock.instant();
+        transitions.move(batch, TicketStatus.PUBLISHED, now);
+        decisions.saveAll(batch.stream()
+                .map(ticket -> new TicketDecision(
+                        ticket.getId(), reviewerId, TicketDecision.Decision.STILL_RIGHT.name(), trimmedReason, now))
+                .toList());
+        return batch.size();
     }
 
     private int changePublication(UUID reviewerId, Set<UUID> managedProjectIds, List<UUID> ticketIds, TicketStatus to) {

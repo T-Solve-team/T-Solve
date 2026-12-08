@@ -145,6 +145,17 @@ describe('UpdateSolutionButton', () => {
     ).toBeInTheDocument();
   });
 
+  it('AC-013.13 shows Update Solution to the Account the update is assigned to (D47)', async () => {
+    showTicket(
+      { authorId: OTHER_USER_ID, updateAssigneeId: TR_USER_ID },
+      { role: 'TICKET_RESOLVER' },
+    );
+
+    expect(
+      await screen.findByRole('button', { name: 'Update Solution' }, TIMEOUT),
+    ).toBeInTheDocument();
+  });
+
   it.each<TicketStatus>(['DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED'])(
     'AC-013.13 hides Update Solution when an open new version exists (%s)',
     async (openStatus) => {

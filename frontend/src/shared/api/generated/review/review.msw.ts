@@ -61,6 +61,7 @@ export const getGetReviewTicketDetailResponseMock = (
     faker.helpers.arrayElement(Object.values(SolutionScope)),
     undefined,
   ]),
+  updateAssigneeId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   authorId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   authorName: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
