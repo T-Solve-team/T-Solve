@@ -1,4 +1,13 @@
-/* Solutions screen layout (KAN-503): white card container for the table, antd tokens only. */
+/* Solutions screen layout (KAN-503): browse (table) and search (KAN-383 top + reading column). */
+.browse {
+  width: 100%;
+}
+
+.top,
+.results {
+  max-width: 860px;
+}
+
 .card {
   padding: var(--ant-padding-lg);
   border-radius: var(--ant-border-radius-lg);

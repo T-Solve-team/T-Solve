@@ -1,7 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http } from 'msw';
 import { server } from '@/mocks/server';
+import type { TicketSearchResult } from '@/shared/api';
+import { getSearchTicketsMockHandler } from '@/shared/api/generated/search/search.msw';
 import {
   getGetSolutionFilterOptionsMockHandler,
   getGetTicketsMockHandler,
@@ -484,5 +486,338 @@ describe('SolutionsPage (table without a query)', () => {
     expect(await findOption('All Departments')).toBeInTheDocument();
     const deptDropdown = document.querySelectorAll('.ant-select-dropdown')[1];
     expect(deptDropdown?.querySelectorAll('.ant-select-item-option')).toHaveLength(1);
+  });
+});
+
+function recordSearchRequests(): URLSearchParams[] {
+  const requests: URLSearchParams[] = [];
+  server.use(
+    http.get('*/api/v1/search/tickets', ({ request }) => {
+      requests.push(new URL(request.url).searchParams);
+    }),
+  );
+  return requests;
+}
+
+function resultsRegion(): HTMLElement {
+  return screen.getByRole('region', { name: 'Results' });
+}
+
+function cardTitles(): string[] {
+  return within(resultsRegion())
+    .queryAllByRole('article')
+    .map((card) => within(card).getByRole('link').textContent ?? '');
+}
+
+function cardOf(title: string): HTMLElement {
+  const card = screen.getByRole('link', { name: title }).closest('article');
+  if (!card) throw new Error(`no card for ${title}`);
+  return card;
+}
+
+function oneSearchPage(content: TicketSearchResult[], totalElements = content.length) {
+  return getSearchTicketsMockHandler({
+    content,
+    page: { size: 20, number: 0, totalElements, totalPages: Math.ceil(totalElements / 20) },
+  });
+}
+
+const SAMPLE_RESULT: TicketSearchResult = {
+  ticketId: '5ea70000-0000-4000-8000-000000000001',
+  title: 'VPN disconnects every 10 minutes on home Wi-Fi',
+  project: { projectId: ITSUP_ID, name: 'ITSUP' },
+  department: { departmentId: IT_ID, name: 'IT' },
+  status: 'PUBLISHED',
+  solutionScope: 'COMPANY',
+  excerpt: 'Renew the VPN client certificate.',
+  helpfulRate: 92,
+  ratingCount: 12,
+  resolvedAt: '2026-10-02T04:24:00Z',
+};
+
+async function openSearchResults(path: string, options: Options = {}) {
+  const user = userEvent.setup();
+  const view = renderApp(path, options);
+  await screen.findByRole('region', { name: 'Results' }, { timeout: 5000 });
+  await screen.findByText(/^Total \d+ items$/, {}, { timeout: 5000 });
+  return { user, ...view };
+}
+
+describe('SolutionsPage (search mode)', () => {
+  it('AC-002.1 shows the Search box, filters and Results area in place of the table when a query is set', async () => {
+    await openSearchResults('/solutions?q=vpn', { role: 'TICKET_RESOLVER' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Solutions' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('vpn');
+    for (const label of ['Project', 'Department', 'Status', 'Solution scope', 'Source']) {
+      expect(screen.getByRole('combobox', { name: label })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('switch', { name: 'Mine' })).toBeInTheDocument();
+    expect(resultsRegion()).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('AC-002.2 sends no search request and shows the table when there is no query or only white space', async () => {
+    const requests = recordSearchRequests();
+    const { unmount } = await openSolutions('/solutions');
+    expect(screen.queryByRole('region', { name: 'Results' })).not.toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+    unmount();
+
+    await openSolutions('/solutions?q=%20%20');
+    expect(screen.queryByRole('region', { name: 'Results' })).not.toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+  });
+
+  it('AC-002.3 searches trimmed text on Enter with page 0 and size 20, and ignores blank Enter or typing alone', async () => {
+    const requests = recordSearchRequests();
+    const { user, router } = await openSolutions('/solutions');
+    const box = screen.getByRole('searchbox', { name: 'Search' });
+    await user.type(box, '  vpn ');
+    expect(router.state.location.search).toBe('');
+    expect(requests).toHaveLength(0);
+
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(router.state.location.search).toBe('?q=vpn'));
+    await waitFor(() => expect(cardTitles()).toHaveLength(3));
+    expect(requests.map((r) => r.toString())).toEqual(['q=vpn&page=0&size=20']);
+
+    await user.clear(box);
+    await user.type(box, '   {Enter}');
+    expect(router.state.location.search).toBe('?q=vpn');
+    expect(requests).toHaveLength(1);
+  });
+
+  it('AC-002.4 caps the Search box at 200 characters and shows the placeholder', async () => {
+    const { user } = await openSolutions('/solutions');
+    const box = screen.getByRole('searchbox', { name: 'Search' });
+    expect(box).toHaveAttribute('placeholder', 'For example: VPN drops every few minutes');
+    await user.click(box);
+    await user.paste('x'.repeat(220));
+    expect(box).toHaveValue('x'.repeat(200));
+  });
+
+  it('AC-002.5 sends all search filters, restricts Status to Published/Needs update and drops another status when adding a query', async () => {
+    const requests = recordSearchRequests();
+    const user = userEvent.setup();
+    const { router } = renderApp(
+      `/solutions?projectId=${ITSUP_ID}&departmentId=${IT_ID}&status=PENDING_REVIEW&scope=COMPANY&source=SOLUTION_FORM&mine=true`,
+      { role: 'TICKET_RESOLVER' },
+    );
+    const box = await screen.findByRole('searchbox', { name: 'Search' }, { timeout: 5000 });
+    await user.type(box, 'vpn{Enter}');
+    await waitFor(() => expect(cardTitles()).toHaveLength(1));
+
+    const urlParams = new URLSearchParams(router.state.location.search);
+    expect(urlParams.get('q')).toBe('vpn');
+    expect(urlParams.has('status')).toBe(false);
+    const req = requests[0];
+    expect(req?.get('projectId')).toBe(ITSUP_ID);
+    expect(req?.get('departmentId')).toBe(IT_ID);
+    expect(req?.get('scope')).toBe('COMPANY');
+    expect(req?.get('source')).toBe('SOLUTION_FORM');
+    expect(req?.get('mine')).toBe('true');
+    expect(req?.has('status')).toBe(false);
+
+    await user.click(screen.getByRole('combobox', { name: 'Status' }));
+    await findOption('Published');
+    const statusLabels = [...document.querySelectorAll('.ant-select-item-option')].map(
+      (el) => el.textContent,
+    );
+    expect(statusLabels).toEqual(['All statuses', 'Published', 'Needs update']);
+    await user.click(await findOption('Needs update'));
+    await waitFor(() => expect(requests.at(-1)?.get('status')).toBe('NEEDS_UPDATE'));
+  });
+
+  it('AC-002.6 searches again from page 1 when a filter changes with a query, and reloads the table without a query', async () => {
+    server.use(oneSearchPage([SAMPLE_RESULT], 25));
+    const searchRequests = recordSearchRequests();
+    const { user, router, unmount } = await openSearchResults('/solutions?q=vpn&page=2');
+    await pick(user, 'Source', 'CSV');
+    await waitFor(() => expect(router.state.location.search).toBe('?q=vpn&source=CSV'));
+    await waitFor(() => expect(searchRequests.at(-1)?.get('page')).toBe('0'));
+    expect(searchRequests.at(-1)?.get('source')).toBe('CSV');
+    unmount();
+
+    const listRequests = recordTicketRequests();
+    const { user: user2 } = await openSolutions('/solutions');
+    const beforeSearch = searchRequests.length;
+    await pick(user2, 'Source', 'CSV');
+    await waitFor(() => expect(listRequests.at(-1)?.get('source')).toBe('CSV'));
+    expect(searchRequests).toHaveLength(beforeSearch);
+  });
+
+  it('AC-002.7 shows result cards in API order with scope, resolved date, helpful rate with count and excerpt', async () => {
+    await openSearchResults('/solutions?q=vpn');
+    expect(cardTitles()).toEqual([
+      'VPN disconnects every 10 minutes on home Wi-Fi',
+      'VPN cannot connect after the Windows update',
+      'Remote desktop over VPN is very slow',
+    ]);
+    const first = cardOf('VPN disconnects every 10 minutes on home Wi-Fi');
+    expect(within(first).getByRole('link')).toHaveAttribute(
+      'href',
+      '/tickets/5ea70000-0000-4000-8000-000000000001',
+    );
+    expect(first).toHaveTextContent('ITSUP · IT · Whole company · Resolved 02/10/2026 11:24');
+    expect(within(first).getByText('92% helpful (12)')).toBeInTheDocument();
+    expect(first.querySelector('.anticon-like')).toBeInTheDocument();
+    expect(first).toHaveTextContent(
+      'The VPN client drops the tunnel every 10 minutes on home Wi-Fi. Renew the VPN client certificate',
+    );
+    const zero = cardOf('Remote desktop over VPN is very slow');
+    expect(zero).toHaveTextContent('ITNET · IT · This Project only · Resolved 15/09/2026 09:00');
+    expect(within(zero).getByText('0% helpful (4)')).toBeInTheDocument();
+  });
+
+  it('AC-002.8 hides the helpful rate and icon when helpfulRate is null', async () => {
+    await openSearchResults('/solutions?q=vpn');
+    const card = cardOf('VPN cannot connect after the Windows update');
+    expect(card).not.toHaveTextContent('helpful');
+    expect(card.querySelector('.anticon-like')).toBeNull();
+  });
+
+  it('AC-002.9 shows Total N items and loads another page with the same query and filters', async () => {
+    server.use(oneSearchPage([SAMPLE_RESULT], 25));
+    const requests = recordSearchRequests();
+    const { user, router } = await openSearchResults(`/solutions?q=vpn&departmentId=${IT_ID}`);
+    expect(screen.getByText('Total 25 items')).toBeInTheDocument();
+    await user.click(screen.getByTitle('2'));
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(`?q=vpn&departmentId=${IT_ID}&page=2`),
+    );
+    await waitFor(() => expect(requests.at(-1)?.get('page')).toBe('1'));
+    expect(requests.at(-1)?.get('q')).toBe('vpn');
+    expect(requests.at(-1)?.get('departmentId')).toBe(IT_ID);
+    expect(requests.at(-1)?.get('size')).toBe('20');
+  });
+
+  it('AC-002.10 runs the search of a shared link, reflects filter values, caps q at 200 and ignores invalid filters', async () => {
+    const requests = recordSearchRequests();
+    const { unmount } = await openSearchResults(
+      `/solutions?q=vpn&projectId=${ITNET_ID}&departmentId=${IT_ID}&status=PUBLISHED&scope=PROJECT&source=JIRA_IMPORT&mine=true`,
+    );
+    expect(cardTitles()).toEqual(['Remote desktop over VPN is very slow']);
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('vpn');
+    await waitFor(() => expect(selected('Project')).toBe('ITNET'));
+    expect(selected('Department')).toBe('IT');
+    expect(selected('Status')).toBe('Published');
+    expect(selected('Solution scope')).toBe('This Project only');
+    expect(selected('Source')).toBe('Jira import');
+    expect(screen.getByRole('switch', { name: 'Mine' })).toBeChecked();
+    unmount();
+
+    const long = 'vpn'.padEnd(250, 'x');
+    renderApp(`/solutions?q=${long}&source=FAX&status=DRAFT`);
+    expect(
+      await within(
+        await screen.findByRole('region', { name: 'Results' }, { timeout: 5000 }),
+      ).findByText(msg('MSG04')),
+    ).toBeInTheDocument();
+    expect(requests.at(-1)?.toString()).toBe(`q=${long.slice(0, 200)}&page=0&size=20`);
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue(long.slice(0, 200));
+  });
+
+  it('AC-002.11 shows the loading state in Results while a search loads', async () => {
+    server.use(
+      http.get('*/api/v1/search/tickets', async () => {
+        await delay('infinite');
+      }),
+    );
+    renderApp('/solutions?q=vpn');
+    const region = await screen.findByRole('region', { name: 'Results' }, { timeout: 5000 });
+    expect(await within(region).findByText('Loading ...')).toBeInTheDocument();
+  });
+
+  it('AC-002.12 shows MSG04 in Results when no search result matches', async () => {
+    const { user } = await openSolutions('/solutions');
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'zzz{Enter}');
+    const region = await screen.findByRole('region', { name: 'Results' });
+    expect(await within(region).findByText(msg('MSG04'))).toBeInTheDocument();
+  });
+
+  it('AC-002.13 shows the error state with Try again, which runs the same search again', async () => {
+    server.use(oneSearchPage([SAMPLE_RESULT], 25));
+    let failures = 1;
+    server.use(
+      http.get('*/api/v1/search/tickets', () => {
+        if (failures-- > 0) return problem(500);
+      }),
+    );
+    const requests = recordSearchRequests();
+    const user = userEvent.setup();
+    renderApp('/solutions?q=vpn&source=JIRA_IMPORT&page=2');
+    const region = await screen.findByRole('region', { name: 'Results' }, { timeout: 5000 });
+    expect(await within(region).findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
+      msg('MSG06'),
+    );
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(cardTitles()).toHaveLength(1));
+    expect(requests.map((r) => r.toString())).toEqual([
+      'q=vpn&source=JIRA_IMPORT&page=1&size=20',
+      'q=vpn&source=JIRA_IMPORT&page=1&size=20',
+    ]);
+  });
+
+  it('AC-002.14 shows a result title and excerpt with HTML as plain text', async () => {
+    const title = '<img src=x onerror=alert(1)>Printer <b>down</b>';
+    const excerpt = '<script>alert(1)</script>Restart the <i>spooler</i>.';
+    server.use(oneSearchPage([{ ...SAMPLE_RESULT, title, excerpt }]));
+    await openSearchResults('/solutions?q=printer');
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(excerpt)).toBeInTheDocument();
+    expect(resultsRegion().querySelector('img, b, i, script')).toBeNull();
+  });
+
+  it('AC-002.15 shows "Resolved —" when resolvedAt is null (BUG-392)', async () => {
+    server.use(oneSearchPage([{ ...SAMPLE_RESULT, resolvedAt: null }]));
+    await openSearchResults('/solutions?q=vpn');
+    expect(cardOf(SAMPLE_RESULT.title)).toHaveTextContent(
+      'ITSUP · IT · Whole company · Resolved —',
+    );
+  });
+
+  it('AC-002.16 keeps focus in the Search box on search and returns to the table from page 1 with the same filters on clear or back', async () => {
+    const listRequests = recordTicketRequests();
+    const { user, router } = await openSolutions('/solutions?source=CSV');
+    const box = screen.getByRole('searchbox', { name: 'Search' });
+    await user.type(box, 'onedrive{Enter}');
+    await waitFor(() =>
+      expect(cardTitles()).toEqual(['OneDrive sync stuck at processing changes']),
+    );
+    expect(box).toHaveFocus();
+
+    const clear = box.closest('.ant-input-affix-wrapper')?.querySelector('.ant-input-clear-icon');
+    if (!clear) throw new Error('no clear icon');
+    await user.click(clear);
+    await waitFor(() => expect(router.state.location.search).toBe('?source=CSV'));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(listRequests.at(-1)?.get('source')).toBe('CSV');
+    expect(listRequests.at(-1)?.get('page')).toBe('0');
+    expect(box).toHaveValue('');
+
+    await user.type(box, 'onedrive{Enter}');
+    await waitFor(() =>
+      expect(cardTitles()).toEqual(['OneDrive sync stuck at processing changes']),
+    );
+    await act(() => router.navigate(-1));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(box).toHaveValue('');
+    expect(selected('Source')).toBe('CSV');
+  });
+
+  it('AC-002.17 shows the Needs update tag and warning line only on NEEDS_UPDATE cards', async () => {
+    await openSearchResults('/solutions?q=e');
+    const needsUpdateCard = cardOf('Docking station shows no external monitor');
+    expect(within(needsUpdateCard).getByText('Needs update')).toBeInTheDocument();
+    expect(
+      within(needsUpdateCard).getByText('This Solution may be outdated or wrong'),
+    ).toBeInTheDocument();
+
+    const publishedCard = cardOf('VPN disconnects every 10 minutes on home Wi-Fi');
+    expect(within(publishedCard).queryByText('Needs update')).not.toBeInTheDocument();
+    expect(
+      within(publishedCard).queryByText('This Solution may be outdated or wrong'),
+    ).not.toBeInTheDocument();
   });
 });

@@ -36,8 +36,7 @@
 .department,
 .status,
 .scope,
-.source,
-.resolved {
+.source {
   min-width: 0;
 }
 
@@ -64,10 +63,6 @@
 .mine {
   gap: var(--ant-margin-xs);
   padding-inline: var(--ant-padding-sm);
-}
-
-.resolved {
-  width: 212px;
 }
 
 .card {

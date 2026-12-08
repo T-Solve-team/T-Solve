@@ -16,6 +16,7 @@ type SolutionFiltersProps = {
   projects: readonly TicketProject[];
   departments: readonly TicketDepartment[];
   q: string;
+  hasQuery: boolean;
   projectId: string | undefined;
   departmentId: string | undefined;
   status: TicketStatus | undefined;
@@ -31,6 +32,12 @@ const ALL = 'ALL';
 const STATUS_OPTIONS = [
   { value: ALL, label: 'All statuses' },
   ...Object.values(TicketStatus).map((s) => ({ value: s, label: STATUS_TAGS[s].label })),
+];
+
+const SEARCH_STATUS_OPTIONS = [
+  { value: ALL, label: 'All statuses' },
+  { value: TicketStatus.PUBLISHED, label: STATUS_TAGS.PUBLISHED.label },
+  { value: TicketStatus.NEEDS_UPDATE, label: STATUS_TAGS.NEEDS_UPDATE.label },
 ];
 
 const SCOPE_OPTIONS = [
@@ -52,6 +59,7 @@ export function SolutionFilters({
   projects,
   departments,
   q,
+  hasQuery,
   projectId,
   departmentId,
   status,
@@ -125,7 +133,7 @@ export function SolutionFilters({
             variant="borderless"
             value={status ?? ALL}
             onChange={(value) => onChange('status', fromOption(value))}
-            options={STATUS_OPTIONS}
+            options={hasQuery ? SEARCH_STATUS_OPTIONS : STATUS_OPTIONS}
           />
         </div>
         <div className={styles.filter}>
