@@ -10,16 +10,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import vn.tsolve.ai.client.ChatMessage;
 import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.ai.dto.IssueContent;
+import vn.tsolve.ai.dto.MergeSuggestion;
 import vn.tsolve.ai.dto.ResolveOutcome;
+import vn.tsolve.ai.dto.SimilarSolution;
+import vn.tsolve.ai.dto.SolutionContent;
 import vn.tsolve.ai.dto.SolutionDraft;
 import vn.tsolve.ai.dto.SolutionSections;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
+import vn.tsolve.ai.service.SimilarSolutions;
 import vn.tsolve.ai.service.SolutionAiService;
 
 @Service
@@ -35,6 +43,7 @@ public class SolutionAiServiceImpl implements SolutionAiService {
 
     private static final int INPUT_LIMIT = 12_000;
     private static final int OUTPUT_LIMIT = 10_000;
+    private static final String MERGE_SIMILARITY_ERROR = "AI_MERGE_SIMILARITY must be a number from 0 to 1";
     private static final String SYSTEM_PROMPT = """
             Draft a Solution from the issue. Write in the language of the issue, Vietnamese or English.
             Return only a JSON object with symptoms, rootCause, resolutionSteps, workaround,
@@ -73,10 +82,18 @@ public class SolutionAiServiceImpl implements SolutionAiService {
 
     private final LlmClient llmClient;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<SimilarSolutions> similarSolutions;
+    private final double mergeSimilarity;
 
-    public SolutionAiServiceImpl(LlmClient llmClient, ObjectMapper objectMapper) {
+    public SolutionAiServiceImpl(
+            LlmClient llmClient,
+            ObjectMapper objectMapper,
+            ObjectProvider<SimilarSolutions> similarSolutions,
+            @Value("${AI_MERGE_SIMILARITY:0.9}") String mergeSimilarity) {
         this.llmClient = llmClient;
         this.objectMapper = objectMapper;
+        this.similarSolutions = similarSolutions;
+        this.mergeSimilarity = parseMergeSimilarity(mergeSimilarity);
     }
 
     @Override
@@ -121,6 +138,27 @@ public class SolutionAiServiceImpl implements SolutionAiService {
             case RESOLVED_BY_PERSON -> Optional.of(draft(issue));
             case SOLVED_AUTOMATICALLY, CLOSED_NO_RESPONSE, CONFIRMED_DUPLICATE -> Optional.empty();
         };
+    }
+
+    @Override
+    public Optional<MergeSuggestion> mergeCandidate(UUID viewerUserId, SolutionContent content) {
+        if (!hasMergeContent(content)) {
+            return Optional.empty();
+        }
+        SimilarSolutions search = similarSolutions.getIfAvailable();
+        if (search == null) {
+            return Optional.empty();
+        }
+
+        Optional<SimilarSolution> closest;
+        try {
+            closest = search.closest(viewerUserId, content);
+        } catch (RuntimeException failure) {
+            LOG.warn("op=merge outcome=failure error={}", failure.getClass().getSimpleName());
+            return Optional.empty();
+        }
+        return closest.filter(solution -> solution.similarity() >= mergeSimilarity)
+                .map(solution -> new MergeSuggestion(solution.solutionId(), solution.title(), solution.similarity()));
     }
 
     @Override
@@ -175,6 +213,35 @@ public class SolutionAiServiceImpl implements SolutionAiService {
         } catch (RuntimeException | JsonProcessingException ignored) {
             throw new AiRewriteUnavailableException();
         }
+    }
+
+    private static double parseMergeSimilarity(String value) {
+        double similarity;
+        try {
+            similarity = Double.parseDouble(value);
+        } catch (NumberFormatException ignored) {
+            throw new IllegalStateException(MERGE_SIMILARITY_ERROR);
+        }
+        if (Double.isNaN(similarity) || similarity < 0 || similarity > 1) {
+            throw new IllegalStateException(MERGE_SIMILARITY_ERROR);
+        }
+        return similarity;
+    }
+
+    private static boolean hasMergeContent(SolutionContent content) {
+        if (content == null) {
+            return false;
+        }
+        if (StringUtils.hasText(content.summary()) || StringUtils.hasText(content.description())) {
+            return true;
+        }
+        SolutionSections sections = content.sections();
+        return sections != null
+                && (StringUtils.hasText(sections.symptoms())
+                        || StringUtils.hasText(sections.rootCause())
+                        || StringUtils.hasText(sections.resolutionSteps())
+                        || StringUtils.hasText(sections.workaround())
+                        || StringUtils.hasText(sections.scopeOfApplicability()));
     }
 
     private String userPrompt(IssueContent issue) {

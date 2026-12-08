@@ -79,7 +79,12 @@ class DraftOnResolveTest {
     }
 
     private SolutionAiService service(LlmClient client) {
-        return new SolutionAiServiceImpl(client, new ObjectMapper());
+        return new SolutionAiServiceImpl(
+                client,
+                new ObjectMapper(),
+                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                "0.9");
     }
 
     private static final class StubLlmClient implements LlmClient {

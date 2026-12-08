@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -17,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.data.repository.Repository;
 import vn.tsolve.ai.client.ChatMessage;
 import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.ai.dto.IssueContent;
@@ -203,7 +205,12 @@ class SolutionAiServiceImplTest {
     @MethodSource("malformedRewriteAnswers")
     @DisplayName("AC-004.2 logs PARSE_ERROR once for malformed answers")
     void logsParseErrorFallbackReason(String answer, CapturedOutput output) {
-        SolutionDraft draft = new SolutionAiServiceImpl((messages, schema) -> answer, new ObjectMapper())
+        SolutionDraft draft = new SolutionAiServiceImpl(
+                        (messages, schema) -> answer,
+                        new ObjectMapper(),
+                        new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                                .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                        "0.9")
                 .draft(new IssueContent("Summary", "Description", List.of("Last")));
 
         assertThat(draft.isAiDraft()).isFalse();
@@ -498,8 +505,13 @@ class SolutionAiServiceImplTest {
     void rejectsMalformedRewriteAnswer(String answer) {
         SolutionSections given = new SolutionSections("Failure", "Cause", "Restart", "Wait", "Server");
 
-        assertThatThrownBy(() ->
-                        new SolutionAiServiceImpl((messages, schema) -> answer, new ObjectMapper()).rewrite(given))
+        assertThatThrownBy(() -> new SolutionAiServiceImpl(
+                                (messages, schema) -> answer,
+                                new ObjectMapper(),
+                                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                                        .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                                "0.9")
+                        .rewrite(given))
                 .isInstanceOf(AiRewriteUnavailableException.class)
                 .extracting(failure -> ((AiRewriteUnavailableException) failure).getCode())
                 .isEqualTo("MSG68");
@@ -563,9 +575,22 @@ class SolutionAiServiceImplTest {
         assertThat(given).isEqualTo(new SolutionSections("Failure", "Cause", "Restart", "Wait", "Server"));
         assertThat(Arrays.stream(SolutionAiServiceImpl.class.getDeclaredFields())
                         .filter(field -> !Modifier.isStatic(field.getModifiers()))
-                        .map(field -> field.getType().getName())
                         .toList())
-                .containsExactlyInAnyOrder(LlmClient.class.getName(), ObjectMapper.class.getName());
+                .allSatisfy(field -> {
+                    assertThat(Modifier.isFinal(field.getModifiers()))
+                            .as("final modifier")
+                            .isTrue();
+                    Class<?> fieldType = field.getType();
+                    assertThat(Collection.class.isAssignableFrom(fieldType))
+                            .as("collection field")
+                            .isFalse();
+                    assertThat(Map.class.isAssignableFrom(fieldType))
+                            .as("map field")
+                            .isFalse();
+                    assertThat(Repository.class.isAssignableFrom(fieldType))
+                            .as("repository field")
+                            .isFalse();
+                });
     }
 
     @Test
@@ -586,7 +611,12 @@ class SolutionAiServiceImplTest {
     }
 
     private SolutionAiServiceImpl service(StubLlmClient client) {
-        return new SolutionAiServiceImpl(client, new ObjectMapper());
+        return new SolutionAiServiceImpl(
+                client,
+                new ObjectMapper(),
+                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                "0.9");
     }
 
     private static final class StubLlmClient implements LlmClient {
