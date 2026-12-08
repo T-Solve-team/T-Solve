@@ -58,10 +58,10 @@ public class Ticket {
     @Column(columnDefinition = "text")
     private String symptoms;
 
-    @Column(name = "root_cause", nullable = false, columnDefinition = "text")
+    @Column(name = "root_cause", columnDefinition = "text")
     private String rootCause;
 
-    @Column(name = "resolution_steps", nullable = false, columnDefinition = "text")
+    @Column(name = "resolution_steps", columnDefinition = "text")
     private String resolutionSteps;
 
     @Column(columnDefinition = "text")
@@ -100,6 +100,19 @@ public class Ticket {
     @Enumerated(EnumType.STRING)
     @Column(name = "status_before_expiry", insertable = false, updatable = false)
     private TicketStatus statusBeforeExpiry;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "solution_scope", nullable = false, length = 20)
+    private SolutionScope solutionScope = SolutionScope.DEPARTMENT;
+
+    @Column(nullable = false)
+    private int version = 1;
+
+    @Column(name = "replaces_ticket_id", updatable = false)
+    private UUID replacesTicketId;
+
+    @Column(name = "update_assignee_id")
+    private UUID updateAssigneeId;
 
     protected Ticket() {}
 
@@ -272,5 +285,21 @@ public class Ticket {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public SolutionScope getSolutionScope() {
+        return solutionScope;
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    public UUID getReplacesTicketId() {
+        return replacesTicketId;
+    }
+
+    public UUID getUpdateAssigneeId() {
+        return updateAssigneeId;
     }
 }

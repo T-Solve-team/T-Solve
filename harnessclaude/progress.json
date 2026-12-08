@@ -332,14 +332,14 @@
         "drop-legacy-solution-tables": "passing",
         "jira-import-workspace-account": "passing",
         "optional-solution-sections": "passing",
-        "issue-assist-ticket-schema": "pending",
+        "issue-assist-ticket-schema": "evaluating",
         "solution-scope": "pending",
         "needs-update-report": "pending",
         "update-solution-backend": "pending",
         "solution-versions-detail": "pending",
         "update-solution-web": "pending"
       },
-      "lastUpdated": "2026-12-06T17:35:41.259Z",
+      "lastUpdated": "2026-12-08T12:58:13.968Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"

@@ -4287,7 +4287,7 @@ components:
       enum: [PROJECT_MANAGER, MEMBER]
     TicketSource:
       type: string
-      enum: [SOLUTION_FORM, JIRA_IMPORT, CSV, MANUAL]
+      enum: [SOLUTION_FORM, JIRA_IMPORT, CSV, MANUAL, UPDATE]
     UserSummary:
       type: object
       required: [id, fullName, email]
@@ -4817,7 +4817,7 @@ components:
             $ref: '#/components/schemas/ProjectRef'
     TicketStatus:
       type: string
-      enum: [PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED]
+      enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED, NEEDS_UPDATE]
     TicketProject:
       type: object
       required: [projectId, name]

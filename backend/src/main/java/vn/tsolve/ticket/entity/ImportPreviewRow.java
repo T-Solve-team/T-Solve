@@ -70,6 +70,9 @@ public class ImportPreviewRow {
     @Column(nullable = false, updatable = false, columnDefinition = "jsonb")
     private List<IssueComment> comments = List.of();
 
+    @Column(name = "has_security_level", nullable = false)
+    private boolean hasSecurityLevel;
+
     protected ImportPreviewRow() {}
 
     public ImportPreviewRow(Long previewId, int rowNo, Values values, List<RowError> errors, ImportType importType) {
@@ -187,5 +190,9 @@ public class ImportPreviewRow {
 
     public List<RowError> getErrors() {
         return errors;
+    }
+
+    public boolean hasSecurityLevel() {
+        return hasSecurityLevel;
     }
 }

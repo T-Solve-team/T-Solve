@@ -10,6 +10,8 @@ export const STATUS_TAGS = {
   REJECTED: { label: 'Rejected', color: 'red' },
   UNPUBLISHED: { label: 'Unpublished', color: 'default' },
   EXPIRED: { label: 'Expired', color: 'purple' },
+  DRAFT: { label: 'Draft', color: 'default' },
+  NEEDS_UPDATE: { label: 'Needs update', color: 'orange' },
   // User account / Project
   ACTIVE: { label: 'Active', color: 'green' },
   DEACTIVATED: { label: 'Deactivated', color: 'default' },
