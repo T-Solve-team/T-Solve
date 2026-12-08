@@ -31,6 +31,7 @@ import vn.tsolve.chatbot.exception.ChatbotJiraException;
 import vn.tsolve.chatbot.exception.InvalidChatbotRequestException;
 import vn.tsolve.chatbot.issue.client.JiraIssueCreator;
 import vn.tsolve.chatbot.issue.client.JiraIssueCreator.NewIssue;
+import vn.tsolve.chatbot.issue.dto.ChatbotIssueAccessResponse;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueCreateResult;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueDraftResponse;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueRequest;
@@ -105,6 +106,13 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public ChatbotIssueAccessResponse getIssueAccess(TSolveUser user) {
+        return new ChatbotIssueAccessResponse(
+                targets.linkedJiraAccountId(user.id()).isPresent());
+    }
+
+    @Override
     public ChatbotIssueDraftResponse draft(TSolveUser user, String answerId) {
         long deadline = System.nanoTime() + timeoutNanos;
         UUID id;
@@ -173,11 +181,8 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
                 .filter(ChatbotIssueServiceImpl::searched)
                 .orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
         if (answer.getJiraIssueKey() != null) {
-            String site = account().siteUrl().replaceAll("/+$", "");
             return new ChatbotIssueCreateResult(
-                    new ChatbotJiraIssueResponse(
-                            answer.getJiraIssueKey(), site + "/browse/" + answer.getJiraIssueKey()),
-                    false);
+                    ChatbotJiraIssueResponse.fromSite(account().siteUrl(), answer.getJiraIssueKey()), false);
         }
         String reporter =
                 targets.linkedJiraAccountId(user.id()).orElseThrow(() -> new BusinessRuleException("MSG146", Map.of()));
