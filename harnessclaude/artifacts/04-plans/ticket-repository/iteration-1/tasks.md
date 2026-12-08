@@ -680,3 +680,66 @@ two versions.
 - Test: `UpdateSolutionButton.test.tsx` (AC-013.13), `TicketDraftEditorPage.test.tsx` (AC-013.14)
 **Dependencies:** Tasks 36, 37
 **Estimated size:** medium
+
+---
+
+# Solution uses, scope-aware Ticket Detail, audit action rename (KAN-514, Change 2026-12-08 of the spec)
+
+Design: master design section "Change 2026-12-09"; planning decisions U1–U6 are for the PO to decide. Tests live under
+`TT/assist/`. Order: Task 39 first; Task 40 after it; Task 41 after Task 40 and after the tracker publishes
+`IssueClosedEvent` (U4).
+
+---
+
+## Task 39: Ticket Detail follows the Solution scope; audit action SOLUTION_VERSION_CHANGE
+
+**Story:** STORY-008, STORY-013
+**Feature:** scope-aware-ticket-detail
+**Description:** New `TicketOpenAccess.mayOpen(accountId, ticket)` (U1) with the three scope branches of AC-008.1 and
+the Department of the Ticket's Project read at every call (D54); `TicketReviewReadServiceImpl.detail` and
+`visibleVersions` use it. Changeset of U6 (part of `074-ticket-solution-use.sql`, or its own if Task 40 lands later):
+`SOLUTION_UPDATE` → `SOLUTION_VERSION_CHANGE` in the CHECK and in existing audit rows, detail key `operation` → `step`;
+`AuditAction` and `UpdateSolutionServiceImpl` follow (CREATE, SAVE, SUBMIT, ABANDON) (AC-013.17). OpenAPI text and the
+generated client follow.
+**Files:**
+- Create: `T/service/TicketOpenAccess.java`, `T/service/impl/TicketOpenAccessImpl.java`, `backend/src/main/resources/db/changelog/changes/074-ticket-solution-use.sql`
+- Modify: `db.changelog-master.xml`, `T/service/impl/TicketReviewReadServiceImpl.java`, `T/service/impl/UpdateSolutionServiceImpl.java`, `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`, `frontend/openapi/tsolve-api.yaml`
+- Test: `TT/assist/TicketOpenAccessTest.java` (AC-008.1: DEPARTMENT allowed / refused, COMPANY any Department, PROJECT Resolver, PM, outsider), `TT/assist/ScopeTicketDetailIT.java` (AC-008.1 through `GET /tickets/{id}`), `TT/assist/UpdateSolutionAuditIT.java` (AC-013.17 action and `step`), `TT/assist/AuditActionRenameMigrationIT.java` (U6: an old row is relabelled)
+**Dependencies:** Task 33
+**Estimated size:** medium
+
+---
+
+## Task 40: Solution uses — record, read, count, gap link
+
+**Story:** STORY-014
+**Feature:** solution-uses
+**Description:** Table `solution_use` of the design (AC-014.7). `SolutionUseServiceImpl` implements
+`SolutionUseRecorder.recordResolverUse` (Ticket by id or `public_id`, U2; status Published or Needs update else
+`SolutionNotUsableException`; `TicketOpenAccess.mayOpen` else `ScopeAccessDeniedException`; upsert of U3) (AC-014.1,
+014.2), `SolutionUses.forIssues` (Resolver uses only, `public_id`) (AC-014.4) and `GapSolutionLinks.solution`
+(AC-014.6). Ticket Detail returns `useCount` (U5) and the web app shows "Used N times" (AC-014.5). The stand-ins of
+dashboard-audit and knowledge-gap give way to these beans (`@ConditionalOnMissingBean` on their side).
+**Files:**
+- Create: `T/service/SolutionUseRecorder.java`, `T/service/SolutionUses.java`, `T/service/SolutionUse.java`, `T/service/GapSolutionLinks.java`, `T/service/impl/SolutionUseServiceImpl.java`, `T/entity/SolutionUseEntry.java`, `T/repository/SolutionUseRepository.java`, `T/exception/SolutionNotUsableException.java`
+- Modify: `074-ticket-solution-use.sql` (the table), `T/service/impl/TicketReviewReadServiceImpl.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`
+- Test: `TT/assist/SolutionUseRecorderIT.java` (AC-014.1, AC-014.2, U3 replace), `TT/assist/SolutionUsesIT.java` (AC-014.4), `TT/assist/SolutionUseCountIT.java` (AC-014.5), `TT/assist/GapSolutionLinksIT.java` (AC-014.6), `TT/assist/SolutionUseMigrationIT.java` (AC-014.7: columns, unique issue key, no text column), `ReviewTicketDetail.test.tsx` (AC-014.5 "Used N times")
+**Dependencies:** Task 39
+**Estimated size:** medium
+
+---
+
+## Task 41: Automatic use from the tracker's "issue closed"
+
+**Story:** STORY-014
+**Feature:** solution-uses-tracker
+**Description:** `SolutionUseTrackerListener` on the tracker's `IssueClosedEvent` (U4), after its commit, in a new
+transaction: outcome SOLVED_AUTOMATICALLY with a `bestTicketId` → one use with no Account, `ON CONFLICT DO NOTHING`
+(AC-014.3); other outcomes, no `bestTicketId` or a Ticket that no longer exists → nothing stored. Blocked until the
+tracker publishes the event (tracker TR8; proposed shared change of this pull request).
+**Files:**
+- Create: `T/service/impl/SolutionUseTrackerListener.java`
+- Modify: `T/service/impl/SolutionUseServiceImpl.java` (automatic insert), `T/repository/SolutionUseRepository.java`
+- Test: `TT/assist/SolutionUseTrackerListenerIT.java` (AC-014.3: stored once, an existing Resolver use kept, other outcomes ignored)
+**Dependencies:** Task 40; tracker `IssueClosedEvent`
+**Estimated size:** small

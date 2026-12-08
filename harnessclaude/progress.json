@@ -337,9 +337,12 @@
         "needs-update-report": "evaluating",
         "update-solution-backend": "evaluating",
         "solution-versions-detail": "evaluating",
-        "update-solution-web": "evaluating"
+        "update-solution-web": "evaluating",
+        "scope-aware-ticket-detail": "pending",
+        "solution-uses": "pending",
+        "solution-uses-tracker": "pending"
       },
-      "lastUpdated": "2026-12-08T16:17:09.565Z",
+      "lastUpdated": "2026-12-08T19:58:00.686Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
