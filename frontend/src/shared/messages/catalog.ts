@@ -288,6 +288,13 @@ export const MESSAGES = {
   /** Provisional keys (ticket-review STORY-015) until System_Messages numbers them: the spec's texts for AI check. */
   MSG_NEW_AI_REVIEW_1: { type: 'inline', text: 'AI check unavailable' },
   MSG_NEW_AI_REVIEW_2: { type: 'inline', text: 'No issues found' },
+  /** Provisional keys (ticket-review STORY-018, P5) until System_Messages numbers them: Needs update actions. */
+  MSG_NEW_REVIEW_3: { type: 'toast', level: 'success', text: 'Update assigned to {name}.' },
+  MSG_NEW_REVIEW_4: {
+    type: 'toast',
+    level: 'success',
+    text: '{count} Solution(s) confirmed still right and published again.',
+  },
   // KAN-121 K121-D41: the Messages-file text; not yet in report3-messages.json.
   MSG157: {
     type: 'field',
@@ -297,6 +304,15 @@ export const MESSAGES = {
   MSG_NEW_2: {
     type: 'inline',
     text: '{user_name} is responsible for the {responsibilities} below. Choose who takes over each one before {action}.',
+  },
+  /** Provisional keys (identity AC-013.16, AC-014.6, AC-006.6) until System_Messages numbers them: the spec texts. */
+  MSG_NEW_IDENTITY_1: {
+    type: 'inline',
+    text: 'This user was removed from Jira. Add them back in Jira; T-Solve reactivates them at the next synchronisation.',
+  },
+  MSG_NEW_IDENTITY_2: {
+    type: 'inline',
+    text: 'This user is the only Project Manager of {project_names}. Change the Project Manager in Jira and run Sync now, then deactivate this user.',
   },
   /** Provisional key (import-ticket-list D14) until System_Messages numbers it: a Ticket ID twice in one CSV file. */
   MSG_NEW_3: {

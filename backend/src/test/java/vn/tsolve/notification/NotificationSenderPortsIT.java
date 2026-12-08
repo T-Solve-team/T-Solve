@@ -1,8 +1,10 @@
 package vn.tsolve.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static vn.tsolve.identity.TwoTenantDatabases.ACME;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,6 +24,10 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.identity.dto.ProjectHandedOver;
+import vn.tsolve.notification.dto.NotificationTargetType;
+import vn.tsolve.notification.dto.NotificationType;
+import vn.tsolve.notification.service.NotificationReadService;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
@@ -73,6 +80,9 @@ class NotificationSenderPortsIT {
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private NotificationReadService readNotifications;
 
     @Autowired
     private NotificationEmailOutboxIT.Fixtures.MutableJira jira;
@@ -279,6 +289,125 @@ class NotificationSenderPortsIT {
         assertThat((String) queued().get(0).get("body_html"))
                 .contains(">SRC-557-M</div>")
                 .doesNotContain("SRC-557-M ·");
+    }
+
+    @Test
+    void AC_001_1_AC_001_3_AC_016_2_projectHandoverStoresOncePerActiveRecipientWithReviewQueueLinkAndDedupesReplay() {
+        UUID previous = UUID.randomUUID();
+        UUID deactivated = UUID.randomUUID();
+        account(previous, previous + "@example.test", "Previous");
+        db.update(
+                "INSERT INTO app_user (id, email, full_name, status, created_at)"
+                        + " VALUES (?, ?, 'Inactive', 'DEACTIVATED', now())",
+                deactivated,
+                deactivated + "@example.test");
+        String eventKey = UUID.randomUUID() + ":" + previous;
+        var event = new ProjectHandedOver(
+                project,
+                previous,
+                Set.of(manager, deactivated),
+                Instant.parse("2026-12-08T10:00:00Z"),
+                projectKey,
+                "Support",
+                "Handed over from Previous to Mai",
+                eventKey);
+        try {
+            tenant.runIn(ACME, () -> context.publishEvent(event));
+
+            var stored = db.queryForList("SELECT * FROM notification WHERE target_id = ?", project.toString());
+            assertThat(stored).hasSize(2).allSatisfy(row -> assertThat(row)
+                    .containsEntry("type", "PROJECT_HANDED_OVER")
+                    .containsEntry("target_type", "PROJECT")
+                    .containsEntry("target_id", project.toString())
+                    .containsEntry("target_title", projectKey)
+                    .containsEntry("target_key", null)
+                    .containsEntry("jira_issue_key", null)
+                    .containsEntry("project_name", "Support")
+                    .containsEntry("text", "Handed over from Previous to Mai")
+                    .containsEntry("event_key", eventKey)
+                    .containsEntry("read_at", null));
+            assertThat(stored)
+                    .extracting(row -> row.get("recipient_account_id"))
+                    .containsExactlyInAnyOrder(previous, manager);
+            assertThat(queued()).isEmpty();
+
+            var page = tenant.runIn(ACME, () -> readNotifications.list(manager, false, PageRequest.of(0, 10)));
+            assertThat(page.getContent()).singleElement().satisfies(item -> {
+                assertThat(item.type()).isEqualTo(NotificationType.PROJECT_HANDED_OVER);
+                assertThat(item.targetType()).isEqualTo(NotificationTargetType.PROJECT);
+                assertThat(item.targetId()).isEqualTo(project.toString());
+                assertThat(item.targetTitle()).isEqualTo(projectKey);
+                assertThat(item.text()).isEqualTo("Handed over from Previous to Mai");
+                assertThat(item.link()).isEqualTo("/review-queue");
+            });
+
+            // Replaying the same event with the same eventKey stores nothing new.
+            tenant.runIn(ACME, () -> context.publishEvent(event));
+            assertThat(notifications(project)).isEqualTo(2);
+        } finally {
+            db.update("DELETE FROM notification WHERE target_id = ?", project.toString());
+            db.update("DELETE FROM app_user WHERE id IN (?, ?)", previous, deactivated);
+        }
+    }
+
+    @Test
+    void AC_016_4_projectHandoverPropagatesNotifyFailureOutOfListener() {
+        var event = new ProjectHandedOver(
+                project,
+                manager,
+                Set.of(writer),
+                Instant.parse("2026-12-08T10:00:00Z"),
+                projectKey,
+                "Support",
+                "Handed over from Mai to Linh",
+                UUID.randomUUID() + ":" + manager);
+
+        // No Workspace bound: NotificationService.notify throws synchronously and the listener must not swallow it.
+        assertThatThrownBy(() -> context.publishEvent(event)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(notifications(project)).isZero();
+    }
+
+    @Test
+    void AC_001_1_AC_016_2_projectHandoverSkipsDeactivatedPreviousManagerAndNotifiesOnlyActiveNewManagers() {
+        UUID previous = UUID.randomUUID();
+        UUID secondManager = UUID.randomUUID();
+        db.update(
+                "INSERT INTO app_user (id, email, full_name, status, deactivation_reason, created_at)"
+                        + " VALUES (?, ?, 'Previous', 'DEACTIVATED', 'REMOVED_FROM_JIRA', now())",
+                previous,
+                previous + "@example.test");
+        account(secondManager, secondManager + "@example.test", "An");
+        String eventKey = UUID.randomUUID() + ":" + previous;
+        var event = new ProjectHandedOver(
+                project,
+                previous,
+                Set.of(manager, secondManager),
+                Instant.parse("2026-12-08T10:00:00Z"),
+                projectKey,
+                "Support",
+                "Handed over from Previous to An, Mai",
+                eventKey);
+        try {
+            tenant.runIn(ACME, () -> context.publishEvent(event));
+
+            var stored = db.queryForList("SELECT * FROM notification WHERE target_id = ?", project.toString());
+            assertThat(stored).hasSize(2).allSatisfy(row -> assertThat(row)
+                    .containsEntry("type", "PROJECT_HANDED_OVER")
+                    .containsEntry("target_type", "PROJECT")
+                    .containsEntry("target_id", project.toString())
+                    .containsEntry("target_title", projectKey)
+                    .containsEntry("project_name", "Support")
+                    .containsEntry("text", "Handed over from Previous to An, Mai")
+                    .containsEntry("event_key", eventKey));
+            assertThat(stored)
+                    .extracting(row -> row.get("recipient_account_id"))
+                    .containsExactlyInAnyOrder(manager, secondManager)
+                    .doesNotContain(previous);
+            assertThat(queued()).isEmpty();
+        } finally {
+            db.update("DELETE FROM notification WHERE target_id = ?", project.toString());
+            db.update("DELETE FROM app_user WHERE id IN (?, ?)", previous, secondManager);
+        }
     }
 
     private void decide(UUID ticket, Action action, String feedback) {

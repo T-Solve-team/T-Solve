@@ -17,4 +17,6 @@ export const ReviewHistoryDecision = {
   UNPUBLISH: 'UNPUBLISH',
   REPUBLISH: 'REPUBLISH',
   SEND_BACK: 'SEND_BACK',
+  NEEDS_UPDATE: 'NEEDS_UPDATE',
+  STILL_RIGHT: 'STILL_RIGHT',
 } as const;

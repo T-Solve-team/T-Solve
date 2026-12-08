@@ -178,6 +178,22 @@ class ScopeAccessIT {
     }
 
     @Test
+    void countsEachManagerOfOneProject_AC_015_7() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        db.update("INSERT INTO user_role(user_id,role,assigned_at) VALUES (?,'PROJECT_MANAGER',now())", EMPLOYEE);
+        membership(db, PM, P2, "PROJECT_MANAGER");
+        membership(db, EMPLOYEE, P2, "PROJECT_MANAGER");
+
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            for (UUID manager : List.of(PM, EMPLOYEE)) {
+                assertThat(service.canAccessProject(manager, P2)).isTrue();
+                assertThat(service.canAccessDepartment(manager, D2)).isTrue();
+            }
+            return null;
+        });
+    }
+
+    @Test
     void grantsSpaceThroughDepartmentOrCurrentKnowledgeManagerRole_AC_011_5() {
         scope.runIn(TwoTenantDatabases.ACME, () -> {
             assertThat(service.canAccessSpace(PM, S1)).isTrue();

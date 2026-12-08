@@ -46,6 +46,13 @@ export const getCreateUserResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + 'Z',
     null,
   ]),
+  source: faker.helpers.arrayElement(['JIRA', 'T_SOLVE'] as const),
+  deactivationReason: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
+    null,
+  ]),
+  departmentConflict: faker.datatype.boolean(),
+  handoverOpen: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -73,6 +80,13 @@ export const getGetUsersResponseMock = (
         faker.date.past().toISOString().slice(0, 19) + 'Z',
         null,
       ]),
+      source: faker.helpers.arrayElement(['JIRA', 'T_SOLVE'] as const),
+      deactivationReason: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
+        null,
+      ]),
+      departmentConflict: faker.datatype.boolean(),
+      handoverOpen: faker.datatype.boolean(),
     }),
   ),
   page: {
@@ -105,6 +119,13 @@ export const getUpdateUserRolesResponseMock = (): UserDetail => ({
       faker.date.past().toISOString().slice(0, 19) + 'Z',
       null,
     ]),
+    source: faker.helpers.arrayElement(['JIRA', 'T_SOLVE'] as const),
+    deactivationReason: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
+      null,
+    ]),
+    departmentConflict: faker.datatype.boolean(),
+    handoverOpen: faker.datatype.boolean(),
   },
   ...{
     isCurrentUser: faker.datatype.boolean(),
@@ -155,6 +176,13 @@ export const getGetUserDetailResponseMock = (): UserDetail => ({
       faker.date.past().toISOString().slice(0, 19) + 'Z',
       null,
     ]),
+    source: faker.helpers.arrayElement(['JIRA', 'T_SOLVE'] as const),
+    deactivationReason: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
+      null,
+    ]),
+    departmentConflict: faker.datatype.boolean(),
+    handoverOpen: faker.datatype.boolean(),
   },
   ...{
     isCurrentUser: faker.datatype.boolean(),
@@ -222,6 +250,13 @@ export const getGetUserHandoverOptionsResponseMock = (
           faker.date.past().toISOString().slice(0, 19) + 'Z',
           null,
         ]),
+        source: faker.helpers.arrayElement(['JIRA', 'T_SOLVE'] as const),
+        deactivationReason: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
+          null,
+        ]),
+        departmentConflict: faker.datatype.boolean(),
+        handoverOpen: faker.datatype.boolean(),
       })),
     }),
   ),
@@ -254,6 +289,13 @@ export const getGetUserHandoverOptionsResponseMock = (
           faker.date.past().toISOString().slice(0, 19) + 'Z',
           null,
         ]),
+        source: faker.helpers.arrayElement(['JIRA', 'T_SOLVE'] as const),
+        deactivationReason: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
+          null,
+        ]),
+        departmentConflict: faker.datatype.boolean(),
+        handoverOpen: faker.datatype.boolean(),
       })),
     }),
   ),
@@ -281,6 +323,13 @@ export const getUpdateUserStatusResponseMock = (): UserDetail => ({
       faker.date.past().toISOString().slice(0, 19) + 'Z',
       null,
     ]),
+    source: faker.helpers.arrayElement(['JIRA', 'T_SOLVE'] as const),
+    deactivationReason: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
+      null,
+    ]),
+    departmentConflict: faker.datatype.boolean(),
+    handoverOpen: faker.datatype.boolean(),
   },
   ...{
     isCurrentUser: faker.datatype.boolean(),
