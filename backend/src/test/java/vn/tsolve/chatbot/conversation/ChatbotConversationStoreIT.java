@@ -66,6 +66,7 @@ import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 
 /** STORY-013 on a real database: the conversation tables and the turns stored with their answers. */
 class ChatbotConversationStoreIT {
@@ -293,7 +294,12 @@ class ChatbotConversationStoreIT {
             // Even if retrieval later returned PUBLISHED, reopening reads the stored status.
             when(solutions.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of());
             var reader = new ChatbotConversationServiceImpl(
-                    sessions, messages, answers, new ObjectMapper(), mock(AuditService.class));
+                    sessions,
+                    messages,
+                    answers,
+                    new ObjectMapper(),
+                    mock(AuditService.class),
+                    mock(JiraServiceAccount.class));
             var reopened = reader.get(owner, response.chatSessionId().toString());
             var citation = (TicketSolutionCitation)
                     reopened.turns().getFirst().answer().citations().getFirst();
@@ -316,7 +322,12 @@ class ChatbotConversationStoreIT {
                 """, sessionId, answerId, legacyCitations);
 
         var reader = new ChatbotConversationServiceImpl(
-                sessions, messages, answers, new ObjectMapper(), mock(AuditService.class));
+                sessions,
+                messages,
+                answers,
+                new ObjectMapper(),
+                mock(AuditService.class),
+                mock(JiraServiceAccount.class));
         var reopened = reader.get(owner, sessionId.toString());
         var citation = (TicketSolutionCitation)
                 reopened.turns().getFirst().answer().citations().getFirst();
