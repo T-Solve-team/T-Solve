@@ -2668,3 +2668,7 @@
 {"ts":"2026-12-08T08:14:50.478Z","type":"feature-status","module":"search","feature":"solutions-filter-options","from":null,"to":"pending"}
 {"ts":"2026-12-08T08:14:50.758Z","type":"feature-status","module":"search","feature":"retrieval-solution-scope","from":null,"to":"pending"}
 {"ts":"2026-12-08T08:14:51.083Z","type":"feature-status","module":"search","feature":"similar-solutions","from":null,"to":"pending"}
+{"ts":"2026-12-08T08:41:59.004Z","type":"feature-status","module":"search","feature":"member-project-scope","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T08:41:59.236Z","type":"feature-status","module":"search","feature":"feedback-event-counts","from":"pending","to":"in-progress"}
+{"ts":"2026-12-08T08:42:06.805Z","type":"commit-recorded","module":"search","repo":"default","sha":"6f6eb557f9a04c21a0090b8db1dcfaea2bea49f8"}
+{"ts":"2026-12-08T08:42:13.630Z","type":"feature-status","module":"search","feature":"member-project-scope","from":"in-progress","to":"evaluating"}

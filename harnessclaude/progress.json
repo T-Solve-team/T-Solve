@@ -359,8 +359,8 @@
         "ticket-detail-feedback": "evaluating",
         "search-start-layout": "evaluating",
         "nullable-sections": "passing",
-        "feedback-event-counts": "pending",
-        "member-project-scope": "pending",
+        "feedback-event-counts": "in-progress",
+        "member-project-scope": "evaluating",
         "solutions-contract-mocks": "pending",
         "solutions-table": "pending",
         "solutions-search": "pending",
@@ -370,13 +370,13 @@
         "retrieval-solution-scope": "pending",
         "similar-solutions": "pending"
       },
-      "lastUpdated": "2026-12-08T08:14:51.081Z",
+      "lastUpdated": "2026-12-08T08:42:13.629Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "8f9146c1a38397eaf17de32bd3f8607b8b3ebb53"
+        "default": "6f6eb557f9a04c21a0090b8db1dcfaea2bea49f8"
       }
     },
     "triage": {
