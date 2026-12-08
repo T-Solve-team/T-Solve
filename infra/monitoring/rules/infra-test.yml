@@ -1,0 +1,103 @@
+# KAN-273 Task 25 (platform AC-014.7): promtool tests of the recording rules in infra.yml.
+# Run from the repository root:
+#   MSYS_NO_PATHCONV=1 docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 \
+#     test rules /m/rules/infra-test.yml
+#
+# Contract: the series tsolve:redis_down EXISTS while Redis counts as unreachable and is absent otherwise. count()
+# keeps the tests independent of the recorded value and labels.
+rule_files:
+  - infra.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: AC-014.7 redis unreachable is recorded after 1 minute, not on a 30 s blip (blip)
+    interval: 15s
+    input_series:
+      # up until 2m00s, down at 2m15s and 2m30s, up again from 2m45s
+      - series: 'redis_up{instance="redis", job="redis"}'
+        values: '1x8 0 0 1x12'
+    promql_expr_test:
+      - expr: count(tsolve:redis_down)
+        eval_time: 2m30s
+        exp_samples: []
+      - expr: count(tsolve:redis_down)
+        eval_time: 2m45s
+        exp_samples: []
+      - expr: count(tsolve:redis_down)
+        eval_time: 3m45s
+        exp_samples: []
+
+  - name: AC-014.7 redis unreachable is recorded after 1 minute, not on a 30 s blip (outage)
+    interval: 15s
+    input_series:
+      # up until 2m00s, down from 2m15s on
+      - series: 'redis_up{instance="redis", job="redis"}'
+        values: '1x8 0x20'
+    promql_expr_test:
+      - expr: count(tsolve:redis_down)
+        eval_time: 2m
+        exp_samples: []
+      # 30 s into the outage: still nothing
+      - expr: count(tsolve:redis_down)
+        eval_time: 2m45s
+        exp_samples: []
+      # 1 min 30 s into the outage: recorded
+      - expr: count(tsolve:redis_down)
+        eval_time: 3m45s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 130 a vanished redis_up series counts as unreachable (it stops arriving)
+    interval: 15s
+    input_series:
+      # up until 2m00s, then no more samples
+      - series: 'redis_up{instance="redis", job="redis"}'
+        values: '1x8'
+      # Prometheus keeps scraping the whole time
+      - series: 'up{job="backend"}'
+        values: '1x40'
+    promql_expr_test:
+      - expr: count(tsolve:redis_down)
+        eval_time: 2m
+        exp_samples: []
+      # 1 min 30 s after the last sample: already recorded, not only after the 5 min lookback
+      - expr: count(tsolve:redis_down)
+        eval_time: 3m30s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: count(tsolve:redis_down)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 130 a just-started stack records nothing before the first redis_up sample
+    interval: 15s
+    input_series:
+      - series: 'up{job="backend"}'
+        values: '1x40'
+      # the first redis_up sample arrives at 30 s
+      - series: 'redis_up{instance="redis", job="redis"}'
+        values: '_ _ 1x38'
+    promql_expr_test:
+      - expr: count(tsolve:redis_down)
+        eval_time: 15s
+        exp_samples: []
+      - expr: count(tsolve:redis_down)
+        eval_time: 45s
+        exp_samples: []
+
+  - name: edge 130 a vanished redis_up series counts as unreachable (it never arrived)
+    interval: 15s
+    input_series:
+      - series: 'up{job="backend"}'
+        values: '1x40'
+    promql_expr_test:
+      - expr: count(tsolve:redis_down)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 1
