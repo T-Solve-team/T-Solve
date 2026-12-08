@@ -462,7 +462,10 @@
         "answer-sources": "passing",
         "rag-eval-runner": "passing",
         "nullable-cited-sections": "passing",
-        "answer-quality-kan-492": "evaluating"
+        "answer-quality-kan-492": "evaluating",
+        "needs-update-citations": "evaluating",
+        "issue-access-api": "evaluating",
+        "create-issue-ui": "evaluating"
       },
       "lastUpdated": "2026-12-08T10:13:47.444Z",
       "branch": "feat/chatbot",
@@ -470,7 +473,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "6277172b4ad06907d75c649c6c4b36fd8f5661e4"
+        "default": "2a534818e83ef72d109efcc49260ac859eacdd3c"
       }
     },
     "jira-app": {

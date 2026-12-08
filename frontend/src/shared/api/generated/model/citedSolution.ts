@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { CitedSolutionStatus } from './citedSolutionStatus';
 
 export interface CitedSolution {
   /** @nullable */
@@ -16,4 +17,5 @@ export interface CitedSolution {
   workaround: string | null;
   /** @nullable */
   scopeOfApplicability: string | null;
+  status: CitedSolutionStatus;
 }
