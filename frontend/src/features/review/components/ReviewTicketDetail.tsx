@@ -61,7 +61,9 @@ export function ReviewTicketDetail({
 
   return (
     <Flex vertical gap="large">
-      {hasRole('PROJECT_MANAGER') && <Link to={paths.reviewQueue}>Back to Review Queue</Link>}
+      {hasRole('PROJECT_MANAGER') && (
+        <Link to={paths.reviewTab('queue')}>Back to Review Queue</Link>
+      )}
       {detail.error?.status === 403 ? (
         <EmptyState code="MSG08" />
       ) : !validId || detail.error?.status === 404 ? (

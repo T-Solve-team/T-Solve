@@ -24,7 +24,7 @@ class FakeEventSource {
 
 const clients = new Set<ReturnType<typeof renderApp>['queryClient']>();
 
-type TestRole = 'PROJECT_MANAGER' | 'TICKET_RESOLVER';
+type TestRole = 'PROJECT_MANAGER' | 'TICKET_RESOLVER' | 'ADMIN' | 'EMPLOYEE';
 
 function openReview(path: string, role: TestRole = 'PROJECT_MANAGER') {
   const view = renderApp(path, { role });
@@ -80,20 +80,36 @@ describe('ReviewPage', () => {
     expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
   });
 
-  it('AC-019.1 denies /review to non-Project Manager roles without loading queue data', async () => {
-    let queueReads = 0;
-    server.use(
-      http.get('*/api/v1/review-queue', () => {
-        queueReads += 1;
-        return problem(403, 'MSG08');
-      }),
+  it('AC-019.2 clears the previous tab filters and sort when switching tab', async () => {
+    const { router } = openReview(
+      '/review?tab=expired&departmentId=00000000-0000-4000-8000-0000000000d1&sort=expiredAt%2Casc&page=2',
     );
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Review' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(new URLSearchParams(router.state.location.search).get('sort')).toBe('expiredAt,asc');
 
-    const { router } = openReview('/review', 'TICKET_RESOLVER');
-    expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/review');
-    expect(queueReads).toBe(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=history'));
   });
+
+  it.each<TestRole>(['TICKET_RESOLVER', 'ADMIN', 'EMPLOYEE'])(
+    'AC-019.1 denies /review to a %s without loading queue data',
+    async (role) => {
+      let queueReads = 0;
+      server.use(
+        http.get('*/api/v1/review-queue', () => {
+          queueReads += 1;
+          return problem(403, 'MSG08');
+        }),
+      );
+
+      const { router } = openReview('/review', role);
+      expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/review');
+      expect(queueReads).toBe(0);
+    },
+  );
 
   it.each([
     [
