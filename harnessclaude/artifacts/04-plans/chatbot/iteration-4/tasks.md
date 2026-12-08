@@ -105,3 +105,52 @@ AC-001.7: drop spaces before a marker.
 **Covers:** AC-001.7, AC-005.2, AC-005.3, AC-005.5, AC-009.2
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Task 32: Issue access and the created issue on the backend (KAN-242)
+
+**Story:** STORY-017
+**Feature:** issue-access-api
+**Jira:** KAN-242 · branch `feat/KAN-242-chatbot-create-issue`
+**Description:**
+- AC-017.1, AC-017.2: `GET /api/v1/chatbot/issue-access` (`getChatbotIssueAccess`) answers 200 `ChatbotIssueAccess`
+  `{ jiraAccountMatched }`: true when the signed-in user's Account has a `jira_account_links` row (the rule of
+  AC-010.7 / AC-011.4, reuse the existing lookup in `chatbot/issue`); 401 MSG07 without a session; any role; no AI,
+  no Jira, nothing stored.
+- AC-017.3, AC-017.4: `getChatbotConversation` adds `jiraIssue` (`ChatbotJiraIssue`: key and URL built as in AC-011.3)
+  to a turn whose `chatbot_answer.jira_issue_key` is set; none otherwise and never on `askChatbot`; when
+  `JiraServiceAccount.current()` is empty the conversation still answers, with no `jiraIssue`.
+- Contract: the endpoint, `ChatbotIssueAccess`, `ChatbotAnswer.jiraIssue` (optional) in `tsolve-api.yaml`; regenerate
+  the client; the chatbot MSW handler answers `getChatbotIssueAccess` with `jiraAccountMatched` true (AC-004.9).
+**Files:** the `chatbot/issue` and `chatbot/conversation` controller, service and DTO files that the change needs
+(reuse the existing ones, a new class only for the new endpoint's response), `frontend/openapi/tsolve-api.yaml`,
+`frontend/src/shared/api/generated/**` (generated), `frontend/src/features/chatbot/mocks/handlers.ts`; tests below.
+**Test:** controller test for the endpoint (AC-017.1, AC-017.2), service test for the match (AC-017.1), conversation
+service test or IT for `jiraIssue` (AC-017.3, AC-017.4).
+**Covers:** AC-017.1–AC-017.4, AC-004.9
+**Dependencies:** none (KAN-241 draft and create are on main)
+**Estimated size:** small
+
+---
+
+## Task 33: Create issue button and inline Jira issue form in the web app (KAN-242)
+
+**Story:** STORY-016
+**Feature:** create-issue-ui
+**Jira:** KAN-242 · branch `feat/KAN-242-chatbot-create-issue`
+**Description:** AC-016.1–016.13. Layout chosen by the user 08/12 (design variant C,
+`harnessclaude/artifacts/assets/chatbot/create-issue-variants.html`, open `#C`): the form opens as an inline card directly
+under its answer in the thread, no modal or drawer; one form open at a time. `getChatbotIssueAccess` once per page;
+"Create issue" (primary) under `NO_SOURCE`, "Create issue anyway" (MSG145) under `ANSWERED`, none under `GREETING`,
+`OFF_TOPIC`, `INJECTION`; MSG_NEW_CHATBOT_1 as one line when not matched; draft on click (button loading), the card
+with MSG144, Summary, Description, Department select; validation MSG01/MSG02; "Create in Jira" disabled without a
+Department; on 201/200 the card closes and the `issueKey` link (new tab) replaces the button; MSG148/149/157 in the
+card, field errors under fields, MSG06 toast otherwise; 409 MSG146 closes the card and switches every answer to
+MSG_NEW_CHATBOT_1; Cancel closes without sending; a reopened answer with `jiraIssue` shows the link; plain text only.
+**Files:** `frontend/src/features/chatbot/**` (components, hooks, mocks, tests), messages catalog if MSG145/146/
+MSG_NEW_CHATBOT_1 are missing.
+**Test:** component and page tests named with the AC ids (AC-016.1–016.13).
+**Covers:** AC-016.1–AC-016.13
+**Dependencies:** Task 32 (contract)
+**Estimated size:** medium
