@@ -146,10 +146,11 @@ public class TicketReportServiceImpl implements TicketReportService {
             throw new InvalidFieldsException(
                     List.of(new ProblemDetails.FieldError("reason", "MSG01", Map.of("field_name", "reason"))));
         }
-        if (reason.length() > MAX_REASON_LENGTH) {
+        String trimmed = reason.strip();
+        if (trimmed.codePointCount(0, trimmed.length()) > MAX_REASON_LENGTH) {
             throw new InvalidFieldsException(List.of(new ProblemDetails.FieldError(
                     "reason", "MSG02", Map.of("field_name", "reason", "max_length", MAX_REASON_LENGTH))));
         }
-        return reason.strip();
+        return trimmed;
     }
 }

@@ -218,7 +218,7 @@ public class Ticket {
      * resolved date, source link, Solution scope and five sections; the caller is its writer. Not Evidence, decisions,
      * feedback, use count or review due date.
      */
-    public static Ticket newVersion(Ticket old, UUID writerId, String writerName) {
+    public static Ticket newVersion(Ticket old, UUID writerId, String writerName, int version) {
         Ticket t = new Ticket();
         t.ticketId = old.ticketId;
         t.projectId = old.projectId;
@@ -236,7 +236,7 @@ public class Ticket {
         t.resolutionSteps = old.resolutionSteps;
         t.workaround = old.workaround;
         t.scope = old.scope;
-        t.version = old.version + 1;
+        t.version = version;
         t.replacesTicketId = old.id;
         return t;
     }

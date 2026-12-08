@@ -26,6 +26,7 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.ticket.service.UpdateSolutionService;
 
 /** Update Solution: start, save, submit, abandon (AC-013.3 to AC-013.7, AC-013.10, AC-013.11, AC-013.17). */
 @SpringBootTest(
@@ -58,6 +59,9 @@ class UpdateSolutionApiIT {
 
     @Autowired
     private TenantScope scope;
+
+    @Autowired
+    private UpdateSolutionService updateSolutions;
 
     private final JdbcTemplate db = TwoTenantDatabases.tenantA();
     private UUID project;
@@ -366,6 +370,50 @@ class UpdateSolutionApiIT {
         assertThat(statusOf(draft)).isEqualTo("PENDING_REVIEW");
         assertThat(db.queryForObject("select title from ticket where ticket_id = ?", String.class, draft))
                 .isEqualTo("Login restored");
+    }
+
+    @Test
+    void startsVersionThreeAfterARejectedVersion_BUG_433_AC_013_8() throws Exception {
+        UUID version2 = startDraft();
+        call(post("/api/v1/tickets/{id}/submit", version2)).andExpect(status().isNoContent());
+        db.update("update ticket set status = 'REJECTED' where ticket_id = ?", version2);
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            updateSolutions.onVersionRejected(List.of(version2));
+            return null;
+        });
+        assertThat(statusOf(old)).isEqualTo("NEEDS_UPDATE");
+
+        UUID version3 = startDraft();
+
+        Map<String, Object> row = db.queryForMap("select * from ticket where ticket_id = ?", version3);
+        assertThat(row)
+                .containsEntry("status", "DRAFT")
+                .containsEntry("source", "UPDATE")
+                .containsEntry("version", 3)
+                .containsEntry("replaces_ticket_id", old);
+        assertThat(statusOf(version2)).isEqualTo("REJECTED");
+        assertThat(statusOf(old)).isEqualTo("UNPUBLISHED");
+    }
+
+    @Test
+    void refusesSaveAndSubmitOnADraftWithoutAReplacedTicket_AC_013_11() throws Exception {
+        UUID orphanDraft = db.queryForObject("""
+                insert into ticket(source_ticket_id, project_id, source, status, title, writer_id, root_cause,
+                                   resolution_steps)
+                values (?, ?, 'UPDATE', 'DRAFT', 'Orphan draft', ?, 'Token', 'Refresh token')
+                returning ticket_id
+                """, UUID.class, "KAN-" + UUID.randomUUID(), project, WRITER_ID);
+
+        call(put("/api/v1/tickets/{id}/draft", orphanDraft)
+                        .contentType("application/json")
+                        .content("{\"title\":\"Edited\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        call(post("/api/v1/tickets/{id}/submit", orphanDraft))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+
+        assertThat(statusOf(orphanDraft)).isEqualTo("DRAFT");
     }
 
     @Test

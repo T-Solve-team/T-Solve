@@ -42,6 +42,7 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
     private static final int WRITER_MAX = 255;
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String TARGET_TYPE = "TICKET";
+    private static final String OPEN_VERSION_INDEX = "uq_ticket_open_version";
 
     private final TicketRepository tickets;
     private final TicketDecisionRepository decisions;
@@ -78,12 +79,16 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         }
 
         Instant now = clock.instant();
+        int nextVersion = Math.max(old.getVersion(), tickets.findMaxVersionByTicketId(old.getTicketId())) + 1;
         Ticket draft;
         try {
-            draft = tickets.saveAndFlush(Ticket.newVersion(old, accountId, cut(accountName)));
+            draft = tickets.saveAndFlush(Ticket.newVersion(old, accountId, cut(accountName), nextVersion));
         } catch (DataIntegrityViolationException raced) {
-            // The partial unique index of T2 caught a start that the status check could not see.
-            throw new BusinessRuleException("MSG06", Map.of());
+            if (isOpenVersionRace(raced)) {
+                // The partial unique index of T2 caught a start that the status check could not see.
+                throw new BusinessRuleException("MSG06", Map.of());
+            }
+            throw raced;
         }
         transitions.move(List.of(old), TicketStatus.UNPUBLISHED, now);
         decisions.save(new TicketDecision(old.getId(), accountId, "UNPUBLISH", null, now));
@@ -194,7 +199,7 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         if (!Objects.equals(draft.getWriterId(), accountId)) {
             throw new AccessDeniedException("Draft writer required");
         }
-        if (draft.getStatus() != TicketStatus.DRAFT) {
+        if (draft.getStatus() != TicketStatus.DRAFT || draft.getReplacesTicketId() == null) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         return draft;
@@ -231,6 +236,16 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         details.put("ticketId", ticketId.toString());
         details.put("replacesTicketId", replacesTicketId == null ? null : replacesTicketId.toString());
         audit.record(AuditAction.SOLUTION_UPDATE, TARGET_TYPE, ticketId, details);
+    }
+
+    private static boolean isOpenVersionRace(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (message != null && message.contains(OPEN_VERSION_INDEX)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static FieldError tooLong(String field, int max) {
