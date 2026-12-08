@@ -2632,6 +2632,18 @@
 {"ts":"2026-12-06T17:35:40.666Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-backend","from":null,"to":"pending"}
 {"ts":"2026-12-06T17:35:40.959Z","type":"feature-status","module":"ticket-repository","feature":"solution-versions-detail","from":null,"to":"pending"}
 {"ts":"2026-12-06T17:35:41.261Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-web","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.353Z","type":"feature-status","module":"notification","feature":"notification-persistence","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.407Z","type":"feature-status","module":"notification","feature":"notification-read-api","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.476Z","type":"feature-status","module":"notification","feature":"notification-read-mutations","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.528Z","type":"feature-status","module":"notification","feature":"notification-stream-api","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.592Z","type":"feature-status","module":"notification","feature":"notification-action-email","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.657Z","type":"feature-status","module":"notification","feature":"notification-sender-ports","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.723Z","type":"feature-status","module":"notification","feature":"notification-retention","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.806Z","type":"feature-status","module":"notification","feature":"notification-bell","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.884Z","type":"feature-status","module":"notification","feature":"notification-list-and-actions","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:08:36.934Z","type":"feature-status","module":"notification","feature":"notification-bell-stream","from":null,"to":"pending"}
+{"ts":"2026-12-07T15:10:51.007Z","type":"spec-approved","module":"notification","specHash":"f6bd1b992ac0a3b7c1db5bfb44425e30836098abeb1888dc7dbd752ad8ba7d28"}
+{"ts":"2026-12-07T15:11:20.141Z","type":"module-status","module":"notification","from":"decomposed","to":"planned"}
 {"ts":"2026-12-07T14:05:00.808Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"pending","to":"in-progress"}
 {"ts":"2026-12-07T14:05:00.985Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T14:05:01.173Z","type":"feature-status","module":"platform","feature":"tenant-metrics-tag","from":"evaluating","to":"passing"}
@@ -2644,6 +2656,7 @@
 {"ts":"2026-12-07T18:06:17.249Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"pending","to":"in-progress"}
 {"ts":"2026-12-07T18:06:17.557Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-07T18:06:19.060Z","type":"commit-recorded","module":"chatbot","repo":"default","sha":"9cd86e8da00ae7419a2fa1eececd8202b77ff77f"}
+{"ts":"2026-12-07T15:55:02.399Z","type":"spec-approved","module":"notification","specHash":"46a96bd4c4e8e54228dae0e0b19eaff4e52fdb8f866c5c505ecb2cabe3c54b71"}
 {"ts":"2026-12-07T15:55:32.575Z","type":"feature-status","module":"dashboard-audit","feature":"knowledge-source-audit-action","from":null,"to":"pending"}
 {"ts":"2026-12-07T15:56:52.868Z","type":"spec-approved","module":"dashboard-audit","specHash":"1db01cd5895c2c702a66d28eedd3f1807801d78577e8dfa49630bbd104ef83f8"}
 {"ts":"2026-12-07T17:54:42.795Z","type":"feature-status","module":"dashboard-audit","feature":"knowledge-source-audit-action","from":"pending","to":"in-progress"}

@@ -729,10 +729,21 @@
       }
     },
     "notification": {
-      "status": "decomposed",
-      "currentPhase": "decompose",
-      "features": {},
-      "lastUpdated": "2026-12-05T10:47:58.955Z"
+      "status": "planned",
+      "currentPhase": "plan",
+      "features": {
+        "notification-persistence": "pending",
+        "notification-read-api": "pending",
+        "notification-read-mutations": "pending",
+        "notification-stream-api": "pending",
+        "notification-action-email": "pending",
+        "notification-sender-ports": "pending",
+        "notification-retention": "pending",
+        "notification-bell": "pending",
+        "notification-list-and-actions": "pending",
+        "notification-bell-stream": "pending"
+      },
+      "lastUpdated": "2026-12-07T15:11:20.137Z"
     },
     "knowledge-gap": {
       "status": "decomposed",
