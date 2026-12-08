@@ -107,6 +107,7 @@ export const getGetJiraAppQuestionJobResponseTicketSolutionCitationMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
+      status: faker.helpers.arrayElement(['PUBLISHED', 'NEEDS_UPDATE'] as const),
     },
   },
   ...overrideResponse,

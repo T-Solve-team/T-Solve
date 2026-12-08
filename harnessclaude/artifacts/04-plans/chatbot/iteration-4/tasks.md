@@ -108,6 +108,42 @@ AC-001.7: drop spaces before a marker.
 
 ---
 
+## Task 31: Solutions in Needs update in the Chatbot (KAN-504)
+
+**Story:** STORY-019 (with search STORY-010)
+**Feature:** needs-update-citations
+**Jira:** KAN-504 · branch `feat/KAN-504-chatbot-needs-update-citations`
+**Description:**
+- search AC-010.2, AC-010.3 (changed 07/12): the `nearest` query keeps `t.status IN ('PUBLISHED', 'NEEDS_UPDATE')` and
+  selects `t.status`; `RetrievedSolution` gains `status` (`PUBLISHED` | `NEEDS_UPDATE`). `nearestInProjectDepartment`
+  is unchanged (Published only). The Solution scope filter of AC-010.3 (not `PROJECT`) waits for ticket-repository
+  STORY-011: the `ticket` table has no Solution scope column yet. No ticket is in Needs update until ticket-repository
+  STORY-012 lands; the code path is ready and tested before then.
+- chatbot AC-019.1–019.5: `CitedSolution` gains `status`; `ChatbotSource.of(RetrievedSolution)` copies it,
+  `ChatbotSource.of(RetrievedTicketSolution)` (the `askForProject` path) sets `PUBLISHED`; the prompt text is unchanged
+  (no status mark); the status is stored in `chat_message.citations` as at the time of the answer, and a stored
+  citation without `status` is read back as `PUBLISHED`.
+- Contract: `CitedSolution.status` required, enum `PUBLISHED` | `NEEDS_UPDATE`; regenerate the client.
+- Web app AC-019.6: `TicketSolution` shows a "Needs update" tag on the "[n] Solution from a ticket" line and the line
+  "This Solution may be outdated or wrong" above the sections when `status` is `NEEDS_UPDATE`; neither for `PUBLISHED`.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/search/retrieval/dto/RetrievedSolution.java`,
+  `backend/src/main/java/vn/tsolve/search/retrieval/repository/SolutionRetrievalRepository.java`,
+  `backend/src/main/java/vn/tsolve/search/retrieval/service/impl/SolutionRetrievalImpl.java`,
+  `backend/src/main/java/vn/tsolve/chatbot/answer/dto/CitedSolution.java`,
+  `backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ChatbotSource.java`,
+  `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/**` (generated only),
+  `frontend/src/features/chatbot/components/TicketSolution.tsx`, chatbot mock handlers if they build a citation
+- Modify (constructor arguments only): tests and callers that build `RetrievedSolution` or `CitedSolution`
+- Test: `SolutionRetrievalRepositoryIT` (AC-010.2, AC-010.3: a `NEEDS_UPDATE` ticket is returned with its status, a
+  Draft one is not; `nearestInProjectDepartment` still Published only), `ChatbotSourceTest` / `CitationsTest`
+  (AC-019.1, AC-019.2, AC-019.5), `ChatbotConversationStoreIT` (AC-019.3, AC-019.4), `TicketSolution.test.tsx` (AC-019.6)
+**Covers:** search AC-010.2, AC-010.3 (status part); chatbot AC-019.1–AC-019.6
+**Dependencies:** none to build; data in Needs update needs ticket-repository STORY-012
+**Estimated size:** small
+
+---
+
 ## Task 32: Issue access and the created issue on the backend (KAN-242)
 
 **Story:** STORY-017

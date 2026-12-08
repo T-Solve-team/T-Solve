@@ -463,6 +463,7 @@
         "rag-eval-runner": "passing",
         "nullable-cited-sections": "passing",
         "answer-quality-kan-492": "evaluating",
+        "needs-update-citations": "evaluating",
         "issue-access-api": "evaluating",
         "create-issue-ui": "evaluating"
       },

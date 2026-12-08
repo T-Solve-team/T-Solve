@@ -1069,7 +1069,7 @@ class ChatbotAnswerServiceImplTest {
 
     private static RetrievedSolution solution(String symptoms, double similarity) {
         return new RetrievedSolution(
-                ticketId(symptoms), symptoms, "cause of " + symptoms, "steps", null, "scope", similarity);
+                ticketId(symptoms), symptoms, "cause of " + symptoms, "steps", null, "scope", "PUBLISHED", similarity);
     }
 
     private static UUID ticketId(String symptoms) {

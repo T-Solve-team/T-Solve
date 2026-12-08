@@ -140,7 +140,7 @@ class ChatbotAnswerControllerTest {
                         "Answer [1]",
                         List.of(
                                 new TicketSolutionCitation(
-                                        1, new CitedSolution("symptoms", "cause", "steps", null, "scope")),
+                                        1, new CitedSolution("symptoms", "cause", "steps", null, "scope", "PUBLISHED")),
                                 new WikiDocumentCitation(2, ANSWER_ID, "Policy"))));
         mvc.perform(post(PATH)
                         .with(authentication(new UsernamePasswordAuthenticationToken(user, null, user.authorities())))
@@ -169,7 +169,9 @@ class ChatbotAnswerControllerTest {
                         List.of(
                                 new WikiDocumentCitation(1, document, "Policy"),
                                 new TicketSolutionCitation(
-                                        3, new CitedSolution("symptoms", "cause", "steps", "workaround", "scope")))));
+                                        3,
+                                        new CitedSolution(
+                                                "symptoms", "cause", "steps", "workaround", "scope", "PUBLISHED")))));
         mvc.perform(post(PATH)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
