@@ -1,5 +1,6 @@
 package vn.tsolve.search.list.service.impl;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -11,12 +12,15 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.search.list.dto.SolutionFilterOptionsResponse;
 import vn.tsolve.search.list.dto.TicketListQuery;
 import vn.tsolve.search.list.dto.TicketSummaryResponse;
 import vn.tsolve.search.list.exception.InvalidListQueryException;
 import vn.tsolve.search.list.mapper.TicketSummaryMapper;
 import vn.tsolve.search.list.repository.TicketListRepository;
 import vn.tsolve.search.list.service.TicketListService;
+import vn.tsolve.search.scope.dto.TicketDepartmentRef;
+import vn.tsolve.search.scope.dto.TicketProjectRef;
 import vn.tsolve.search.scope.service.VisibleScope;
 
 @Service
@@ -70,14 +74,29 @@ public class TicketListServiceImpl implements TicketListService {
             throw new InvalidListQueryException();
         }
         VisibleScope.Scope scope = visibleScope.of(user);
-        var specification = TicketListSpecs.visible(scope)
-                .and(TicketListSpecs.latestVisibleVersion(scope))
+        var specification = TicketListSpecs.latestVisible(scope)
                 .and(TicketListSpecs.filters(query, departmentPublicId, projectPublicId, scope));
         // JPA takes an int offset; a valid, very distant page still answers empty with the actual total.
         if (paging.getOffset() > Integer.MAX_VALUE) {
             return new PageImpl<>(List.of(), paging, repository.count(specification));
         }
         return repository.findAll(specification, paging).map(mapper::toResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SolutionFilterOptionsResponse filterOptions(TSolveUser user) {
+        var rows = repository.findFilterOptions(TicketListSpecs.latestVisible(visibleScope.of(user)));
+        var projects = rows.stream()
+                .map(row -> new TicketProjectRef(row.projectId(), row.projectName()))
+                .sorted(Comparator.comparing(TicketProjectRef::name))
+                .toList();
+        var departments = rows.stream()
+                .map(row -> new TicketDepartmentRef(row.departmentId(), row.departmentName()))
+                .distinct()
+                .sorted(Comparator.comparing(TicketDepartmentRef::name))
+                .toList();
+        return new SolutionFilterOptionsResponse(projects, departments);
     }
 
     private static UUID publicId(String value) {

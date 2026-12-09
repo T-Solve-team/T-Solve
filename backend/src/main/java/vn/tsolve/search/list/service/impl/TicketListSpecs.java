@@ -13,9 +13,14 @@ import vn.tsolve.search.scope.service.VisibleScope.Scope;
 final class TicketListSpecs {
     private TicketListSpecs() {}
 
+    static Specification<SearchTicket> latestVisible(Scope scope) {
+        return visible(scope).and(latestVisibleVersion(scope));
+    }
+
     static Specification<SearchTicket> visible(Scope scope) {
         return (ticket, query, builder) -> {
-            // Keep the Solution scope rules in sync with Feedback's Published check.
+            // Keep the Solution scope rules in sync with TicketRankingRepository.FILTERS and Feedback's Published
+            // check.
             Predicate usable = builder.or(
                     builder.equal(ticket.get("solutionScope"), "COMPANY"),
                     builder.and(

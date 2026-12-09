@@ -1,5 +1,6 @@
 package vn.tsolve.search.query.service.impl;
 
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -34,9 +35,7 @@ public class TicketSearchServiceImpl implements TicketSearchService {
             try {
                 logs.log(
                         user.id(),
-                        query.departmentId() == null
-                                ? null
-                                : query.departmentId().toString(),
+                        Objects.toString(query.filter().departmentId(), null),
                         query.q(),
                         "WEB",
                         Math.toIntExact(result.page().getTotalElements()),

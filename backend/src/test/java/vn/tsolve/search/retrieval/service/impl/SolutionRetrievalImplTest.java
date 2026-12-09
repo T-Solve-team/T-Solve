@@ -112,7 +112,7 @@ class SolutionRetrievalImplTest {
     }
 
     @Test
-    void returnsTicketIdAndSections_AC_011_2() {
+    void mapsTicketIdSectionsAndSolutionScope_AC_011_2() {
         UUID ticketId = UUID.randomUUID();
         var row = mock(SolutionRetrievalRepository.TicketSolutionRow.class);
         when(row.getTicketId()).thenReturn(ticketId);
@@ -121,13 +121,14 @@ class SolutionRetrievalImplTest {
         when(row.getResolutionSteps()).thenReturn("steps");
         when(row.getWorkaround()).thenReturn(" ");
         when(row.getScopeOfApplicability()).thenReturn("scope");
+        when(row.getSolutionScope()).thenReturn("PROJECT");
         when(row.getSimilarity()).thenReturn(0.8);
         when(repository.nearestInProjectDepartment(any(UUID.class), anyString(), anyDouble(), anyInt()))
                 .thenReturn(List.of(row));
 
         assertThat(retrieval.nearestInProjectDepartment(PROJECT, vector(), 0.7, 5))
-                .containsExactly(
-                        new RetrievedTicketSolution(ticketId, "symptoms", "cause", "steps", null, "scope", 0.8));
+                .containsExactly(new RetrievedTicketSolution(
+                        ticketId, "symptoms", "cause", "steps", null, "scope", "PROJECT", 0.8));
         when(row.getWorkaround()).thenReturn("temporary fix");
         assertThat(retrieval
                         .nearestInProjectDepartment(PROJECT, vector(), 0.7, 5)
@@ -150,6 +151,7 @@ class SolutionRetrievalImplTest {
                         "resolutionSteps",
                         "workaround",
                         "scopeOfApplicability",
+                        "solutionScope",
                         "similarity");
     }
 
