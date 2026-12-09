@@ -107,7 +107,7 @@ id, never thrown (AC-001.7). Log capture proves no text or vector is logged (Non
 **Description:** Per OD1-A, add the records `ChatbotKnowledgeGapEvent` (with `enum Source { WEB, JIRA_APP }`) and
 `TriageKnowledgeGapEvent` exactly as their specs declare them (record only; tell Trần Hải Anh on the PR).
 `ChatbotGapListener` and `TriageGapListener`: `@TransactionalEventListener(AFTER_COMMIT)`, map to `GapSignalInput`
-(`CHATBOT_WEB` / `CHATBOT_JIRA_APP` from `source`, `ISSUE`), call `record`, then queue. IT publishes each event inside a
+(`CHATBOT_WEB` / `CHATBOT_JIRA_APP` from `source`, `ISSUE`), call `record` (which queues the grouping job itself after its commit; the listener queues nothing). IT publishes each event inside a
 transaction that commits and one that rolls back, in two Workspaces.
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/chatbot/answer/event/ChatbotKnowledgeGapEvent.java`, `backend/src/main/java/vn/tsolve/triage/event/TriageKnowledgeGapEvent.java`, `KG/service/impl/ChatbotGapListener.java`, `KG/service/impl/TriageGapListener.java`
