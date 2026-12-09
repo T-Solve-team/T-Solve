@@ -1296,8 +1296,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "f2c38f912cfa262a07a6b343c5f8663177f5de3becc5ad1fcd9d88d62bc52e1b",
-    "approvedAt": "2026-12-07T19:18:54.126Z",
+    "specHash": "aaef66b76ad1118f7c27e27a12e348c1bc237662403a16a7153daa7f6c82eb7e",
+    "approvedAt": "2026-12-09T11:11:53.901Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1308,7 +1308,7 @@
       "AC-001.6": "WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.",
       "AC-002.1": "WHEN Approve succeeds for eligible tickets, THE mock API SHALL publish every selected ticket, append one decision per ticket and remove them from the queue; THE frontend SHALL show MSG14 and clear the completed selection.",
       "AC-002.2": "WHEN two or more tickets are approved from the queue, THE frontend SHALL require MSG19 confirmation before submitting.",
-      "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL submit without the bulk confirmation and SHALL allow a managing Project Manager to approve a ticket they authored.",
+      "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL open the Approve dialog of AC-016.5 for that one ticket and SHALL allow a managing Project Manager to approve a ticket they authored.",
       "AC-002.5": "IF the approval confirmation is cancelled, THEN THE frontend and mock API SHALL retain selection, confirmed ticket states and decision history without submitting a mutation.",
       "AC-003.1": "WHEN Reject is chosen for one or more eligible tickets, THE frontend SHALL open the existing Reject Ticket popup with MSG15 and one required reason for the entire selection.",
       "AC-003.2": "IF the reason is missing, whitespace-only or exceeds 1,000 characters, THEN THE frontend and mock API SHALL reject it with MSG01 or MSG02 and preserve the popup, selection and confirmed ticket states.",
