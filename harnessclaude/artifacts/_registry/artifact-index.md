@@ -61,6 +61,10 @@ Master registry of all artifacts in this workspace.
 | — | module | worker | draft | artifacts/03-modules/worker/module.md |
 | — | module | notification | draft | artifacts/03-modules/notification/module.md |
 | — | module | knowledge-gap | draft | artifacts/03-modules/knowledge-gap/module.md |
+| — | spec | knowledge-gap | approved | artifacts/03-modules/knowledge-gap/spec.md |
+| — | design | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/design.md |
+| — | design | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/iteration-1/design.md |
+| — | tasks | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/iteration-1/tasks.md |
 | — | spec | worker | draft | artifacts/03-modules/worker/spec.md |
 | — | design | worker | draft | artifacts/04-plans/worker/design.md |
 | — | design | worker | draft | artifacts/04-plans/worker/iteration-1/design.md |
