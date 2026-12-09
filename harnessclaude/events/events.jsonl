@@ -3046,3 +3046,9 @@
 {"ts":"2026-12-09T17:31:38.201Z","type":"feature-status","module":"knowledge-gap","feature":"kg-grouping","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T17:47:15.772Z","type":"feature-status","module":"tracker","feature":"issue-reassign","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T17:49:28.256Z","type":"feature-status","module":"tracker","feature":"issue-reassign","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-09T18:54:38.118Z","type":"feature-status","module":"ticket-repository","feature":"issue-assist-ticket-schema","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T18:54:38.853Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T18:54:38.986Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-backend","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T18:54:39.017Z","type":"feature-status","module":"ticket-repository","feature":"solution-versions-detail","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T18:54:39.051Z","type":"feature-status","module":"ticket-repository","feature":"needs-update-report","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-09T18:54:39.078Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-web","from":"evaluating","to":"fixing"}
