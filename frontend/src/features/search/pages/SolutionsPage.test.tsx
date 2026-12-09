@@ -136,7 +136,7 @@ describe('SolutionsPage (table without a query)', () => {
     const { unmount } = await openSolutions();
     expect(
       screen.getByRole('link', { name: 'VPN disconnects every 10 minutes on home Wi-Fi' }),
-    ).toHaveAttribute('href', '/tickets/7a1c0000-0000-4000-8000-000000000001');
+    ).toHaveAttribute('href', '/tickets/5ea70000-0000-4000-8000-000000000001');
     const publishedCells = within(rowOf('VPN disconnects every 10 minutes on home Wi-Fi'))
       .getAllByRole('cell')
       .map((c) => c.textContent);
@@ -186,6 +186,8 @@ describe('SolutionsPage (table without a query)', () => {
       '26',
       '27',
       '28',
+      '29',
+      '30',
     ]);
   });
 
@@ -200,7 +202,7 @@ describe('SolutionsPage (table without a query)', () => {
 
     await pick(user, 'Department', 'All Departments');
     await waitFor(() => expect(router.state.location.search).toBe(''));
-    await waitFor(() => expect(screen.getByText('Total 28 items')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Total 30 items')).toBeInTheDocument());
   });
 
   it('AC-001.7 offers all five sources and eight statuses, filters from page 1, and defaults remove them', async () => {
@@ -261,10 +263,10 @@ describe('SolutionsPage (table without a query)', () => {
   it('AC-001.9 shows the total and loads another page with the same filters and sort', async () => {
     const requests = recordTicketRequests();
     const { user, router } = await openSolutions('/solutions?sort=title%2Casc');
-    expect(screen.getByText('Total 28 items')).toBeInTheDocument();
+    expect(screen.getByText('Total 30 items')).toBeInTheDocument();
     await user.click(screen.getByTitle('2'));
     await waitFor(() => expect(router.state.location.search).toBe('?sort=title%2Casc&page=2'));
-    await waitFor(() => expect(dataRows()).toHaveLength(8));
+    await waitFor(() => expect(dataRows()).toHaveLength(10));
     expect(requests.at(-1)?.get('page')).toBe('1');
     expect(requests.at(-1)?.getAll('sort')).toEqual(['title,asc']);
   });
@@ -403,7 +405,7 @@ describe('SolutionsPage (table without a query)', () => {
 
     await user.click(mine);
     await waitFor(() => expect(router.state.location.search).toBe(''));
-    await waitFor(() => expect(screen.getByText('Total 28 items')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Total 30 items')).toBeInTheDocument());
     expect(mine).not.toBeChecked();
   });
 
@@ -476,7 +478,7 @@ describe('SolutionsPage (table without a query)', () => {
   it('AC-001.20 offers only default Project and Department options and still loads the list when filter-options fails', async () => {
     server.use(http.get('*/api/v1/tickets/filter-options', () => problem(500)));
     const { user } = await openSolutions();
-    expect(screen.getByText('Total 28 items')).toBeInTheDocument();
+    expect(screen.getByText('Total 30 items')).toBeInTheDocument();
 
     await user.click(screen.getByRole('combobox', { name: 'Project' }));
     expect(await findOption('All Projects')).toBeInTheDocument();
@@ -523,7 +525,7 @@ function oneSearchPage(content: TicketSearchResult[], totalElements = content.le
 }
 
 const SAMPLE_RESULT: TicketSearchResult = {
-  ticketId: '7a1c0000-0000-4000-8000-000000000001',
+  ticketId: '5ea70000-0000-4000-8000-000000000001',
   title: 'VPN disconnects every 10 minutes on home Wi-Fi',
   project: { projectId: ITSUP_ID, name: 'ITSUP' },
   department: { departmentId: IT_ID, name: 'IT' },
@@ -657,7 +659,7 @@ describe('SolutionsPage (search mode)', () => {
     const first = cardOf('VPN disconnects every 10 minutes on home Wi-Fi');
     expect(within(first).getByRole('link')).toHaveAttribute(
       'href',
-      '/tickets/7a1c0000-0000-4000-8000-000000000001',
+      '/tickets/5ea70000-0000-4000-8000-000000000001',
     );
     expect(first).toHaveTextContent('ITSUP · IT · Whole company · Resolved 02/10/2026 11:24');
     expect(within(first).getByText('92% helpful (12)')).toBeInTheDocument();

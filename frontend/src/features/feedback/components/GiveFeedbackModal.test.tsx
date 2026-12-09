@@ -10,7 +10,7 @@ import { renderWithProviders } from '@/test/render';
 import { GiveFeedbackModal } from '../index';
 
 /** The first Published ticket of the mocks (features/search/mocks/search-data.ts). */
-const TICKET_ID = '7a1c0000-0000-4000-8000-000000000001';
+const TICKET_ID = '5ea70000-0000-4000-8000-000000000001';
 const FEEDBACK_URL = '*/api/v1/tickets/:ticketId/feedback';
 
 /** Records every Feedback request, then lets the feature's own mock answer it. */

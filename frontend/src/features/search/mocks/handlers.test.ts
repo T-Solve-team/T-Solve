@@ -78,6 +78,7 @@ describe('search mock handlers', () => {
     ).toEqual(['HRHELP-0232']);
     expect(await listIds({ projectId: ITNET_ID, status: 'DRAFT', source: 'UPDATE' })).toEqual([
       'ITNET-0275',
+      'ITNET-0245',
     ]);
     expect(await listIds({ projectId: ITSUP_ID, scope: 'COMPANY', status: 'PUBLISHED' })).toContain(
       'ITSUP-1024',
@@ -91,7 +92,7 @@ describe('search mock handlers', () => {
     setDevUser('pm');
     const pmMine = await listIds({ mine: true });
     expect(pmMine.length).toBeGreaterThan(0);
-    expect(pmMine.length).toBeLessThan(28);
+    expect(pmMine.length).toBeLessThan(30);
 
     setDevUser('tr');
     const trMine = await listIds({ mine: true });
@@ -114,12 +115,12 @@ describe('search mock handlers', () => {
 
   it('AC-004.2 pages the list and reads a negative page or size as the first page of 20 (BUG-062)', async () => {
     const second = await getTickets({ page: 1, size: 20 });
-    expect(second.content).toHaveLength(8);
-    expect(second.page).toEqual({ size: 20, number: 1, totalElements: 28, totalPages: 2 });
+    expect(second.content).toHaveLength(10);
+    expect(second.page).toEqual({ size: 20, number: 1, totalElements: 30, totalPages: 2 });
 
     const first = await getTickets({ page: -1, size: -5 });
     expect(first.content).toHaveLength(20);
-    expect(first.page).toEqual({ size: 20, number: 0, totalElements: 28, totalPages: 2 });
+    expect(first.page).toEqual({ size: 20, number: 0, totalElements: 30, totalPages: 2 });
   });
 
   it('AC-004.2 returns a review due date only for Pending review and Changes requested tickets', async () => {
@@ -211,11 +212,11 @@ describe('search mock handlers', () => {
 
   it('AC-004.3 pages search results and reads a negative page or size as the first page of 20 (BUG-062)', async () => {
     const second = await searchTickets({ q: 'e', page: 1, size: 10 });
-    expect(second.content).toHaveLength(4);
-    expect(second.page).toEqual({ size: 10, number: 1, totalElements: 14, totalPages: 2 });
+    expect(second.content).toHaveLength(5);
+    expect(second.page).toEqual({ size: 10, number: 1, totalElements: 15, totalPages: 2 });
 
     const first = await searchTickets({ q: 'e', page: -1, size: -5 });
-    expect(first.content).toHaveLength(14);
-    expect(first.page).toEqual({ size: 20, number: 0, totalElements: 14, totalPages: 1 });
+    expect(first.content).toHaveLength(15);
+    expect(first.page).toEqual({ size: 20, number: 0, totalElements: 15, totalPages: 1 });
   });
 });
