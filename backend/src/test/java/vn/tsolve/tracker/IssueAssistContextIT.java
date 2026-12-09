@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -25,9 +27,11 @@ import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.integration.IssueAssistNotificationBridge;
 import vn.tsolve.support.PostgresTestBase;
 import vn.tsolve.tracker.dto.AutoClose;
+import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.service.AutoCloseSettings;
 import vn.tsolve.tracker.service.AutomaticCommentPoster;
 import vn.tsolve.tracker.service.IssueAssistNotifier;
+import vn.tsolve.tracker.service.IssueHandover;
 import vn.tsolve.tracker.service.ProjectResolvers;
 import vn.tsolve.tracker.service.ResolverJiraAccounts;
 
@@ -78,6 +82,9 @@ class IssueAssistContextIT {
     @Autowired
     private TenantContext tenantContext;
 
+    @Autowired
+    private IssueAssistNotifier notifier;
+
     @Test
     void contextStartsWithoutOptionalPortBeansAndAnswersDefaults_E106_AC_018_3_AC_021_2() {
         assertThat(context.getBeansOfType(AutoCloseSettings.class)).isEmpty();
@@ -87,6 +94,7 @@ class IssueAssistContextIT {
         assertThat(context.getBeansOfType(IssueAssistNotifier.class).values())
                 .singleElement()
                 .isInstanceOf(IssueAssistNotificationBridge.class);
+        assertThat(context.getBean(IssueHandover.class)).isNotNull();
 
         Object ports = context.getBean("issueAssistPorts");
         assertThat(ports)
@@ -168,6 +176,85 @@ class IssueAssistContextIT {
                 jdbc.update("DELETE FROM app_user WHERE id = ?", resolverId);
             }
             if (pmId != null) {
+                jdbc.update("DELETE FROM app_user WHERE id = ?", pmId);
+            }
+        }
+    }
+
+    @Test
+    void bridgeSendsIssueTargetAcceptedByRealNotificationService_AC_021_1_AC_021_5() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UUID resolverId = null;
+        UUID pmId = null;
+        try {
+            resolverId = jdbc.queryForObject(
+                    "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now())"
+                            + " RETURNING id",
+                    UUID.class,
+                    "notify-resolver-" + suffix + "@acme.test",
+                    "Notify Resolver");
+            pmId = jdbc.queryForObject(
+                    "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now())"
+                            + " RETURNING id",
+                    UUID.class,
+                    "notify-pm-" + suffix + "@acme.test",
+                    "Notify Manager");
+
+            UUID seededResolverId = resolverId;
+            UUID seededPmId = pmId;
+            IssueNotice notice = new IssueNotice("ITSUP-12", "VPN drops every hour", "ITSUP");
+            String handoverKey = "handover:it:" + suffix;
+            String failedKey = "failed:it:" + suffix;
+            String failureReason = "Could not assign the issue in Jira: Jira refused the assignee change.";
+
+            tenantContext.runIn(WORKSPACE_ID, () -> {
+                notifier.handedOver(notice, Set.of(seededResolverId), handoverKey);
+                notifier.handedOver(notice, Set.of(seededResolverId), handoverKey);
+                notifier.actionFailed(notice, Set.of(seededPmId), failureReason, failedKey);
+            });
+
+            List<Map<String, Object>> resolverRows = jdbc.queryForList("""
+                    SELECT type, target_type, target_id, target_title, target_key, jira_issue_key,
+                           project_name, text, event_key
+                      FROM notification
+                     WHERE recipient_account_id = ?
+                    """, resolverId);
+            assertThat(resolverRows).singleElement().satisfies(row -> {
+                assertThat(row.get("type")).isEqualTo("ISSUE_HANDED_OVER");
+                assertThat(row.get("target_type")).isEqualTo("ISSUE");
+                assertThat(row.get("target_id")).isEqualTo("ITSUP-12");
+                assertThat(row.get("target_title")).isEqualTo("VPN drops every hour");
+                assertThat(row.get("target_key")).isEqualTo("ITSUP-12");
+                assertThat(row.get("jira_issue_key")).isEqualTo("ITSUP-12");
+                assertThat(row.get("project_name")).isEqualTo("ITSUP");
+                assertThat(row.get("text")).isNull();
+                assertThat(row.get("event_key")).isEqualTo(handoverKey);
+            });
+
+            List<Map<String, Object>> pmRows = jdbc.queryForList("""
+                    SELECT type, target_type, target_id, target_title, target_key, jira_issue_key,
+                           project_name, text, event_key
+                      FROM notification
+                     WHERE recipient_account_id = ?
+                    """, pmId);
+            assertThat(pmRows).singleElement().satisfies(row -> {
+                assertThat(row.get("type")).isEqualTo("ISSUE_ACTION_FAILED");
+                assertThat(row.get("target_type")).isEqualTo("ISSUE");
+                assertThat(row.get("target_id")).isEqualTo("ITSUP-12");
+                assertThat(row.get("target_title")).isEqualTo("VPN drops every hour");
+                assertThat(row.get("target_key")).isEqualTo("ITSUP-12");
+                assertThat(row.get("jira_issue_key")).isEqualTo("ITSUP-12");
+                assertThat(row.get("project_name")).isEqualTo("ITSUP");
+                assertThat(row.get("text")).isEqualTo(failureReason);
+                assertThat(row.get("event_key")).isEqualTo(failedKey);
+            });
+        } finally {
+            if (resolverId != null) {
+                jdbc.update("DELETE FROM notification WHERE recipient_account_id = ?", resolverId);
+                jdbc.update("DELETE FROM app_user WHERE id = ?", resolverId);
+            }
+            if (pmId != null) {
+                jdbc.update("DELETE FROM notification WHERE recipient_account_id = ?", pmId);
                 jdbc.update("DELETE FROM app_user WHERE id = ?", pmId);
             }
         }

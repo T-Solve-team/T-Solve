@@ -31,11 +31,6 @@ public class IssueAssistNotificationBridge implements IssueAssistNotifier {
     }
 
     @Override
-    public void handedOver(IssueNotice notice, Set<UUID> recipients, String eventKey) {
-        handedOver(notice, recipients, null, eventKey);
-    }
-
-    @Override
     public void handedOver(IssueNotice notice, Set<UUID> recipients, String text, String eventKey) {
         send(NotificationType.ISSUE_HANDED_OVER, notice, recipients, text, eventKey);
     }
@@ -51,10 +46,14 @@ public class IssueAssistNotificationBridge implements IssueAssistNotifier {
         }
         String issueKey = notice == null ? null : notice.issueKey();
         int recipientCount = recipients.size();
+        if (notice == null || issueKey == null || issueKey.isBlank()) {
+            LOG.warn(
+                    "Issue assist notification skipped for type {}, missing issue key, recipient count {}",
+                    type,
+                    recipientCount);
+            return;
+        }
         try {
-            if (notice == null || issueKey == null || issueKey.isBlank()) {
-                throw new IllegalArgumentException("Issue notice requires an issue key");
-            }
             String title = notice.title() == null || notice.title().isBlank() ? issueKey : notice.title();
             NotificationTarget target = new NotificationTarget(
                     NotificationTargetType.ISSUE, issueKey, title, issueKey, issueKey, notice.projectKey());
