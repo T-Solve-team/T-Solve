@@ -5,6 +5,7 @@ import java.util.Optional;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerComment;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
@@ -56,4 +57,15 @@ public interface TicketTrackerClient {
      * empty when the project has no such type.
      */
     Optional<List<TrackerCreateField>> createFields(JiraAccount account, String projectKey, String issueTypeName);
+
+    /**
+     * Reads the issue's current status category, priority, assignee, reporter and project (STORY-021, STORY-018).
+     */
+    TrackerIssueState issueState(JiraAccount account, String issueKey);
+
+    /** Sets the issue's assignee to this Jira account id (STORY-021). */
+    void assign(JiraAccount account, String issueKey, String jiraAccountId);
+
+    /** The Jira account id of the Workspace's service account itself (STORY-021, STORY-018). */
+    String selfAccountId(JiraAccount account);
 }
