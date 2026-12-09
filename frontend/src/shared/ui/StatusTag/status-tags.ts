@@ -3,15 +3,15 @@
  * Keys are the API values; one key per Figma variant (Deferred, Running and Succeeded are retired).
  */
 export const STATUS_TAGS = {
-  // Ticket (Report3 GBR-07: six statuses)
+  // Ticket (Report3 GBR-07 + Issue Assist KAN-503: eight statuses)
+  DRAFT: { label: 'Draft', color: 'default' },
   PENDING_REVIEW: { label: 'Pending review', color: 'blue' },
   CHANGES_REQUESTED: { label: 'Changes requested', color: 'orange' },
   PUBLISHED: { label: 'Published', color: 'green' },
+  NEEDS_UPDATE: { label: 'Needs update', color: 'orange' },
   REJECTED: { label: 'Rejected', color: 'red' },
   UNPUBLISHED: { label: 'Unpublished', color: 'default' },
   EXPIRED: { label: 'Expired', color: 'purple' },
-  DRAFT: { label: 'Draft', color: 'default' },
-  NEEDS_UPDATE: { label: 'Needs update', color: 'orange' },
   // User account / Project
   ACTIVE: { label: 'Active', color: 'green' },
   DEACTIVATED: { label: 'Deactivated', color: 'default' },

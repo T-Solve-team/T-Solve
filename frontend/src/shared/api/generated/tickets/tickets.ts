@@ -25,6 +25,7 @@ import type {
 import type {
   GetTicketsParams,
   ProblemResponse,
+  SolutionFilterOptions,
   TicketDraftRequest,
   TicketReportRequest,
   TicketSummaryPage,
@@ -567,7 +568,7 @@ export const getGetTicketsUrl = (params?: GetTicketsParams) => {
 };
 
 /**
- * @summary One page of the tickets the user may see (UC-27; Published tickets of own Departments plus own tickets).
+ * @summary One page of the Solutions the user may see (UC-27; searchable by Solution scope plus own or managed-Project tickets).
  */
 export const getTickets = async (
   params?: GetTicketsParams,
@@ -660,7 +661,7 @@ export function useGetTickets<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary One page of the tickets the user may see (UC-27; Published tickets of own Departments plus own tickets).
+ * @summary One page of the Solutions the user may see (UC-27; searchable by Solution scope plus own or managed-Project tickets).
  */
 
 export function useGetTickets<
@@ -675,6 +676,134 @@ export function useGetTickets<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetTicketsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetSolutionFilterOptionsUrl = () => {
+  return `/api/v1/tickets/filter-options`;
+};
+
+/**
+ * @summary Distinct Projects and Departments of the Solutions the user may see (STORY-013).
+ */
+export const getSolutionFilterOptions = async (
+  options?: Parameters<typeof http>[1],
+): Promise<SolutionFilterOptions> => {
+  return http<SolutionFilterOptions>(getGetSolutionFilterOptionsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetSolutionFilterOptionsQueryKey = () => {
+  return [`/api/v1/tickets/filter-options`] as const;
+};
+
+export const getGetSolutionFilterOptionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSolutionFilterOptionsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSolutionFilterOptions>>> = ({
+    signal,
+  }) => getSolutionFilterOptions({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSolutionFilterOptionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSolutionFilterOptions>>
+>;
+export type GetSolutionFilterOptionsQueryError = ErrorType<ProblemResponse>;
+
+export function useGetSolutionFilterOptions<
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getSolutionFilterOptions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSolutionFilterOptions<
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getSolutionFilterOptions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSolutionFilterOptions<
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Distinct Projects and Departments of the Solutions the user may see (STORY-013).
+ */
+
+export function useGetSolutionFilterOptions<
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSolutionFilterOptionsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

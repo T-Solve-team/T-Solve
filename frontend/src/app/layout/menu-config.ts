@@ -11,7 +11,6 @@ import {
   SearchOutlined,
   SettingOutlined,
   TeamOutlined,
-  UnorderedListOutlined,
 } from '@ant-design/icons';
 import type { ComponentType } from 'react';
 import { TRIAGE_HISTORY_ENABLED } from '@/features/triage';
@@ -21,8 +20,7 @@ import { paths } from '@/shared/routing';
 export type MenuEntry = { label: string; path: string; icon: ComponentType };
 
 const REVIEW = { label: 'Review', path: paths.review, icon: CheckSquareOutlined };
-const SEARCH = { label: 'Search', path: paths.search, icon: SearchOutlined };
-const TICKET_LIST = { label: 'Ticket List', path: paths.ticketList, icon: UnorderedListOutlined };
+const SOLUTIONS = { label: 'Solutions', path: paths.solutions, icon: SearchOutlined };
 const IMPORT_TICKETS = { label: 'Import Tickets', path: paths.importTickets, icon: ImportOutlined };
 const IMPORT_HISTORY = {
   label: 'Import History',
@@ -64,11 +62,10 @@ const KNOWLEDGE_CHATBOT = {
  */
 export const MENUS: Record<Role, readonly MenuEntry[]> = {
   EMPLOYEE: [KNOWLEDGE_CHATBOT, WIKI],
-  TICKET_RESOLVER: [SEARCH, TICKET_LIST],
+  TICKET_RESOLVER: [SOLUTIONS],
   PROJECT_MANAGER: [
     REVIEW,
-    SEARCH,
-    TICKET_LIST,
+    SOLUTIONS,
     IMPORT_TICKETS,
     IMPORT_HISTORY,
     // AC-004.5: no Triage History item while it is hidden (KAN-491)

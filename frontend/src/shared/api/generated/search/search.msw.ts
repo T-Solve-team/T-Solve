@@ -11,6 +11,7 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
+import { SolutionScope } from '../model';
 import type { TicketSearchResult, TicketSearchResultPage, TicketSuggestionRequest } from '../model';
 
 export const getSearchTicketsResponseMock = (
@@ -28,8 +29,11 @@ export const getSearchTicketsResponseMock = (
         departmentId: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
+      status: faker.helpers.arrayElement(['PUBLISHED', 'NEEDS_UPDATE'] as const),
+      solutionScope: faker.helpers.arrayElement(Object.values(SolutionScope)),
       excerpt: faker.string.alpha({ length: { min: 10, max: 20 } }),
       helpfulRate: faker.helpers.arrayElement([faker.number.int({ min: 0, max: 100 }), null]),
+      ratingCount: faker.number.int({ min: 0 }),
       resolvedAt: faker.helpers.arrayElement([
         faker.date.past().toISOString().slice(0, 19) + 'Z',
         null,
@@ -57,8 +61,11 @@ export const getSuggestTicketsResponseMock = (): TicketSearchResult[] =>
       departmentId: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     },
+    status: faker.helpers.arrayElement(['PUBLISHED', 'NEEDS_UPDATE'] as const),
+    solutionScope: faker.helpers.arrayElement(Object.values(SolutionScope)),
     excerpt: faker.string.alpha({ length: { min: 10, max: 20 } }),
     helpfulRate: faker.helpers.arrayElement([faker.number.int({ min: 0, max: 100 }), null]),
+    ratingCount: faker.number.int({ min: 0 }),
     resolvedAt: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + 'Z',
       null,

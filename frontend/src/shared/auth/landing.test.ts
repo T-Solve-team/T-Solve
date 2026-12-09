@@ -5,7 +5,7 @@ describe('landingPath', () => {
     [['EMPLOYEE', 'ADMIN'], '/users'],
     [['EMPLOYEE', 'PROJECT_MANAGER'], '/review?tab=queue'],
     [['EMPLOYEE', 'KNOWLEDGE_MANAGER'], '/wiki'],
-    [['EMPLOYEE', 'TICKET_RESOLVER'], '/search'],
+    [['EMPLOYEE', 'TICKET_RESOLVER'], '/solutions'],
     [['EMPLOYEE'], '/chatbot'],
     [['EMPLOYEE', 'PROJECT_MANAGER', 'KNOWLEDGE_MANAGER'], '/review?tab=queue'],
     [['EMPLOYEE', 'ADMIN', 'TICKET_RESOLVER'], '/users'],
