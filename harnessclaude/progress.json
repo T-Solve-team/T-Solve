@@ -716,7 +716,7 @@
         "issue-assist-timeline": "evaluating",
         "issue-assist-ports": "evaluating",
         "jira-issue-assign": "evaluating",
-        "issue-handover": "pending",
+        "issue-handover": "evaluating",
         "issue-reassign": "pending",
         "duplicate-confirm": "pending",
         "duplicate-dismiss": "pending",
@@ -727,7 +727,7 @@
         "countdown-close": "pending",
         "countdown-job": "pending"
       },
-      "lastUpdated": "2026-12-09T16:39:54.234Z",
+      "lastUpdated": "2026-12-09T17:26:35.642Z",
       "branch": "feat/tracker",
       "repos": [
         "default"

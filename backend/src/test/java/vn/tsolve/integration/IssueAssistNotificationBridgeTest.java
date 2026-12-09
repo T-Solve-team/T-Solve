@@ -24,6 +24,7 @@ import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationService;
+import vn.tsolve.notification.service.NotificationTexts;
 import vn.tsolve.tracker.dto.IssueNotice;
 
 class IssueAssistNotificationBridgeTest {
@@ -199,6 +200,39 @@ class IssueAssistNotificationBridgeTest {
                     .doesNotContain("Private comment text")
                     .doesNotContain("resolver@acme.test")
                     .doesNotContain("handover:s1:init");
+        });
+    }
+
+    @Test
+    void shortensTextOver1000CharactersWithNotificationTextsFit_AC_021_5() {
+        String longText = "Action failed in Jira: " + "word ".repeat(250);
+
+        bridge.actionFailed(NOTICE, Set.of(PM_ID), longText, "failed:s1:long");
+
+        ArgumentCaptor<String> sentText = ArgumentCaptor.forClass(String.class);
+        verify(notifications)
+                .notify(
+                        eq(Set.of(PM_ID)),
+                        eq(NotificationType.ISSUE_ACTION_FAILED),
+                        any(NotificationTarget.class),
+                        sentText.capture(),
+                        eq("failed:s1:long"));
+        assertThat(sentText.getValue())
+                .isEqualTo(NotificationTexts.fit(longText))
+                .endsWith("…");
+        assertThat(sentText.getValue().length()).isLessThanOrEqualTo(1000);
+    }
+
+    @Test
+    void skipsAndLogsWhenNoticeOrIssueKeyIsMissing_AC_021_7() {
+        bridge.handedOver(null, Set.of(RESOLVER_A), "handover:s1:missing");
+        bridge.actionFailed(new IssueNotice("   ", "Sensitive title", "ITSUP"), Set.of(PM_ID), "reason", "failed:s1");
+
+        verifyNoInteractions(notifications);
+        assertThat(logs.list).hasSize(2).allSatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getThrowableProxy()).isNull();
+            assertThat(event.getFormattedMessage()).doesNotContain("Sensitive title");
         });
     }
 }

@@ -13,6 +13,7 @@ import java.net.SocketTimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -148,7 +149,7 @@ class JiraClientIssueStateTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {401, 403, 404})
+    @ValueSource(ints = {400, 401, 403, 404})
     void reportsIssueStateAndSelfAccountIdRefusalsAsRejectedWithoutBody_AC_021_5_AC_021_7(int status) {
         String body = "secret-token JIRA-BODY-SECRET";
         jira.expect(requestTo(ISSUE_STATE_URL))
@@ -284,6 +285,16 @@ class JiraClientIssueStateTest {
                         .isZero())
                 .hasMessageNotContaining(badAccount.apiToken())
                 .hasNoCause();
+        jira.verify();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void rejectsNullOrBlankAssigneeAccountIdWithoutCallingJira_AC_021_5_AC_021_7(String accountId) {
+        assertThatThrownBy(() -> client.assign(ACCOUNT, "ITSUP-1", accountId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Jira account id is required");
         jira.verify();
     }
 }

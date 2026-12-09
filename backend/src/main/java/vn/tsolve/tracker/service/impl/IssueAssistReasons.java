@@ -28,11 +28,6 @@ final class IssueAssistReasons {
                 "Linking the duplicate failed: the Duplicate link type does not exist on the Jira site.";
             case "JIRA_REFUSED" -> "Action failed: Jira refused the request.";
             case "JIRA_UNAVAILABLE" -> "Action failed: Jira was temporarily unavailable.";
-            case "ISSUE_NOT_OPEN" -> "Countdown stopped: the issue is no longer open in Jira.";
-            case "REPORTER_COMMENTED" -> "Countdown stopped: the reporter commented on the issue.";
-            case "RESOLVER_ASSIGNED" -> "Countdown stopped: a Resolver was assigned to the issue.";
-            case "RESOLVER_COMMENTED" -> "Countdown stopped: a Resolver commented on the issue.";
-            case "PRIORITY_URGENT" -> "Countdown stopped: the issue priority is High or Highest.";
             default -> statusSuffixedText(reasonCode);
         };
     }
