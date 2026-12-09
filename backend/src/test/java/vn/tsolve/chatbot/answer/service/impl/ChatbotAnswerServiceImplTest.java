@@ -836,7 +836,7 @@ class ChatbotAnswerServiceImplTest {
         when(embeddings.embed(List.of("question"))).thenReturn(List.of(vector));
         when(solutions.nearestInProjectDepartment(project, vector, 0.7, 15))
                 .thenReturn(List.of(new RetrievedTicketSolution(
-                        UUID.randomUUID(), "vpn drops", "cause", "steps", " ", "scope", 0.9)));
+                        UUID.randomUUID(), "vpn drops", "cause", "steps", " ", "scope", "DEPARTMENT", 0.9)));
         UUID document = UUID.randomUUID();
         when(wiki.nearestCompanyWide(vector, 0.7, 5, Set.of()))
                 .thenReturn(List.of(new WikiPassage(document, "VPN guide", "Reconnect", 0.8)));
@@ -1125,8 +1125,8 @@ class ChatbotAnswerServiceImplTest {
         UUID ticket = UUID.randomUUID();
         var service = projectService(project, true);
         when(solutions.nearestInProjectDepartment(project, vector, 0.7, 15))
-                .thenReturn(List.of(
-                        new RetrievedTicketSolution(ticket, "vpn drops", "cause", "steps", null, "scope", 0.9)));
+                .thenReturn(List.of(new RetrievedTicketSolution(
+                        ticket, "vpn drops", "cause", "steps", null, "scope", "DEPARTMENT", 0.9)));
         when(llm.chat(any(), isNull())).thenReturn("Restart the client [1]");
 
         service.askForProject(project, Optional.empty(), question());

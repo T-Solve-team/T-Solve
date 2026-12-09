@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,7 @@ import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.event.UpdateAssignedEvent;
 import vn.tsolve.ticket.exception.InvalidUpdateAssigneeException;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.exception.ReviewSourceNotEligibleException;
@@ -49,6 +51,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
     private final TicketTransitions transitions;
     private final UpdateSolutionService updateSolutions;
     private final Optional<ScopeAccessService> scopeAccess;
+    private final ApplicationEventPublisher events;
 
     public TicketDecisionServiceImpl(
             TicketRepository tickets,
@@ -58,7 +61,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             AuditService audit,
             TicketTransitions transitions,
             UpdateSolutionService updateSolutions) {
-        this(tickets, decisions, clock, notifier, audit, transitions, updateSolutions, Optional.empty());
+        this(tickets, decisions, clock, notifier, audit, transitions, updateSolutions, Optional.empty(), event -> {});
     }
 
     @Autowired
@@ -70,7 +73,9 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             AuditService audit,
             TicketTransitions transitions,
             UpdateSolutionService updateSolutions,
-            Optional<ScopeAccessService> scopeAccess) {
+            Optional<ScopeAccessService> scopeAccess,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.tickets = tickets;
         this.decisions = decisions;
         this.clock = clock;
@@ -225,7 +230,9 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         if (!eligible) {
             throw new InvalidUpdateAssigneeException();
         }
-        ticket.assignUpdate(assigneeId, clock.instant());
+        Instant assignedAt = clock.instant();
+        ticket.assignUpdate(assigneeId, assignedAt);
+        events.publishEvent(new UpdateAssignedEvent(ticket.getId(), assigneeId, assignedAt));
         audit.record(AuditAction.ASSIGN_UPDATE, "TICKET", ticket.getId(), Map.of("assigneeId", assigneeId));
     }
 

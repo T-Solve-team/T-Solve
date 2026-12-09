@@ -5,8 +5,8 @@ import { renderApp } from '@/test/render';
 describe('routing and access', () => {
   it.each([
     ['ADMIN', '/users', 'User List'],
-    ['PROJECT_MANAGER', '/review-queue', 'Review Queue'],
-    ['TICKET_RESOLVER', '/search', 'Search'],
+    ['PROJECT_MANAGER', '/review', 'Review'],
+    ['TICKET_RESOLVER', '/solutions', 'Solutions'],
   ] as const)(
     'AC-003.1 sends %s from "/" to their landing page (BUG-002)',
     async (role, path, title) => {
@@ -33,7 +33,7 @@ describe('routing and access', () => {
 
   it('AC-002.4 sends a signed-in user away from Login to their landing page', async () => {
     const { router } = renderApp('/login', { role: 'TICKET_RESOLVER' });
-    await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/solutions'));
   });
 
   it('AC-005.5 shows 404 for an unknown path', async () => {
@@ -42,19 +42,18 @@ describe('routing and access', () => {
   });
 
   it("AC-004.3 shows the user's menu and highlights the list of a detail screen", async () => {
-    renderApp('/tickets/42', { role: 'TICKET_RESOLVER' });
+    renderApp('/wiki/documents/42', { role: 'TICKET_RESOLVER' });
     const menu = await screen.findByRole('menu', { name: 'Main menu' });
     const items = await waitFor(() => {
       const found = menu.querySelectorAll('[role="menuitem"]');
-      expect(found).toHaveLength(4);
+      expect(found).toHaveLength(3);
       return found;
     });
     expect([...items].map((item) => item.textContent)).toEqual([
-      'Search',
-      'Ticket List',
+      'Solutions',
       'Knowledge Chatbot',
       'Wiki',
     ]);
-    expect(menu.querySelector('.ant-menu-item-selected')?.textContent).toBe('Ticket List');
+    expect(menu.querySelector('.ant-menu-item-selected')?.textContent).toBe('Wiki');
   });
 });

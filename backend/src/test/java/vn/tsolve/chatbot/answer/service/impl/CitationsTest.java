@@ -155,8 +155,8 @@ class CitationsTest {
 
     @Test
     void setsPublishedStatusForProjectDepartmentSource_AC_019_5() {
-        var source = ChatbotSource.of(
-                new RetrievedTicketSolution(UUID.randomUUID(), "symptoms", "cause", "steps", null, "scope", 0.9));
+        var source = ChatbotSource.of(new RetrievedTicketSolution(
+                UUID.randomUUID(), "symptoms", "cause", "steps", null, "scope", "DEPARTMENT", 0.9));
 
         assertThat(((TicketSolutionCitation) source.citation()).solution().status())
                 .isEqualTo("PUBLISHED");

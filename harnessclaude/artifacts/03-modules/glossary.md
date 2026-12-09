@@ -58,7 +58,7 @@ A member of the T-Solve operations team who approves sign-ups and manages Worksp
 _Avoid_: super admin, system admin
 
 **Solution scope**:
-Where a Published Solution may be used: its Department (the default), the whole company (a Project Manager's choice when approving), or only its Project (always, when its Issue has a Jira Security Level).
+Where a Published Solution may be used: its Department (the default), the whole company (a Project Manager's choice when approving), or only its Project (always, when its Issue has a Jira Security Level). The Department scope limits the Solutions screen, Ticket Detail and the Automatic suggestions; the Knowledge Chatbot answers people of every Department from Department and whole-company Solutions and leaves out only Project-scope ones (user decision 05/12, search "Workspace Solution"; confirmed 08/12). A Solution's Department is its Project's current Department. The Solution section "Scope of applicability" (CSV column `scope`) is a different thing.
 _Avoid_: visibility, audience
 
 ### Issues

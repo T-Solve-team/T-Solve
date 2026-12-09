@@ -15,6 +15,7 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-08 | STORY-015 | New AC-015.8 (`KnowledgeGapAssignees` for knowledge-gap), AC-015.9 (`JiraSync.requestRun()`, the "Sync now" of AC-013.2 as a Java call) and AC-015.10 (event `JiraSyncFinished` after a succeeded run) for project-integration; Interface Contracts follow. Decision ID1 confirmed: project-integration builds `ProjectResolvers` from `ProjectRoles` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` B6, B8; fix F-B): project-integration and knowledge-gap called ports identity did not offer. User, 08/12: fix them all |
 | 2026-12-08 | STORY-016 | AC-016.4: a notification storage failure that notification AC-001.6 logs without throwing ends the hand-over; its notification is lost, which is accepted | Review of PR #442; user decision 08/12 (Duong) |
 | 2026-12-08 | STORY-013 | Final review of PR #434: AC-013.25 also leaves unchanged the Account of a user whose link write fails, so the run no longer drops its Project memberships and the Project Manager and Resolver Roles derived from them | Independent review of PR #434; user decision 08/12 (Duong) |
 | 2026-12-08 | STORY-013 | Code review of PR #434: AC-013.15 closes the open Space hand-overs of a reactivated Account; AC-013.25 leaves the Account of a conflicting user untouched for the run (no lock, memberships and Department kept) and reports a failed link write as `IDENTITY_CONFLICT` | Independent code review of PR #434; lead decision 08/12 under the user's delegation |
@@ -534,6 +535,9 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-015.5: WHEN another module asks `AccountDirectory` for an Account by id, THE service SHALL answer, in the bound Workspace, its id, email, full name and whether it is Active, and nothing for an unknown id.
   - AC-015.6: THE services of AC-015.1, AC-015.4 and AC-015.5 SHALL only read: they SHALL change no row, record no audit event and log no Account, Project or Department id.
   - AC-015.7: WHEN an Account has a `PROJECT_MANAGER` row for a Project that has several Project Managers, THE `ScopeAccessService` SHALL count that Project among the Account's Projects as Project Manager (AC-011.2, AC-011.4) like any other.
+  - AC-015.8: THE identity module SHALL implement knowledge-gap's port `KnowledgeGapAssignees`: `search(q, limit)` SHALL return at most `limit` Active Accounts of the bound Workspace holding PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER whose full name or email contains `q` (ignoring case), as `AssigneeOption(id, fullName, email)` ordered by full name, and `isEligible(accountId)` SHALL answer whether that Account is such an Account.
+  - AC-015.9: THE identity module SHALL offer the Spring bean `JiraSync` with `UUID requestRun()`, which queues a run of the bound Workspace exactly as AC-013.2 does and returns its run id, or the id of the run already queued or running.
+  - AC-015.10: WHEN a run of AC-013.1 or AC-013.2 commits with the result `SUCCEEDED`, THE backend SHALL publish the Spring application event `JiraSyncFinished(UUID workspaceId, UUID runId)` after the commit; a `FAILED` run SHALL publish none.
 
 ### STORY-016: Hand over a Project when its Project Manager changes (brief story 77)
 - As an Admin, I want a Project Manager change to hand over their review queue and Knowledge gaps and tell both
@@ -680,6 +684,7 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
   have several Project Managers. `project-integration` builds the tracker's port `ProjectResolvers` (Resolvers,
   Project Managers, default Resolver; tracker TR7) from it and its own default Resolver; `notification` senders take
   "the Project Managers of the Project" from it.
+- `JiraSync.requestRun()` → run id and the event `JiraSyncFinished(workspaceId, runId)` (AC-015.9, AC-015.10), for `project-integration` (AC-014.4, AC-015.1, AC-020.3); `KnowledgeGapAssignees` (AC-015.8), declared by `knowledge-gap`.
 - `ProjectCategoryDepartments` (STORY-015, decision ID14): `departmentOf(jiraCategoryId)`, for the Project
   discovery of `project-integration` (brief story 76).
 - `ProjectHandedOver` (Spring application event, STORY-016): Project public id, previous Project Manager's Account

@@ -12,6 +12,7 @@ import vn.tsolve.search.feedback.event.TicketFeedbackChangedEvent;
 import vn.tsolve.search.feedback.repository.FeedbackTicketRepository;
 import vn.tsolve.search.feedback.repository.TicketFeedbackRepository;
 import vn.tsolve.search.feedback.service.TicketFeedbackService;
+import vn.tsolve.search.scope.entity.SearchTicket;
 import vn.tsolve.search.scope.service.VisibleScope;
 
 @Service
@@ -36,15 +37,24 @@ public class TicketFeedbackServiceImpl implements TicketFeedbackService {
     @Transactional
     public void give(TSolveUser user, UUID ticketId, TicketFeedbackRequest request) {
         VisibleScope.Scope scope = visibleScope.of(user);
-        if (scope.isEmpty()) throw new NotFoundException("MSG04", Map.of());
         var ticket = tickets.findByPublicId(ticketId)
                 .filter(value -> "PUBLISHED".equals(value.getStatus()))
                 .filter(value -> "ACTIVE".equals(value.getDepartmentStatus()))
-                .filter(value -> scope.departmentIds().contains(value.getDepartmentId()))
+                .filter(value -> isUsable(value, scope))
                 .orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
         String comment = request.comment() == null ? null : request.comment().trim();
         if (comment != null && comment.isBlank()) comment = null;
         feedback.upsert(ticket.getId(), user.id(), request.isHelpful() ? "HELPFUL" : "NOT_HELPFUL", comment, "WEB");
         events.publishEvent(new TicketFeedbackChangedEvent(ticket.getPublicId()));
+    }
+
+    // Keep the Solution scope rules in sync with TicketListSpecs.visible.
+    private static boolean isUsable(SearchTicket ticket, VisibleScope.Scope scope) {
+        return switch (ticket.getSolutionScope()) {
+            case "COMPANY" -> true;
+            case "DEPARTMENT" -> scope.departmentIds().contains(ticket.getDepartmentId());
+            case "PROJECT" -> scope.memberProjectIds().contains(ticket.getProjectId());
+            case null, default -> false;
+        };
     }
 }

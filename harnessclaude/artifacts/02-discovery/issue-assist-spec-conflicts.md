@@ -1,7 +1,7 @@
 ---
 type: review-note
 date: 2026-12-07
-status: open
+status: applied
 source: cross-check of the Issue Assist redesign specs on main at 02cad59a
 brief: artifacts/02-discovery/issue-assist-redesign.md
 handoff: artifacts/02-discovery/issue-assist-spec-handoff.md
@@ -250,3 +250,52 @@ Keeps both readings: Reporter Solved (ai, no draft) and Resolver use (DA13). No 
 Re-approval needed after these edits: ticket-review, project-integration, tracker, triage, jira-app,
 ticket-repository, identity, worker and platform are approved today, so editing them locks their code until approved
 again. search, chatbot, ai, dashboard-audit and notification are not yet approved, so fixing them now costs nothing.
+
+## E. Applied 08/12 — every open finding, with the decision taken
+
+User (Đặng Nhật Minh), 08/12: "fix them all". Where a PO decision was open, the recommended option above was taken
+(standing rule: pick the best option and log it here). Every spec below has a Changelog row and passes `sdd.ts check`.
+Tasks for the new stories are not added: each module owner adds them (plan skill, Change Mode step 5).
+
+### Decisions
+
+| # | Question | Options | Chosen | Why |
+|---|----------|---------|--------|-----|
+| A1/A7 | Who sends review emails and notifications | ticket-review composes / `notification` sends | `notification` sends; ticket-review calls `notify` (STORY-010 reworded, new STORY-020) | Keeps N3 and KAN-464; one email per event. STORY-010 is kept (reworded, five ids removed) instead of retired, so its implemented tasks still trace |
+| A3 | Review deadline unit | working days / calendar days | Working days of `WorkingHours` (ticket-review D-R8) | Brief, notification N4 and workspace already say it |
+| A4 | Where accuracy by threshold shows | Project Detail / Dashboard / nowhere | Project Detail, Settings tab (project-integration AC-018.11, AC-018.12) | Next to the threshold it helps choose; triage's API exists |
+| A5 | `tsolve-asked` Issues | triage them, no comment / keep the skip | Triage them, no Automatic comment, hand to a Resolver; Complex reason `ASKED_BEFORE` | The brief runs duplicate detection for every Issue; this Issue is where a duplicate is most likely |
+| A6 | Callers of `draftOnResolve`, `mergeCandidate`, `scan` | jira-app calls them / drop them | jira-app AC-004.11–004.13, AC-005.11, AC-005.13 | Brief stories 30, 32, 33 |
+| A9/B3 | Who records "solved with an existing Solution" | jira-app + ticket-repository / leave null | jira-app AC-004.14 records it through ticket-repository STORY-014 (`SolutionUses`) | Dashboard DA13 (user decision 07/12) |
+| D1 | Who may open a Solution | Solution scope rule / Department only | Solution scope rule in ticket-repository AC-008.1 | Department-only leaked PROJECT Solutions and refused COMPANY ones |
+| D2 | Chatbot and DEPARTMENT scope | keep (glossary reworded) / filter | Keep; glossary "Solution scope" reworded | User decision 05/12 (WP-04) chose it; no code change |
+| D3 | Project with no or another Department | Solutions follow the Project / pinned | Follow the Project's current Department (ticket-repository D54, project-integration P6); none = "Waiting to complete" (P7), found by nobody | Matches the code (Department read at query time) and P7 already tells the Project Managers |
+| D4 | Audit actions | name them | `SOLUTION_VERSION_CHANGE`, `UPDATE_ASSIGNED` (dashboard-audit AC-002.17) | The `AuditAction` constraint refuses an unnamed action |
+| D5 | "Resolver of the Project" | `ProjectRoles.isResolver` / Workspace Role | `ProjectRoles.isResolver`; a Project Manager of that Project is not one (triage T6) | Same rule as identity ID18 and jira-app |
+| D6 | Confluence page restrictions (C2, C2b) | proposal / map / skip | Proposal: restricted pages for Knowledge Managers only, out of AI; space permissions not mapped | Brief story 80; same rule the user took for C1b–C9 |
+| N1 | Complex Issues below the threshold reach nobody | hand every Complex Issue over / keep | Hand over every reason except `ASSIST_OFF` (tracker AC-016.2) | Brief: "Every other Issue … goes to a Resolver"; a Project with Assist off chose no automation |
+| N2 | Old KAN-128/129 and KAN-127 requirements | delete / mark | Headings marked "retired 06/12, history only" | The intro already said so; the texts stay for history |
+| N3 | `scope` names two things | rename / explain | Explained in the glossary and the ticket-repository contract | Renaming the CSV column breaks every template in use |
+| B9 | `GapLinks` has two implementers | one port per provider / one bean composing both | `GapSolutionLinks` (ticket-repository AC-014.6) and `GapWikiLinks` (wiki AC-001.13) | One implementer per interface |
+
+### Specs changed
+
+| Spec | Approved before? | Findings |
+|------|------------------|----------|
+| ticket-review | yes | A1, A3, A7, B10, B11, D4 |
+| notification | yes | A1 (catalogue senders) |
+| dashboard-audit | yes | D4, B1–B3 references |
+| ticket-repository | yes | D1, D3, D4, A9, B3, B9, N3 |
+| triage | yes | A5, D5, B4, B5 |
+| tracker | yes | A5, N1, B2, B7 |
+| jira-app | yes | A5, A6, A9, B5 |
+| project-integration | yes | A3, A4, A8, B1, B6, B7, D3, N2 |
+| identity | yes | B6, B8 |
+| knowledge-gap | yes | B4, B8, B9 |
+| wiki | no (changed since approval) | D6, B9 |
+| worker | yes | B13 |
+| platform | yes | B14 |
+| workspace, platform-console, search | yes | contract text only, no criterion |
+| glossary, brief | — | D2, N3; N1 |
+
+Every approved spec above is locked again until the user approves it (`sdd.ts approve <module>`).

@@ -43,7 +43,7 @@ const TARGETS = [
     type: NotificationType.PROJECT_HANDED_OVER,
     targetType: NotificationTargetType.PROJECT,
     targetId: PROJECT,
-    path: '/review-queue',
+    path: '/review?tab=queue',
   },
   {
     name: 'Project default Resolver cleared',
@@ -84,7 +84,9 @@ describe('opening a notification', () => {
       const user = userEvent.setup();
       const { router } = asPm('/notifications');
       await user.click(await screen.findByRole('button', { name: opener(target.title) }));
-      await waitFor(() => expect(router.state.location.pathname).toBe(target.path));
+      await waitFor(() =>
+        expect(router.state.location.pathname + router.state.location.search).toBe(target.path),
+      );
       await waitFor(() => expect(posts).toEqual([`/api/v1/notifications/${row?.id}/read`]));
     },
   );
@@ -100,7 +102,9 @@ describe('opening a notification', () => {
       await user.click(await screen.findByRole('button', { name: /^Notifications/ }));
       const popup = await screen.findByRole('dialog');
       await user.click(await within(popup).findByRole('button', { name: opener(target.title) }));
-      await waitFor(() => expect(router.state.location.pathname).toBe(target.path));
+      await waitFor(() =>
+        expect(router.state.location.pathname + router.state.location.search).toBe(target.path),
+      );
       await waitFor(() => expect(posts).toEqual([`/api/v1/notifications/${row?.id}/read`]));
     },
   );

@@ -23,9 +23,12 @@ export const paths = {
   importPreview: '/import/preview', // 5.2
   importHistory: '/import/history', // 5.4
   ticketDetail: (ticketId: Id = ':ticketId') => `/tickets/${ticketId}`, // 5.5
-  search: '/search', // 6.1
-  ticketList: '/tickets', // 6.2
-  reviewQueue: '/review-queue', // 7.1
+  solutions: '/solutions', // 6.1 + 6.2 merged (KAN-503)
+  search: '/search', // redirects to /solutions (AC-001.18)
+  ticketList: '/tickets', // redirects to /solutions (AC-001.18)
+  review: '/review', // Review screen with tabs (STORY-019)
+  reviewTab: (tab: 'queue' | 'expired' | 'needs-update' | 'history') => `/review?tab=${tab}`, // canonical tab link
+  reviewQueue: '/review-queue', // 7.1 (legacy path, redirects to /review?tab=queue)
   reviewHistory: '/review-history', // 7.4
   expiredTickets: '/expired-tickets', // 7.5
   knowledgeDashboard: '/dashboard', // 9.1

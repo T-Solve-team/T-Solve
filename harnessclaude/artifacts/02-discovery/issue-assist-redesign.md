@@ -33,7 +33,7 @@ A repeated **Issue** is answered and closed by T-Solve with no person involved; 
    **Reporter** says it is solved, T-Solve closes the **Issue**; if the **Reporter** stays silent, T-Solve reminds them
    and then closes it as **Closed for no response**; if they need help, it goes to a **Resolver**.
 2. Every other **Issue** is a **Complex issue** and goes to a **Resolver**, with no suggestion when the **Confidence**
-   is below the threshold.
+   is below the threshold (a Project with Issue Assist off is left alone: tracker AC-016.2, 08/12).
 3. When an **Issue** is resolved, AI drafts its **Solution**; the **Resolver** sends it; a Project Manager approves it,
    and from then on it can answer the next similar **Issue**.
 4. Project Managers see on a Dashboard, with the formula beside each number, how many **Issues** T-Solve resolved and

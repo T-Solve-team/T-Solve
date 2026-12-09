@@ -608,9 +608,8 @@ Added errors of `POST /api/v1/workspace/setup` and `PUT /api/v1/workspace`, all 
 - `tracker` (KAN-121, D39): `TrackerProjectService.checkChatbotProject(String projectKey)` returning `vn.tsolve.tracker.dto.ChatbotProjectCheck` (`READY`, `NOT_READY`, `DENIED`, `UNAVAILABLE`): the check of AC-012.7 as the current service account; it never throws for a Jira failure.
 - `platform`: `WorkspaceCatalog.linkJiraSite(siteUrl)` (platform AC-004.19..24). Until it exists, the
   workspace-owned port `JiraSiteLinker` with the same contract is answered by an interim adapter **[Interim]**.
-  Change requests for platform (not made here): AC-004.21 should use `MSG61` (baseline System_Messages) instead of
-  `MSG156`; AC-001.20 should allow the `workspace` table's key `workspace_id`; AC-004.23 should accept a repeated
-  link of the same site on the same Workspace, so a Setup whose tenant commit failed can be retried.
+  Platform applies `MSG61` (AC-004.21), the key `workspace_id` (AC-001.20) and a repeated link of the same site
+  (AC-004.23), 08/12.
 - `fe-foundation`: change request — `AppShell` renders no side menu on `paths.workspaceSetup` (SRS 2.1).
 - `dashboard-audit`: `AuditService.record(...)` and `AuditAction.TRACKER_CONFIGURATION_CHANGE`.
 - `platform` (KAN-507): `WorkspaceCatalog.findById(workspaceId)` with its `status` (`ACTIVE`, `SUSPENDED`; platform

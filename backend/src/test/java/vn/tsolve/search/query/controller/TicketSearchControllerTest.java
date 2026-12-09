@@ -2,6 +2,7 @@ package vn.tsolve.search.query.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +28,7 @@ import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.search.query.dto.RankFilter;
 import vn.tsolve.search.query.dto.TicketSearchQuery;
 import vn.tsolve.search.query.service.TicketSearchService;
 
@@ -192,6 +195,56 @@ class TicketSearchControllerTest {
                     .andExpect(jsonPath("$.code").value("MSG06"));
         }
         verifyNoInteractions(tickets);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void rejectsBadSolutionFiltersBeforeSearching_AC_007_7() throws Exception {
+        String[][] invalid = {
+            {"projectId", "not-a-uuid"},
+            {"projectId", "1-1-1-1-1"},
+            {"projectId", ""},
+            {"status", "DRAFT"},
+            {"status", "UNPUBLISHED"},
+            {"status", "published"},
+            {"status", ""},
+            {"scope", "TEAM"},
+            {"scope", "company"},
+            {"scope", ""},
+            {"mine", "1"},
+            {"mine", "TRUE"},
+            {"mine", ""}
+        };
+        for (String[] param : invalid) {
+            mvc.perform(get(PATH).param("q", "VPN").param(param[0], param[1]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("MSG06"));
+        }
+        verifyNoInteractions(tickets);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void acceptsSolutionFilters_AC_007_3() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
+
+        mvc.perform(get(PATH)
+                        .param("q", "VPN")
+                        .param("projectId", projectId.toString())
+                        .param("source", "UPDATE")
+                        .param("status", "NEEDS_UPDATE")
+                        .param("scope", "PROJECT")
+                        .param("mine", "true"))
+                .andExpect(status().isOk());
+
+        verify(tickets)
+                .search(
+                        any(),
+                        eq(new TicketSearchQuery(
+                                "VPN",
+                                new RankFilter(null, projectId, "UPDATE", "NEEDS_UPDATE", "PROJECT", true, null, null),
+                                PageRequest.of(0, 20))));
     }
 
     @Test
