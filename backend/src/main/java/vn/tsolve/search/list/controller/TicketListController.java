@@ -1,6 +1,8 @@
 package vn.tsolve.search.list.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Size;
@@ -36,13 +38,18 @@ public class TicketListController {
     public ResponseEntity<PagedModel<TicketSummaryResponse>> getTickets(
             @RequestParam(required = false) @Size(max = 100) String keyword,
             @RequestParam(required = false) String departmentId,
+            @RequestParam(required = false) String projectId,
             @RequestParam(required = false) String source,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) @Parameter(schema = @Schema(type = "boolean", defaultValue = "false"))
+                    String mine,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String sort,
             @AuthenticationPrincipal TSolveUser user) {
-        return ResponseEntity.ok(new PagedModel<>(
-                tickets.list(user, new TicketListQuery(keyword, departmentId, source, status, page, size, sort))));
+        return ResponseEntity.ok(new PagedModel<>(tickets.list(
+                user,
+                new TicketListQuery(keyword, departmentId, projectId, source, status, scope, mine, page, size, sort))));
     }
 }

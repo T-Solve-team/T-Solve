@@ -17,17 +17,20 @@ import org.hibernate.annotations.Synchronize;
         select t.ticket_id as id, t.public_id, t.source_ticket_id as ticket_id, t.title, t.source, t.status, t.writer,
                t.writer_id,
                t.resolved_date, t.updated_at, t.description, t.symptoms, t.root_cause, t.resolution_steps,
-               t.workaround, t.scope, p.project_id, p.public_id as project_public_id,
+               t.workaround, t.scope, t.solution_scope, t.version, p.project_id, p.public_id as project_public_id,
                p.jira_project_key as project_name, d.department_id,
                d.public_id as department_public_id, d.name as department_name,
                d.status as department_status,
                case when t.status in ('PENDING_REVIEW', 'CHANGES_REQUESTED') then t.review_due_date end
-                   as review_due_date
+                   as review_due_date,
+               (select cast(round(100 * avg(case when f.rating = 'HELPFUL' then 1 else 0 end)) as integer)
+                  from ticket_feedback f where f.ticket_id = t.ticket_id) as helpful_rate,
+               (select count(*) from ticket_feedback f where f.ticket_id = t.ticket_id) as rating_count
           from ticket t join project p on (p.public_id = t.project_id
                or lpad(to_hex(p.project_id), 32, '0')::uuid = t.project_id)
           join department d on d.department_id = p.department_id
         """)
-@Synchronize({"ticket", "project", "department"})
+@Synchronize({"ticket", "project", "department", "ticket_feedback"})
 public class SearchTicket {
     @Id
     private UUID id;
@@ -63,6 +66,17 @@ public class SearchTicket {
 
     private String workaround;
     private String scope;
+
+    @Column(name = "solution_scope")
+    private String solutionScope;
+
+    private int version;
+
+    @Column(name = "helpful_rate")
+    private Integer helpfulRate;
+
+    @Column(name = "rating_count")
+    private long ratingCount;
 
     // Internal Project key for visibility scopes; projectPublicId is the API UUID.
     @Column(name = "project_id")
@@ -154,6 +168,18 @@ public class SearchTicket {
 
     public String getScope() {
         return scope;
+    }
+
+    public String getSolutionScope() {
+        return solutionScope;
+    }
+
+    public Integer getHelpfulRate() {
+        return helpfulRate;
+    }
+
+    public long getRatingCount() {
+        return ratingCount;
     }
 
     public Long getProjectId() {
