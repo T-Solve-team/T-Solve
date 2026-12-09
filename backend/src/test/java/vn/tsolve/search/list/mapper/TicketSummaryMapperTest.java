@@ -41,6 +41,31 @@ class TicketSummaryMapperTest {
     }
 
     @Test
+    void mapsAbsentFeedbackToZeroCountAndNullRate_AC_006_5() {
+        SearchTicket ticket = mock(SearchTicket.class);
+        when(ticket.getHelpfulRate()).thenReturn(null);
+
+        var row = Mappers.getMapper(TicketSummaryMapper.class).toResponse(ticket);
+
+        assertThat(row.ratingCount()).isZero();
+        assertThat(row.helpfulRate()).isNull();
+    }
+
+    @Test
+    void mapsStoredScopeAndFeedbackStats_AC_006_5() {
+        SearchTicket ticket = mock(SearchTicket.class);
+        when(ticket.getSolutionScope()).thenReturn("PROJECT");
+        when(ticket.getHelpfulRate()).thenReturn(67);
+        when(ticket.getRatingCount()).thenReturn(3L);
+
+        var row = Mappers.getMapper(TicketSummaryMapper.class).toResponse(ticket);
+
+        assertThat(row.solutionScope()).isEqualTo("PROJECT");
+        assertThat(row.helpfulRate()).isEqualTo(67);
+        assertThat(row.ratingCount()).isEqualTo(3);
+    }
+
+    @Test
     void mapsTheReviewDueDateToItsStartInVietnam_AC_006_7_BUG_401() {
         SearchTicket ticket = mock(SearchTicket.class);
         when(ticket.getReviewDueDate()).thenReturn(LocalDate.of(2026, 11, 26));

@@ -56,6 +56,29 @@ class TicketFeedbackServiceImplTest {
     }
 
     @Test
+    void storesFeedbackOnPublishedCompanySolutionWithoutMembership_AC_008_1() {
+        when(publishedTicket().getSolutionScope()).thenReturn("COMPANY");
+        when(visibleScope.of(user)).thenReturn(VisibleScope.Scope.empty());
+
+        service.give(user, publicId, new TicketFeedbackRequest(true, null));
+
+        verify(feedback).upsert(internalId, user.id(), "HELPFUL", null, "WEB");
+    }
+
+    @Test
+    void storesFeedbackOnPublishedProjectSolutionForProjectMember_AC_008_1() {
+        SearchTicket ticket = publishedTicket();
+        when(ticket.getSolutionScope()).thenReturn("PROJECT");
+        when(ticket.getProjectId()).thenReturn(7L);
+        when(visibleScope.of(user))
+                .thenReturn(new VisibleScope.Scope(Set.of(), Set.of(), Set.of(7L), Optional.empty()));
+
+        service.give(user, publicId, new TicketFeedbackRequest(true, null));
+
+        verify(feedback).upsert(internalId, user.id(), "HELPFUL", null, "WEB");
+    }
+
+    @Test
     void publishesOnePublicIdEventAfterUpsert_AC_014_1() {
         publishedTicket();
 
@@ -78,16 +101,18 @@ class TicketFeedbackServiceImplTest {
         verifyNoInteractions(events);
     }
 
-    private void publishedTicket() {
+    private SearchTicket publishedTicket() {
         SearchTicket ticket = mock(SearchTicket.class);
         when(visibleScope.of(user))
                 .thenReturn(new VisibleScope.Scope(Set.of(1L), Set.of(), Set.of(), Optional.empty()));
         when(tickets.findByPublicId(publicId)).thenReturn(Optional.of(ticket));
         when(ticket.getStatus()).thenReturn("PUBLISHED");
         when(ticket.getDepartmentStatus()).thenReturn("ACTIVE");
+        when(ticket.getSolutionScope()).thenReturn("DEPARTMENT");
         when(ticket.getDepartmentId()).thenReturn(1L);
         when(ticket.getId()).thenReturn(internalId);
         when(ticket.getPublicId()).thenReturn(publicId);
+        return ticket;
     }
 
     static Stream<Arguments> validFeedback() {
@@ -101,8 +126,19 @@ class TicketFeedbackServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"empty", "missing", "unpublished", "deleted", "outside", "managedOnly", "writerOnly"})
-    void answers404WithoutPublishingForTicketOutsideScope_AC_008_3_AC_014_2(String scenario) {
+    @ValueSource(
+            strings = {
+                "empty",
+                "missing",
+                "unpublished",
+                "needsUpdate",
+                "deleted",
+                "outside",
+                "managedOnly",
+                "writerOnly",
+                "nonMember"
+            })
+    void answers404WithoutPublishingForIneligibleTicket_AC_014_2_AC_008_3(String scenario) {
         VisibleScope.Scope scope =
                 switch (scenario) {
                     case "empty" -> VisibleScope.Scope.empty();
@@ -111,22 +147,33 @@ class TicketFeedbackServiceImplTest {
                     default -> new VisibleScope.Scope(Set.of(1L), Set.of(7L), Set.of(7L), Optional.of(WRITER_ID));
                 };
         when(visibleScope.of(user)).thenReturn(scope);
-        if (!"empty".equals(scenario)) {
-            if ("missing".equals(scenario)) {
-                when(tickets.findByPublicId(publicId)).thenReturn(Optional.empty());
-            } else {
-                SearchTicket ticket = mock(SearchTicket.class);
-                when(tickets.findByPublicId(publicId)).thenReturn(Optional.of(ticket));
-                when(ticket.getStatus()).thenReturn("unpublished".equals(scenario) ? "UNPUBLISHED" : "PUBLISHED");
-                when(ticket.getDepartmentStatus()).thenReturn("deleted".equals(scenario) ? "DELETED" : "ACTIVE");
-                when(ticket.getDepartmentId()).thenReturn("outside".equals(scenario) ? 2L : 1L);
-            }
+        if ("missing".equals(scenario)) {
+            when(tickets.findByPublicId(publicId)).thenReturn(Optional.empty());
+        } else {
+            SearchTicket ticket = mock(SearchTicket.class);
+            when(tickets.findByPublicId(publicId)).thenReturn(Optional.of(ticket));
+            when(ticket.getStatus())
+                    .thenReturn(
+                            switch (scenario) {
+                                case "unpublished" -> "UNPUBLISHED";
+                                case "needsUpdate" -> "NEEDS_UPDATE";
+                                default -> "PUBLISHED";
+                            });
+            when(ticket.getDepartmentStatus()).thenReturn("deleted".equals(scenario) ? "DELETED" : "ACTIVE");
+            when(ticket.getDepartmentId()).thenReturn("outside".equals(scenario) ? 2L : 1L);
+            when(ticket.getProjectId()).thenReturn(8L);
+            when(ticket.getSolutionScope())
+                    .thenReturn(
+                            switch (scenario) {
+                                case "needsUpdate", "deleted" -> "COMPANY";
+                                case "nonMember" -> "PROJECT";
+                                default -> "DEPARTMENT";
+                            });
         }
 
         assertThatThrownBy(() -> service.give(user, publicId, new TicketFeedbackRequest(true, "comment")))
                 .isInstanceOfSatisfying(NotFoundException.class, error -> assertThat(error.getCode())
                         .isEqualTo("MSG04"));
         verifyNoInteractions(feedback, events);
-        if ("empty".equals(scenario)) verifyNoInteractions(tickets);
     }
 }
