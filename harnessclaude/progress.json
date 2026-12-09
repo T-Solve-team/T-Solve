@@ -388,18 +388,18 @@
         "solutions-table": "evaluating",
         "solutions-search": "evaluating",
         "solutions-list-scope": "evaluating",
-        "solutions-search-scope": "in-progress",
-        "solutions-filter-options": "pending",
+        "solutions-search-scope": "evaluating",
+        "solutions-filter-options": "evaluating",
         "retrieval-solution-scope": "pending",
         "similar-solutions": "pending"
       },
-      "lastUpdated": "2026-12-09T07:50:05.175Z",
+      "lastUpdated": "2026-12-09T07:57:37.805Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "27e7935845054e7b03c43ed180b053865cf854ce"
+        "default": "2f5e9f90da4a305d0343806960612026e97f6e2d"
       }
     },
     "triage": {
