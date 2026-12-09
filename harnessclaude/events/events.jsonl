@@ -3048,3 +3048,4 @@
 {"ts":"2026-12-09T22:55:36.596Z","type":"feature-status","module":"knowledge-gap","feature":"kg-list-api","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T17:47:15.772Z","type":"feature-status","module":"tracker","feature":"issue-reassign","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T17:49:28.256Z","type":"feature-status","module":"tracker","feature":"issue-reassign","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-09T23:14:39.632Z","type":"feature-status","module":"knowledge-gap","feature":"kg-detail-api","from":"pending","to":"in-progress"}
