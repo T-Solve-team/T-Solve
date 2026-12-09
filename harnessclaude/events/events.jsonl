@@ -3025,3 +3025,9 @@
 {"ts":"2026-12-09T12:26:21.615Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":null,"to":"pending"}
 {"ts":"2026-12-09T16:06:58.267Z","type":"module-status","module":"knowledge-gap","from":"planned","to":"implementing"}
 {"ts":"2026-12-09T16:06:58.324Z","type":"feature-status","module":"knowledge-gap","feature":"kg-contract","from":"pending","to":"in-progress"}
+{"ts":"2026-12-09T16:35:20.205Z","type":"feature-status","module":"ai","feature":"draft-on-resolve","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:35:20.503Z","type":"feature-status","module":"ai","feature":"merge-candidate","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:35:20.838Z","type":"feature-status","module":"ai","feature":"sensitive-data-scan","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:35:21.206Z","type":"feature-status","module":"ai","feature":"batch-ai-fill","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:35:21.590Z","type":"feature-status","module":"dashboard-audit","feature":"jira-questions-gap","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:35:21.902Z","type":"feature-status","module":"dashboard-audit","feature":"knowledge-source-audit-action","from":"evaluating","to":"passing"}
