@@ -2952,7 +2952,6 @@
 {"ts":"2026-12-08T16:33:55.151Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-signals","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T16:33:55.179Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T16:33:55.209Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":"in-progress","to":"evaluating"}
-{"ts":"2026-12-09T11:06:00.095Z","type":"spec-approved","module":"ticket-review","specHash":"a9b85bc4d0078d2250a0cc573893eecd561f8580ba3e90bb2bc853c5a3afcd9f"}
 {"ts":"2026-12-08T17:50:55.933Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":"pending","to":"in-progress"}
 {"ts":"2026-12-08T17:50:55.963Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-08T17:51:02.480Z","type":"feature-status","module":"ticket-review","feature":"review-tabs","from":"pending","to":"in-progress"}
