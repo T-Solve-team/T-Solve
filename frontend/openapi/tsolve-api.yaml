@@ -3810,7 +3810,8 @@ paths:
       summary: Knowledge gaps the caller may see (knowledge-gap STORY-003, AC-003.2 to AC-003.4, AC-003.10).
       description: |
         Roles PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER, else 403 MSG08. Filters combine with AND.
-        Ordered by last signal time, newest first. `size` above 100 is capped. A bad parameter returns 400 MSG06.
+        Ordered by the signal count of the last 30 days (highest first), then last signal time (newest first),
+        then id. `size` above 100 is read as 100 (not refused). A bad parameter returns 400 MSG06.
       parameters:
         - name: status
           in: query
@@ -3830,6 +3831,7 @@ paths:
           description: One Department id, or the word `none` for Knowledge gaps with No Department.
           schema:
             type: string
+            pattern: '^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:

@@ -15,7 +15,10 @@ export type ListKnowledgeGapsParams = {
   status?: ListKnowledgeGapsStatus;
   /** Only Knowledge gaps assigned to the caller. */
   assignedToMe?: boolean;
-  /** One Department id, or the word `none` for Knowledge gaps with No Department. */
+  /**
+   * One Department id, or the word `none` for Knowledge gaps with No Department.
+   * @pattern ^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$
+   */
   departmentId?: string;
   /**
    * Page number, starting at 0.

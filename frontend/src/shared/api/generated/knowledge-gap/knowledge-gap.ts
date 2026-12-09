@@ -74,7 +74,8 @@ export const getListKnowledgeGapsUrl = (params?: ListKnowledgeGapsParams) => {
 
 /**
  * Roles PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER, else 403 MSG08. Filters combine with AND.
- * Ordered by last signal time, newest first. `size` above 100 is capped. A bad parameter returns 400 MSG06.
+ * Ordered by the signal count of the last 30 days (highest first), then last signal time (newest first),
+ * then id. `size` above 100 is read as 100 (not refused). A bad parameter returns 400 MSG06.
  * @summary Knowledge gaps the caller may see (knowledge-gap STORY-003, AC-003.2 to AC-003.4, AC-003.10).
  */
 export const listKnowledgeGaps = async (
