@@ -3042,3 +3042,4 @@
 {"ts":"2026-12-09T17:26:35.643Z","type":"feature-status","module":"tracker","feature":"issue-handover","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T17:10:22.989Z","type":"feature-status","module":"knowledge-gap","feature":"kg-signal-listeners","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T17:13:00.517Z","type":"feature-status","module":"knowledge-gap","feature":"kg-signal-listeners","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-09T17:38:39.709Z","type":"feature-status","module":"knowledge-gap","feature":"kg-list-api","from":"pending","to":"in-progress"}
