@@ -150,7 +150,7 @@ describe('search mock handlers', () => {
 
   it('AC-004.3 returns typed results with UUID ids, null helpfulRate on at least one and at least one Needs update ticket', async () => {
     const page = await searchTickets({ q: 'e', size: 100 });
-    expect(page.page.totalElements).toBe(14);
+    expect(page.page.totalElements).toBe(15);
     for (const t of page.content) {
       expect(t.ticketId).toMatch(UUID);
       expect(['PUBLISHED', 'NEEDS_UPDATE']).toContain(t.status);
