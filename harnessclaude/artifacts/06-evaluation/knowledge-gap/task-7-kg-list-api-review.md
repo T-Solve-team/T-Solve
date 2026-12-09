@@ -81,3 +81,26 @@ Full detail: `task-7-kg-list-api-test-report.md`. `mvn -B verify` in `backend/`:
 0 failures, 0 skipped, spotless:check passed, BUILD SUCCESS (the card gave no full verify result, so it was run once).
 Knowledge-gap classes: KnowledgeGapQueryServiceImplTest 23, KnowledgeGapControllerTest 23, KnowledgeGapListIT 7.
 Proposed feature status: `fixing` (the card did not ask me to change it).
+
+## Re-review (commit 9b0ce469, diff aa508999..9b0ce469)
+Verdict: APPROVE (attempt 2 = pass; the frontmatter above still says attempt 1 / fail and is left as written).
+The card gave the developer's result (65 unit, KnowledgeGapListIT 12, ConventionGuardIT 9, green); I did not re-run the suite.
+
+| Earlier issue | Result | Evidence |
+|---------------|--------|----------|
+| 1 MAJOR N+1 assignee lookup | Fixed | `AccountDirectory.findByIds`; `AccountDirectoryImpl.findByIds` dedupes, drops nulls, one `accounts.findAllById`; the service calls it once. `AccountDirectoryImplTest` asserts one `findAllById`, no `findById`, empty and null input, Deactivated included. The service test asserts `findByIds(Set.of(..))` once and `findById` never. |
+| 2 MEDIUM missing `departmentId` ITs | Fixed | `KnowledgeGapListIT` 7 -> 12. It now covers PM with a managed Department, a non-managed Department with an assigned gap, a foreign Department (empty page, 200), a Resolver with a foreign Department, KM+PM, KM `assignedToMe=true` (empty, then own only), and `status=CLOSED&departmentId=none`. The assertions check exact id lists. |
+| 4 LOW `@Schema` markers | Fixed | `department`, `assignee`, `dueDate` and `GapDepartmentResponse.id` are `REQUIRED, nullable = true`. This matches `required: [...]` and the nullable types of `KnowledgeGap` and `KnowledgeGapDepartment` in `frontend/openapi/tsolve-api.yaml` (6897-6950). |
+| 5 LOW unknown names | Fixed | DEBUG log for an unknown Department or assignee. `resolved.get(id) == null` replaces `containsKey`, so a null name also falls back to the scope name, then `""`. |
+| 3 LOW index/aggregate note | Unchanged, no action requested | |
+
+New-problem check:
+- Tenant scoping: `findByIds` calls `tenantScope.currentWorkspaceId()` first (also for null or empty input), as `findById` does. `findAllById` goes through the same per-Workspace repository as `findById`, so there is no cross-tenant widening. `requiresBoundWorkspaceBeforeBatchLookup` tests it.
+- The default method on the interface is a one-by-one fallback, and only `AccountDirectoryImpl` implements the interface. No other implementer or stub is affected. It is untested and unused in production.
+- The `@Schema` changes alter only the generated springdoc output. The YAML is the contract and is unchanged, so `generate:api` is unaffected.
+
+Findings:
+1. INFO — `AccountDirectory.java:14-26`: the default `findByIds` loops `findById`. Any future implementer inherits the N+1 silently. Make it abstract, or document that implementers must override it. Not blocking.
+2. INFO — The DEBUG log branches have no test. Not blocking.
+
+Proposed feature status: `passing` (the card did not ask me to change it).
