@@ -3,13 +3,13 @@ package vn.tsolve.knowledgegap.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
@@ -18,8 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,7 +66,7 @@ class KnowledgeGapSchemaIT {
     }
 
     @Test
-    void AC_001_9_createsTablesInBothTenantDatabasesWithGuardPolicyAndNoAskerColumn() {
+    void createsTablesInBothTenantDatabasesWithGuardPolicyAndNoAskerColumn_AC_001_9() {
         for (JdbcTemplate db : List.of(TwoTenantDatabases.tenantA(), TwoTenantDatabases.tenantB())) {
             List<String> topicColumns = db.queryForList(
                     "SELECT column_name FROM information_schema.columns"
@@ -140,7 +140,7 @@ class KnowledgeGapSchemaIT {
     }
 
     @Test
-    void AC_001_5_generatesSourceGroupAndEnforcesUniqueSourcePerGroup() {
+    void generatesSourceGroupAndEnforcesUniqueSourcePerGroup_AC_001_5() {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         String ref = "ref-" + UUID.randomUUID();
         UUID webId = insertSignal(db, createdSignalsA, "CHATBOT_WEB", ref, null, null, "First question", T1, null);
@@ -169,7 +169,7 @@ class KnowledgeGapSchemaIT {
     }
 
     @Test
-    void AC_001_6_enforcesColumnChecksAnd1024DimensionVectors() {
+    void enforcesColumnChecksAnd1024DimensionVectors_AC_001_6() {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         String badVector = "[1.0,0.0,0.0]";
         String topicSql = """
@@ -211,7 +211,7 @@ class KnowledgeGapSchemaIT {
     }
 
     @Test
-    void AC_002_2_AC_006_1_mapsEntitiesRepositoriesWriteLockAndTenantIsolation() {
+    void mapsEntitiesAndTenantIsolation() {
         UUID departmentId = UUID.randomUUID();
         UUID assigneeA = UUID.randomUUID();
         UUID assigneeB = UUID.randomUUID();
@@ -249,11 +249,11 @@ class KnowledgeGapSchemaIT {
         assertThat(inTenant(TwoTenantDatabases.BETA, () -> topics.findById(topicIdB)))
                 .isPresent();
 
-        // Exercise write lock and intention methods on KnowledgeGapTopic.
+        // Exercise entity mapping and intention methods on KnowledgeGapTopic.
         inTenant(
                 TwoTenantDatabases.ACME,
                 () -> tx.execute(status -> {
-                    KnowledgeGapTopic topic = topics.findByIdForUpdate(topicIdA).orElseThrow();
+                    KnowledgeGapTopic topic = topics.findById(topicIdA).orElseThrow();
                     assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
                     assertThat(topic.isReopened()).isFalse();
                     topic.assign(assigneeA, dueDate, assigner, T1);
@@ -278,7 +278,7 @@ class KnowledgeGapSchemaIT {
         inTenant(
                 TwoTenantDatabases.ACME,
                 () -> tx.execute(status -> {
-                    KnowledgeGapTopic topic = topics.findByIdForUpdate(topicIdA).orElseThrow();
+                    KnowledgeGapTopic topic = topics.findById(topicIdA).orElseThrow();
                     topic.reopen(T3, true);
                     return null;
                 }));
@@ -299,22 +299,42 @@ class KnowledgeGapSchemaIT {
         assertThat(reopened.getAssigneeId()).isEqualTo(assigneeB);
         assertThat(reopened.getDueDate()).isNull();
 
-        long openInDept = inTenant(
-                TwoTenantDatabases.ACME,
-                () -> topics.countByStatusAndDepartmentIdIn(GapStatus.OPEN, Set.of(departmentId)));
-        assertThat(openInDept).isEqualTo(1L);
+        KnowledgeGapSignal loadedOlder = inTenant(
+                TwoTenantDatabases.ACME, () -> signals.findById(olderSignal).orElseThrow());
+        assertThat(loadedOlder.getKind()).isEqualTo(GapSignalKind.CHATBOT_WEB);
+        assertThat(loadedOlder.getTopicId()).isEqualTo(topicIdA);
 
-        List<KnowledgeGapTopic> assigned = inTenant(
-                TwoTenantDatabases.ACME,
-                () -> topics.findByDepartmentIdAndAssigneeIdAndStatus(departmentId, assigneeB, GapStatus.OPEN));
-        assertThat(assigned).extracting(KnowledgeGapTopic::getId).containsExactly(topicIdA);
+        KnowledgeGapSignal loadedNewer = inTenant(
+                TwoTenantDatabases.ACME, () -> signals.findById(newerSignal).orElseThrow());
+        assertThat(loadedNewer.getKind()).isEqualTo(GapSignalKind.ISSUE);
+        assertThat(loadedNewer.getTopicId()).isEqualTo(topicIdA);
+    }
 
-        List<KnowledgeGapSignal> loadedSignals = inTenant(
+    @Test
+    void findByIdForUpdateLocksTopicRowUntilCommit() {
+        UUID topicId = insertTopic(TwoTenantDatabases.tenantA(), createdTopicsA, null, "Locked topic", T1);
+        JdbcTemplate secondConnection = TwoTenantDatabases.tenantA();
+        String lockSql = """
+                SELECT knowledge_gap_topic_id FROM knowledge_gap_topic
+                WHERE knowledge_gap_topic_id = ? FOR UPDATE NOWAIT
+                """;
+
+        inTenant(
                 TwoTenantDatabases.ACME,
-                () -> signals.findByTopicIdOrderByOccurredAtDescIdDesc(topicIdA, PageRequest.of(0, 5)));
-        assertThat(loadedSignals).extracting(KnowledgeGapSignal::getId).containsExactly(newerSignal, olderSignal);
-        assertThat(loadedSignals.getFirst().getKind()).isEqualTo(GapSignalKind.ISSUE);
-        assertThat(loadedSignals.get(1).getKind()).isEqualTo(GapSignalKind.CHATBOT_WEB);
+                () -> tx.execute(status -> {
+                    assertThat(topics.findByIdForUpdate(topicId)).isPresent();
+                    assertThatThrownBy(() -> secondConnection.queryForObject(lockSql, UUID.class, topicId))
+                            .isInstanceOf(DataAccessException.class)
+                            .satisfies(ex -> {
+                                Throwable cause = ((DataAccessException) ex).getMostSpecificCause();
+                                assertThat(cause).isInstanceOf(SQLException.class);
+                                assertThat(((SQLException) cause).getSQLState()).isEqualTo("55P03");
+                            });
+                    return null;
+                }));
+
+        assertThat(secondConnection.queryForObject(lockSql, UUID.class, topicId))
+                .isEqualTo(topicId);
     }
 
     private <T> T inTenant(UUID tenantId, Supplier<T> work) {

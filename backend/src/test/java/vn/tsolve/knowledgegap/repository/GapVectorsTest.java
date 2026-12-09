@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 class GapVectorsTest {
 
     @Test
-    void AC_001_6_formatsValid1024DimensionVectorAsLiteral() {
+    void formatsValid1024DimensionVectorAsLiteral_AC_001_6() {
         assertThat(GapVectors.DIMENSIONS).isEqualTo(1024);
 
         float[] vector = new float[GapVectors.DIMENSIONS];
@@ -25,7 +25,7 @@ class GapVectorsTest {
     }
 
     @Test
-    void AC_001_6_rejectsNullAndWrongDimensionVectors() {
+    void rejectsNullAndWrongDimensionVectors_AC_001_6() {
         assertThat(GapVectors.isValid(null)).isFalse();
         assertThatThrownBy(() -> GapVectors.literal(null)).isInstanceOf(IllegalArgumentException.class);
 
@@ -39,7 +39,7 @@ class GapVectorsTest {
     }
 
     @Test
-    void AC_001_6_rejectsNonFiniteVectorComponents() {
+    void rejectsNonFiniteVectorComponents_AC_001_6() {
         for (float invalid : new float[] {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
             float[] vector = new float[GapVectors.DIMENSIONS];
             vector[512] = invalid;

@@ -19,7 +19,7 @@ class KnowledgeGapPropertiesTest {
     static class PropertiesConfig {}
 
     @Test
-    void AC_002_8_readsJoinSimilarityWithDefault08AndBounds() {
+    void readsJoinSimilarityWithDefault08AndBounds_AC_002_8() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             KnowledgeGapProperties properties = context.getBean(KnowledgeGapProperties.class);
@@ -37,13 +37,13 @@ class KnowledgeGapPropertiesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"1.5", "-0.1", "abc", "NaN", "Infinity", "-Infinity"})
-    void AC_002_8_failsToStartWhenJoinSimilarityIsInvalid_Edge34(String value) {
+    void failsToStartWhenJoinSimilarityIsInvalid_Edge34_AC_002_8(String value) {
         runner.withPropertyValues("tsolve.knowledge-gap.join-similarity=" + value)
                 .run(context -> assertThat(context).hasFailed());
     }
 
     @Test
-    void AC_006_6_readsReopenSignalsAndDaysWithDefaults3And14() {
+    void readsReopenSignalsAndDaysWithDefaults3And14_AC_006_6() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             KnowledgeGapProperties properties = context.getBean(KnowledgeGapProperties.class);
@@ -68,14 +68,14 @@ class KnowledgeGapPropertiesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "2.5", "abc"})
-    void AC_006_6_failsToStartWhenReopenSignalsIsInvalid(String value) {
+    void failsToStartWhenReopenSignalsIsInvalid_AC_006_6(String value) {
         runner.withPropertyValues("tsolve.knowledge-gap.reopen-signals=" + value)
                 .run(context -> assertThat(context).hasFailed());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "1.5", "abc"})
-    void AC_006_6_failsToStartWhenReopenDaysIsInvalid_Edge34(String value) {
+    void failsToStartWhenReopenDaysIsInvalid_Edge34_AC_006_6(String value) {
         runner.withPropertyValues("tsolve.knowledge-gap.reopen-days=" + value)
                 .run(context -> assertThat(context).hasFailed());
     }

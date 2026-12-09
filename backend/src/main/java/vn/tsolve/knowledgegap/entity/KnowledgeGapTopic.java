@@ -85,17 +85,6 @@ public class KnowledgeGapTopic {
 
     protected KnowledgeGapTopic() {}
 
-    public KnowledgeGapTopic(
-            UUID id, UUID departmentId, String title, int signalCount, Instant lastSignalAt, Instant createdAt) {
-        this.id = id;
-        this.departmentId = departmentId;
-        this.title = Objects.requireNonNull(title, "title");
-        this.status = GapStatus.OPEN;
-        this.signalCount = signalCount;
-        this.lastSignalAt = Objects.requireNonNull(lastSignalAt, "lastSignalAt");
-        this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
-    }
-
     public void assign(UUID assigneeId, LocalDate dueDate, UUID assignedBy, Instant assignedAt) {
         if (status != GapStatus.OPEN) {
             throw new IllegalStateException("Cannot assign a closed topic");
