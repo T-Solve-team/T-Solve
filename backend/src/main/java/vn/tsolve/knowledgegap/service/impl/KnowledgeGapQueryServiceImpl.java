@@ -30,10 +30,18 @@ import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
 import vn.tsolve.knowledgegap.dto.GapListQuery;
 import vn.tsolve.knowledgegap.dto.GapPersonResponse;
 import vn.tsolve.knowledgegap.dto.GapScope;
+import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
+import vn.tsolve.knowledgegap.dto.KnowledgeGapExampleResponse;
+import vn.tsolve.knowledgegap.dto.KnowledgeGapLinkResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapResponse;
+import vn.tsolve.knowledgegap.entity.GapLinkType;
+import vn.tsolve.knowledgegap.entity.GapSignalKind;
 import vn.tsolve.knowledgegap.entity.GapStatus;
+import vn.tsolve.knowledgegap.entity.KnowledgeGapSignal;
 import vn.tsolve.knowledgegap.entity.KnowledgeGapTopic;
+import vn.tsolve.knowledgegap.exception.KnowledgeGapNotFoundException;
 import vn.tsolve.knowledgegap.mapper.KnowledgeGapMapper;
+import vn.tsolve.knowledgegap.repository.KnowledgeGapSignalRepository;
 import vn.tsolve.knowledgegap.repository.KnowledgeGapTopicRepository;
 import vn.tsolve.knowledgegap.service.KnowledgeGapQueryService;
 
@@ -52,6 +60,7 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
             .thenComparing(GapDepartmentResponse::id);
 
     private final KnowledgeGapTopicRepository topics;
+    private final KnowledgeGapSignalRepository signals;
     private final GapScopeResolver scopeResolver;
     private final GapPorts gapPorts;
     private final AccountDirectory accountDirectory;
@@ -61,6 +70,7 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
 
     public KnowledgeGapQueryServiceImpl(
             KnowledgeGapTopicRepository topics,
+            KnowledgeGapSignalRepository signals,
             GapScopeResolver scopeResolver,
             GapPorts gapPorts,
             AccountDirectory accountDirectory,
@@ -68,6 +78,7 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
             KnowledgeGapMapper mapper,
             ObjectProvider<Clock> clock) {
         this.topics = topics;
+        this.signals = signals;
         this.scopeResolver = scopeResolver;
         this.gapPorts = gapPorts;
         this.accountDirectory = accountDirectory;
@@ -141,6 +152,56 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
     }
 
     @Override
+    public KnowledgeGapDetailResponse detail(TSolveUser user, String gapId) {
+        Objects.requireNonNull(user, "user");
+        UUID id = parseGapId(gapId);
+
+        GapScope scope = scopeResolver.resolve(user);
+        Instant now = Instant.now(clock);
+        Instant since = now.minus(RECENT_WINDOW);
+        LocalDate today = now.atZone(gapPorts.workspaceZone()).toLocalDate();
+
+        boolean hasManagedDepartments = !scope.managedDepartmentIds().isEmpty();
+        Set<UUID> managedDepartments = hasManagedDepartments ? scope.managedDepartmentIds() : SENTINEL_SET;
+
+        KnowledgeGapTopicRepository.TopicRow row = topics.findVisibleById(
+                        id,
+                        scope.knowledgeManager(),
+                        scope.accountId(),
+                        hasManagedDepartments,
+                        managedDepartments,
+                        since)
+                .orElseThrow(KnowledgeGapNotFoundException::new);
+
+        KnowledgeGapTopic topic = row.getTopic();
+        int recentCount = Math.toIntExact(row.getRecentCount());
+
+        List<KnowledgeGapExampleResponse> examples =
+                signals.findTop5ByTopicIdOrderByOccurredAtDescIdDesc(topic.getId()).stream()
+                        .map(this::toExampleResponse)
+                        .toList();
+
+        GapDepartmentResponse department = resolveDepartment(topic.getDepartmentId(), scope);
+        Map<UUID, DirectoryAccount> accounts = resolveAccounts(topic.getAssigneeId(), topic.getClosedBy());
+        GapPersonResponse assignee = toAssignee(topic.getAssigneeId(), accounts);
+        String closedBy = toCloserName(topic.getClosedBy(), accounts);
+        KnowledgeGapLinkResponse link = toLink(topic.getLinkType(), topic.getLinkId(), topic.getLinkTitle());
+        KnowledgeGapLinkResponse previousLink =
+                toLink(topic.getPreviousLinkType(), topic.getPreviousLinkId(), topic.getPreviousLinkTitle());
+
+        return mapper.toDetailResponse(
+                topic,
+                department,
+                assignee,
+                recentCount,
+                isOverdue(topic, today),
+                examples,
+                closedBy,
+                link,
+                previousLink);
+    }
+
+    @Override
     public List<GapDepartmentResponse> departments(TSolveUser user) {
         Objects.requireNonNull(user, "user");
 
@@ -200,10 +261,20 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
                 ? null
                 : new GapDepartmentResponse(departmentId, departmentNames.getOrDefault(departmentId, ""));
         GapPersonResponse assignee = topic.getAssigneeId() == null ? null : assignees.get(topic.getAssigneeId());
-        boolean overdue = topic.getStatus() == GapStatus.OPEN
-                && topic.getDueDate() != null
-                && topic.getDueDate().isBefore(today);
-        return mapper.toResponse(topic, department, assignee, recentCount, overdue);
+        return mapper.toResponse(topic, department, assignee, recentCount, isOverdue(topic, today));
+    }
+
+    private KnowledgeGapExampleResponse toExampleResponse(KnowledgeGapSignal signal) {
+        String issueKey = signal.getKind() == GapSignalKind.ISSUE ? signal.getSourceRef() : null;
+        return mapper.toExampleResponse(signal, issueKey);
+    }
+
+    private GapDepartmentResponse resolveDepartment(UUID departmentId, GapScope scope) {
+        if (departmentId == null) {
+            return null;
+        }
+        Map<UUID, String> names = resolveDepartmentNamesForIds(Set.of(departmentId), scope);
+        return new GapDepartmentResponse(departmentId, names.getOrDefault(departmentId, ""));
     }
 
     private Map<UUID, String> resolveDepartmentNames(List<KnowledgeGapTopicRepository.TopicRow> rows, GapScope scope) {
@@ -214,6 +285,10 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
                 ids.add(departmentId);
             }
         }
+        return resolveDepartmentNamesForIds(ids, scope);
+    }
+
+    private Map<UUID, String> resolveDepartmentNamesForIds(Set<UUID> ids, GapScope scope) {
         if (ids.isEmpty()) {
             return Map.of();
         }
@@ -230,6 +305,72 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
             }
         }
         return resolved;
+    }
+
+    private Map<UUID, DirectoryAccount> resolveAccounts(UUID assigneeId, UUID closedById) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        if (assigneeId != null) {
+            ids.add(assigneeId);
+        }
+        if (closedById != null) {
+            ids.add(closedById);
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return accountDirectory.findByIds(ids);
+    }
+
+    private GapPersonResponse toAssignee(UUID assigneeId, Map<UUID, DirectoryAccount> accounts) {
+        if (assigneeId == null) {
+            return null;
+        }
+        DirectoryAccount account = accounts.get(assigneeId);
+        if (account == null) {
+            log.debug("Unknown assignee id={}, using empty name", assigneeId);
+            return new GapPersonResponse(assigneeId, "");
+        }
+        return new GapPersonResponse(assigneeId, displayName(account));
+    }
+
+    private String toCloserName(UUID closedById, Map<UUID, DirectoryAccount> accounts) {
+        if (closedById == null) {
+            return null;
+        }
+        DirectoryAccount account = accounts.get(closedById);
+        if (account == null) {
+            log.debug("Unknown closer id={}, using empty name", closedById);
+            return "";
+        }
+        return displayName(account);
+    }
+
+    private static KnowledgeGapLinkResponse toLink(GapLinkType type, UUID id, String title) {
+        if (type == null || id == null) {
+            return null;
+        }
+        return new KnowledgeGapLinkResponse(type, id, title != null ? title : "");
+    }
+
+    private static boolean isOverdue(KnowledgeGapTopic topic, LocalDate today) {
+        return topic.getStatus() == GapStatus.OPEN
+                && topic.getDueDate() != null
+                && topic.getDueDate().isBefore(today);
+    }
+
+    private static UUID parseGapId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new KnowledgeGapNotFoundException();
+        }
+        try {
+            UUID parsed = UUID.fromString(raw);
+            if (!parsed.toString().equalsIgnoreCase(raw)) {
+                throw new KnowledgeGapNotFoundException();
+            }
+            return parsed;
+        } catch (IllegalArgumentException ex) {
+            throw new KnowledgeGapNotFoundException();
+        }
     }
 
     private Map<UUID, GapPersonResponse> resolveAssignees(List<KnowledgeGapTopicRepository.TopicRow> rows) {

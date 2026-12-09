@@ -58,6 +58,7 @@ import vn.tsolve.knowledgegap.dto.KnowledgeGapResponse;
 import vn.tsolve.knowledgegap.entity.GapStatus;
 import vn.tsolve.knowledgegap.entity.KnowledgeGapTopic;
 import vn.tsolve.knowledgegap.mapper.KnowledgeGapMapper;
+import vn.tsolve.knowledgegap.repository.KnowledgeGapSignalRepository;
 import vn.tsolve.knowledgegap.repository.KnowledgeGapTopicRepository;
 import vn.tsolve.knowledgegap.service.GapDepartmentNames;
 import vn.tsolve.knowledgegap.service.GapSolutionLinks;
@@ -77,6 +78,7 @@ class KnowledgeGapQueryServiceImplTest {
     private static final UUID ASSIGNEE_2 = UUID.fromString("30000000-0000-0000-0000-000000000002");
 
     private KnowledgeGapTopicRepository topics;
+    private KnowledgeGapSignalRepository signals;
     private ProjectMembershipLookup membershipLookup;
     private GapDepartmentNames departmentNamesPort;
     private GapWorkspaceZone workspaceZonePort;
@@ -88,6 +90,7 @@ class KnowledgeGapQueryServiceImplTest {
     @BeforeEach
     void setUp() {
         topics = mock(KnowledgeGapTopicRepository.class);
+        signals = mock(KnowledgeGapSignalRepository.class);
         membershipLookup = mock(ProjectMembershipLookup.class);
         departmentNamesPort = mock(GapDepartmentNames.class);
         workspaceZonePort = null;
@@ -559,6 +562,7 @@ class KnowledgeGapQueryServiceImplTest {
                 userListService);
         return new KnowledgeGapQueryServiceImpl(
                 topics,
+                signals,
                 scopeResolver,
                 ports,
                 accountDirectory,
