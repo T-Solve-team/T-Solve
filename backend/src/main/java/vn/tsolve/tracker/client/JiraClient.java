@@ -303,6 +303,9 @@ public class JiraClient implements TicketTrackerClient {
 
     @Override
     public void assign(JiraAccount account, String issueKey, String jiraAccountId) {
+        if (jiraAccountId == null || jiraAccountId.isBlank()) {
+            throw new IllegalArgumentException("Jira account id is required");
+        }
         Map<String, String> body = Map.of("accountId", jiraAccountId);
         call(() -> http(account)
                 .put()
