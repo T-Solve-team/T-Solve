@@ -122,6 +122,8 @@ tsolve:
     events:
       # Review Queue event stream: interval of the keep-alive comment (ISO-8601 duration).
       heartbeat: PT25S
+    # Working days before the review due date at which JOB-02 tells the Project Managers; empty = 1, else a whole number >= 1.
+    deadline-notice-days: ${REVIEW_DEADLINE_NOTICE_DAYS:}
     needs-update:
       helpful-rate: ${REVIEW_NEEDS_UPDATE_HELPFUL_RATE:}
       min-ratings: ${REVIEW_NEEDS_UPDATE_MIN_RATINGS:}
