@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -20,7 +21,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -98,7 +98,7 @@ class KnowledgeGapQueryServiceImplTest {
     }
 
     @Test
-    void mapsTopicFieldsAndResolvesNamesWithoutNPlusOne_AC_003_1() {
+    void mapsTopicFieldsAndResolvesNamesInOneBatchCallPerPage_AC_003_1() {
         TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
         when(membershipLookup.findProjects(USER_ID)).thenReturn(List.of());
 
@@ -146,10 +146,10 @@ class KnowledgeGapQueryServiceImplTest {
                         PageRequest.of(0, 20),
                         3));
         when(departmentNamesPort.names(Set.of(DEPT_IT))).thenReturn(Map.of(DEPT_IT, "IT Support"));
-        when(accountDirectory.findById(ASSIGNEE_1))
-                .thenReturn(Optional.of(new DirectoryAccount(ASSIGNEE_1, "alice@example.test", "Alice Nguyen", true)));
-        when(accountDirectory.findById(ASSIGNEE_2))
-                .thenReturn(Optional.of(new DirectoryAccount(ASSIGNEE_2, "bob@example.test", "   ", false)));
+        DirectoryAccount alice = new DirectoryAccount(ASSIGNEE_1, "alice@example.test", "Alice Nguyen", true);
+        DirectoryAccount bob = new DirectoryAccount(ASSIGNEE_2, "bob@example.test", "   ", false);
+        when(accountDirectory.findByIds(Set.of(ASSIGNEE_1, ASSIGNEE_2)))
+                .thenReturn(Map.of(ASSIGNEE_1, alice, ASSIGNEE_2, bob));
 
         Page<KnowledgeGapResponse> page =
                 service(NOW_VIETNAM_AFTER_MIDNIGHT).list(km, GapListQuery.parse(null, null, null, null, null));
@@ -195,8 +195,8 @@ class KnowledgeGapQueryServiceImplTest {
                                 false));
 
         verify(departmentNamesPort, times(1)).names(Set.of(DEPT_IT));
-        verify(accountDirectory, times(1)).findById(ASSIGNEE_1);
-        verify(accountDirectory, times(1)).findById(ASSIGNEE_2);
+        verify(accountDirectory, times(1)).findByIds(Set.of(ASSIGNEE_1, ASSIGNEE_2));
+        verify(accountDirectory, never()).findById(any());
     }
 
     @Test

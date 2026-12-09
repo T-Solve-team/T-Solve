@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -39,6 +41,7 @@ import vn.tsolve.knowledgegap.service.KnowledgeGapQueryService;
 @Transactional(readOnly = true)
 public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
 
+    private static final Logger log = LoggerFactory.getLogger(KnowledgeGapQueryServiceImpl.class);
     private static final Duration RECENT_WINDOW = Duration.ofDays(30);
     private static final String NO_DEPARTMENT_LABEL = "No Department";
     private static final UUID SENTINEL_UUID = new UUID(0L, 0L);
@@ -216,10 +219,13 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
         }
         Map<UUID, String> resolved = new LinkedHashMap<>(gapPorts.departmentNames(ids));
         for (UUID id : ids) {
-            if (!resolved.containsKey(id)) {
+            if (resolved.get(id) == null) {
                 String fromScope = scope.managedDepartmentNames().get(id);
                 if (fromScope != null) {
                     resolved.put(id, fromScope);
+                } else {
+                    log.debug("Unknown department id={}, using empty name", id);
+                    resolved.put(id, "");
                 }
             }
         }
@@ -237,18 +243,18 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
         if (ids.isEmpty()) {
             return Map.of();
         }
+        Map<UUID, DirectoryAccount> accounts = accountDirectory.findByIds(ids);
         Map<UUID, GapPersonResponse> resolved = new LinkedHashMap<>();
         for (UUID assigneeId : ids) {
-            resolved.put(assigneeId, resolvePerson(assigneeId));
+            DirectoryAccount account = accounts.get(assigneeId);
+            if (account == null) {
+                log.debug("Unknown assignee id={}, using empty name", assigneeId);
+                resolved.put(assigneeId, new GapPersonResponse(assigneeId, ""));
+            } else {
+                resolved.put(assigneeId, new GapPersonResponse(assigneeId, displayName(account)));
+            }
         }
         return resolved;
-    }
-
-    private GapPersonResponse resolvePerson(UUID accountId) {
-        return accountDirectory
-                .findById(accountId)
-                .map(account -> new GapPersonResponse(accountId, displayName(account)))
-                .orElseGet(() -> new GapPersonResponse(accountId, ""));
     }
 
     private static String displayName(DirectoryAccount account) {

@@ -61,12 +61,14 @@ class KnowledgeGapListIT {
     private static final String RESOLVER_USER_STR = "55270000-0000-0000-0000-000000000003";
     private static final String IDLE_RESOLVER_STR = "55270000-0000-0000-0000-000000000004";
     private static final String ADMIN_USER_STR = "55270000-0000-0000-0000-000000000005";
+    private static final String KM_PM_USER_STR = "55270000-0000-0000-0000-000000000006";
 
     private static final UUID PM_USER = UUID.fromString(PM_USER_STR);
     private static final UUID KM_USER = UUID.fromString(KM_USER_STR);
     private static final UUID RESOLVER_USER = UUID.fromString(RESOLVER_USER_STR);
     private static final UUID IDLE_RESOLVER = UUID.fromString(IDLE_RESOLVER_STR);
     private static final UUID ADMIN_USER = UUID.fromString(ADMIN_USER_STR);
+    private static final UUID KM_PM_USER = UUID.fromString(KM_PM_USER_STR);
 
     private static final UUID DEPT_A = UUID.fromString("55270000-0000-0000-0001-000000000001");
     private static final UUID DEPT_B = UUID.fromString("55270000-0000-0000-0001-000000000002");
@@ -83,10 +85,21 @@ class KnowledgeGapListIT {
     private static final UUID TOPIC_OLDER_LAST = UUID.fromString("55270000-0000-0000-0003-000000000004");
     private static final UUID TOPIC_CLOSED = UUID.fromString("55270000-0000-0000-0003-000000000005");
     private static final UUID TOPIC_NO_DEPT = UUID.fromString("55270000-0000-0000-0003-000000000006");
+    private static final UUID TOPIC_FOREIGN = UUID.fromString("55270000-0000-0000-0003-000000000007");
+    private static final UUID TOPIC_KM_ASSIGNED = UUID.fromString("55270000-0000-0000-0003-000000000008");
+    private static final UUID TOPIC_CLOSED_NO_DEPT = UUID.fromString("55270000-0000-0000-0003-000000000009");
     private static final UUID TOPIC_BETA = UUID.fromString("55270000-0000-0000-0003-000000000099");
 
-    private static final List<UUID> ALL_ACME_TOPICS =
-            List.of(TOPIC_HIGH_RECENT, TOPIC_TIE_LOW, TOPIC_TIE_HIGH, TOPIC_OLDER_LAST, TOPIC_CLOSED, TOPIC_NO_DEPT);
+    private static final List<UUID> ALL_ACME_TOPICS = List.of(
+            TOPIC_HIGH_RECENT,
+            TOPIC_TIE_LOW,
+            TOPIC_TIE_HIGH,
+            TOPIC_OLDER_LAST,
+            TOPIC_CLOSED,
+            TOPIC_NO_DEPT,
+            TOPIC_FOREIGN,
+            TOPIC_KM_ASSIGNED,
+            TOPIC_CLOSED_NO_DEPT);
 
     @Autowired
     private MockMvc mvc;
@@ -128,7 +141,8 @@ class KnowledgeGapListIT {
                     (?, ?, 'KM Lead', 'ACTIVE', now()),
                     (?, ?, 'Resolver One', 'ACTIVE', now()),
                     (?, ?, NULL, 'ACTIVE', now()),
-                    (?, ?, 'Admin Only', 'ACTIVE', now())
+                    (?, ?, 'Admin Only', 'ACTIVE', now()),
+                    (?, ?, 'KM PM Hybrid', 'ACTIVE', now())
                 """,
                 PM_USER,
                 "pm" + DOMAIN,
@@ -139,7 +153,9 @@ class KnowledgeGapListIT {
                 IDLE_RESOLVER,
                 "idle" + DOMAIN,
                 ADMIN_USER,
-                "admin" + DOMAIN);
+                "admin" + DOMAIN,
+                KM_PM_USER,
+                "kmpm" + DOMAIN);
 
         acme.update("""
                 INSERT INTO user_role(user_id, role, assigned_at) VALUES
@@ -148,16 +164,19 @@ class KnowledgeGapListIT {
                     (?, 'KNOWLEDGE_MANAGER', now()),
                     (?, 'TICKET_RESOLVER', now()),
                     (?, 'TICKET_RESOLVER', now()),
-                    (?, 'ADMIN', now())
-                """, PM_USER, PM_USER, KM_USER, RESOLVER_USER, IDLE_RESOLVER, ADMIN_USER);
+                    (?, 'ADMIN', now()),
+                    (?, 'KNOWLEDGE_MANAGER', now()),
+                    (?, 'PROJECT_MANAGER', now())
+                """, PM_USER, PM_USER, KM_USER, RESOLVER_USER, IDLE_RESOLVER, ADMIN_USER, KM_PM_USER, KM_PM_USER);
 
         // PM manages PROJECT_A (DEPT_A) and is only a MEMBER of PROJECT_B (DEPT_B).
         acme.update("""
                 INSERT INTO project_membership(user_id, project_id, role_in_project) VALUES
                     (?, ?, 'PROJECT_MANAGER'),
                     (?, ?, 'MEMBER'),
-                    (?, ?, 'MEMBER')
-                """, PM_USER, PROJECT_A, PM_USER, PROJECT_B, RESOLVER_USER, PROJECT_A);
+                    (?, ?, 'MEMBER'),
+                    (?, ?, 'PROJECT_MANAGER')
+                """, PM_USER, PROJECT_A, PM_USER, PROJECT_B, RESOLVER_USER, PROJECT_A, KM_PM_USER, PROJECT_A);
 
         // 1. DEPT_A, OPEN, 3 signals in last 30d + 1 old signal (total 4), assigned to RESOLVER_USER
         insertTopic(
@@ -388,6 +407,151 @@ class KnowledgeGapListIT {
         assertThat(names).containsExactly("KG List Alpha", "KG List Beta");
     }
 
+    @Test
+    @WithTSolveUser(
+            id = PM_USER_STR,
+            email = "pm@kg-list-it.test",
+            fullName = "PM Manager",
+            roles = {Role.PROJECT_MANAGER, Role.TICKET_RESOLVER})
+    void filtersByManagedAndForeignDepartmentWithinScopeForProjectManager_AC_003_2_AC_003_3() throws Exception {
+        Instant recent = Instant.now().minus(Duration.ofDays(1));
+        insertTopic(
+                TwoTenantDatabases.tenantA(),
+                TOPIC_FOREIGN,
+                DEPT_EMPTY_ACTIVE,
+                "Foreign department topic",
+                "OPEN",
+                1,
+                recent,
+                null,
+                null,
+                null);
+        insertSignal(TwoTenantDatabases.tenantA(), "kgl-for-1", DEPT_EMPTY_ACTIVE, recent, TOPIC_FOREIGN);
+
+        // Managed department: only its OPEN gaps, not PM's assigned gap in DEPT_B.
+        JsonNode managed = body(get(PATH).param("departmentId", DEPT_A.toString()));
+        assertThat(ids(managed)).containsExactly(TOPIC_HIGH_RECENT.toString(), TOPIC_TIE_LOW.toString());
+
+        // Non-managed department with an assigned gap: only the assigned gap, not the unassigned gap in DEPT_B.
+        JsonNode assignedInOther = body(get(PATH).param("departmentId", DEPT_B.toString()));
+        assertThat(ids(assignedInOther)).containsExactly(TOPIC_TIE_HIGH.toString());
+
+        // Foreign department with an OPEN unassigned gap: empty page (200), no scope leak.
+        JsonNode foreign = body(get(PATH).param("departmentId", DEPT_EMPTY_ACTIVE.toString()));
+        assertThat(ids(foreign)).isEmpty();
+        assertThat(foreign.at("/page/totalElements").asInt()).isZero();
+    }
+
+    @Test
+    @WithTSolveUser(
+            id = RESOLVER_USER_STR,
+            email = "resolver@kg-list-it.test",
+            fullName = "Resolver One",
+            roles = Role.TICKET_RESOLVER)
+    void returnsEmptyPageWhenResolverFiltersForeignDepartment_AC_003_2_AC_003_3() throws Exception {
+        // DEPT_B has OPEN gaps, none assigned to RESOLVER_USER.
+        JsonNode foreign = body(get(PATH).param("departmentId", DEPT_B.toString()));
+        assertThat(ids(foreign)).isEmpty();
+        assertThat(foreign.at("/page/totalElements").asInt()).isZero();
+
+        // DEPT_A has an assigned gap and an unassigned gap: resolver sees only the assigned gap.
+        JsonNode ownDepartment = body(get(PATH).param("departmentId", DEPT_A.toString()));
+        assertThat(ids(ownDepartment)).containsExactly(TOPIC_HIGH_RECENT.toString());
+    }
+
+    @Test
+    @WithTSolveUser(
+            id = KM_PM_USER_STR,
+            email = "kmpm@kg-list-it.test",
+            fullName = "KM PM Hybrid",
+            roles = {Role.KNOWLEDGE_MANAGER, Role.PROJECT_MANAGER})
+    void grantsFullScopeToUserWithKnowledgeManagerAndProjectManagerRoles_AC_003_2_AC_003_7() throws Exception {
+        // User manages only DEPT_A as PM, but KM role grants full Workspace visibility.
+        JsonNode allOpen = body(get(PATH));
+        assertThat(ids(allOpen))
+                .containsExactly(
+                        TOPIC_HIGH_RECENT.toString(),
+                        TOPIC_TIE_LOW.toString(),
+                        TOPIC_TIE_HIGH.toString(),
+                        TOPIC_OLDER_LAST.toString(),
+                        TOPIC_NO_DEPT.toString());
+
+        JsonNode betaOnly = body(get(PATH).param("departmentId", DEPT_B.toString()));
+        assertThat(ids(betaOnly)).containsExactly(TOPIC_TIE_HIGH.toString(), TOPIC_OLDER_LAST.toString());
+
+        JsonNode departments = body(get(DEPARTMENTS_PATH));
+        List<String> fixtureNames = new ArrayList<>();
+        departments.forEach(node -> {
+            String name = node.get("name").asText();
+            if (name.startsWith("KG List ") || "No Department".equals(name)) {
+                fixtureNames.add(name);
+            }
+        });
+        assertThat(fixtureNames).containsExactly("KG List Alpha", "KG List Beta", "KG List Empty", "No Department");
+    }
+
+    @Test
+    @WithTSolveUser(
+            id = KM_USER_STR,
+            email = "km@kg-list-it.test",
+            fullName = "KM Lead",
+            roles = Role.KNOWLEDGE_MANAGER)
+    void narrowsKnowledgeManagerListToAssignedTopicsWhenAssignedToMeTrue_AC_003_3() throws Exception {
+        // With no topics assigned to KM, assignedToMe=true yields an empty page (not all topics).
+        JsonNode noneAssigned = body(get(PATH).param("assignedToMe", "true"));
+        assertThat(ids(noneAssigned)).isEmpty();
+        assertThat(noneAssigned.at("/page/totalElements").asInt()).isZero();
+
+        Instant recent = Instant.now().minus(Duration.ofDays(1));
+        insertTopic(
+                TwoTenantDatabases.tenantA(),
+                TOPIC_KM_ASSIGNED,
+                DEPT_B,
+                "Assigned to KM",
+                "OPEN",
+                1,
+                recent,
+                KM_USER,
+                null,
+                null);
+        insertSignal(TwoTenantDatabases.tenantA(), "kgl-km-1", DEPT_B, recent, TOPIC_KM_ASSIGNED);
+
+        JsonNode ownOnly = body(get(PATH).param("assignedToMe", "true"));
+        assertThat(ids(ownOnly)).containsExactly(TOPIC_KM_ASSIGNED.toString());
+        assertThat(ownOnly.at("/page/totalElements").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    @WithTSolveUser(
+            id = KM_USER_STR,
+            email = "km@kg-list-it.test",
+            fullName = "KM Lead",
+            roles = Role.KNOWLEDGE_MANAGER)
+    void combinesClosedStatusAndNoDepartmentFilterWithAnd_AC_003_3() throws Exception {
+        // Seed has TOPIC_CLOSED (DEPT_A) and TOPIC_NO_DEPT (OPEN), so CLOSED + none is empty.
+        JsonNode noneMatching = body(get(PATH).param("status", "CLOSED").param("departmentId", "none"));
+        assertThat(ids(noneMatching)).isEmpty();
+        assertThat(noneMatching.at("/page/totalElements").asInt()).isZero();
+
+        Instant recent = Instant.now().minus(Duration.ofDays(1));
+        insertTopic(
+                TwoTenantDatabases.tenantA(),
+                TOPIC_CLOSED_NO_DEPT,
+                null,
+                "Closed without department",
+                "CLOSED",
+                1,
+                recent,
+                null,
+                null,
+                null);
+        insertSignal(TwoTenantDatabases.tenantA(), "kgl-cnd-1", null, recent, TOPIC_CLOSED_NO_DEPT);
+
+        JsonNode matched = body(get(PATH).param("status", "CLOSED").param("departmentId", "none"));
+        assertThat(ids(matched)).containsExactly(TOPIC_CLOSED_NO_DEPT.toString());
+        assertThat(matched.at("/page/totalElements").asInt()).isEqualTo(1);
+    }
+
     private ResultActions perform(MockHttpServletRequestBuilder request) {
         return scope.runIn(TwoTenantDatabases.ACME, () -> {
             try {
@@ -472,22 +636,24 @@ class KnowledgeGapListIT {
             db.update("DELETE FROM knowledge_gap_topic WHERE knowledge_gap_topic_id = ?", topicId);
         }
         db.update(
-                "DELETE FROM project_membership WHERE project_id IN (?, ?) OR user_id IN (?, ?, ?, ?, ?)",
+                "DELETE FROM project_membership WHERE project_id IN (?, ?) OR user_id IN (?, ?, ?, ?, ?, ?)",
                 PROJECT_A,
                 PROJECT_B,
                 PM_USER,
                 KM_USER,
                 RESOLVER_USER,
                 IDLE_RESOLVER,
-                ADMIN_USER);
+                ADMIN_USER,
+                KM_PM_USER);
         db.update("DELETE FROM project WHERE public_id IN (?, ?)", PROJECT_A, PROJECT_B);
         db.update(
-                "DELETE FROM user_role WHERE user_id IN (?, ?, ?, ?, ?)",
+                "DELETE FROM user_role WHERE user_id IN (?, ?, ?, ?, ?, ?)",
                 PM_USER,
                 KM_USER,
                 RESOLVER_USER,
                 IDLE_RESOLVER,
-                ADMIN_USER);
+                ADMIN_USER,
+                KM_PM_USER);
         db.update("DELETE FROM app_user WHERE email LIKE ?", "%" + DOMAIN);
         db.update(
                 "DELETE FROM department WHERE public_id IN (?, ?, ?, ?)",
