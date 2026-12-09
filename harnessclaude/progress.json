@@ -813,7 +813,7 @@
         "kg-ports": "evaluating",
         "kg-signal-store": "evaluating",
         "kg-signal-listeners": "evaluating",
-        "kg-grouping": "pending",
+        "kg-grouping": "evaluating",
         "kg-list-api": "in-progress",
         "kg-detail-api": "pending",
         "kg-assign": "pending",
