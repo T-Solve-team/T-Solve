@@ -3023,5 +3023,7 @@
 {"ts":"2026-12-09T12:26:21.522Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.574Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.615Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":null,"to":"pending"}
+{"ts":"2026-12-09T16:05:20.443Z","type":"feature-status","module":"tracker","feature":"issue-assist-timeline","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T16:06:58.267Z","type":"module-status","module":"knowledge-gap","from":"planned","to":"implementing"}
 {"ts":"2026-12-09T16:06:58.324Z","type":"feature-status","module":"knowledge-gap","feature":"kg-contract","from":"pending","to":"in-progress"}
+{"ts":"2026-12-09T16:16:17.707Z","type":"feature-status","module":"tracker","feature":"issue-assist-timeline","from":"in-progress","to":"evaluating"}
