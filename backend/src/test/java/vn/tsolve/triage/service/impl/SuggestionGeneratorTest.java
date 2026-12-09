@@ -230,6 +230,7 @@ class SuggestionGeneratorTest {
                 "Steps " + n,
                 "Workaround " + n,
                 "Scope " + n,
+                "DEPARTMENT",
                 similarity);
     }
 
