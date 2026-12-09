@@ -809,7 +809,7 @@
       "currentPhase": "implement",
       "features": {
         "kg-contract": "evaluating",
-        "kg-schema": "in-progress",
+        "kg-schema": "evaluating",
         "kg-ports": "pending",
         "kg-signal-store": "pending",
         "kg-signal-listeners": "pending",
@@ -833,7 +833,7 @@
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-09T16:15:19.642Z",
+      "lastUpdated": "2026-12-09T16:22:21.524Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
