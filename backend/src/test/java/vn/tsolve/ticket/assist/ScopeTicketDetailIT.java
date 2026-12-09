@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,19 @@ class ScopeTicketDetailIT {
         account(db, MANAGER, "PROJECT_MANAGER");
         account(db, OUTSIDER, "TICKET_RESOLVER");
         account(db, UPDATER, "TICKET_RESOLVER");
+    }
+
+    // Tenant A is shared with other ITs (ProjectMembersIT lists at most 20 ACTIVE Resolvers): retire these accounts.
+    @AfterAll
+    static void retireAccounts() {
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "update app_user set status = 'DEACTIVATED' where id in (?, ?, ?, ?, ?)",
+                        DEPARTMENT_RESOLVER,
+                        PROJECT_RESOLVER,
+                        MANAGER,
+                        OUTSIDER,
+                        UPDATER);
     }
 
     private static void account(JdbcTemplate db, UUID id, String role) {

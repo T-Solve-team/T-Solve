@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,12 @@ class UpdateSolutionAuditIT {
                 insert into user_role(user_id, role, assigned_at) values (?, 'TICKET_RESOLVER', now())
                 on conflict do nothing
                 """, WRITER_ID);
+    }
+
+    // Tenant A is shared with other ITs (ProjectMembersIT lists at most 20 ACTIVE Resolvers): retire this account.
+    @AfterAll
+    static void retireAccount() {
+        TwoTenantDatabases.tenantA().update("update app_user set status = 'DEACTIVATED' where id = ?", WRITER_ID);
     }
 
     @BeforeEach
