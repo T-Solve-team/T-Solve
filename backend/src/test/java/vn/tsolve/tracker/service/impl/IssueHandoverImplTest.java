@@ -374,6 +374,7 @@ class IssueHandoverImplTest {
     void recordsActionFailedAndTellsManagersWhenNoJiraServiceAccount_AC_021_5() {
         givenIssueRow(ISSUE_KEY, SUMMARY);
         given(serviceAccount.current()).willReturn(Optional.empty());
+        given(ports.defaultResolver(PROJECT_ID)).willReturn(Optional.empty());
         given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
 
         HandoverResult result = service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "NEED_PERSON");
@@ -417,12 +418,60 @@ class IssueHandoverImplTest {
                         "failed:" + SUGGESTION_ID + ":JIRA_NOT_CONNECTED:NEED_PERSON");
     }
 
+    @Test
+    void keepsDefaultResolverRecordsActionFailedAndTellsManagersWhenNoJiraServiceAccount_AC_021_5() {
+        givenIssueRow(ISSUE_KEY, SUMMARY);
+        given(serviceAccount.current()).willReturn(Optional.empty());
+        given(ports.defaultResolver(PROJECT_ID)).willReturn(Optional.of(RESOLVER_A));
+        given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
+
+        HandoverResult result = service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "NEED_PERSON");
+
+        assertThat(result)
+                .isEqualTo(new HandoverResult(HandoverResult.Status.ACTION_FAILED, RESOLVER_A, "JIRA_NOT_CONNECTED"));
+        verifyNoInteractions(jira, jiraAccountLinks);
+        verify(recorder)
+                .record(
+                        ISSUE_KEY,
+                        IssueOutcome.HANDED_TO_PERSON,
+                        RESOLVER_A,
+                        List.of(
+                                new TimelineEvent(
+                                        TimelineEventType.HANDED_OVER,
+                                        NOW,
+                                        ActorType.SYSTEM,
+                                        null,
+                                        RESOLVER_A,
+                                        null,
+                                        null,
+                                        null,
+                                        "handover:NEED_PERSON"),
+                                new TimelineEvent(
+                                        TimelineEventType.ACTION_FAILED,
+                                        NOW,
+                                        ActorType.SYSTEM,
+                                        null,
+                                        null,
+                                        null,
+                                        "JIRA_NOT_CONNECTED",
+                                        null,
+                                        "handover-failed:NEED_PERSON")));
+        verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_A), "handover:" + SUGGESTION_ID + ":NEED_PERSON");
+        verify(notifier)
+                .actionFailed(
+                        NOTICE,
+                        Set.of(PM_ID),
+                        IssueAssistReasons.text("JIRA_NOT_CONNECTED"),
+                        "failed:" + SUGGESTION_ID + ":JIRA_NOT_CONNECTED:NEED_PERSON");
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {403, 404})
     void recordsActionFailedAndTellsManagersWhenJiraRefusesIssueRead_AC_021_5(int status) {
         givenIssueRow(ISSUE_KEY, SUMMARY);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY)).willThrow(new JiraRejectedException(status));
+        given(ports.defaultResolver(PROJECT_ID)).willReturn(Optional.empty());
         given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
 
         HandoverResult result = service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "REOPENED");
@@ -458,6 +507,55 @@ class IssueHandoverImplTest {
                                         "handover-failed:REOPENED")));
         verify(notifier, never()).handedOver(any(), any(), any());
         verify(notifier, never()).handedOver(any(), any(), any(), any());
+        verify(notifier)
+                .actionFailed(
+                        NOTICE,
+                        Set.of(PM_ID),
+                        IssueAssistReasons.text("JIRA_READ_REFUSED"),
+                        "failed:" + SUGGESTION_ID + ":JIRA_READ_REFUSED:REOPENED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {403, 404})
+    void keepsDefaultResolverRecordsActionFailedAndTellsManagersWhenJiraRefusesIssueRead_AC_021_5(int status) {
+        givenIssueRow(ISSUE_KEY, SUMMARY);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY)).willThrow(new JiraRejectedException(status));
+        given(ports.defaultResolver(PROJECT_ID)).willReturn(Optional.of(RESOLVER_A));
+        given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
+
+        HandoverResult result = service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "REOPENED");
+
+        assertThat(result)
+                .isEqualTo(new HandoverResult(HandoverResult.Status.ACTION_FAILED, RESOLVER_A, "JIRA_READ_REFUSED"));
+        verify(jira, never()).assign(any(), any(), any());
+        verify(recorder)
+                .record(
+                        ISSUE_KEY,
+                        IssueOutcome.HANDED_TO_PERSON,
+                        RESOLVER_A,
+                        List.of(
+                                new TimelineEvent(
+                                        TimelineEventType.HANDED_OVER,
+                                        NOW,
+                                        ActorType.SYSTEM,
+                                        null,
+                                        RESOLVER_A,
+                                        null,
+                                        null,
+                                        null,
+                                        "handover:REOPENED"),
+                                new TimelineEvent(
+                                        TimelineEventType.ACTION_FAILED,
+                                        NOW,
+                                        ActorType.SYSTEM,
+                                        null,
+                                        null,
+                                        null,
+                                        "JIRA_READ_REFUSED",
+                                        null,
+                                        "handover-failed:REOPENED")));
+        verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_A), "handover:" + SUGGESTION_ID + ":REOPENED");
         verify(notifier)
                 .actionFailed(
                         NOTICE,
@@ -572,6 +670,30 @@ class IssueHandoverImplTest {
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(serviceAccount, jira, jiraAccountLinks, ports, recorder, notifier);
+    }
+
+    @Test
+    void rejectsCauseLongerThan80CharactersWithoutReadingOrRecording_AC_021_1() {
+        String tooLongCause = "A".repeat(81);
+
+        assertThatThrownBy(() -> service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, tooLongCause))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageNotContaining(tooLongCause);
+
+        verifyNoInteractions(
+                suggestionResultRepository, serviceAccount, jira, jiraAccountLinks, ports, recorder, notifier);
+    }
+
+    @Test
+    void rejectsLowerCaseCauseWithoutReadingOrRecording_AC_021_1() {
+        String lowerCaseCause = "need_person";
+
+        assertThatThrownBy(() -> service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, lowerCaseCause))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageNotContaining(lowerCaseCause);
+
+        verifyNoInteractions(
+                suggestionResultRepository, serviceAccount, jira, jiraAccountLinks, ports, recorder, notifier);
     }
 
     @Test

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,9 @@ import vn.tsolve.tracker.service.JiraServiceAccount;
 public class IssueHandoverImpl implements IssueHandover {
 
     private static final Logger log = LoggerFactory.getLogger(IssueHandoverImpl.class);
+
+    private static final int MAX_CAUSE_LENGTH = 80;
+    private static final Pattern CAUSE_PATTERN = Pattern.compile("[A-Z_]+");
 
     private static final String REASON_JIRA_NOT_CONNECTED = "JIRA_NOT_CONNECTED";
     private static final String REASON_JIRA_READ_REFUSED = "JIRA_READ_REFUSED";
@@ -100,6 +104,10 @@ public class IssueHandoverImpl implements IssueHandover {
             throw new IllegalArgumentException("Hand-over cause is required");
         }
         String normalizedCause = cause.trim();
+        if (normalizedCause.length() > MAX_CAUSE_LENGTH
+                || !CAUSE_PATTERN.matcher(normalizedCause).matches()) {
+            throw new IllegalArgumentException("Hand-over cause must match [A-Z_]+ and be at most 80 characters");
+        }
 
         SuggestionResult row = suggestionResultRepository
                 .findByJiraIssueKey(issueKey)
@@ -110,8 +118,9 @@ public class IssueHandoverImpl implements IssueHandover {
         Optional<JiraAccount> account = serviceAccount.current();
         if (account.isEmpty()) {
             log.warn("Hand-over for {}: {}", issueKey, REASON_JIRA_NOT_CONNECTED);
+            UUID fallbackResolver = ports.defaultResolver(projectId).orElse(null);
             return recordActionFailed(
-                    row, outcome, normalizedCause, null, REASON_JIRA_NOT_CONNECTED, notice(row, null));
+                    row, outcome, normalizedCause, fallbackResolver, REASON_JIRA_NOT_CONNECTED, notice(row, null));
         }
 
         TrackerIssueState state;
@@ -119,7 +128,9 @@ public class IssueHandoverImpl implements IssueHandover {
             state = jira.issueState(account.get(), issueKey);
         } catch (JiraRejectedException e) {
             log.warn("Hand-over for {}: {} (status {})", issueKey, REASON_JIRA_READ_REFUSED, e.getStatus());
-            return recordActionFailed(row, outcome, normalizedCause, null, REASON_JIRA_READ_REFUSED, notice(row, null));
+            UUID fallbackResolver = ports.defaultResolver(projectId).orElse(null);
+            return recordActionFailed(
+                    row, outcome, normalizedCause, fallbackResolver, REASON_JIRA_READ_REFUSED, notice(row, null));
         } catch (JiraUnavailableException e) {
             log.warn(
                     "Hand-over for {} deferred: Jira issue read unavailable (status {})",
