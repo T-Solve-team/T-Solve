@@ -3021,3 +3021,4 @@
 {"ts":"2026-12-09T12:26:21.522Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.574Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.615Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":null,"to":"pending"}
+{"ts":"2026-12-09T14:55:33.052Z","type":"feature-status","module":"ai","feature":"ai-calls-counter","from":null,"to":"pending"}

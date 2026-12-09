@@ -676,9 +676,10 @@
         "draft-on-resolve": "evaluating",
         "merge-candidate": "evaluating",
         "sensitive-data-scan": "evaluating",
-        "batch-ai-fill": "evaluating"
+        "batch-ai-fill": "evaluating",
+        "ai-calls-counter": "pending"
       },
-      "lastUpdated": "2026-12-08T14:14:00.365Z",
+      "lastUpdated": "2026-12-09T14:55:33.051Z",
       "branch": "feat/ai",
       "repos": [
         "default"
