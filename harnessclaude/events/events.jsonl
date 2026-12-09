@@ -3021,3 +3021,12 @@
 {"ts":"2026-12-09T12:26:21.522Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.574Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.615Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":null,"to":"pending"}
+{"ts":"2026-12-09T16:12:18.195Z","type":"feature-status","module":"chatbot","feature":"classify-outcome-schema","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:12:18.513Z","type":"feature-status","module":"chatbot","feature":"merge-title-paging","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:12:18.799Z","type":"feature-status","module":"chatbot","feature":"cite-retry","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:12:19.085Z","type":"feature-status","module":"chatbot","feature":"marker-only-answer","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:12:19.457Z","type":"feature-status","module":"chatbot","feature":"answer-quality-kan-492","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:12:19.820Z","type":"feature-status","module":"chatbot","feature":"needs-update-citations","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:12:20.156Z","type":"feature-status","module":"chatbot","feature":"issue-access-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:12:20.445Z","type":"feature-status","module":"chatbot","feature":"create-issue-ui","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:12:20.850Z","type":"feature-status","module":"chatbot","feature":"chatbot-ask-for-project","from":"evaluating","to":"fixing"}
