@@ -17,12 +17,15 @@ import vn.tsolve.knowledgegap.entity.KnowledgeGapTopic;
 
 public interface KnowledgeGapTopicRepository extends JpaRepository<KnowledgeGapTopic, UUID> {
 
-    String SCOPE_AND_FILTERS = """
-            where (
+    String SCOPE_PREDICATE = """
+            (
                 :knowledgeManager = true
                 or t.assigneeId = :accountId
                 or (:hasManagedDepartments = true and t.departmentId in :managedDepartmentIds)
             )
+            """;
+
+    String SCOPE_AND_FILTERS = "where " + SCOPE_PREDICATE + """
               and (:filterStatus = false or t.status = :status)
               and (:assignedToMe = false or t.assigneeId = :accountId)
               and (:noDepartment = false or t.departmentId is null)
@@ -52,6 +55,23 @@ public interface KnowledgeGapTopicRepository extends JpaRepository<KnowledgeGapT
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from KnowledgeGapTopic t where t.id = :id")
     Optional<KnowledgeGapTopic> findByIdForUpdate(@Param("id") UUID id);
+
+    @Query("""
+            select t as topic, count(s.id) as recentCount
+            from KnowledgeGapTopic t
+            left join KnowledgeGapSignal s
+                on s.topicId = t.id and s.occurredAt >= :since
+            where t.id = :id
+              and """ + SCOPE_PREDICATE + """
+            group by t
+            """)
+    Optional<TopicRow> findVisibleById(
+            @Param("id") UUID id,
+            @Param("knowledgeManager") boolean knowledgeManager,
+            @Param("accountId") UUID accountId,
+            @Param("hasManagedDepartments") boolean hasManagedDepartments,
+            @Param("managedDepartmentIds") Set<UUID> managedDepartmentIds,
+            @Param("since") Instant since);
 
     @Query(
             value = """

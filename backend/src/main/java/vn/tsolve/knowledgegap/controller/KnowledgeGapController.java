@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,6 +19,7 @@ import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
 import vn.tsolve.knowledgegap.dto.GapListQuery;
+import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapResponse;
 import vn.tsolve.knowledgegap.service.KnowledgeGapQueryService;
 
@@ -78,5 +80,18 @@ public class KnowledgeGapController {
     public ResponseEntity<List<GapDepartmentResponse>> listKnowledgeGapDepartments(
             @AuthenticationPrincipal TSolveUser user) {
         return ResponseEntity.ok(queryService.departments(user));
+    }
+
+    @GetMapping("/{gapId}")
+    @Operation(
+            operationId = "getKnowledgeGap",
+            summary = "One Knowledge gap with its examples and link (knowledge-gap AC-003.5, AC-003.9).")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    @ApiResponse(responseCode = "403", description = "MSG08")
+    @ApiResponse(responseCode = "404", description = "MSG04")
+    public ResponseEntity<KnowledgeGapDetailResponse> getKnowledgeGap(
+            @PathVariable @Parameter(schema = @Schema(type = "string", format = "uuid")) String gapId,
+            @AuthenticationPrincipal TSolveUser user) {
+        return ResponseEntity.ok(queryService.detail(user, gapId));
     }
 }

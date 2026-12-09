@@ -2,10 +2,12 @@ package vn.tsolve.knowledgegap.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,6 +27,7 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
@@ -33,8 +36,14 @@ import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
 import vn.tsolve.knowledgegap.dto.GapListQuery;
 import vn.tsolve.knowledgegap.dto.GapPersonResponse;
+import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
+import vn.tsolve.knowledgegap.dto.KnowledgeGapExampleResponse;
+import vn.tsolve.knowledgegap.dto.KnowledgeGapLinkResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapResponse;
+import vn.tsolve.knowledgegap.entity.GapLinkType;
+import vn.tsolve.knowledgegap.entity.GapSignalKind;
 import vn.tsolve.knowledgegap.entity.GapStatus;
+import vn.tsolve.knowledgegap.exception.KnowledgeGapNotFoundException;
 import vn.tsolve.knowledgegap.service.KnowledgeGapQueryService;
 
 @WebMvcTest(
@@ -47,8 +56,11 @@ class KnowledgeGapControllerTest {
     private static final String PATH = "/api/v1/knowledge-gaps";
     private static final String DEPARTMENTS_PATH = PATH + "/departments";
     private static final UUID GAP_ID = UUID.fromString("80000000-0000-0000-0000-000000000001");
+    private static final String DETAIL_PATH = PATH + "/" + GAP_ID;
     private static final UUID DEPARTMENT_ID = UUID.fromString("80000000-0000-0000-0000-000000000002");
     private static final UUID ASSIGNEE_ID = UUID.fromString("80000000-0000-0000-0000-000000000003");
+    private static final UUID LINK_ID = UUID.fromString("80000000-0000-0000-0000-000000000004");
+    private static final UUID PREV_LINK_ID = UUID.fromString("80000000-0000-0000-0000-000000000005");
 
     @Autowired
     private MockMvc mvc;
@@ -130,6 +142,9 @@ class KnowledgeGapControllerTest {
         mvc.perform(get(DEPARTMENTS_PATH))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
+        mvc.perform(get(DETAIL_PATH))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
         verifyNoInteractions(queryService);
     }
 
@@ -140,6 +155,9 @@ class KnowledgeGapControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         mvc.perform(get(DEPARTMENTS_PATH))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(get(DETAIL_PATH))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(queryService);
@@ -154,7 +172,95 @@ class KnowledgeGapControllerTest {
         mvc.perform(get(DEPARTMENTS_PATH))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(get(DETAIL_PATH))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(queryService);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void returnsKnowledgeGapDetailMatchingContract_AC_003_5() throws Exception {
+        KnowledgeGapDetailResponse detail = new KnowledgeGapDetailResponse(
+                GAP_ID,
+                "VPN connection drops",
+                new GapDepartmentResponse(DEPARTMENT_ID, "IT"),
+                GapStatus.CLOSED,
+                true,
+                9,
+                4,
+                Instant.parse("2026-12-09T08:00:00Z"),
+                new GapPersonResponse(ASSIGNEE_ID, "Alice Nguyen"),
+                LocalDate.of(2026, 12, 15),
+                false,
+                Instant.parse("2026-11-01T08:00:00Z"),
+                List.of(
+                        new KnowledgeGapExampleResponse(
+                                "VPN drops on reconnect",
+                                GapSignalKind.ISSUE,
+                                Instant.parse("2026-12-09T08:00:00Z"),
+                                "SUP-42"),
+                        new KnowledgeGapExampleResponse(
+                                "How to fix VPN?",
+                                GapSignalKind.CHATBOT_WEB,
+                                Instant.parse("2026-12-08T08:00:00Z"),
+                                null)),
+                Instant.parse("2026-12-09T09:00:00Z"),
+                "Bob Tran",
+                new KnowledgeGapLinkResponse(GapLinkType.SOLUTION, LINK_ID, "VPN Fix Runbook"),
+                Instant.parse("2026-12-05T08:00:00Z"),
+                new KnowledgeGapLinkResponse(GapLinkType.WIKI_PAGE, PREV_LINK_ID, "Old VPN Guide"));
+        when(queryService.detail(any(), eq(GAP_ID.toString()))).thenReturn(detail);
+
+        mvc.perform(get(DETAIL_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(GAP_ID.toString()))
+                .andExpect(jsonPath("$.title").value("VPN connection drops"))
+                .andExpect(jsonPath("$.department.id").value(DEPARTMENT_ID.toString()))
+                .andExpect(jsonPath("$.department.name").value("IT"))
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.reopened").value(true))
+                .andExpect(jsonPath("$.signalCount").value(9))
+                .andExpect(jsonPath("$.signalCountLast30Days").value(4))
+                .andExpect(jsonPath("$.lastSignalAt").value("2026-12-09T08:00:00Z"))
+                .andExpect(jsonPath("$.assignee.id").value(ASSIGNEE_ID.toString()))
+                .andExpect(jsonPath("$.assignee.name").value("Alice Nguyen"))
+                .andExpect(jsonPath("$.dueDate").value("2026-12-15"))
+                .andExpect(jsonPath("$.overdue").value(false))
+                .andExpect(jsonPath("$.createdAt").value("2026-11-01T08:00:00Z"))
+                .andExpect(jsonPath("$.examples[0].text").value("VPN drops on reconnect"))
+                .andExpect(jsonPath("$.examples[0].kind").value("ISSUE"))
+                .andExpect(jsonPath("$.examples[0].occurredAt").value("2026-12-09T08:00:00Z"))
+                .andExpect(jsonPath("$.examples[0].issueKey").value("SUP-42"))
+                .andExpect(jsonPath("$.examples[1].kind").value("CHATBOT_WEB"))
+                .andExpect(jsonPath("$.examples[1].issueKey").isEmpty())
+                .andExpect(jsonPath("$.closedAt").value("2026-12-09T09:00:00Z"))
+                .andExpect(jsonPath("$.closedBy").value("Bob Tran"))
+                .andExpect(jsonPath("$.link.type").value("SOLUTION"))
+                .andExpect(jsonPath("$.link.id").value(LINK_ID.toString()))
+                .andExpect(jsonPath("$.link.title").value("VPN Fix Runbook"))
+                .andExpect(jsonPath("$.reopenedAt").value("2026-12-05T08:00:00Z"))
+                .andExpect(jsonPath("$.previousLink.type").value("WIKI_PAGE"))
+                .andExpect(jsonPath("$.previousLink.id").value(PREV_LINK_ID.toString()))
+                .andExpect(jsonPath("$.previousLink.title").value("Old VPN Guide"));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void answers404Msg04ForUnknownOrNonUuidGapId_Edge14_AC_003_9() throws Exception {
+        when(queryService.detail(any(), any())).thenThrow(new KnowledgeGapNotFoundException());
+
+        mvc.perform(get(DETAIL_PATH))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG04"));
+        mvc.perform(get(PATH + "/abc"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG04"));
+
+        verify(queryService).detail(any(), eq(GAP_ID.toString()));
+        verify(queryService).detail(any(), eq("abc"));
     }
 
     @Test
