@@ -810,7 +810,7 @@
       "features": {
         "kg-contract": "in-progress",
         "kg-schema": "pending",
-        "kg-ports": "pending",
+        "kg-ports": "in-progress",
         "kg-signal-store": "pending",
         "kg-signal-listeners": "pending",
         "kg-grouping": "pending",
@@ -833,7 +833,7 @@
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-09T16:06:58.323Z",
+      "lastUpdated": "2026-12-09T16:24:26.158Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
