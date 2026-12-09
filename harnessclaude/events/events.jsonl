@@ -2981,3 +2981,5 @@
 {"ts":"2026-12-09T08:15:43.379Z","type":"feature-status","module":"search","feature":"similar-solutions","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T08:15:43.900Z","type":"commit-recorded","module":"search","repo":"default","sha":"1f6db2cdbc2d0b23a8ddd5382b1c286b4aa09c9e"}
 {"ts":"2026-12-09T11:11:53.903Z","type":"spec-approved","module":"ticket-review","specHash":"aaef66b76ad1118f7c27e27a12e348c1bc237662403a16a7153daa7f6c82eb7e"}
+{"ts":"2026-12-09T11:53:52.420Z","type":"spec-approved","module":"ticket-review","specHash":"eb932b7bf27524129e408eb8c04b4a99524bcc8befbc5ec2516375e587a04da6"}
+{"ts":"2026-12-09T11:53:52.458Z","type":"spec-approved","module":"notification","specHash":"756bbdfb0bcdaa4bd6022b9160e7e144d94d868f0b14631af0d539dbc27692d3"}
