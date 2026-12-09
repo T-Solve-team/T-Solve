@@ -815,7 +815,7 @@
         "kg-signal-listeners": "evaluating",
         "kg-grouping": "evaluating",
         "kg-list-api": "evaluating",
-        "kg-detail-api": "in-progress",
+        "kg-detail-api": "evaluating",
         "kg-assign": "pending",
         "kg-notifier": "pending",
         "kg-close": "pending",
@@ -833,7 +833,7 @@
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-09T23:14:39.629Z",
+      "lastUpdated": "2026-12-09T23:15:51.515Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
