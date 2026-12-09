@@ -805,10 +805,35 @@
       }
     },
     "knowledge-gap": {
-      "status": "decomposed",
-      "currentPhase": "decompose",
-      "features": {},
-      "lastUpdated": "2026-12-05T10:47:58.982Z"
+      "status": "planned",
+      "currentPhase": "plan",
+      "features": {
+        "kg-contract": "pending",
+        "kg-schema": "pending",
+        "kg-ports": "pending",
+        "kg-signal-store": "pending",
+        "kg-signal-listeners": "pending",
+        "kg-grouping": "pending",
+        "kg-list-api": "pending",
+        "kg-detail-api": "pending",
+        "kg-assign": "pending",
+        "kg-notifier": "pending",
+        "kg-close": "pending",
+        "kg-reopen": "pending",
+        "kg-rename": "pending",
+        "kg-handover": "pending",
+        "kg-open-count": "pending",
+        "kg-web-shell": "pending",
+        "kg-web-list": "pending",
+        "kg-web-detail": "pending",
+        "kg-web-assign-rename": "pending",
+        "kg-web-close": "pending",
+        "kg-web-live": "pending",
+        "kg-adapter-identity": "pending",
+        "kg-adapter-solution-links": "pending",
+        "kg-adapter-wiki-links": "pending"
+      },
+      "lastUpdated": "2026-12-09T12:26:21.614Z"
     }
   },
   "dependencies": {},
