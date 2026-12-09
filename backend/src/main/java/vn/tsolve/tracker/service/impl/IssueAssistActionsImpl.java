@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,8 +34,17 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
 
     private static final Logger log = LoggerFactory.getLogger(IssueAssistActionsImpl.class);
 
+    private static final int MAX_ISSUE_KEY_LENGTH = 50;
+    private static final Pattern ISSUE_KEY_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]+-[0-9]+$");
+    private static final String DUPLICATE_LINK_TYPE = "Duplicate";
+    private static final String DUPLICATE_CONFIRMED = "CONFIRMED";
+    private static final String DEDUPE_DUPLICATE_LINKED = "duplicate-linked";
     private static final String REASON_RESOLVER_NOT_LINKED = "RESOLVER_NOT_LINKED";
     private static final String REASON_ASSIGNEE_REFUSED = "ASSIGNEE_REFUSED";
+    private static final String REASON_JIRA_NOT_CONNECTED = "JIRA_NOT_CONNECTED";
+    private static final String REASON_DUPLICATE_LINK_TYPE_MISSING = "DUPLICATE_LINK_TYPE_MISSING";
+    private static final String REASON_JIRA_REFUSED = "JIRA_REFUSED";
+    private static final String REASON_JIRA_UNAVAILABLE = "JIRA_UNAVAILABLE";
 
     private final SuggestionResultRepository suggestionResultRepository;
     private final JiraServiceAccount serviceAccount;
@@ -133,6 +143,101 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
         Instant now = clock.instant();
         TimelineEvent reassigned = reassignedEvent(now, actorAccountId, resolverAccountId, previousResolverId);
         recorder.record(issueKey, null, resolverAccountId, List.of(reassigned));
+    }
+
+    @Override
+    public void confirmDuplicate(String issueKey, String duplicateOfKey) {
+        requireValidIssueKey(issueKey, "Issue key");
+        requireValidIssueKey(duplicateOfKey, "Duplicate issue key");
+        if (issueKey.equals(duplicateOfKey)) {
+            throw new IllegalArgumentException("Duplicate issue key must differ from issue key");
+        }
+
+        SuggestionResult row = suggestionResultRepository
+                .findByJiraIssueKey(issueKey)
+                .orElseThrow(() -> new IssueAssistActionException(Failure.NOT_FOUND, issueKey));
+        if (DUPLICATE_CONFIRMED.equals(row.getDuplicateDecision())) {
+            return;
+        }
+
+        Optional<JiraAccount> account = serviceAccount.current();
+        if (account.isEmpty()) {
+            log.warn("Confirm duplicate unavailable for {}: {}", issueKey, REASON_JIRA_NOT_CONNECTED);
+            recordDuplicateActionFailed(issueKey, REASON_JIRA_NOT_CONNECTED);
+            throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
+        }
+
+        Optional<String> linkType;
+        try {
+            linkType = jira.issueLinkType(account.get(), DUPLICATE_LINK_TYPE);
+        } catch (JiraRejectedException e) {
+            String reason = jiraRefusedReason(e.getStatus());
+            log.warn("Confirm duplicate failed for {}: {} (status {})", issueKey, reason, e.getStatus());
+            recordDuplicateActionFailed(issueKey, reason);
+            throw new IssueAssistActionException(Failure.JIRA_REFUSED, issueKey);
+        } catch (JiraUnavailableException e) {
+            log.warn(
+                    "Confirm duplicate unavailable for {}: {} (status {})",
+                    issueKey,
+                    REASON_JIRA_UNAVAILABLE,
+                    e.getStatus() == 0 ? "none" : e.getStatus());
+            recordDuplicateActionFailed(issueKey, REASON_JIRA_UNAVAILABLE);
+            throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
+        }
+        if (linkType.isEmpty()) {
+            log.warn("Confirm duplicate failed for {}: {}", issueKey, REASON_DUPLICATE_LINK_TYPE_MISSING);
+            recordDuplicateActionFailed(issueKey, REASON_DUPLICATE_LINK_TYPE_MISSING);
+            throw new IssueAssistActionException(Failure.LINK_TYPE_MISSING, issueKey);
+        }
+
+        try {
+            jira.linkIssues(account.get(), linkType.get(), issueKey, duplicateOfKey);
+        } catch (JiraRejectedException e) {
+            String reason = jiraRefusedReason(e.getStatus());
+            log.warn("Confirm duplicate failed for {}: {} (status {})", issueKey, reason, e.getStatus());
+            recordDuplicateActionFailed(issueKey, reason);
+            throw new IssueAssistActionException(Failure.JIRA_REFUSED, issueKey);
+        } catch (JiraUnavailableException e) {
+            log.warn(
+                    "Confirm duplicate unavailable for {}: {} (status {})",
+                    issueKey,
+                    REASON_JIRA_UNAVAILABLE,
+                    e.getStatus() == 0 ? "none" : e.getStatus());
+            recordDuplicateActionFailed(issueKey, REASON_JIRA_UNAVAILABLE);
+            throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
+        }
+
+        Instant now = clock.instant();
+        TimelineEvent linked = new TimelineEvent(
+                TimelineEventType.DUPLICATE_LINKED,
+                now,
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                null,
+                null,
+                DEDUPE_DUPLICATE_LINKED);
+        recorder.record(issueKey, null, null, List.of(linked));
+    }
+
+    private void recordDuplicateActionFailed(String issueKey, String reason) {
+        Instant now = clock.instant();
+        TimelineEvent actionFailed = new TimelineEvent(
+                TimelineEventType.ACTION_FAILED, now, ActorType.SYSTEM, null, null, null, reason, null, null);
+        recorder.record(issueKey, null, null, List.of(actionFailed));
+    }
+
+    private static void requireValidIssueKey(String key, String label) {
+        if (key == null
+                || key.length() > MAX_ISSUE_KEY_LENGTH
+                || !ISSUE_KEY_PATTERN.matcher(key).matches()) {
+            throw new IllegalArgumentException(label + " is invalid");
+        }
+    }
+
+    private static String jiraRefusedReason(int status) {
+        return status > 0 ? REASON_JIRA_REFUSED + "_" + status : REASON_JIRA_REFUSED;
     }
 
     private void recordReassignActionFailed(
