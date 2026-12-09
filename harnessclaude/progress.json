@@ -808,8 +808,8 @@
       "status": "implementing",
       "currentPhase": "implement",
       "features": {
-        "kg-contract": "in-progress",
-        "kg-schema": "pending",
+        "kg-contract": "evaluating",
+        "kg-schema": "evaluating",
         "kg-ports": "evaluating",
         "kg-signal-store": "pending",
         "kg-signal-listeners": "pending",
