@@ -46,6 +46,8 @@ tags:
     description: The bell and the notification list of the signed-in Account (notification STORY-002, STORY-003).
   - name: knowledge-gap
     description: Knowledge gaps, topics of questions the knowledge could not answer (knowledge-gap STORY-003 to STORY-007).
+  - name: issue-assist
+    description: Issue Assist actions on Jira issues (tracker STORY-021).
 paths:
   /api/v1/wiki/spaces/{spaceId}/settings:
     get:
@@ -4032,6 +4034,45 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}/resolver:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        description: The Jira issue key, e.g. ITSUP-1031.
+        schema:
+          type: string
+          maxLength: 50
+          pattern: '^[A-Z][A-Z0-9_]+-[0-9]+$'
+    put:
+      tags: [issue-assist]
+      operationId: reassignIssueResolver
+      summary: Reassigns the Issue's Resolver in Jira and records REASSIGNED (tracker AC-021.3, AC-021.4).
+      description: >
+        Signed-in Project Manager of the Issue's Project only; the target must be a Resolver of that Project,
+        else 403 MSG08 and nothing changes. Sets the Jira assignee outside any transaction; if Jira refuses or the
+        Resolver has no linked Jira account, keeps the Resolver in T-Solve, records ACTION_FAILED and notifies the
+        Project Managers (AC-021.5). Malformed issueKey = 400 MSG06; missing resolverId = 400 MSG01; unknown
+        issueKey = 404 MSG04; Jira unavailable = 503 MSG06.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReassignRequest'
+      responses:
+        '204':
+          description: Resolver reassigned.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     forgeInvocationToken:
@@ -7108,5 +7149,12 @@ components:
           type: string
           enum: [SOLUTION, WIKI_PAGE]
         linkId:
+          type: string
+          format: uuid
+    ReassignRequest:
+      type: object
+      required: [resolverId]
+      properties:
+        resolverId:
           type: string
           format: uuid
