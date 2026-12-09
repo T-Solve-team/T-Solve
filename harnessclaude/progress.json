@@ -338,17 +338,17 @@
         "update-solution-backend": "passing",
         "solution-versions-detail": "passing",
         "update-solution-web": "fixing",
-        "scope-aware-ticket-detail": "pending",
+        "scope-aware-ticket-detail": "evaluating",
         "solution-uses": "pending",
         "solution-uses-tracker": "pending"
       },
-      "lastUpdated": "2026-12-09T18:54:39.077Z",
+      "lastUpdated": "2026-12-09T20:28:16.084Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "e20b07bdfa01f43eaa0f0af0ac17e42129403bf0"
+        "default": "1166d77b2f872a7b84bbf6da86c797b02d647d6a"
       }
     },
     "search": {
