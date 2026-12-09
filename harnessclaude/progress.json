@@ -391,15 +391,15 @@
         "solutions-search-scope": "evaluating",
         "solutions-filter-options": "evaluating",
         "retrieval-solution-scope": "evaluating",
-        "similar-solutions": "pending"
+        "similar-solutions": "evaluating"
       },
-      "lastUpdated": "2026-12-09T08:04:56.636Z",
+      "lastUpdated": "2026-12-09T08:15:43.899Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "6288117ab5c241d623a7ce92f8761476bf2f96fa"
+        "default": "1f6db2cdbc2d0b23a8ddd5382b1c286b4aa09c9e"
       }
     },
     "triage": {

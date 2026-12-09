@@ -2977,3 +2977,6 @@
 {"ts":"2026-12-09T07:58:53.570Z","type":"feature-status","module":"search","feature":"retrieval-solution-scope","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T08:04:56.165Z","type":"feature-status","module":"search","feature":"retrieval-solution-scope","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T08:04:56.638Z","type":"commit-recorded","module":"search","repo":"default","sha":"6288117ab5c241d623a7ce92f8761476bf2f96fa"}
+{"ts":"2026-12-09T08:05:40.687Z","type":"feature-status","module":"search","feature":"similar-solutions","from":"pending","to":"in-progress"}
+{"ts":"2026-12-09T08:15:43.379Z","type":"feature-status","module":"search","feature":"similar-solutions","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-09T08:15:43.900Z","type":"commit-recorded","module":"search","repo":"default","sha":"1f6db2cdbc2d0b23a8ddd5382b1c286b4aa09c9e"}
