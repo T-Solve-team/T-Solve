@@ -76,11 +76,7 @@ public class GapSignalServiceImpl implements GapSignalService {
             }
         } catch (RuntimeException failure) {
             // Never pass the exception object to SLF4J: its message may quote question text or SQL parameters.
-            log.error(
-                    "Knowledge gap signal not recorded: {} workspace={} ({})",
-                    input.kind(),
-                    workspaceIdForLog(),
-                    failure.getClass().getSimpleName());
+            log.error("Knowledge gap signal not recorded: {} workspace={}", input.kind(), workspaceIdForLog());
         }
         return storedId;
     }

@@ -12,6 +12,7 @@ import vn.tsolve.worker.service.WebJobQueue;
  * falling back to {@link WebJobQueue} in web-only processes (AC-001.3, Edge 38).
  */
 @Component
+// Public only for the knowledgegap tests.
 public class GapJobQueue {
 
     public static final String GROUP_JOB_TYPE = "knowledge-gap.group";

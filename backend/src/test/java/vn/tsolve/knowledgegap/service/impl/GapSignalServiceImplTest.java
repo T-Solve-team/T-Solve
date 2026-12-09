@@ -266,7 +266,8 @@ class GapSignalServiceImplTest {
             assertThat(event.getFormattedMessage())
                     .contains("CHATBOT_JIRA_APP")
                     .contains(workspaceId.toString())
-                    .contains("DataAccessResourceFailureException")
+                    .doesNotContain("DataAccessResourceFailureException")
+                    .doesNotContain("Failed insert")
                     .doesNotContain(SECRET_QUESTION)
                     .doesNotContain("0.12345")
                     .doesNotContain("ans-err");
@@ -293,7 +294,8 @@ class GapSignalServiceImplTest {
             assertThat(event.getFormattedMessage())
                     .contains("CHATBOT_WEB")
                     .contains(workspaceId.toString())
-                    .contains("IllegalStateException")
+                    .doesNotContain("IllegalStateException")
+                    .doesNotContain("Jobs database offline")
                     .doesNotContain(SECRET_QUESTION)
                     .doesNotContain("0.12345")
                     .doesNotContain("ans-qfail");

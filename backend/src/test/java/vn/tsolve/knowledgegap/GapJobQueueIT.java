@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -65,7 +64,10 @@ class GapJobQueueIT {
     void queuesJobForRequestWorkspaceWhenAfterCommitRunsOnUnboundThread_Edge38_AC_001_3() {
         UUID workspaceA = UUID.randomUUID();
         UUID signalId = UUID.randomUUID();
-        AtomicReference<UUID> enqueuedJobId = new AtomicReference<>();
+
+        KnowledgeGapSignalRepository signals = mock(KnowledgeGapSignalRepository.class);
+        when(signals.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(Optional.of(signalId));
 
         new ApplicationContextRunner()
                 .withUserConfiguration(
@@ -73,8 +75,10 @@ class GapJobQueueIT {
                         CatalogWorkerTenantService.class,
                         AcceptingKnownWorkspaces.class,
                         GapJobQueue.class,
+                        GapSignalServiceImpl.class,
                         GroupingHandlerStub.class,
-                        AfterCommitQueueConfig.class)
+                        AfterCommitRecordConfig.class)
+                .withBean(KnowledgeGapSignalRepository.class, () -> signals)
                 .withBean(
                         WorkspaceCatalog.class,
                         () -> new FixedWorkspaceCatalog(Map.of(workspaceA, WorkspaceStatus.ACTIVE)))
@@ -84,26 +88,33 @@ class GapJobQueueIT {
                     TenantContext tenantContext = context.getBean(TenantContext.class);
                     assertThat(tenantContext.currentWorkspaceId()).isEmpty();
 
-                    AfterCommitQueueListener listener = context.getBean(AfterCommitQueueListener.class);
-                    ApplicationEventPublisher events = context;
+                    AfterCommitRecordListener listener = context.getBean(AfterCommitRecordListener.class);
                     TransactionTemplate tx = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+                    GapSignalInput input = new GapSignalInput(
+                            GapSignalKind.CHATBOT_WEB,
+                            "ans-unbound-" + signalId,
+                            List.of(),
+                            null,
+                            "Question stored on unbound thread",
+                            unitVector(),
+                            Instant.now());
 
-                    tx.executeWithoutResult(status -> events.publishEvent(new SignalCommittedEvent(signalId)));
+                    tx.executeWithoutResult(status -> context.publishEvent(new RecordSignalEvent(input)));
 
                     assertThat(listener.ran()).isTrue();
                     assertThat(listener.unboundWhenEntered()).isTrue();
+                    assertThat(listener.recordedId()).contains(signalId);
                     assertThat(tenantContext.currentWorkspaceId()).isEmpty();
-                    enqueuedJobId.set(listener.jobId());
                 });
 
-        assertThat(enqueuedJobId.get()).isNotNull();
-        String json = jobsJdbc()
-                .queryForObject(
-                        "select jobasjson from jobrunr_jobs where id::text = ?",
+        List<String> matchingJobs = jobsJdbc()
+                .queryForList(
+                        "select jobasjson from jobrunr_jobs where jobasjson like ?",
                         String.class,
-                        enqueuedJobId.get().toString());
+                        "%" + signalId + "%");
+        assertThat(matchingJobs).hasSize(1);
         assertThat(new JobMapper(new JacksonJsonMapper())
-                        .deserializeJob(json)
+                        .deserializeJob(matchingJobs.getFirst())
                         .getJobDetails()
                         .getJobParameterValues())
                 .containsExactly(new TenantJobRequest(workspaceA, GapJobQueue.GROUP_JOB_TYPE, signalId));
@@ -148,15 +159,13 @@ class GapJobQueueIT {
                         AfterCommitRecordListener listener = context.getBean(AfterCommitRecordListener.class);
                         TransactionTemplate tx =
                                 new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-                        float[] vector = new float[GapVectors.DIMENSIONS];
-                        vector[0] = 1f;
                         GapSignalInput input = new GapSignalInput(
                                 GapSignalKind.CHATBOT_WEB,
                                 "ans-unbound-" + signalId,
                                 List.of(),
                                 null,
                                 secretQuestion,
-                                vector,
+                                unitVector(),
                                 Instant.now());
 
                         tx.executeWithoutResult(status -> context.publishEvent(new RecordSignalEvent(input)));
@@ -171,7 +180,8 @@ class GapJobQueueIT {
                 assertThat(event.getFormattedMessage())
                         .contains("CHATBOT_WEB")
                         .contains("workspace=unbound")
-                        .contains("IllegalStateException")
+                        .doesNotContain("IllegalStateException")
+                        .doesNotContain("Enqueue requires a bound workspace")
                         .doesNotContain(secretQuestion);
                 assertThat(event.getThrowableProxy()).isNull();
             });
@@ -202,7 +212,11 @@ class GapJobQueueIT {
         return new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword()));
     }
 
-    record SignalCommittedEvent(UUID signalId) {}
+    private static float[] unitVector() {
+        float[] vector = new float[GapVectors.DIMENSIONS];
+        vector[0] = 1f;
+        return vector;
+    }
 
     record RecordSignalEvent(GapSignalInput input) {}
 
@@ -225,21 +239,6 @@ class GapJobQueueIT {
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableTransactionManagement
-    static class AfterCommitQueueConfig {
-
-        @Bean
-        PlatformTransactionManager transactionManager() {
-            return new InMemoryTransactionManager();
-        }
-
-        @Bean
-        AfterCommitQueueListener afterCommitQueueListener(GapJobQueue jobQueue, TenantContext tenantContext) {
-            return new AfterCommitQueueListener(jobQueue, tenantContext);
-        }
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    @EnableTransactionManagement
     static class AfterCommitRecordConfig {
 
         @Bean
@@ -254,45 +253,13 @@ class GapJobQueueIT {
         }
     }
 
-    static class AfterCommitQueueListener {
-
-        private final GapJobQueue jobQueue;
-        private final TenantContext tenantContext;
-        private final AtomicBoolean ran = new AtomicBoolean();
-        private final AtomicBoolean unboundWhenEntered = new AtomicBoolean();
-        private final AtomicReference<UUID> jobId = new AtomicReference<>();
-
-        AfterCommitQueueListener(GapJobQueue jobQueue, TenantContext tenantContext) {
-            this.jobQueue = jobQueue;
-            this.tenantContext = tenantContext;
-        }
-
-        @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-        public void onCommitted(SignalCommittedEvent event) {
-            unboundWhenEntered.set(tenantContext.currentWorkspaceId().isEmpty());
-            jobId.set(jobQueue.enqueueGrouping(event.signalId()));
-            ran.set(true);
-        }
-
-        boolean ran() {
-            return ran.get();
-        }
-
-        boolean unboundWhenEntered() {
-            return unboundWhenEntered.get();
-        }
-
-        UUID jobId() {
-            return jobId.get();
-        }
-    }
-
     static class AfterCommitRecordListener {
 
         private final GapSignalService signalService;
         private final TenantContext tenantContext;
         private final AtomicBoolean ran = new AtomicBoolean();
         private final AtomicBoolean unboundWhenEntered = new AtomicBoolean();
+        private final AtomicReference<Optional<UUID>> recordedId = new AtomicReference<>(Optional.empty());
 
         AfterCommitRecordListener(GapSignalService signalService, TenantContext tenantContext) {
             this.signalService = signalService;
@@ -302,7 +269,7 @@ class GapJobQueueIT {
         @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
         public void onCommitted(RecordSignalEvent event) {
             unboundWhenEntered.set(tenantContext.currentWorkspaceId().isEmpty());
-            signalService.record(event.input());
+            recordedId.set(signalService.record(event.input()));
             ran.set(true);
         }
 
@@ -312,6 +279,10 @@ class GapJobQueueIT {
 
         boolean unboundWhenEntered() {
             return unboundWhenEntered.get();
+        }
+
+        Optional<UUID> recordedId() {
+            return recordedId.get();
         }
     }
 

@@ -9,6 +9,8 @@ public interface GapSignalService {
 
     /**
      * Validates and persists a signal in a new transaction, then queues {@code knowledge-gap.group} after commit.
+     * Recording commits in its own transaction, independent of any caller transaction, queues the grouping job after
+     * that commit, and is meant to be called from after-commit listeners.
      *
      * @return the newly stored signal id, or empty when ignored, duplicate, or storing failed
      */

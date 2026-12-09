@@ -100,7 +100,8 @@ class GapJobQueueTest {
                 assertThat(event.getFormattedMessage())
                         .contains("ISSUE")
                         .contains(workspaceId.toString())
-                        .contains("IllegalStateException")
+                        .doesNotContain("IllegalStateException")
+                        .doesNotContain("No worker job queue configured")
                         .doesNotContain("Private issue text");
                 assertThat(event.getThrowableProxy()).isNull();
             });
