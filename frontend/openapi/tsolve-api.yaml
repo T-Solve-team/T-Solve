@@ -4344,6 +4344,7 @@ components:
           PROJECT_MEMBER_CHANGE,
           FOLDER_CHANGE,
           KNOWLEDGE_SOURCE_CHANGE,
+          WORKSPACE_RESTORED,
         ]
     AuditEntry:
       type: object
