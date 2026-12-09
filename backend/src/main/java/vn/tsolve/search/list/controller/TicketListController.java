@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.search.list.dto.SolutionFilterOptionsResponse;
 import vn.tsolve.search.list.dto.TicketListQuery;
 import vn.tsolve.search.list.dto.TicketSummaryResponse;
 import vn.tsolve.search.list.service.TicketListService;
@@ -51,5 +52,14 @@ public class TicketListController {
         return ResponseEntity.ok(new PagedModel<>(tickets.list(
                 user,
                 new TicketListQuery(keyword, departmentId, projectId, source, status, scope, mine, page, size, sort))));
+    }
+
+    @GetMapping("/filter-options")
+    @PreAuthorize("hasAnyRole('" + Roles.TICKET_RESOLVER + "','" + Roles.PROJECT_MANAGER + "')")
+    @Operation(operationId = "getSolutionFilterOptions", summary = "Projects and Departments of visible Solutions")
+    @ApiResponse(responseCode = "403", description = "MSG08")
+    public ResponseEntity<SolutionFilterOptionsResponse> getSolutionFilterOptions(
+            @AuthenticationPrincipal TSolveUser user) {
+        return ResponseEntity.ok(tickets.filterOptions(user));
     }
 }

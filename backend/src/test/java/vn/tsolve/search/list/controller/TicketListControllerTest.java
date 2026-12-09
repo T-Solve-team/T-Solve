@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +35,7 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.search.list.dto.SolutionFilterOptionsResponse;
 import vn.tsolve.search.list.dto.TicketListQuery;
 import vn.tsolve.search.list.dto.TicketSummaryResponse;
 import vn.tsolve.search.list.mapper.TicketSummaryMapper;
@@ -51,6 +53,7 @@ import vn.tsolve.search.scope.service.VisibleScope;
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
 class TicketListControllerTest {
     private static final String PATH = "/api/v1/tickets";
+    private static final String FILTER_OPTIONS_PATH = PATH + "/filter-options";
     private static final UUID TICKET = UUID.fromString("70000000-0000-0000-0000-000000000001");
     private static final UUID PROJECT = UUID.fromString("70000000-0000-0000-0000-000000000002");
     private static final UUID DEPARTMENT = UUID.fromString("70000000-0000-0000-0000-000000000003");
@@ -104,6 +107,59 @@ class TicketListControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(tickets);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void returnsFilterOptionsWithPublicIds_AC_013_1() throws Exception {
+        when(tickets.filterOptions(any()))
+                .thenReturn(new SolutionFilterOptionsResponse(
+                        List.of(new TicketProjectRef(PROJECT, "ITSUP")),
+                        List.of(new TicketDepartmentRef(DEPARTMENT, "IT"))));
+
+        mvc.perform(get(FILTER_OPTIONS_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projects[0].projectId").value(PROJECT.toString()))
+                .andExpect(jsonPath("$.projects[0].name").value("ITSUP"))
+                .andExpect(jsonPath("$.departments[0].departmentId").value(DEPARTMENT.toString()))
+                .andExpect(jsonPath("$.departments[0].name").value("IT"));
+
+        verify(tickets)
+                .filterOptions(new TSolveUser(
+                        UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                        "user@example.test",
+                        "Test User",
+                        Set.of(Role.TICKET_RESOLVER)));
+    }
+
+    @Test
+    void rejectsFilterOptionsWithoutSession_AC_013_2() throws Exception {
+        mvc.perform(get(FILTER_OPTIONS_PATH))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        verifyNoInteractions(tickets);
+    }
+
+    @Test
+    @WithTSolveUser
+    void rejectsFilterOptionsForEmployee_AC_013_2() throws Exception {
+        mvc.perform(get(FILTER_OPTIONS_PATH))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(tickets);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void returnsTwoEmptyArraysForProjectManagerWithNoOptions_AC_013_3() throws Exception {
+        when(tickets.filterOptions(any())).thenReturn(new SolutionFilterOptionsResponse(List.of(), List.of()));
+
+        mvc.perform(get(FILTER_OPTIONS_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projects").isArray())
+                .andExpect(jsonPath("$.projects").isEmpty())
+                .andExpect(jsonPath("$.departments").isArray())
+                .andExpect(jsonPath("$.departments").isEmpty());
     }
 
     @Test
