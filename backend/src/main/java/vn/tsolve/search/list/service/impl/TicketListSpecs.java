@@ -15,7 +15,8 @@ final class TicketListSpecs {
 
     static Specification<SearchTicket> visible(Scope scope) {
         return (ticket, query, builder) -> {
-            // Keep the Solution scope rules in sync with Feedback's Published check.
+            // Keep the Solution scope rules in sync with TicketRankingRepository.FILTERS and Feedback's Published
+            // check.
             Predicate usable = builder.or(
                     builder.equal(ticket.get("solutionScope"), "COMPANY"),
                     builder.and(
