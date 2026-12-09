@@ -15,4 +15,6 @@ public interface KnowledgeGapQueryService {
     KnowledgeGapDetailResponse detail(TSolveUser user, String gapId);
 
     List<GapDepartmentResponse> departments(TSolveUser user);
+
+    List<AssigneeOption> assignees(String q);
 }
