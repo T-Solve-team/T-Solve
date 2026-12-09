@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
@@ -19,6 +20,8 @@ import vn.tsolve.tracker.service.IssueAssistRecorder;
 public class IssueAssistRecorderImpl implements IssueAssistRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(IssueAssistRecorderImpl.class);
+    private static final int MAX_TEXT_LENGTH = 500;
+    private static final int MAX_REASON_LENGTH = 40;
 
     private final SuggestionResultRepository suggestionResultRepository;
     private final IssueAssistEventRepository eventRepository;
@@ -42,17 +45,10 @@ public class IssueAssistRecorderImpl implements IssueAssistRecorder {
                 .findByJiraIssueKey(issueKey)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown issue key: " + issueKey));
         UUID suggestionId = result.getId();
-
-        if (outcome != null) {
-            suggestionResultRepository.updateOutcome(suggestionId, outcome);
-            log.info("Updated issue assist outcome: issueKey={}, outcome={}", issueKey, outcome);
-        }
-        if (resolverId != null) {
-            suggestionResultRepository.updateResolver(suggestionId, resolverId);
-            log.info("Updated issue assist resolver: issueKey={}, resolverId={}", issueKey, resolverId);
-        }
+        String countdownState = result.getCountdownState();
 
         Instant commentedAt = null;
+        int insertedCount = 0;
         for (TimelineEvent event : toRecord) {
             int inserted = eventRepository.insertIfAbsent(
                     suggestionId,
@@ -66,6 +62,7 @@ public class IssueAssistRecorderImpl implements IssueAssistRecorder {
                     event.text(),
                     event.dedupeKey());
             if (inserted > 0) {
+                insertedCount++;
                 log.info("Recorded issue assist event: issueKey={}, type={}", issueKey, event.type());
                 if (event.type() == TimelineEventType.COMMENTED && commentedAt == null) {
                     commentedAt = event.at();
@@ -75,7 +72,20 @@ public class IssueAssistRecorderImpl implements IssueAssistRecorder {
             }
         }
 
-        if (commentedAt != null) {
+        if (!toRecord.isEmpty() && insertedCount == 0) {
+            return;
+        }
+
+        if (outcome != null) {
+            suggestionResultRepository.updateOutcome(suggestionId, outcome);
+            log.info("Updated issue assist outcome: issueKey={}, outcome={}", issueKey, outcome);
+        }
+        if (resolverId != null) {
+            suggestionResultRepository.updateResolver(suggestionId, resolverId);
+            log.info("Updated issue assist resolver: issueKey={}, resolverId={}", issueKey, resolverId);
+        }
+        if (commentedAt != null && countdownState == null) {
+            // AC-016.3 allows one Automatic comment per Issue; never restart a STOPPED or FINISHED countdown.
             suggestionResultRepository.markCountdownPending(suggestionId, commentedAt);
         }
         if (outcome != null && outcome != IssueOutcome.WAITING_FOR_REPORTER) {
@@ -97,9 +107,18 @@ public class IssueAssistRecorderImpl implements IssueAssistRecorder {
             if (event.actorType() == null) {
                 throw new IllegalArgumentException("Actor type is required");
             }
+            if (event.actorType() == ActorType.ACCOUNT && event.actorAccountId() == null) {
+                throw new IllegalArgumentException("Actor account id is required for ACCOUNT actor");
+            }
+            if (event.reason() != null && event.reason().length() > MAX_REASON_LENGTH) {
+                throw new IllegalArgumentException("Event reason exceeds " + MAX_REASON_LENGTH + " characters");
+            }
             // AC-021.7: text is stored only for the Reporter's one-line answer comment; never echo it in the error.
             if (event.text() != null && event.type() != TimelineEventType.ANSWERED) {
                 throw new IllegalArgumentException("Event text is allowed only for ANSWERED");
+            }
+            if (event.text() != null && event.text().length() > MAX_TEXT_LENGTH) {
+                throw new IllegalArgumentException("Event text exceeds " + MAX_TEXT_LENGTH + " characters");
             }
         }
     }

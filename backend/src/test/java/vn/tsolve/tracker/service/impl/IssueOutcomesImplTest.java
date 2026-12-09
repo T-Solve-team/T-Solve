@@ -47,7 +47,7 @@ class IssueOutcomesImplTest {
     private AccountDirectory accountDirectory;
 
     @Test
-    void AC_021_6_returnsOutcomeAndResolverNameFromAccountDirectory() {
+    void returnsOutcomeAndResolverNameFromAccountDirectory_AC_021_6() {
         SuggestionResult row = mock(SuggestionResult.class);
         given(row.getOutcome()).willReturn(IssueOutcome.HANDED_TO_PERSON);
         given(row.getResolverId()).willReturn(RESOLVER_A);
@@ -65,7 +65,7 @@ class IssueOutcomesImplTest {
     }
 
     @Test
-    void AC_021_6_returnsEmptyForUnknownIssueKey() {
+    void returnsEmptyForUnknownIssueKey_AC_021_6() {
         given(suggestionResultRepository.findByJiraIssueKey("ITSUP-404")).willReturn(Optional.empty());
 
         assertThat(service().of("ITSUP-404")).isEmpty();
@@ -74,7 +74,7 @@ class IssueOutcomesImplTest {
     }
 
     @Test
-    void AC_021_6_returnsNullResolverNameWhenNoResolverOrUnknownAccount() {
+    void returnsNullResolverNameWhenNoResolverOrUnknownAccount_AC_021_6() {
         SuggestionResult unassigned = mock(SuggestionResult.class);
         given(unassigned.getOutcome()).willReturn(IssueOutcome.WAITING_FOR_REPORTER);
         given(unassigned.getResolverId()).willReturn(null);
@@ -95,7 +95,7 @@ class IssueOutcomesImplTest {
     }
 
     @Test
-    void AC_021_6_timelineOldestFirstStableOnEqualTimes_E78() {
+    void timelineOldestFirstStableOnEqualTimes_E78_AC_021_6() {
         SuggestionResult row = mock(SuggestionResult.class);
         given(row.getId()).willReturn(SUGGESTION_ID);
         given(suggestionResultRepository.findByJiraIssueKey("ITSUP-1")).willReturn(Optional.of(row));
@@ -128,7 +128,7 @@ class IssueOutcomesImplTest {
     }
 
     @Test
-    void AC_021_6_mapsSystemReporterAndAccountLabelsAndUnknownIdToNull() {
+    void mapsSystemReporterAndAccountLabelsAndUnknownIdToNull_AC_021_6() {
         SuggestionResult row = mock(SuggestionResult.class);
         given(row.getId()).willReturn(SUGGESTION_ID);
         given(suggestionResultRepository.findByJiraIssueKey("ITSUP-1")).willReturn(Optional.of(row));
@@ -173,7 +173,7 @@ class IssueOutcomesImplTest {
     }
 
     @Test
-    void AC_021_6_showsCurrentNameAfterAccountRenamedOrDeactivated_E77() {
+    void showsCurrentNameAfterAccountRenamedOrDeactivated_E77_AC_021_6() {
         SuggestionResult row = mock(SuggestionResult.class);
         given(row.getId()).willReturn(SUGGESTION_ID);
         given(suggestionResultRepository.findByJiraIssueKey("ITSUP-1")).willReturn(Optional.of(row));

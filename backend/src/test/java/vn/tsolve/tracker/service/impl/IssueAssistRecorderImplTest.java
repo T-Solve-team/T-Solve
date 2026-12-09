@@ -43,7 +43,7 @@ class IssueAssistRecorderImplTest {
     private IssueAssistEventRepository eventRepository;
 
     @Test
-    void AC_021_6_recordsOutcomeResolverAndTimelineEvents() {
+    void recordsOutcomeResolverAndTimelineEvents_AC_021_6() {
         givenExistingIssue("ITSUP-1");
         TimelineEvent handedOver = new TimelineEvent(
                 TimelineEventType.HANDED_OVER,
@@ -89,7 +89,7 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
-    void AC_021_6_keepsOutcomeAndResolverWhenNull() {
+    void keepsOutcomeAndResolverWhenNull_AC_021_6() {
         givenExistingIssue("ITSUP-1");
         TimelineEvent reassigned = new TimelineEvent(
                 TimelineEventType.REASSIGNED,
@@ -123,7 +123,7 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
-    void AC_021_6_throwsForUnknownIssueKey() {
+    void throwsForUnknownIssueKey_AC_021_6() {
         given(suggestionResultRepository.findByJiraIssueKey("ITSUP-404")).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().record("ITSUP-404", IssueOutcome.NO_SUGGESTION, null, List.of()))
@@ -134,7 +134,7 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
-    void AC_021_6_commentedEventSetsCountdownPendingFromEventTime() {
+    void commentedEventSetsCountdownPendingFromEventTime_AC_021_6() {
         givenExistingIssue("ITSUP-1");
         TimelineEvent commented = new TimelineEvent(
                 TimelineEventType.COMMENTED, T1, ActorType.SYSTEM, null, null, null, null, null, "commented");
@@ -150,7 +150,7 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
-    void AC_021_6_handOverOutcomeStopsRunningCountdown() {
+    void handOverOutcomeStopsRunningCountdown_AC_021_6() {
         givenExistingIssue("ITSUP-1");
         TimelineEvent handedOver = new TimelineEvent(
                 TimelineEventType.HANDED_OVER,
@@ -181,7 +181,7 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
-    void AC_021_6_repeatedDedupeKeySkipsDuplicateEvent_E69() {
+    void repeatedDedupeKeySkipsDuplicateEvent_E69_AC_021_6() {
         givenExistingIssue("ITSUP-1");
         TimelineEvent commented = new TimelineEvent(
                 TimelineEventType.COMMENTED, T1, ActorType.SYSTEM, null, null, null, null, null, "commented");
@@ -191,11 +191,48 @@ class IssueAssistRecorderImplTest {
 
         service().record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, null, List.of(commented));
 
+        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
+        verify(suggestionResultRepository, never()).updateResolver(any(), any());
+        verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
+        verify(suggestionResultRepository, never()).stopRunningCountdown(any());
+    }
+
+    @Test
+    void replayedCallWithDifferentOutcomeAndResolverChangesNothing_E69_AC_021_6() {
+        givenExistingIssue("ITSUP-1");
+        TimelineEvent commented = new TimelineEvent(
+                TimelineEventType.COMMENTED, T1, ActorType.SYSTEM, null, null, null, null, null, "commented");
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID, "COMMENTED", T1, "SYSTEM", null, null, null, null, null, "commented"))
+                .willReturn(0);
+
+        service().record("ITSUP-1", IssueOutcome.SOLVED_AUTOMATICALLY, RESOLVER_ID, List.of(commented));
+
+        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
+        verify(suggestionResultRepository, never()).updateResolver(any(), any());
+        verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
+        verify(suggestionResultRepository, never()).stopRunningCountdown(any());
+    }
+
+    @Test
+    void secondCommentedDoesNotRestartStoppedCountdown_AC_016_3() {
+        SuggestionResult row = mock(SuggestionResult.class);
+        given(row.getId()).willReturn(SUGGESTION_ID);
+        given(row.getCountdownState()).willReturn("STOPPED");
+        given(suggestionResultRepository.findByJiraIssueKey("ITSUP-1")).willReturn(Optional.of(row));
+        TimelineEvent secondCommented = new TimelineEvent(
+                TimelineEventType.COMMENTED, T1, ActorType.SYSTEM, null, null, null, null, null, "commented:2");
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID, "COMMENTED", T1, "SYSTEM", null, null, null, null, null, "commented:2"))
+                .willReturn(1);
+
+        service().record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, null, List.of(secondCommented));
+
         verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
     }
 
     @Test
-    void AC_021_7_refusesTextOnNonAnsweredEvent_E76(CapturedOutput output) {
+    void refusesTextOnNonAnsweredEvent_E76_AC_021_7(CapturedOutput output) {
         String secret = "Private reporter comment with customer@acme.test";
         TimelineEvent invalid = new TimelineEvent(
                 TimelineEventType.HANDED_OVER,
@@ -218,7 +255,7 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
-    void AC_021_7_allowsTextOnAnsweredEventAndLogsOnlyIdsAndTypes_E76(CapturedOutput output) {
+    void allowsTextOnAnsweredEventAndLogsOnlyIdsAndTypes_E76_AC_021_7(CapturedOutput output) {
         givenExistingIssue("ITSUP-1");
         String reporterNote = "Restarting VPN fixed it for me";
         TimelineEvent answered = new TimelineEvent(
@@ -261,6 +298,56 @@ class IssueAssistRecorderImplTest {
                         reporterNote,
                         "answered");
         assertThat(output).contains("ITSUP-1").contains("ANSWERED").doesNotContain(reporterNote);
+    }
+
+    @Test
+    void rejectsTextLongerThan500CharactersWithoutEchoingText_AC_021_7(CapturedOutput output) {
+        String tooLong = "secret-note-" + "x".repeat(489);
+        TimelineEvent event = new TimelineEvent(
+                TimelineEventType.ANSWERED, T1, ActorType.REPORTER, null, null, null, "SOLVED", tooLong, "answered");
+
+        assertThatThrownBy(() -> service().record("ITSUP-1", IssueOutcome.SOLVED_AUTOMATICALLY, null, List.of(event)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("500")
+                .hasMessageNotContaining("secret-note")
+                .hasMessageNotContaining(tooLong);
+
+        verifyNoInteractions(suggestionResultRepository, eventRepository);
+        assertThat(output).doesNotContain("secret-note").doesNotContain(tooLong);
+    }
+
+    @Test
+    void rejectsReasonLongerThan40Characters_AC_021_6() {
+        String tooLongReason = "REASON_" + "X".repeat(34);
+        TimelineEvent event = new TimelineEvent(
+                TimelineEventType.HANDED_OVER,
+                T1,
+                ActorType.SYSTEM,
+                null,
+                RESOLVER_ID,
+                null,
+                tooLongReason,
+                null,
+                "handover");
+
+        assertThatThrownBy(() -> service().record("ITSUP-1", IssueOutcome.HANDED_TO_PERSON, null, List.of(event)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("40")
+                .hasMessageNotContaining(tooLongReason);
+
+        verifyNoInteractions(suggestionResultRepository, eventRepository);
+    }
+
+    @Test
+    void rejectsAccountActorWithoutActorAccountId_AC_021_6() {
+        TimelineEvent event = new TimelineEvent(
+                TimelineEventType.REASSIGNED, T1, ActorType.ACCOUNT, null, RESOLVER_ID, null, null, null, null);
+
+        assertThatThrownBy(() -> service().record("ITSUP-1", null, RESOLVER_ID, List.of(event)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("ACCOUNT");
+
+        verifyNoInteractions(suggestionResultRepository, eventRepository);
     }
 
     private void givenExistingIssue(String issueKey) {

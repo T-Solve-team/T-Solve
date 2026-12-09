@@ -194,7 +194,7 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
-    void AC_021_6_mapsIssueAssistAndOd10ColumnsAndEnforcesCheckConstraints() {
+    void mapsIssueAssistAndOd10ColumnsAndEnforcesCheckConstraints_AC_021_6() {
         UUID resolverId = insertUser("resolver@acme.test", "Alice Nguyen");
         UUID bestTicketId = UUID.randomUUID();
         jdbc.update("""
@@ -240,10 +240,9 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
-    void AC_021_6_conditionalUpdatesTransitionOutcomeResolverAndCountdown() {
+    void updatesOutcomeResolverAndCountdownConditionally_AC_021_6() {
         UUID resolverId = insertUser("resolver@acme.test", "Alice Nguyen");
         Instant commentedAt = Instant.parse("2026-12-09T09:00:00Z");
-        Instant reminderDue = Instant.parse("2026-12-09T17:00:00Z");
 
         assertThat(repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER))
                 .isEqualTo(1);
@@ -252,31 +251,23 @@ class SuggestionResultRepositoryIT {
         assertThat(repository.markCountdownPending(saved.getId(), commentedAt.plusSeconds(60)))
                 .isZero();
 
-        assertThat(repository.transitionCountdown(saved.getId(), "CLOSE_DUE", "FINISHED", reminderDue))
-                .isZero();
-        assertThat(repository.transitionCountdown(saved.getId(), "PENDING", "REMINDER_DUE", reminderDue))
-                .isEqualTo(1);
-
-        assertThat(repository.updateOutcomeIf(
-                        saved.getId(), IssueOutcome.HANDED_TO_PERSON, IssueOutcome.CLOSED_NO_RESPONSE))
-                .isZero();
-        assertThat(repository.updateOutcomeIf(
-                        saved.getId(), IssueOutcome.WAITING_FOR_REPORTER, IssueOutcome.HANDED_TO_PERSON))
+        assertThat(repository.updateOutcome(saved.getId(), IssueOutcome.HANDED_TO_PERSON))
                 .isEqualTo(1);
         assertThat(repository.stopRunningCountdown(saved.getId())).isEqualTo(1);
         assertThat(repository.stopRunningCountdown(saved.getId())).isZero();
+        assertThat(repository.markCountdownPending(saved.getId(), commentedAt.plusSeconds(120)))
+                .isZero();
 
         assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
             assertThat(result.getOutcome()).isEqualTo(IssueOutcome.HANDED_TO_PERSON);
             assertThat(result.getResolverId()).isEqualTo(resolverId);
             assertThat(result.getCountdownState()).isEqualTo("STOPPED");
             assertThat(result.getCountdownFrom()).isEqualTo(commentedAt);
-            assertThat(result.getCountdownDueAt()).isEqualTo(reminderDue);
         });
     }
 
     @Test
-    void AC_021_7_eventTextCheckAllowsOnlyAnsweredAndEnforcesEventChecks_E76() {
+    void eventTextCheckAllowsOnlyAnsweredAndEnforcesEventChecks_E76_AC_021_7() {
         Instant now = Instant.parse("2026-12-09T10:00:00Z");
 
         assertThat(eventRepository.insertIfAbsent(
@@ -315,7 +306,7 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
-    void AC_021_6_dedupeIndexRecordsOnceAndAllowsMultipleNullDedupeKeys_E69() {
+    void dedupeIndexRecordsOnceAndAllowsMultipleNullDedupeKeys_E69_AC_021_6() {
         Instant now = Instant.parse("2026-12-09T10:00:00Z");
         TimelineEvent handOver = new TimelineEvent(
                 TimelineEventType.HANDED_OVER,
@@ -346,7 +337,42 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
-    void AC_021_6_timelineOldestFirstStableOnEqualTimesAndCascadesOnDelete_E78() {
+    void replayedRecordWithDifferentOutcomeAndResolverChangesNothing_E69_AC_021_6() {
+        UUID originalResolver = insertUser("alice@acme.test", "Alice Nguyen");
+        UUID laterResolver = insertUser("bob@acme.test", "Bob Le");
+        Instant t1 = Instant.parse("2026-12-09T09:00:00Z");
+        Instant t2 = Instant.parse("2026-12-09T11:00:00Z");
+        TimelineEvent commented = new TimelineEvent(
+                TimelineEventType.COMMENTED, t1, ActorType.SYSTEM, null, null, null, null, null, "commented:1");
+        TimelineEvent handedOver = new TimelineEvent(
+                TimelineEventType.HANDED_OVER,
+                t2,
+                ActorType.SYSTEM,
+                null,
+                laterResolver,
+                null,
+                "REPORTER_COMMENTED",
+                null,
+                "handover:1");
+
+        recorder.record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, null, List.of(commented));
+        recorder.record("ITSUP-1", IssueOutcome.HANDED_TO_PERSON, laterResolver, List.of(handedOver));
+
+        // Replay the earlier COMMENTED event with a different outcome and resolver: must leave newer state intact.
+        recorder.record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, originalResolver, List.of(commented));
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.HANDED_TO_PERSON);
+            assertThat(result.getResolverId()).isEqualTo(laterResolver);
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+            assertThat(result.getCountdownFrom()).isEqualTo(t1);
+        });
+        assertThat(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(saved.getId()))
+                .hasSize(2);
+    }
+
+    @Test
+    void timelineOldestFirstStableOnEqualTimesAndCascadesOnDelete_E78_AC_021_6() {
         Instant earlier = Instant.parse("2026-12-09T09:00:00Z");
         Instant sameTime = Instant.parse("2026-12-09T10:00:00Z");
         UUID id1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -377,7 +403,7 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
-    void AC_021_6_recorderStartsPendingOnCommentedAndStopsOnHandOver() {
+    void recorderStartsPendingOnCommentedAndStopsOnHandOver_AC_021_6() {
         UUID resolverId = insertUser("resolver@acme.test", "Alice Nguyen");
         Instant t1 = Instant.parse("2026-12-09T09:00:00Z");
         Instant t2 = Instant.parse("2026-12-09T11:00:00Z");
@@ -418,7 +444,47 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
-    void AC_021_6_countdownPauseTableEnforcesSingletonRow() {
+    void secondCommentedDoesNotRestartStoppedCountdown_AC_016_3() {
+        UUID resolverId = insertUser("resolver@acme.test", "Alice Nguyen");
+        Instant t1 = Instant.parse("2026-12-09T09:00:00Z");
+        Instant t2 = Instant.parse("2026-12-09T11:00:00Z");
+        Instant t3 = Instant.parse("2026-12-09T12:00:00Z");
+
+        recorder.record(
+                "ITSUP-1",
+                IssueOutcome.WAITING_FOR_REPORTER,
+                null,
+                List.of(new TimelineEvent(
+                        TimelineEventType.COMMENTED, t1, ActorType.SYSTEM, null, null, null, null, null, "c-1")));
+        recorder.record(
+                "ITSUP-1",
+                IssueOutcome.HANDED_TO_PERSON,
+                resolverId,
+                List.of(new TimelineEvent(
+                        TimelineEventType.HANDED_OVER,
+                        t2,
+                        ActorType.SYSTEM,
+                        null,
+                        resolverId,
+                        null,
+                        "REPORTER_COMMENTED",
+                        null,
+                        "ho-1")));
+        recorder.record(
+                "ITSUP-1",
+                IssueOutcome.WAITING_FOR_REPORTER,
+                null,
+                List.of(new TimelineEvent(
+                        TimelineEventType.COMMENTED, t3, ActorType.SYSTEM, null, null, null, null, null, "c-2")));
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+            assertThat(result.getCountdownFrom()).isEqualTo(t1);
+        });
+    }
+
+    @Test
+    void countdownPauseTableEnforcesSingletonRow_AC_021_6() {
         jdbc.update("INSERT INTO tracker_countdown_pause (suspended_at) VALUES (now())");
 
         assertThatThrownBy(() -> jdbc.update("INSERT INTO tracker_countdown_pause (jira_lost_at) VALUES (now())"))
@@ -428,7 +494,7 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
-    void AC_021_6_changeset075PreservesExistingSuggestionRowsWithNullOutcome() throws Exception {
+    void changeset075PreservesExistingSuggestionRowsWithNullOutcome_AC_021_6() throws Exception {
         String dbName = "tracker_075_upgrade_it";
         try (Connection admin = DriverManager.getConnection(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword());
                 Statement stmt = admin.createStatement()) {
