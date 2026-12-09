@@ -3026,4 +3026,7 @@
 {"ts":"2026-12-09T16:05:20.443Z","type":"feature-status","module":"tracker","feature":"issue-assist-timeline","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T16:06:58.267Z","type":"module-status","module":"knowledge-gap","from":"planned","to":"implementing"}
 {"ts":"2026-12-09T16:06:58.324Z","type":"feature-status","module":"knowledge-gap","feature":"kg-contract","from":"pending","to":"in-progress"}
+{"ts":"2026-12-09T16:15:19.581Z","type":"feature-status","module":"knowledge-gap","feature":"kg-contract","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-09T16:15:19.643Z","type":"feature-status","module":"knowledge-gap","feature":"kg-schema","from":"pending","to":"in-progress"}
+{"ts":"2026-12-09T16:22:21.525Z","type":"feature-status","module":"knowledge-gap","feature":"kg-schema","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T16:16:17.707Z","type":"feature-status","module":"tracker","feature":"issue-assist-timeline","from":"in-progress","to":"evaluating"}
