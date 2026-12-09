@@ -70,6 +70,17 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             """)
     boolean hasOpenVersion(@Param("id") UUID id);
 
+    /** Whether the account writes this Ticket's open new version (D49), so it may still read the old one (AC-008.2). */
+    @Query("""
+            select count(t) > 0 from Ticket t
+            where t.replacesTicketId = :id and t.writerId = :accountId
+              and t.status in (vn.tsolve.ticket.entity.TicketStatus.DRAFT,
+                               vn.tsolve.ticket.entity.TicketStatus.PENDING_REVIEW,
+                               vn.tsolve.ticket.entity.TicketStatus.CHANGES_REQUESTED,
+                               vn.tsolve.ticket.entity.TicketStatus.EXPIRED)
+            """)
+    boolean isOpenVersionWriter(@Param("id") UUID id, @Param("accountId") UUID accountId);
+
     /** Highest version number already used by any Ticket with this Ticket ID, including Rejected rows (BUG-433). */
     @Query("select coalesce(max(t.version), 0) from Ticket t where t.ticketId = :ticketId")
     int findMaxVersionByTicketId(@Param("ticketId") String ticketId);
@@ -452,4 +463,9 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             )
             """, nativeQuery = true)
     boolean isEligibleUpdateAssigneeAccount(@Param("accountId") UUID accountId);
+
+    /** Whether the account is ACTIVE and a Ticket Resolver or Project Manager: who may open a COMPANY Solution. */
+    default boolean holdsTicketRole(UUID accountId) {
+        return isEligibleUpdateAssigneeAccount(accountId);
+    }
 }

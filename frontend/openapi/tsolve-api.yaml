@@ -1599,7 +1599,7 @@ paths:
     get:
       tags: [review]
       operationId: getReviewTicketDetail
-      summary: Read Ticket Detail within the caller's Department or writer and Project Manager access.
+      summary: Read Ticket Detail the caller may open by its Solution scope, or as writer or Project Manager.
       parameters:
         - name: ticketId
           in: path
@@ -1607,7 +1607,9 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Published content or an unpublished Ticket authored or managed by the current user.
+          description: >-
+            A Published or Needs update Ticket the caller may use by its Solution scope (AC-008.1), or another Ticket
+            the caller wrote, manages, or writes the open new version of (AC-008.2).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReviewTicketDetail' }
@@ -1660,7 +1662,7 @@ paths:
       description: |
         Writer of the Ticket, the person assigned to update it, or a Project Manager of its Project (D47).
         In one transaction creates the Draft of the next version (copy of the fields of D48, the caller as writer),
-        moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_UPDATE audit entry.
+        moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_VERSION_CHANGE audit entry.
         404 MSG04 unknown Ticket; 403 MSG08 caller not allowed; 409 MSG06 Ticket not in Needs update or a newer
         version is already open.
       parameters:

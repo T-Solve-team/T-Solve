@@ -24,6 +24,7 @@ import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.dto.TicketReviewView.Project;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
@@ -59,12 +60,21 @@ class TicketDetailVisibilityTest {
     @Mock
     private ScopeAccessService scopeAccess;
 
+    @Mock
+    private ProjectRoles projectRoles;
+
     private TicketReviewReadServiceImpl reads;
 
     @BeforeEach
     void service() {
         reads = new TicketReviewReadServiceImpl(
-                tickets, evidence, decisions, reports, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
+                tickets,
+                evidence,
+                decisions,
+                reports,
+                Mappers.getMapper(TicketReviewMapper.class),
+                scopeAccess,
+                new TicketOpenAccessImpl(tickets, scopeAccess, projectRoles));
     }
 
     @ParameterizedTest(name = "AC-008.1 allows Department scope without Project access, manager = {0}")
@@ -103,6 +113,7 @@ class TicketDetailVisibilityTest {
             mode = EnumSource.Mode.EXCLUDE)
     void nonPublishedProjectManager(TicketStatus status) {
         ticket(status, null);
+        when(tickets.isProjectManager(PROJECT, CALLER)).thenReturn(true);
         assertThat(reads.detail(projects(true), CALLER, true, ID).canDecide())
                 .isEqualTo(status == TicketStatus.PENDING_REVIEW);
         verifyNoInteractions(scopeAccess);
@@ -131,6 +142,25 @@ class TicketDetailVisibilityTest {
         var detail = reads.detail(Map.of(), CALLER, true, ID);
         assertThat(detail.ticketId()).isEqualTo(ID);
         assertThat(detail.canDecide()).isFalse();
+    }
+
+    @Test
+    void theWriterOfTheOpenNewVersionReadsTheOldTicket_AC_008_2_BUG_435() {
+        ticket(TicketStatus.UNPUBLISHED, null);
+        when(tickets.isOpenVersionWriter(ID, CALLER)).thenReturn(true);
+
+        var detail = reads.detail(Map.of(), CALLER, false, ID);
+
+        assertThat(detail.ticketId()).isEqualTo(ID);
+        assertThat(detail.canDecide()).isFalse();
+    }
+
+    @Test
+    void theWriterOfAClosedNewVersionIsDenied_AC_008_2() {
+        ticket(TicketStatus.UNPUBLISHED, null);
+        when(tickets.isOpenVersionWriter(ID, CALLER)).thenReturn(false);
+
+        assertThatThrownBy(() -> reads.detail(Map.of(), CALLER, false, ID)).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
