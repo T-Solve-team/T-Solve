@@ -3,10 +3,13 @@ package vn.tsolve.knowledgegap.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -14,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,12 +31,16 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
+import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.knowledgegap.dto.AssignKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
 import vn.tsolve.knowledgegap.dto.GapListQuery;
 import vn.tsolve.knowledgegap.dto.GapPersonResponse;
@@ -43,7 +51,10 @@ import vn.tsolve.knowledgegap.dto.KnowledgeGapResponse;
 import vn.tsolve.knowledgegap.entity.GapLinkType;
 import vn.tsolve.knowledgegap.entity.GapSignalKind;
 import vn.tsolve.knowledgegap.entity.GapStatus;
+import vn.tsolve.knowledgegap.exception.KnowledgeGapClosedException;
 import vn.tsolve.knowledgegap.exception.KnowledgeGapNotFoundException;
+import vn.tsolve.knowledgegap.service.AssigneeOption;
+import vn.tsolve.knowledgegap.service.KnowledgeGapCommandService;
 import vn.tsolve.knowledgegap.service.KnowledgeGapQueryService;
 
 @WebMvcTest(
@@ -55,18 +66,25 @@ class KnowledgeGapControllerTest {
 
     private static final String PATH = "/api/v1/knowledge-gaps";
     private static final String DEPARTMENTS_PATH = PATH + "/departments";
+    private static final String ASSIGNEES_PATH = PATH + "/assignees";
     private static final UUID GAP_ID = UUID.fromString("80000000-0000-0000-0000-000000000001");
     private static final String DETAIL_PATH = PATH + "/" + GAP_ID;
+    private static final String ASSIGNMENT_PATH = DETAIL_PATH + "/assignment";
     private static final UUID DEPARTMENT_ID = UUID.fromString("80000000-0000-0000-0000-000000000002");
     private static final UUID ASSIGNEE_ID = UUID.fromString("80000000-0000-0000-0000-000000000003");
     private static final UUID LINK_ID = UUID.fromString("80000000-0000-0000-0000-000000000004");
     private static final UUID PREV_LINK_ID = UUID.fromString("80000000-0000-0000-0000-000000000005");
+    private static final String VALID_ASSIGN_BODY =
+            "{\"assigneeId\":\"" + ASSIGNEE_ID + "\",\"dueDate\":\"2026-12-15\"}";
 
     @Autowired
     private MockMvc mvc;
 
     @MockBean
     private KnowledgeGapQueryService queryService;
+
+    @MockBean
+    private KnowledgeGapCommandService commandService;
 
     @Test
     @WithTSolveUser(roles = Role.PROJECT_MANAGER)
@@ -145,7 +163,16 @@ class KnowledgeGapControllerTest {
         mvc.perform(get(DETAIL_PATH))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(queryService);
+        mvc.perform(get(ASSIGNEES_PATH))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        verifyNoInteractions(queryService, commandService);
     }
 
     @Test
@@ -160,7 +187,16 @@ class KnowledgeGapControllerTest {
         mvc.perform(get(DETAIL_PATH))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(queryService);
+        mvc.perform(get(ASSIGNEES_PATH))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(queryService, commandService);
     }
 
     @Test
@@ -175,7 +211,16 @@ class KnowledgeGapControllerTest {
         mvc.perform(get(DETAIL_PATH))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(queryService);
+        mvc.perform(get(ASSIGNEES_PATH))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(queryService, commandService);
     }
 
     @Test
@@ -309,5 +354,163 @@ class KnowledgeGapControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG06"));
         verifyNoInteractions(queryService);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void returnsMatchingAssigneesMatchingContract_AC_004_4() throws Exception {
+        when(queryService.assignees("alice"))
+                .thenReturn(List.of(
+                        new AssigneeOption(ASSIGNEE_ID, "Alice Nguyen", "alice@example.test"),
+                        new AssigneeOption(LINK_ID, null, "alice.ops@example.test")));
+
+        mvc.perform(get(ASSIGNEES_PATH).param("q", "alice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(ASSIGNEE_ID.toString()))
+                .andExpect(jsonPath("$[0].fullName").value("Alice Nguyen"))
+                .andExpect(jsonPath("$[0].email").value("alice@example.test"))
+                .andExpect(jsonPath("$[1].id").value(LINK_ID.toString()))
+                .andExpect(jsonPath("$[1].fullName").isEmpty())
+                .andExpect(jsonPath("$[1].email").value("alice.ops@example.test"));
+
+        verify(queryService).assignees("alice");
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void assignsKnowledgeGapAndReturnsDetail_AC_004_1() throws Exception {
+        KnowledgeGapDetailResponse detail = new KnowledgeGapDetailResponse(
+                GAP_ID,
+                "VPN connection drops",
+                new GapDepartmentResponse(DEPARTMENT_ID, "IT"),
+                GapStatus.OPEN,
+                false,
+                5,
+                3,
+                Instant.parse("2026-12-09T08:00:00Z"),
+                new GapPersonResponse(ASSIGNEE_ID, "Alice Nguyen"),
+                LocalDate.of(2026, 12, 15),
+                false,
+                Instant.parse("2026-11-01T08:00:00Z"),
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                null);
+        when(commandService.assign(
+                        any(),
+                        eq(GAP_ID.toString()),
+                        eq(new AssignKnowledgeGapRequest(ASSIGNEE_ID, LocalDate.of(2026, 12, 15)))))
+                .thenReturn(detail);
+
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(GAP_ID.toString()))
+                .andExpect(jsonPath("$.assignee.id").value(ASSIGNEE_ID.toString()))
+                .andExpect(jsonPath("$.assignee.name").value("Alice Nguyen"))
+                .andExpect(jsonPath("$.dueDate").value("2026-12-15"));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void rejectsMissingAssigneeIdOrDueDateWith400Msg01AndField_AC_004_5() throws Exception {
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"dueDate\":\"2026-12-15\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("assigneeId"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"));
+
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assigneeId\":\"" + ASSIGNEE_ID + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("dueDate"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"));
+
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("assigneeId"))
+                .andExpect(jsonPath("$.fieldErrors[1].field").value("dueDate"));
+
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void answers403Msg08WhenTicketResolverCallsAssign_AC_004_8() throws Exception {
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG08"));
+
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
+    void mapsAssignServiceErrorsToContractStatusesAndCodes_AC_004_5_AC_004_6_AC_004_7_AC_004_8() throws Exception {
+        doThrow(new KnowledgeGapClosedException()).when(commandService).assign(any(), any(), any());
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MSG_NEW_KG_2"));
+
+        doThrow(new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG_NEW_KG_1", Map.of(), "dueDate"))
+                .when(commandService)
+                .assign(any(), any(), any());
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG_NEW_KG_1"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("dueDate"));
+
+        doThrow(new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG06", Map.of(), null))
+                .when(commandService)
+                .assign(any(), any(), any());
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+
+        doThrow(new AccessDeniedException("MSG08")).when(commandService).assign(any(), any(), any());
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+
+        doThrow(new KnowledgeGapNotFoundException()).when(commandService).assign(any(), any(), any());
+        mvc.perform(put(ASSIGNMENT_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
     }
 }

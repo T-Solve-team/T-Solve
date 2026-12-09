@@ -43,6 +43,7 @@ import vn.tsolve.knowledgegap.exception.KnowledgeGapNotFoundException;
 import vn.tsolve.knowledgegap.mapper.KnowledgeGapMapper;
 import vn.tsolve.knowledgegap.repository.KnowledgeGapSignalRepository;
 import vn.tsolve.knowledgegap.repository.KnowledgeGapTopicRepository;
+import vn.tsolve.knowledgegap.service.AssigneeOption;
 import vn.tsolve.knowledgegap.service.KnowledgeGapQueryService;
 
 @Service
@@ -51,6 +52,7 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
 
     private static final Logger log = LoggerFactory.getLogger(KnowledgeGapQueryServiceImpl.class);
     private static final Duration RECENT_WINDOW = Duration.ofDays(30);
+    private static final int ASSIGNEE_SEARCH_LIMIT = 20;
     private static final String NO_DEPARTMENT_LABEL = "No Department";
     private static final UUID SENTINEL_UUID = new UUID(0L, 0L);
     private static final Set<UUID> SENTINEL_SET = Set.of(SENTINEL_UUID);
@@ -250,6 +252,19 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
         return List.copyOf(result);
     }
 
+    @Override
+    public List<AssigneeOption> assignees(String q) {
+        String normalized = q == null ? "" : q.trim();
+        List<AssigneeOption> found = gapPorts.searchAssignees(normalized, ASSIGNEE_SEARCH_LIMIT);
+        if (found == null || found.isEmpty()) {
+            return List.of();
+        }
+        if (found.size() > ASSIGNEE_SEARCH_LIMIT) {
+            return List.copyOf(found.subList(0, ASSIGNEE_SEARCH_LIMIT));
+        }
+        return List.copyOf(found);
+    }
+
     private KnowledgeGapResponse toResponse(
             KnowledgeGapTopic topic,
             int recentCount,
@@ -358,7 +373,7 @@ public class KnowledgeGapQueryServiceImpl implements KnowledgeGapQueryService {
                 && topic.getDueDate().isBefore(today);
     }
 
-    private static UUID parseGapId(String raw) {
+    static UUID parseGapId(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new KnowledgeGapNotFoundException();
         }
