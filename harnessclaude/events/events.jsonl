@@ -3032,3 +3032,5 @@
 {"ts":"2026-12-09T16:16:17.707Z","type":"feature-status","module":"tracker","feature":"issue-assist-timeline","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T16:24:26.159Z","type":"feature-status","module":"knowledge-gap","feature":"kg-ports","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T16:26:47.883Z","type":"feature-status","module":"knowledge-gap","feature":"kg-ports","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-09T16:32:59.253Z","type":"feature-status","module":"tracker","feature":"issue-assist-ports","from":"pending","to":"in-progress"}
+{"ts":"2026-12-09T16:35:30.383Z","type":"feature-status","module":"tracker","feature":"issue-assist-ports","from":"in-progress","to":"evaluating"}
