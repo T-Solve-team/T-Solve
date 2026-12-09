@@ -204,6 +204,7 @@ export * from './projectStatus';
 export * from './projectSummaryResponse';
 export * from './projectSummaryResponseStatus';
 export * from './publishWikiDocumentsBody';
+export * from './reassignRequest';
 export * from './rejectTicketsRequest';
 export * from './removeRowsRequest';
 export * from './renameKnowledgeGapRequest';
