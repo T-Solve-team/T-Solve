@@ -445,7 +445,7 @@
         "answer-rating-api": "passing",
         "jira-issue-draft": "passing",
         "jira-issue-create": "passing",
-        "chatbot-ask-for-project": "evaluating",
+        "chatbot-ask-for-project": "passing",
         "classify-outcome-schema": "passing",
         "classify-question": "passing",
         "classify-question-ui": "passing",
@@ -470,7 +470,7 @@
         "issue-access-api": "passing",
         "create-issue-ui": "passing"
       },
-      "lastUpdated": "2026-12-09T16:24:51.936Z",
+      "lastUpdated": "2026-12-09T16:59:41.215Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"

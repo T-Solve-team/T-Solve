@@ -3040,3 +3040,4 @@
 {"ts":"2026-12-09T16:15:19.643Z","type":"feature-status","module":"knowledge-gap","feature":"kg-schema","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T16:22:21.525Z","type":"feature-status","module":"knowledge-gap","feature":"kg-schema","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T16:16:17.707Z","type":"feature-status","module":"tracker","feature":"issue-assist-timeline","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-09T16:59:41.236Z","type":"feature-status","module":"chatbot","feature":"chatbot-ask-for-project","from":"evaluating","to":"passing"}
