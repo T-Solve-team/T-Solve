@@ -813,7 +813,7 @@
         "kg-ports": "evaluating",
         "kg-signal-store": "evaluating",
         "kg-signal-listeners": "evaluating",
-        "kg-grouping": "in-progress",
+        "kg-grouping": "evaluating",
         "kg-list-api": "pending",
         "kg-detail-api": "pending",
         "kg-assign": "pending",
@@ -833,7 +833,7 @@
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-09T17:27:20.824Z",
+      "lastUpdated": "2026-12-09T17:31:38.200Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
