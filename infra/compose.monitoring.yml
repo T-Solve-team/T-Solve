@@ -1,0 +1,87 @@
+# T-Solve monitoring overlay (Prometheus, Grafana Alloy, Grafana).
+#
+# Run alongside infra/compose.staging.yml on the same Compose project and env file:
+#   docker compose -f infra/compose.staging.yml -f infra/compose.monitoring.yml \
+#     --env-file /srv/tsolve/staging/.env up -d --wait
+#
+# No monitoring service publishes a host port; everything communicates on the private `tsolve` network.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    mem_limit: ${PROMETHEUS_MEM_LIMIT:-512m}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules/infra.yml:/etc/prometheus/rules/infra.yml:ro
+      - prometheus-data:/prometheus
+    networks: [tsolve]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    logging: *logging
+
+  alloy:
+    image: grafana/alloy:v1.10.0
+    restart: unless-stopped
+    mem_limit: ${ALLOY_MEM_LIMIT:-256m}
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in the env file}
+    volumes:
+      - ./monitoring/alloy.river:/etc/alloy/config.alloy:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    networks: [tsolve]
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    mem_limit: ${GRAFANA_MEM_LIMIT:-384m}
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?set GRAFANA_ADMIN_USER in the env file}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in the env file}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Keep Grafana starting cleanly when no alert channel is configured yet.
+      GRAFANA_ALERT_WEBHOOK_URL: ${GRAFANA_ALERT_WEBHOOK_URL:-http://localhost:1/unset}
+    volumes:
+      - ./monitoring/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./monitoring/alerts.yml:/etc/grafana/provisioning/alerting/alerts.yml:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    networks: [tsolve]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    logging: *logging
+
+networks:
+  tsolve:
+
+volumes:
+  prometheus-data:
+  grafana-data:

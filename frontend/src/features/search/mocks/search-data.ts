@@ -52,13 +52,14 @@ type Row = [
 ];
 
 /**
- * 28 mock Solutions: the first 14 are searchable (12 Published + 2 Needs update, in relevance order; two with
+ * 30 mock Solutions: the first 14 are searchable (12 Published + 2 Needs update, in relevance order; two with
  * helpfulRate null and one with 0%), followed by 14 in the remaining statuses (Draft, Pending review, Changes
- * requested, Rejected, Unpublished, Expired). Covers every status, source, Solution scope and fixture Department.
+ * requested, Rejected, Unpublished, Expired), then the two Ticket Detail fixtures of ticket-repository STORY-013
+ * (a Draft and a Needs update). Covers every status, source, Solution scope and fixture Department.
  */
 const ROWS: Row[] = [
   [
-    '5ea70000-0000-4000-8000-000000000001',
+    '7a1c0000-0000-4000-8000-000000000001',
     'ITSUP-1024',
     'VPN disconnects every 10 minutes on home Wi-Fi',
     'SOLUTION_FORM',
@@ -505,9 +506,43 @@ const ROWS: Row[] = [
     'Run the leave rollover job again for the employee.',
     'Run the leave rollover job again for the employee.',
   ],
+  // Ticket Detail fixtures of ticket-repository STORY-013 (features/tickets/mocks/ticket-data.ts): the Draft of an
+  // update written by the PM and a Needs update Solution ready to update.
+  [
+    '7a1c0000-0000-4000-8000-000000000029',
+    'ITNET-0245',
+    'Router IPsec tunnel drops after ISP failover',
+    'UPDATE',
+    'DRAFT',
+    'DEPARTMENT',
+    null,
+    0,
+    '2026-09-08T08:00:00Z',
+    null,
+    null,
+    'pm',
+    'Restart the secondary IPsec tunnel and verify BGP route failover.',
+    'Restart the secondary IPsec tunnel and verify BGP route failover.',
+  ],
+  [
+    '7a1c0000-0000-4000-8000-000000000030',
+    'ITNET-0246',
+    'Smartcard login prompts twice on shared workstations',
+    'UPDATE',
+    'NEEDS_UPDATE',
+    'DEPARTMENT',
+    null,
+    0,
+    '2026-09-07T08:00:00Z',
+    null,
+    '2026-08-18T02:00:00Z',
+    'tr',
+    'Smartcard login prompts twice after the Windows security patch. Refresh the PKCS11 middleware configuration.',
+    'Refresh the PKCS11 middleware configuration after the Windows security patch.',
+  ],
 ];
 
-/** The 28 mock Solutions backing list, filter options and search. */
+/** The 30 mock Solutions backing list, filter options and search. */
 export const MOCK_SOLUTIONS: readonly MockSolution[] = ROWS.map(
   ([
     ticketId,

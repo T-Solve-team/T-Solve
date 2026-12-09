@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse, type HttpHandler } from 'msw';
-import { Role, UserAccountStatus } from '@/shared/api';
+import { Role, UserAccountDeactivationReason, UserAccountStatus } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import {
   accountAccessError,
@@ -69,12 +69,23 @@ export const statusHandlers: HttpHandler[] = [
       )
         return problem(409, 'MSG56');
       if (id === actorAccountId()) return problem(409, 'MSG112');
-      const invalid = validateHandover(handoverOptions(id), projectHandovers, spaceHandovers);
+      const options = handoverOptions(id);
+      // AC-006.14 order as in UserStatusUpdateServiceImpl: MSG56, MSG112, MSG_NEW_IDENTITY_2 (whatever the current
+      // status), MSG118, then the hand-over choices (400 MSG01). A sole Project Manager is refused (ID19).
+      if (options.projects.length > 0)
+        return problem(409, 'MSG_NEW_IDENTITY_2', {
+          params: { project_names: options.projects.map((item) => item.project.name).join(', ') },
+        });
+      const invalid = validateHandover(options, projectHandovers, spaceHandovers);
       if (invalid) return invalid;
-      applyHandover(id, projectHandovers, spaceHandovers);
+      applyHandover(id, spaceHandovers);
       target.spaceIds = [];
+      // AC-013.14: the Space hand-over of a Jira removal closes with this request.
+      target.handoverOpen = false;
     } else if (projectHandovers.length > 0 || spaceHandovers.length > 0)
       return problem(400, 'MSG06');
+    else if (target.deactivationReason === UserAccountDeactivationReason.REMOVED_FROM_JIRA)
+      return problem(409, 'MSG_NEW_IDENTITY_1'); // AC-013.16
     target.status = body.status;
     store.changed.add(id);
     return HttpResponse.json(userDetail(id));

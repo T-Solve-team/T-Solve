@@ -51,14 +51,18 @@ public class UserDetailController {
     }
 
     @GetMapping(USER_PATH + "/handover-options")
-    @Operation(operationId = "getUserHandoverOptions", summary = "Read eligible handover recipients")
+    @Operation(
+            operationId = "getUserHandoverOptions",
+            summary = "Read protected Projects and eligible Space handover recipients")
     @PreAuthorize("hasRole('" + Roles.ADMIN + "')")
     public UserHandoverOptionsResponse options(@PathVariable UUID userId, @AuthenticationPrincipal TSolveUser caller) {
         return detailService.getHandoverOptions(userId, caller);
     }
 
     @PutMapping(USER_PATH)
-    @Operation(operationId = "updateUserRoles", summary = "Atomically update roles, Department and Spaces")
+    @Operation(
+            operationId = "updateUserRoles",
+            summary = "Atomically update manual roles, editable Department and Spaces")
     @PreAuthorize("hasRole('" + Roles.ADMIN + "')")
     public UserDetailResponse update(
             @PathVariable UUID userId,

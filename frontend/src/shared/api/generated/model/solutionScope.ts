@@ -7,6 +7,9 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 
+/**
+ * Where a Solution may be used (STORY-011, D52).
+ */
 export type SolutionScope = (typeof SolutionScope)[keyof typeof SolutionScope];
 
 export const SolutionScope = {

@@ -10,8 +10,11 @@ import type { ProjectRef } from './projectRef';
 import type { ReviewEvidence } from './reviewEvidence';
 import type { ReviewSolution } from './reviewSolution';
 import type { ReviewTicketDetailDepartment } from './reviewTicketDetailDepartment';
+import type { SolutionScope } from './solutionScope';
+import type { TicketReport } from './ticketReport';
 import type { TicketSource } from './ticketSource';
 import type { TicketStatus } from './ticketStatus';
+import type { TicketVersionSummary } from './ticketVersionSummary';
 
 /**
  * Frontend proposal; read-only content, author identity and review state. Does not implement production audit or Jira delivery.
@@ -30,6 +33,12 @@ export interface ReviewTicketDetail {
   sourceLink?: string | null;
   source: TicketSource;
   status: TicketStatus;
+  solutionScope?: SolutionScope;
+  /**
+   * Account UUID assigned to update this Ticket while in Needs update; null when unassigned.
+   * @nullable
+   */
+  updateAssigneeId?: string | null;
   /** @nullable */
   authorId: string | null;
   /** @nullable */
@@ -40,6 +49,25 @@ export interface ReviewTicketDetail {
   evidence: ReviewEvidence[];
   /** @nullable */
   lastReviewComment: string | null;
-  /** Whether the current user may decide this pending Solution Form ticket in its managed Project. */
+  /** Whether the current user may decide this pending Solution Form or Update ticket in its managed Project. */
   canDecide?: boolean;
+  /** Reports that this Solution is outdated or wrong (STORY-012, AC-012.5). */
+  reports?: TicketReport[];
+  /**
+   * Version number of this Solution, starting at 1 (STORY-013, AC-013.12).
+   * @minimum 1
+   */
+  version?: number;
+  /**
+   * Previous version replaced by this Ticket, or null for version 1.
+   * @nullable
+   */
+  replacesTicketId?: string | null;
+  /**
+   * Newer version that replaced this Ticket, or null when none replaces it.
+   * @nullable
+   */
+  replacedByTicketId?: string | null;
+  /** Versions of this Ticket's chain visible to the caller, oldest first (AC-013.12). */
+  versions?: TicketVersionSummary[];
 }

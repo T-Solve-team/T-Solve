@@ -14,6 +14,8 @@ tags:
     description: Admin Workspace Setup and company information (UC-10, UC-11).
   - name: users
     description: Workspace User List (frontend mock proposal, SRS III.1.3.1).
+  - name: identity
+    description: Workspace Jira mappings for user synchronisation and Project discovery.
   - name: departments
     description: Create, read and rename a Department and its Space (SRS UC-12, UC-13).
   - name: session
@@ -40,6 +42,8 @@ tags:
     description: Projects of the caller's Department, their Jira link and members (SRS UC-15, UC-16, screen 3.2; KAN-127).
   - name: dashboard
     description: Knowledge Dashboard figures, screen 9.1.
+  - name: notification
+    description: The bell and the notification list of the signed-in Account (notification STORY-002, STORY-003).
 paths:
   /api/v1/wiki/spaces/{spaceId}/settings:
     get:
@@ -1086,6 +1090,89 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+  /api/v1/identity/jira-mapping:
+    get:
+      tags: [identity]
+      operationId: getJiraMapping
+      summary: Read the bound Workspace's stored Jira mapping as an Admin.
+      responses:
+        '200':
+          description: Stored mapping, with each list ordered by Jira name ignoring case.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraMapping' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+    put:
+      tags: [identity]
+      operationId: updateJiraMapping
+      summary: Replace the bound Workspace's stored Jira mapping as an Admin.
+      description: Requires a CSRF token. The three lists are replaced together.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JiraMapping' }
+      responses:
+        '200':
+          description: Stored mapping, with each list ordered by Jira name ignoring case.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraMapping' }
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/identity/jira-mapping/options:
+    get:
+      tags: [identity]
+      operationId: getJiraMappingOptions
+      summary: Read the bound Workspace's Jira mapping options as an Admin.
+      responses:
+        '200':
+          description: Jira project roles, groups and categories ordered by name ignoring case, and Active Departments.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraMappingOptions' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '503':
+          description: Jira mapping options are unavailable (MSG06).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/identity/jira-sync:
+    get:
+      tags: [identity]
+      operationId: getJiraSyncRun
+      summary: Read the bound Workspace's last started Jira user sync as an Admin.
+      responses:
+        '200':
+          description: Last started run, or an empty result before the first start.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraSyncRun' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [identity]
+      operationId: startJiraSync
+      summary: Queue Jira user sync for the bound Workspace as an Admin.
+      responses:
+        '202':
+          description: A run is queued or already queued or running.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/users:
     post:
       tags: [users]
@@ -1148,7 +1235,7 @@ paths:
     put:
       tags: [users]
       operationId: updateUserRoles
-      summary: Atomically update roles, Department and Spaces after required handover and membership confirmation.
+      summary: Update manual roles, editable Department and Space assignments atomically.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -1186,12 +1273,12 @@ paths:
     get:
       tags: [users]
       operationId: getUserHandoverOptions
-      summary: Eligible active same-Workspace replacements for every managed responsibility.
+      summary: Protected Projects and eligible replacements for Spaces requiring handover.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: Active managed Projects (same Department Project Managers) and Spaces (Knowledge Managers).
+          description: Active Projects with this sole Active Project Manager, and Spaces requiring handover, including unresolved Spaces for an open Jira removal handover.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UserHandoverOptions' }
@@ -1202,7 +1289,8 @@ paths:
     put:
       tags: [users]
       operationId: updateUserStatus
-      summary: Validate every replacement before atomically changing status and ownership; retain account/history.
+      summary: Change Account status and apply any required Space handover while preserving Project memberships.
+      description: Submit DEACTIVATED with Space handovers to complete an open Jira removal handover for an already Deactivated Account.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -1252,6 +1340,98 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/notifications:
+    get:
+      tags: [notification]
+      operationId: listNotifications
+      summary: The signed-in Account's notifications of this Workspace, newest first (AC-003.1).
+      parameters:
+        - name: unread
+          in: query
+          description: When true, only unread notifications.
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page; the notification UUID breaks ties of the creation time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/notifications/unread-count:
+    get:
+      tags: [notification]
+      operationId: getUnreadNotificationCount
+      summary: The number of unread notifications of the signed-in Account in this Workspace (AC-002.1).
+      responses:
+        '200':
+          description: The count.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadNotificationCount'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/notifications/stream:
+    get:
+      tags: [notification]
+      operationId: streamNotificationUnreadCount
+      summary: Server-sent events with the unread count of the signed-in Account in this Workspace (AC-002.7, AC-002.8).
+      description: |
+        Long-lived `text/event-stream`. The event `unread-count` carries `{"count":<n>}` only, sent at once on
+        opening and again whenever the count changes (store, mark one, mark all, in any web or worker process,
+        within 5 seconds of the commit); a comment line is sent every 25 seconds. A client sends
+        `X-TSolve-Background: 1` on every handshake so the stream does not extend the session idle time
+        (AC-002.10). A request without a valid session is answered 401 (MSG07) before the stream starts, and an
+        open stream is closed when its session ends.
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/notifications/read-all:
+    post:
+      tags: [notification]
+      operationId: markAllNotificationsRead
+      summary: Mark all unread notifications of the signed-in Account in this Workspace as read (AC-003.6).
+      responses:
+        '200':
+          description: The number of notifications changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadNotificationCount'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/notifications/{notificationId}/read:
+    post:
+      tags: [notification]
+      operationId: markNotificationRead
+      summary: Mark one notification as read; a repeat keeps the first read time (AC-003.5).
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Marked as read, or already read.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
   /api/v1/me:
     get:
@@ -1411,57 +1591,6 @@ paths:
                 required: [logoutUrl]
                 properties:
                   logoutUrl: { type: string }
-  /api/v1/auth/jira-link/{requestId}:
-    get:
-      tags: [session]
-      operationId: getJiraLinkRequest
-      summary: Reads a Jira link request for the confirm page; does not consume it (AC-001.75).
-      description: >
-        Needs a signed-in person of the Workspace. 400 MSG141 when the request is missing, expired, already used or
-        made for another Workspace (AC-001.72); 401 MSG07 without a session.
-      parameters:
-        - name: requestId
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: The Jira user and the site the link would connect.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/JiraLinkRequestInfo' }
-        '400':
-          $ref: '#/components/responses/Problem'
-        '401':
-          $ref: '#/components/responses/Problem'
-  /api/v1/auth/jira-link/confirm:
-    post:
-      tags: [session]
-      operationId: confirmJiraLink
-      summary: Confirms a Jira link request; consumes it whatever the outcome (AC-001.71, AC-001.72).
-      description: >
-        Needs a signed-in person of the Workspace and a CSRF token (header `X-XSRF-TOKEN`). The answers are checked in
-        the order session (401 MSG07), CSRF token (403), link request (400 MSG141). When the link cannot be recorded the
-        answer is 500 MSG06 and the request stays used up.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/JiraLinkConfirmRequest' }
-      responses:
-        '200':
-          description: The link is recorded; `code` is MSG75.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/JiraLinkConfirmed' }
-        '400':
-          $ref: '#/components/responses/Problem'
-        '401':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '500':
-          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}:
     get:
       tags: [review]
@@ -1485,6 +1614,151 @@ paths:
         '403':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/reports:
+    post:
+      tags: [tickets]
+      operationId: reportTicketOutdated
+      summary: Report a Published Solution as outdated or wrong (STORY-012).
+      description: |
+        Ticket Resolver or Project Manager who may open the Published Ticket (AC-008.1).
+        Stores the report, moves the Ticket to Needs update and records one NEEDS_UPDATE decision in one transaction.
+        400 MSG01/MSG02 on missing, blank or >1,000-character reason; 404 MSG04 unknown Ticket;
+        403 MSG08 caller may not open it; 409 MSG06 Ticket is not Published.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketReportRequest' }
+      responses:
+        '201':
+          description: Report stored and Ticket moved to Needs update.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/versions:
+    post:
+      tags: [tickets]
+      operationId: startSolutionUpdate
+      summary: Start Update Solution on a Needs update Ticket (STORY-013).
+      description: |
+        Writer of the Ticket, the person assigned to update it, or a Project Manager of its Project (D47).
+        In one transaction creates the Draft of the next version (copy of the fields of D48, the caller as writer),
+        moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_UPDATE audit entry.
+        404 MSG04 unknown Ticket; 403 MSG08 caller not allowed; 409 MSG06 Ticket not in Needs update or a newer
+        version is already open.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: The Draft was created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketVersionCreated' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/draft:
+    put:
+      tags: [tickets]
+      operationId: saveSolutionUpdateDraft
+      summary: Save a Draft of Update Solution (STORY-013).
+      description: |
+        Writer of the Draft only. Stores title, description, resolved date and the five Solution sections without
+        checking required sections; the Draft stays a Draft. 400 MSG02 title or description too long;
+        403 MSG08 not the writer; 404 MSG04 unknown Ticket; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketDraftRequest' }
+      responses:
+        '204':
+          description: The Draft was saved.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [tickets]
+      operationId: abandonSolutionUpdateDraft
+      summary: Abandon a Draft of Update Solution (STORY-013).
+      description: |
+        Writer of the Draft or a Project Manager of its Project. Deletes the Draft and moves the old Ticket from
+        Unpublished back to Needs update in one transaction. 403 MSG08; 404 MSG04; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: The Draft was deleted.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/submit:
+    post:
+      tags: [tickets]
+      operationId: submitSolutionUpdateDraft
+      summary: Submit a Draft of Update Solution for review (STORY-013).
+      description: |
+        Writer of the Draft only. Checks the Draft as a Solution (Root cause and Resolution steps required, at most
+        10,000 characters in all) and moves it to Pending review with the review due date of its Project; publishes
+        nothing. 400 MSG01/MSG02; 403 MSG08; 404 MSG04; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: The Draft is now Pending review.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/ai-review:
     post:
@@ -1524,7 +1798,7 @@ paths:
       tags: [review]
       operationId: getReviewHistory
       summary: Read-only decision history of managed Projects (KAN-159).
-      description: Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. Production returns the stored Approve, Reject and Request Changes decisions; the other decision values return an empty page.
+      description: Scope before filtering and pagination. Paired calendar dates are inclusive in Vietnam time. Default timestamp descending, decision UUID tie-breaker; explicit timestamp sorting only. UNPUBLISH and REPUBLISH filters return an empty page. Returns stored decisions including APPROVE, REJECT, REQUEST_CHANGES, SEND_BACK, NEEDS_UPDATE and STILL_RIGHT; a NEEDS_UPDATE decision with no user has actorId null and actorName "T-Solve" (AC-018.6).
       parameters:
         - name: departmentId
           in: query
@@ -1614,6 +1888,140 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/needs-update-tickets:
+    get:
+      tags: [review]
+      operationId: listNeedsUpdateTickets
+      summary: Tickets in Needs update of the Projects the caller is Project Manager of (STORY-018, AC-018.1).
+      description: |
+        Returns only Tickets in NEEDS_UPDATE of Projects managed by the signed-in Project Manager in the current
+        Workspace. An optional Department narrows those Projects; a Department without a managed Project returns an
+        empty page. Signals (reportCount, helpfulRate, ratingCount, wrongMarkCount) are counted since the Ticket's
+        last STILL_RIGHT decision. Sort by enteredAt (default ascending), sourceTicketId, title or project, ascending
+        or descending, with ticket UUID as tie-breaker. Unknown sort fields or directions, negative page or size
+        outside 1–100 return 400 MSG06.
+      parameters:
+        - name: departmentId
+          in: query
+          description: One Department; omitted = all Departments of the Project Manager.
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: One page of Needs update tickets. Default sort enteredAt,asc.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NeedsUpdateTicketPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/needs-update-tickets/{ticketId}/assignees:
+    get:
+      tags: [review]
+      operationId: listNeedsUpdateAssignees
+      summary: Accounts eligible to be assigned the update of a Needs update ticket (STORY-018, D-R6).
+      description: |
+        Active accounts of the signed-in Workspace holding TICKET_RESOLVER or PROJECT_MANAGER that may open the
+        Ticket (access to the Ticket's Department), ordered by name. The Ticket must be in NEEDS_UPDATE in a Project
+        the caller manages: 401 unauthenticated, 403 MSG08 unmanaged Project or non-Project Manager, 404 MSG04 missing
+        in this Workspace, 409 MSG06 not in NEEDS_UPDATE.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Eligible assignees ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NeedsUpdateAssignee'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/reviews/assign-update:
+    post:
+      tags: [review]
+      operationId: assignUpdate
+      summary: Assigns an eligible account to update a Needs update ticket (STORY-018, AC-018.2).
+      description: |
+        Sets update_assignee_id on the Ticket (replacing any earlier assignee) and records one ASSIGN_UPDATE audit
+        entry. Checked in order: 401 unauthenticated, 404 MSG04 missing in this Workspace, 403 MSG08 unmanaged Project
+        or non-Project Manager, 409 MSG06 Ticket not in NEEDS_UPDATE, 400 MSG06 invalid input or assignee not allowed
+        by D-R6. On any refusal nothing is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignUpdateRequest'
+      responses:
+        '204':
+          description: Update assigned; no response body.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/reviews/still-right:
+    post:
+      tags: [review]
+      operationId: markStillRight
+      summary: Confirms Needs update tickets are still right and publishes them again (STORY-018, AC-018.4).
+      description: |
+        Validate and authorize the entire unique 1–500 UUID batch with one nonblank reason of at most 1,000 characters
+        in the signed-in Workspace. Only NEEDS_UPDATE tickets of Projects the caller manages that have no open new
+        version are eligible. Atomically moves every Ticket to PUBLISHED and records one STILL_RIGHT decision per
+        Ticket with the caller and the reason (resetting signals from that time). Invalid shapes or blank/oversized
+        reason return 400, missing Workspace tickets return 404 MSG04, unmanaged Projects return 403 MSG08, and a
+        Ticket not in NEEDS_UPDATE or with an open new version returns 409 MSG06; every refused batch leaves all
+        tickets and decisions unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StillRightRequest'
+      responses:
+        '200':
+          description: Confirmed still right and published again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewDecisionResult'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
   /api/v1/reviews/send-back:
     post:
@@ -1794,7 +2202,10 @@ paths:
       tags: [review]
       operationId: approveTickets
       summary: Approves and publishes the tickets (MSG14).
-      description: Frontend proposal. Validate and authorize the entire unique 1–500 UUID batch before applying any decision; retain mock history and immutable Ticket content.
+      description: |
+        Validate and authorize the entire unique 1–500 UUID batch before applying any decision. Eligible sources are
+        SOLUTION_FORM and UPDATE. When `useForWholeCompany` is true, widens each approved Ticket whose Solution scope
+        is DEPARTMENT to COMPANY in the same transaction; PROJECT and COMPANY stay unchanged (STORY-016, D-R2).
       requestBody:
         required: true
         content:
@@ -1823,7 +2234,10 @@ paths:
       tags: [review]
       operationId: rejectTickets
       summary: Rejects the tickets with one reason (MSG15 confirm, MSG16 result).
-      description: Frontend proposal. Reject the entire batch on any validation, authorization, missing or stale Ticket; retain the entered reason in mock history.
+      description: |
+        Reject the entire batch on any validation, authorization, missing or stale Ticket. Eligible sources are
+        SOLUTION_FORM and UPDATE. Rejecting an UPDATE Ticket returns the Ticket it replaces to NEEDS_UPDATE in the
+        same transaction; if that fails, the entire Reject rolls back (STORY-016, AC-016.2, AC-016.7).
       requestBody:
         required: true
         content:
@@ -1978,56 +2392,6 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
-          $ref: '#/components/responses/Problem'
-  /api/v1/jira-app/account-link:
-    get:
-      tags: [jira-app]
-      operationId: getJiraAccountLink
-      summary: Whether the Jira user is linked to a T-Solve Account (STORY-014, AC-014.2).
-      description: >
-        The site and the Jira account come only from the verified FIT (`context.cloudId`, `principal`). LINKED carries
-        the linked Active Account's full name and email and the link time; NOT_LINKED when there is no link or the
-        Account is not Active; SITE_NOT_CONNECTED when the site belongs to no Workspace. A FIT without a Jira user →
-        403 MSG08. Calls no AI and stores nothing.
-      security:
-        - forgeInvocationToken: []
-      responses:
-        '200':
-          description: LINKED, NOT_LINKED or SITE_NOT_CONNECTED.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JiraAccountLinkStatus'
-        '401':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '503':
-          $ref: '#/components/responses/Problem'
-    post:
-      tags: [jira-app]
-      operationId: startJiraAccountLink
-      summary: Starts linking the Jira user to a T-Solve Account (STORY-014, AC-014.6).
-      description: >
-        No body. The site and the Jira account come only from the verified FIT (AC-014.10). The server reads the Jira
-        display name with the Workspace's app token and asks identity for a single-use link request (10 minutes,
-        identity AC-001.69); the answer is the `/jira-link?request=<id>` link on the Workspace's site. A site of no
-        Workspace → 403 MSG124; no Jira user → 403 MSG08; Jira, the app token or the link request store unavailable,
-        or no display name → 503 MSG06; no link request is created in these cases (AC-014.9).
-      security:
-        - forgeInvocationToken: []
-      responses:
-        '200':
-          description: The link to open in a new tab.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JiraAccountLinkStart'
-        '401':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-        '503':
           $ref: '#/components/responses/Problem'
   /api/v1/jira-app/questions/eligibility:
     get:
@@ -3071,6 +3435,20 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/chatbot/issue-access:
+    get:
+      tags: [chatbot]
+      operationId: getChatbotIssueAccess
+      summary: Check whether the signed-in user has a linked Jira account.
+      responses:
+        '200':
+          description: Whether the user's account matches a Jira account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatbotIssueAccess'
+        '401':
+          $ref: '#/components/responses/Problem'
   /api/v1/chatbot/answers/{answerId}/issue-draft:
     parameters:
       - name: answerId
@@ -3991,12 +4369,11 @@ components:
     UpdateUserRolesRequest:
       type: object
       description: >-
-        Frontend/MSW contract proposal pending backend integration. Hand over each removed
-        managed Space exactly once before removing Knowledge Manager or its assignment;
-        retained spaceIds remain with the user. Revalidate all recipients and commit roles,
-        assignments, Project handovers and Space handovers atomically. Reject the entire
-        operation on any invalid choice; never commit a partial handover.
-      required: [roles, departmentId, spaceIds]
+        Preserve PROJECT_MANAGER and TICKET_RESOLVER as provided by Jira.
+        Only a T_SOLVE Account's Department can change. Hand over each removed Space
+        for which the Account is the sole Active Knowledge Manager.
+        Nonempty projectHandovers and changes to Jira-owned fields are rejected with MSG01.
+      required: [roles, spaceIds]
       properties:
         roles:
           type: array
@@ -4013,9 +4390,6 @@ components:
         spaceHandovers:
           type: array
           items: { $ref: '#/components/schemas/SpaceHandover' }
-        confirmTicketResolverRemoval:
-          type: boolean
-          description: Required true when removing Ticket Resolver removes current Project memberships (MSG78).
     UserProject:
       type: object
       required: [projectId, name, department, isActive, managerId]
@@ -4034,7 +4408,7 @@ components:
             isCurrentUser: { type: boolean }
             ticketResolverProjectIds:
               type: array
-              description: Current Project memberships removed with Ticket Resolver; excludes retained Project Manager ownership and historical references.
+              description: Projects with a MEMBER row while the Account holds TICKET_RESOLVER.
               items: { type: string, format: uuid }
             projects:
               type: array
@@ -4044,6 +4418,7 @@ components:
               items: { $ref: '#/components/schemas/SpaceRef' }
     ProjectHandoverOption:
       type: object
+      description: An Active Project of which this Account is the only Active Project Manager. Recipients is always empty.
       required: [project, recipients]
       properties:
         project: { $ref: '#/components/schemas/UserProject' }
@@ -4092,11 +4467,11 @@ components:
     UpdateUserStatusRequest:
       type: object
       description: >-
-        Frontend/MSW contract proposal pending backend integration. Deactivation requires
-        handover of every managed Space and Active Project. Revalidate current recipient
-        eligibility on submission, then commit account status and all handovers atomically.
-        Reject the entire operation if any choice is invalid; MSG118 means no eligible
-        Space recipient exists. Activation does not accept or reverse handovers.
+        Deactivation is refused with MSG_NEW_IDENTITY_2 while the Account is the sole Active
+        Project Manager of an Active Project. Only Space handovers can be submitted on
+        deactivation. MSG118 means a Space requiring handover has no eligible recipient.
+        Activation accepts no handovers and is refused with MSG_NEW_IDENTITY_1 for an Account
+        removed from Jira.
       required: [status]
       properties:
         status: { $ref: '#/components/schemas/UserAccountStatus' }
@@ -4206,6 +4581,7 @@ components:
         email: { type: string, format: email, minLength: 1, maxLength: 100 }
         roles:
           type: array
+          description: Admin and Knowledge Manager can be assigned manually. Employee is always included.
           uniqueItems: true
           items: { $ref: '#/components/schemas/Role' }
         departmentId: { type: [string, 'null'], format: uuid }
@@ -4227,7 +4603,7 @@ components:
       enum: [ACTIVE, DEACTIVATED]
     UserAccount:
       type: object
-      required: [id, fullName, email, roles, department, status, lastSignInAt]
+      required: [id, fullName, email, roles, department, status, lastSignInAt, source, deactivationReason, departmentConflict, handoverOpen]
       properties:
         id: { type: string, format: uuid }
         fullName: { type: [string, 'null'] }
@@ -4241,6 +4617,10 @@ components:
             - { type: 'null' }
         status: { $ref: '#/components/schemas/UserAccountStatus' }
         lastSignInAt: { type: [string, 'null'], format: date-time }
+        source: { type: string, enum: [JIRA, T_SOLVE] }
+        deactivationReason: { type: [string, 'null'], enum: [ADMIN, REMOVED_FROM_JIRA, null] }
+        departmentConflict: { type: boolean }
+        handoverOpen: { type: boolean }
     UserAccountPage:
       type: object
       required: [content, page]
@@ -4410,6 +4790,98 @@ components:
           format: uuid
         name:
           type: string
+    JiraSyncRun:
+      type: object
+      required:
+        [status, startedAt, finishedAt, created, updated, deactivated, reactivated, skipped, warnings]
+      properties:
+        status:
+          type: [string, 'null']
+          enum: [RUNNING, SUCCEEDED, FAILED, null]
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        created: { type: integer, minimum: 0 }
+        updated: { type: integer, minimum: 0 }
+        deactivated: { type: integer, minimum: 0 }
+        reactivated: { type: integer, minimum: 0 }
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [jiraDisplayName, reason]
+            properties:
+              jiraDisplayName: { type: string }
+              reason:
+                type: string
+                enum: [NOT_A_PERSON, INACTIVE, EMAIL_HIDDEN, OUTSIDE_DOMAIN, OTHER_WORKSPACE, IDENTITY_CONFLICT]
+        warnings:
+          type: array
+          items: { type: string }
+    JiraMapping:
+      type: object
+      required: [projectRoles, groups, categories]
+      properties:
+        projectRoles:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraProjectRoleMapping'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraGroupMapping'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraCategoryMapping'
+    JiraMappingOptions:
+      type: object
+      required: [projectRoles, groups, categories, departments]
+      properties:
+        projectRoles:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraMappingOption'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraMappingOption'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/JiraMappingOption'
+        departments:
+          type: array
+          items:
+            $ref: '#/components/schemas/DepartmentRef'
+    JiraMappingOption:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    JiraProjectRoleMapping:
+      type: object
+      required: [jiraRoleId, jiraRoleName, projectRole]
+      properties:
+        jiraRoleId: { type: string }
+        jiraRoleName: { type: string }
+        projectRole:
+          type: string
+          enum: [PROJECT_MANAGER, RESOLVER]
+    JiraGroupMapping:
+      type: object
+      required: [jiraGroupId, jiraGroupName, department]
+      properties:
+        jiraGroupId: { type: string }
+        jiraGroupName: { type: string }
+        department: { $ref: '#/components/schemas/DepartmentRef' }
+    JiraCategoryMapping:
+      type: object
+      required: [jiraCategoryId, jiraCategoryName, department]
+      properties:
+        jiraCategoryId: { type: string }
+        jiraCategoryName: { type: string }
+        department: { $ref: '#/components/schemas/DepartmentRef' }
     SpaceRef:
       type: object
       required: [spaceId, name]
@@ -4465,7 +4937,7 @@ components:
           type: string
     ReviewHistoryDecision:
       type: string
-      enum: [APPROVE, REJECT, REQUEST_CHANGES, UNPUBLISH, REPUBLISH, SEND_BACK]
+      enum: [APPROVE, REJECT, REQUEST_CHANGES, UNPUBLISH, REPUBLISH, SEND_BACK, NEEDS_UPDATE, STILL_RIGHT]
     ReviewHistoryItem:
       type: object
       required: [decisionId, ticketId, sourceTicketId, title, project, decision, actorId, actorName, authorName, timestamp, reason, comment]
@@ -4476,8 +4948,13 @@ components:
         title: { type: string }
         project: { $ref: '#/components/schemas/ProjectRef' }
         decision: { $ref: '#/components/schemas/ReviewHistoryDecision' }
-        actorId: { type: string, format: uuid }
-        actorName: { type: string }
+        actorId:
+          type: [string, 'null']
+          format: uuid
+          description: Null when the decision was made automatically by T-Solve (e.g. NEEDS_UPDATE with no user).
+        actorName:
+          type: string
+          description: Reviewer full name (or email when no name is stored), or "T-Solve" when the decision has no user (AC-018.6).
         authorName: { type: string, nullable: true }
         timestamp: { type: string, format: date-time }
         reason: { type: string, nullable: true }
@@ -4510,6 +4987,104 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ExpiredTicketItem' }
         page: { $ref: '#/components/schemas/PageMetadata' }
+    OpenVersionStatus:
+      type: string
+      description: Status of a Ticket's open new version (source Update, STORY-018).
+      enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, EXPIRED]
+    NeedsUpdateTicketItem:
+      type: object
+      required:
+        [
+          ticketId,
+          sourceTicketId,
+          version,
+          title,
+          project,
+          department,
+          writerName,
+          enteredNeedsUpdateAt,
+          reportCount,
+          helpfulRate,
+          ratingCount,
+          wrongMarkCount,
+          assigneeId,
+          assigneeName,
+          openVersionStatus,
+        ]
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        sourceTicketId:
+          type: string
+          description: The Jira issue key, e.g. ITSUP-1031.
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        project:
+          $ref: '#/components/schemas/ProjectRef'
+        department:
+          $ref: '#/components/schemas/DepartmentRef'
+        writerName:
+          type: [string, 'null']
+          description: T-Solve user, or the Jira assignee name; null when unknown.
+        enteredNeedsUpdateAt:
+          type: string
+          format: date-time
+          description: Time of the latest NEEDS_UPDATE decision.
+        reportCount:
+          type: integer
+          minimum: 0
+          description: Number of reports recorded since the last STILL_RIGHT decision.
+        helpfulRate:
+          type: [number, 'null']
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Share of HELPFUL ratings (0–1) since the last STILL_RIGHT decision; null when ratingCount is 0.
+        ratingCount:
+          type: integer
+          minimum: 0
+          description: Total HELPFUL and NOT_HELPFUL ratings since the last STILL_RIGHT decision.
+        wrongMarkCount:
+          type: integer
+          minimum: 0
+          description: Distinct Ticket Resolvers who marked a suggestion of this Ticket wrong within the Project window and after the last STILL_RIGHT decision.
+        assigneeId:
+          type: [string, 'null']
+          format: uuid
+          description: Account UUID currently assigned to update this Ticket; null when unassigned.
+        assigneeName:
+          type: [string, 'null']
+          description: Assigned account's full name (or email when no name is stored); null when unassigned.
+        openVersionStatus:
+          description: Status of the Ticket's open new version, if any; null when none exists.
+          anyOf:
+            - $ref: '#/components/schemas/OpenVersionStatus'
+            - type: 'null'
+    NeedsUpdateTicketPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/NeedsUpdateTicketItem' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    NeedsUpdateAssignee:
+      type: object
+      description: An account eligible to be assigned an update (STORY-018, D-R6).
+      required: [id, fullName, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
+        email:
+          type: string
+          format: email
     ReviewQueueItem:
       type: object
       required: [ticketId, sourceTicketId, title, project, source, enteredQueueAt, reviewDueDate]
@@ -4536,6 +5111,82 @@ components:
         reviewDueDate:
           type: string
           format: date-time
+        solutionScope:
+          $ref: '#/components/schemas/SolutionScope'
+        version:
+          type: integer
+          minimum: 1
+          description: Version number of this Solution, starting at 1 (STORY-016).
+        replacesTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Previous version replaced by this Ticket, or null for version 1.
+    NotificationType:
+      type: string
+      enum:
+        - ISSUE_HANDED_OVER
+        - ISSUE_ACTION_FAILED
+        - SOLUTION_WAITING_REVIEW
+        - REVIEW_DEADLINE_NEAR
+        - SOLUTION_CHANGES_REQUESTED
+        - SOLUTION_REJECTED
+        - SOLUTION_APPROVED
+        - SOLUTION_NEEDS_UPDATE
+        - SOLUTION_UPDATE_ASSIGNED
+        - KNOWLEDGE_GAP_ASSIGNED
+        - KNOWLEDGE_GAP_REOPENED
+        - PROJECT_HANDED_OVER
+        - DEFAULT_RESOLVER_CLEARED
+    NotificationTargetType:
+      type: string
+      enum: [ISSUE, SOLUTION, KNOWLEDGE_GAP, PROJECT]
+    Notification:
+      type: object
+      required: [id, type, targetType, targetId, targetTitle, text, createdAt, readAt, link]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/NotificationType'
+        targetType:
+          $ref: '#/components/schemas/NotificationTargetType'
+        targetId:
+          type: string
+          description: The Jira issue key for an Issue, else the UUID as text.
+        targetTitle:
+          type: string
+        text:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        link:
+          type: string
+          description: In-app path on the Workspace site (spec table "Targets and links").
+    NotificationPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    UnreadNotificationCount:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+          format: int64
+          minimum: 0
     PageMetadata:
       type: object
       description: Spring Data PagedModel metadata.
@@ -4631,10 +5282,7 @@ components:
             $ref: '#/components/schemas/ProjectRef'
     TicketStatus:
       type: string
-      enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, NEEDS_UPDATE, REJECTED, UNPUBLISHED, EXPIRED]
-    SolutionScope:
-      type: string
-      enum: [DEPARTMENT, COMPANY, PROJECT]
+      enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED, NEEDS_UPDATE]
     TicketProject:
       type: object
       required: [projectId, name]
@@ -4882,6 +5530,12 @@ components:
           items:
             type: string
             format: uuid
+        useForWholeCompany:
+          type: [boolean, 'null']
+          default: false
+          description: >
+            When true, widens each approved Ticket whose Solution scope is DEPARTMENT to COMPANY in the same
+            transaction; PROJECT and COMPANY stay unchanged (STORY-016, D-R2). Null or omitted means false.
     RejectTicketsRequest:
       type: object
       required: [ticketIds, reason]
@@ -4918,6 +5572,34 @@ components:
           maxLength: 1000
           pattern: '\S'
           description: Shown to each author in Jira (MSG64).
+    AssignUpdateRequest:
+      type: object
+      required: [ticketId, assigneeId]
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        assigneeId:
+          type: string
+          format: uuid
+    StillRightRequest:
+      type: object
+      required: [ticketIds, reason]
+      properties:
+        ticketIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '\S'
+          description: Stored on each STILL_RIGHT decision and shown in Review History.
     ReviewSolution:
       type: object
       required: [symptoms, rootCause, resolutionSteps, workaround, scope]
@@ -4935,6 +5617,10 @@ components:
         filename: { type: string }
         sizeBytes: { type: integer, minimum: 0 }
         url: { type: [string, 'null'] }
+    SolutionScope:
+      type: string
+      description: Where a Solution may be used (STORY-011, D52).
+      enum: [DEPARTMENT, COMPANY, PROJECT]
     ReviewTicketDetail:
       type: object
       description: Frontend proposal; read-only content, author identity and review state. Does not implement production audit or Jira delivery.
@@ -4970,6 +5656,11 @@ components:
         sourceLink: { type: [string, 'null'] }
         source: { $ref: '#/components/schemas/TicketSource' }
         status: { $ref: '#/components/schemas/TicketStatus' }
+        solutionScope: { $ref: '#/components/schemas/SolutionScope' }
+        updateAssigneeId:
+          type: [string, 'null']
+          format: uuid
+          description: Account UUID assigned to update this Ticket while in Needs update; null when unassigned.
         authorId: { type: [string, 'null'], format: uuid }
         authorName: { type: [string, 'null'] }
         reviewDueDate: { type: [string, 'null'], format: date-time }
@@ -4980,7 +5671,70 @@ components:
         lastReviewComment: { type: [string, 'null'] }
         canDecide:
           type: boolean
-          description: Whether the current user may decide this pending Solution Form ticket in its managed Project.
+          description: Whether the current user may decide this pending Solution Form or Update ticket in its managed Project.
+        reports:
+          type: array
+          description: Reports that this Solution is outdated or wrong (STORY-012, AC-012.5).
+          items: { $ref: '#/components/schemas/TicketReport' }
+        version:
+          type: integer
+          minimum: 1
+          description: Version number of this Solution, starting at 1 (STORY-013, AC-013.12).
+        replacesTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Previous version replaced by this Ticket, or null for version 1.
+        replacedByTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Newer version that replaced this Ticket, or null when none replaces it.
+        versions:
+          type: array
+          description: Versions of this Ticket's chain visible to the caller, oldest first (AC-013.12).
+          items: { $ref: '#/components/schemas/TicketVersionSummary' }
+    TicketVersionSummary:
+      type: object
+      description: One version in a Ticket's version chain (STORY-013, AC-013.12).
+      required: [ticketId, version, status, writer, createdAt]
+      properties:
+        ticketId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/TicketStatus' }
+        writer: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    TicketReport:
+      type: object
+      required: [reporter, reportedAt, reason]
+      properties:
+        reporter: { type: string }
+        reportedAt: { type: string, format: date-time }
+        reason: { type: string }
+    TicketReportRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '\S'
+    TicketVersionCreated:
+      type: object
+      required: [ticketId]
+      properties:
+        ticketId: { type: string, format: uuid }
+    TicketDraftRequest:
+      type: object
+      description: Fields a writer saves in a Draft of Update Solution; nothing is required here, Submit checks.
+      properties:
+        title: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 10000 }
+        resolvedDate: { type: string, format: date }
+        symptoms: { type: string }
+        rootCause: { type: string }
+        resolutionSteps: { type: string }
+        workaround: { type: string }
+        scope: { type: string }
     AiReviewFinding:
       type: object
       description: One advisory finding of AI check (STORY-015); plain text, never stored.
@@ -5003,33 +5757,6 @@ components:
           maxItems: 10
           description: HIGH first, then MEDIUM, then LOW; empty when the AI found no issue (MSG_NEW_AI_REVIEW_2).
           items: { $ref: '#/components/schemas/AiReviewFinding' }
-    JiraAccountLinkStatus:
-      type: object
-      required: [status]
-      properties:
-        status:
-          type: string
-          enum: [LINKED, NOT_LINKED, SITE_NOT_CONNECTED]
-          description: >
-            LINKED shows "Linked to T-Solve as {full_name} ({email})." and "Link another account"; NOT_LINKED shows
-            "Sign in to T-Solve"; SITE_NOT_CONNECTED shows MSG124 (AC-014.3 to AC-014.5).
-        fullName:
-          type: string
-          description: The linked Account's full name; only when LINKED.
-        email:
-          type: string
-          description: The linked Account's email; only when LINKED.
-        linkedAt:
-          type: string
-          format: date-time
-          description: When the link was recorded; only when LINKED. The page waits for a later one (AC-014.8).
-    JiraAccountLinkStart:
-      type: object
-      required: [url]
-      properties:
-        url:
-          type: string
-          description: The Workspace site's `/jira-link?request=<id>` link (identity AC-001.69).
     JiraAppQuestionJob:
       type: object
       required: [jobId]
@@ -5762,6 +6489,9 @@ components:
           description: >-
             A short AI-written name for a new conversation (chatbot AC-009.9); only on the answer to a first
             question that the classifier named. The server also stores it as the conversation title (AC-013.1), else the question.
+        jiraIssue:
+          description: The created Jira issue, present only on a saved conversation turn when the Jira site is readable.
+          $ref: '#/components/schemas/ChatbotJiraIssue'
     ChatbotCitation:
       description: A source of an answer. A ticket source carries only its Solution, never the ticket's details (GBR-36).
       oneOf:
@@ -5799,7 +6529,7 @@ components:
           $ref: '#/components/schemas/CitedSolution'
     CitedSolution:
       type: object
-      required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability]
+      required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability, status]
       properties:
         symptoms:
           type: [string, 'null']
@@ -5811,6 +6541,9 @@ components:
           type: [string, 'null']
         scopeOfApplicability:
           type: [string, 'null']
+        status:
+          type: string
+          enum: [PUBLISHED, NEEDS_UPDATE]
     ChatbotRating:
       type: object
       required: [rating]
@@ -5827,6 +6560,12 @@ components:
           items:
             type: string
             format: uuid
+    ChatbotIssueAccess:
+      type: object
+      required: [jiraAccountMatched]
+      properties:
+        jiraAccountMatched:
+          type: boolean
     ChatbotIssueDraft:
       type: object
       required: [summary, description, departmentId, departments]
@@ -5894,24 +6633,6 @@ components:
           type: object
           additionalProperties:
             type: [string, number]
-    JiraLinkRequestInfo:
-      type: object
-      required: [jiraUserName, jiraSiteName]
-      properties:
-        jiraUserName: { type: string }
-        jiraSiteName: { type: string }
-    JiraLinkConfirmRequest:
-      type: object
-      required: [requestId]
-      properties:
-        requestId: { type: string }
-    JiraLinkConfirmed:
-      type: object
-      required: [code]
-      properties:
-        code:
-          type: string
-          description: MSG75.
     ProblemDetail:
       type: object
       description: RFC 9457 Problem Details (Spring ProblemDetail) plus the SRS message code.

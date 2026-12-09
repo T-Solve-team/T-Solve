@@ -1,7 +1,6 @@
 package vn.tsolve.identity.service.impl;
 
 import static vn.tsolve.identity.service.impl.HandoverChoices.choices;
-import static vn.tsolve.identity.service.impl.HandoverChoices.matchesProjects;
 import static vn.tsolve.identity.service.impl.HandoverChoices.matchesSpaces;
 import static vn.tsolve.identity.service.impl.HandoverChoices.uuid;
 
@@ -16,9 +15,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,11 +25,10 @@ import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
 import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.dto.UserDetailResponse;
-import vn.tsolve.identity.dto.UserHandoverOptionsResponse;
-import vn.tsolve.identity.dto.UserHandoverOptionsResponse.ProjectOption;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse.SpaceOption;
 import vn.tsolve.identity.repository.UserDetailRepository;
 import vn.tsolve.identity.repository.UserRoleUpdateRepository;
@@ -45,7 +40,6 @@ import vn.tsolve.identity.signin.port.TenantScope;
 
 @Service
 public class UserRoleUpdateServiceImpl implements UserRoleUpdateService {
-    private static final Logger log = LoggerFactory.getLogger(UserRoleUpdateServiceImpl.class);
     private final TenantScope scope;
     private final UserDetailRepository read;
     private final UserRoleUpdateRepository write;
@@ -78,20 +72,28 @@ public class UserRoleUpdateServiceImpl implements UserRoleUpdateService {
             throw malformed();
         }
         Set<Role> roles = roles(body.path("roles"));
-        UUID departmentId = null;
-        Long internalDepartment = null;
-        if (!body.has("departmentId")) {
-            throw required("departmentId", "Department");
+        for (Role derived : List.of(Role.PROJECT_MANAGER, Role.TICKET_RESOLVER)) {
+            if (roles.contains(derived) != target.roles().contains(derived)) {
+                throw required("roles", "Roles");
+            }
         }
-        if (!body.get("departmentId").isNull()) {
-            departmentId = uuid(body.get("departmentId").asText(null));
-            if (departmentId == null) {
+        UUID previousDepartment =
+                target.department() == null ? null : target.department().departmentId();
+        boolean editDepartment = target.source() == AccountSource.T_SOLVE;
+        UUID departmentId = previousDepartment;
+        Long internalDepartment = null;
+        if (body.has("departmentId")) {
+            JsonNode department = body.get("departmentId");
+            departmentId = department.isTextual() ? uuid(department.textValue()) : null;
+            if ((!department.isNull() && departmentId == null)
+                    || (!editDepartment && !Objects.equals(departmentId, previousDepartment))) {
                 throw required("departmentId", "Department");
             }
-            internalDepartment =
-                    write.activeDepartment(departmentId).orElseThrow(() -> required("departmentId", "Department"));
-        }
-        if (roles.contains(Role.PROJECT_MANAGER) && departmentId == null) {
+            if (editDepartment && departmentId != null) {
+                internalDepartment =
+                        write.activeDepartment(departmentId).orElseThrow(() -> required("departmentId", "Department"));
+            }
+        } else if (editDepartment) {
             throw required("departmentId", "Department");
         }
         List<Space> spaces = write.spaces();
@@ -121,102 +123,46 @@ public class UserRoleUpdateServiceImpl implements UserRoleUpdateService {
                 throw conflict("MSG113", Map.of());
             }
         }
-        if (body.has("confirmTicketResolverRemoval")
-                && !body.get("confirmTicketResolverRemoval").isBoolean()) {
-            throw malformed();
-        }
         List<Choice> projects = choices(body.get("projectHandovers"), "projectId");
         List<Choice> handoverSpaces = choices(body.get("spaceHandovers"), "spaceId");
         var recipientIds = new HashSet<UUID>();
-        for (Choice choice : projects) {
-            UUID recipient = uuid(choice.recipientId());
-            if (recipient != null) recipientIds.add(recipient);
-        }
         for (Choice choice : handoverSpaces) {
             UUID recipient = uuid(choice.recipientId());
             if (recipient != null) recipientIds.add(recipient);
         }
         write.lockRecipients(recipientIds);
-        UserHandoverOptionsResponse options = read.handoverOptions(userId);
-        UUID previousDepartment =
-                target.department() == null ? null : target.department().departmentId();
-        List<ProjectOption> affectedProjects =
-                !roles.contains(Role.PROJECT_MANAGER) || !Objects.equals(departmentId, previousDepartment)
-                        ? options.projects()
-                        : List.of();
-        List<UUID> candidates = options.spaces().stream()
+        List<SpaceOption> options = read.spaceHandoverOptions(userId);
+        List<UUID> candidates = options.stream()
                 .map(item -> item.space().spaceId())
                 .filter(id -> !selected.contains(id))
                 .toList();
         List<SpaceOption> affectedSpaces =
-                HandoverChoices.soleSpaces(options.spaces(), write.soleManagedSpaces(userId, candidates));
-        for (ProjectOption option : affectedProjects) {
-            if (option.recipients().isEmpty()) {
-                throw conflict(
-                        "MSG59",
-                        Map.of("department_name", option.project().department().name()));
-            }
-        }
+                HandoverChoices.soleSpaces(options, write.soleManagedSpaces(userId, candidates));
         if (affectedSpaces.stream().anyMatch(item -> item.recipients().isEmpty())) {
             throw conflict("MSG118", Map.of());
         }
-        if (!matchesProjects(affectedProjects, projects) || !matchesSpaces(affectedSpaces, handoverSpaces)) {
+        if (!projects.isEmpty() || !matchesSpaces(affectedSpaces, handoverSpaces)) {
             throw new FieldMessageCodeException(
                     HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "Hand Over Responsibilities"), null);
         }
-        Set<UUID> removed = new LinkedHashSet<>();
-        boolean retainMember = roles.contains(Role.TICKET_RESOLVER);
-        if (!retainMember) {
-            removed.addAll(read.ticketResolverProjectIds(userId));
-            projects.forEach(choice -> removed.add(UUID.fromString(choice.id())));
-        }
-        if (target.roles().contains(Role.TICKET_RESOLVER)
-                && !removed.isEmpty()
-                && !body.path("confirmTicketResolverRemoval").asBoolean(false)) {
-            throw conflict(
-                    "MSG78",
-                    Map.of(
-                            "user_name",
-                            target.fullName() == null ? target.email() : target.fullName(),
-                            "count",
-                            removed.size()));
-        }
         List<UUID> beforeSpaces =
-                options.spaces().stream().map(item -> item.space().spaceId()).toList();
-        try {
-            for (Choice choice : projects) {
-                write.transferProject(
-                        userId, UUID.fromString(choice.id()), UUID.fromString(choice.recipientId()), retainMember);
-            }
-            for (Choice choice : handoverSpaces) {
-                write.transferSpace(UUID.fromString(choice.id()), UUID.fromString(choice.recipientId()));
-            }
-            if (!retainMember && target.roles().contains(Role.TICKET_RESOLVER)) write.removeMembers(userId);
-            write.replaceAssignments(userId, roles, internalDepartment, selected);
-            Map<String, Object> history = new LinkedHashMap<>();
-            history.put("before", assignments(target.roles(), previousDepartment, beforeSpaces));
-            history.put("after", assignments(List.copyOf(roles), departmentId, selected));
-            history.put(
-                    "projectHandovers",
-                    projects.stream()
-                            .map(choice -> Map.of("projectId", choice.id(), "recipientId", choice.recipientId()))
-                            .toList());
-            history.put(
-                    "spaceHandovers",
-                    handoverSpaces.stream()
-                            .map(choice -> Map.of("spaceId", choice.id(), "recipientId", choice.recipientId()))
-                            .toList());
-            history.put("removedProjectIds", List.copyOf(removed));
-            audit.record(AuditAction.ROLE_CHANGE, "USER", userId, history);
-            return detail.getDetail(userId, caller);
-        } catch (DataIntegrityViolationException failure) {
-            if (failure.getMostSpecificCause().getMessage() != null
-                    && failure.getMostSpecificCause().getMessage().contains("uq_membership_one_manager")) {
-                log.error("Role update violated uq_membership_one_manager; rolling back");
-                throw new FieldMessageCodeException(HttpStatus.INTERNAL_SERVER_ERROR, "MSG06", Map.of(), null);
-            }
-            throw failure;
+                options.stream().map(item -> item.space().spaceId()).toList();
+        for (Choice choice : handoverSpaces) {
+            write.transferSpace(UUID.fromString(choice.id()), UUID.fromString(choice.recipientId()));
         }
+        write.replaceAssignments(userId, roles, internalDepartment, selected, editDepartment);
+        Map<String, Object> history = new LinkedHashMap<>();
+        history.put("before", assignments(target.roles(), previousDepartment, beforeSpaces));
+        history.put("after", assignments(List.copyOf(roles), departmentId, selected));
+        history.put(
+                "spaceHandovers",
+                handoverSpaces.stream()
+                        .map(choice -> Map.of("spaceId", choice.id(), "recipientId", choice.recipientId()))
+                        .toList());
+        history.put("projectHandovers", List.of());
+        history.put("removedProjectIds", List.of());
+        audit.record(AuditAction.ROLE_CHANGE, "USER", userId, history);
+        return detail.getDetail(userId, caller);
     }
 
     private static Map<String, Object> assignments(List<Role> roles, UUID departmentId, List<UUID> spaces) {

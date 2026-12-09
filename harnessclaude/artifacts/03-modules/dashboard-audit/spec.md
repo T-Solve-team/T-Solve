@@ -26,6 +26,7 @@ status: draft
 | 2026-12-06 | STORY-004, STORY-005, new STORY-006..STORY-008 | **Issue Assist redesign (WP-06, KAN-505).** Decisions DA1–DA12. New STORY-006 the Issue Assist, MTTR, Chatbot deflection and Knowledge figures of the brief with their numerators and denominators (AC-006.1–006.19); STORY-007 a nightly read model of Jira Issues and daily Chatbot session counts (AC-007.1–007.10); STORY-008 the page shows them with the formula beside each number and the time of the figures (AC-008.1–008.10). AC-004.11 and AC-004.12 replaced by AC-006.15 and AC-006.2–006.6; AC-004.1, AC-005.1, AC-005.6 and AC-005.11 reworded; Requirements 8–10, Out of Scope, Interface Contracts (`KnowledgeDashboard`, `Rate`, read model, formulas, messages), Required from other modules, Proposed shared changes, Sources and Definition of Done follow | Brief `02-discovery/issue-assist-redesign.md` stories 65–69, "Dashboard formulas" and "Dashboard also counts Solutions in Needs update"; handoff WP-06; notification N1 (no shared event table). User decisions 06/12 (grill Q1–Q12, R1–R4): one endpoint; outcomes now, waiting shown; MTTR from a nightly read model, Closed for no response left out; baseline from the first time Assist was turned on, at least 10 Issues; accuracy = Solved and not reopened; Knowledge gap topics replace the old gaps; the old Suggestion results go; deflection counted nightly against any Issue the asker reported; coverage only with Assist on, with threshold history; formulas in the frontend catalog with numerator ÷ denominator; "as of" time and a warning after a failed run; Resolver use of suggestions left to the PO |
 | 2026-12-07 | STORY-006, STORY-008 | "Resolver use of suggestions" (brief story 67) moved from Out of Scope into scope: Decision DA13; new AC-006.20, AC-006.21 and AC-008.11; Interface Contracts (`resolverUse`, Formulas, Required from other modules `SolutionUses`), Proposed shared changes and Definition of Done follow | User decisions 07/12 (KAN-505): count it from the brief story 31 signal (the Issue was solved with an existing Solution), only when that Solution is the suggested one, over the Issues handed to a person with a suggested Solution and resolved in the period |
 | 2026-12-07 | STORY-002, STORY-004, STORY-006, STORY-007 | New AC-002.16: `AuditAction` gains `KNOWLEDGE_SOURCE_CHANGE` and target types gain `WIKI_SPACE`, which wiki AC-009.16 writes. The dashboard's days follow the Workspace's time zone (`WorkingHours`) instead of `Asia/Ho_Chi_Minh`: AC-004.2, AC-004.3, AC-006.2, AC-007.5 and the `from`/`to` contract reworded (same default value, so a Workspace in Vietnam sees no change). The Audit Log (STORY-001, STORY-003) keeps `Asia/Ho_Chi_Minh` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D4 and C1, fix F-C1): the database constraint of AC-002.6 would refuse the wiki's audit entries; tracker, knowledge-gap and notification count days in `WorkingHours`, so MTTR and the period would use two time zones. Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
+| 2026-12-08 | STORY-002 | New AC-002.17: `AuditAction` gains `SOLUTION_VERSION_CHANGE` (ticket-repository AC-013.17, the step in `details`) and `UPDATE_ASSIGNED` (ticket-review AC-018.2), target type `TICKET`; the contract's list follows. "Proposed shared changes" for tracker, project-integration, jira-app and ticket-repository removed: their specs now expose `TrackerIssueHistory`, `AssistSettingsHistory` and `SolutionUses` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D4, B1–B3): the two audit entries named no action, so the AC-002.6 constraint would refuse them. Labels "Solution version change" and "Update assigned" are my choice (user, 08/12: fix them all) |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
 
@@ -136,6 +137,11 @@ status: draft
   - AC-002.16: THE `AuditAction` values SHALL include `KNOWLEDGE_SOURCE_CHANGE`, in the database constraint of
     AC-002.6, in the contract's enum and as the label "Knowledge source change" in the Audit Log action filter, and
     THE target type `WIKI_SPACE` SHALL be accepted, so that the entries of wiki AC-009.16 are stored.
+  - AC-002.17: THE `AuditAction` values SHALL include `SOLUTION_VERSION_CHANGE` (label "Solution version change";
+    ticket-repository AC-013.17, with the step `CREATE`, `SAVE`, `SUBMIT` or `ABANDON` and both Ticket ids in
+    `details`) and `UPDATE_ASSIGNED` (label "Update assigned"; ticket-review AC-018.2, with the assignee in
+    `details`), in the database constraint of AC-002.6, in the contract's enum and in the Audit Log action filter,
+    both with target type `TICKET`.
 
 ### STORY-003: Serve the audit log (KAN-152, for KAN-153)
 - As an Admin, I want the Audit Log screen to show the recorded entries of my Workspace so that I can find who did
@@ -347,7 +353,8 @@ The API below started as a frontend proposal (STORY-001, MSW); STORY-003 impleme
 
 AuditAction values reuse be-foundation AC-004.1: `APPROVE`, `REJECT`, `REQUEST_CHANGES`, `PUBLISH`,
 `UNPUBLISH`, `IMPORT`, `DELETE`, `ROLE_CHANGE`, `PERMISSION_CHANGE`, `TRACKER_CONFIGURATION_CHANGE`,
-`WORKSPACE_RESTORED` (AC-002.14, platform WP-11) and `KNOWLEDGE_SOURCE_CHANGE` (AC-002.16, wiki AC-009.16).
+`WORKSPACE_RESTORED` (AC-002.14, platform WP-11), `KNOWLEDGE_SOURCE_CHANGE` (AC-002.16, wiki AC-009.16),
+`SOLUTION_VERSION_CHANGE` and `UPDATE_ASSIGNED` (AC-002.17).
 `Target` displays the resource type and id; it does not navigate to another feature.
 `summary` is an optional read-model field for the SRS Summary column, not a proposed database migration.
 
@@ -504,21 +511,14 @@ declared with a stand-in until their owner provides them.
 | `workspace` | `WorkingHours` of the Workspace (as tracker TR4) and its time zone for the dashboard's days (AC-004.2) | 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh |
 | `ticket-repository` | The Needs update status of a Solution (ADR-0004) | — |
 | `knowledge-gap` | New port `KnowledgeGapTopics.openCount(departmentIds)` | null |
-| `jira-app`, `ticket-repository` | New port `SolutionUses.forIssues(issueKeys)`: for each Issue solved with an existing Solution (brief story 31), the Ticket chosen, the Resolver and the time (DA13) | unavailable: `resolverUse` null (AC-006.21) |
+| `ticket-repository` (recorded by `jira-app` AC-004.14 "Solved with an existing Solution") | Port `SolutionUses.forIssues(issueKeys)` (ticket-repository STORY-014): for each Issue solved with an existing Solution (brief story 31), the Ticket chosen, the Resolver and the time (DA13) | unavailable: `resolverUse` null (AC-006.21) |
 | `chatbot` | `chat_session`, `chatbot_answer` outcome and rating (STORY-013, STORY-008 there) | — |
 | `identity` | `jira_account_links`: the Jira accountId linked to a T-Solve account (identity ID15) | — |
 | `worker` | A nightly recurring tenant job with retries (as JOB-02) | — |
 
 ### Proposed shared changes (for the PO; not edited in this work package)
-- tracker: add `TrackerIssueHistory.issues(projectKey, since)` to "Exposed by this module" (a Jira search through the
-  existing `JiraClient` gateway), with the fields above.
-- project-integration (WP-07): store when Issue Assist was first turned on for a Project and each confidence
-  threshold change, and expose them as `AssistSettingsHistory(projectId)`.
 - knowledge-gap (WP-13): expose `KnowledgeGapTopics.openCount(departmentIds)`.
 - fe-foundation: catalog entries MSG_NEW_DASHBOARD_1 to MSG_NEW_DASHBOARD_4 (System Messages).
-- jira-app (WP-01) and ticket-repository: when a Resolver resolves an Issue with an existing Solution in the Solution
-  form (brief stories 30 and 31), keep "Issue X solved with Ticket Y, by Resolver Z, at time T" (the same record
-  counts the Solution's use for story 31) and expose it as `SolutionUses.forIssues(issueKeys)` (DA13).
 - Brief `issue-assist-redesign.md`, "Dashboard formulas": handed to a person counts the outcomes HANDED_TO_PERSON and
   REOPENED (not only the "I need a person" answer); MTTR leaves out Closed for no response; coverage counts new
   Issues with Issue Assist on; the baseline needs at least 10 Issues (DA3, DA5, DA7, DA8). The "shared event table"

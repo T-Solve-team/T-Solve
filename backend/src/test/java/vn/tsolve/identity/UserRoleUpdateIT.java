@@ -1,7 +1,6 @@
 package vn.tsolve.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,7 +24,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -131,88 +129,93 @@ class UserRoleUpdateIT {
     }
 
     @Test
-    void atomicallyHandsOverResponsibilitiesRemovesMembershipsAndAudits_AC_007_10_AC_007_19_AC_007_21()
-            throws Exception {
+    void updatesOnlyManualFields_AC_007_10() throws Exception {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
-        int auditsBefore = auditCount();
-        ObjectNode body = update(List.of(), null, List.of());
-        handovers(body, RECIPIENT, RECIPIENT);
-        body.put("confirmTicketResolverRemoval", true);
-        perform(TARGET, body)
+        db.update("UPDATE app_user SET source = 'JIRA' WHERE id = ?", TARGET);
+        String derivedRoles =
+                "SELECT * FROM user_role WHERE user_id = ? AND role IN ('PROJECT_MANAGER', 'TICKET_RESOLVER') ORDER BY role";
+        var derivedBefore = db.queryForList(derivedRoles, TARGET);
+        ObjectNode jira = update(
+                List.of("ADMIN", "KNOWLEDGE_MANAGER", "PROJECT_MANAGER", "TICKET_RESOLVER"), null, List.of(SPACE));
+        jira.remove("departmentId");
+        perform(TARGET, jira)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.roles[0]").value("EMPLOYEE"))
-                .andExpect(jsonPath("$.department").isEmpty())
-                .andExpect(jsonPath("$.managedSpaces").isEmpty())
-                .andExpect(jsonPath("$.ticketResolverProjectIds").isEmpty());
-        assertThat(db.queryForObject(
-                        "SELECT user_id FROM project_membership WHERE project_id = ? AND role_in_project = 'PROJECT_MANAGER'",
-                        UUID.class,
-                        PROJECT))
-                .isEqualTo(RECIPIENT);
-        assertThat(db.queryForObject(
-                        "SELECT user_id FROM space_manager WHERE space_id = (SELECT space_id FROM space WHERE public_id = ?)",
-                        UUID.class,
-                        SPACE))
-                .isEqualTo(RECIPIENT);
-        assertThat(db.queryForList(
-                        "SELECT project_id FROM project_membership WHERE user_id = ? ORDER BY project_id",
-                        UUID.class,
-                        TARGET))
-                .containsExactly(OLD_PROJECT);
-        assertThat(db.queryForObject("SELECT count(*) FROM user_role WHERE user_id = ?", Integer.class, TARGET))
-                .isZero();
-        assertThat(auditCount()).isEqualTo(auditsBefore + 1);
-        String details = db.queryForObject(
-                "SELECT details::text FROM audit_log_entry WHERE target_id = ? ORDER BY created_at DESC LIMIT 1",
-                String.class,
-                TARGET);
-        assertThat(details)
-                .contains(
-                        PROJECT.toString(),
-                        SPACE.toString(),
-                        RECIPIENT.toString(),
-                        MEMBER_PROJECT.toString(),
-                        "PROJECT_MANAGER",
-                        "KNOWLEDGE_MANAGER");
+                .andExpect(jsonPath("$.department.departmentId").value(DEPARTMENT.toString()))
+                .andExpect(jsonPath(
+                        "$.roles",
+                        org.hamcrest.Matchers.hasItems(
+                                "ADMIN", "KNOWLEDGE_MANAGER", "PROJECT_MANAGER", "TICKET_RESOLVER", "EMPLOYEE")));
+        assertThat(db.queryForList(derivedRoles, TARGET)).isEqualTo(derivedBefore);
+        perform(SECOND, update(List.of(), DEPARTMENT, List.of()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.department.departmentId").value(DEPARTMENT.toString()));
+        perform(SECOND, update(List.of(), null, List.of()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.department").doesNotExist());
     }
 
     @Test
-    void keepsResolverMembershipAfterProjectHandoverAndAllowsNonPmDepartment_AC_007_10_AC_007_19() throws Exception {
-        ObjectNode body = update(List.of("TICKET_RESOLVER", "KNOWLEDGE_MANAGER"), OTHER_DEPARTMENT, List.of(SPACE));
+    void rejectsJiraFieldEditWithMSG01_AC_007_13_AC_014_7() throws Exception {
+        TwoTenantDatabases.tenantA().update("UPDATE app_user SET source = 'JIRA' WHERE id = ?", TARGET);
+        var before = snapshot();
+        for (String derived : List.of("PROJECT_MANAGER", "TICKET_RESOLVER")) {
+            perform(TARGET, update(List.of(derived, "KNOWLEDGE_MANAGER"), DEPARTMENT, List.of(SPACE)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("MSG01"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("roles"));
+            perform(SECOND, update(List.of(derived), OTHER_DEPARTMENT, List.of()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("MSG01"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("roles"));
+        }
+        for (ObjectNode request : List.of(
+                update(
+                        List.of("PROJECT_MANAGER", "TICKET_RESOLVER", "KNOWLEDGE_MANAGER"),
+                        OTHER_DEPARTMENT,
+                        List.of(SPACE)),
+                update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER", "KNOWLEDGE_MANAGER"), null, List.of(SPACE)))) {
+            perform(TARGET, request)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("MSG01"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentId"));
+        }
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void rejectsProjectHandoverInput_AC_007_17() throws Exception {
+        var before = snapshot();
+        ObjectNode body = update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), OTHER_DEPARTMENT, List.of());
+        spaceHandover(body, RECIPIENT);
         body.putArray("projectHandovers")
                 .addObject()
                 .put("projectId", PROJECT.toString())
                 .put("recipientId", RECIPIENT.toString());
         perform(TARGET, body)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.department.departmentId").value(OTHER_DEPARTMENT.toString()));
-        assertThat(TwoTenantDatabases.tenantA()
-                        .queryForObject(
-                                "SELECT role_in_project FROM project_membership WHERE user_id = ? AND project_id = ?",
-                                String.class,
-                                TARGET,
-                                PROJECT))
-                .isEqualTo("MEMBER");
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.params.field_name").value("Hand Over Responsibilities"));
+        assertThat(snapshot()).isEqualTo(before);
     }
 
     @Test
-    void droppingResolverKeepsManagedProjectsAndRequiresConfirmation_AC_007_18_AC_007_19() throws Exception {
-        ObjectNode body = update(List.of("PROJECT_MANAGER", "KNOWLEDGE_MANAGER"), DEPARTMENT, List.of(SPACE));
-        List<List<Map<String, Object>>> before = snapshot();
+    void updatesSpacesWithoutChangingMembership_AC_007_19() throws Exception {
+        var memberships = snapshot().get(2);
+        ObjectNode body = update(
+                List.of("PROJECT_MANAGER", "TICKET_RESOLVER", "KNOWLEDGE_MANAGER"),
+                OTHER_DEPARTMENT,
+                List.of(FREE_SPACE));
+        spaceHandover(body, RECIPIENT);
         perform(TARGET, body)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG78"))
-                .andExpect(jsonPath("$.params.count").value(1))
-                .andExpect(jsonPath("$.params.user_name").value("Outgoing"));
-        assertThat(snapshot()).isEqualTo(before);
-        body.put("confirmTicketResolverRemoval", true);
-        perform(TARGET, body).andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.managedSpaces[0].spaceId").value(FREE_SPACE.toString()));
+        assertThat(snapshot().get(2)).isEqualTo(memberships);
         assertThat(TwoTenantDatabases.tenantA()
                         .queryForList(
-                                "SELECT project_id FROM project_membership WHERE user_id = ? ORDER BY project_id",
+                                "SELECT user_id FROM space_manager WHERE space_id = (SELECT space_id FROM space WHERE public_id = ?)",
                                 UUID.class,
-                                TARGET))
-                .containsExactly(PROJECT, OLD_PROJECT);
+                                SPACE))
+                .containsExactly(RECIPIENT);
     }
 
     @Test
@@ -226,17 +229,6 @@ class UserRoleUpdateIT {
                 .andExpect(jsonPath("$.code").value("MSG117"))
                 .andExpect(jsonPath("$.params.space_name").value("Roles fixture Space"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("spaceIds"));
-        assertThat(snapshot()).isEqualTo(before);
-    }
-
-    @Test
-    void rejectsNoProjectRecipientBeforeSpaceAndChoiceErrors_AC_007_17_AC_007_20() throws Exception {
-        TwoTenantDatabases.tenantA().update("DELETE FROM user_role WHERE user_id = ?", RECIPIENT);
-        List<List<Map<String, Object>>> before = snapshot();
-        perform(TARGET, update(List.of(), null, List.of()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG59"))
-                .andExpect(jsonPath("$.params.department_name").value("Roles fixture Support"));
         assertThat(snapshot()).isEqualTo(before);
     }
 
@@ -263,22 +255,22 @@ class UserRoleUpdateIT {
     void rejectsMissingDuplicateUnrelatedAndIneligibleHandovers_AC_007_16_AC_007_17() throws Exception {
         List<List<Map<String, Object>>> before = snapshot();
         List<ObjectNode> bodies = new ArrayList<>();
-        ObjectNode missing = update(List.of(), null, List.of());
+        ObjectNode missing = update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of());
         bodies.add(missing);
-        ObjectNode duplicate = update(List.of(), null, List.of());
-        handovers(duplicate, RECIPIENT, RECIPIENT);
+        ObjectNode duplicate = update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of());
+        spaceHandover(duplicate, RECIPIENT);
         duplicate
-                .withArray("projectHandovers")
+                .withArray("spaceHandovers")
                 .addObject()
-                .put("projectId", PROJECT.toString())
+                .put("spaceId", SPACE.toString())
                 .put("recipientId", RECIPIENT.toString());
         bodies.add(duplicate);
-        ObjectNode unrelated = update(List.of(), null, List.of());
-        handovers(unrelated, RECIPIENT, RECIPIENT);
-        ((ObjectNode) unrelated.withArray("projectHandovers").get(0)).put("projectId", OLD_PROJECT.toString());
+        ObjectNode unrelated = update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of());
+        spaceHandover(unrelated, RECIPIENT);
+        ((ObjectNode) unrelated.withArray("spaceHandovers").get(0)).put("spaceId", FREE_SPACE.toString());
         bodies.add(unrelated);
-        ObjectNode ineligible = update(List.of(), null, List.of());
-        handovers(ineligible, SECOND, SECOND);
+        ObjectNode ineligible = update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of());
+        spaceHandover(ineligible, SECOND);
         bodies.add(ineligible);
         for (ObjectNode body : bodies) {
             perform(TARGET, body)
@@ -293,24 +285,32 @@ class UserRoleUpdateIT {
     @Test
     void neverAcceptsBetaRecipientProjectSpaceOrDepartment_AC_007_22() throws Exception {
         List<List<Map<String, Object>>> before = snapshot();
-        ObjectNode recipient = update(List.of(), null, List.of());
-        handovers(recipient, BETA_USER, BETA_USER);
+        ObjectNode recipient = update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of());
+        spaceHandover(recipient, BETA_USER);
         perform(TARGET, recipient)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"));
-        ObjectNode project = update(List.of(), null, List.of());
-        handovers(project, RECIPIENT, RECIPIENT);
-        ((ObjectNode) project.withArray("projectHandovers").get(0)).put("projectId", BETA_PROJECT.toString());
+        ObjectNode project = update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of());
+        spaceHandover(project, RECIPIENT);
+        project.putArray("projectHandovers")
+                .addObject()
+                .put("projectId", BETA_PROJECT.toString())
+                .put("recipientId", RECIPIENT.toString());
         perform(TARGET, project)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"));
-        perform(TARGET, update(List.of("KNOWLEDGE_MANAGER"), null, List.of(BETA_SPACE)))
+        perform(
+                        TARGET,
+                        update(
+                                List.of("PROJECT_MANAGER", "TICKET_RESOLVER", "KNOWLEDGE_MANAGER"),
+                                null,
+                                List.of(BETA_SPACE)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("spaceIds"));
-        perform(TARGET, update(List.of("PROJECT_MANAGER"), BETA_DEPARTMENT, List.of()))
+        perform(TARGET, update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), BETA_DEPARTMENT, List.of()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentId"));
-        perform(BETA_USER, update(List.of(), null, List.of()))
+        perform(BETA_USER, update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MSG04"));
         assertThat(snapshot()).isEqualTo(before);
@@ -333,9 +333,8 @@ class UserRoleUpdateIT {
         try {
             List<List<Map<String, Object>>> before = snapshot();
             int auditsBefore = auditCount();
-            ObjectNode body = update(List.of(), null, List.of());
-            handovers(body, RECIPIENT, RECIPIENT);
-            body.put("confirmTicketResolverRemoval", true);
+            ObjectNode body = update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of());
+            spaceHandover(body, RECIPIENT);
             perform(TARGET, body)
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.code").value("MSG06"));
@@ -376,8 +375,7 @@ class UserRoleUpdateIT {
         makeAdmin(RECIPIENT);
         List<UUID> others = deactivateOtherAdmins(SECOND, RECIPIENT);
         try {
-            // Retain SECOND's managed Project so either request can win without a handover.
-            ObjectNode second = update(List.of("PROJECT_MANAGER"), OTHER_DEPARTMENT, List.of());
+            ObjectNode second = update(List.of(), OTHER_DEPARTMENT, List.of());
             ObjectNode recipient =
                     update(List.of("PROJECT_MANAGER", "KNOWLEDGE_MANAGER"), DEPARTMENT, List.of(FREE_SPACE));
             List<MvcResult> results = race(
@@ -417,12 +415,7 @@ class UserRoleUpdateIT {
                     context.setAuthentication(authentication);
                     SecurityContextHolder.setContext(context);
                     try {
-                        return perform(
-                                        SECOND,
-                                        update(
-                                                List.of("PROJECT_MANAGER", "KNOWLEDGE_MANAGER"),
-                                                OTHER_DEPARTMENT,
-                                                List.of(SPACE)))
+                        return perform(SECOND, update(List.of("KNOWLEDGE_MANAGER"), OTHER_DEPARTMENT, List.of(SPACE)))
                                 .andReturn();
                     } finally {
                         SecurityContextHolder.clearContext();
@@ -466,8 +459,7 @@ class UserRoleUpdateIT {
         addManager(FREE_SPACE, TARGET);
         addManager(FREE_SPACE, BETA_USER);
         ObjectNode first = update(List.of("PROJECT_MANAGER", "KNOWLEDGE_MANAGER"), DEPARTMENT, List.of(FREE_SPACE));
-        ObjectNode second =
-                update(List.of("PROJECT_MANAGER", "KNOWLEDGE_MANAGER"), OTHER_DEPARTMENT, List.of(FREE_SPACE));
+        ObjectNode second = update(List.of("KNOWLEDGE_MANAGER"), OTHER_DEPARTMENT, List.of(FREE_SPACE));
         List<MvcResult> results = race(
                 () -> performAs(RECIPIENT, first, new UUID(0, 1)).andReturn(),
                 () -> performAs(SECOND, second, new UUID(0, 1)).andReturn());
@@ -491,13 +483,6 @@ class UserRoleUpdateIT {
                 .isEqualTo(3);
     }
 
-    @Test
-    void partialIndexRejectsASecondProjectManager_AC_007_19() {
-        assertThatThrownBy(() -> membership(TwoTenantDatabases.tenantA(), RECIPIENT, PROJECT, "PROJECT_MANAGER"))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("uq_membership_one_manager");
-    }
-
     private ObjectNode update(List<String> roles, UUID department, List<UUID> spaces) {
         ObjectNode body = mapper.createObjectNode();
         roles.forEach(body.putArray("roles")::add);
@@ -511,11 +496,7 @@ class UserRoleUpdateIT {
         return body;
     }
 
-    private void handovers(ObjectNode body, UUID projectRecipient, UUID spaceRecipient) {
-        body.putArray("projectHandovers")
-                .addObject()
-                .put("projectId", PROJECT.toString())
-                .put("recipientId", projectRecipient.toString());
+    private void spaceHandover(ObjectNode body, UUID spaceRecipient) {
         body.putArray("spaceHandovers")
                 .addObject()
                 .put("spaceId", SPACE.toString())
@@ -675,7 +656,7 @@ class UserRoleUpdateIT {
     void addsCoManagerAndKeepsAlreadyManagedFullSpace_AC_007_14() throws Exception {
         perform(RECIPIENT, update(List.of("PROJECT_MANAGER", "KNOWLEDGE_MANAGER"), DEPARTMENT, List.of(SPACE)))
                 .andExpect(status().isOk());
-        perform(SECOND, update(List.of("PROJECT_MANAGER", "KNOWLEDGE_MANAGER"), OTHER_DEPARTMENT, List.of(SPACE)))
+        perform(SECOND, update(List.of("KNOWLEDGE_MANAGER"), OTHER_DEPARTMENT, List.of(SPACE)))
                 .andExpect(status().isOk());
         perform(
                         TARGET,

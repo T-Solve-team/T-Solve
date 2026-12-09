@@ -1,7 +1,7 @@
 ---
 module: ai
 date: 2026-11-05
-total_tasks: 3
+total_tasks: 9
 owner: Dev
 ---
 
@@ -88,3 +88,97 @@ description and comments say and leave other sections empty; an empty section no
 - Test: `SolutionAiServiceImplTest`
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Issue Assist redesign (KAN-501): Tasks 6–9
+
+Spec changelog rows of 2026-12-05 and 2026-12-07; design "Change 2026-12-08: Issue Assist redesign (KAN-501)".
+One branch for the Jira issue, `feat/KAN-501-ai-issue-assist` from an up-to-date `main`, one commit per task (plus its
+harness commit), in the order 6 → 7 → 8 → 9 (Tasks 6, 7 and 9 change the same two files). Paths: `B/` is
+`backend/src/main/java/vn/tsolve/ai/`, `BT/` is `backend/src/test/java/vn/tsolve/ai/`. Test names start with the AC id
+(`AC_006_1_...`). Verification for each task: `bun harnessclaude/hooks/sdd.ts trace ai STORY-00n`, then `mvn verify`
+(tests + `spotless:check`); report before committing.
+
+## Task 6: Draft on resolve with the no-draft outcomes
+
+**Story:** STORY-006
+**Feature:** draft-on-resolve
+**Jira:** KAN-501 · branch `feat/KAN-501-ai-issue-assist`
+**Description:** `ResolveOutcome` and `SolutionAiService.draftOnResolve(issue, outcome)`: null outcome →
+`IllegalArgumentException`, no LLM call (AC-006.3); `RESOLVED_BY_PERSON` → `Optional.of(draft(issue))`, fallback
+included (AC-006.1, AC-006.4); `SOLVED_AUTOMATICALLY`, `CLOSED_NO_RESPONSE`, `CONFIRMED_DUPLICATE` → empty, no LLM call
+(AC-006.2).
+**Files:**
+- Create: `B/dto/ResolveOutcome.java`
+- Modify: `B/service/SolutionAiService.java`, `B/service/impl/SolutionAiServiceImpl.java`
+- Test: `BT/service/impl/DraftOnResolveTest.java` (AC-006.1–006.4, edge cases 28–29); `docs/bug-log.md` for any defect
+**Dependencies:** none (spec approved 08/12)
+**Estimated size:** small
+**Verification:** AC-006.1–006.4 named tests; `mvn verify`.
+
+## Task 7: Merge suggestion through SimilarSolutions
+
+**Story:** STORY-007
+**Feature:** merge-candidate
+**Jira:** KAN-501 · branch `feat/KAN-501-ai-issue-assist`
+**Description:** The port `SimilarSolutions` and the records `SimilarSolution`, `SolutionContent`, `MergeSuggestion`;
+`SolutionAiService.mergeCandidate(viewerUserId, content)` in `SolutionAiServiceImpl` with
+`ObjectProvider<SimilarSolutions>` (decision Q5, no stand-in class): all blank → empty, no call (AC-007.4); no bean →
+empty; one `closest` call, suggestion when similarity ≥ `AI_MERGE_SIMILARITY` (AC-007.1, AC-007.2); any
+`RuntimeException` → empty, WARN with the error class only (AC-007.3); only returns (AC-007.6). Constructor reads
+`AI_MERGE_SIMILARITY` (default 0.9) and fails the context on a value outside 0–1 (AC-007.5). Add
+`# AI_MERGE_SIMILARITY=0.9` to `.env.example`.
+**Files:**
+- Create: `B/service/SimilarSolutions.java`, `B/dto/SimilarSolution.java`, `B/dto/SolutionContent.java`,
+  `B/dto/MergeSuggestion.java`
+- Modify: `B/service/SolutionAiService.java`, `B/service/impl/SolutionAiServiceImpl.java`, `.env.example`
+- Test: `BT/service/impl/MergeCandidateTest.java` (AC-007.1–007.4, AC-007.6, edge cases 30–32),
+  `BT/client/AiStartupTest.java` (AC-007.5, edge case 33); `docs/bug-log.md` for any defect
+**Dependencies:** Task 6 (same files)
+**Estimated size:** small
+**Verification:** AC-007.1–007.6 named tests; `mvn verify`. Tell search Task 37 the package of the port (design).
+
+## Task 8: Sensitive-data warning by patterns and the LLM
+
+**Story:** STORY-008
+**Feature:** sensitive-data-scan
+**Jira:** KAN-501 · branch `feat/KAN-501-ai-issue-assist`
+**Description:** `SolutionSection`, `SensitiveKind`, `SensitiveFinding`, `ScanResult`; `SensitivePatterns` (table S1,
+Luhn and IP range checks in code); `SensitiveDataScannerImpl.scan`: pattern findings (AC-008.1), then one LLM call with
+the findings schema and tagged sections (AC-008.2), AI findings dropped when not in their section or covered by a
+pattern (AC-008.2, AC-008.4), pattern-only result with `aiChecked` false on any LLM or schema failure (AC-008.3),
+masking (AC-008.5), all empty → no call (AC-008.6), no change or storage (AC-008.7), order (AC-008.8), one log line with
+counts only.
+**Files:**
+- Create: `B/dto/SolutionSection.java`, `B/dto/SensitiveKind.java`, `B/dto/SensitiveFinding.java`,
+  `B/dto/ScanResult.java`, `B/service/SensitiveDataScanner.java`, `B/service/impl/SensitivePatterns.java`,
+  `B/service/impl/SensitiveDataScannerImpl.java`
+- Test: `BT/service/impl/SensitivePatternsTest.java` (each S1 kind with a match and a near-miss; edge case 35),
+  `BT/service/impl/SensitiveDataScannerImplTest.java` (AC-008.1–008.8 with a stubbed `LlmClient`, log capture for edge
+  case 34, edge cases 36–38); `docs/bug-log.md` for any defect
+**Dependencies:** none in code; after Task 7 on the branch
+**Estimated size:** medium
+**Verification:** AC-008.1–008.8 named tests; `mvn verify`.
+
+## Task 9: Batch AI fill for Import
+
+**Story:** STORY-009
+**Feature:** batch-ai-fill
+**Jira:** KAN-501 · branch `feat/KAN-501-ai-issue-assist`
+**Description:** `BatchProgress` and `BatchDraft`; `SolutionAiService.draftBatch(issues, progress)` in
+`SolutionAiServiceImpl` (injects `SensitiveDataScanner`): a plain loop on the caller's thread (AC-009.1); `draft` with
+`isAiDraft` true → `DRAFTED` with sections and `scan` (AC-009.2), false → `FAILED`, no sections, no scan, next row
+(AC-009.3); `progress.onIssueDone(position, done, total, draft)` after each row (AC-009.4); `false` → the rest
+`NOT_RUN`, no more LLM calls (AC-009.5); empty list → empty, no call (AC-009.6); never throws for an AI failure
+(AC-009.7).
+**Files:**
+- Create: `B/service/BatchProgress.java`, `B/dto/BatchDraft.java`
+- Modify: `B/service/SolutionAiService.java`, `B/service/impl/SolutionAiServiceImpl.java`
+- Test: `BT/service/impl/DraftBatchTest.java` (AC-009.1–009.7, edge cases 39–40, stubbed `LlmClient` and
+  `SensitiveDataScanner`); `docs/bug-log.md` for any defect
+**Dependencies:** Task 8 (`SensitiveDataScanner`)
+**Estimated size:** small–medium
+**Verification:** AC-009.1–009.7 named tests; `bun harnessclaude/hooks/sdd.ts trace ai` shows all 51 criteria
+covered except AC-003.9 / AC-003.10 (platform WP-11, not in KAN-501); `mvn verify`. Tell the `jira-app` (Đặng Tấn
+Bình), `search` and `import-ticket-list` (Đặng Nhật Minh) owners the calls are on `main`.

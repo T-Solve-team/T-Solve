@@ -195,18 +195,15 @@ class UserCreationIT {
 
     @Test
     void createsOnlyInBoundTenantWithRolesDepartmentSpacesAndAudit_AC_005_9_AC_005_17() throws Exception {
-        JsonNode body = created(create(
-                "account",
-                List.of("PROJECT_MANAGER", "KNOWLEDGE_MANAGER", "ADMIN", "ADMIN"),
-                department,
-                List.of(space, space)));
+        JsonNode body = created(
+                create("account", List.of("KNOWLEDGE_MANAGER", "ADMIN", "ADMIN"), department, List.of(space, space)));
         UUID id = UUID.fromString(body.get("id").asText());
         assertThat(body.get("email").asText()).isEqualTo(prefix + "account@" + DOMAIN);
         assertThat(body.get("fullName").isNull()).isTrue();
         assertThat(body.get("lastSignInAt").isNull()).isTrue();
         assertThat(body.get("status").asText()).isEqualTo("ACTIVE");
         assertThat(body.at("/department/departmentId").asText()).isEqualTo(department.toString());
-        assertThat(body.get("roles").toString()).contains("EMPLOYEE", "PROJECT_MANAGER", "KNOWLEDGE_MANAGER", "ADMIN");
+        assertThat(body.get("roles").toString()).contains("EMPLOYEE", "KNOWLEDGE_MANAGER", "ADMIN");
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         assertThat(db.queryForObject(
                         "SELECT count(*) FROM app_user WHERE id = ? AND full_name IS NULL AND first_sign_in_at IS NULL AND last_sign_in_at IS NULL AND created_at IS NOT NULL AND department_id IS NOT NULL",
@@ -214,7 +211,7 @@ class UserCreationIT {
                         id))
                 .isEqualTo(1);
         assertThat(db.queryForObject("SELECT count(*) FROM user_role WHERE user_id = ?", Integer.class, id))
-                .isEqualTo(3);
+                .isEqualTo(2);
         assertThat(db.queryForObject("SELECT count(*) FROM space_manager WHERE user_id = ?", Integer.class, id))
                 .isEqualTo(1);
         assertThat(db.queryForObject(
@@ -262,12 +259,32 @@ class UserCreationIT {
     }
 
     @Test
-    void rejectsProjectManagerWithoutDepartment_AC_005_12() throws Exception {
-        perform(create("pm", List.of("PROJECT_MANAGER"), null, List.of()))
+    void keepsManualCreationAndOptionalDepartment_AC_005_9() throws Exception {
+        JsonNode account = created(create("manual", List.of("ADMIN", "KNOWLEDGE_MANAGER"), null, List.of(space)));
+
+        assertThat(account.path("source").asText()).isEqualTo("T_SOLVE");
+        assertThat(account.path("deactivationReason").isNull()).isTrue();
+        assertThat(account.get("departmentConflict").booleanValue()).isFalse();
+        assertThat(account.get("handoverOpen").booleanValue()).isFalse();
+        assertThat(account.path("department").isNull()).isTrue();
+        assertThat(account.path("roles").toString()).isEqualTo("[\"EMPLOYEE\",\"KNOWLEDGE_MANAGER\",\"ADMIN\"]");
+        assertThat(TwoTenantDatabases.tenantA()
+                        .queryForObject(
+                                "SELECT source FROM app_user WHERE id = ?",
+                                String.class,
+                                UUID.fromString(account.get("id").asText())))
+                .isEqualTo("T_SOLVE");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PROJECT_MANAGER", "TICKET_RESOLVER"})
+    void refusesManualDerivedRoles_AC_005_12(String role) throws Exception {
+        perform(create("derived", List.of("ADMIN", role), department, List.of()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentId"));
-        assertNoAccount("pm");
+                .andExpect(jsonPath("$.params.field_name").value("Roles"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("roles"));
+        assertNoAccount("derived");
     }
 
     @Test

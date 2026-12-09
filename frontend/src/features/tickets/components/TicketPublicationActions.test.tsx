@@ -17,7 +17,12 @@ const TIMEOUT = { timeout: 5000 };
 /** The detail answers `status` first and, after a request changed it, `next` (the stored status). */
 function showTicket(
   status: TicketStatus,
-  options: { next?: TicketStatus; projectId?: string; role?: Role } = {},
+  options: {
+    next?: TicketStatus;
+    projectId?: string;
+    role?: Role;
+    versions?: { version: number; status: TicketStatus }[];
+  } = {},
 ) {
   let current = status;
   const sent: { url: string; body: unknown }[] = [];
@@ -45,6 +50,14 @@ function showTicket(
         evidence: [],
         lastReviewComment: null,
         canDecide: false,
+        version: 1,
+        versions: [{ version: 1, status: current }, ...(options.versions ?? [])].map((entry) => ({
+          ticketId: `${ticketId}-v${entry.version}`,
+          version: entry.version,
+          status: entry.status,
+          writer: null,
+          createdAt: '2026-12-01T00:00:00Z',
+        })),
       }),
     ),
     http.post('*/api/v1/reviews/:action', async ({ request }) => {
@@ -119,6 +132,20 @@ describe('TicketPublicationActions', () => {
     await screen.findByText('Refresh token', {}, TIMEOUT);
     expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Re-publish' })).not.toBeInTheDocument();
+  });
+
+  it.each<TicketStatus>(['DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED'])(
+    'AC_009_2 hides Re-publish while an open newer version (%s) exists',
+    async (newer) => {
+      showTicket('UNPUBLISHED', { versions: [{ version: 2, status: newer }] });
+      await screen.findByText('Refresh token', {}, TIMEOUT);
+      expect(screen.queryByRole('button', { name: 'Re-publish' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('AC_009_2 keeps Re-publish when the newer version is closed', async () => {
+    showTicket('UNPUBLISHED', { versions: [{ version: 2, status: 'REJECTED' }] });
+    expect(await screen.findByRole('button', { name: 'Re-publish' }, TIMEOUT)).toBeInTheDocument();
   });
 
   it('AC-009.10 shows the error and reloads the detail when the request is rejected', async () => {

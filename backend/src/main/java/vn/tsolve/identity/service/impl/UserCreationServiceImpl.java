@@ -102,14 +102,19 @@ public class UserCreationServiceImpl implements UserCreationService {
         }
         EnumSet<Role> roles = EnumSet.of(Role.EMPLOYEE);
         for (JsonNode role : rawRoles) {
+            Role parsed;
             try {
                 if (!role.isTextual()) {
                     throw new IllegalArgumentException();
                 }
-                roles.add(Role.valueOf(role.textValue()));
+                parsed = Role.valueOf(role.textValue());
             } catch (IllegalArgumentException invalid) {
                 throw required("roles", "Roles");
             }
+            if (parsed == Role.PROJECT_MANAGER || parsed == Role.TICKET_RESOLVER) {
+                throw required("roles", "Roles");
+            }
+            roles.add(parsed);
         }
         Long department = null;
         UUID departmentPublicId = null;
@@ -119,9 +124,6 @@ public class UserCreationServiceImpl implements UserCreationService {
             department = repository
                     .activeDepartment(departmentPublicId)
                     .orElseThrow(() -> required("departmentId", "Department"));
-        }
-        if (roles.contains(Role.PROJECT_MANAGER) && department == null) {
-            throw required("departmentId", "Department");
         }
         JsonNode rawSpaces = input.path("spaceIds");
         LinkedHashSet<UUID> spaceIds = new LinkedHashSet<>();

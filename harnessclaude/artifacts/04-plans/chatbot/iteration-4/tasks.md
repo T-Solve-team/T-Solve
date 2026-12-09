@@ -105,3 +105,88 @@ AC-001.7: drop spaces before a marker.
 **Covers:** AC-001.7, AC-005.2, AC-005.3, AC-005.5, AC-009.2
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Task 31: Solutions in Needs update in the Chatbot (KAN-504)
+
+**Story:** STORY-019 (with search STORY-010)
+**Feature:** needs-update-citations
+**Jira:** KAN-504 · branch `feat/KAN-504-chatbot-needs-update-citations`
+**Description:**
+- search AC-010.2, AC-010.3 (changed 07/12): the `nearest` query keeps `t.status IN ('PUBLISHED', 'NEEDS_UPDATE')` and
+  selects `t.status`; `RetrievedSolution` gains `status` (`PUBLISHED` | `NEEDS_UPDATE`). `nearestInProjectDepartment`
+  is unchanged (Published only). The Solution scope filter of AC-010.3 (not `PROJECT`) waits for ticket-repository
+  STORY-011: the `ticket` table has no Solution scope column yet. No ticket is in Needs update until ticket-repository
+  STORY-012 lands; the code path is ready and tested before then.
+- chatbot AC-019.1–019.5: `CitedSolution` gains `status`; `ChatbotSource.of(RetrievedSolution)` copies it,
+  `ChatbotSource.of(RetrievedTicketSolution)` (the `askForProject` path) sets `PUBLISHED`; the prompt text is unchanged
+  (no status mark); the status is stored in `chat_message.citations` as at the time of the answer, and a stored
+  citation without `status` is read back as `PUBLISHED`.
+- Contract: `CitedSolution.status` required, enum `PUBLISHED` | `NEEDS_UPDATE`; regenerate the client.
+- Web app AC-019.6: `TicketSolution` shows a "Needs update" tag on the "[n] Solution from a ticket" line and the line
+  "This Solution may be outdated or wrong" above the sections when `status` is `NEEDS_UPDATE`; neither for `PUBLISHED`.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/search/retrieval/dto/RetrievedSolution.java`,
+  `backend/src/main/java/vn/tsolve/search/retrieval/repository/SolutionRetrievalRepository.java`,
+  `backend/src/main/java/vn/tsolve/search/retrieval/service/impl/SolutionRetrievalImpl.java`,
+  `backend/src/main/java/vn/tsolve/chatbot/answer/dto/CitedSolution.java`,
+  `backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ChatbotSource.java`,
+  `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/**` (generated only),
+  `frontend/src/features/chatbot/components/TicketSolution.tsx`, chatbot mock handlers if they build a citation
+- Modify (constructor arguments only): tests and callers that build `RetrievedSolution` or `CitedSolution`
+- Test: `SolutionRetrievalRepositoryIT` (AC-010.2, AC-010.3: a `NEEDS_UPDATE` ticket is returned with its status, a
+  Draft one is not; `nearestInProjectDepartment` still Published only), `ChatbotSourceTest` / `CitationsTest`
+  (AC-019.1, AC-019.2, AC-019.5), `ChatbotConversationStoreIT` (AC-019.3, AC-019.4), `TicketSolution.test.tsx` (AC-019.6)
+**Covers:** search AC-010.2, AC-010.3 (status part); chatbot AC-019.1–AC-019.6
+**Dependencies:** none to build; data in Needs update needs ticket-repository STORY-012
+**Estimated size:** small
+
+---
+
+## Task 32: Issue access and the created issue on the backend (KAN-242)
+
+**Story:** STORY-017
+**Feature:** issue-access-api
+**Jira:** KAN-242 · branch `feat/KAN-242-chatbot-create-issue`
+**Description:**
+- AC-017.1, AC-017.2: `GET /api/v1/chatbot/issue-access` (`getChatbotIssueAccess`) answers 200 `ChatbotIssueAccess`
+  `{ jiraAccountMatched }`: true when the signed-in user's Account has a `jira_account_links` row (the rule of
+  AC-010.7 / AC-011.4, reuse the existing lookup in `chatbot/issue`); 401 MSG07 without a session; any role; no AI,
+  no Jira, nothing stored.
+- AC-017.3, AC-017.4: `getChatbotConversation` adds `jiraIssue` (`ChatbotJiraIssue`: key and URL built as in AC-011.3)
+  to a turn whose `chatbot_answer.jira_issue_key` is set; none otherwise and never on `askChatbot`; when
+  `JiraServiceAccount.current()` is empty the conversation still answers, with no `jiraIssue`.
+- Contract: the endpoint, `ChatbotIssueAccess`, `ChatbotAnswer.jiraIssue` (optional) in `tsolve-api.yaml`; regenerate
+  the client; the chatbot MSW handler answers `getChatbotIssueAccess` with `jiraAccountMatched` true (AC-004.9).
+**Files:** the `chatbot/issue` and `chatbot/conversation` controller, service and DTO files that the change needs
+(reuse the existing ones, a new class only for the new endpoint's response), `frontend/openapi/tsolve-api.yaml`,
+`frontend/src/shared/api/generated/**` (generated), `frontend/src/features/chatbot/mocks/handlers.ts`; tests below.
+**Test:** controller test for the endpoint (AC-017.1, AC-017.2), service test for the match (AC-017.1), conversation
+service test or IT for `jiraIssue` (AC-017.3, AC-017.4).
+**Covers:** AC-017.1–AC-017.4, AC-004.9
+**Dependencies:** none (KAN-241 draft and create are on main)
+**Estimated size:** small
+
+---
+
+## Task 33: Create issue button and inline Jira issue form in the web app (KAN-242)
+
+**Story:** STORY-016
+**Feature:** create-issue-ui
+**Jira:** KAN-242 · branch `feat/KAN-242-chatbot-create-issue`
+**Description:** AC-016.1–016.13. Layout chosen by the user 08/12 (design variant C,
+`harnessclaude/artifacts/assets/chatbot/create-issue-variants.html`, open `#C`): the form opens as an inline card directly
+under its answer in the thread, no modal or drawer; one form open at a time. `getChatbotIssueAccess` once per page;
+"Create issue" (primary) under `NO_SOURCE`, "Create issue anyway" (MSG145) under `ANSWERED`, none under `GREETING`,
+`OFF_TOPIC`, `INJECTION`; MSG_NEW_CHATBOT_1 as one line when not matched; draft on click (button loading), the card
+with MSG144, Summary, Description, Department select; validation MSG01/MSG02; "Create in Jira" disabled without a
+Department; on 201/200 the card closes and the `issueKey` link (new tab) replaces the button; MSG148/149/157 in the
+card, field errors under fields, MSG06 toast otherwise; 409 MSG146 closes the card and switches every answer to
+MSG_NEW_CHATBOT_1; Cancel closes without sending; a reopened answer with `jiraIssue` shows the link; plain text only.
+**Files:** `frontend/src/features/chatbot/**` (components, hooks, mocks, tests), messages catalog if MSG145/146/
+MSG_NEW_CHATBOT_1 are missing.
+**Test:** component and page tests named with the AC ids (AC-016.1–016.13).
+**Covers:** AC-016.1–AC-016.13
+**Dependencies:** Task 32 (contract)
+**Estimated size:** medium

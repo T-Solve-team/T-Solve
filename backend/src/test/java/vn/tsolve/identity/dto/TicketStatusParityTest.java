@@ -18,6 +18,13 @@ class TicketStatusParityTest {
         assertThat(common).containsExactlyInAnyOrderElementsOf(ticket);
         assertThat(common)
                 .containsExactlyInAnyOrder(
-                        "PENDING_REVIEW", "CHANGES_REQUESTED", "PUBLISHED", "REJECTED", "UNPUBLISHED", "EXPIRED");
+                        "PENDING_REVIEW",
+                        "CHANGES_REQUESTED",
+                        "PUBLISHED",
+                        "REJECTED",
+                        "UNPUBLISHED",
+                        "EXPIRED",
+                        "DRAFT",
+                        "NEEDS_UPDATE");
     }
 }

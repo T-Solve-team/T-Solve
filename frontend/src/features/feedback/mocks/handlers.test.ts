@@ -1,7 +1,7 @@
 import { giveFeedback, isApiError, type ApiError, type TicketFeedbackRequest } from '@/shared/api';
 
 /** The first Published ticket of the search mock (features/search/mocks/search-data.ts). */
-const PUBLISHED_ID = '5ea70000-0000-4000-8000-000000000001';
+const PUBLISHED_ID = '7a1c0000-0000-4000-8000-000000000001';
 
 async function errorOf(ticketId: string, body: TicketFeedbackRequest): Promise<ApiError> {
   try {

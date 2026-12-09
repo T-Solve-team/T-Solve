@@ -3,6 +3,7 @@ import { Button, Flex, Typography } from 'antd';
 import { useId, useRef, useState } from 'react';
 import {
   isUnauthorizedError,
+  UserAccountDeactivationReason,
   UserAccountStatus,
   type ApiError,
   type UpdateUserStatusRequest,
@@ -27,17 +28,32 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
   const [lookupStatus, setLookupStatus] = useState<'idle' | 'checking' | 'error'>('idle');
   const isChecking = lookupStatus === 'checking';
   const checking = useRef(false);
+  const [soleManagerOf, setSoleManagerOf] = useState<string | null>(null);
+  const isRemovedFromJira =
+    !isActive && user.deactivationReason === UserAccountDeactivationReason.REMOVED_FROM_JIRA;
+  const needsHandoverCompletion = !isActive && user.handoverOpen;
+  const explanation = isRemovedFromJira
+    ? msg('MSG_NEW_IDENTITY_1')
+    : soleManagerOf
+      ? msg('MSG_NEW_IDENTITY_2', { project_names: soleManagerOf })
+      : isSelfDeactivation
+        ? msg('MSG112')
+        : null;
 
   async function checkHandover() {
     if (checking.current || submitting.current) return;
     checking.current = true;
+    setSoleManagerOf(null);
     setLookupStatus('checking');
     const result = await options.refetch();
     checking.current = false;
     setLookupStatus(result.isSuccess ? 'idle' : 'error');
-    if (result.isSuccess) {
-      setDialog(result.data.projects.length || result.data.spaces.length ? 'handover' : 'confirm');
-    }
+    if (!result.isSuccess) return;
+    // AC-006.6: a sole Project Manager is explained before any hand-over is offered; no Project is handed over.
+    const protectedProjects = result.data.projects.map((item) => item.project.name);
+    setSoleManagerOf(protectedProjects.length ? protectedProjects.join(', ') : null);
+    if (protectedProjects.length) return;
+    setDialog(result.data.spaces.length ? 'handover' : 'confirm');
   }
 
   function save(data: UpdateUserStatusRequest, onError?: (error: ApiError) => void) {
@@ -68,9 +84,9 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
     <>
       <Flex vertical align="end" gap="small">
         <Button
-          aria-describedby={isSelfDeactivation ? selfHelpId : undefined}
+          aria-describedby={explanation ? selfHelpId : undefined}
           danger={isActive}
-          disabled={isSelfDeactivation || change.isPending || isChecking}
+          disabled={isSelfDeactivation || isRemovedFromJira || change.isPending || isChecking}
           icon={change.isPending ? <LoadingOutlined aria-hidden /> : undefined}
           aria-busy={change.isPending}
           onClick={() => {
@@ -80,7 +96,12 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
         >
           {isActive ? 'Deactivate' : 'Reactivate'}
         </Button>
-        {isSelfDeactivation && <Typography.Text id={selfHelpId}>{msg('MSG112')}</Typography.Text>}
+        {explanation && <Typography.Text id={selfHelpId}>{explanation}</Typography.Text>}
+        {needsHandoverCompletion && (
+          <Button disabled={change.isPending} onClick={() => setDialog('handover')}>
+            Hand Over Responsibilities
+          </Button>
+        )}
       </Flex>
       {isChecking && <LoadingState />}
       {lookupStatus === 'error' && options.isError && (
@@ -102,6 +123,7 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
           userId={user.id}
           userName={user.fullName ?? user.email}
           isSubmitting={change.isPending}
+          isCompletion={!isActive}
           onCancel={close}
           onSubmit={(handovers, onError) =>
             save({ ...handovers, status: UserAccountStatus.DEACTIVATED }, onError)

@@ -118,6 +118,7 @@ Redis memory alert fires near the limit (Edge #45). WP-11 (about 4 more): the ba
 **Dependencies:** iteration 1 Tasks 13, 14; Task 31 (metrics endpoints; replaces F4); Task 24 for the backup-failure signal
 **Estimated size:** medium
 **Done when:** the Redis-unreachable alert is seen on the alert channel.
+**Split (decided 2026-12-08, Hiếu):** three PRs. A: Redis unreachable reaches the alert channel (the Done-when above). B: the other alerts (Jobs database, Garage, backup on the stand-in metric `tsolve_backup_last_run_success`, Redis memory over 80 % for 30 s, service down). C: dashboard, `grafana.<base>`, logs to Loki. The alert channel is a Discord webhook.
 
 ---
 

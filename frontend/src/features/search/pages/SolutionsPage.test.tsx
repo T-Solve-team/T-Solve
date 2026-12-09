@@ -136,7 +136,7 @@ describe('SolutionsPage (table without a query)', () => {
     const { unmount } = await openSolutions();
     expect(
       screen.getByRole('link', { name: 'VPN disconnects every 10 minutes on home Wi-Fi' }),
-    ).toHaveAttribute('href', '/tickets/5ea70000-0000-4000-8000-000000000001');
+    ).toHaveAttribute('href', '/tickets/7a1c0000-0000-4000-8000-000000000001');
     const publishedCells = within(rowOf('VPN disconnects every 10 minutes on home Wi-Fi'))
       .getAllByRole('cell')
       .map((c) => c.textContent);
@@ -523,7 +523,7 @@ function oneSearchPage(content: TicketSearchResult[], totalElements = content.le
 }
 
 const SAMPLE_RESULT: TicketSearchResult = {
-  ticketId: '5ea70000-0000-4000-8000-000000000001',
+  ticketId: '7a1c0000-0000-4000-8000-000000000001',
   title: 'VPN disconnects every 10 minutes on home Wi-Fi',
   project: { projectId: ITSUP_ID, name: 'ITSUP' },
   department: { departmentId: IT_ID, name: 'IT' },
@@ -657,7 +657,7 @@ describe('SolutionsPage (search mode)', () => {
     const first = cardOf('VPN disconnects every 10 minutes on home Wi-Fi');
     expect(within(first).getByRole('link')).toHaveAttribute(
       'href',
-      '/tickets/5ea70000-0000-4000-8000-000000000001',
+      '/tickets/7a1c0000-0000-4000-8000-000000000001',
     );
     expect(first).toHaveTextContent('ITSUP · IT · Whole company · Resolved 02/10/2026 11:24');
     expect(within(first).getByText('92% helpful (12)')).toBeInTheDocument();

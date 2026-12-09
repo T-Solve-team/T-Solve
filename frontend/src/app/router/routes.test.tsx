@@ -5,7 +5,7 @@ import { renderApp } from '@/test/render';
 describe('routing and access', () => {
   it.each([
     ['ADMIN', '/users', 'User List'],
-    ['PROJECT_MANAGER', '/review-queue', 'Review Queue'],
+    ['PROJECT_MANAGER', '/review', 'Review'],
     ['TICKET_RESOLVER', '/solutions', 'Solutions'],
   ] as const)(
     'AC-003.1 sends %s from "/" to their landing page (BUG-002)',

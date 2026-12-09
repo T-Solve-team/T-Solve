@@ -35,6 +35,7 @@ jobs:
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       backend: ${{ steps.filter.outputs.backend }}
+      infra: ${{ steps.filter.outputs.infra }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +50,9 @@ jobs:
             backend:
               - 'backend/**'
               - 'infra/postgres/**' # database init scripts (planned) that the integration tests will use
+              - '.github/workflows/ci.yml'
+            infra:
+              - 'infra/**'
               - '.github/workflows/ci.yml'
 
   # The frontend runs as parallel jobs (KAN-305): the Vitest suite is the slow part, so it is split over four
@@ -226,3 +230,22 @@ jobs:
           case "$RESULTS" in
             *failure*|*cancelled*) echo "::error::A backend job did not succeed."; exit 1 ;;
           esac
+
+  infra:
+    name: infra
+    needs: changes
+    if: needs.changes.outputs.infra == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Prometheus config and rules (promtool)
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 check config /m/prometheus.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 test rules /m/rules/infra-test.yml
+
+      - name: Monitoring config checks
+        run: bash infra/tests/monitoring-config.test.sh

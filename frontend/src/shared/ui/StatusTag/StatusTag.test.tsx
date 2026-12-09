@@ -8,15 +8,17 @@ describe('StatusTag', () => {
     expect(Object.values(STATUS_TAGS).map((s) => s.label)).not.toContain('Deferred');
   });
 
-  it('AC-007.1 has the triage classes Simple and Complex next to the six ticket statuses', () => {
+  it('AC-007.1 has the triage classes Simple and Complex next to the ticket statuses', () => {
     expect(Object.keys(STATUS_TAGS)).toEqual(
       expect.arrayContaining([
+        'DRAFT',
         'PENDING_REVIEW',
         'CHANGES_REQUESTED',
         'PUBLISHED',
         'REJECTED',
         'UNPUBLISHED',
         'EXPIRED',
+        'NEEDS_UPDATE',
         'SIMPLE',
         'COMPLEX',
       ]),

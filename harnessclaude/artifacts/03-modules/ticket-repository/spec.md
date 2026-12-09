@@ -47,6 +47,7 @@ is one row of such a preview.
 | 2026-11-27 | STORY-002, STORY-006 | AC-002.4 and AC-006.3: Symptoms and Scope are no longer required (Root cause and Resolution steps are); `ManualTicketRequest.symptoms` and `scope` optional. | User decision 2026-11-27 (KAN-474): a Solution requires only Root cause and Resolution steps; Symptoms, Workaround and Scope of applicability may be empty, everywhere a Solution is written. An empty section is stored as null and not shown, as Workaround already was. |
 
 | 2026-12-05 | STORY-005, STORY-008, STORY-009, STORY-010, new STORY-011..013 | **Issue Assist redesign (ADR-0004).** AC-005.1 reworded: the statuses Draft and Needs update join the state machine. AC-009.1 reworded: Unpublish also takes a Ticket in Needs update. AC-009.2 reworded: Re-publish refuses a Ticket a newer version replaces or is replacing. AC-010.5 and AC-010.6 reworded: source Update counts as Solution Form for review reads; decision values NEEDS_UPDATE and STILL_RIGHT. New STORY-011 (Solution scope, AC-011.1–011.6), STORY-012 (Needs update and "report outdated or wrong", AC-012.1–012.8), STORY-013 (Update Solution: a new version as a new Ticket, AC-013.1–013.17). Decisions D44–D53; Requirements 10–12, Out of Scope, Interface Contracts follow | Grill session 05/12/2026 (Q2, Q12, Q30, Q33–Q42), change brief `02-discovery/issue-assist-redesign.md`; user decisions 05/12: a new-version draft is a Ticket in status Draft; the Ticket ID is kept and is unique per (Ticket ID, version) |
+| 2026-12-08 | STORY-008, STORY-013, new STORY-014 | AC-008.1 reworded: Ticket Detail of a Published ticket follows its Solution scope (DEPARTMENT: the Department check; COMPANY: anyone with the role; PROJECT: Resolvers and Project Managers of its Project), the rule search calls "Usable by the user". AC-013.17 names the audit action `SOLUTION_VERSION_CHANGE` with the step in `details`. New D54 (a Ticket's Department is its Project's current one) and D55, new STORY-014 (AC-014.1–014.7): Solution uses recorded by jira-app or by the tracker's automatic answer, `SolutionUses`, `GapSolutionLinks`, the use count. Out of Scope, Interface Contracts and Required from other modules follow; `scope` in the draft request named as the Scope of applicability | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D1, D3, D4, A9, B3, B9, N3; fixes F9, F-B). AC-008.1 leaked PROJECT Solutions and refused COMPANY ones; the audit insert had no action; no module recorded the use dashboard-audit DA13 reads. User, 08/12: fix them all |
 
 ## Decisions taken while planning (2026-11-07, with the user)
 | # | Question | Decision |
@@ -103,6 +104,8 @@ is one row of such a preview.
 | D51 | Replaced Ticket | A Ticket with a Published newer version. It stays Unpublished for good: Re-publish refuses it, and refuses a Ticket with an open new version too. |
 | D52 | Solution scope storage | Column `scope`: DEPARTMENT (default), COMPANY or PROJECT. A Jira issue with a security level is stored PROJECT and never changes; `ticket-review` sets COMPANY on approval. |
 | D53 | Who reports a Ticket "outdated or wrong" | A Ticket Resolver or Project Manager who may open the Published Ticket (AC-008.1), with a reason of 1–1,000 characters. One report moves it to Needs update (signal 3 of ADR-0004); the other two signals are `ticket-review`'s. |
+| D54 | The Department of a Ticket | A Ticket has no Department of its own: it is the current Department of its Project (`project.department_id`), read at every request. When a Jira sync moves the Project to another Department, its Tickets move with it; while the Project has no Department, AC-008.3 applies and its Tickets leave search, the Chatbot and the suggestions until it gets one (project-integration warns its Project Managers). Decision 08/12, `02-discovery/issue-assist-spec-conflicts.md` D3. |
+| D55 | "Solved with an existing Solution" (brief stories 30, 31; dashboard-audit DA13) | One use per Issue key: the Ticket, the Account (null for an automatic answer) and the time. A Resolver records it from the Solution Form (jira-app); the tracker's "issue closed" with outcome SOLVED_AUTOMATICALLY records the suggested Ticket with no Account. The use count of a Ticket is the number of its uses. Decision 08/12, conflicts note A9, fix F9. |
 | D43 | How a read tells a review decision from an import decision in the one table | By the Ticket's source: a review decision is a decision on a Ticket of source Solution Form (an imported Ticket is never reviewed, AC-005.2). No extra column. Unpublish / re-publish decisions (D35) are not read by any of these reads today (user decision 2026-11-15; re-checked against KAN-136 on 2026-11-15). |
 
 ## Requirements
@@ -239,7 +242,7 @@ is one row of such a preview.
 ### STORY-008: View ticket detail (KAN-135)
 - As a Ticket Resolver or Project Manager, I want to open the detail of a ticket I may see so that I can read its Solution with its Department, resolved date and source.
 - Acceptance:
-  - AC-008.1: WHEN a Ticket Resolver or Project Manager opens a Published ticket and `ScopeAccessService.canAccessDepartment` allows the caller the Department of the ticket's Project, THE system SHALL return the Ticket Detail (D28).
+  - AC-008.1: WHEN a Ticket Resolver or Project Manager opens a Published ticket that the caller may use by its Solution scope (D52) — scope `DEPARTMENT`: `ScopeAccessService.canAccessDepartment` allows the caller the Department of the ticket's Project; scope `COMPANY`: any Department; scope `PROJECT`: the caller is a Resolver or Project Manager of the ticket's Project (`ProjectRoles`) — THE system SHALL return the Ticket Detail (D28; the rule of search's "Usable by the user").
   - AC-008.2: WHEN a ticket is not Published, THE system SHALL return its Ticket Detail only to its Solution writer (`writer_id` = the caller) and to a Project Manager who is `PROJECT_MANAGER` of the ticket's Project in `project_membership` (D28).
   - AC-008.3: IF the ticket's Project or its Department does not exist, or the Department is deleted or not Active, THEN THE system SHALL return the Ticket Detail to nobody and answer HTTP 403 (MSG08) (D28).
   - AC-008.4: IF the caller has neither the Ticket Resolver nor the Project Manager role, or AC-008.1 and AC-008.2 do not allow the caller the ticket, THEN THE system SHALL answer HTTP 403 (MSG08) with no ticket data (D31).
@@ -318,7 +321,18 @@ The events of these changes are AC-005.4 and AC-005.5. That an Unpublished ticke
   - AC-013.14: WHILE the editor shows a Draft, THE web app SHALL offer Save, Submit and Abandon; Abandon SHALL ask for confirmation first; WHEN Submit succeeds, THE web app SHALL show the Ticket as Pending review.
   - AC-013.15: WHEN Ticket Detail shows a Ticket with more than one version, THE web app SHALL list its versions and, for two chosen versions, show the Solution sections side by side with the changed text marked.
   - AC-013.16: WHEN Ticket Detail shows a Ticket a newer version replaces, THE web app SHALL show "Replaced by version N" with a link to it and no Re-publish button.
-  - AC-013.17: WHEN a new version is created, saved, submitted or abandoned, THE system SHALL record one audit entry with the action, the caller and both Ticket ids, and no Solution text.
+  - AC-013.17: WHEN a new version is created, saved, submitted or abandoned, THE system SHALL record one audit entry with action `SOLUTION_VERSION_CHANGE` (dashboard-audit AC-002.17), target type `TICKET`, the step (`CREATE`, `SAVE`, `SUBMIT` or `ABANDON`), the caller and both Ticket ids in `details`, and no Solution text.
+
+### STORY-014: Solution uses ("Solved with an existing Solution")
+- As a Resolver, I want to close an Issue with a Solution that already exists, and as a Project Manager to see how often each Solution answered an Issue, so that no duplicate Solution is written and the Dashboard counts Resolver use (brief stories 30, 31; dashboard-audit DA13; D55).
+- Acceptance:
+  - AC-014.1: WHEN `SolutionUseRecorder.recordResolverUse(issueKey, ticketId, accountId)` is called for a Ticket in Published or Needs update that the Account may open (AC-008.1), THE system SHALL store one use with the issue key, the Ticket, the Account and the time, replacing an earlier use of the same issue key.
+  - AC-014.2: IF the Ticket is in another status, THEN THE system SHALL throw `SolutionNotUsableException` (the caller answers 409, MSG06) and store nothing; IF the Account may not open it, THEN `ScopeAccessDeniedException` (403, MSG08).
+  - AC-014.3: WHEN the tracker publishes "issue closed" for an Issue whose outcome is SOLVED_AUTOMATICALLY and whose suggestion result has a `bestTicketId`, THE system SHALL store one use of that Ticket with no Account, unless the issue key already has a use.
+  - AC-014.4: WHEN `SolutionUses.forIssues(issueKeys)` is called, THE system SHALL return, for each given issue key with a use whose Account is not null, the Ticket's `public_id`, the Account and the time; an issue key with no Resolver use SHALL be absent.
+  - AC-014.5: WHEN the system returns a Ticket Detail, THE system SHALL include `useCount`, the number of uses of that Ticket (D55).
+  - AC-014.6: WHEN `GapSolutionLinks.solution(accountId, solutionId)` is called for a Published Ticket the Account may open (AC-008.1), THE system SHALL return its title, and otherwise empty (knowledge-gap AC-005.1).
+  - AC-014.7: THE uses SHALL be stored in a new table `solution_use` (issue key unique, `ticket_id`, nullable `account_id`, `used_at`) of the Workspace database, and no use SHALL hold Issue or Solution text.
 
 ## Out of Scope
 - CSV import (UC-21) — `import-ticket-list`; Drafts of a CSV import (GBR-26, UC-21 step 7b) are a later Change there.
@@ -338,7 +352,7 @@ The events of these changes are AC-005.4 and AC-005.5. That an Unpublished ticke
 - Unpublish / re-publish of several tickets at once from a list, and a reason for the decision: UC-25 has neither.
 - Unpublish / re-publish of the tickets of a Removed Project (GBR-21, D37) and showing these decisions in the Review History list (D35) — `ticket-review`.
 - Choosing the scope COMPANY at import or manual entry; the approval dialog that sets COMPANY, the Needs update signals from feedback and wrong marks, the "Still right" decision, assigning the update and the Review tab "Needs update" — `ticket-review`.
-- Use count of a Ticket, and the Automatic comment leaving out Needs update and PROJECT-scope Tickets — `triage`, `tracker`.
+- The Automatic comment leaving out Needs update and PROJECT-scope Tickets — `triage`, `tracker`. (The use count is STORY-014.)
 - Showing only the latest version of each chain in the Solutions screen, and Needs update Tickets with a warning in search and the Chatbot — `search`, `chatbot`.
 - Evidence on a new version (D48).
 - From KAN-137 as written on 25/10 (D38, D41): a separate `ticket_solution` table, renaming `evidence` to `ticket_evidence`, a `notification` table, and renumbering applied changesets.
@@ -374,7 +388,7 @@ Solution scope, Needs update and Update Solution (Change 2026-12-05), roles Tick
 |---|---|---|
 | `POST /tickets/{ticketId}/reports` | `{ reason (1–1000) }` | 201 |
 | `POST /tickets/{ticketId}/versions` | — | 201 `{ ticketId (uuid of the new Draft) }` |
-| `PUT /tickets/{ticketId}/draft` | `{ title?, description?, resolvedDate?, symptoms?, rootCause?, resolutionSteps?, workaround?, scope? }` (the Solution sections; `scope` is the Solution scope text section, not D52) | 200 |
+| `PUT /tickets/{ticketId}/draft` | `{ title?, description?, resolvedDate?, symptoms?, rootCause?, resolutionSteps?, workaround?, scope? }` (the Solution sections; `scope` is the Scope of applicability text section, not the Solution scope of D52) | 200 |
 | `POST /tickets/{ticketId}/submit` | — | 200 |
 | `DELETE /tickets/{ticketId}/draft` | — | 204 |
 
@@ -397,7 +411,26 @@ Their schemas gain, all optional for a CSV preview: `ImportPreviewResponse.sourc
 
 Rejections of the new endpoints: MSG01, MSG39 → 400 · MSG04 on pull → 404 · MSG50 → 502 · no PM role or Project not managed → 403 (MSG08) · preview or Draft not found, another user's, or a CSV preview → 404 (MSG04). Finish: as Confirm of `import-ticket-list`, plus AC-003.2/AC-003.3 (skip, MSG38) instead of its MSG33 for a taken Ticket ID. Only MSG50 and MSG33 record a Failed Import Batch.
 
+Solution uses (Change 2026-12-08, STORY-014), Java in `vn.tsolve.ticket.service`:
+
+```java
+public interface SolutionUseRecorder {          // called by jira-app (Solution Form, "Solved with an existing Solution")
+    void recordResolverUse(String issueKey, UUID ticketId, UUID accountId); // AC-014.1, AC-014.2
+}
+public interface SolutionUses {                 // read by dashboard-audit (DA13)
+    Map<String, SolutionUse> forIssues(Collection<String> issueKeys);       // Resolver uses only (AC-014.4)
+}
+public record SolutionUse(UUID ticketId, UUID accountId, Instant usedAt) {}
+public interface GapSolutionLinks {             // read by knowledge-gap (AC-005.1)
+    Optional<String> solution(UUID accountId, UUID solutionId);             // AC-014.6
+}
+```
+
+`ReviewTicketDetail` gains `useCount` (AC-014.5).
+
 ### Required from other modules
+- `identity`: `ProjectRoles.isResolver` / `isProjectManager` for a Ticket of scope PROJECT (AC-008.1).
+- `tracker`: the "issue closed" event with the issue key, its outcome and the suggestion result's `bestTicketId` (AC-014.3).
 - `project` (existing code, owned by `project-integration` later): the Project's Jira project key, through `ProjectService`.
 - `import-ticket-list` (PR #110, `vn.tsolve.ticket`): `ProjectAccess`, the `ticket`, `ticket_decision` (STORY-010; `ticket_import_decision` before it), `import_batch`, `import_preview` and `import_preview_row` tables, the preview endpoints and screens, and `TicketsPublishedEvent`, extended by this module.
 - `workspace` (KAN-344): `tracker.service.JiraServiceAccount.current()` → `tracker.dto.JiraAccount(siteUrl, cloudId, apiToken)`, the bound Workspace's account, read by `JiraIssueSource` for each pull (D2).

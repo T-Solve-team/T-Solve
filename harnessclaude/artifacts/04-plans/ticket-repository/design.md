@@ -681,3 +681,88 @@ only the tasks named.
   reads, jira-app's draft on Done (changeset 033 comment). Task 33 lists and fixes them, each with a test that has two
   versions.
 - The changeset touches the largest table's constraints; it runs inside one transaction on each tenant schema.
+
+## Change 2026-12-09: Solution uses, scope-aware Ticket Detail, audit action rename (STORY-014, AC-008.1, AC-013.17, KAN-514)
+
+Spec: the Change of 2026-12-08 (cross-check of the Issue Assist specs, `02-discovery/issue-assist-spec-conflicts.md`):
+new STORY-014 (AC-014.1–014.7, D55), AC-008.1 reworded to follow the Solution scope (D52, D54) and AC-013.17 naming the
+audit action `SOLUTION_VERSION_CHANGE`. The planning decisions U1–U6 were taken without the PO (the module owner's
+standing rule of 11/11); each is marked **PO to decide** and listed in the pull request. Changing one changes only the
+tasks named. AC-008.1 now settles T9 of the Change of 2026-12-07 as its option (a).
+
+### Planning decisions (PO to decide)
+
+| # | Question | Options | Chosen | Why | Tasks |
+|---|----------|---------|--------|-----|-------|
+| U1 | Where the "may the Account open this Ticket" rule of AC-008.1 lives, now that Ticket Detail, `SolutionUseRecorder` and `GapSolutionLinks` all need it | (a) one component `TicketOpenAccess` in `ticket.service` · (b) a private method in each caller | (a): `TicketOpenAccess.mayOpen(accountId, ticket)` with the three scope branches; `TicketReviewReadServiceImpl` (detail and `visibleVersions`) calls it | Three callers of one rule must not drift; search keeps its own query-side filter ("Usable by the user") | 39, 40 |
+| U2 | Which id the ports take for a Ticket (`ticketId`, `solutionId`) | (a) the Ticket's id or its `public_id`, as `TicketRepository.findForReviewDetail` already accepts · (b) `public_id` only | (a); `forIssues` returns `public_id` (AC-014.4) | jira-app and knowledge-gap get ids from search (public ids) and from Ticket Detail (ids); both work with no mapping | 40 |
+| U3 | "Replacing an earlier use of the same issue key" (AC-014.1) and "unless the issue key already has a use" (AC-014.3) | (a) `INSERT … ON CONFLICT (issue_key) DO UPDATE` for a Resolver use, `DO NOTHING` for an automatic one · (b) read, then insert or update | (a) | One statement; two Resolvers confirming at once end with one row, the last one | 40, 41 |
+| U4 | How the tracker's "issue closed" reaches this module (AC-014.3) — the tracker spec names no such event yet | (a) a Spring event `tracker.event.IssueClosedEvent(String issueKey, IssueOutcome outcome, UUID bestTicketId)` published by the tracker after its commit; this module listens `@TransactionalEventListener(AFTER_COMMIT)` in a new transaction · (b) the tracker calls a `SolutionUseRecorder.recordAutomaticUse` port | (a), as the spec says "publishes"; the event shape goes to the tracker owner under **Proposed shared changes** | Keeps the tracker unaware of ticket-repository; same pattern as `TicketsPublishedEvent` | 41 |
+| U5 | How `useCount` is computed (AC-014.5) | (a) `count(*)` over `solution_use` by `ticket_id` at each Ticket Detail · (b) a counter column on `ticket` | (a), with the index on `ticket_id` | One indexed count per page view; no counter to keep in step with replaced uses | 40 |
+| U6 | The rename of `SOLUTION_UPDATE` to `SOLUTION_VERSION_CHANGE` (AC-013.17), already in changesets 071 and 072 and maybe in audit rows | (a) a new changeset: widen the CHECK, `UPDATE audit_log_entry SET action = 'SOLUTION_VERSION_CHANGE'` and rename the detail key `operation` to `step`, then narrow the CHECK · (b) keep both values | (a); the step values become CREATE, SAVE, SUBMIT, ABANDON (START → CREATE) | One name on the Audit Log screen; dashboard-audit AC-002.17 lists only the new one | 39 |
+
+### Provided by other modules (not built here)
+
+| From | What this change uses |
+|------|-----------------------|
+| identity | `ProjectRoles.isResolver` / `isProjectManager` (exists) for scope PROJECT |
+| tracker (TR8) | `IssueClosedEvent` of U4 with the outcome SOLVED_AUTOMATICALLY and the suggestion result's `bestTicketId` — not built yet; Task 41 waits for it |
+| jira-app (AC-004.14) | calls `SolutionUseRecorder.recordResolverUse` and maps the exceptions to 409 MSG06 / 403 MSG08 |
+| dashboard-audit (DA13), knowledge-gap (AC-005.1) | read `SolutionUses` and `GapSolutionLinks`; their stand-ins give way to the beans of Task 40 |
+
+### Data model (one forward-only changeset `074-ticket-solution-use.sql`, author `ticket`, next free number at merge)
+
+```sql
+CREATE TABLE solution_use (
+    solution_use_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    issue_key       VARCHAR(50) NOT NULL,
+    ticket_id       UUID        NOT NULL REFERENCES ticket (ticket_id),
+    account_id      UUID,                      -- NULL = the tracker's automatic answer (D55)
+    used_at         TIMESTAMPTZ NOT NULL,
+    CONSTRAINT uq_solution_use_issue_key UNIQUE (issue_key)
+);
+CREATE INDEX idx_solution_use_ticket ON solution_use (ticket_id);
+```
+
+No text column (AC-014.7). The audit rename of U6 sits in the same changeset. Rollback drops the table and restores the
+CHECK with `SOLUTION_UPDATE`; it fails if a row holds `SOLUTION_VERSION_CHANGE` — never relabel back.
+
+### Code
+
+- **Access (AC-008.1, U1)** — `TicketOpenAccess.mayOpen(accountId, ticket)`: Published or Needs update → by
+  `ticket.solutionScope`: DEPARTMENT → `ScopeAccessService.canAccessDepartment(accountId, project.departmentId)` (D54,
+  read at every call); COMPANY → true for a caller with the Ticket Resolver or Project Manager role; PROJECT →
+  `ProjectRoles.isResolver || isProjectManager` on the Ticket's Project. Other statuses keep the writer / PM rule.
+  A Project with no Department keeps AC-008.3.
+- **Uses (STORY-014)** — `SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses, GapSolutionLinks`:
+  - `recordResolverUse`: find the Ticket (U2; unknown → `SolutionNotUsableException`), status Published or Needs
+    update else `SolutionNotUsableException`, `mayOpen` else `ScopeAccessDeniedException`, then the upsert of U3
+    with `used_at = now` (AC-014.1, 014.2). Status before access, as the port's caller already knows the Ticket.
+  - `forIssues`: one `SELECT … JOIN ticket … WHERE issue_key IN (:keys) AND account_id IS NOT NULL`, returning
+    `public_id` (AC-014.4); an empty input answers an empty map with no query.
+  - `solution`: Published and `mayOpen` → its title, else `Optional.empty()` (AC-014.6).
+- **Automatic use (AC-014.3, U4)** — `SolutionUseTrackerListener.on(IssueClosedEvent)`: outcome SOLVED_AUTOMATICALLY
+  and `bestTicketId` not null → `ON CONFLICT DO NOTHING` with no Account; a Ticket that no longer exists is logged by
+  id and skipped (no text in the log).
+- **Ticket Detail (AC-014.5)** — `TicketReviewReadServiceImpl.detail` adds `useCount` (U5); `ReviewTicketDetail`
+  (OpenAPI) gains `useCount`; the web app shows "Used N times" on Ticket Detail.
+- **Audit (AC-013.17, U6)** — `AuditAction.SOLUTION_VERSION_CHANGE` replaces `SOLUTION_UPDATE`;
+  `UpdateSolutionServiceImpl` writes `step` instead of `operation`, CREATE instead of START.
+
+### Edge cases
+
+| Case | Handling |
+|------|----------|
+| Two Resolvers confirm different Solutions for one Issue at once | U3: one row, the later write wins (AC-014.1 "replacing") |
+| Automatic use, then a Resolver use of the same Issue (reopened, then solved by hand) | The Resolver use replaces it; `forIssues` now returns it |
+| A Resolver use, then the tracker closes the Issue as solved automatically | `DO NOTHING`: the Resolver use stays (AC-014.3) |
+| The used Ticket later becomes Needs update or Unpublished | The use stays and still counts (D55 counts uses, not live Solutions) |
+| A new version replaces the used Ticket | The use stays on the old Ticket; the count is per Ticket (D48: the new version starts at 0) |
+| `bestTicketId` of a Ticket deleted (an abandoned Draft cannot be suggested) | Skipped, logged by id only |
+
+### Risks
+
+- AC-008.1 widens Ticket Detail for COMPANY Tickets and narrows it for PROJECT ones: every Ticket Detail test that
+  assumed the Department check is re-read in Task 39.
+- Task 41 waits for the tracker's event; until then AC-014.3 has no producer and DA13 counts Resolver uses only, which
+  is what it reads anyway.
