@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
@@ -12,15 +13,20 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.knowledgegap.dto.AssignKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
 import vn.tsolve.knowledgegap.dto.GapListQuery;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapResponse;
+import vn.tsolve.knowledgegap.service.AssigneeOption;
+import vn.tsolve.knowledgegap.service.KnowledgeGapCommandService;
 import vn.tsolve.knowledgegap.service.KnowledgeGapQueryService;
 
 @RestController
@@ -34,9 +40,11 @@ public class KnowledgeGapController {
             "^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$";
 
     private final KnowledgeGapQueryService queryService;
+    private final KnowledgeGapCommandService commandService;
 
-    public KnowledgeGapController(KnowledgeGapQueryService queryService) {
+    public KnowledgeGapController(KnowledgeGapQueryService queryService, KnowledgeGapCommandService commandService) {
         this.queryService = queryService;
+        this.commandService = commandService;
     }
 
     @GetMapping
@@ -82,6 +90,17 @@ public class KnowledgeGapController {
         return ResponseEntity.ok(queryService.departments(user));
     }
 
+    @GetMapping("/assignees")
+    @Operation(
+            operationId = "searchKnowledgeGapAssignees",
+            summary = "Active Accounts a Knowledge gap can be assigned to (knowledge-gap AC-004.4).")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    @ApiResponse(responseCode = "403", description = "MSG08")
+    public ResponseEntity<List<AssigneeOption>> searchKnowledgeGapAssignees(
+            @RequestParam(required = false) @Parameter(description = "Part of a name or email.") String q) {
+        return ResponseEntity.ok(queryService.assignees(q));
+    }
+
     @GetMapping("/{gapId}")
     @Operation(
             operationId = "getKnowledgeGap",
@@ -93,5 +112,22 @@ public class KnowledgeGapController {
             @PathVariable @Parameter(schema = @Schema(type = "string", format = "uuid")) String gapId,
             @AuthenticationPrincipal TSolveUser user) {
         return ResponseEntity.ok(queryService.detail(user, gapId));
+    }
+
+    @PutMapping("/{gapId}/assignment")
+    @PreAuthorize("hasAnyRole('" + Roles.PROJECT_MANAGER + "','" + Roles.KNOWLEDGE_MANAGER + "')")
+    @Operation(
+            operationId = "assignKnowledgeGap",
+            summary = "Assigns a Knowledge gap with a due date (knowledge-gap STORY-004).")
+    @ApiResponse(responseCode = "400", description = "MSG01, MSG_NEW_KG_1 or MSG06")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    @ApiResponse(responseCode = "403", description = "MSG08")
+    @ApiResponse(responseCode = "404", description = "MSG04")
+    @ApiResponse(responseCode = "409", description = "MSG_NEW_KG_2")
+    public ResponseEntity<KnowledgeGapDetailResponse> assignKnowledgeGap(
+            @PathVariable @Parameter(schema = @Schema(type = "string", format = "uuid")) String gapId,
+            @Valid @RequestBody AssignKnowledgeGapRequest request,
+            @AuthenticationPrincipal TSolveUser user) {
+        return ResponseEntity.ok(commandService.assign(user, gapId, request));
     }
 }
