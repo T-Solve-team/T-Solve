@@ -1296,8 +1296,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "f2c38f912cfa262a07a6b343c5f8663177f5de3becc5ad1fcd9d88d62bc52e1b",
-    "approvedAt": "2026-12-07T19:18:54.126Z",
+    "specHash": "eb932b7bf27524129e408eb8c04b4a99524bcc8befbc5ec2516375e587a04da6",
+    "approvedAt": "2026-12-09T11:53:52.411Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1308,7 +1308,7 @@
       "AC-001.6": "WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.",
       "AC-002.1": "WHEN Approve succeeds for eligible tickets, THE mock API SHALL publish every selected ticket, append one decision per ticket and remove them from the queue; THE frontend SHALL show MSG14 and clear the completed selection.",
       "AC-002.2": "WHEN two or more tickets are approved from the queue, THE frontend SHALL require MSG19 confirmation before submitting.",
-      "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL submit without the bulk confirmation and SHALL allow a managing Project Manager to approve a ticket they authored.",
+      "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL open the Approve dialog of AC-016.5 for that one ticket and SHALL allow a managing Project Manager to approve a ticket they authored.",
       "AC-002.5": "IF the approval confirmation is cancelled, THEN THE frontend and mock API SHALL retain selection, confirmed ticket states and decision history without submitting a mutation.",
       "AC-003.1": "WHEN Reject is chosen for one or more eligible tickets, THE frontend SHALL open the existing Reject Ticket popup with MSG15 and one required reason for the entire selection.",
       "AC-003.2": "IF the reason is missing, whitespace-only or exceeds 1,000 characters, THEN THE frontend and mock API SHALL reject it with MSG01 or MSG02 and preserve the popup, selection and confirmed ticket states.",
@@ -1432,7 +1432,7 @@
       "AC-020.1": "WHEN a Solution Form ticket or a ticket of source Update enters Pending review, THE backend SHALL call  with SOLUTION_WAITING_REVIEW, target the Ticket, recipients the Project Managers of its Project ().",
       "AC-020.2": "WHEN AC-017.3 moves a Ticket to Needs update, THE backend SHALL call  with SOLUTION_NEEDS_UPDATE, text the signal reason, recipients the writer and the Project Managers of its Project.",
       "AC-020.3": "WHEN AC-018.2 stores an update assignee, THE backend SHALL call  with SOLUTION_UPDATE_ASSIGNED, recipient the assignee.",
-      "AC-020.4": "WHEN JOB-02 runs for a Workspace, THE job SHALL call  with REVIEW_DEADLINE_NEAR, recipients the Project Managers of the Project, for each Ticket in Pending review whose review due date is  working days away (notification N4), with the due date in the event key so a Ticket is told once per due date.",
+      "AC-020.4": "WHEN JOB-02 runs for a Workspace, THE job SHALL call  with REVIEW_DEADLINE_NEAR, recipients the Project Managers of the Project, for each Ticket in Pending review whose review due date is after today and at most  working days away (notification N4), with the due date in the event key so a Ticket is told once per due date.",
       "AC-020.5": "IF  throws or fails, THEN THE decision, transition or job step SHALL stay committed, THE API SHALL answer as on success (notification N9), and THE backend SHALL log the failure with the Ticket UUID only, never the reason, comment or a recipient address."
     }
   },
@@ -2506,8 +2506,8 @@
     }
   },
   "notification": {
-    "specHash": "ae3a015f8f09d04adbeedad570736bc9893c5f45e5d7e76e30391e8e8923cfeb",
-    "approvedAt": "2026-12-08T19:21:33.644Z",
+    "specHash": "756bbdfb0bcdaa4bd6022b9160e7e144d94d868f0b14631af0d539dbc27692d3",
+    "approvedAt": "2026-12-09T11:53:52.457Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a sender calls  with recipient Account UUIDs and a type of the catalogue (N2) and a target and an optional text, THE backend SHALL store in the bound Workspace one unread notification per distinct recipient with the type, the target type, the target id, the target title, the text, the creation time and no read time.",

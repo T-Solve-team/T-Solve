@@ -2,9 +2,14 @@ package vn.tsolve.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static vn.tsolve.identity.TwoTenantDatabases.ACME;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,12 +33,19 @@ import vn.tsolve.identity.dto.ProjectHandedOver;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationReadService;
+import vn.tsolve.review.dto.ReviewExpiryJobRequest;
+import vn.tsolve.review.service.ReviewDeadlineNotifier;
+import vn.tsolve.review.service.ReviewDeadlineService;
+import vn.tsolve.review.service.ReviewExpiryService;
+import vn.tsolve.review.service.impl.ReviewExpiryJobHandler;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.ticket.service.TicketDecisionService;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
 import vn.tsolve.ticket.service.TicketReportService;
+import vn.tsolve.worker.config.JobRunrRuntime;
+import vn.tsolve.worker.service.WorkerTenantService;
 
 /**
  * The producers of ticket-review wired to {@code NotificationService.notify} (Task 6): real tenant database for the
@@ -546,6 +558,70 @@ class NotificationSenderPortsIT {
         db.update("DELETE FROM project_membership WHERE user_id = ?", assignee);
         db.update("DELETE FROM user_role WHERE user_id = ?", assignee);
         db.update("DELETE FROM app_user WHERE id = ?", assignee);
+    }
+
+    @Test
+    void AC_020_4_job02TellsTheProjectManagersOncePerDueDateAcrossRuns() {
+        UUID near = dueTicket("SRC-557-D1", "PENDING_REVIEW", "2026-12-10");
+        UUID far = dueTicket("SRC-557-D2", "PENDING_REVIEW", "2026-12-11");
+        UUID today = dueTicket("SRC-557-D3", "PENDING_REVIEW", "2026-12-09");
+        UUID notPending = dueTicket("SRC-557-D4", "CHANGES_REQUESTED", "2026-12-10");
+
+        ReviewExpiryJobHandler handler = jobHandler(context.getBean(ReviewDeadlineNotifier.class));
+        handler.run(new ReviewExpiryJobRequest(ACME, 1));
+        handler.run(new ReviewExpiryJobRequest(ACME, 1));
+
+        assertThat(row(near))
+                .containsEntry("recipient_account_id", manager)
+                .containsEntry("type", "REVIEW_DEADLINE_NEAR")
+                .containsEntry("target_type", "SOLUTION")
+                .containsEntry("target_key", "SRC-557-D1")
+                .containsEntry("event_key", "deadline-near:" + near + ":2026-12-10");
+        assertThat(notifications(near)).isEqualTo(1);
+        assertThat(notifications(far)).isZero();
+        assertThat(notifications(today)).isZero();
+        assertThat(notifications(notPending)).isZero();
+    }
+
+    @Test
+    void AC_020_5_job02KeepsTheExpiryWhenNotifyThrowsAndDoesNotRetry() {
+        UUID overdue = dueTicket("SRC-557-D5", "PENDING_REVIEW", "2026-12-08");
+        UUID near = dueTicket("SRC-557-D6", "PENDING_REVIEW", "2026-12-10");
+        ReviewDeadlineNotifier failing = ticket -> {
+            throw new IllegalStateException("notification store is down");
+        };
+
+        jobHandler(failing).run(new ReviewExpiryJobRequest(ACME, 1));
+
+        assertThat(db.queryForObject("SELECT status FROM ticket WHERE ticket_id = ?", String.class, overdue))
+                .isEqualTo("EXPIRED");
+        assertThat(db.queryForObject("SELECT status FROM ticket WHERE ticket_id = ?", String.class, near))
+                .isEqualTo("PENDING_REVIEW");
+        assertThat(notifications(near)).isZero();
+        verifyNoInteractions(runtime);
+    }
+
+    private final JobRunrRuntime runtime = mock(JobRunrRuntime.class);
+
+    private ReviewExpiryJobHandler jobHandler(ReviewDeadlineNotifier notifier) {
+        WorkerTenantService workers = mock(WorkerTenantService.class);
+        when(workers.isWorkspaceActive(ACME)).thenReturn(true);
+        // 2026-12-09 12:00 UTC is Wednesday 19:00 in Asia/Ho_Chi_Minh.
+        Clock clock = Clock.fixed(Instant.parse("2026-12-09T12:00:00Z"), ZoneOffset.UTC);
+        return new ReviewExpiryJobHandler(
+                workers,
+                (workspace, action) -> tenant.runIn(workspace, action),
+                context.getBean(ReviewExpiryService.class),
+                context.getBean(ReviewDeadlineService.class),
+                notifier,
+                runtime,
+                clock);
+    }
+
+    private UUID dueTicket(String key, String status, String due) {
+        UUID id = ticket(key, status);
+        db.update("UPDATE ticket SET review_due_date = ?::date WHERE ticket_id = ?", due, id);
+        return id;
     }
 
     private void assign(UUID ticket, UUID assignee) {
