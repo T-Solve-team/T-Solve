@@ -6,6 +6,7 @@ export { getFeedbackMock } from './feedback/feedback.msw';
 export { getIdentityMock } from './identity/identity.msw';
 export { getImportMock } from './import/import.msw';
 export { getJiraAppMock } from './jira-app/jira-app.msw';
+export { getKnowledgeGapMock } from './knowledge-gap/knowledge-gap.msw';
 export { getNotificationMock } from './notification/notification.msw';
 export { getProfileMock } from './profile/profile.msw';
 export { getProjectsMock } from './projects/projects.msw';
