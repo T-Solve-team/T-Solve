@@ -712,9 +712,22 @@
         "jira-project-read": "passing",
         "jira-gateway-bearer": "evaluating",
         "suggestion-web-jobs": "evaluating",
-        "issue-comments-read": "passing"
+        "issue-comments-read": "passing",
+        "issue-assist-timeline": "pending",
+        "issue-assist-ports": "pending",
+        "jira-issue-assign": "pending",
+        "issue-handover": "pending",
+        "issue-reassign": "pending",
+        "duplicate-confirm": "pending",
+        "duplicate-dismiss": "pending",
+        "jira-countdown-client": "pending",
+        "countdown-schedule": "pending",
+        "countdown-stops": "pending",
+        "countdown-reminder": "pending",
+        "countdown-close": "pending",
+        "countdown-job": "pending"
       },
-      "lastUpdated": "2026-11-27T12:16:11.654Z",
+      "lastUpdated": "2026-12-09T12:12:41.103Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
