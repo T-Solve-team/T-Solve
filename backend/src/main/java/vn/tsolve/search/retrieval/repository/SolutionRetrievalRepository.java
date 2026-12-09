@@ -1,6 +1,8 @@
 package vn.tsolve.search.retrieval.repository;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -52,6 +54,36 @@ public interface SolutionRetrievalRepository extends Repository<SearchTicket, UU
             @Param("vector") String vector,
             @Param("minSimilarity") double minSimilarity,
             @Param("limit") int limit);
+
+    // Keep searchable visibility in sync with TicketRankingRepository.FILTERS.
+    @Query(value = """
+                    SELECT t.public_id AS "ticketId", t.title AS title,
+                           1 - (e.embedding <=> CAST(:vector AS vector)) AS similarity
+                    FROM ticket_embedding e JOIN ticket t ON t.ticket_id = e.ticket_id
+                    JOIN project p ON (p.public_id = t.project_id
+                         OR lpad(to_hex(p.project_id), 32, '0')::uuid = t.project_id)
+                    JOIN department d ON d.department_id = p.department_id
+                    WHERE t.status IN ('PUBLISHED', 'NEEDS_UPDATE') AND d.status = 'ACTIVE'
+                      AND (
+                           (t.solution_scope = 'DEPARTMENT' AND p.department_id IN (:departmentIds))
+                        OR t.solution_scope = 'COMPANY'
+                        OR (t.solution_scope = 'PROJECT' AND p.project_id IN (:memberProjectIds))
+                      )
+                    ORDER BY e.embedding <=> CAST(:vector AS vector), t.ticket_id
+                    LIMIT 1
+                    """, nativeQuery = true)
+    Optional<SimilarSolutionRow> closestVisible(
+            @Param("vector") String vector,
+            @Param("departmentIds") Set<Long> departmentIds,
+            @Param("memberProjectIds") Set<Long> memberProjectIds);
+
+    interface SimilarSolutionRow {
+        UUID getTicketId();
+
+        String getTitle();
+
+        double getSimilarity();
+    }
 
     interface TicketSolutionRow extends SolutionRow {
         UUID getTicketId();

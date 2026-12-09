@@ -38,7 +38,7 @@ public interface TicketRankingRepository extends JpaRepository<SearchTicket, UUI
                 FROM ticket_feedback GROUP BY ticket_id
             ) f ON f.ticket_id = t.ticket_id
             """;
-    // Keep searchable visibility in sync with the searchable branch of TicketListSpecs.visible.
+    // Keep searchable visibility in sync with TicketListSpecs.visible and SolutionRetrievalRepository.closestVisible.
     String FILTERS = """
             WHERE t.status IN ('PUBLISHED', 'NEEDS_UPDATE') AND d.status = 'ACTIVE'
                 AND (
