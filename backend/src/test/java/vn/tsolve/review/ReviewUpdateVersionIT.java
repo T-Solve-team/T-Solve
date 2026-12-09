@@ -177,6 +177,11 @@ class ReviewUpdateVersionIT {
                 "insert into project (department_id, jira_project_key, public_id, review_range) values (?, 'UPD', ?, 4)",
                 departmentId,
                 PROJECT);
+        // Ticket Detail reads a non-Published ticket's Project Manager from project_membership (AC-008.2)
+        db.update(
+                "insert into project_membership(user_id, project_id, role_in_project) values (?, ?, 'PROJECT_MANAGER')",
+                MANAGER,
+                PROJECT);
     }
 
     @BeforeEach

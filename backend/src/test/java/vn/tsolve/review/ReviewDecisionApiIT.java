@@ -183,6 +183,11 @@ class ReviewDecisionApiIT {
                     department,
                     "RD-" + project.getLeastSignificantBits(),
                     project);
+            // Ticket Detail reads a non-Published ticket's Project Manager from project_membership (AC-008.2)
+            own.update(
+                    "insert into project_membership(user_id, project_id, role_in_project) values (?, ?, 'PROJECT_MANAGER')",
+                    MANAGER,
+                    project);
         }
         for (JdbcTemplate db : List.of(TwoTenantDatabases.tenantA(), TwoTenantDatabases.tenantB())) {
             db.update(
