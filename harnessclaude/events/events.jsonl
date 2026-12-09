@@ -2980,3 +2980,4 @@
 {"ts":"2026-12-09T08:05:40.687Z","type":"feature-status","module":"search","feature":"similar-solutions","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T08:15:43.379Z","type":"feature-status","module":"search","feature":"similar-solutions","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T08:15:43.900Z","type":"commit-recorded","module":"search","repo":"default","sha":"1f6db2cdbc2d0b23a8ddd5382b1c286b4aa09c9e"}
+{"ts":"2026-12-09T11:11:53.903Z","type":"spec-approved","module":"ticket-review","specHash":"aaef66b76ad1118f7c27e27a12e348c1bc237662403a16a7153daa7f6c82eb7e"}
