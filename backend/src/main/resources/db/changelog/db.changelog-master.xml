@@ -91,6 +91,7 @@
     <include file="changes/071-ticket-issue-assist.sql" relativeToChangelogFile="true"/>
     <include file="changes/072-review-audit-assign-update.sql" relativeToChangelogFile="true"/>
     <include file="changes/073-review-update-source.sql" relativeToChangelogFile="true"/>
+    <include file="changes/075-tracker-issue-assist.sql" relativeToChangelogFile="true"/>
     <include file="changes/076-knowledge-gap.sql" relativeToChangelogFile="true"/>
 
     <!-- Last element, run on every update: gives every table above the policy tenant_guard (KAN-253, AC-001.31). -->
