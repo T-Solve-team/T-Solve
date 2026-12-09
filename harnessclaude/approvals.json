@@ -1630,8 +1630,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "712a9370a91c6661e2d767099ee6c0c1e6496caecfda4d07bcbae82ae2f7a65c",
-    "approvedAt": "2026-12-07T19:18:55.157Z",
+    "specHash": "7bef3c3ee5e7bd08785cba1743731de3cab261b3d8d0c24c9e99ba7dc851b0ca",
+    "approvedAt": "2026-12-09T19:00:19.959Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1714,7 +1714,7 @@
       "AC-007.9": "WHEN the Import History screen loads, THE web app SHALL show one row per Import Batch with the columns of AC-007.2 — the date range for a Jira import and the file name for a CSV import in the same column — and the filters Project (the Projects the user manages), Source and Date range.",
       "AC-007.10": "IF Import History returns no Import Batch, THEN THE web app SHALL show MSG04 \"No results found.\" instead of the table rows.",
       "AC-008.1": "WHEN a Ticket Resolver or Project Manager opens a Published ticket that the caller may use by its Solution scope (D52) — scope :  allows the caller the Department of the ticket's Project; scope : any Department; scope : the caller is a Resolver or Project Manager of the ticket's Project () — THE system SHALL return the Ticket Detail (D28; the rule of search's \"Usable by the user\").",
-      "AC-008.2": "WHEN a ticket is not Published, THE system SHALL return its Ticket Detail only to its Solution writer ( = the caller) and to a Project Manager who is  of the ticket's Project in  (D28).",
+      "AC-008.2": "WHEN a ticket is not Published, THE system SHALL return its Ticket Detail only to its Solution writer ( = the caller), to a Project Manager who is  of the ticket's Project in  (D28), and, while the ticket has an open new version (D49), to the writer of that new version.",
       "AC-008.3": "IF the ticket's Project or its Department does not exist, or the Department is deleted or not Active, THEN THE system SHALL return the Ticket Detail to nobody and answer HTTP 403 (MSG08) (D28).",
       "AC-008.4": "IF the caller has neither the Ticket Resolver nor the Project Manager role, or AC-008.1 and AC-008.2 do not allow the caller the ticket, THEN THE system SHALL answer HTTP 403 (MSG08) with no ticket data (D31).",
       "AC-008.5": "IF no ticket has the requested id, THEN THE system SHALL answer HTTP 404 (MSG04).",
