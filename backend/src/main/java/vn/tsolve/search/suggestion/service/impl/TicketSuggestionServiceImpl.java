@@ -36,8 +36,7 @@ public class TicketSuggestionServiceImpl implements TicketSuggestionService {
         String description =
                 request.description() == null ? "" : request.description().trim();
         String text = description.isBlank() ? summary : summary + "\n\n" + description;
-        RankedPage result = ranking.rank(
-                text, summary, new RankFilter(null, null, null, null), visibleScope.of(user), PageRequest.of(0, 5));
+        RankedPage result = ranking.rank(text, summary, RankFilter.NONE, visibleScope.of(user), PageRequest.of(0, 5));
         List<TicketSearchResultResponse> items = result.page().getContent();
         try {
             logs.log(user.id(), null, summary, "ISSUE_PANEL", items.size(), result.isFallback());
