@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { server } from '@/mocks/server';
@@ -248,5 +248,146 @@ describe('KnowledgeGapDetailPage', () => {
     );
     expect(screen.queryByText('Bold wiki')).not.toBeInTheDocument();
     expect(document.querySelector('script, img[src="x"]')).toBeNull();
+  });
+
+  it('AC-010.5 shows Assign and Rename to PM and KM on open topics, hides Assign when closed, and hides both from Ticket Resolvers', async () => {
+    const pmOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), {
+      role: 'PROJECT_MANAGER',
+    });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itUnassigned).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Assign' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
+    pmOpen.unmount();
+
+    const kmOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.noDepartment), {
+      role: 'KNOWLEDGE_MANAGER',
+    });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.noDepartment).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Assign' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
+    kmOpen.unmount();
+
+    const pmClosed = renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), {
+      role: 'PROJECT_MANAGER',
+    });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itClosed).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
+    pmClosed.unmount();
+
+    renderApp(paths.knowledgeGapDetail(GAP_IDS.itOverdue), { role: 'TICKET_RESOLVER' });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itOverdue).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+  });
+
+  it('AC-010.5 assigns and renames a Knowledge gap from the detail page and refreshes the displayed values', async () => {
+    const assignmentRequests: string[] = [];
+    const recordAssignment = ({ request }: { request: Request }) => {
+      if (request.method === 'PUT' && new URL(request.url).pathname.endsWith('/assignment')) {
+        assignmentRequests.push(new URL(request.url).pathname);
+      }
+    };
+    server.events.on('request:start', recordAssignment);
+    onTestFinished(() => {
+      server.events.removeListener('request:start', recordAssignment);
+    });
+
+    const user = userEvent.setup();
+    renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), { role: 'PROJECT_MANAGER' });
+
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itUnassigned).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Assign' }));
+    const assignDialog = await screen.findByRole('dialog', { name: 'Assign' });
+    const assigneeSelect = within(assignDialog).getByRole('combobox', { name: 'Assignee' });
+    await user.click(assigneeSelect);
+    await user.type(assigneeSelect, 'bao');
+    await user.click(await screen.findByText('Phạm Quốc Bảo (bao.pham@company.example)'));
+
+    const dueDateInput = within(assignDialog).getByLabelText('Due date');
+    await user.click(dueDateInput);
+    await user.type(dueDateInput, '31/12/2099{Tab}');
+    await user.click(within(assignDialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    const details = screen.getByRole('region', { name: 'Details' });
+    expect(await within(details).findByText('Phạm Quốc Bảo')).toBeInTheDocument();
+    expect(within(details).getByText(formatDate('2099-12-31'))).toBeInTheDocument();
+
+    expect(assignmentRequests).toEqual([
+      `/api/v1/knowledge-gaps/${GAP_IDS.itUnassigned}/assignment`,
+    ]);
+
+    // The dialog closes after the save (antd starts its leave animation); jsdom needs the
+    // animation end event to finish closing the antd dialog.
+    await waitFor(() => expect(assignDialog).toHaveClass('ant-zoom-leave-active'));
+    fireEvent(assignDialog, new Event('webkitAnimationEnd'));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Assign' })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    const renameDialog = await screen.findByRole('dialog', { name: 'Rename' });
+    const titleInput = within(renameDialog).getByLabelText('Title');
+    await user.clear(titleInput);
+    await user.paste('Linux workstation SSO setup');
+    await user.click(within(renameDialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Linux workstation SSO setup' }),
+    ).toBeInTheDocument();
+  });
+
+  it('AC-010.7 shows MSG08 and keeps input when an assignee-only PM submits Rename from the detail page', async () => {
+    const user = userEvent.setup();
+    renderApp(paths.knowledgeGapDetail(GAP_IDS.hrReopened), { role: 'PROJECT_MANAGER' });
+
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.hrReopened).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename' });
+    const titleInput = within(dialog).getByLabelText('Title');
+    await user.clear(titleInput);
+    await user.paste('Remote onboarding checklist');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(msg('MSG08'))).toBeInTheDocument();
+    expect(titleInput).toHaveValue('Remote onboarding checklist');
   });
 });
