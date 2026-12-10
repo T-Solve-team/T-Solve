@@ -1182,8 +1182,8 @@
     }
   },
   "tracker": {
-    "specHash": "93ac1ee9f2d129194ea65f7c28b40719924865a400eda0aae02e0236bf65d529",
-    "approvedAt": "2026-12-07T19:18:55.860Z",
+    "specHash": "b6ef77d6eda2f2d2e6cc2e5a7daf1d656786fec1091fc30392d7f1f6ae5966ab",
+    "approvedAt": "2026-12-09T12:27:06.123Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",

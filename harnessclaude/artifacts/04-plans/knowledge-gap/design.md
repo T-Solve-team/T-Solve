@@ -202,7 +202,7 @@ after the publisher's commit (AC-001.8: an `AFTER_COMMIT` listener never runs on
 - `INSERT … ON CONFLICT ON CONSTRAINT uq_knowledge_gap_signal_source DO NOTHING RETURNING knowledge_gap_signal_id`
   → empty for a signal already received: no job (AC-001.5). `ON CONFLICT` keeps the transaction usable (a caught
   unique violation would not).
-- After `record` returns (committed), the listener queues the job through `GapJobQueue` (AC-001.3).
+- `record` queues the job through `GapJobQueue` itself, after its own commit (AC-001.3); listeners only call `record` (lead decision 09/12, review of PR #485).
 - Any exception in store or queue → one `ERROR` "Knowledge gap signal not recorded: {kind} workspace={id}
   ({exception class})"; never rethrown (AC-001.7). Nothing else is logged (Non-Functional 2, 3).
 
