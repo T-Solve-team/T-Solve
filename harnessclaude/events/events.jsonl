@@ -3088,3 +3088,4 @@
 {"ts":"2026-12-10T14:08:11.304Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-detail","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T14:38:24.186Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-assign-rename","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T14:46:37.356Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-assign-rename","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T15:08:02.082Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"pending","to":"in-progress"}
