@@ -120,8 +120,9 @@ public class KnowledgeGapTopic {
         if (status != GapStatus.CLOSED) {
             throw new IllegalStateException("Topic is not closed");
         }
+        Objects.requireNonNull(reopenedAt, "reopenedAt");
         this.status = GapStatus.OPEN;
-        this.reopenedAt = Objects.requireNonNull(reopenedAt, "reopenedAt");
+        this.reopenedAt = reopenedAt;
         this.previousLinkType = this.linkType;
         this.previousLinkId = this.linkId;
         this.previousLinkTitle = this.linkTitle;
