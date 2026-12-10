@@ -114,4 +114,8 @@ public interface KnowledgeGapTopicRepository extends JpaRepository<KnowledgeGapT
     @Query("select distinct t.departmentId from KnowledgeGapTopic t"
             + " where t.assigneeId = :assigneeId and t.departmentId is not null")
     List<UUID> findDistinctDepartmentIdsByAssigneeId(@Param("assigneeId") UUID assigneeId);
+
+    long countByStatus(GapStatus status);
+
+    long countByStatusAndDepartmentIdIn(GapStatus status, Set<UUID> departmentIds);
 }
