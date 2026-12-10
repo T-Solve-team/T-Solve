@@ -181,6 +181,74 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
+    void duplicateLinkedEventMarksDuplicateDecisionConfirmed_AC_020_1() {
+        givenExistingIssue("ITSUP-1");
+        TimelineEvent duplicateLinked = new TimelineEvent(
+                TimelineEventType.DUPLICATE_LINKED,
+                T1,
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "duplicate-linked");
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID,
+                        "DUPLICATE_LINKED",
+                        T1,
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "duplicate-linked"))
+                .willReturn(1);
+
+        service().record("ITSUP-1", null, null, List.of(duplicateLinked));
+
+        verify(suggestionResultRepository).markDuplicateConfirmed(SUGGESTION_ID);
+        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
+        verify(suggestionResultRepository, never()).updateResolver(any(), any());
+        verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
+        verify(suggestionResultRepository, never()).stopRunningCountdown(any());
+    }
+
+    @Test
+    void repeatedDuplicateLinkedEventSkipsDuplicateDecisionUpdate_E81_AC_020_1() {
+        givenExistingIssue("ITSUP-1");
+        TimelineEvent duplicateLinked = new TimelineEvent(
+                TimelineEventType.DUPLICATE_LINKED,
+                T1,
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "duplicate-linked");
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID,
+                        "DUPLICATE_LINKED",
+                        T1,
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "duplicate-linked"))
+                .willReturn(0);
+
+        service().record("ITSUP-1", null, null, List.of(duplicateLinked));
+
+        verify(suggestionResultRepository, never()).markDuplicateConfirmed(any());
+        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
+        verify(suggestionResultRepository, never()).updateResolver(any(), any());
+    }
+
+    @Test
     void repeatedDedupeKeySkipsDuplicateEvent_E69_AC_021_6() {
         givenExistingIssue("ITSUP-1");
         TimelineEvent commented = new TimelineEvent(

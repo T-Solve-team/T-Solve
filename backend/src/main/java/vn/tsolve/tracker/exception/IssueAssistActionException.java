@@ -15,6 +15,8 @@ public class IssueAssistActionException extends MessageCodeException {
     public enum Failure {
         NOT_FOUND(HttpStatus.NOT_FOUND, "MSG04"),
         REFUSED(HttpStatus.FORBIDDEN, "MSG08"),
+        LINK_TYPE_MISSING(HttpStatus.CONFLICT, "MSG06"),
+        JIRA_REFUSED(HttpStatus.CONFLICT, "MSG06"),
         JIRA_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "MSG06");
 
         private final HttpStatus status;

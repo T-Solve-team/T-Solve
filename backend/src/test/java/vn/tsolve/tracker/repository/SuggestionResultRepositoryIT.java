@@ -484,6 +484,36 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void recorderMarksDuplicateConfirmedAtomicallyWithDuplicateLinkedEvent_AC_020_1() {
+        Instant t1 = Instant.parse("2026-12-10T10:30:00Z");
+        TimelineEvent linked = new TimelineEvent(
+                TimelineEventType.DUPLICATE_LINKED,
+                t1,
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "duplicate-linked");
+
+        recorder.record("ITSUP-1", null, null, List.of(linked));
+        recorder.record("ITSUP-1", null, null, List.of(linked));
+
+        assertThat(repository.findById(saved.getId()))
+                .hasValueSatisfying(
+                        result -> assertThat(result.getDuplicateDecision()).isEqualTo("CONFIRMED"));
+        assertThat(repository.markDuplicateConfirmed(saved.getId())).isZero();
+        assertThat(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(saved.getId()))
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.getEventType()).isEqualTo(TimelineEventType.DUPLICATE_LINKED);
+                    assertThat(event.getActorType()).isEqualTo(ActorType.SYSTEM);
+                    assertThat(event.getOccurredAt()).isEqualTo(t1);
+                });
+    }
+
+    @Test
     void countdownPauseTableEnforcesSingletonRow_AC_021_6() {
         jdbc.update("INSERT INTO tracker_countdown_pause (suspended_at) VALUES (now())");
 
