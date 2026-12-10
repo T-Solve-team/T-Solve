@@ -41,7 +41,14 @@ export async function http<T>(url: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError({ status: 0, code: 'MSG06', detail: 'Network error' });
   }
 
-  const body = await readBody(response);
+  let body: unknown;
+  try {
+    body = await readBody(response);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    if (response.ok) throw new ApiError({ status: 0, code: 'MSG06', detail: 'Network error' });
+    body = undefined;
+  }
   if (!response.ok) {
     const error = apiErrorFromResponse(response.status, body);
     noteFailedResponse(error.status, error.code);

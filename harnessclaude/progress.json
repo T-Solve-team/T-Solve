@@ -413,12 +413,12 @@
         "jira-site": "passing",
         "managed-projects": "passing",
         "issue-classification": "pending",
-        "suggestion-wrong-mark": "pending",
+        "suggestion-wrong-mark": "evaluating",
         "issue-assist-api": "pending",
         "issue-assist-screen": "pending",
         "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-12-05T18:26:52.407Z",
+      "lastUpdated": "2026-12-09T09:31:42.401Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -547,9 +547,10 @@
         "dashboard-page": "passing",
         "dashboard-sections": "passing",
         "jira-questions-gap": "evaluating",
-        "knowledge-source-audit-action": "evaluating"
+        "knowledge-source-audit-action": "evaluating",
+        "tenant-audit-log": "pending"
       },
-      "lastUpdated": "2026-12-07T17:55:01.489Z",
+      "lastUpdated": "2026-12-09T14:54:37.297Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"

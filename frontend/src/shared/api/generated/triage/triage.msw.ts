@@ -11,7 +11,7 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
-import type { SuggestionResultDetail, SuggestionResultPage } from '../model';
+import type { SuggestionResultDetail, SuggestionResultPage, WrongMarkRequest } from '../model';
 
 export const getGetSuggestionResultsResponseMock = (
   overrideResponse: Partial<Extract<SuggestionResultPage, object>> = {},
@@ -127,7 +127,29 @@ export const getGetSuggestionResultMockHandler = (
     options,
   );
 };
+
+export const getMarkSuggestionWrongMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }, WrongMarkRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ issueKey: string }, WrongMarkRequest>(
+    '*/api/v1/issue-assist/:issueKey/wrong-mark',
+    async (info: Parameters<HttpResponseResolver<{ issueKey: string }, WrongMarkRequest>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 201 });
+    },
+    options,
+  );
+};
 export const getTriageMock = () => [
   getGetSuggestionResultsMockHandler(),
   getGetSuggestionResultMockHandler(),
+  getMarkSuggestionWrongMockHandler(),
 ];
