@@ -415,10 +415,10 @@
         "issue-classification": "pending",
         "suggestion-wrong-mark": "evaluating",
         "issue-assist-api": "in-progress",
-        "issue-assist-screen": "pending",
+        "issue-assist-screen": "in-progress",
         "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-12-10T15:36:21.193Z",
+      "lastUpdated": "2026-12-10T16:50:47.646Z",
       "branch": "feat/triage",
       "repos": [
         "default"
