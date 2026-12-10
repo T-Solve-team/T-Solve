@@ -319,3 +319,5 @@ export * from './wikiUploadPreviewResult';
 export * from './workspaceInfo';
 export * from './workspaceSetupRequest';
 export * from './workspaceUpdateRequest';
+export * from './wrongMarkRequest';
+export * from './wrongMarkRequestReason';
