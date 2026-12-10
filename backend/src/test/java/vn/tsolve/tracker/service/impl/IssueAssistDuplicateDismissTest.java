@@ -1,0 +1,449 @@
+package vn.tsolve.tracker.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import java.lang.reflect.Method;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import vn.tsolve.identity.service.ProjectRoles;
+import vn.tsolve.tracker.client.TicketTrackerClient;
+import vn.tsolve.tracker.dto.ActorType;
+import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.TimelineEvent;
+import vn.tsolve.tracker.dto.TimelineEventType;
+import vn.tsolve.tracker.entity.SuggestionResult;
+import vn.tsolve.tracker.exception.IssueAssistActionException;
+import vn.tsolve.tracker.exception.IssueAssistActionException.Failure;
+import vn.tsolve.tracker.exception.JiraUnavailableException;
+import vn.tsolve.tracker.repository.IssueAssistEventRepository;
+import vn.tsolve.tracker.repository.SuggestionResultRepository;
+import vn.tsolve.tracker.service.AutoCloseSettings;
+import vn.tsolve.tracker.service.AutomaticCommentPoster;
+import vn.tsolve.tracker.service.IssueAssistNotifier;
+import vn.tsolve.tracker.service.IssueAssistRecorder;
+import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.tracker.service.ProjectResolvers;
+import vn.tsolve.tracker.service.ResolverJiraAccounts;
+
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
+class IssueAssistDuplicateDismissTest {
+
+    private static final UUID PROJECT_ID = UUID.fromString("5b0e7a1c-3f2d-4e8b-9c11-2a7d4f6e8b01");
+    private static final UUID SUGGESTION_ID = UUID.fromString("0c9f3e52-6a41-4d7b-8e2f-91b3c5d7a640");
+    private static final String ISSUE_KEY = "ITSUP-12";
+    private static final String SUMMARY = "VPN drops every hour";
+    private static final String SUGGESTED_SOLUTION = "Update the VPN client to 5.2 and reconnect.";
+    private static final Instant NOW = Instant.parse("2026-12-10T10:45:00Z");
+    private static final Instant COMMENTED_AT = Instant.parse("2026-12-10T10:45:05Z");
+    private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    @Mock
+    private SuggestionResultRepository suggestionResultRepository;
+
+    @Mock
+    private IssueAssistEventRepository eventRepository;
+
+    @Mock
+    private JiraServiceAccount serviceAccount;
+
+    @Mock
+    private TicketTrackerClient jira;
+
+    @Mock
+    private AutomaticCommentPoster automaticCommentPoster;
+
+    @Mock
+    private ProjectRoles projectRoles;
+
+    @Mock
+    private IssueAssistRecorder recorder;
+
+    @Mock
+    private IssueAssistNotifier notifier;
+
+    @Test
+    void recordsDismissedAndCallsPosterOnceForEligibleIssue_AC_020_2() {
+        givenIssueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+
+        InOrder order = inOrder(recorder, automaticCommentPoster);
+        order.verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        order.verify(automaticCommentPoster).post(SUGGESTION_ID);
+        verifyNoInteractions(serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void logsAndPostsNothingWhileKeepingDismissalWhenNoPosterBean_AC_020_2(CapturedOutput output) {
+        givenIssueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+
+        serviceWithoutPoster().dismissDuplicate(ISSUE_KEY);
+
+        verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        assertThat(output)
+                .contains("Automatic comment not available yet for " + ISSUE_KEY)
+                .doesNotContain(SUMMARY)
+                .doesNotContain(SUGGESTED_SOLUTION);
+        verifyNoInteractions(automaticCommentPoster, serviceAccount, jira, notifier);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"RESTRICTED_SOURCE", "BELOW_THRESHOLD", "ASKED_BEFORE", "ASSIST_OFF"})
+    void recordsDismissedWithoutCallingPosterWhenReasonIsIneligible_E83_AC_020_2(String complexReason) {
+        givenIssueRow(ISSUE_KEY, SUMMARY, null, complexReason, SUGGESTED_SOLUTION, false);
+
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+
+        verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verifyNoInteractions(automaticCommentPoster, serviceAccount, jira, notifier);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void recordsDismissedWithoutCallingPosterWhenSuggestedSolutionMissing_E83_AC_020_2(String suggestedSolution) {
+        givenIssueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", suggestedSolution, false);
+
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+
+        verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verifyNoInteractions(automaticCommentPoster, serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void changesNothingAndPostsNothingAfterConfirm_E84_AC_020_2() {
+        givenIssueRow(ISSUE_KEY, SUMMARY, "CONFIRMED", "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+
+        verifyNoInteractions(recorder, automaticCommentPoster, serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void recordsOneEventAndCallsPosterAgainOnSecondDismissWhenNoCommentExists_E84_AC_020_2() {
+        SuggestionResult pending = issueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        SuggestionResult dismissed =
+                issueRow(ISSUE_KEY, SUMMARY, "DISMISSED", "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY))
+                .willReturn(Optional.of(pending), Optional.of(dismissed));
+
+        IssueAssistActionsImpl actions = serviceWithPoster();
+        actions.dismissDuplicate(ISSUE_KEY);
+        actions.dismissDuplicate(ISSUE_KEY);
+
+        verify(recorder, times(1)).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verify(automaticCommentPoster, times(2)).post(SUGGESTION_ID);
+        verifyNoInteractions(serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void skipsPosterOnSecondDismissWhenCommentAlreadyExists_E84_AC_020_2() {
+        SuggestionResult pending = issueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        SuggestionResult commented =
+                issueRow(ISSUE_KEY, SUMMARY, "DISMISSED", "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, true);
+        given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY))
+                .willReturn(Optional.of(pending), Optional.of(commented));
+
+        IssueAssistActionsImpl actions = serviceWithPoster();
+        actions.dismissDuplicate(ISSUE_KEY);
+        actions.dismissDuplicate(ISSUE_KEY);
+
+        verify(recorder, times(1)).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verify(automaticCommentPoster, times(1)).post(SUGGESTION_ID);
+        verifyNoInteractions(serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void keepsDismissalRecordsActionFailedAndThrowsJiraUnavailableWhenPosterFails_E85_AC_020_2() {
+        givenIssueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        doThrow(new JiraUnavailableException(503)).when(automaticCommentPoster).post(SUGGESTION_ID);
+
+        assertThatThrownBy(() -> serviceWithPoster().dismissDuplicate(ISSUE_KEY))
+                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
+                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_UNAVAILABLE);
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(e.getCode()).isEqualTo("MSG06");
+                    assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
+                    assertThat(e.getCause()).isNull();
+                });
+
+        InOrder order = inOrder(recorder, automaticCommentPoster);
+        order.verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        order.verify(automaticCommentPoster).post(SUGGESTION_ID);
+        order.verify(recorder)
+                .record(
+                        ISSUE_KEY,
+                        null,
+                        null,
+                        List.of(new TimelineEvent(
+                                TimelineEventType.ACTION_FAILED,
+                                NOW,
+                                ActorType.SYSTEM,
+                                null,
+                                null,
+                                null,
+                                "JIRA_UNAVAILABLE",
+                                null,
+                                null)));
+        verifyNoInteractions(serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void retriesPosterWithoutRecordingSecondDismissalAfterPosterFailure_E85_AC_020_2() {
+        SuggestionResult pending = issueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        SuggestionResult dismissed =
+                issueRow(ISSUE_KEY, SUMMARY, "DISMISSED", "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY))
+                .willReturn(Optional.of(pending), Optional.of(dismissed));
+        doThrow(new JiraUnavailableException(503))
+                .doNothing()
+                .when(automaticCommentPoster)
+                .post(SUGGESTION_ID);
+
+        IssueAssistActionsImpl actions = serviceWithPoster();
+        assertThatThrownBy(() -> actions.dismissDuplicate(ISSUE_KEY))
+                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> assertThat(e.getFailure())
+                        .isEqualTo(Failure.JIRA_UNAVAILABLE));
+        actions.dismissDuplicate(ISSUE_KEY);
+
+        verify(recorder, times(1)).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verify(automaticCommentPoster, times(2)).post(SUGGESTION_ID);
+        verifyNoInteractions(serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void doesNotStartCountdownOnDismissAloneBeforePosterRecordsCommented_AC_020_2() {
+        SuggestionResult row = issueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY)).willReturn(Optional.of(row));
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID,
+                        "DUPLICATE_DISMISSED",
+                        NOW,
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "duplicate-dismissed"))
+                .willReturn(1);
+        IssueAssistRecorderImpl realRecorder = new IssueAssistRecorderImpl(suggestionResultRepository, eventRepository);
+
+        service(ports(automaticCommentPoster), realRecorder).dismissDuplicate(ISSUE_KEY);
+
+        verify(suggestionResultRepository).markDuplicateDismissed(SUGGESTION_ID);
+        verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
+        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
+        verify(automaticCommentPoster).post(SUGGESTION_ID);
+    }
+
+    @Test
+    void startsCountdownOnlyWhenPosterRecordsCommentedThroughRecorderSeam_AC_020_2() {
+        SuggestionResult row = issueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY)).willReturn(Optional.of(row));
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID,
+                        "DUPLICATE_DISMISSED",
+                        NOW,
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "duplicate-dismissed"))
+                .willReturn(1);
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID, "COMMENTED", COMMENTED_AT, "SYSTEM", null, null, null, null, null, "commented"))
+                .willReturn(1);
+        IssueAssistRecorderImpl realRecorder = new IssueAssistRecorderImpl(suggestionResultRepository, eventRepository);
+        AutomaticCommentPoster commentingPoster = id -> realRecorder.record(
+                ISSUE_KEY,
+                IssueOutcome.WAITING_FOR_REPORTER,
+                null,
+                List.of(new TimelineEvent(
+                        TimelineEventType.COMMENTED,
+                        COMMENTED_AT,
+                        ActorType.SYSTEM,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "commented")));
+
+        service(ports(commentingPoster), realRecorder).dismissDuplicate(ISSUE_KEY);
+
+        InOrder order = inOrder(suggestionResultRepository);
+        order.verify(suggestionResultRepository).markDuplicateDismissed(SUGGESTION_ID);
+        order.verify(suggestionResultRepository).updateOutcome(SUGGESTION_ID, IssueOutcome.WAITING_FOR_REPORTER);
+        order.verify(suggestionResultRepository).markCountdownPending(SUGGESTION_ID, COMMENTED_AT);
+        verify(suggestionResultRepository, never()).stopRunningCountdown(any());
+    }
+
+    @Test
+    void throwsNotFoundForUnknownIssueKeyWithoutCallingPoster_AC_020_2() {
+        given(suggestionResultRepository.findByJiraIssueKey("ITSUP-404")).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> serviceWithPoster().dismissDuplicate("ITSUP-404"))
+                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
+                    assertThat(e.getFailure()).isEqualTo(Failure.NOT_FOUND);
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(e.getCode()).isEqualTo("MSG04");
+                    assertThat(e.getIssueKey()).isEqualTo("ITSUP-404");
+                    assertThat(e.getCause()).isNull();
+                });
+
+        verifyNoInteractions(recorder, automaticCommentPoster, serviceAccount, jira, notifier);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   ", "itsup-12", "BAD", "A-1", "123-45", "ITSUP-abc", "ITSUP-", " ITSUP-12 "})
+    void rejectsNullBlankOrMalformedIssueKeyWithoutCallingRepositoryOrPoster_AC_020_2(String badIssueKey) {
+        assertThatThrownBy(() -> serviceWithPoster().dismissDuplicate(badIssueKey))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(
+                suggestionResultRepository, recorder, automaticCommentPoster, serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void logsOnlyIssueKeyAndReasonCodeNeverTicketContentOnPosterFailure_AC_020_2(CapturedOutput output) {
+        String secretSummary = "Confidential payroll outage";
+        String secretSuggestion = "Reset secret-corp-vpn credential";
+        givenIssueRow(ISSUE_KEY, secretSummary, null, "POSSIBLE_DUPLICATE", secretSuggestion, false);
+        doThrow(new RuntimeException("secret-jira-body for customer@acme.test"))
+                .when(automaticCommentPoster)
+                .post(SUGGESTION_ID);
+
+        assertThatThrownBy(() -> serviceWithPoster().dismissDuplicate(ISSUE_KEY))
+                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
+                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_UNAVAILABLE);
+                    assertThat(e.getCause()).isNull();
+                });
+
+        assertThat(output)
+                .contains(ISSUE_KEY)
+                .contains("JIRA_UNAVAILABLE")
+                .doesNotContain(secretSummary)
+                .doesNotContain(secretSuggestion)
+                .doesNotContain("secret-jira-body")
+                .doesNotContain("customer@acme.test");
+    }
+
+    @Test
+    void isNotTransactionalSoAutomaticCommentPostingRunsOutsideDatabaseTransactions_AC_020_2() throws Exception {
+        Method dismissDuplicate = IssueAssistActionsImpl.class.getMethod("dismissDuplicate", String.class);
+
+        assertThat(IssueAssistActionsImpl.class.isAnnotationPresent(Transactional.class))
+                .isFalse();
+        assertThat(dismissDuplicate.isAnnotationPresent(Transactional.class)).isFalse();
+    }
+
+    private static TimelineEvent duplicateDismissedEvent() {
+        return new TimelineEvent(
+                TimelineEventType.DUPLICATE_DISMISSED,
+                NOW,
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "duplicate-dismissed");
+    }
+
+    private void givenIssueRow(
+            String issueKey,
+            String summary,
+            String duplicateDecision,
+            String complexReason,
+            String suggestedSolution,
+            boolean commented) {
+        SuggestionResult row =
+                issueRow(issueKey, summary, duplicateDecision, complexReason, suggestedSolution, commented);
+        given(suggestionResultRepository.findByJiraIssueKey(issueKey)).willReturn(Optional.of(row));
+    }
+
+    private SuggestionResult issueRow(
+            String issueKey,
+            String summary,
+            String duplicateDecision,
+            String complexReason,
+            String suggestedSolution,
+            boolean commented) {
+        SuggestionResult row = mock(SuggestionResult.class);
+        lenient().when(row.getId()).thenReturn(SUGGESTION_ID);
+        lenient().when(row.getProjectId()).thenReturn(PROJECT_ID);
+        lenient().when(row.getJiraIssueKey()).thenReturn(issueKey);
+        lenient().when(row.getIssueSummary()).thenReturn(summary);
+        lenient().when(row.getDuplicateDecision()).thenReturn(duplicateDecision);
+        lenient().when(row.getComplexReason()).thenReturn(complexReason);
+        lenient().when(row.getSuggestedSolution()).thenReturn(suggestedSolution);
+        lenient().when(row.hasComment()).thenReturn(commented);
+        lenient().when(row.getCountdownState()).thenReturn(null);
+        return row;
+    }
+
+    private IssueAssistPorts ports(AutomaticCommentPoster poster) {
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        if (poster != null) {
+            beans.addBean("automaticCommentPoster", poster);
+        }
+        return new IssueAssistPorts(
+                beans.getBeanProvider(AutoCloseSettings.class),
+                beans.getBeanProvider(ProjectResolvers.class),
+                beans.getBeanProvider(ResolverJiraAccounts.class),
+                beans.getBeanProvider(AutomaticCommentPoster.class),
+                projectRoles);
+    }
+
+    private IssueAssistActionsImpl serviceWithPoster() {
+        return service(ports(automaticCommentPoster), recorder);
+    }
+
+    private IssueAssistActionsImpl serviceWithoutPoster() {
+        return service(ports(null), recorder);
+    }
+
+    private IssueAssistActionsImpl service(IssueAssistPorts issueAssistPorts, IssueAssistRecorder issueAssistRecorder) {
+        return new IssueAssistActionsImpl(
+                suggestionResultRepository,
+                serviceAccount,
+                jira,
+                issueAssistPorts,
+                issueAssistRecorder,
+                notifier,
+                FIXED_CLOCK);
+    }
+}

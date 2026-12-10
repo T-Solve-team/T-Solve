@@ -114,4 +114,21 @@ public interface KnowledgeGapTopicRepository extends JpaRepository<KnowledgeGapT
     @Query("select distinct t.departmentId from KnowledgeGapTopic t"
             + " where t.assigneeId = :assigneeId and t.departmentId is not null")
     List<UUID> findDistinctDepartmentIdsByAssigneeId(@Param("assigneeId") UUID assigneeId);
+
+    long countByStatus(GapStatus status);
+
+    long countByStatusAndDepartmentIdIn(GapStatus status, Set<UUID> departmentIds);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select t from KnowledgeGapTopic t
+            where t.departmentId = :departmentId
+              and t.assigneeId = :assigneeId
+              and t.status = :status
+            order by t.id asc
+            """)
+    List<KnowledgeGapTopic> findByDepartmentIdAndAssigneeIdAndStatusForUpdate(
+            @Param("departmentId") UUID departmentId,
+            @Param("assigneeId") UUID assigneeId,
+            @Param("status") GapStatus status);
 }

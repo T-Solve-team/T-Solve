@@ -345,6 +345,14 @@ export const MESSAGES = {
     type: 'inline',
     text: 'You cannot create a Jira issue here: your T-Solve account matches no Jira account. Ask your Admin to use the same email in Jira.',
   },
+  /** Provisional keys (knowledge-gap STORY-004, 005, 010) until System_Messages numbers them. */
+  MSG_NEW_KG_1: { type: 'field', text: 'The due date cannot be in the past.' },
+  MSG_NEW_KG_2: { type: 'inline', text: 'This Knowledge gap is closed.' },
+  MSG_NEW_KG_3: {
+    type: 'inline',
+    text: 'Choose a Published Solution or a Wiki page you can open.',
+  },
+  MSG_NEW_KG_4: { type: 'inline', text: 'No Knowledge gaps here.' },
 } as const satisfies Record<string, MessageDefinition>;
 
 export type MsgCode = keyof typeof MESSAGES;

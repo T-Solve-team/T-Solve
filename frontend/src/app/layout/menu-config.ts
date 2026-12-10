@@ -7,6 +7,7 @@ import {
   HistoryOutlined,
   ImportOutlined,
   MessageOutlined,
+  QuestionCircleOutlined,
   ReadOutlined,
   SearchOutlined,
   SettingOutlined,
@@ -21,6 +22,11 @@ export type MenuEntry = { label: string; path: string; icon: ComponentType };
 
 const REVIEW = { label: 'Review', path: paths.review, icon: CheckSquareOutlined };
 const SOLUTIONS = { label: 'Solutions', path: paths.solutions, icon: SearchOutlined };
+const KNOWLEDGE_GAPS = {
+  label: 'Knowledge gaps',
+  path: paths.knowledgeGaps,
+  icon: QuestionCircleOutlined,
+};
 const IMPORT_TICKETS = { label: 'Import Tickets', path: paths.importTickets, icon: ImportOutlined };
 const IMPORT_HISTORY = {
   label: 'Import History',
@@ -62,10 +68,11 @@ const KNOWLEDGE_CHATBOT = {
  */
 export const MENUS: Record<Role, readonly MenuEntry[]> = {
   EMPLOYEE: [KNOWLEDGE_CHATBOT, WIKI],
-  TICKET_RESOLVER: [SOLUTIONS],
+  TICKET_RESOLVER: [SOLUTIONS, KNOWLEDGE_GAPS],
   PROJECT_MANAGER: [
     REVIEW,
     SOLUTIONS,
+    KNOWLEDGE_GAPS,
     IMPORT_TICKETS,
     IMPORT_HISTORY,
     // AC-004.5: no Triage History item while it is hidden (KAN-491)
@@ -73,7 +80,7 @@ export const MENUS: Record<Role, readonly MenuEntry[]> = {
     DASHBOARD,
     JIRA_INTEGRATION,
   ],
-  KNOWLEDGE_MANAGER: [WIKI, KNOWLEDGE_CHATBOT],
+  KNOWLEDGE_MANAGER: [WIKI, KNOWLEDGE_GAPS, KNOWLEDGE_CHATBOT],
   ADMIN: [USER_LIST, WORKSPACE_SETTINGS, DASHBOARD, AUDIT_LOG],
 };
 
