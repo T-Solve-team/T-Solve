@@ -151,7 +151,7 @@ function ExampleItem({ example }: { example: KnowledgeGapExample }) {
 function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
   return (
     <Flex vertical gap="large" className={styles.content}>
-      <Typography.Title level={1} className={styles.title}>
+      <Typography.Title level={2} className={styles.title}>
         {gap.title}
       </Typography.Title>
       <section aria-label="Details">
@@ -159,10 +159,8 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
           <Descriptions column={1} items={detailItems(gap)} />
         </SectionCard>
       </section>
-      <SectionCard title="Examples">
-        {gap.examples.length === 0 ? (
-          <EmptyState code="MSG04" />
-        ) : (
+      {gap.examples.length > 0 && (
+        <SectionCard title="Examples">
           <ul aria-label="Examples" className={styles.examples}>
             {gap.examples.map((example, index) => (
               <ExampleItem
@@ -171,8 +169,8 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
               />
             ))}
           </ul>
-        )}
-      </SectionCard>
+        </SectionCard>
+      )}
     </Flex>
   );
 }
@@ -189,8 +187,6 @@ export function KnowledgeGapDetailPage() {
   } else if (detail.isError) {
     if (detail.error.status === 404) {
       content = <EmptyState code="MSG04" />;
-    } else if (detail.error.status === 403) {
-      content = <EmptyState code="MSG08" />;
     } else {
       content = <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
     }
