@@ -720,7 +720,7 @@
         "jira-issue-assign": "evaluating",
         "issue-handover": "evaluating",
         "issue-reassign": "evaluating",
-        "duplicate-confirm": "pending",
+        "duplicate-confirm": "evaluating",
         "duplicate-dismiss": "pending",
         "jira-countdown-client": "pending",
         "countdown-schedule": "pending",
@@ -729,7 +729,7 @@
         "countdown-close": "pending",
         "countdown-job": "pending"
       },
-      "lastUpdated": "2026-12-09T17:49:28.246Z",
+      "lastUpdated": "2026-12-09T23:25:33.636Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
@@ -822,7 +822,7 @@
         "kg-notifier": "evaluating",
         "kg-close": "evaluating",
         "kg-reopen": "pending",
-        "kg-rename": "pending",
+        "kg-rename": "evaluating",
         "kg-handover": "pending",
         "kg-open-count": "pending",
         "kg-web-shell": "pending",
@@ -835,7 +835,7 @@
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-10T00:15:20.098Z",
+      "lastUpdated": "2026-12-10T12:28:32.175Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
