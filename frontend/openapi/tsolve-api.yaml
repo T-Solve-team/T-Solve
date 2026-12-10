@@ -44,6 +44,10 @@ tags:
     description: Knowledge Dashboard figures, screen 9.1.
   - name: notification
     description: The bell and the notification list of the signed-in Account (notification STORY-002, STORY-003).
+  - name: knowledge-gap
+    description: Knowledge gaps, topics of questions the knowledge could not answer (knowledge-gap STORY-003 to STORY-007).
+  - name: issue-assist
+    description: Issue Assist actions on Jira issues (tracker STORY-021).
 paths:
   /api/v1/wiki/spaces/{spaceId}/settings:
     get:
@@ -3772,6 +3776,40 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}/wrong-mark:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        description: The Jira issue key, unique within this Workspace.
+        schema: { type: string, maxLength: 50 }
+    post:
+      tags: [triage]
+      operationId: markSuggestionWrong
+      summary: Marks the suggestion of an issue wrong, once per Resolver of its Project (triage STORY-008).
+      description: >
+        Stores one mark per Ticket source of the suggestion and signals ticket-review per Ticket. Checks in order:
+        400 MSG01 (reason missing or unknown, OTHER without text), 400 MSG02 (text over 500 characters), 404 MSG04
+        (no suggestion result), 403 MSG08 (not a Resolver of the issue's Project), 409 MSG06 (no suggested solution,
+        or already marked by the caller).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WrongMarkRequest' }
+      responses:
+        '201':
+          description: The mark is stored.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/feedback:
     parameters:
       - name: ticketId
@@ -3800,6 +3838,274 @@ paths:
         '403':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps:
+    get:
+      tags: [knowledge-gap]
+      operationId: listKnowledgeGaps
+      summary: Knowledge gaps the caller may see (knowledge-gap STORY-003, AC-003.2 to AC-003.4, AC-003.10).
+      description: |
+        Roles PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER, else 403 MSG08. Filters combine with AND.
+        Ordered by the signal count of the last 30 days (highest first), then last signal time (newest first),
+        then id. `size` above 100 is read as 100 (not refused). A bad parameter returns 400 MSG06.
+      parameters:
+        - name: status
+          in: query
+          description: OPEN (default), CLOSED or ALL.
+          schema:
+            type: string
+            enum: [OPEN, CLOSED, ALL]
+            default: OPEN
+        - name: assignedToMe
+          in: query
+          description: Only Knowledge gaps assigned to the caller.
+          schema:
+            type: boolean
+            default: false
+        - name: departmentId
+          in: query
+          description: One Department id, or the word `none` for Knowledge gaps with No Department.
+          schema:
+            type: string
+            pattern: '^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page of Knowledge gaps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/departments:
+    get:
+      tags: [knowledge-gap]
+      operationId: listKnowledgeGapDepartments
+      summary: Departments to filter the Knowledge gaps by (knowledge-gap AC-003.7).
+      description: The `id` is null for the entry that stands for No Department.
+      responses:
+        '200':
+          description: Departments the caller may filter by.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KnowledgeGapDepartment'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/assignees:
+    get:
+      tags: [knowledge-gap]
+      operationId: searchKnowledgeGapAssignees
+      summary: Active Accounts a Knowledge gap can be assigned to (knowledge-gap AC-004.4).
+      description: >
+        Active Accounts holding PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER whose name or email matches `q`;
+        at most 20.
+      parameters:
+        - name: q
+          in: query
+          description: Part of a name or email.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching Accounts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KnowledgeGapAssignee'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/{gapId}:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [knowledge-gap]
+      operationId: getKnowledgeGap
+      summary: One Knowledge gap with its examples and link (knowledge-gap AC-003.5, AC-003.9).
+      description: An unknown Knowledge gap, one outside the caller's scope and a non-UUID id all answer 404 MSG04.
+      responses:
+        '200':
+          description: The Knowledge gap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapDetail'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/{gapId}/assignment:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [knowledge-gap]
+      operationId: assignKnowledgeGap
+      summary: Assigns a Knowledge gap with a due date (knowledge-gap STORY-004).
+      description: |
+        Project Manager or Knowledge Manager of the Knowledge gap only. 400 MSG01 (missing field), 400 MSG_NEW_KG_1
+        (due date in the past), 400 MSG06 (assignee not eligible), 403 MSG08, 404 MSG04, 409 MSG_NEW_KG_2 (closed).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignKnowledgeGapRequest'
+      responses:
+        '200':
+          description: The Knowledge gap after the assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapDetail'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/{gapId}/title:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [knowledge-gap]
+      operationId: renameKnowledgeGap
+      summary: Renames a Knowledge gap (knowledge-gap STORY-007).
+      description: |
+        The trimmed title has 1 to 120 characters: 400 MSG01 (empty), 400 MSG02 (longer than 120). Project Manager or
+        Knowledge Manager only: 403 MSG08, 404 MSG04.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameKnowledgeGapRequest'
+      responses:
+        '200':
+          description: The Knowledge gap with its new title.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapDetail'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/{gapId}/close:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [knowledge-gap]
+      operationId: closeKnowledgeGap
+      summary: Closes a Knowledge gap by linking a Solution or a Wiki page (knowledge-gap STORY-005).
+      description: |
+        The assignee or a manager of the Knowledge gap only. 400 MSG01 (missing field), 400 MSG_NEW_KG_3 (the link
+        is not a Published Solution or Wiki page the caller can open), 403 MSG08, 404 MSG04, 409 MSG_NEW_KG_2
+        (already closed).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseKnowledgeGapRequest'
+      responses:
+        '200':
+          description: The closed Knowledge gap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapDetail'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}/resolver:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        description: The Jira issue key, e.g. ITSUP-1031.
+        schema:
+          type: string
+          maxLength: 50
+          pattern: '^[A-Z][A-Z0-9_]+-[0-9]+$'
+    put:
+      tags: [issue-assist]
+      operationId: reassignIssueResolver
+      summary: Reassigns the Issue's Resolver in Jira and records REASSIGNED (tracker AC-021.3, AC-021.4).
+      description: >
+        Signed-in Project Manager of the Issue's Project only; the target must be a Resolver of that Project,
+        else 403 MSG08 and nothing changes. Sets the Jira assignee outside any transaction; if Jira refuses or the
+        Resolver has no linked Jira account, keeps the Resolver in T-Solve, records ACTION_FAILED and notifies the
+        Project Managers (AC-021.5). Malformed issueKey = 400 MSG06; missing resolverId = 400 MSG01; unknown
+        issueKey = 404 MSG04; Jira unavailable = 503 MSG06.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReassignRequest'
+      responses:
+        '204':
+          description: Resolver reassigned.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
@@ -5460,6 +5766,18 @@ components:
         documentId: { type: string, format: uuid }
         title: { type: string }
         isAvailable: { type: boolean }
+    WrongMarkRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [NOT_RELEVANT, OUTDATED, INCORRECT, OTHER]
+        text:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: Required for OTHER; stored as given with another reason.
     SuggestionResultDetail:
       type: object
       required: [issueKey, jiraIssueUrl, project, createdAt, ticketSourceCount, wikiSourceCount, suggestedSolutionExcerpt, reporterAnswer, suggestedSolution, wikiSources]
@@ -6661,3 +6979,229 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FieldError'
+    KnowledgeGapStatus:
+      type: string
+      enum: [OPEN, CLOSED]
+    KnowledgeGapDepartment:
+      type: object
+      description: A Department of a Knowledge gap or filter option; `id` is null for No Department.
+      required: [id, name]
+      properties:
+        id:
+          type: [string, 'null']
+          format: uuid
+        name:
+          type: string
+    KnowledgeGapPerson:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Full name, else email.
+    KnowledgeGap:
+      type: object
+      required:
+        - id
+        - title
+        - department
+        - status
+        - reopened
+        - signalCount
+        - signalCountLast30Days
+        - lastSignalAt
+        - assignee
+        - dueDate
+        - overdue
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        department:
+          description: Null = No Department.
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapDepartment'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/KnowledgeGapStatus'
+        reopened:
+          type: boolean
+        signalCount:
+          type: integer
+        signalCountLast30Days:
+          type: integer
+        lastSignalAt:
+          type: string
+          format: date-time
+        assignee:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapPerson'
+            - type: 'null'
+        dueDate:
+          type: [string, 'null']
+          format: date
+        overdue:
+          type: boolean
+    KnowledgeGapPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/KnowledgeGap' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    KnowledgeGapExample:
+      type: object
+      required: [text, kind, occurredAt, issueKey]
+      properties:
+        text:
+          type: string
+        kind:
+          type: string
+          enum: [CHATBOT_WEB, CHATBOT_JIRA_APP, ISSUE]
+        occurredAt:
+          type: string
+          format: date-time
+        issueKey:
+          type: [string, 'null']
+          description: The Jira issue key of an ISSUE example; null otherwise.
+    KnowledgeGapLink:
+      type: object
+      required: [type, id, title]
+      properties:
+        type:
+          type: string
+          enum: [SOLUTION, WIKI_PAGE]
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+    KnowledgeGapDetail:
+      type: object
+      description: A Knowledge gap with its 5 newest examples and its link history.
+      required:
+        - id
+        - title
+        - department
+        - status
+        - reopened
+        - signalCount
+        - signalCountLast30Days
+        - lastSignalAt
+        - assignee
+        - dueDate
+        - overdue
+        - createdAt
+        - examples
+        - closedAt
+        - closedBy
+        - link
+        - reopenedAt
+        - previousLink
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        department:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapDepartment'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/KnowledgeGapStatus'
+        reopened:
+          type: boolean
+        signalCount:
+          type: integer
+        signalCountLast30Days:
+          type: integer
+        lastSignalAt:
+          type: string
+          format: date-time
+        assignee:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapPerson'
+            - type: 'null'
+        dueDate:
+          type: [string, 'null']
+          format: date
+        overdue:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        examples:
+          type: array
+          description: The 5 newest examples.
+          items: { $ref: '#/components/schemas/KnowledgeGapExample' }
+        closedAt:
+          type: [string, 'null']
+          format: date-time
+        closedBy:
+          type: [string, 'null']
+          description: Full name, else email.
+        link:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapLink'
+            - type: 'null'
+        reopenedAt:
+          type: [string, 'null']
+          format: date-time
+        previousLink:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapLink'
+            - type: 'null'
+    KnowledgeGapAssignee:
+      type: object
+      required: [id, fullName, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
+        email:
+          type: string
+          format: email
+    AssignKnowledgeGapRequest:
+      type: object
+      required: [assigneeId, dueDate]
+      properties:
+        assigneeId:
+          type: string
+          format: uuid
+        dueDate:
+          type: string
+          format: date
+          description: yyyy-MM-dd, not before today in the Workspace's time zone.
+    RenameKnowledgeGapRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 120
+    CloseKnowledgeGapRequest:
+      type: object
+      required: [linkType, linkId]
+      properties:
+        linkType:
+          type: string
+          enum: [SOLUTION, WIKI_PAGE]
+        linkId:
+          type: string
+          format: uuid
+    ReassignRequest:
+      type: object
+      required: [resolverId]
+      properties:
+        resolverId:
+          type: string
+          format: uuid

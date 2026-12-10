@@ -1,6 +1,6 @@
 --liquibase formatted sql
 
---changeset dashboard-audit:075-audit-workspace-restored
+--changeset dashboard-audit:077-audit-workspace-restored
 ALTER TABLE audit_log_entry DROP CONSTRAINT ck_audit_log_entry_action;
 ALTER TABLE audit_log_entry ADD CONSTRAINT ck_audit_log_entry_action CHECK (action IN (
     'APPROVE', 'REJECT', 'REQUEST_CHANGES', 'PUBLISH', 'UNPUBLISH', 'IMPORT', 'DELETE',
