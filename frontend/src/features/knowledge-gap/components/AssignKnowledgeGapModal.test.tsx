@@ -114,6 +114,48 @@ describe('AssignKnowledgeGapModal', () => {
     }
   });
 
+  it('AC-010.5 debounces rapid assignee search input into one request', async () => {
+    const user = userEvent.setup();
+    const searchQueries: (string | null)[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/knowledge-gaps/assignees')) {
+        searchQueries.push(url.searchParams.get('q'));
+      }
+    };
+    server.events.on('request:start', onRequest);
+
+    try {
+      const onClose = vi.fn();
+      renderWithProviders(
+        <AssignKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
+        { role: 'PROJECT_MANAGER' },
+      );
+
+      const dialog = await screen.findByRole('dialog', { name: 'Assign' });
+      const assigneeSelect = within(dialog).getByRole('combobox', { name: 'Assignee' });
+      await user.click(assigneeSelect);
+      expect(
+        await screen.findByText('Lê Thu Hương (huong.le@company.example)'),
+      ).toBeInTheDocument();
+      expect(searchQueries).toEqual([null]);
+
+      await user.type(assigneeSelect, 'bao');
+      // The 300 ms debounce plus the request fit in the shared 5 s wait (src/test/setup.ts).
+      await waitFor(() =>
+        expect(
+          screen.queryByText('Lê Thu Hương (huong.le@company.example)'),
+        ).not.toBeInTheDocument(),
+      );
+      expect(
+        await screen.findByText('Phạm Quốc Bảo (bao.pham@company.example)'),
+      ).toBeInTheDocument();
+      expect(searchQueries).toEqual([null, 'bao']);
+    } finally {
+      server.events.removeListener('request:start', onRequest);
+    }
+  });
+
   it('AC-010.5 requires Assignee and Due date (MSG01) and rejects a past due date (MSG_NEW_KG_1) without sending a request', async () => {
     const user = userEvent.setup();
     let calls = 0;
@@ -268,8 +310,12 @@ describe('AssignKnowledgeGapModal', () => {
     'AC-010.7 shows $code on HTTP $status and keeps the dialog input',
     async ({ status, code }) => {
       const user = userEvent.setup();
+      let calls = 0;
       server.use(
-        http.put('*/api/v1/knowledge-gaps/:gapId/assignment', () => problem(status, code)),
+        http.put('*/api/v1/knowledge-gaps/:gapId/assignment', () => {
+          calls += 1;
+          return problem(status, code);
+        }),
       );
 
       const onClose = vi.fn();
@@ -283,6 +329,7 @@ describe('AssignKnowledgeGapModal', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByText(msg(code))).toBeInTheDocument();
+      expect(calls).toBe(1);
       expect(onClose).not.toHaveBeenCalled();
       expect(
         within(dialog).getByText('Phạm Quốc Bảo (bao.pham@company.example)'),

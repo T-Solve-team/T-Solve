@@ -1,6 +1,6 @@
 import { DatePicker, Flex, Form, Select, type FormRule } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   isUnauthorizedError,
   type KnowledgeGapAssignee,
@@ -14,6 +14,8 @@ import {
   useAssignKnowledgeGapAction,
   useKnowledgeGapAssigneeSearch,
 } from '../hooks/useKnowledgeGapActions';
+
+const SEARCH_DELAY_MS = 300;
 
 type AssignFormValues = {
   assigneeId?: string;
@@ -69,10 +71,16 @@ const DUE_DATE_RULES: FormRule[] = [
 export function AssignKnowledgeGapModal({ gap, isOpen, onClose }: AssignKnowledgeGapModalProps) {
   const [form] = Form.useForm<AssignFormValues>();
   const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
   const [pickedOption, setPickedOption] = useState<AssigneeSelectOption | null>(null);
-  const assignees = useKnowledgeGapAssigneeSearch(search, isOpen);
+  const assignees = useKnowledgeGapAssigneeSearch(q, isOpen);
   const assign = useAssignKnowledgeGapAction();
   const submitting = useRef(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(search.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const initialDueDate = useMemo(
     () => (gap.dueDate ? dayjs(gap.dueDate) : undefined),
@@ -94,6 +102,7 @@ export function AssignKnowledgeGapModal({ gap, isOpen, onClose }: AssignKnowledg
 
   function resetAndClose() {
     setSearch('');
+    setQ('');
     setPickedOption(null);
     onClose();
   }
