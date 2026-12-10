@@ -41,7 +41,7 @@ async function fillAssignment(
   const dueDateInput = within(dialog).getByLabelText('Due date');
   await user.click(dueDateInput);
   await user.clear(dueDateInput);
-  await user.type(dueDateInput, `${dueDate}{Enter}`);
+  await user.type(dueDateInput, `${dueDate}{Tab}`);
   expect(dueDateInput).toHaveValue(dueDate);
 }
 
@@ -92,7 +92,7 @@ describe('AssignKnowledgeGapModal', () => {
 
       const dueDateInput = within(dialog).getByLabelText('Due date');
       await user.click(dueDateInput);
-      await user.type(dueDateInput, `${FUTURE_DUE_DATE_INPUT}{Enter}`);
+      await user.type(dueDateInput, `${FUTURE_DUE_DATE_INPUT}{Tab}`);
       expect(dueDateInput).toHaveValue(FUTURE_DUE_DATE_INPUT);
 
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -253,7 +253,7 @@ describe('AssignKnowledgeGapModal', () => {
     const dueDateInput = within(dialog).getByLabelText('Due date');
     await user.click(dueDateInput);
     await user.clear(dueDateInput);
-    await user.type(dueDateInput, `${FUTURE_DUE_DATE_INPUT}{Enter}`);
+    await user.type(dueDateInput, `${FUTURE_DUE_DATE_INPUT}{Tab}`);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(msg('MSG_NEW_KG_2'))).toBeInTheDocument();
