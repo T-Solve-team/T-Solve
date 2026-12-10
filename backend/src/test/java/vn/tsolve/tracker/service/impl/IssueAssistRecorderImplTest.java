@@ -249,6 +249,75 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
+    void duplicateDismissedEventMarksDuplicateDecisionDismissedWithoutStartingCountdown_AC_020_2() {
+        givenExistingIssue("ITSUP-1");
+        TimelineEvent duplicateDismissed = new TimelineEvent(
+                TimelineEventType.DUPLICATE_DISMISSED,
+                T1,
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "duplicate-dismissed");
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID,
+                        "DUPLICATE_DISMISSED",
+                        T1,
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "duplicate-dismissed"))
+                .willReturn(1);
+
+        service().record("ITSUP-1", null, null, List.of(duplicateDismissed));
+
+        verify(suggestionResultRepository).markDuplicateDismissed(SUGGESTION_ID);
+        verify(suggestionResultRepository, never()).markDuplicateConfirmed(any());
+        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
+        verify(suggestionResultRepository, never()).updateResolver(any(), any());
+        verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
+        verify(suggestionResultRepository, never()).stopRunningCountdown(any());
+    }
+
+    @Test
+    void repeatedDuplicateDismissedEventSkipsDuplicateDecisionUpdate_E84_AC_020_2() {
+        givenExistingIssue("ITSUP-1");
+        TimelineEvent duplicateDismissed = new TimelineEvent(
+                TimelineEventType.DUPLICATE_DISMISSED,
+                T1,
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "duplicate-dismissed");
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID,
+                        "DUPLICATE_DISMISSED",
+                        T1,
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "duplicate-dismissed"))
+                .willReturn(0);
+
+        service().record("ITSUP-1", null, null, List.of(duplicateDismissed));
+
+        verify(suggestionResultRepository, never()).markDuplicateDismissed(any());
+        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
+        verify(suggestionResultRepository, never()).updateResolver(any(), any());
+    }
+
+    @Test
     void repeatedDedupeKeySkipsDuplicateEvent_E69_AC_021_6() {
         givenExistingIssue("ITSUP-1");
         TimelineEvent commented = new TimelineEvent(
