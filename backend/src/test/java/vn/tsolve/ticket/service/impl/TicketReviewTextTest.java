@@ -64,7 +64,6 @@ class TicketReviewTextTest {
                 decisions,
                 reports,
                 Mappers.getMapper(TicketReviewMapper.class),
-                scopeAccess,
                 mock(TicketOpenAccess.class));
     }
 

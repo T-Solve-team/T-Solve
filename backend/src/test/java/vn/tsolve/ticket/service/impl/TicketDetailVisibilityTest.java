@@ -73,7 +73,6 @@ class TicketDetailVisibilityTest {
                 decisions,
                 reports,
                 Mappers.getMapper(TicketReviewMapper.class),
-                scopeAccess,
                 new TicketOpenAccessImpl(tickets, scopeAccess, projectRoles));
     }
 

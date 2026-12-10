@@ -32,7 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
-import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.dto.TicketReviewView.Department;
 import vn.tsolve.ticket.dto.TicketReviewView.DepartmentRef;
 import vn.tsolve.ticket.dto.TicketReviewView.Detail;
@@ -102,7 +101,6 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
     private final TicketDecisionRepository decisions;
     private final TicketReportRepository reports;
     private final TicketReviewMapper mapper;
-    private final ScopeAccessService scopeAccess;
     private final TicketOpenAccess openAccess;
     private final Clock clock;
 
@@ -112,9 +110,8 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             TicketDecisionRepository decisions,
             TicketReportRepository reports,
             TicketReviewMapper mapper,
-            ScopeAccessService scopeAccess,
             TicketOpenAccess openAccess) {
-        this(tickets, evidence, decisions, reports, mapper, scopeAccess, openAccess, Optional.empty());
+        this(tickets, evidence, decisions, reports, mapper, openAccess, Optional.empty());
     }
 
     @Autowired
@@ -124,7 +121,6 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             TicketDecisionRepository decisions,
             TicketReportRepository reports,
             TicketReviewMapper mapper,
-            ScopeAccessService scopeAccess,
             TicketOpenAccess openAccess,
             Optional<Clock> clock) {
         this.tickets = tickets;
@@ -132,7 +128,6 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         this.decisions = decisions;
         this.reports = reports;
         this.mapper = mapper;
-        this.scopeAccess = scopeAccess;
         this.openAccess = openAccess;
         this.clock = clock.orElseGet(Clock::systemUTC);
     }
@@ -276,14 +271,9 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         if (ticket.getStatus() != TicketStatus.NEEDS_UPDATE) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
-        var placement =
-                tickets.findPlacement(ticket.getProjectId()).filter(TicketRepository.Placement::getDepartmentActive);
-        if (placement.isEmpty()) {
-            return List.of();
-        }
-        UUID departmentId = placement.get().getDepartmentId();
+        // D-R6: an Active Resolver or Project Manager who may open the Ticket by its Solution scope (AC-008.1)
         return tickets.findEligibleUpdateAssigneeAccounts().stream()
-                .filter(account -> scopeAccess.canAccessDepartment(account.getId(), departmentId))
+                .filter(account -> openAccess.mayOpen(account.getId(), ticket))
                 .map(account -> new NeedsUpdateAssignee(account.getId(), account.getFullName(), account.getEmail()))
                 .toList();
     }
