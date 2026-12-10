@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # KAN-252 Task 4a-2: infra/scripts/registry-adopt-workspace.sh adopts bluefin into the Tenant Registry DB.
-# Check names start with the id A1..A12; S1, S2 are infra/scripts/seed-first-admin.sh.
+# Check names start with the id A1..A19; S1, S2 are infra/scripts/seed-first-admin.sh.
 #
 #   A1 edge 14               refuses without a required variable (or with an invalid one), names it, writes nothing
 #   A2 AC-001.15 AC-001.24   writes the bluefin row with an encrypted password and prints no password
@@ -17,6 +17,14 @@
 #   A12 AC-001.30            a tenant_identity of another Workspace is refused, nothing written
 #   S1  AC-001.30            seed-first-admin creates the ADMIN account, and a rerun changes nothing
 #   S2  AC-001.30            seed-first-admin with another Workspace id is refused by the row guard
+# A new server (KAN-255): DB_NAME made by the real init script, owned by the owner role, not yet migrated:
+#   A13 BUG-434 AC-001.28    adopt bootstraps the fresh database (TenantBootstrapCli) and writes the Registry row
+#   A14 edge 77              a rerun says already adopted and changes nothing
+#   A15 edge 122             a bootstrap that stopped before the identity row finishes on a rerun
+#   A16 edge 123             another tenant_identity is refused, no Registry row
+#   A17 BUG-434              DB_USER owns an unmigrated database: refused, pointing to the hand-over
+#   A18 edge 14              a fresh database without DB_MIGRATION_USER is refused, the variable named
+#   A19 edge 14              no secret on argv or in output; the CLI gets its values as -e NAME only
 #
 # Run by hand (not in CI), Git Bash on Windows, Docker running:
 #   MSYS_NO_PATHCONV=1 bash infra/tests/registry-adopt.test.sh
@@ -98,6 +106,8 @@ REG_DB="tsolve_staging_registry"
 REG_USER="tsolve_registry"
 SVC_TOKEN_MARKER="tok-marker-$RANDOM-$RANDOM"
 COMPANY_MARKER="Bluefin Co $RANDOM"
+OWNER_ROLE="tsolve_test_owner"
+OWNER_PW="own-$RANDOM-$RANDOM-$RANDOM"
 
 ENV_FILE="$WORK/test.env"
 ENV_FILE_M="$WORK_M/test.env"
@@ -116,6 +126,8 @@ REGISTRY_DB_NAME=$REG_DB
 REGISTRY_DB_USER=$REG_USER
 REGISTRY_DB_PASSWORD=$REG_PW
 POSTGRES_PASSWORD=$SUPER_PW
+DB_MIGRATION_USER=$OWNER_ROLE
+DB_MIGRATION_PASSWORD=$OWNER_PW
 EOF
 }
 write_env_file "$ENV_FILE"
@@ -155,7 +167,7 @@ sql_tenant() {
 
 no_secrets_in() {
   local text="$1" s
-  for s in "$APP_PW" "$CATALOG_KEY" "$REG_PW" "$SUPER_PW" "$SVC_TOKEN_MARKER" "$SHORT_KEY"; do
+  for s in "$APP_PW" "$CATALOG_KEY" "$REG_PW" "$SUPER_PW" "$SVC_TOKEN_MARKER" "$SHORT_KEY" "$OWNER_PW"; do
     if [[ -n "$s" ]] && grep -qF -- "$s" <<<"$text"; then
       return 1
     fi
@@ -238,13 +250,13 @@ snap_registry_row() {
            google_domain, coalesce(keycloak_organization_id, '<NULL>'),
            created_at, updated_at
     FROM tenant_workspace
-    WHERE workspace_id = '$WS_ID';
+    WHERE workspace_id = '${1:-$WS_ID}';
   "
 }
 
 capture_stored_v1() {
   local v
-  v="$(sql_reg "SELECT db_password FROM tenant_workspace WHERE workspace_id = '$WS_ID';")"
+  v="$(sql_reg "SELECT db_password FROM tenant_workspace WHERE workspace_id = '${1:-$WS_ID}';")"
   if [[ -n "$v" ]]; then
     STORED_V1_VALUES+=("$v")
   fi
@@ -793,6 +805,194 @@ if [[ $rc -eq 0 && $rc2 -eq 0 ]] && grep -q "created first admin" <<<"$out" && g
 else
   bad "S1 AC-001.30 after the hand-over seed-first-admin creates the ADMIN account, and a rerun changes nothing"
   note "S1 rc=$rc/$rc2, accounts=[$(accounts)], last line: $(safe_tail "$out")"
+fi
+
+# ---- new server (KAN-255): DB_NAME made by the real init script, owned by the owner role, no changelog ----------------
+FRESH_WS_ID="44444444-4444-4444-8444-444444444444"
+FRESH_DB="tsolve_fresh"
+FRESH_USER="tsolve_fresh_app"
+CLI_CLASS="vn.tsolve.platform.tenantdb.TenantBootstrapCli"
+
+# A harness call (real docker), so these passwords are not part of the argv log the checks read.
+init_fresh() { # db_name runtime_user
+  dc exec -T -e PGUSER=postgres -e "PGPASSWORD=$SUPER_PW" \
+    -e "DB_MIGRATION_USER=$OWNER_ROLE" -e "DB_MIGRATION_PASSWORD=$OWNER_PW" \
+    -e "DB_NAME=$1" -e "DB_USER=$2" -e "DB_PASSWORD=$APP_PW" \
+    -e KEYCLOAK_DB_PASSWORD=fixture-keycloak -e JOBS_DB_USER=tsolve_jobs -e JOBS_DB_PASSWORD=fixture-jobs \
+    -e "REGISTRY_DB_PASSWORD=$REG_PW" db sh /opt/10-tsolve-dbs.sh >/dev/null
+}
+
+workspace_env() { # file_name workspace_id slug org_id db_name db_user
+  sed -e "s|^TSOLVE_DEMO_WORKSPACE_ID=.*|TSOLVE_DEMO_WORKSPACE_ID=$2|" \
+    -e "s|^TSOLVE_DEMO_SLUG=.*|TSOLVE_DEMO_SLUG=$3|" \
+    -e "s|^TSOLVE_DEMO_GOOGLE_DOMAIN=.*|TSOLVE_DEMO_GOOGLE_DOMAIN=$3.example.test|" \
+    -e "s|^TSOLVE_DEMO_ORG_ID=.*|TSOLVE_DEMO_ORG_ID=$4|" \
+    -e "s|^DB_NAME=.*|DB_NAME=$5|" \
+    -e "s|^DB_USER=.*|DB_USER=$6|" "$ENV_FILE" >"$WORK/$1"
+}
+
+# The SQLSTATE of a refused statement is in the output (ERROR:  42501).
+sql_user() { # user db sql
+  dc exec -T db psql -U "$1" -d "$2" -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -Atq -c "$3" 2>&1
+}
+
+fresh_identity() {
+  sql_su "$FRESH_DB" "SELECT tenant_id FROM tenant_identity;"
+}
+
+fresh_changesets() {
+  sql_su "$FRESH_DB" "SELECT id FROM databasechangelog ORDER BY id;"
+}
+
+fresh_insert_refused() {
+  grep -q "42501" <<<"$(sql_user "$FRESH_USER" "$FRESH_DB" "INSERT INTO tenant_identity (tenant_id) VALUES ('$OTHER_WS_ID');")"
+}
+
+fresh_rows() {
+  sql_reg "SELECT count(*) FROM tenant_workspace WHERE workspace_id = '$FRESH_WS_ID';"
+}
+
+cli_calls() {
+  grep -cF "$CLI_CLASS" "$ARGV_LOG" || true
+}
+
+has_changelog() { # db
+  sql_su "$1" "SELECT to_regclass('public.databasechangelog') IS NOT NULL;"
+}
+
+init_fresh "$FRESH_DB" "$FRESH_USER" || { echo "harness: the init script failed for $FRESH_DB"; exit 2; }
+init_fresh tsolve_fresh2 tsolve_fresh2_app || { echo "harness: the init script failed for tsolve_fresh2"; exit 2; }
+sql_su postgres "CREATE ROLE tsolve_legacy_app LOGIN PASSWORD '$APP_PW';" >/dev/null || exit 2
+sql_su postgres "CREATE DATABASE tsolve_legacy OWNER tsolve_legacy_app;" >/dev/null || exit 2
+workspace_env fresh.env "$FRESH_WS_ID" freshfin 55555555-5555-4555-8555-555555555555 "$FRESH_DB" "$FRESH_USER"
+workspace_env fresh2.env 66666666-6666-4666-8666-666666666666 freshtwo 77777777-7777-4777-8777-777777777777 \
+  tsolve_fresh2 tsolve_fresh2_app
+workspace_env legacy.env 88888888-8888-4888-8888-888888888888 legacyfin aaaaaaaa-1111-4111-8111-111111111111 \
+  tsolve_legacy tsolve_legacy_app
+FRESH_ENV="$WORK_M/fresh.env"
+
+# ---- A13 BUG-434 AC-001.28 -------------------------------------------------------------------------------------------
+a13_ok=1
+calls_before="$(cli_calls)"
+out="$(run_script "$FRESH_ENV")"
+rc=$?
+if [[ $rc -ne 0 ]]; then
+  a13_ok=0
+  note "A13 rc=$rc, last line: $(safe_tail "$out")"
+fi
+capture_stored_v1 "$FRESH_WS_ID" >/dev/null
+stored_fresh="$(capture_stored_v1 "$FRESH_WS_ID")"
+run_always_ids="$(grep -o 'id="[^"]*"[^>]*runAlways="true"' "$MASTER_XML" | sed "s/id=\"\([^\"]*\)\".*/'\1'/" | paste -sd, -)"
+fresh_version="$(sql_su "$FRESH_DB" "SELECT id FROM databasechangelog WHERE id NOT IN ($run_always_ids) ORDER BY orderexecuted DESC LIMIT 1;")"
+row_a13="$(sql_reg "SELECT db_name || '|' || db_user || '|' || schema_version || '|' || coalesce(jira_site_url,'<NULL>') || '|' || coalesce(jira_cloud_id,'<NULL>') FROM tenant_workspace WHERE workspace_id = '$FRESH_WS_ID';")"
+if ! grep -qx "051-platform-tenant-identity" <<<"$(fresh_changesets)"; then
+  a13_ok=0
+  note "A13 $FRESH_DB has no tenant changelog"
+fi
+if [[ "$(fresh_identity)" != "$FRESH_WS_ID" ]] || ! fresh_insert_refused; then
+  a13_ok=0
+  note "A13 tenant_identity is not the Workspace id, or $FRESH_USER may write it"
+fi
+if [[ "$fresh_version" == "053-platform-tenant-guard-policies" ]] ||
+   [[ "$row_a13" != "$FRESH_DB|$FRESH_USER|$fresh_version|<NULL>|<NULL>" ]]; then
+  a13_ok=0
+  note "A13 Registry row=[$row_a13]"
+fi
+if [[ "$stored_fresh" != v1:* ]] || ! decrypt_check "$FRESH_WS_ID" "$stored_fresh"; then
+  a13_ok=0
+  note "A13 stored db_password is not a v1: value that decrypts"
+fi
+if ! grep -q "tenant workspace table is empty, so no Jira site was set" <<<"$(tail -n 1 <<<"$out")" ||
+   [[ $(($(cli_calls) - calls_before)) -ne 1 ]] || ! no_secrets_in "$out"; then
+  a13_ok=0
+  note "A13 last line or TenantBootstrapCli calls ($(($(cli_calls) - calls_before))) wrong"
+fi
+if [[ $a13_ok -eq 1 ]]; then
+  pass "A13 BUG-434 AC-001.28 adopt bootstraps the fresh database and writes the Registry row"
+else
+  bad "A13 BUG-434 AC-001.28 adopt bootstraps the fresh database and writes the Registry row"
+fi
+
+# ---- A14 edge 77 -----------------------------------------------------------------------------------------------------
+snap="$(snap_registry_row "$FRESH_WS_ID")"
+changesets_a14="$(fresh_changesets)"
+calls_before="$(cli_calls)"
+out="$(run_script "$FRESH_ENV")"
+rc=$?
+if [[ $rc -eq 0 && -n "$snap" ]] && grep -q "already adopted; nothing changed" <<<"$out" &&
+   [[ "$(snap_registry_row "$FRESH_WS_ID")" == "$snap" && "$(fresh_changesets)" == "$changesets_a14" ]] &&
+   [[ "$(cli_calls)" == "$calls_before" ]] && no_secrets_in "$out"; then
+  pass "A14 edge 77 a rerun on the new server says already adopted and changes nothing"
+else
+  bad "A14 edge 77 a rerun on the new server says already adopted and changes nothing"
+  note "A14 rc=$rc, row before=[${snap:+present}], last line: $(safe_tail "$out")"
+fi
+
+# ---- A15 edge 122 ----------------------------------------------------------------------------------------------------
+sql_reg "DELETE FROM tenant_workspace WHERE workspace_id = '$FRESH_WS_ID';" >/dev/null
+sql_su "$FRESH_DB" "DELETE FROM tenant_identity;" >/dev/null
+out="$(run_script "$FRESH_ENV")"
+rc=$?
+capture_stored_v1 "$FRESH_WS_ID" >/dev/null
+version_a15="$(sql_reg "SELECT schema_version FROM tenant_workspace WHERE workspace_id = '$FRESH_WS_ID';")"
+if [[ $rc -eq 0 && "$(fresh_identity)" == "$FRESH_WS_ID" && "$version_a15" == "$fresh_version" ]] &&
+   fresh_insert_refused && no_secrets_in "$out"; then
+  pass "A15 edge 122 a bootstrap that stopped before the identity row finishes on a rerun"
+else
+  bad "A15 edge 122 a bootstrap that stopped before the identity row finishes on a rerun"
+  note "A15 rc=$rc, schema_version=[$version_a15], last line: $(safe_tail "$out")"
+fi
+
+# ---- A16 edge 123 ----------------------------------------------------------------------------------------------------
+sql_reg "DELETE FROM tenant_workspace WHERE workspace_id = '$FRESH_WS_ID';" >/dev/null
+sql_su "$FRESH_DB" "DELETE FROM tenant_identity; INSERT INTO tenant_identity (tenant_id) VALUES ('$OTHER_WS_ID');" >/dev/null
+out="$(run_script "$FRESH_ENV")"
+rc=$?
+if [[ $rc -ne 0 ]] && grep -q "tenant_identity" <<<"$out" && [[ "$(fresh_rows)" == "0" ]] &&
+   [[ "$(fresh_identity)" == "$OTHER_WS_ID" ]] && no_secrets_in "$out"; then
+  pass "A16 edge 123 another tenant_identity on the new database is refused, no Registry row"
+else
+  bad "A16 edge 123 another tenant_identity on the new database is refused, no Registry row"
+  note "A16 rc=$rc, rows=[$(fresh_rows)], last line: $(safe_tail "$out")"
+fi
+sql_su "$FRESH_DB" "UPDATE tenant_identity SET tenant_id = '$FRESH_WS_ID';" >/dev/null
+
+# ---- A17 BUG-434 -----------------------------------------------------------------------------------------------------
+calls_before="$(cli_calls)"
+out="$(run_script "$WORK_M/legacy.env")"
+rc=$?
+if [[ $rc -eq 1 ]] && grep -q "hand-over" <<<"$out" && grep -q "infra/README.md" <<<"$out" &&
+   [[ "$(cli_calls)" == "$calls_before" && "$(has_changelog tsolve_legacy)" == "f" ]] &&
+   [[ "$(sql_reg "SELECT count(*) FROM tenant_workspace WHERE db_name = 'tsolve_legacy';")" == "0" ]] &&
+   no_secrets_in "$out"; then
+  pass "A17 BUG-434 an unmigrated database that DB_USER owns is refused, pointing to the hand-over"
+else
+  bad "A17 BUG-434 an unmigrated database that DB_USER owns is refused, pointing to the hand-over"
+  note "A17 rc=$rc, last line: $(safe_tail "$out")"
+fi
+
+# ---- A18 edge 14 -----------------------------------------------------------------------------------------------------
+grep -v "^DB_MIGRATION_USER=" "$WORK/fresh2.env" >"$WORK/a18.env"
+out="$(run_script "$WORK_M/a18.env" -u DB_MIGRATION_USER)"
+rc=$?
+if [[ $rc -eq 1 ]] && grep -q "DB_MIGRATION_USER" <<<"$out" && [[ "$(has_changelog tsolve_fresh2)" == "f" ]] &&
+   [[ "$(sql_reg "SELECT count(*) FROM tenant_workspace WHERE db_name = 'tsolve_fresh2';")" == "0" ]] &&
+   no_secrets_in "$out"; then
+  pass "A18 edge 14 a fresh database without DB_MIGRATION_USER is refused, the variable named"
+else
+  bad "A18 edge 14 a fresh database without DB_MIGRATION_USER is refused, the variable named"
+  note "A18 rc=$rc, last line: $(safe_tail "$out")"
+fi
+
+# ---- A19 edge 14 -----------------------------------------------------------------------------------------------------
+cli_lines="$(grep -F "$CLI_CLASS" "$ARGV_LOG" || true)"
+if [[ -n "$cli_lines" ]] && grep -qF "[-e] [DB_MIGRATION_PASSWORD]" <<<"$cli_lines" &&
+   ! grep -Eq '\[-e\] \[[A-Z_]+=' <<<"$cli_lines" &&
+   no_secrets_in "$(cat "$ARGV_LOG")" && no_secrets_in "$ALL_OUTPUTS"; then
+  pass "A19 edge 14 no secret on argv or in output; the bootstrap CLI gets its values as -e NAME"
+else
+  bad "A19 edge 14 no secret on argv or in output; the bootstrap CLI gets its values as -e NAME"
+  note "A19 TenantBootstrapCli calls: $(cli_calls)"
 fi
 
 # ---- result ----------------------------------------------------------------------------------------------------------
