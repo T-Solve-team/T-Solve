@@ -5913,6 +5913,7 @@ components:
           solution,
           evidence,
           lastReviewComment,
+          useCount,
         ]
       properties:
         ticketId: { type: string, format: uuid }
@@ -5943,6 +5944,11 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ReviewEvidence' }
         lastReviewComment: { type: [string, 'null'] }
+        useCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Number of recorded uses of this Ticket, including automatic uses (STORY-014, AC-014.5).
         canDecide:
           type: boolean
           description: Whether the current user may decide this pending Solution Form or Update ticket in its managed Project.

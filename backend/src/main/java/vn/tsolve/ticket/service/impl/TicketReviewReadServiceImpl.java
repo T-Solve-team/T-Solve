@@ -55,6 +55,7 @@ import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.InvalidReviewHistoryFilterException;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.mapper.TicketReviewMapper;
+import vn.tsolve.ticket.repository.SolutionUseRepository;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketDecisionRepository.HistoryRow;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
@@ -100,6 +101,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
     private final TicketEvidenceRepository evidence;
     private final TicketDecisionRepository decisions;
     private final TicketReportRepository reports;
+    private final SolutionUseRepository uses;
     private final TicketReviewMapper mapper;
     private final TicketOpenAccess openAccess;
     private final Clock clock;
@@ -109,9 +111,10 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             TicketEvidenceRepository evidence,
             TicketDecisionRepository decisions,
             TicketReportRepository reports,
+            SolutionUseRepository uses,
             TicketReviewMapper mapper,
             TicketOpenAccess openAccess) {
-        this(tickets, evidence, decisions, reports, mapper, openAccess, Optional.empty());
+        this(tickets, evidence, decisions, reports, uses, mapper, openAccess, Optional.empty());
     }
 
     @Autowired
@@ -120,6 +123,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             TicketEvidenceRepository evidence,
             TicketDecisionRepository decisions,
             TicketReportRepository reports,
+            SolutionUseRepository uses,
             TicketReviewMapper mapper,
             TicketOpenAccess openAccess,
             Optional<Clock> clock) {
@@ -127,6 +131,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         this.evidence = evidence;
         this.decisions = decisions;
         this.reports = reports;
+        this.uses = uses;
         this.mapper = mapper;
         this.openAccess = openAccess;
         this.clock = clock.orElseGet(Clock::systemUTC);
@@ -418,7 +423,8 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         && ticket.getStatus() == TicketStatus.PENDING_REVIEW,
                 ticketReports,
                 replacedByTicketId,
-                versions);
+                versions,
+                uses.countByTicketId(ticket.getId()));
     }
 
     /** The versions of the chain the caller may open, by the same rule as the Ticket itself (AC-013.12, U1). */

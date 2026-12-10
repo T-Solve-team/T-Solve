@@ -27,6 +27,7 @@ import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.mapper.TicketReviewMapper;
+import vn.tsolve.ticket.repository.SolutionUseRepository;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
 import vn.tsolve.ticket.repository.TicketReportRepository;
@@ -63,6 +64,7 @@ class TicketReviewTextTest {
                 evidence,
                 decisions,
                 reports,
+                mock(SolutionUseRepository.class),
                 Mappers.getMapper(TicketReviewMapper.class),
                 mock(TicketOpenAccess.class));
     }

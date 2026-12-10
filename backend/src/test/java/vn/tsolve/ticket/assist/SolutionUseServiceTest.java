@@ -1,0 +1,145 @@
+package vn.tsolve.ticket.assist;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import vn.tsolve.identity.exception.ScopeAccessDeniedException;
+import vn.tsolve.ticket.entity.Ticket;
+import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.exception.SolutionNotUsableException;
+import vn.tsolve.ticket.repository.SolutionUseRepository;
+import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.TicketOpenAccess;
+import vn.tsolve.ticket.service.impl.SolutionUseServiceImpl;
+
+@ExtendWith(MockitoExtension.class)
+class SolutionUseServiceTest {
+
+    private static final String ISSUE_KEY = "TASK-40";
+    private static final UUID TICKET_ID = UUID.randomUUID();
+    private static final UUID PUBLIC_ID = UUID.randomUUID();
+    private static final UUID ACCOUNT_ID = UUID.randomUUID();
+    private static final Instant NOW = Instant.parse("2026-12-10T09:00:00Z");
+
+    @Mock
+    private TicketRepository tickets;
+
+    @Mock
+    private SolutionUseRepository uses;
+
+    @Mock
+    private TicketOpenAccess access;
+
+    @Mock
+    private Ticket ticket;
+
+    private SolutionUseServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        service = new SolutionUseServiceImpl(tickets, uses, access, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = TicketStatus.class,
+            names = {"PUBLISHED", "NEEDS_UPDATE"})
+    void recordsAnAccessibleSolutionWithTheStoredIdAndCurrentTime_AC_014_1(TicketStatus status) {
+        foundTicket(status);
+        when(ticket.getId()).thenReturn(TICKET_ID);
+        when(access.mayOpen(ACCOUNT_ID, ticket)).thenReturn(true);
+
+        service.recordResolverUse(ISSUE_KEY, PUBLIC_ID, ACCOUNT_ID);
+
+        verify(uses).upsertResolverUse(ISSUE_KEY, TICKET_ID, ACCOUNT_ID, NOW);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = TicketStatus.class,
+            names = {"PUBLISHED", "NEEDS_UPDATE"},
+            mode = EnumSource.Mode.EXCLUDE)
+    void rejectsAnUnusableStatusBeforeCheckingScope_AC_014_2(TicketStatus status) {
+        foundTicket(status);
+
+        assertThatThrownBy(() -> service.recordResolverUse(ISSUE_KEY, PUBLIC_ID, ACCOUNT_ID))
+                .isInstanceOfSatisfying(SolutionNotUsableException.class, error -> assertThat(error.getCode())
+                        .isEqualTo("MSG06"));
+        verifyNoInteractions(access, uses);
+    }
+
+    @Test
+    void rejectsAnUnknownSolution_AC_014_2() {
+        assertThatThrownBy(() -> service.recordResolverUse(ISSUE_KEY, PUBLIC_ID, ACCOUNT_ID))
+                .isInstanceOf(SolutionNotUsableException.class);
+        verifyNoInteractions(access, uses);
+    }
+
+    @Test
+    void rejectsAnInaccessibleSolutionWithoutWriting_AC_014_2() {
+        foundTicket(TicketStatus.PUBLISHED);
+
+        assertThatThrownBy(() -> service.recordResolverUse(ISSUE_KEY, PUBLIC_ID, ACCOUNT_ID))
+                .isInstanceOfSatisfying(ScopeAccessDeniedException.class, error -> {
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(error.getCode()).isEqualTo("MSG08");
+                });
+        verify(access).mayOpen(ACCOUNT_ID, ticket);
+        verifyNoInteractions(uses);
+    }
+
+    @Test
+    void returnsAnEmptyMapWithoutQueryingForNoIssues_AC_014_4() {
+        assertThat(service.forIssues(List.of())).isEmpty();
+        verifyNoInteractions(uses);
+    }
+
+    @Test
+    void returnsTheTitleOfAnAccessiblePublishedSolution_AC_014_6() {
+        foundTicket(TicketStatus.PUBLISHED);
+        when(access.mayOpen(ACCOUNT_ID, ticket)).thenReturn(true);
+        when(ticket.getTitle()).thenReturn("Reset the connection");
+
+        assertThat(service.solution(ACCOUNT_ID, PUBLIC_ID)).contains("Reset the connection");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TicketStatus.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
+    void omitsAnyNonPublishedSolution_AC_014_6(TicketStatus status) {
+        foundTicket(status);
+
+        assertThat(service.solution(ACCOUNT_ID, PUBLIC_ID)).isEmpty();
+        verifyNoInteractions(access);
+    }
+
+    @Test
+    void omitsAnInaccessibleOrUnknownPublishedSolution_AC_014_6() {
+        foundTicket(TicketStatus.PUBLISHED);
+
+        assertThat(service.solution(ACCOUNT_ID, PUBLIC_ID)).isEmpty();
+        assertThat(service.solution(ACCOUNT_ID, TICKET_ID)).isEmpty();
+        verify(access).mayOpen(ACCOUNT_ID, ticket);
+    }
+
+    private void foundTicket(TicketStatus status) {
+        when(tickets.findForReviewDetail(PUBLIC_ID)).thenReturn(Optional.of(ticket));
+        when(ticket.getStatus()).thenReturn(status);
+    }
+}

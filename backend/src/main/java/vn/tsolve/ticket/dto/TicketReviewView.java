@@ -153,5 +153,6 @@ public final class TicketReviewView {
             int version,
             UUID replacesTicketId,
             UUID replacedByTicketId,
-            List<VersionSummary> versions) {}
+            List<VersionSummary> versions,
+            long useCount) {}
 }

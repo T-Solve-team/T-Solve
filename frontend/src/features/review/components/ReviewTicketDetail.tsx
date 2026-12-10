@@ -1,4 +1,4 @@
-import { Button, Flex } from 'antd';
+import { Button, Flex, Typography } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useGetReviewTicketDetail, type SolutionScope } from '@/shared/api';
@@ -103,6 +103,7 @@ export function ReviewTicketDetail({
               </Flex>
             )}
             {canDecide && <AiReviewPanel ticketId={ticketId} />}
+            <Typography.Text type="secondary">Used {ticket.useCount} times</Typography.Text>
             <ReviewTicketContent ticket={ticket} renderSolutionScope={renderSolutionScope} />
           </>
         )

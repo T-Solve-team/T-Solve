@@ -43,6 +43,7 @@ function makeTicket(overrides: Partial<ReviewTicketDetail> = {}): ReviewTicketDe
     },
     evidence: [],
     lastReviewComment: null,
+    useCount: 0,
     canDecide: false,
     reports: [
       {
