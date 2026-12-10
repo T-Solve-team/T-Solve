@@ -1,33 +1,42 @@
-# Test Report: ticket-repository — Task 38: update-solution-web (attempt 2)
+# Test Report: ticket-repository — Task 38: update-solution-web (attempt 3)
 
-**Date:** 2026-12-08
-**Commands:** not run locally. This machine has no `mvn`, `java`, `node` or `npm`. Evidence is GitHub CI (`gh pr checks 453|457|458`, `gh run list --branch main`) and `bun harnessclaude/hooks/sdd.ts trace ticket-repository STORY-013`.
+**Date:** 2026-12-10
+**Head:** 1677a865 (branch `feat/KAN-514-ticket-repository-scope-aware-ticket-detail`). Fix range: `2ce98c56..1677a865`.
+
+## Commands
+- Local frontend, with Node from the scratchpad:
+  `npx vitest run src/features/tickets/pages/TicketDraftEditorPage.test.tsx src/features/tickets/components/UpdateSolutionButton.test.tsx src/features/tickets/components/ReportOutdatedButton.test.tsx src/features/tickets/components/NeedsUpdateWarning.test.tsx`,
+  then `npm run typecheck` and `npx eslint src/features/tickets`.
+- Local backend: `mvn -o test -Dtest=TicketOpenAccessTest,TicketReportServiceTest,TicketDetailVisibilityTest,TicketReviewTextTest`
+  and `mvn -o spotless:check`.
+- CI: `gh run view 48405875352` (headSha 1677a865, success).
+- Trace: `bun harnessclaude/hooks/sdd.ts trace ticket-repository STORY-012 STORY-013`.
 
 ## Results
-- Suites NOT re-run locally.
-- PR #453 (squash 28882d4f, the task's code), CI run 48106341594: frontend-checks (format, lint, typecheck, build, generate:api diff) passed; frontend-tests 1/4 to 4/4 passed; backend-tests unit plus 4 IT shards passed.
-- PR #457 (f7cc16cc, after #454-#456 touched UpdateSolutionButton, TicketDraftEditorPage tests and mocks), CI run 48126099588: frontend-checks and frontend-tests 1/4 to 4/4 passed.
-- PR #458 (76cb9ee6, last code commit on main), CI run 48132171286: backend-tests passed; frontend skipped (no frontend change).
-- Main after 76cb9ee6: docs-only commits. Main CI runs are green.
-- Typecheck: pass (CI) · Lint: pass (CI).
+| Suite | Where | Result |
+|-------|-------|--------|
+| TicketDraftEditorPage, UpdateSolutionButton, ReportOutdatedButton, NeedsUpdateWarning | local | 4 files, 36/36 pass |
+| Frontend typecheck (`tsc -b --noEmit`) | local | pass |
+| ESLint `src/features/tickets` | local | pass |
+| frontend-checks (format, lint, typecheck, build, generate:api) and frontend-tests 1–4/4 | CI | pass |
+| TicketDetailVisibilityTest (includes BUG_435) | local and CI | 25/25 pass |
+| TicketOpenAccessTest | local and CI | 20/20 pass |
+| ScopeTicketDetailIT (includes BUG_435) | CI it-other-b | 6/6 pass |
+| UpdateSolutionApiIT | CI it-other-b | 17/17 pass |
+| Backend unit (all) | CI | 4060 run, 0 failures |
+| spotless:check | local | pass |
+
+Not run locally: the integration tests, because there is no Docker. CI at the same head is the evidence.
 
 ## Coverage
 | Metric | Value | Target (from spec) |
 |--------|-------|--------------------|
-| Line coverage | not measured | spec sets none |
+| Line / branch | not measured (CI does not publish coverage) | spec sets none |
 
 ## Acceptance Criteria → Tests
 ```
-  ✓ AC-013.13  frontend/src/features/tickets/pages/TicketDraftEditorPage.test.tsx, frontend/src/features/tickets/components/UpdateSolutionButton.test.tsx
-  ✓ AC-013.14  frontend/src/features/tickets/pages/TicketDraftEditorPage.test.tsx
-trace ticket-repository (STORY-013): 17/17 acceptance criteria have a test
+✓ AC-013.13  TicketDraftEditorPage.test.tsx, UpdateSolutionButton.test.tsx
+             (assignee read path: ScopeTicketDetailIT...AC_008_2_BUG_435)
+✓ AC-013.14  TicketDraftEditorPage.test.tsx
+trace ticket-repository (STORY-012, STORY-013): 25/25 acceptance criteria have a test
 ```
-Cases: button for the writer, a PM and the D47 assignee; hidden for each open status; shown again after a Rejected version; start error. Editor: copied fields and old reports; Save without required sections; Submit to Pending review; 409 MSG06 on Submit; Abandon cancelled; Abandon confirmed; 403 MSG08 and 404 inline.
-
-## Failures
-None in CI.
-
-## Notes
-- Untested path (and failing by code reading): the D47 assignee who is not the old writer or a PM opens the editor. The old Ticket is Unpublished, so its detail answers 403 and the reports panel shows an error. The MSW detail handler does no access check, so the suites cannot catch it. See review Issue 1.
-- No tests for 403 or 409 on Save or Abandon, or for server field errors on Submit.
-- Attempt 1: `task-37-38-versions-pr453-test-report.md`.

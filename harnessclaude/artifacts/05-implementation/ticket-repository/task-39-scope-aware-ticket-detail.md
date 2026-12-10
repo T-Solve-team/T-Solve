@@ -55,3 +55,21 @@ none
 ### Next up
 Push the branch and run CI; then evaluate Task 39 and re-evaluate Task 35 (`needs-update-report`) and Task 38
 (`update-solution-web`).
+
+## Session 2026-12-09 (CI)
+
+### Working on: scope-aware-ticket-detail — GitHub CI (workflow_dispatch on the branch)
+- Run 48398059506 (head 39b84434): `it-other-a` red — `ReviewExpiryIT` and `NeedsUpdateSignalIT` sliced contexts had
+  no `TicketOpenAccess` bean; `ReviewDecisionApiIT` (3) and `ReviewUpdateVersionIT` (1) got 403 because they stub the
+  review port and never seed `project_membership`, which the new AC-008.2 check reads (in production the port reads
+  the same table). Fixed in the tests only: default@2f8093d5. `it-keycloak-a` red on the Keycloak image build
+  (environment; main's last run was red on a Keycloak part too).
+- Run 48404285368 (head 2f8093d5): `it-other-b` red — `ProjectMembersIT` lists at most 20 ACTIVE Resolvers of the shared
+  tenant A, and the accounts added by `ScopeTicketDetailIT` and `UpdateSolutionAuditIT` pushed its nameless candidate
+  out. Those ITs now deactivate their accounts in `@AfterAll`: default@1677a865. `it-keycloak-b` red on the Keycloak
+  image build again (environment).
+- Run 48405875352 (head 1677a865): every job green — backend unit, it-other-a, it-other-b, it-keycloak-a,
+  it-keycloak-b; frontend checks and the 4 test parts.
+
+### Next up
+Evaluate Task 39; re-evaluate Task 35 (`needs-update-report`) and Task 38 (`update-solution-web`).

@@ -334,21 +334,21 @@
         "optional-solution-sections": "passing",
         "issue-assist-ticket-schema": "passing",
         "solution-scope": "passing",
-        "needs-update-report": "fixing",
+        "needs-update-report": "passing",
         "update-solution-backend": "passing",
         "solution-versions-detail": "passing",
-        "update-solution-web": "fixing",
-        "scope-aware-ticket-detail": "evaluating",
+        "update-solution-web": "passing",
+        "scope-aware-ticket-detail": "passing",
         "solution-uses": "pending",
         "solution-uses-tracker": "pending"
       },
-      "lastUpdated": "2026-12-09T20:28:16.084Z",
+      "lastUpdated": "2026-12-10T02:52:13.673Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "1166d77b2f872a7b84bbf6da86c797b02d647d6a"
+        "default": "1677a865533733edf62416f83bd6752fd4091d0b"
       }
     },
     "search": {
