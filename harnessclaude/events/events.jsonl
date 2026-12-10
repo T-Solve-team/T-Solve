@@ -3064,8 +3064,10 @@
 {"ts":"2026-12-09T23:36:37.071Z","type":"feature-status","module":"knowledge-gap","feature":"kg-assign","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T23:55:03.204Z","type":"feature-status","module":"knowledge-gap","feature":"kg-notifier","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T23:56:10.186Z","type":"feature-status","module":"knowledge-gap","feature":"kg-notifier","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T12:27:27.555Z","type":"feature-status","module":"tracker","feature":"jira-countdown-client","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T00:14:04.328Z","type":"feature-status","module":"knowledge-gap","feature":"kg-close","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T00:15:20.102Z","type":"feature-status","module":"knowledge-gap","feature":"kg-close","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T12:29:38.634Z","type":"feature-status","module":"tracker","feature":"jira-countdown-client","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T12:49:37.256Z","type":"feature-status","module":"knowledge-gap","feature":"kg-handover","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T12:51:42.108Z","type":"feature-status","module":"knowledge-gap","feature":"kg-handover","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T12:41:57.528Z","type":"feature-status","module":"knowledge-gap","feature":"kg-reopen","from":"pending","to":"in-progress"}
