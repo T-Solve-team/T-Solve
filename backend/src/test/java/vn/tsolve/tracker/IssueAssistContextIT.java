@@ -1,0 +1,271 @@
+package vn.tsolve.tracker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.util.ReflectionUtils;
+import vn.tsolve.common.tenant.KnownWorkspaces;
+import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.identity.signin.SignInTestFixtures;
+import vn.tsolve.integration.IssueAssistNotificationBridge;
+import vn.tsolve.support.PostgresTestBase;
+import vn.tsolve.tracker.dto.AutoClose;
+import vn.tsolve.tracker.dto.IssueNotice;
+import vn.tsolve.tracker.service.AutoCloseSettings;
+import vn.tsolve.tracker.service.AutomaticCommentPoster;
+import vn.tsolve.tracker.service.IssueAssistNotifier;
+import vn.tsolve.tracker.service.IssueHandover;
+import vn.tsolve.tracker.service.ProjectResolvers;
+import vn.tsolve.tracker.service.ResolverJiraAccounts;
+
+/**
+ * Verifies the full application context starts with no project-integration, identity-adapter or KAN-543 port beans and
+ * that {@code IssueAssistPorts} answers every inline default (edge row 106).
+ */
+@SpringBootTest
+@TestPropertySource(
+        properties = {
+            "TSOLVE_LOGIN_ORIGIN=" + SignInTestFixtures.LOGIN_ORIGIN,
+            "TSOLVE_ADMIN_ORIGIN=" + SignInTestFixtures.ADMIN_ORIGIN,
+            "TSOLVE_SIGNING_KEY=" + SignInTestFixtures.KEY,
+            "GOOGLE_CLIENT_ID=test-client-id",
+            "GOOGLE_CLIENT_SECRET=test-secret",
+            "PLATFORM_OPERATOR_EMAILS=ops@example.test",
+            "CORS_ALLOWED_ORIGINS=http://localhost:5173",
+            "server.port=0"
+        })
+class IssueAssistContextIT {
+
+    private static final UUID WORKSPACE_ID = UUID.fromString("9e7d6c5b-4a3f-4e2d-8c1b-0a9f8e7d6c5b");
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class KnownWorkspaceConfig {
+        @Bean
+        @Primary
+        KnownWorkspaces itWorkspace() {
+            return id -> id.equals(WORKSPACE_ID);
+        }
+    }
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("DB_HOST", () -> PostgresTestBase.instance().getHost());
+        registry.add("DB_PORT", () -> PostgresTestBase.instance().getMappedPort(5432));
+        registry.add("DB_NAME", () -> PostgresTestBase.APP_DB);
+        registry.add("DB_USER", () -> PostgresTestBase.APP_USER);
+        registry.add("DB_PASSWORD", () -> PostgresTestBase.APP_PASSWORD);
+    }
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TenantContext tenantContext;
+
+    @Autowired
+    private IssueAssistNotifier notifier;
+
+    @Test
+    void contextStartsWithoutOptionalPortBeansAndAnswersDefaults_E106_AC_018_3_AC_021_2() {
+        assertThat(context.getBeansOfType(AutoCloseSettings.class)).isEmpty();
+        assertThat(context.getBeansOfType(ProjectResolvers.class)).isEmpty();
+        assertThat(context.getBeansOfType(ResolverJiraAccounts.class)).isEmpty();
+        assertThat(context.getBeansOfType(AutomaticCommentPoster.class)).isEmpty();
+        assertThat(context.getBeansOfType(IssueAssistNotifier.class).values())
+                .singleElement()
+                .isInstanceOf(IssueAssistNotificationBridge.class);
+        assertThat(context.getBean(IssueHandover.class)).isNotNull();
+
+        Object ports = context.getBean("issueAssistPorts");
+        assertThat(ports)
+                .isNotInstanceOf(AutoCloseSettings.class)
+                .isNotInstanceOf(ProjectResolvers.class)
+                .isNotInstanceOf(ResolverJiraAccounts.class)
+                .isNotInstanceOf(AutomaticCommentPoster.class);
+
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Long departmentId = null;
+        UUID projectId = null;
+        UUID resolverId = null;
+        UUID pmId = null;
+        try {
+            departmentId = jdbc.queryForObject(
+                    "INSERT INTO department (name) VALUES (?) RETURNING department_id",
+                    Long.class,
+                    "IssueAssistCtx_" + suffix);
+            projectId = jdbc.queryForObject(
+                    "INSERT INTO project (department_id, jira_project_key) VALUES (?, ?) RETURNING public_id",
+                    UUID.class,
+                    departmentId,
+                    "IAC" + suffix.toUpperCase());
+            resolverId = jdbc.queryForObject(
+                    "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now())"
+                            + " RETURNING id",
+                    UUID.class,
+                    "resolver-" + suffix + "@acme.test",
+                    "Resolver User");
+            pmId = jdbc.queryForObject(
+                    "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now())"
+                            + " RETURNING id",
+                    UUID.class,
+                    "pm-" + suffix + "@acme.test",
+                    "Project Manager");
+            jdbc.update(
+                    "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?, 'MEMBER')",
+                    resolverId,
+                    projectId);
+            jdbc.update(
+                    "INSERT INTO project_membership (user_id, project_id, role_in_project)"
+                            + " VALUES (?, ?, 'PROJECT_MANAGER')",
+                    pmId,
+                    projectId);
+
+            UUID seededProjectId = projectId;
+            UUID seededResolverId = resolverId;
+            UUID seededPmId = pmId;
+
+            assertThat(invoke(ports, "autoClose", new Class<?>[] {UUID.class}, seededProjectId))
+                    .isEqualTo(new AutoClose(false, 8, 16));
+            assertThat(invoke(ports, "defaultResolver", new Class<?>[] {UUID.class}, seededProjectId))
+                    .isEqualTo(Optional.empty());
+            assertThat(invoke(ports, "jiraAccountId", new Class<?>[] {UUID.class}, seededResolverId))
+                    .isEqualTo(Optional.empty());
+            assertThatCode(() -> invoke(
+                            ports,
+                            "postAutomaticComment",
+                            new Class<?>[] {UUID.class, String.class},
+                            UUID.randomUUID(),
+                            "IAC-1"))
+                    .doesNotThrowAnyException();
+
+            tenantContext.runIn(WORKSPACE_ID, () -> {
+                assertThat(invoke(ports, "resolvers", new Class<?>[] {UUID.class}, seededProjectId))
+                        .isEqualTo(Set.of(seededResolverId));
+                assertThat(invoke(ports, "projectManagers", new Class<?>[] {UUID.class}, seededProjectId))
+                        .isEqualTo(Set.of(seededPmId));
+            });
+        } finally {
+            if (projectId != null) {
+                jdbc.update("DELETE FROM project_membership WHERE project_id = ?", projectId);
+                jdbc.update("DELETE FROM project WHERE public_id = ?", projectId);
+            }
+            if (departmentId != null) {
+                jdbc.update("DELETE FROM department WHERE department_id = ?", departmentId);
+            }
+            if (resolverId != null) {
+                jdbc.update("DELETE FROM app_user WHERE id = ?", resolverId);
+            }
+            if (pmId != null) {
+                jdbc.update("DELETE FROM app_user WHERE id = ?", pmId);
+            }
+        }
+    }
+
+    @Test
+    void bridgeSendsIssueTargetAcceptedByRealNotificationService_AC_021_1_AC_021_5() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UUID resolverId = null;
+        UUID pmId = null;
+        try {
+            resolverId = jdbc.queryForObject(
+                    "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now())"
+                            + " RETURNING id",
+                    UUID.class,
+                    "notify-resolver-" + suffix + "@acme.test",
+                    "Notify Resolver");
+            pmId = jdbc.queryForObject(
+                    "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now())"
+                            + " RETURNING id",
+                    UUID.class,
+                    "notify-pm-" + suffix + "@acme.test",
+                    "Notify Manager");
+
+            UUID seededResolverId = resolverId;
+            UUID seededPmId = pmId;
+            IssueNotice notice = new IssueNotice("ITSUP-12", "VPN drops every hour", "ITSUP");
+            String handoverKey = "handover:it:" + suffix;
+            String failedKey = "failed:it:" + suffix;
+            String failureReason = "Could not assign the issue in Jira: Jira refused the assignee change.";
+
+            tenantContext.runIn(WORKSPACE_ID, () -> {
+                notifier.handedOver(notice, Set.of(seededResolverId), handoverKey);
+                notifier.handedOver(notice, Set.of(seededResolverId), handoverKey);
+                notifier.actionFailed(notice, Set.of(seededPmId), failureReason, failedKey);
+            });
+
+            List<Map<String, Object>> resolverRows = jdbc.queryForList("""
+                    SELECT type, target_type, target_id, target_title, target_key, jira_issue_key,
+                           project_name, text, event_key
+                      FROM notification
+                     WHERE recipient_account_id = ?
+                    """, resolverId);
+            assertThat(resolverRows).singleElement().satisfies(row -> {
+                assertThat(row.get("type")).isEqualTo("ISSUE_HANDED_OVER");
+                assertThat(row.get("target_type")).isEqualTo("ISSUE");
+                assertThat(row.get("target_id")).isEqualTo("ITSUP-12");
+                assertThat(row.get("target_title")).isEqualTo("VPN drops every hour");
+                assertThat(row.get("target_key")).isEqualTo("ITSUP-12");
+                assertThat(row.get("jira_issue_key")).isEqualTo("ITSUP-12");
+                assertThat(row.get("project_name")).isEqualTo("ITSUP");
+                assertThat(row.get("text")).isNull();
+                assertThat(row.get("event_key")).isEqualTo(handoverKey);
+            });
+
+            List<Map<String, Object>> pmRows = jdbc.queryForList("""
+                    SELECT type, target_type, target_id, target_title, target_key, jira_issue_key,
+                           project_name, text, event_key
+                      FROM notification
+                     WHERE recipient_account_id = ?
+                    """, pmId);
+            assertThat(pmRows).singleElement().satisfies(row -> {
+                assertThat(row.get("type")).isEqualTo("ISSUE_ACTION_FAILED");
+                assertThat(row.get("target_type")).isEqualTo("ISSUE");
+                assertThat(row.get("target_id")).isEqualTo("ITSUP-12");
+                assertThat(row.get("target_title")).isEqualTo("VPN drops every hour");
+                assertThat(row.get("target_key")).isEqualTo("ITSUP-12");
+                assertThat(row.get("jira_issue_key")).isEqualTo("ITSUP-12");
+                assertThat(row.get("project_name")).isEqualTo("ITSUP");
+                assertThat(row.get("text")).isEqualTo(failureReason);
+                assertThat(row.get("event_key")).isEqualTo(failedKey);
+            });
+        } finally {
+            if (resolverId != null) {
+                jdbc.update("DELETE FROM notification WHERE recipient_account_id = ?", resolverId);
+                jdbc.update("DELETE FROM app_user WHERE id = ?", resolverId);
+            }
+            if (pmId != null) {
+                jdbc.update("DELETE FROM notification WHERE recipient_account_id = ?", pmId);
+                jdbc.update("DELETE FROM app_user WHERE id = ?", pmId);
+            }
+        }
+    }
+
+    private static Object invoke(Object target, String methodName, Class<?>[] parameterTypes, Object... args) {
+        Method method = ReflectionUtils.findMethod(target.getClass(), methodName, parameterTypes);
+        assertThat(method)
+                .as("method %s on %s", methodName, target.getClass().getName())
+                .isNotNull();
+        ReflectionUtils.makeAccessible(method);
+        return ReflectionUtils.invokeMethod(method, target, args);
+    }
+}

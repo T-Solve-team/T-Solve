@@ -713,11 +713,11 @@
         "jira-gateway-bearer": "evaluating",
         "suggestion-web-jobs": "evaluating",
         "issue-comments-read": "passing",
-        "issue-assist-timeline": "pending",
-        "issue-assist-ports": "pending",
-        "jira-issue-assign": "pending",
-        "issue-handover": "pending",
-        "issue-reassign": "pending",
+        "issue-assist-timeline": "evaluating",
+        "issue-assist-ports": "evaluating",
+        "jira-issue-assign": "evaluating",
+        "issue-handover": "evaluating",
+        "issue-reassign": "evaluating",
         "duplicate-confirm": "pending",
         "duplicate-dismiss": "pending",
         "jira-countdown-client": "pending",
@@ -727,7 +727,7 @@
         "countdown-close": "pending",
         "countdown-job": "pending"
       },
-      "lastUpdated": "2026-12-09T12:12:41.103Z",
+      "lastUpdated": "2026-12-09T17:49:28.246Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
@@ -805,19 +805,19 @@
       }
     },
     "knowledge-gap": {
-      "status": "planned",
-      "currentPhase": "plan",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
-        "kg-contract": "pending",
-        "kg-schema": "pending",
-        "kg-ports": "pending",
-        "kg-signal-store": "pending",
-        "kg-signal-listeners": "pending",
-        "kg-grouping": "pending",
-        "kg-list-api": "pending",
-        "kg-detail-api": "pending",
-        "kg-assign": "pending",
-        "kg-notifier": "pending",
+        "kg-contract": "evaluating",
+        "kg-schema": "evaluating",
+        "kg-ports": "evaluating",
+        "kg-signal-store": "evaluating",
+        "kg-signal-listeners": "evaluating",
+        "kg-grouping": "evaluating",
+        "kg-list-api": "evaluating",
+        "kg-detail-api": "evaluating",
+        "kg-assign": "evaluating",
+        "kg-notifier": "evaluating",
         "kg-close": "pending",
         "kg-reopen": "pending",
         "kg-rename": "pending",
@@ -833,7 +833,12 @@
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-09T12:26:21.614Z"
+      "lastUpdated": "2026-12-09T23:56:10.185Z",
+      "branch": "feat/knowledge-gap",
+      "repos": [
+        "default"
+      ],
+      "lastCommit": {}
     }
   },
   "dependencies": {},
