@@ -1,6 +1,12 @@
 package vn.tsolve.platform.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -12,11 +18,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.yaml.snakeyaml.Yaml;
@@ -114,6 +124,38 @@ class TenantPoolRegistryTest {
             assertThat(context.getBean(DataSource.class)).isInstanceOf(TenantRoutingDataSource.class);
             assertThat(context.getBean("transactionManager")).isInstanceOf(TenantAwareJpaTransactionManager.class);
         });
+    }
+
+    @ParameterizedTest(name = "AC-001.26 invalid db_name [{0}] opens no pool and is not cached")
+    @ValueSource(strings = {"a/b", "x?socketFactory=y", "x%2Fy", "x&y", ""})
+    @DisplayName("AC-001.26 a db_name that is not a plain database name opens no pool")
+    void rejectsNonPlainDatabaseNameAndDoesNotCache_AC_001_26(String badDbName) {
+        UUID workspaceId = UUID.randomUUID();
+        RegistryRepository registry = mock(RegistryRepository.class);
+        PasswordCipher cipher = mock(PasswordCipher.class);
+        when(registry.findConnection(workspaceId))
+                .thenReturn(Optional.of(
+                        new RegistryRepository.WorkspaceConnection(badDbName, "tenant_user", "enc", "site-alpha")))
+                .thenReturn(Optional.of(new RegistryRepository.WorkspaceConnection(
+                        "tsolve_ws_valid", "tenant_user", "enc", "site-alpha")));
+        when(cipher.decrypt(workspaceId, "enc")).thenReturn("fake-pw");
+
+        var pools = new TenantPoolRegistry(registry, cipher, "unused.invalid", 5432, 2);
+
+        Throwable rejected = catchThrowable(() -> pools.poolOf(workspaceId));
+        assertThat(rejected).isInstanceOf(IllegalStateException.class);
+        if (!badDbName.isEmpty()) {
+            assertThat(rejected.getMessage()).doesNotContain(badDbName);
+        }
+        verify(cipher, never()).decrypt(workspaceId, "enc");
+
+        // Nothing was cached on the rejected call: a subsequent call with a valid db_name re-queries the Registry
+        // and reaches password decryption (no real Postgres at unused.invalid, so only IllegalStateException is ruled
+        // out).
+        Throwable secondAttempt = catchThrowable(() -> pools.poolOf(workspaceId));
+        assertThat(secondAttempt).isNotInstanceOf(IllegalStateException.class);
+        verify(registry, times(2)).findConnection(workspaceId);
+        verify(cipher, times(1)).decrypt(workspaceId, "enc");
     }
 
     private static void assertRoutingOff(AssertableApplicationContext context) {

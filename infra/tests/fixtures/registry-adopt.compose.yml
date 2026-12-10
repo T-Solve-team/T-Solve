@@ -10,6 +10,9 @@ services:
       REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_staging_registry}
       REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER}
       REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD}
+    volumes:
+      # Not under docker-entrypoint-initdb.d: the harness runs it by hand to make a fresh DB_NAME (KAN-255).
+      - ../../postgres/init/10-tsolve-dbs.sh:/opt/10-tsolve-dbs.sh:ro
     networks:
       - regadopttest
 
@@ -20,6 +23,8 @@ services:
       - ${TSOLVE_ENV_FILE:?set TSOLVE_ENV_FILE}
     environment:
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+      TENANT_DB_HOST: db
+      TENANT_DB_PORT: "5432"
     volumes:
       - ${BACKEND_JAR:?set BACKEND_JAR}:/app/app.jar:ro
       - ./DecryptV1.java:/app/DecryptV1.java:ro

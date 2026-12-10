@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,8 @@ public class TenantPoolRegistry implements TenantDataSources, AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(TenantPoolRegistry.class);
     private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(10);
+    // The name goes into the JDBC URL, where '?', '/' or '%' would change what is connected to, and how.
+    private static final Pattern DATABASE_NAME = Pattern.compile("[A-Za-z0-9_-]+");
 
     private final Map<UUID, HikariDataSource> pools = new ConcurrentHashMap<>();
     private final RegistryRepository registry;
@@ -41,6 +44,14 @@ public class TenantPoolRegistry implements TenantDataSources, AutoCloseable {
         return pools.computeIfAbsent(workspaceId, this::open);
     }
 
+    /** Closes and removes the cached pool for a Workspace (used by provisioning compensation, AC-013.6). */
+    public void evict(UUID workspaceId) {
+        HikariDataSource pool = pools.remove(workspaceId);
+        if (pool != null) {
+            pool.close();
+        }
+    }
+
     @Override
     public void close() {
         pools.values().forEach(HikariDataSource::close);
@@ -50,6 +61,9 @@ public class TenantPoolRegistry implements TenantDataSources, AutoCloseable {
     private HikariDataSource open(UUID workspaceId) {
         var row = registry.findConnection(workspaceId)
                 .orElseThrow(() -> new IllegalStateException("the Workspace has no Registry row"));
+        if (row.dbName() == null || !DATABASE_NAME.matcher(row.dbName()).matches()) {
+            throw new IllegalStateException("db_name is not a plain database name");
+        }
         try {
             var config = new HikariConfig();
             config.setPoolName("tenant-" + row.siteName());

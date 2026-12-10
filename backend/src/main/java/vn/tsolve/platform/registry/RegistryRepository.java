@@ -49,6 +49,13 @@ public class RegistryRepository {
                 .optional();
     }
 
+    public Optional<WorkspaceSummary> findByGoogleDomain(String googleDomain) {
+        return jdbc.sql("SELECT " + SUMMARY_COLUMNS + " FROM tenant_workspace WHERE lower(google_domain) = lower(?)")
+                .param(googleDomain)
+                .query(RegistryRepository::mapSummary)
+                .optional();
+    }
+
     public Optional<WorkspaceSummary> findByCloudId(String cloudId) {
         if (cloudId == null) {
             return Optional.empty();
@@ -111,6 +118,66 @@ public class RegistryRepository {
                 }
             }
         });
+    }
+
+    /** A new Workspace row to insert into {@code tenant_workspace} and {@code workspace_email}; password is encrypted. */
+    public record NewWorkspace(
+            UUID workspaceId,
+            String siteName,
+            String companyName,
+            WorkspaceStatus status,
+            String dbName,
+            String dbUser,
+            String dbPassword,
+            String schemaVersion,
+            String googleDomain,
+            String adminEmail) {}
+
+    /** Inserts the Workspace row and claims its first Admin's lower-case email in the current Registry transaction. */
+    public void insert(NewWorkspace row) {
+        jdbc.sql("INSERT INTO tenant_workspace (workspace_id, site_name, company_name, status, db_name, db_user, "
+                        + "db_password, schema_version, google_domain, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, now(), now())")
+                .param(row.workspaceId())
+                .param(row.siteName())
+                .param(row.companyName())
+                .param(row.status().name())
+                .param(row.dbName())
+                .param(row.dbUser())
+                .param(row.dbPassword())
+                .param(row.schemaVersion())
+                .param(row.googleDomain())
+                .update();
+        jdbc.sql("INSERT INTO workspace_email (email, workspace_id) VALUES (?, ?)")
+                .param(row.adminEmail())
+                .param(row.workspaceId())
+                .update();
+    }
+
+    /** Records the Keycloak Organization id returned by sign-in provisioning (AC-001.34, AC-013.22). */
+    public void updateKeycloakOrganizationId(UUID workspaceId, String keycloakOrganizationId) {
+        jdbc.sql("UPDATE tenant_workspace SET keycloak_organization_id = ?, updated_at = now() WHERE workspace_id = ?")
+                .param(keycloakOrganizationId)
+                .param(workspaceId)
+                .update();
+    }
+
+    /** Records the id of the first Admin Account returned by {@code FirstAdminCreator} (AC-001.35, AC-013.1). */
+    public void updateFirstAdminAccountId(UUID workspaceId, UUID firstAdminAccountId) {
+        jdbc.sql("UPDATE tenant_workspace SET first_admin_account_id = ?, updated_at = now() WHERE workspace_id = ?")
+                .param(firstAdminAccountId)
+                .param(workspaceId)
+                .update();
+    }
+
+    /** Removes a partially provisioned Workspace's Registry rows during saga compensation (AC-013.6). */
+    public void deleteWorkspace(UUID workspaceId) {
+        jdbc.sql("DELETE FROM workspace_email WHERE workspace_id = ?")
+                .param(workspaceId)
+                .update();
+        jdbc.sql("DELETE FROM tenant_workspace WHERE workspace_id = ?")
+                .param(workspaceId)
+                .update();
     }
 
     /** The tenant changelog version last applied to that Workspace's database (AC-001.15). */

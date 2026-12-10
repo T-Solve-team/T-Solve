@@ -31,6 +31,10 @@ cd backend
 mvn spring-boot:run
 ```
 
+`DB_USER` is the runtime user, which the row guard shows no row. The `dev` backend and the e2e fixture both connect as
+the owner, `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD`, so set them in `.env` (see `infra/README.md`, "Local
+development").
+
 `dev` seeds Alice (Admin) and Bob. `SEARCH_DEV_SCOPE=all` is the existing local demo adapter needed for the ticket
 to be visible. `/me` reads company-information readiness from the Workspace module's lookup, and a fresh dev database
 has no company information, so `dev` does not make Alice ready. Once per database, before the first `npm run e2e`,

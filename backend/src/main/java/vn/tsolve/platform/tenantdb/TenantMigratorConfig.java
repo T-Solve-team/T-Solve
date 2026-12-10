@@ -20,7 +20,12 @@ public class TenantMigratorConfig {
             PasswordCipher cipher,
             @Value("${tsolve.tenant-db.host}") String host,
             @Value("${tsolve.tenant-db.port}") int port,
-            @Value("${spring.liquibase.change-log}") String changeLog) {
-        return new TenantMigrator(registry, cipher, host, port, changeLog);
+            @Value("${spring.liquibase.change-log}") String changeLog,
+            @Value("${tsolve.tenant-db.owner-user:}") String ownerUser,
+            @Value("${tsolve.tenant-db.owner-password:}") String ownerPassword) {
+        if (ownerUser.isBlank()) {
+            return new TenantMigrator(registry, cipher, host, port, changeLog);
+        }
+        return new TenantMigrator(registry, cipher, host, port, changeLog, ownerUser, ownerPassword);
     }
 }
