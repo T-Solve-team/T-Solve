@@ -828,14 +828,14 @@
         "kg-web-shell": "evaluating",
         "kg-web-list": "evaluating",
         "kg-web-detail": "evaluating",
-        "kg-web-assign-rename": "in-progress",
+        "kg-web-assign-rename": "evaluating",
         "kg-web-close": "pending",
         "kg-web-live": "pending",
         "kg-adapter-identity": "pending",
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-10T14:38:24.173Z",
+      "lastUpdated": "2026-12-10T14:46:37.355Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
