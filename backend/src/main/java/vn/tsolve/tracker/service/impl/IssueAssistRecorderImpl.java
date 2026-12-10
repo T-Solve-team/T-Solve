@@ -49,6 +49,7 @@ public class IssueAssistRecorderImpl implements IssueAssistRecorder {
 
         Instant commentedAt = null;
         boolean duplicateConfirmed = false;
+        boolean duplicateDismissed = false;
         int insertedCount = 0;
         for (TimelineEvent event : toRecord) {
             int inserted = eventRepository.insertIfAbsent(
@@ -70,6 +71,9 @@ public class IssueAssistRecorderImpl implements IssueAssistRecorder {
                 }
                 if (event.type() == TimelineEventType.DUPLICATE_LINKED) {
                     duplicateConfirmed = true;
+                }
+                if (event.type() == TimelineEventType.DUPLICATE_DISMISSED) {
+                    duplicateDismissed = true;
                 }
             } else {
                 log.debug("Skipped duplicate issue assist event: issueKey={}, type={}", issueKey, event.type());
@@ -98,6 +102,9 @@ public class IssueAssistRecorderImpl implements IssueAssistRecorder {
         if (duplicateConfirmed) {
             suggestionResultRepository.markDuplicateConfirmed(suggestionId);
             log.info("Updated issue assist duplicate decision: issueKey={}, decision=CONFIRMED", issueKey);
+        } else if (duplicateDismissed) {
+            suggestionResultRepository.markDuplicateDismissed(suggestionId);
+            log.info("Updated issue assist duplicate decision: issueKey={}, decision=DISMISSED", issueKey);
         }
     }
 

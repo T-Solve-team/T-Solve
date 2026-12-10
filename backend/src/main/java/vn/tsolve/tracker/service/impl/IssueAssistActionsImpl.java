@@ -38,7 +38,10 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
     private static final Pattern ISSUE_KEY_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]+-[0-9]+$");
     private static final String DUPLICATE_LINK_TYPE = "Duplicate";
     private static final String DUPLICATE_CONFIRMED = "CONFIRMED";
+    private static final String DUPLICATE_DISMISSED = "DISMISSED";
     private static final String DEDUPE_DUPLICATE_LINKED = "duplicate-linked";
+    private static final String DEDUPE_DUPLICATE_DISMISSED = "duplicate-dismissed";
+    private static final String REASON_POSSIBLE_DUPLICATE = "POSSIBLE_DUPLICATE";
     private static final String REASON_RESOLVER_NOT_LINKED = "RESOLVER_NOT_LINKED";
     private static final String REASON_ASSIGNEE_REFUSED = "ASSIGNEE_REFUSED";
     private static final String REASON_JIRA_NOT_CONNECTED = "JIRA_NOT_CONNECTED";
@@ -219,6 +222,60 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
                 null,
                 DEDUPE_DUPLICATE_LINKED);
         recorder.record(issueKey, null, null, List.of(linked));
+    }
+
+    @Override
+    public void dismissDuplicate(String issueKey) {
+        requireValidIssueKey(issueKey, "Issue key");
+
+        SuggestionResult row = suggestionResultRepository
+                .findByJiraIssueKey(issueKey)
+                .orElseThrow(() -> new IssueAssistActionException(Failure.NOT_FOUND, issueKey));
+        if (DUPLICATE_CONFIRMED.equals(row.getDuplicateDecision())) {
+            return;
+        }
+
+        if (!DUPLICATE_DISMISSED.equals(row.getDuplicateDecision())) {
+            Instant now = clock.instant();
+            TimelineEvent dismissed = new TimelineEvent(
+                    TimelineEventType.DUPLICATE_DISMISSED,
+                    now,
+                    ActorType.SYSTEM,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    DEDUPE_DUPLICATE_DISMISSED);
+            recorder.record(issueKey, null, null, List.of(dismissed));
+        }
+
+        if (!isEligibleForAutomaticComment(row)) {
+            return;
+        }
+
+        try {
+            ports.postAutomaticComment(row.getId(), issueKey);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Dismiss duplicate automatic comment failed for {}: {} ({})",
+                    issueKey,
+                    REASON_JIRA_UNAVAILABLE,
+                    e.getClass().getSimpleName());
+            recordDuplicateActionFailed(issueKey, REASON_JIRA_UNAVAILABLE);
+            throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
+        }
+    }
+
+    private static boolean isEligibleForAutomaticComment(SuggestionResult row) {
+        if (row.hasComment()) {
+            return false;
+        }
+        if (!REASON_POSSIBLE_DUPLICATE.equals(row.getComplexReason())) {
+            return false;
+        }
+        String suggestion = row.getSuggestedSolution();
+        return suggestion != null && !suggestion.isBlank();
     }
 
     private void recordDuplicateActionFailed(String issueKey, String reason) {

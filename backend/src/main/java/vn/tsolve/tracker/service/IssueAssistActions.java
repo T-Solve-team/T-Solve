@@ -20,4 +20,13 @@ public interface IssueAssistActions {
      * refuses or is unavailable.
      */
     void confirmDuplicate(String issueKey, String duplicateOfKey);
+
+    /**
+     * Dismisses a Possible duplicate by marking the duplicate decision {@code DISMISSED}, recording
+     * {@code DUPLICATE_DISMISSED} once, and posting the Automatic comment through {@code AutomaticCommentPoster} when
+     * the stored suggestion is eligible (AC-020.2). Does nothing if the duplicate was already {@code CONFIRMED}.
+     * Throws {@code IllegalArgumentException} for an invalid issue key, and {@code IssueAssistActionException} when
+     * the issue is unknown or posting the Automatic comment fails.
+     */
+    void dismissDuplicate(String issueKey);
 }
