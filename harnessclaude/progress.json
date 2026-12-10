@@ -413,12 +413,12 @@
         "jira-site": "passing",
         "managed-projects": "passing",
         "issue-classification": "pending",
-        "suggestion-wrong-mark": "pending",
+        "suggestion-wrong-mark": "evaluating",
         "issue-assist-api": "pending",
         "issue-assist-screen": "pending",
         "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-12-05T18:26:52.407Z",
+      "lastUpdated": "2026-12-09T09:31:42.401Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -547,9 +547,10 @@
         "dashboard-page": "passing",
         "dashboard-sections": "passing",
         "jira-questions-gap": "evaluating",
-        "knowledge-source-audit-action": "evaluating"
+        "knowledge-source-audit-action": "evaluating",
+        "tenant-audit-log": "evaluating"
       },
-      "lastUpdated": "2026-12-07T17:55:01.489Z",
+      "lastUpdated": "2026-12-09T15:23:54.457Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -676,9 +677,10 @@
         "draft-on-resolve": "evaluating",
         "merge-candidate": "evaluating",
         "sensitive-data-scan": "evaluating",
-        "batch-ai-fill": "evaluating"
+        "batch-ai-fill": "evaluating",
+        "ai-calls-counter": "pending"
       },
-      "lastUpdated": "2026-12-08T14:14:00.365Z",
+      "lastUpdated": "2026-12-09T14:55:33.051Z",
       "branch": "feat/ai",
       "repos": [
         "default"
@@ -718,16 +720,16 @@
         "jira-issue-assign": "evaluating",
         "issue-handover": "evaluating",
         "issue-reassign": "evaluating",
-        "duplicate-confirm": "pending",
-        "duplicate-dismiss": "pending",
-        "jira-countdown-client": "pending",
+        "duplicate-confirm": "evaluating",
+        "duplicate-dismiss": "evaluating",
+        "jira-countdown-client": "evaluating",
         "countdown-schedule": "pending",
         "countdown-stops": "pending",
         "countdown-reminder": "pending",
         "countdown-close": "pending",
         "countdown-job": "pending"
       },
-      "lastUpdated": "2026-12-09T17:49:28.246Z",
+      "lastUpdated": "2026-12-10T13:01:52.746Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
@@ -814,26 +816,26 @@
         "kg-signal-store": "evaluating",
         "kg-signal-listeners": "evaluating",
         "kg-grouping": "evaluating",
-        "kg-list-api": "pending",
-        "kg-detail-api": "pending",
-        "kg-assign": "pending",
-        "kg-notifier": "pending",
-        "kg-close": "pending",
-        "kg-reopen": "pending",
-        "kg-rename": "pending",
-        "kg-handover": "pending",
-        "kg-open-count": "pending",
-        "kg-web-shell": "pending",
-        "kg-web-list": "pending",
-        "kg-web-detail": "pending",
-        "kg-web-assign-rename": "pending",
-        "kg-web-close": "pending",
+        "kg-list-api": "evaluating",
+        "kg-detail-api": "evaluating",
+        "kg-assign": "evaluating",
+        "kg-notifier": "evaluating",
+        "kg-close": "evaluating",
+        "kg-reopen": "evaluating",
+        "kg-rename": "evaluating",
+        "kg-handover": "evaluating",
+        "kg-open-count": "evaluating",
+        "kg-web-shell": "evaluating",
+        "kg-web-list": "evaluating",
+        "kg-web-detail": "evaluating",
+        "kg-web-assign-rename": "evaluating",
+        "kg-web-close": "evaluating",
         "kg-web-live": "pending",
         "kg-adapter-identity": "pending",
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-09T17:31:38.200Z",
+      "lastUpdated": "2026-12-10T15:32:37.162Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"

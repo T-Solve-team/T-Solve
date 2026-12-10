@@ -710,7 +710,7 @@ tasks named. AC-008.1 now settles T9 of the Change of 2026-12-07 as its option (
 | jira-app (AC-004.14) | calls `SolutionUseRecorder.recordResolverUse` and maps the exceptions to 409 MSG06 / 403 MSG08 |
 | dashboard-audit (DA13), knowledge-gap (AC-005.1) | read `SolutionUses` and `GapSolutionLinks`; their stand-ins give way to the beans of Task 40 |
 
-### Data model (one forward-only changeset `074-ticket-solution-use.sql`, author `ticket`, next free number at merge)
+### Data model (one forward-only changeset `078-ticket-solution-use.sql`, author `ticket`, next free number at merge)
 
 ```sql
 CREATE TABLE solution_use (

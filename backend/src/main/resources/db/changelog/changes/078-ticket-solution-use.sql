@@ -1,6 +1,6 @@
 --liquibase formatted sql
 
---changeset ticket:074-ticket-solution-use
+--changeset ticket:078-ticket-solution-use
 CREATE TABLE solution_use (
     solution_use_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     issue_key       VARCHAR(50) NOT NULL,

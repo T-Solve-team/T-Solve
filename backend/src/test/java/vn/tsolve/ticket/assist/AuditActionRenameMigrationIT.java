@@ -18,11 +18,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.tsolve.identity.TwoTenantDatabases;
 
-/** U6, AC-013.17: changeset 077 relabels SOLUTION_UPDATE audit rows to SOLUTION_VERSION_CHANGE with details.step. */
+/** U6, AC-013.17: changeset 079 relabels SOLUTION_UPDATE audit rows to SOLUTION_VERSION_CHANGE with details.step. */
 class AuditActionRenameMigrationIT {
 
     private static final String CHANGELOG = "db/changelog/db.changelog-master.xml";
-    private static final String CHANGESET = "077-ticket-audit-solution-version-change";
+    private static final String CHANGESET = "079-ticket-audit-solution-version-change";
 
     private static JdbcTemplate jdbc;
     private static final UUID STARTED = UUID.randomUUID();

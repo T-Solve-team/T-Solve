@@ -11,4 +11,22 @@ public interface IssueAssistActions {
      * is unknown, the caller or target lacks the required Project role, or Jira is unavailable.
      */
     void reassign(String issueKey, UUID actorAccountId, UUID resolverAccountId);
+
+    /**
+     * Confirms a Possible duplicate by creating a Jira Duplicate link from {@code issueKey} to {@code duplicateOfKey},
+     * marking the duplicate decision {@code CONFIRMED} and recording {@code DUPLICATE_LINKED} without posting an
+     * Automatic comment (AC-020.1, AC-020.3). Throws {@code IllegalArgumentException} for invalid or identical keys,
+     * and {@code IssueAssistActionException} when the issue is unknown, the Duplicate link type is missing, or Jira
+     * refuses or is unavailable.
+     */
+    void confirmDuplicate(String issueKey, String duplicateOfKey);
+
+    /**
+     * Dismisses a Possible duplicate by marking the duplicate decision {@code DISMISSED}, recording
+     * {@code DUPLICATE_DISMISSED} once, and posting the Automatic comment through {@code AutomaticCommentPoster} when
+     * the stored suggestion is eligible (AC-020.2). Does nothing if the duplicate was already {@code CONFIRMED}.
+     * Throws {@code IllegalArgumentException} for an invalid issue key, and {@code IssueAssistActionException} when
+     * the issue is unknown or posting the Automatic comment fails.
+     */
+    void dismissDuplicate(String issueKey);
 }

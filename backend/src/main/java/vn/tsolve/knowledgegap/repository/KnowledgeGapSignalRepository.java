@@ -1,6 +1,7 @@
 package vn.tsolve.knowledgegap.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,4 +33,6 @@ public interface KnowledgeGapSignalRepository extends JpaRepository<KnowledgeGap
             @Param("vector") String vectorLiteral,
             @Param("occurredAt") Instant occurredAt,
             @Param("receivedAt") Instant receivedAt);
+
+    List<KnowledgeGapSignal> findTop5ByTopicIdOrderByOccurredAtDescIdDesc(UUID topicId);
 }
