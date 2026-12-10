@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
@@ -18,8 +19,10 @@ import vn.tsolve.common.exception.InvalidFieldsException;
 import vn.tsolve.common.exception.ProblemDetails;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.knowledgegap.dto.AssignKnowledgeGapRequest;
+import vn.tsolve.knowledgegap.dto.CloseKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.dto.GapScope;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
+import vn.tsolve.knowledgegap.entity.GapLinkType;
 import vn.tsolve.knowledgegap.entity.GapStatus;
 import vn.tsolve.knowledgegap.entity.KnowledgeGapTopic;
 import vn.tsolve.knowledgegap.event.KnowledgeGapAssignedEvent;
@@ -102,6 +105,63 @@ public class KnowledgeGapCommandServiceImpl implements KnowledgeGapCommandServic
                     "assign:" + now));
         }
         return detail;
+    }
+
+    @Override
+    @Transactional
+    public KnowledgeGapDetailResponse close(TSolveUser user, String gapId, CloseKnowledgeGapRequest request) {
+        Objects.requireNonNull(user, "user");
+        validateCloseRequest(request);
+
+        UUID id = KnowledgeGapQueryServiceImpl.parseGapId(gapId);
+        GapScope scope = scopeResolver.resolve(user);
+        KnowledgeGapTopic topic = topics.findByIdForUpdate(id).orElseThrow(KnowledgeGapNotFoundException::new);
+
+        if (!scope.canSee(topic.getDepartmentId(), topic.getAssigneeId())) {
+            throw new KnowledgeGapNotFoundException();
+        }
+        if (!scope.canClose(topic.getDepartmentId(), topic.getAssigneeId())) {
+            throw new AccessDeniedException("MSG08");
+        }
+        if (topic.getStatus() == GapStatus.CLOSED) {
+            throw new KnowledgeGapClosedException();
+        }
+
+        String linkTitle = resolveLinkTitle(scope.accountId(), request.linkType(), request.linkId());
+
+        Instant now = Instant.now(clock);
+        topic.close(request.linkType(), request.linkId(), linkTitle, scope.accountId(), now);
+        topics.save(topic);
+
+        return queryService.detail(user, id.toString());
+    }
+
+    private String resolveLinkTitle(UUID callerAccountId, GapLinkType linkType, UUID linkId) {
+        Optional<String> title =
+                switch (linkType) {
+                    case SOLUTION -> gapPorts.solution(callerAccountId, linkId);
+                    case WIKI_PAGE -> gapPorts.wikiPage(callerAccountId, linkId);
+                };
+        return title.orElseThrow(
+                () -> new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG_NEW_KG_3", Map.of(), "linkId"));
+    }
+
+    private static void validateCloseRequest(CloseKnowledgeGapRequest request) {
+        GapLinkType linkType = request == null ? null : request.linkType();
+        UUID linkId = request == null ? null : request.linkId();
+        if (linkType == null && linkId == null) {
+            throw new InvalidFieldsException(List.of(
+                    new ProblemDetails.FieldError("linkId", "MSG01", Map.of("field_name", "linkId")),
+                    new ProblemDetails.FieldError("linkType", "MSG01", Map.of("field_name", "linkType"))));
+        }
+        if (linkType == null) {
+            throw new FieldMessageCodeException(
+                    HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "linkType"), "linkType");
+        }
+        if (linkId == null) {
+            throw new FieldMessageCodeException(
+                    HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "linkId"), "linkId");
+        }
     }
 
     private static void validateAssignRequest(AssignKnowledgeGapRequest request) {
