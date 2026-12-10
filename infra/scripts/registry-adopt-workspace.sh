@@ -6,6 +6,8 @@
 # TSOLVE_DEMO_WORKSPACE_ID is refused, nothing written. Idempotent: a rerun with matching fields changes
 # nothing; a mismatch on any of the five identity fields (site_name, google_domain, keycloak_organization_id, db_name,
 # jira_site_url/jira_cloud_id) is refused without modifying the row. Prints no secret and passes no secret on argv.
+# On a new server (DB_NAME owned by DB_MIGRATION_USER, not yet migrated or no tenant_identity) it first runs
+# TenantBootstrapCli in the backend container; this needs DB_MIGRATION_USER and DB_MIGRATION_PASSWORD.
 #
 #   infra/scripts/registry-adopt-workspace.sh
 #   TSOLVE_COMPOSE_FILE=<compose> TSOLVE_ENV_FILE=<env> infra/scripts/registry-adopt-workspace.sh
@@ -168,6 +170,64 @@ if [[ -n "$existing_row" ]]; then
 
     echo "registry-adopt-workspace: workspace $ws_id already adopted; nothing changed"
     exit 0
+fi
+
+# New server (BUG-434): nothing has migrated DB_NAME yet, or a bootstrap stopped before the tenant_identity row.
+db_state() {
+    local state
+    state="$(PGPASSWORD="$db_password" "${compose[@]}" exec -T -e PGPASSWORD db \
+        psql -X -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" -Atq <<'SQL'
+SELECT pg_get_userbyid(datdba) AS db_owner,
+       to_regclass('public.databasechangelog') IS NOT NULL AS has_changelog,
+       to_regclass('public.tenant_identity') IS NOT NULL AS has_table
+FROM pg_database WHERE datname = current_database() \gset
+\set has_identity f
+\if :has_table
+SELECT EXISTS (SELECT 1 FROM tenant_identity) AS has_identity \gset
+\endif
+\echo :db_owner :has_changelog :has_identity
+SQL
+    )"
+    printf '%s' "${state%$'\r'}"
+}
+
+state="$(db_state)"
+read -r db_owner has_changelog has_identity <<<"$state"
+
+if [[ "$db_owner" == "$db_user" ]]; then
+    if [[ "$has_changelog" != "t" ]]; then
+        echo "registry-adopt-workspace: $db_name has no databasechangelog and DB_USER owns it; do the ownership hand-over first (infra/README.md section 4); nothing written" >&2
+        exit 1
+    fi
+elif [[ "$has_changelog" != "t" || "$has_identity" != "t" ]]; then
+    mig_user="$(pick DB_MIGRATION_USER)"
+    mig_password="$(pick DB_MIGRATION_PASSWORD)"
+    for pair in "DB_MIGRATION_USER:$mig_user" "DB_MIGRATION_PASSWORD:$mig_password"; do
+        val="${pair#*:}"
+        if [[ -z "${val//[[:space:]]/}" ]]; then
+            echo "registry-adopt-workspace: ${pair%%:*} is not set (or empty); needed to bootstrap $db_name" >&2
+            exit 1
+        fi
+    done
+    if [[ "$db_owner" != "$mig_user" ]]; then
+        echo "registry-adopt-workspace: $db_name is not owned by DB_MIGRATION_USER; nothing written" >&2
+        exit 1
+    fi
+    # TENANT_DB_HOST and TENANT_DB_PORT are the backend container's own.
+    if ! DB_NAME="$db_name" DB_USER="$db_user" DB_MIGRATION_USER="$mig_user" \
+        DB_MIGRATION_PASSWORD="$mig_password" TSOLVE_DEMO_WORKSPACE_ID="$ws_id" \
+        "${compose[@]}" exec -T \
+        -e DB_NAME \
+        -e DB_USER \
+        -e DB_MIGRATION_USER \
+        -e DB_MIGRATION_PASSWORD \
+        -e TSOLVE_DEMO_WORKSPACE_ID \
+        backend java -Xmx128m -cp /app/app.jar \
+        -Dloader.main=vn.tsolve.platform.tenantdb.TenantBootstrapCli \
+        org.springframework.boot.loader.launch.PropertiesLauncher >/dev/null 2>"$tmp_err"; then
+        cat "$tmp_err" >&2
+        exit 1
+    fi
 fi
 
 # Encrypt DB_PASSWORD in the backend container (no TTY; small heap so the live backend is not OOM-killed).

@@ -91,6 +91,17 @@ when present (never typed by hand). Locally, `docker-compose.yml` has no `backen
 script at a compose file with `db` and `backend` services and an env file holding `CATALOG_SECRET_KEY` and the other
 required variables: `TSOLVE_COMPOSE_FILE=<compose-file> TSOLVE_ENV_FILE=<env-file> infra/scripts/registry-adopt-workspace.sh`.
 
+### New server (an empty volume)
+
+With tenant routing on, nothing migrates `DB_NAME` before it has a Registry row, so go in this order:
+
+1. `dc up -d --wait db`, then `dc up db-init` (creates `DB_NAME`, owned by `DB_MIGRATION_USER`).
+2. `dc up -d --build --wait backend` (creates `tenant_workspace` in the Registry database).
+3. `infra/scripts/registry-adopt-workspace.sh`: it migrates `DB_NAME`, writes `tenant_identity`, takes `DB_USER`'s writes
+   on it away and adds the Registry row. It needs `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`. If it stops part-way,
+   run it again. No restart is needed.
+4. Create the first admin (section 6), then start the rest with `dc up -d --build --wait`.
+
 ### Tenant routing: once, before and after the deploy that turns it on (KAN-254)
 
 The backend and the worker then open each Workspace's database with the user and password of its Registry row. CD
@@ -285,7 +296,7 @@ EOF
 `scripts/seed-first-admin.sh` and `scripts/registry-adopt-workspace.sh` work before and after the hand-over: they
 connect as `DB_USER` and name the Workspace (`TSOLVE_DEMO_WORKSPACE_ID`) for the row guard. Use the versions of this
 change; the older ones are refused or copy no Jira site after the hand-over. This step does not cover a new server (an
-empty volume).
+empty volume): see "New server" above.
 
 ## 5. AI: the GPU server
 
