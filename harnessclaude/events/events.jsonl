@@ -3063,3 +3063,6 @@
 {"ts":"2026-12-10T02:50:46.919Z","type":"feature-status","module":"ticket-repository","feature":"scope-aware-ticket-detail","from":"evaluating","to":"passing"}
 {"ts":"2026-12-10T02:52:13.641Z","type":"feature-status","module":"ticket-repository","feature":"needs-update-report","from":"evaluating","to":"passing"}
 {"ts":"2026-12-10T02:52:13.674Z","type":"feature-status","module":"ticket-repository","feature":"update-solution-web","from":"evaluating","to":"passing"}
+{"ts":"2026-12-10T06:52:46.384Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses","from":"pending","to":"in-progress"}
+{"ts":"2026-12-10T18:24:45.137Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T18:24:45.217Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"0a57c441c66ed0ca86591adb92e2aed9f108af25"}

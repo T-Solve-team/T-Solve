@@ -723,7 +723,7 @@ generated client follow.
 (AC-014.6). Ticket Detail returns `useCount` (U5) and the web app shows "Used N times" (AC-014.5). The stand-ins of
 dashboard-audit and knowledge-gap give way to these beans (`@ConditionalOnMissingBean` on their side).
 **Files:**
-- Create: `T/service/SolutionUseRecorder.java`, `T/service/SolutionUses.java`, `T/service/SolutionUse.java`, `T/service/GapSolutionLinks.java`, `T/service/impl/SolutionUseServiceImpl.java`, `T/entity/SolutionUseEntry.java`, `T/repository/SolutionUseRepository.java`, `T/exception/SolutionNotUsableException.java`
+- Create: `T/service/SolutionUseRecorder.java`, `T/service/SolutionUses.java`, `T/service/SolutionUse.java`, `T/service/impl/SolutionUseServiceImpl.java` (also implements knowledge-gap's own port `vn.tsolve.knowledgegap.service.GapSolutionLinks`, which it reads through `ObjectProvider`; no second interface — user decision 10/12), `T/entity/SolutionUseEntry.java`, `T/repository/SolutionUseRepository.java`, `T/exception/SolutionNotUsableException.java`
 - Modify: `074-ticket-solution-use.sql` (the table), `T/service/impl/TicketReviewReadServiceImpl.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`
 - Test: `TT/assist/SolutionUseRecorderIT.java` (AC-014.1, AC-014.2, U3 replace), `TT/assist/SolutionUsesIT.java` (AC-014.4), `TT/assist/SolutionUseCountIT.java` (AC-014.5), `TT/assist/GapSolutionLinksIT.java` (AC-014.6), `TT/assist/SolutionUseMigrationIT.java` (AC-014.7: columns, unique issue key, no text column), `ReviewTicketDetail.test.tsx` (AC-014.5 "Used N times")
 **Dependencies:** Task 39
