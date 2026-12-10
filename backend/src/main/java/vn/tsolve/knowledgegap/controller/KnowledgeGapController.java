@@ -27,6 +27,7 @@ import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
 import vn.tsolve.knowledgegap.dto.GapListQuery;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapResponse;
+import vn.tsolve.knowledgegap.dto.RenameKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.service.AssigneeOption;
 import vn.tsolve.knowledgegap.service.KnowledgeGapCommandService;
 import vn.tsolve.knowledgegap.service.KnowledgeGapQueryService;
@@ -131,6 +132,20 @@ public class KnowledgeGapController {
             @Valid @RequestBody AssignKnowledgeGapRequest request,
             @AuthenticationPrincipal TSolveUser user) {
         return ResponseEntity.ok(commandService.assign(user, gapId, request));
+    }
+
+    @PutMapping("/{gapId}/title")
+    @PreAuthorize("hasAnyRole('" + Roles.PROJECT_MANAGER + "','" + Roles.KNOWLEDGE_MANAGER + "')")
+    @Operation(operationId = "renameKnowledgeGap", summary = "Renames a Knowledge gap (knowledge-gap STORY-007).")
+    @ApiResponse(responseCode = "400", description = "MSG01 or MSG02")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    @ApiResponse(responseCode = "403", description = "MSG08")
+    @ApiResponse(responseCode = "404", description = "MSG04")
+    public ResponseEntity<KnowledgeGapDetailResponse> renameKnowledgeGap(
+            @PathVariable @Parameter(schema = @Schema(type = "string", format = "uuid")) String gapId,
+            @Valid @RequestBody RenameKnowledgeGapRequest request,
+            @AuthenticationPrincipal TSolveUser user) {
+        return ResponseEntity.ok(commandService.rename(user, gapId, request));
     }
 
     @PostMapping("/{gapId}/close")
