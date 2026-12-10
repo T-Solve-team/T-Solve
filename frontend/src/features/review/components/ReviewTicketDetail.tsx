@@ -103,7 +103,9 @@ export function ReviewTicketDetail({
               </Flex>
             )}
             {canDecide && <AiReviewPanel ticketId={ticketId} />}
-            <Typography.Text type="secondary">Used {ticket.useCount} times</Typography.Text>
+            <Typography.Text type="secondary">
+              Used {ticket.useCount} {ticket.useCount === 1 ? 'time' : 'times'}
+            </Typography.Text>
             <ReviewTicketContent ticket={ticket} renderSolutionScope={renderSolutionScope} />
           </>
         )

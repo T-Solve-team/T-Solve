@@ -12,6 +12,7 @@ import vn.tsolve.identity.exception.ScopeAccessDeniedException;
 import vn.tsolve.knowledgegap.service.GapSolutionLinks;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.exception.InvalidIssueKeyException;
 import vn.tsolve.ticket.exception.SolutionNotUsableException;
 import vn.tsolve.ticket.repository.SolutionUseRepository;
 import vn.tsolve.ticket.repository.SolutionUseRepository.IssueUse;
@@ -24,6 +25,9 @@ import vn.tsolve.ticket.service.TicketOpenAccess;
 @Service
 @Transactional(readOnly = true)
 public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses, GapSolutionLinks {
+
+    /** The length of `solution_use.issue_key` (changeset 074). */
+    private static final int MAX_ISSUE_KEY_LENGTH = 50;
 
     private final TicketRepository tickets;
     private final SolutionUseRepository uses;
@@ -41,6 +45,9 @@ public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses
     @Override
     @Transactional
     public void recordResolverUse(String issueKey, UUID ticketId, UUID accountId) {
+        if (issueKey == null || issueKey.isBlank() || issueKey.length() > MAX_ISSUE_KEY_LENGTH) {
+            throw new InvalidIssueKeyException();
+        }
         Ticket ticket = tickets.findForReviewDetail(ticketId).orElseThrow(SolutionNotUsableException::new);
         if (ticket.getStatus() != TicketStatus.PUBLISHED && ticket.getStatus() != TicketStatus.NEEDS_UPDATE) {
             throw new SolutionNotUsableException();

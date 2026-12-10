@@ -17,12 +17,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import vn.tsolve.identity.exception.ScopeAccessDeniedException;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.exception.InvalidIssueKeyException;
 import vn.tsolve.ticket.exception.SolutionNotUsableException;
 import vn.tsolve.ticket.repository.SolutionUseRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
@@ -83,6 +86,29 @@ class SolutionUseServiceTest {
                 .isInstanceOfSatisfying(SolutionNotUsableException.class, error -> assertThat(error.getCode())
                         .isEqualTo("MSG06"));
         verifyNoInteractions(access, uses);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   ", "KEY-123456789012345678901234567890123456789012345678"})
+    void rejectsAMissingBlankOrTooLongIssueKeyWithoutReading_AC_014_1_BUG_439(String issueKey) {
+        assertThatThrownBy(() -> service.recordResolverUse(issueKey, PUBLIC_ID, ACCOUNT_ID))
+                .isInstanceOfSatisfying(InvalidIssueKeyException.class, error -> {
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(error.getCode()).isEqualTo("MSG06");
+                });
+        verifyNoInteractions(tickets, access, uses);
+    }
+
+    @Test
+    void acceptsAnIssueKeyOfFiftyCharacters_AC_014_1_BUG_439() {
+        foundTicket(TicketStatus.PUBLISHED);
+        when(access.mayOpen(ACCOUNT_ID, ticket)).thenReturn(true);
+        String issueKey = "K".repeat(50);
+
+        service.recordResolverUse(issueKey, PUBLIC_ID, ACCOUNT_ID);
+
+        verify(uses).upsertResolverUse(issueKey, ticket.getId(), ACCOUNT_ID, NOW);
     }
 
     @Test

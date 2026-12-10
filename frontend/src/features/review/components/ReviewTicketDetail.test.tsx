@@ -28,6 +28,14 @@ describe('Ticket Detail review', () => {
     ).toBeInTheDocument();
   });
 
+  it('AC-014.5 shows "Used 1 time" for a single use (BUG-440)', async () => {
+    const record = reviewStore.tickets.find((ticket) => ticket.ticketId === firstId);
+    server.use(http.get(detailEndpoint, () => HttpResponse.json({ ...record, useCount: 1 })));
+    renderApp(detailPath());
+
+    expect(await screen.findByText('Used 1 time', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
   it('AC-009.2 respects the backend decision permission (BUG-137)', async () => {
     const record = reviewStore.tickets.find((ticket) => ticket.ticketId === firstId);
     server.use(http.get(detailEndpoint, () => HttpResponse.json({ ...record, canDecide: false })));
