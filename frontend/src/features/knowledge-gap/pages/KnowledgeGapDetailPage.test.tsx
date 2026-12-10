@@ -32,7 +32,7 @@ describe('KnowledgeGapDetailPage', () => {
     renderApp(paths.knowledgeGapDetail(GAP_IDS.itOverdue), { role: 'PROJECT_MANAGER' });
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: gap.title }, { timeout: 5000 }),
+      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Knowledge gaps' })).toHaveAttribute(
       'href',
@@ -85,7 +85,7 @@ describe('KnowledgeGapDetailPage', () => {
     renderApp(paths.knowledgeGapDetail(GAP_IDS.noDepartment), { role: 'KNOWLEDGE_MANAGER' });
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: gap.title }, { timeout: 5000 }),
+      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
     ).toBeInTheDocument();
 
     const details = screen.getByRole('region', { name: 'Details' });
@@ -102,7 +102,7 @@ describe('KnowledgeGapDetailPage', () => {
     renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), { role: 'TICKET_RESOLVER' });
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: gap.title }, { timeout: 5000 }),
+      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
     ).toBeInTheDocument();
 
     const details = screen.getByRole('region', { name: 'Details' });
@@ -125,7 +125,7 @@ describe('KnowledgeGapDetailPage', () => {
     renderApp(paths.knowledgeGapDetail(GAP_IDS.hrReopened), { role: 'PROJECT_MANAGER' });
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: gap.title }, { timeout: 5000 }),
+      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
     ).toBeInTheDocument();
 
     const details = screen.getByRole('region', { name: 'Details' });
@@ -145,18 +145,38 @@ describe('KnowledgeGapDetailPage', () => {
     );
   });
 
-  it('AC-010.4 shows 404 MSG04 state without retry for an unknown or out-of-scope id', async () => {
-    renderApp(paths.knowledgeGapDetail('00000000-0000-4000-8000-0000000e9999'), {
-      role: 'PROJECT_MANAGER',
-    });
+  it('AC-010.4 encodes special characters in Issue Assist example links', async () => {
+    const gap = seededGap(GAP_IDS.itUnassigned);
 
-    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to Knowledge gaps' })).toHaveAttribute(
+    renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), { role: 'PROJECT_MANAGER' });
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'A/B 1' })).toHaveAttribute(
       'href',
-      paths.knowledgeGaps,
+      '/issue-assist/A%2FB%201',
     );
+    expect(paths.issueAssistDetail('A/B 1')).toBe('/issue-assist/A%2FB%201');
   });
+
+  it.each([
+    ['an unknown UUID', '00000000-0000-4000-8000-0000000e9999'],
+    ['a non-UUID id', 'not-a-uuid'],
+    ['an out-of-scope topic id', GAP_IDS.hrUnassigned],
+  ] as const)(
+    'AC-003.9 AC-010.4 shows the same 404 MSG04 state without retry for %s',
+    async (_label, gapId) => {
+      renderApp(paths.knowledgeGapDetail(gapId), { role: 'PROJECT_MANAGER' });
+
+      expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Back to Knowledge gaps' })).toHaveAttribute(
+        'href',
+        paths.knowledgeGaps,
+      );
+    },
+  );
 
   it('AC-010.8 shows loading, then MSG06 with Try again on failure and reloads on retry (Edge 35)', async () => {
     const gap = seededGap(GAP_IDS.itOverdue);
@@ -187,7 +207,7 @@ describe('KnowledgeGapDetailPage', () => {
     expect(within(alert).getByText(msg('MSG06'))).toBeInTheDocument();
 
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('heading', { level: 1, name: gap.title })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: gap.title })).toBeInTheDocument();
   });
 
   it('AC-010.9 renders title, link title and example text as plain text, never as HTML', async () => {
@@ -219,7 +239,7 @@ describe('KnowledgeGapDetailPage', () => {
     renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), { role: 'PROJECT_MANAGER' });
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: unsafeTitle }, { timeout: 5000 }),
+      await screen.findByRole('heading', { level: 2, name: unsafeTitle }, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.getByText(unsafeExample)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: unsafeLinkTitle })).toHaveAttribute(
