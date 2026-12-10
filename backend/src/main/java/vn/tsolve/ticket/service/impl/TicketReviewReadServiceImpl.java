@@ -426,6 +426,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                 ticketReports,
                 replacedByTicketId,
                 versions,
+                // AC-014.5: the uses of this version (its ticket row), not of the whole chain; user decision 11/12
                 uses.countByTicketId(ticket.getId()));
     }
 
