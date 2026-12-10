@@ -32,6 +32,18 @@ const SCREENS: readonly Row[] = [
   ['7.4', 'Review History', '/review-history', ['PROJECT_MANAGER']],
   ['7.5', 'Expired Tickets', '/expired-tickets', ['PROJECT_MANAGER']],
   ['9.1', 'Knowledge Dashboard', '/dashboard', ['PROJECT_MANAGER', 'ADMIN']],
+  [
+    '-',
+    'Knowledge gaps',
+    '/knowledge-gaps',
+    ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
+  ],
+  [
+    '-',
+    'Knowledge gaps',
+    '/knowledge-gaps/:gapId',
+    ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
+  ],
   ['9.2', 'Audit Log', '/audit-log', ['ADMIN']],
   ['11.1', 'Wiki Home', '/wiki', ['EMPLOYEE']],
   ['11.2', 'Wiki Document', '/wiki/documents/:documentId', ['EMPLOYEE']],
