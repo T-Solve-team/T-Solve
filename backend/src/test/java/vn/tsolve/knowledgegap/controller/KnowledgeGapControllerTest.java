@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,6 +42,7 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.knowledgegap.dto.AssignKnowledgeGapRequest;
+import vn.tsolve.knowledgegap.dto.CloseKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
 import vn.tsolve.knowledgegap.dto.GapListQuery;
 import vn.tsolve.knowledgegap.dto.GapPersonResponse;
@@ -70,12 +72,14 @@ class KnowledgeGapControllerTest {
     private static final UUID GAP_ID = UUID.fromString("80000000-0000-0000-0000-000000000001");
     private static final String DETAIL_PATH = PATH + "/" + GAP_ID;
     private static final String ASSIGNMENT_PATH = DETAIL_PATH + "/assignment";
+    private static final String CLOSE_PATH = DETAIL_PATH + "/close";
     private static final UUID DEPARTMENT_ID = UUID.fromString("80000000-0000-0000-0000-000000000002");
     private static final UUID ASSIGNEE_ID = UUID.fromString("80000000-0000-0000-0000-000000000003");
     private static final UUID LINK_ID = UUID.fromString("80000000-0000-0000-0000-000000000004");
     private static final UUID PREV_LINK_ID = UUID.fromString("80000000-0000-0000-0000-000000000005");
     private static final String VALID_ASSIGN_BODY =
             "{\"assigneeId\":\"" + ASSIGNEE_ID + "\",\"dueDate\":\"2026-12-15\"}";
+    private static final String VALID_CLOSE_BODY = "{\"linkType\":\"SOLUTION\",\"linkId\":\"" + LINK_ID + "\"}";
 
     @Autowired
     private MockMvc mvc;
@@ -172,6 +176,12 @@ class KnowledgeGapControllerTest {
                         .content(VALID_ASSIGN_BODY))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CLOSE_BODY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
         verifyNoInteractions(queryService, commandService);
     }
 
@@ -196,6 +206,12 @@ class KnowledgeGapControllerTest {
                         .content(VALID_ASSIGN_BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CLOSE_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(queryService, commandService);
     }
 
@@ -218,6 +234,12 @@ class KnowledgeGapControllerTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CLOSE_BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(queryService, commandService);
@@ -511,6 +533,129 @@ class KnowledgeGapControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_ASSIGN_BODY))
                 .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void closesKnowledgeGapAndReturnsDetailForResolverAssignee_AC_005_1() throws Exception {
+        KnowledgeGapDetailResponse closed = new KnowledgeGapDetailResponse(
+                GAP_ID,
+                "VPN connection drops",
+                new GapDepartmentResponse(DEPARTMENT_ID, "IT"),
+                GapStatus.CLOSED,
+                false,
+                5,
+                3,
+                Instant.parse("2026-12-09T08:00:00Z"),
+                new GapPersonResponse(ASSIGNEE_ID, "Alice Nguyen"),
+                LocalDate.of(2026, 12, 15),
+                false,
+                Instant.parse("2026-11-01T08:00:00Z"),
+                List.of(),
+                Instant.parse("2026-12-10T04:00:00Z"),
+                "Alice Nguyen",
+                new KnowledgeGapLinkResponse(GapLinkType.SOLUTION, LINK_ID, "VPN Fix Runbook"),
+                null,
+                null);
+        when(commandService.close(
+                        any(), eq(GAP_ID.toString()), eq(new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, LINK_ID))))
+                .thenReturn(closed);
+
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CLOSE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(GAP_ID.toString()))
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.closedAt").value("2026-12-10T04:00:00Z"))
+                .andExpect(jsonPath("$.closedBy").value("Alice Nguyen"))
+                .andExpect(jsonPath("$.link.type").value("SOLUTION"))
+                .andExpect(jsonPath("$.link.id").value(LINK_ID.toString()))
+                .andExpect(jsonPath("$.link.title").value("VPN Fix Runbook"))
+                .andExpect(jsonPath("$.assignee.id").value(ASSIGNEE_ID.toString()))
+                .andExpect(jsonPath("$.dueDate").value("2026-12-15"));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void rejectsMissingLinkTypeOrLinkIdWith400Msg01AndField_Edge25_AC_005_3() throws Exception {
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"linkId\":\"" + LINK_ID + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("linkType"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].params.field_name").value("linkType"));
+
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"linkType\":\"SOLUTION\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("linkId"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].params.field_name").value("linkId"));
+
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("linkId"))
+                .andExpect(jsonPath("$.fieldErrors[1].field").value("linkType"));
+
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
+    void mapsCloseServiceErrorsToContractStatusesAndCodes_Edge23_Edge25_AC_005_3_AC_005_4_AC_005_5() throws Exception {
+        doThrow(new KnowledgeGapClosedException()).when(commandService).close(any(), any(), any());
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CLOSE_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG_NEW_KG_2"));
+
+        doThrow(new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG_NEW_KG_3", Map.of(), "linkId"))
+                .when(commandService)
+                .close(any(), any(), any());
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CLOSE_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG_NEW_KG_3"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("linkId"));
+
+        doThrow(new AccessDeniedException("MSG08")).when(commandService).close(any(), any(), any());
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CLOSE_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG08"));
+
+        doThrow(new KnowledgeGapNotFoundException()).when(commandService).close(any(), any(), any());
+        mvc.perform(post(CLOSE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_CLOSE_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("MSG04"));
     }
 }
