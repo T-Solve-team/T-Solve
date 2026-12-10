@@ -3025,6 +3025,7 @@
 {"ts":"2026-12-09T12:26:21.522Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.574Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.615Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":null,"to":"pending"}
+{"ts":"2026-12-09T14:54:37.304Z","type":"feature-status","module":"dashboard-audit","feature":"tenant-audit-log","from":null,"to":"pending"}
 {"ts":"2026-12-09T13:25:09.919Z","type":"quick-opened","what":"KAN-457 BUG-395: an ApiError when the error body cannot be read","files":["frontend/src/shared/api/http.ts","frontend/src/shared/api/http.test.ts","docs/bug-log.md"]}
 {"ts":"2026-12-09T13:34:31.134Z","type":"quick-closed","what":"KAN-457 BUG-395: an ApiError when the error body cannot be read","files":["frontend/src/shared/api/http.ts","frontend/src/shared/api/http.test.ts","docs/bug-log.md"]}
 {"ts":"2026-12-09T16:05:20.443Z","type":"feature-status","module":"tracker","feature":"issue-assist-timeline","from":"pending","to":"in-progress"}

@@ -31,3 +31,9 @@ Risk verdict: CAUTION; production Workspace isolation remains a backend integrat
 Adds features `audit-writer` (STORY-002, Task 2) and `audit-log-api` (STORY-003, Task 3); master design section
 "Change 2026-11-07" applies unchanged (architecture, changeset 018, edge cases 28–38). Backend only; the frontend
 screen of Task 1 is not changed, only the contract's description text and its regenerated client.
+
+## Change 2026-12-09 — KAN-531
+
+Task 11 implements the `TenantAuditLog` port for platform's Workspace restore (AC-002.12–AC-002.15): this task also
+creates the port interface in `vn.tsolve.platform.service` (user decision A, 09/12). Decisions and edge cases 39–44
+are in the master design section "Change 2026-12-09 — KAN-531".
