@@ -68,4 +68,16 @@ public interface TicketTrackerClient {
 
     /** The Jira account id of the Workspace's service account itself (STORY-021, STORY-018). */
     String selfAccountId(JiraAccount account);
+
+    /**
+     * Returns the canonical name of the Jira issue link type matching {@code name} ignoring case, or empty when the
+     * site has no such type (STORY-020).
+     */
+    Optional<String> issueLinkType(JiraAccount account, String name);
+
+    /**
+     * Links {@code issueKey} to {@code otherKey} with the given Jira issue link type name so {@code issueKey} shows
+     * the outward relation (for Duplicate: "{@code issueKey} duplicates {@code otherKey}") (STORY-020).
+     */
+    void linkIssues(JiraAccount account, String typeName, String issueKey, String otherKey);
 }
