@@ -14,7 +14,8 @@ docker compose up -d db redis
 docker compose up -d keycloak fake-google
 ```
 
-Before starting services, fill in `.env` as described in the root README. Local Compose DB values are
+Before starting services, fill in `.env` as described in the root README, including the six Garage / file storage
+values of [its step 0](../README.md#run-locally): every `docker compose` command fails without them. Local Compose DB values are
 `DB_HOST=localhost`, `DB_PORT=5432`, `DB_NAME=tsolve`, `DB_USER=tsolve`, `DB_PASSWORD=tsolve`.
 Set Redis and Keycloak secrets, `SERVER_PORT=8080`, `TSOLVE_LOGIN_ORIGIN=http://localhost:8180`,
 `TSOLVE_SITE_ORIGIN_TEMPLATE=http://{slug}.localhost:8080`, and the remaining required backend settings.

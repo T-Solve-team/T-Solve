@@ -21,7 +21,7 @@ x-backend-env: &backend-env
     - ${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}
 
 # The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
-# client, the provisioner client and Grafana). `environment:` wins over `env_file:`, so blank them here. Blank
+# client, the provisioner client, Grafana and Garage). `environment:` wins over `env_file:`, so blank them here. Blank
 # KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* only keep Keycloak provisioning off, which this stack does not use.
 x-no-unrelated-secrets: &no-unrelated-secrets
   POSTGRES_PASSWORD: ""
@@ -32,6 +32,9 @@ x-no-unrelated-secrets: &no-unrelated-secrets
   GRAFANA_ADMIN_PASSWORD: ""
   GRAFANA_BASIC_AUTH_HASH: ""
   GRAFANA_ALERT_WEBHOOK_URL: ""
+  GARAGE_RPC_SECRET: ""
+  GARAGE_ADMIN_TOKEN: ""
+  GARAGE_METRICS_TOKEN: ""
 
 services:
   caddy:
@@ -150,6 +153,7 @@ services:
     image: redis:7.4-alpine
     restart: unless-stopped
     mem_limit: ${REDIS_MEM_LIMIT:-192m}
+    cpus: ${REDIS_CPUS:-1}
     # The password is read from the container environment, so it is not in `docker inspect` args or `ps`.
     command:
       - sh
@@ -166,6 +170,49 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    logging: *logging
+
+  # S3-compatible file storage, one node, no published port. Its two volumes are external: a missing one stops `up`
+  # instead of starting an empty store (a new server creates them first, infra/README.md).
+  garage:
+    image: dxflrs/garage:v2.5.0
+    restart: unless-stopped
+    mem_limit: ${GARAGE_MEM_LIMIT:-256m}
+    cpus: ${GARAGE_CPUS:-1}
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?set GARAGE_RPC_SECRET in the env file}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN in the env file}
+      GARAGE_METRICS_TOKEN: ${GARAGE_METRICS_TOKEN:?set GARAGE_METRICS_TOKEN in the env file}
+    volumes:
+      - ./garage/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    networks: [tsolve]
+    healthcheck:
+      # The image holds only the /garage binary
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    logging: *logging
+
+  # One-shot on every `up`: node layout, private bucket and the bucket-limited access key; changes only what differs.
+  garage-init:
+    image: curlimages/curl:8.11.1
+    depends_on:
+      garage:
+        condition: service_healthy
+    environment:
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN in the env file}
+      GARAGE_CAPACITY: ${GARAGE_CAPACITY:-1G}
+      FILE_STORAGE_ACCESS_KEY: ${FILE_STORAGE_ACCESS_KEY:?set FILE_STORAGE_ACCESS_KEY in the env file}
+      FILE_STORAGE_SECRET_KEY: ${FILE_STORAGE_SECRET_KEY:?set FILE_STORAGE_SECRET_KEY in the env file}
+      FILE_STORAGE_BUCKET: ${FILE_STORAGE_BUCKET:?set FILE_STORAGE_BUCKET in the env file}
+    volumes:
+      - ./scripts/garage-init.sh:/garage-init.sh:ro
+    entrypoint: ["sh", "/garage-init.sh"]
+    networks: [tsolve]
     logging: *logging
 
   keycloak:
@@ -255,6 +302,8 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+      garage-init:
+        condition: service_completed_successfully
       keycloak:
         condition: service_healthy
       caddy:
@@ -293,6 +342,8 @@ services:
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
     depends_on:
       db-init:
+        condition: service_completed_successfully
+      garage-init:
         condition: service_completed_successfully
       backend:
         condition: service_healthy
@@ -403,3 +454,9 @@ volumes:
   ollama-data:
   caddy-data:
   caddy-config:
+  garage-meta:
+    external: true
+    name: tsolve-staging_garage-meta
+  garage-data:
+    external: true
+    name: tsolve-staging_garage-data

@@ -1,0 +1,19 @@
+# Garage (the S3 API of the file storage), one node; the same file locally and on staging. It holds no secret:
+# rpc_secret, admin_token and metrics_token come from GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN and GARAGE_METRICS_TOKEN.
+# The paths, db_engine, replication_factor and s3_region match the store staging already has: do not change them.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+# Must equal the region of the backend's S3 client (StorageConfig.REGION). No root_domain: every host is path-style.
+s3_region = "garage"
+api_bind_addr = "[::]:3900"
+
+[admin]
+# Admin API (garage-init) and /metrics. Never published.
+api_bind_addr = "[::]:3903"

@@ -29,7 +29,7 @@ ENV_EXAMPLE="$SRC/infra/staging.env.example"
 API_URL="$(cfg TSOLVE_SMOKE_API https://api.tsolve.io.vn)"
 SITE_URL="$(cfg TSOLVE_SMOKE_SITE https://bluefin.tsolve.io.vn)"
 # Files the stack mounts or reads once that CD does not apply by itself (a person does, README section 12).
-MANUAL_RE='^infra/(compose\.staging\.yml|keycloak/(staging/)?realm-[^/]*\.json|keycloak/themes/|postgres/init/)'
+MANUAL_RE='^infra/(compose\.staging\.yml|garage/|scripts/garage-init\.sh|keycloak/(staging/)?realm-[^/]*\.json|keycloak/themes/|postgres/init/)'
 
 STEP="start"
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee -a "$LOG"; }
