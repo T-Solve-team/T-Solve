@@ -3064,3 +3064,4 @@
 {"ts":"2026-12-09T23:56:10.186Z","type":"feature-status","module":"knowledge-gap","feature":"kg-notifier","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T00:14:04.328Z","type":"feature-status","module":"knowledge-gap","feature":"kg-close","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T00:15:20.102Z","type":"feature-status","module":"knowledge-gap","feature":"kg-close","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T12:41:57.528Z","type":"feature-status","module":"knowledge-gap","feature":"kg-reopen","from":"pending","to":"in-progress"}
