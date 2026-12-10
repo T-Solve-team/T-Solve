@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.identity.exception.ScopeAccessDeniedException;
 import vn.tsolve.knowledgegap.service.GapSolutionLinks;
 import vn.tsolve.ticket.entity.Ticket;
@@ -26,7 +27,7 @@ import vn.tsolve.ticket.service.TicketOpenAccess;
 @Transactional(readOnly = true)
 public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses, GapSolutionLinks {
 
-    /** The length of `solution_use.issue_key` (changeset 074). */
+    /** The length of `solution_use.issue_key` (changeset 078). */
     private static final int MAX_ISSUE_KEY_LENGTH = 50;
 
     private final TicketRepository tickets;
@@ -48,12 +49,14 @@ public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses
         if (issueKey == null || issueKey.isBlank() || issueKey.length() > MAX_ISSUE_KEY_LENGTH) {
             throw new InvalidIssueKeyException();
         }
-        Ticket ticket = tickets.findForReviewDetail(ticketId).orElseThrow(SolutionNotUsableException::new);
-        if (ticket.getStatus() != TicketStatus.PUBLISHED && ticket.getStatus() != TicketStatus.NEEDS_UPDATE) {
-            throw new SolutionNotUsableException();
-        }
+        Ticket ticket =
+                tickets.findForReviewDetail(ticketId).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
+        // Check Ticket Detail access before status so an unauthorised caller learns nothing about the Ticket's status.
         if (!openAccess.mayOpen(accountId, ticket)) {
             throw new ScopeAccessDeniedException();
+        }
+        if (ticket.getStatus() != TicketStatus.PUBLISHED && ticket.getStatus() != TicketStatus.NEEDS_UPDATE) {
+            throw new SolutionNotUsableException();
         }
         uses.upsertResolverUse(issueKey, ticket.getId(), accountId, clock.instant());
     }

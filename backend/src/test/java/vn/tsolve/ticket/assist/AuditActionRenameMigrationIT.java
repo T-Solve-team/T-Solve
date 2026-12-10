@@ -37,14 +37,7 @@ class AuditActionRenameMigrationIT {
         try (var connection = dataSource.getConnection();
                 var liquibase =
                         new Liquibase(CHANGELOG, new ClassLoaderResourceAccessor(), new JdbcConnection(connection))) {
-            int before = 0;
-            for (var change : liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression())) {
-                if (change.getId().equals(CHANGESET)) {
-                    break;
-                }
-                before++;
-            }
-            liquibase.update(before, new Contexts(), new LabelExpression());
+            liquibase.update(changesetsBefore(liquibase), new Contexts(), new LabelExpression());
             seed();
             liquibase.update(new Contexts(), new LabelExpression());
         }
@@ -106,6 +99,44 @@ class AuditActionRenameMigrationIT {
                         "update audit_log_entry set actor_email = 'x@example.test' where target_id = ?", STARTED))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("append-only");
+    }
+
+    @Test
+    void rollsBackToTheOldActionAndOperation_U6() throws Exception {
+        DataSource dataSource = TwoTenantDatabases.emptyDatabase("audit_action_rename_rollback");
+        var db = new JdbcTemplate(dataSource);
+        UUID started = UUID.randomUUID();
+        try (var connection = dataSource.getConnection();
+                var liquibase =
+                        new Liquibase(CHANGELOG, new ClassLoaderResourceAccessor(), new JdbcConnection(connection))) {
+            liquibase.update(changesetsBefore(liquibase) + 1, new Contexts(), new LabelExpression());
+            db.update("""
+                    insert into audit_log_entry (actor_email, action, target_type, target_id, details, created_at)
+                    values ('pm@example.test', 'SOLUTION_VERSION_CHANGE', 'TICKET', ?,
+                            jsonb_build_object('step', 'CREATE'), now())
+                    """, started);
+
+            liquibase.rollback(1, null);
+        }
+
+        assertThat(db.queryForMap(
+                        "select action, details->>'operation' as operation, details->>'step' as step"
+                                + " from audit_log_entry where target_id = ?",
+                        started))
+                .containsEntry("action", "SOLUTION_UPDATE")
+                .containsEntry("operation", "START")
+                .containsEntry("step", null);
+    }
+
+    private static int changesetsBefore(Liquibase liquibase) throws Exception {
+        int before = 0;
+        for (var change : liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression())) {
+            if (change.getId().equals(CHANGESET)) {
+                return before;
+            }
+            before++;
+        }
+        return before;
     }
 
     private static Map<String, Object> entry(UUID target) {

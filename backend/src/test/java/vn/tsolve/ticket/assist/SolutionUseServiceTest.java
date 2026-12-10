@@ -2,6 +2,7 @@ package vn.tsolve.ticket.assist;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.identity.exception.ScopeAccessDeniedException;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
@@ -79,13 +81,27 @@ class SolutionUseServiceTest {
             value = TicketStatus.class,
             names = {"PUBLISHED", "NEEDS_UPDATE"},
             mode = EnumSource.Mode.EXCLUDE)
-    void rejectsAnUnusableStatusBeforeCheckingScope_AC_014_2(TicketStatus status) {
+    void rejectsAnUnusableStatusOfAnOpenableTicket_AC_014_2(TicketStatus status) {
         foundTicket(status);
+        when(access.mayOpen(ACCOUNT_ID, ticket)).thenReturn(true);
 
         assertThatThrownBy(() -> service.recordResolverUse(ISSUE_KEY, PUBLIC_ID, ACCOUNT_ID))
                 .isInstanceOfSatisfying(SolutionNotUsableException.class, error -> assertThat(error.getCode())
                         .isEqualTo("MSG06"));
-        verifyNoInteractions(access, uses);
+        verifyNoInteractions(uses);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = TicketStatus.class,
+            names = {"PUBLISHED", "NEEDS_UPDATE"},
+            mode = EnumSource.Mode.EXCLUDE)
+    void checksScopeBeforeStatusSoTheStatusDoesNotLeak_AC_014_2(TicketStatus status) {
+        foundTicket(status);
+
+        assertThatThrownBy(() -> service.recordResolverUse(ISSUE_KEY, PUBLIC_ID, ACCOUNT_ID))
+                .isInstanceOf(ScopeAccessDeniedException.class);
+        verifyNoInteractions(uses);
     }
 
     @ParameterizedTest
@@ -112,9 +128,9 @@ class SolutionUseServiceTest {
     }
 
     @Test
-    void rejectsAnUnknownSolution_AC_014_2() {
+    void rejectsAnUnknownSolutionAsNotFound_AC_014_2() {
         assertThatThrownBy(() -> service.recordResolverUse(ISSUE_KEY, PUBLIC_ID, ACCOUNT_ID))
-                .isInstanceOf(SolutionNotUsableException.class);
+                .isInstanceOf(NotFoundException.class);
         verifyNoInteractions(access, uses);
     }
 
@@ -166,6 +182,7 @@ class SolutionUseServiceTest {
 
     private void foundTicket(TicketStatus status) {
         when(tickets.findForReviewDetail(PUBLIC_ID)).thenReturn(Optional.of(ticket));
-        when(ticket.getStatus()).thenReturn(status);
+        // lenient: a refused scope check never reads the status
+        lenient().when(ticket.getStatus()).thenReturn(status);
     }
 }

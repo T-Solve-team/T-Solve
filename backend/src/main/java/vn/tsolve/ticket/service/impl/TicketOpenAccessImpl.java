@@ -41,7 +41,8 @@ public class TicketOpenAccessImpl implements TicketOpenAccess {
         if (ticket.getStatus() == TicketStatus.PUBLISHED || ticket.getStatus() == TicketStatus.NEEDS_UPDATE) {
             return switch (ticket.getSolutionScope()) {
                 case DEPARTMENT -> scopeAccess.canAccessDepartment(accountId, placement.getDepartmentId());
-                case COMPANY -> tickets.holdsTicketRole(accountId);
+                // an ACTIVE Ticket Resolver or Project Manager
+                case COMPANY -> tickets.isEligibleUpdateAssigneeAccount(accountId);
                 case PROJECT ->
                     projectRoles.isResolver(accountId, projectId)
                             || projectRoles.isProjectManager(accountId, projectId);

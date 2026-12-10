@@ -128,6 +128,8 @@ class SolutionUseIT {
         String issue = issueKey();
         record(issue, usable.id());
         SolutionUse original = storedUse(issue);
+        // the Resolver writes the Unpublished Ticket, so may open it and reaches the status check
+        db.update("update ticket set writer_id = ? where ticket_id = ?", RESOLVER, unusable.id());
 
         assertThatThrownBy(() -> record(issue, unusable.id())).isInstanceOf(SolutionNotUsableException.class);
         assertThatThrownBy(() -> scope.runIn(TwoTenantDatabases.ACME, () -> {

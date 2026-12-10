@@ -277,6 +277,8 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         // D-R6: an Active Resolver or Project Manager who may open the Ticket by its Solution scope (AC-008.1)
+        // ponytail: mayOpen re-reads the placement per account (N+1 queries per picker open); add a
+        // mayOpen(accountId, ticket, placement) overload if large Workspaces make the picker slow.
         return tickets.findEligibleUpdateAssigneeAccounts().stream()
                 .filter(account -> openAccess.mayOpen(account.getId(), ticket))
                 .map(account -> new NeedsUpdateAssignee(account.getId(), account.getFullName(), account.getEmail()))

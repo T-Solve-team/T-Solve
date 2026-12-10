@@ -463,9 +463,4 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             )
             """, nativeQuery = true)
     boolean isEligibleUpdateAssigneeAccount(@Param("accountId") UUID accountId);
-
-    /** Whether the account is ACTIVE and a Ticket Resolver or Project Manager: who may open a COMPANY Solution. */
-    default boolean holdsTicketRole(UUID accountId) {
-        return isEligibleUpdateAssigneeAccount(accountId);
-    }
 }

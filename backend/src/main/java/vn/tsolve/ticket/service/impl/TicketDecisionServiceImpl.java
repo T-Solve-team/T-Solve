@@ -9,7 +9,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +49,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
     private final AuditService audit;
     private final TicketTransitions transitions;
     private final UpdateSolutionService updateSolutions;
-    private final Optional<TicketOpenAccess> openAccess;
+    private final TicketOpenAccess openAccess;
     private final ApplicationEventPublisher events;
 
     public TicketDecisionServiceImpl(
@@ -61,7 +60,16 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             AuditService audit,
             TicketTransitions transitions,
             UpdateSolutionService updateSolutions) {
-        this(tickets, decisions, clock, notifier, audit, transitions, updateSolutions, Optional.empty(), event -> {});
+        this(
+                tickets,
+                decisions,
+                clock,
+                notifier,
+                audit,
+                transitions,
+                updateSolutions,
+                (accountId, ticket) -> false,
+                event -> {});
     }
 
     @Autowired
@@ -73,7 +81,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             AuditService audit,
             TicketTransitions transitions,
             UpdateSolutionService updateSolutions,
-            Optional<TicketOpenAccess> openAccess,
+            TicketOpenAccess openAccess,
             ApplicationEventPublisher events) {
         this.events = events;
         this.tickets = tickets;
@@ -220,8 +228,8 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         // D-R6: an Active Resolver or Project Manager who may open the Ticket by its Solution scope (AC-008.1)
-        boolean eligible = tickets.isEligibleUpdateAssigneeAccount(assigneeId)
-                && openAccess.map(access -> access.mayOpen(assigneeId, ticket)).orElse(false);
+        boolean eligible =
+                tickets.isEligibleUpdateAssigneeAccount(assigneeId) && openAccess.mayOpen(assigneeId, ticket);
         if (!eligible) {
             throw new InvalidUpdateAssigneeException();
         }

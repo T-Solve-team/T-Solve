@@ -31,4 +31,9 @@ ALTER TABLE audit_log_entry ADD CONSTRAINT ck_audit_log_entry_action CHECK (acti
 ));
 
 --rollback ALTER TABLE audit_log_entry DROP CONSTRAINT ck_audit_log_entry_action;
+--rollback ALTER TABLE audit_log_entry ADD CONSTRAINT ck_audit_log_entry_action CHECK (action IN ('APPROVE', 'REJECT', 'REQUEST_CHANGES', 'PUBLISH', 'UNPUBLISH', 'IMPORT', 'DELETE', 'ROLE_CHANGE', 'PERMISSION_CHANGE', 'TRACKER_CONFIGURATION_CHANGE', 'DEPARTMENT_CHANGE', 'PROJECT_MEMBER_CHANGE', 'FOLDER_CHANGE', 'KNOWLEDGE_SOURCE_CHANGE', 'SOLUTION_UPDATE', 'SOLUTION_VERSION_CHANGE', 'ASSIGN_UPDATE', 'WORKSPACE_RESTORED'));
+--rollback ALTER TABLE audit_log_entry DISABLE TRIGGER audit_log_entry_no_update_delete;
+--rollback UPDATE audit_log_entry SET action = 'SOLUTION_UPDATE', details = CASE WHEN details->'step' IS NULL THEN details ELSE (details - 'step') || jsonb_build_object('operation', CASE details->>'step' WHEN 'CREATE' THEN 'START' ELSE details->>'step' END) END WHERE action = 'SOLUTION_VERSION_CHANGE';
+--rollback ALTER TABLE audit_log_entry ENABLE TRIGGER audit_log_entry_no_update_delete;
+--rollback ALTER TABLE audit_log_entry DROP CONSTRAINT ck_audit_log_entry_action;
 --rollback ALTER TABLE audit_log_entry ADD CONSTRAINT ck_audit_log_entry_action CHECK (action IN ('APPROVE', 'REJECT', 'REQUEST_CHANGES', 'PUBLISH', 'UNPUBLISH', 'IMPORT', 'DELETE', 'ROLE_CHANGE', 'PERMISSION_CHANGE', 'TRACKER_CONFIGURATION_CHANGE', 'DEPARTMENT_CHANGE', 'PROJECT_MEMBER_CHANGE', 'FOLDER_CHANGE', 'KNOWLEDGE_SOURCE_CHANGE', 'SOLUTION_UPDATE', 'ASSIGN_UPDATE', 'WORKSPACE_RESTORED'));
