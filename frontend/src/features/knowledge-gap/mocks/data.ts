@@ -266,6 +266,12 @@ export function seedKnowledgeGaps(now = new Date()): KnowledgeGapDetail[] {
           occurredAt: ago(8),
           issueKey: 'ITNET-311',
         },
+        {
+          text: 'Linux SSO login fails on workstation with custom proxy',
+          kind: 'ISSUE',
+          occurredAt: ago(12),
+          issueKey: 'A/B 1',
+        },
       ],
       closedAt: null,
       closedBy: null,
