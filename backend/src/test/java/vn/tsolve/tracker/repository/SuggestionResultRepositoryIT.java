@@ -1,21 +1,41 @@
 package vn.tsolve.tracker.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import liquibase.Contexts;
+import liquibase.LabelExpression;
+import liquibase.Liquibase;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import vn.tsolve.identity.signin.SignInTestFixtures;
+import vn.tsolve.tracker.dto.ActorType;
+import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.TimelineEvent;
+import vn.tsolve.tracker.dto.TimelineEventType;
+import vn.tsolve.tracker.entity.IssueAssistEvent;
 import vn.tsolve.tracker.entity.SuggestionResult;
+import vn.tsolve.tracker.service.IssueAssistRecorder;
 
 /**
  * What only PostgreSQL can show: the UUID keys, the JSONB write and the conditional update that guards a second run.
@@ -56,12 +76,21 @@ class SuggestionResultRepositoryIT {
     @Autowired
     private SuggestionResultRepository repository;
 
+    @Autowired
+    private IssueAssistEventRepository eventRepository;
+
+    @Autowired
+    private IssueAssistRecorder recorder;
+
     private UUID projectId;
     private SuggestionResult saved;
 
     @BeforeEach
     void seed() {
+        jdbc.update("DELETE FROM issue_assist_event");
+        jdbc.update("DELETE FROM tracker_countdown_pause");
         jdbc.update("DELETE FROM suggestion_result");
+        jdbc.update("DELETE FROM app_user");
         jdbc.update("UPDATE department SET default_project_id = NULL");
         jdbc.update("DELETE FROM project");
         jdbc.update("DELETE FROM department");
@@ -77,8 +106,7 @@ class SuggestionResultRepositoryIT {
 
     @Test
     void storesTheIssueTextUnderAUuidKeyTheJobFindsItBy_AC_011_1() {
-        Map<String, Object> row = jdbc.queryForMap(
-                """
+        Map<String, Object> row = jdbc.queryForMap("""
                 SELECT suggestion_id, project_id, issue_summary, issue_description
                   FROM suggestion_result WHERE jira_issue_key = 'ITSUP-1'
                 """);
@@ -152,27 +180,401 @@ class SuggestionResultRepositoryIT {
 
     @Test
     void keysTheTableByUuidAndReferencesTheProjectsPublicId_AC_003_1() {
-        assertThat(jdbc.queryForList(
-                        """
+        assertThat(jdbc.queryForList("""
                         SELECT column_name || ':' || data_type FROM information_schema.columns
                          WHERE table_name = 'suggestion_result' AND column_name IN ('suggestion_id', 'project_id', 'job_ref')
-                        """,
-                        String.class))
+                        """, String.class))
                 .containsExactlyInAnyOrder("suggestion_id:uuid", "project_id:uuid");
-        assertThat(jdbc.queryForObject(
-                        """
+        assertThat(jdbc.queryForObject("""
                         SELECT ccu.column_name FROM information_schema.table_constraints tc
                           JOIN information_schema.constraint_column_usage ccu USING (constraint_name)
                          WHERE tc.table_name = 'suggestion_result' AND tc.constraint_type = 'FOREIGN KEY'
                            AND ccu.table_name = 'project'
-                        """,
-                        String.class))
-                .isEqualTo("public_id");
+                        """, String.class)).isEqualTo("public_id");
+    }
+
+    @Test
+    void mapsIssueAssistAndOd10ColumnsAndEnforcesCheckConstraints_AC_021_6() {
+        UUID resolverId = insertUser("resolver@acme.test", "Alice Nguyen");
+        UUID bestTicketId = UUID.randomUUID();
+        jdbc.update("""
+                UPDATE suggestion_result
+                   SET confidence = 0.875,
+                       classification = 'COMPLEX',
+                       complex_reason = 'POSSIBLE_DUPLICATE',
+                       duplicate_issue_key = 'ITSUP-99',
+                       duplicate_similarity = 0.912,
+                       best_ticket_id = ?,
+                       resolver_id = ?
+                 WHERE suggestion_id = ?
+                """, bestTicketId, resolverId, saved.getId());
+
+        assertThat(repository.findByJiraIssueKey("ITSUP-1")).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isNull();
+            assertThat(result.getResolverId()).isEqualTo(resolverId);
+            assertThat(result.getCountdownAttempts()).isZero();
+            assertThat(result.getConfidence()).isEqualByComparingTo(new BigDecimal("0.875"));
+            assertThat(result.getClassification()).isEqualTo("COMPLEX");
+            assertThat(result.getComplexReason()).isEqualTo("POSSIBLE_DUPLICATE");
+            assertThat(result.getDuplicateIssueKey()).isEqualTo("ITSUP-99");
+            assertThat(result.getDuplicateSimilarity()).isEqualByComparingTo(new BigDecimal("0.912"));
+            assertThat(result.getBestTicketId()).isEqualTo(bestTicketId);
+        });
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE suggestion_result SET outcome = 'BOGUS' WHERE suggestion_id = ?", saved.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE suggestion_result SET duplicate_decision = 'MAYBE' WHERE suggestion_id = ?",
+                        saved.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE suggestion_result SET countdown_state = 'PAUSED' WHERE suggestion_id = ?",
+                        saved.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // resolver_id FK is ON DELETE SET NULL.
+        jdbc.update("DELETE FROM app_user WHERE id = ?", resolverId);
+        assertThat(repository.findById(saved.getId()))
+                .hasValueSatisfying(result -> assertThat(result.getResolverId()).isNull());
+    }
+
+    @Test
+    void updatesOutcomeResolverAndCountdownConditionally_AC_021_6() {
+        UUID resolverId = insertUser("resolver@acme.test", "Alice Nguyen");
+        Instant commentedAt = Instant.parse("2026-12-09T09:00:00Z");
+
+        assertThat(repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER))
+                .isEqualTo(1);
+        assertThat(repository.updateResolver(saved.getId(), resolverId)).isEqualTo(1);
+        assertThat(repository.markCountdownPending(saved.getId(), commentedAt)).isEqualTo(1);
+        assertThat(repository.markCountdownPending(saved.getId(), commentedAt.plusSeconds(60)))
+                .isZero();
+
+        assertThat(repository.updateOutcome(saved.getId(), IssueOutcome.HANDED_TO_PERSON))
+                .isEqualTo(1);
+        assertThat(repository.stopRunningCountdown(saved.getId())).isEqualTo(1);
+        assertThat(repository.stopRunningCountdown(saved.getId())).isZero();
+        assertThat(repository.markCountdownPending(saved.getId(), commentedAt.plusSeconds(120)))
+                .isZero();
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.HANDED_TO_PERSON);
+            assertThat(result.getResolverId()).isEqualTo(resolverId);
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+            assertThat(result.getCountdownFrom()).isEqualTo(commentedAt);
+        });
+    }
+
+    @Test
+    void eventTextCheckAllowsOnlyAnsweredAndEnforcesEventChecks_E76_AC_021_7() {
+        Instant now = Instant.parse("2026-12-09T10:00:00Z");
+
+        assertThat(eventRepository.insertIfAbsent(
+                        saved.getId(),
+                        "ANSWERED",
+                        now,
+                        "REPORTER",
+                        null,
+                        null,
+                        null,
+                        "SOLVED",
+                        "One-line note",
+                        "ans-1"))
+                .isEqualTo(1);
+
+        assertThatThrownBy(() -> eventRepository.insertIfAbsent(
+                        saved.getId(),
+                        "HANDED_OVER",
+                        now,
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        "BELOW_THRESHOLD",
+                        "Forbidden body",
+                        null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() -> eventRepository.insertIfAbsent(
+                        saved.getId(), "UNKNOWN_TYPE", now, "SYSTEM", null, null, null, null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() -> eventRepository.insertIfAbsent(
+                        saved.getId(), "COMMENTED", now, "BOT", null, null, null, null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void dedupeIndexRecordsOnceAndAllowsMultipleNullDedupeKeys_E69_AC_021_6() {
+        Instant now = Instant.parse("2026-12-09T10:00:00Z");
+        TimelineEvent handOver = new TimelineEvent(
+                TimelineEventType.HANDED_OVER,
+                now,
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                "NO_DEFAULT_RESOLVER",
+                null,
+                "handover:initial");
+
+        recorder.record("ITSUP-1", IssueOutcome.HANDED_TO_PERSON, null, List.of(handOver));
+        recorder.record("ITSUP-1", IssueOutcome.HANDED_TO_PERSON, null, List.of(handOver));
+
+        assertThat(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(saved.getId()))
+                .hasSize(1);
+
+        // NULL dedupe_key rows are not deduplicated by the partial unique index.
+        assertThat(eventRepository.insertIfAbsent(
+                        saved.getId(), "ACTION_FAILED", now, "SYSTEM", null, null, null, "R1", null, null))
+                .isEqualTo(1);
+        assertThat(eventRepository.insertIfAbsent(
+                        saved.getId(), "ACTION_FAILED", now, "SYSTEM", null, null, null, "R2", null, null))
+                .isEqualTo(1);
+        assertThat(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(saved.getId()))
+                .hasSize(3);
+    }
+
+    @Test
+    void replayedRecordWithDifferentOutcomeAndResolverChangesNothing_E69_AC_021_6() {
+        UUID originalResolver = insertUser("alice@acme.test", "Alice Nguyen");
+        UUID laterResolver = insertUser("bob@acme.test", "Bob Le");
+        Instant t1 = Instant.parse("2026-12-09T09:00:00Z");
+        Instant t2 = Instant.parse("2026-12-09T11:00:00Z");
+        TimelineEvent commented = new TimelineEvent(
+                TimelineEventType.COMMENTED, t1, ActorType.SYSTEM, null, null, null, null, null, "commented:1");
+        TimelineEvent handedOver = new TimelineEvent(
+                TimelineEventType.HANDED_OVER,
+                t2,
+                ActorType.SYSTEM,
+                null,
+                laterResolver,
+                null,
+                "REPORTER_COMMENTED",
+                null,
+                "handover:1");
+
+        recorder.record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, null, List.of(commented));
+        recorder.record("ITSUP-1", IssueOutcome.HANDED_TO_PERSON, laterResolver, List.of(handedOver));
+
+        // Replay the earlier COMMENTED event with a different outcome and resolver: must leave newer state intact.
+        recorder.record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, originalResolver, List.of(commented));
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.HANDED_TO_PERSON);
+            assertThat(result.getResolverId()).isEqualTo(laterResolver);
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+            assertThat(result.getCountdownFrom()).isEqualTo(t1);
+        });
+        assertThat(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(saved.getId()))
+                .hasSize(2);
+    }
+
+    @Test
+    void timelineOldestFirstStableOnEqualTimesAndCascadesOnDelete_E78_AC_021_6() {
+        Instant earlier = Instant.parse("2026-12-09T09:00:00Z");
+        Instant sameTime = Instant.parse("2026-12-09T10:00:00Z");
+        UUID id1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID id2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        UUID id3 = UUID.fromString("00000000-0000-0000-0000-000000000003");
+
+        insertEventWithId(id3, saved.getId(), "CLOSED", sameTime, "R3");
+        insertEventWithId(id1, saved.getId(), "HANDED_OVER", sameTime, "R1");
+        insertEventWithId(id2, saved.getId(), "REASSIGNED", sameTime, "R2");
+        eventRepository.insertIfAbsent(
+                saved.getId(), "COMMENTED", earlier, "SYSTEM", null, null, null, null, null, "c1");
+
+        List<IssueAssistEvent> ordered = eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(saved.getId());
+
+        assertThat(ordered)
+                .extracting(IssueAssistEvent::getEventType)
+                .containsExactly(
+                        TimelineEventType.COMMENTED,
+                        TimelineEventType.HANDED_OVER,
+                        TimelineEventType.REASSIGNED,
+                        TimelineEventType.CLOSED);
+        assertThat(ordered.subList(1, 4)).extracting(IssueAssistEvent::getId).containsExactly(id1, id2, id3);
+
+        // ON DELETE CASCADE removes timeline rows when the suggestion_result row is deleted.
+        jdbc.update("DELETE FROM suggestion_result WHERE suggestion_id = ?", saved.getId());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM issue_assist_event", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void recorderStartsPendingOnCommentedAndStopsOnHandOver_AC_021_6() {
+        UUID resolverId = insertUser("resolver@acme.test", "Alice Nguyen");
+        Instant t1 = Instant.parse("2026-12-09T09:00:00Z");
+        Instant t2 = Instant.parse("2026-12-09T11:00:00Z");
+
+        recorder.record(
+                "ITSUP-1",
+                IssueOutcome.WAITING_FOR_REPORTER,
+                null,
+                List.of(new TimelineEvent(
+                        TimelineEventType.COMMENTED, t1, ActorType.SYSTEM, null, null, null, null, null, "c-1")));
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.WAITING_FOR_REPORTER);
+            assertThat(result.getCountdownState()).isEqualTo("PENDING");
+            assertThat(result.getCountdownFrom()).isEqualTo(t1);
+        });
+
+        recorder.record(
+                "ITSUP-1",
+                IssueOutcome.HANDED_TO_PERSON,
+                resolverId,
+                List.of(new TimelineEvent(
+                        TimelineEventType.HANDED_OVER,
+                        t2,
+                        ActorType.SYSTEM,
+                        null,
+                        resolverId,
+                        null,
+                        "REPORTER_COMMENTED",
+                        null,
+                        "ho-1")));
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.HANDED_TO_PERSON);
+            assertThat(result.getResolverId()).isEqualTo(resolverId);
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+        });
+    }
+
+    @Test
+    void secondCommentedDoesNotRestartStoppedCountdown_AC_016_3() {
+        UUID resolverId = insertUser("resolver@acme.test", "Alice Nguyen");
+        Instant t1 = Instant.parse("2026-12-09T09:00:00Z");
+        Instant t2 = Instant.parse("2026-12-09T11:00:00Z");
+        Instant t3 = Instant.parse("2026-12-09T12:00:00Z");
+
+        recorder.record(
+                "ITSUP-1",
+                IssueOutcome.WAITING_FOR_REPORTER,
+                null,
+                List.of(new TimelineEvent(
+                        TimelineEventType.COMMENTED, t1, ActorType.SYSTEM, null, null, null, null, null, "c-1")));
+        recorder.record(
+                "ITSUP-1",
+                IssueOutcome.HANDED_TO_PERSON,
+                resolverId,
+                List.of(new TimelineEvent(
+                        TimelineEventType.HANDED_OVER,
+                        t2,
+                        ActorType.SYSTEM,
+                        null,
+                        resolverId,
+                        null,
+                        "REPORTER_COMMENTED",
+                        null,
+                        "ho-1")));
+        recorder.record(
+                "ITSUP-1",
+                IssueOutcome.WAITING_FOR_REPORTER,
+                null,
+                List.of(new TimelineEvent(
+                        TimelineEventType.COMMENTED, t3, ActorType.SYSTEM, null, null, null, null, null, "c-2")));
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+            assertThat(result.getCountdownFrom()).isEqualTo(t1);
+        });
+    }
+
+    @Test
+    void countdownPauseTableEnforcesSingletonRow_AC_021_6() {
+        jdbc.update("INSERT INTO tracker_countdown_pause (suspended_at) VALUES (now())");
+
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO tracker_countdown_pause (jira_lost_at) VALUES (now())"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO tracker_countdown_pause (singleton) VALUES (false)"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void changeset075PreservesExistingSuggestionRowsWithNullOutcome_AC_021_6() throws Exception {
+        String dbName = "tracker_075_upgrade_it";
+        try (Connection admin = DriverManager.getConnection(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword());
+                Statement stmt = admin.createStatement()) {
+            stmt.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
+            stmt.execute("CREATE DATABASE " + dbName);
+        }
+        String upgradeUrl = "jdbc:postgresql://" + DB.getHost() + ":" + DB.getMappedPort(5432) + "/" + dbName;
+        try {
+            var upgradeSource = new DriverManagerDataSource(upgradeUrl, DB.getUsername(), DB.getPassword());
+            var upgradeJdbc = new JdbcTemplate(upgradeSource);
+            try (Connection connection = upgradeSource.getConnection();
+                    var liquibase = new Liquibase(
+                            "db/changelog/db.changelog-master.xml",
+                            new ClassLoaderResourceAccessor(),
+                            new JdbcConnection(connection))) {
+                var pending = liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression());
+                int before075 = 0;
+                for (var change : pending) {
+                    if (change.getId().equals("075-tracker-issue-assist")) {
+                        break;
+                    }
+                    before075++;
+                }
+                assertThat(before075).isPositive();
+                liquibase.update(before075, new Contexts(), new LabelExpression());
+
+                long dept = upgradeJdbc.queryForObject(
+                        "INSERT INTO department (name) VALUES ('IT') RETURNING department_id", Long.class);
+                UUID proj = upgradeJdbc.queryForObject(
+                        "INSERT INTO project (department_id, jira_project_key) VALUES (?, 'ITSUP') RETURNING public_id",
+                        UUID.class,
+                        dept);
+                UUID existingId = upgradeJdbc.queryForObject("""
+                        INSERT INTO suggestion_result (project_id, jira_issue_key, suggested_solution, issue_summary)
+                        VALUES (?, 'ITSUP-OLD', 'Restart VPN', 'VPN drops')
+                        RETURNING suggestion_id
+                        """, UUID.class, proj);
+
+                liquibase.update(new Contexts(), new LabelExpression());
+
+                Map<String, Object> kept = upgradeJdbc.queryForMap("""
+                        SELECT suggestion_id, project_id, jira_issue_key, suggested_solution, issue_summary,
+                               outcome, resolver_id, countdown_state, countdown_attempts, confidence
+                          FROM suggestion_result WHERE suggestion_id = ?
+                        """, existingId);
+                assertThat(kept.get("jira_issue_key")).isEqualTo("ITSUP-OLD");
+                assertThat(kept.get("suggested_solution")).isEqualTo("Restart VPN");
+                assertThat(kept.get("issue_summary")).isEqualTo("VPN drops");
+                assertThat(kept.get("outcome")).isNull();
+                assertThat(kept.get("resolver_id")).isNull();
+                assertThat(kept.get("countdown_state")).isNull();
+                assertThat(kept.get("countdown_attempts")).isEqualTo(0);
+                assertThat(kept.get("confidence")).isNull();
+            }
+        } finally {
+            try (Connection admin = DriverManager.getConnection(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword());
+                    Statement stmt = admin.createStatement()) {
+                stmt.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
+            }
+        }
+    }
+
+    private UUID insertUser(String email, String fullName) {
+        return jdbc.queryForObject(
+                "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now()) RETURNING id",
+                UUID.class,
+                email,
+                fullName);
+    }
+
+    private void insertEventWithId(UUID id, UUID suggestionId, String eventType, Instant occurredAt, String reason) {
+        jdbc.update("""
+                INSERT INTO issue_assist_event (
+                    issue_assist_event_id, suggestion_id, event_type, occurred_at, actor_type, reason
+                ) VALUES (?, ?, ?, ?, 'SYSTEM', ?)
+                """, id, suggestionId, eventType, Timestamp.from(occurredAt), reason);
     }
 
     private Map<String, Object> row() {
-        return jdbc.queryForMap(
-                """
+        return jdbc.queryForMap("""
                 SELECT sources_used::text AS sources, sources_used -> 0 ->> 'type' AS first_type,
                        suggested_solution, reporter_answer
                   FROM suggestion_result WHERE jira_issue_key = 'ITSUP-1'

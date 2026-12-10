@@ -21,6 +21,7 @@ import org.springframework.web.client.RestClientResponseException;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerComment;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerProjectRef;
 import vn.tsolve.tracker.dto.TrackerRole;
@@ -39,6 +40,8 @@ public class JiraClient implements TicketTrackerClient {
 
     // Jira lists comments oldest first by default; the newest page is enough to find the one T-Solve posted.
     private static final String COMMENTS = "/rest/api/3/issue/{issueKey}/comment?orderBy=-created&maxResults=100";
+    private static final String ISSUE_STATE =
+            "/rest/api/3/issue/{issueKey}?fields=status,priority,assignee,reporter,project";
 
     private static final int PAGE_SIZE = 200;
     private static final String ISSUE_TYPES =
@@ -93,10 +96,7 @@ public class JiraClient implements TicketTrackerClient {
     @Override
     public Optional<String> findComment(JiraAccount account, String issueKey, String textPrefix) {
         RestClient http = http(account);
-        JsonNode me = call(() -> http.get().uri("/rest/api/3/myself").retrieve().body(JsonNode.class));
-        // Without the account id no comment can be recognised as ours, and "not found" would post a second one
-        // (BUG-168).
-        String accountId = requiredText(me, "accountId");
+        String accountId = selfAccountId(http);
         JsonNode page = call(() -> http.get().uri(COMMENTS, issueKey).retrieve().body(JsonNode.class));
         if (page == null) {
             throw new JiraUnavailableException(0);
@@ -114,8 +114,7 @@ public class JiraClient implements TicketTrackerClient {
     @Override
     public List<TrackerComment> comments(JiraAccount account, String issueKey) {
         RestClient http = http(account);
-        JsonNode me = call(() -> http.get().uri("/rest/api/3/myself").retrieve().body(JsonNode.class));
-        String accountId = requiredText(me, "accountId");
+        String accountId = selfAccountId(http);
         JsonNode page = call(() -> http.get().uri(COMMENTS, issueKey).retrieve().body(JsonNode.class));
         List<TrackerComment> comments = new ArrayList<>();
         for (JsonNode comment : items(page, "comments")) {
@@ -285,6 +284,50 @@ public class JiraClient implements TicketTrackerClient {
         return Optional.of(List.copyOf(fields));
     }
 
+    @Override
+    public TrackerIssueState issueState(JiraAccount account, String issueKey) {
+        JsonNode issue = call(
+                () -> http(account).get().uri(ISSUE_STATE, issueKey).retrieve().body(JsonNode.class));
+        if (issue == null || !issue.path("fields").isObject()) {
+            throw new JiraUnavailableException(0);
+        }
+        JsonNode fields = issue.path("fields");
+        return new TrackerIssueState(
+                optionalText(fields.path("status").path("statusCategory").path("key")),
+                optionalText(fields.path("priority").path("name")),
+                optionalText(fields.path("assignee").path("accountId")),
+                optionalText(fields.path("reporter").path("accountId")),
+                optionalText(fields.path("project").path("key")),
+                optionalText(fields.path("project").path("projectTypeKey")));
+    }
+
+    @Override
+    public void assign(JiraAccount account, String issueKey, String jiraAccountId) {
+        if (jiraAccountId == null || jiraAccountId.isBlank()) {
+            throw new IllegalArgumentException("Jira account id is required");
+        }
+        Map<String, String> body = Map.of("accountId", jiraAccountId);
+        call(() -> http(account)
+                .put()
+                .uri("/rest/api/3/issue/{issueKey}/assignee", issueKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    @Override
+    public String selfAccountId(JiraAccount account) {
+        return selfAccountId(http(account));
+    }
+
+    private String selfAccountId(RestClient http) {
+        JsonNode me = call(() -> http.get().uri("/rest/api/3/myself").retrieve().body(JsonNode.class));
+        // Without the account id no comment can be recognised as ours, and "not found" would post a second one
+        // (BUG-168).
+        return requiredString(me, "accountId");
+    }
+
     // Every item of a startAt/total paged list; {@code uri} ends with the startAt variable, after {@code args}.
     private List<JsonNode> pages(RestClient http, String uri, String listName, Object... args) {
         List<JsonNode> all = new ArrayList<>();
@@ -307,6 +350,14 @@ public class JiraClient implements TicketTrackerClient {
             throw new JiraUnavailableException(0);
         }
         return items;
+    }
+
+    private static String optionalText(JsonNode node) {
+        if (node == null || !node.isTextual()) {
+            return null;
+        }
+        String value = node.asText();
+        return value.isBlank() ? null : value;
     }
 
     private static String requiredString(JsonNode node, String field) {
