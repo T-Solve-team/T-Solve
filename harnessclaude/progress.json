@@ -825,7 +825,7 @@
         "kg-rename": "evaluating",
         "kg-handover": "pending",
         "kg-open-count": "pending",
-        "kg-web-shell": "pending",
+        "kg-web-shell": "in-progress",
         "kg-web-list": "pending",
         "kg-web-detail": "pending",
         "kg-web-assign-rename": "pending",
@@ -835,7 +835,7 @@
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-10T12:43:34.845Z",
+      "lastUpdated": "2026-12-10T13:23:28.297Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
