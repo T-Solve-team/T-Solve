@@ -237,8 +237,8 @@ class WorkspaceProvisioningIT extends AbstractWorkspaceProvisioningIT {
     }
 
     @Test
-    @DisplayName("AC-013.6 an undo failure stops compensation and is thrown as it is")
-    void undoFailureIsThrownAsItIs_AC_013_6() {
+    @DisplayName("BUG-439 AC-013.6 an undo failure is attached as suppressed to the failure of the step")
+    void undoFailureIsSuppressedOnTheStepFailure_AC_013_6_BUG_439() {
         doAnswer(inv -> {
                     inv.callRealMethod();
                     throw new RuntimeException("step2-boom");
@@ -248,8 +248,79 @@ class WorkspaceProvisioningIT extends AbstractWorkspaceProvisioningIT {
         var undoFailure = new IllegalStateException("drop-failed");
         doThrow(undoFailure).when(dbProvisioner).drop(any());
 
-        assertThatThrownBy(() -> service.create("undo-fail", "undo@test.local", "undo.test", "Undo Co"))
-                .isSameAs(undoFailure);
+        Throwable failure =
+                catchThrowable(() -> service.create("undo-fail", "undo@test.local", "undo.test", "Undo Co"));
+
+        assertThat(failure).hasMessageContaining("step 2").hasRootCauseMessage("step2-boom");
+        assertThat(failure.getSuppressed()).containsExactly(undoFailure);
+    }
+
+    @Test
+    @DisplayName(
+            "BUG-439 AC-013.6 AC-013.16 AC-013.23 when remove fails too, no Workspace, email claim or database is left")
+    void failingSignInRemovalLeavesNothingBehind_AC_013_6_AC_013_16_AC_013_23_BUG_439() {
+        AtomicReference<UUID> capturedId = new AtomicReference<>();
+        when(signInProvisioner.provision(any(), any(), any())).thenAnswer(inv -> {
+            capturedId.set(inv.getArgument(0));
+            // Warm the pool cache so compensation must evict it.
+            poolRegistry.poolOf(capturedId.get());
+            throw new RuntimeException("step5-boom");
+        });
+        // Recorded, not asserted, inside the answer: a failed assertion there would only become a suppressed error.
+        var removeFailure = new IllegalStateException("keycloak-down");
+        AtomicReference<Boolean> rowVisibleAtRemove = new AtomicReference<>();
+        AtomicReference<Throwable> poolAtRemove = new AtomicReference<>();
+        AtomicReference<Boolean> databaseExistsAtRemove = new AtomicReference<>();
+        doAnswer(inv -> {
+                    UUID id = inv.getArgument(0);
+                    rowVisibleAtRemove.set(registry.findById(id).isPresent());
+                    poolAtRemove.set(catchThrowable(() -> poolRegistry.poolOf(id)));
+                    databaseExistsAtRemove.set(databaseOwner(expectedDbName(id)).isPresent());
+                    throw removeFailure;
+                })
+                .when(signInProvisioner)
+                .remove(any());
+
+        Throwable failure = catchThrowable(() -> service.create("kc-down", "kc@test.local", "kc.test", "Kc Co"));
+
+        UUID id = capturedId.get();
+        assertThat(registry.findById(id)).as("no Active Workspace is left").isEmpty();
+        assertThat(readEmailOwner("kc@test.local")).isEmpty();
+        assertThat(databaseOwner(expectedDbName(id))).isEmpty();
+        assertThat(roleExists(expectedDbName(id))).isFalse();
+        assertThatThrownBy(() -> poolRegistry.poolOf(id)).isInstanceOf(RuntimeException.class);
+
+        // Order of the undo: Registry rows, pool, Keycloak, database.
+        assertThat(rowVisibleAtRemove.get()).isFalse();
+        assertThat(poolAtRemove.get()).as("pool evicted before remove").isNotNull();
+        assertThat(databaseExistsAtRemove.get()).isTrue();
+
+        assertThat(failure).hasMessageContaining("step 5");
+        assertThat(failure.getSuppressed()).containsExactly(removeFailure);
+    }
+
+    @Test
+    @DisplayName("BUG-439 AC-013.6 AC-013.23 every undo step is tried and every undo failure is kept")
+    void everyUndoStepIsTriedWhenEarlierOnesFail_AC_013_6_AC_013_23_BUG_439() {
+        AtomicReference<UUID> capturedId = new AtomicReference<>();
+        when(signInProvisioner.provision(any(), any(), any())).thenReturn(Optional.of("org-undo-all"));
+        when(firstAdminCreator.createFirstAdmin(any(), any())).thenAnswer(inv -> {
+            capturedId.set(inv.getArgument(0));
+            throw new RuntimeException("step6-boom");
+        });
+        var deleteFailure = new IllegalStateException("delete-failed");
+        var removeFailure = new IllegalStateException("remove-failed");
+        doThrow(deleteFailure).when(registry).deleteWorkspace(any());
+        doThrow(removeFailure).when(signInProvisioner).remove(any());
+
+        Throwable failure = catchThrowable(() -> service.create("undo-all", "all@test.local", "all.test", "All Co"));
+
+        UUID id = capturedId.get();
+        verify(signInProvisioner).remove(id);
+        verify(dbProvisioner).drop(id);
+        assertThat(databaseOwner(expectedDbName(id))).isEmpty();
+        assertThat(failure).hasMessageContaining("step 6");
+        assertThat(failure.getSuppressed()).containsExactly(deleteFailure, removeFailure);
     }
 
     @Test

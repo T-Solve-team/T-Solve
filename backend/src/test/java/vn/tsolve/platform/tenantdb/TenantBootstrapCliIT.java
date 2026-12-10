@@ -170,6 +170,29 @@ class TenantBootstrapCliIT {
         assertThat(identity()).containsExactly(OTHER_ID);
     }
 
+    @Test
+    @DisplayName("BUG-440 AC-001.28 edge 123 another id in tenant_identity is refused before any migration runs")
+    void anotherIdentityIsRefusedBeforeAnyMigration_AC_001_28_edge_123_BUG_440() throws Exception {
+        assertBootstraps(OTHER_ID);
+        // The runAlways changeset rewrites its row on every Liquibase run, so any migration changes this snapshot.
+        List<String> before = changelogRuns();
+
+        Run run = bootstrap(WS_ID);
+
+        assertThat(run.exit()).isNotZero();
+        assertThat(run.err()).contains("tenant_identity", "nothing changed");
+        assertThat(changelogRuns()).containsExactlyElementsOf(before);
+    }
+
+    private static List<String> changelogRuns() throws SQLException {
+        try (Connection connection = PostgresTestBase.superuserConnection(PROBE)) {
+            return column(
+                    connection,
+                    "SELECT concat_ws('|', id, dateexecuted, orderexecuted, exectype, deployment_id) "
+                            + "FROM databasechangelog ORDER BY id");
+        }
+    }
+
     private record Run(int exit, String out, String err) {}
 
     private static Run bootstrap(String workspaceId) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # KAN-252 Task 4a-2: infra/scripts/registry-adopt-workspace.sh adopts bluefin into the Tenant Registry DB.
-# Check names start with the id A1..A19; S1, S2 are infra/scripts/seed-first-admin.sh.
+# Check names start with the id A1..A20; S1, S2 are infra/scripts/seed-first-admin.sh.
 #
 #   A1 edge 14               refuses without a required variable (or with an invalid one), names it, writes nothing
 #   A2 AC-001.15 AC-001.24   writes the bluefin row with an encrypted password and prints no password
@@ -25,6 +25,7 @@
 #   A17 BUG-434              DB_USER owns an unmigrated database: refused, pointing to the hand-over
 #   A18 edge 14              a fresh database without DB_MIGRATION_USER is refused, the variable named
 #   A19 edge 14              no secret on argv or in output; the CLI gets its values as -e NAME only
+#   A20 edge 14              an unfinished DB_NAME of a third owner is refused, nothing written
 #
 # Run by hand (not in CI), Git Bash on Windows, Docker running:
 #   MSYS_NO_PATHCONV=1 bash infra/tests/registry-adopt.test.sh
@@ -984,7 +985,25 @@ else
   note "A18 rc=$rc, last line: $(safe_tail "$out")"
 fi
 
-# ---- A19 edge 14 -----------------------------------------------------------------------------------------------------
+# ---- A20 edge 14 -----------------------------------------------------------------------------------------------------
+sql_su postgres "CREATE ROLE tsolve_third_app LOGIN PASSWORD '$APP_PW';" >/dev/null || exit 2
+sql_su postgres "CREATE DATABASE tsolve_third OWNER postgres;" >/dev/null || exit 2
+workspace_env third.env bbbbbbbb-2222-4222-8222-222222222222 thirdfin cccccccc-3333-4333-8333-333333333333 \
+  tsolve_third tsolve_third_app
+rows_before="$(sql_reg "SELECT count(*) FROM tenant_workspace;")"
+calls_before="$(cli_calls)"
+out="$(run_script "$WORK_M/third.env")"
+rc=$?
+if [[ $rc -eq 1 ]] && grep -q "tsolve_third is not owned by DB_MIGRATION_USER; nothing written" <<<"$out" &&
+   [[ "$(cli_calls)" == "$calls_before" && "$(has_changelog tsolve_third)" == "f" ]] &&
+   [[ "$(sql_reg "SELECT count(*) FROM tenant_workspace;")" == "$rows_before" ]] && no_secrets_in "$out"; then
+  pass "A20 edge 14 an unfinished database owned by neither DB_USER nor DB_MIGRATION_USER is refused"
+else
+  bad "A20 edge 14 an unfinished database owned by neither DB_USER nor DB_MIGRATION_USER is refused"
+  note "A20 rc=$rc, last line: $(safe_tail "$out")"
+fi
+
+# ---- A19 edge 14 (last: it reads every command line and output above) -------------------------------------------------
 cli_lines="$(grep -F "$CLI_CLASS" "$ARGV_LOG" || true)"
 if [[ -n "$cli_lines" ]] && grep -qF "[-e] [DB_MIGRATION_PASSWORD]" <<<"$cli_lines" &&
    ! grep -Eq '\[-e\] \[[A-Z_]+=' <<<"$cli_lines" &&
