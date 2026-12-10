@@ -353,6 +353,14 @@ export const MESSAGES = {
     text: 'Choose a Published Solution or a Wiki page you can open.',
   },
   MSG_NEW_KG_4: { type: 'inline', text: 'No Knowledge gaps here.' },
+  MSG_NEW_TRIAGE_1: {
+    type: 'confirm',
+    text: 'Confirm that {issue_key} is a duplicate of {candidate_key}?',
+  },
+  MSG_NEW_TRIAGE_2: {
+    type: 'confirm',
+    text: 'Dismiss the possible duplicate {candidate_key}?',
+  },
 } as const satisfies Record<string, MessageDefinition>;
 
 export type MsgCode = keyof typeof MESSAGES;

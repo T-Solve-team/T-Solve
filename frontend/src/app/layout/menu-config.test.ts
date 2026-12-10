@@ -4,14 +4,15 @@ const labels = (entries: readonly { label: string }[]) => entries.map((entry) =>
 
 describe('MENUS', () => {
   it('AC-004.1 has the menu of each role in the order of the UI decisions (brief §3)', () => {
-    expect(labels(MENUS.EMPLOYEE)).toEqual(['Knowledge Chatbot', 'Wiki']);
-    expect(labels(MENUS.TICKET_RESOLVER)).toEqual(['Solutions', 'Knowledge gaps']);
+    expect(labels(MENUS.EMPLOYEE)).toEqual(['Knowledge Chatbot', 'Wiki', 'Issue Assist']);
+    expect(labels(MENUS.TICKET_RESOLVER)).toEqual(['Solutions', 'Knowledge gaps', 'Issue Assist']);
     expect(labels(MENUS.PROJECT_MANAGER)).toEqual([
       'Review',
       'Solutions',
       'Knowledge gaps',
       'Import Tickets',
       'Import History',
+      'Issue Assist',
       'Knowledge Dashboard',
       'Jira Integration',
     ]);
@@ -37,6 +38,7 @@ describe('menuFor', () => {
       'Knowledge gaps',
       'Import Tickets',
       'Import History',
+      'Issue Assist',
       'Knowledge Dashboard',
       'Jira Integration',
       'Wiki',
@@ -49,6 +51,7 @@ describe('menuFor', () => {
       'Audit Log',
       'Solutions',
       'Knowledge gaps',
+      'Issue Assist',
       'Knowledge Chatbot',
       'Wiki',
     ]);
@@ -71,7 +74,7 @@ describe('menuFor', () => {
   });
 
   it('AC-004.2 gives an Employee-only user the Employee menu', () => {
-    expect(labels(menuFor(['EMPLOYEE']))).toEqual(['Knowledge Chatbot', 'Wiki']);
+    expect(labels(menuFor(['EMPLOYEE']))).toEqual(['Knowledge Chatbot', 'Wiki', 'Issue Assist']);
   });
 
   it('AC-010.1 shows "Knowledge gaps" opening /knowledge-gaps for PM, TR and KM only', () => {

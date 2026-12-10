@@ -553,9 +553,11 @@ email (no match when the reporter email is null).
   (Jira refused, AC-020.3) → 502 MSG06; the reason is on the timeline, not in the response.
 - **Frontend** (`features/triage`): `IssueAssistPage` at `/issue-assist` for EMPLOYEE, TICKET_RESOLVER and
   PROJECT_MANAGER; filters Outcome, Classification, Project (the Projects of the session's memberships) and Date,
-  kept in the URL with the page (the `history-filters` pattern); `IssueAssistDetailModal` opened by `?issue=<key>`,
-  keyed by the issue key (no stale data, as 10.2); classification reasons and outcomes in words from a feature-local
-  label map; Confidence as a whole percentage; sources with a link for Tickets (Solution Detail) and Wiki (Wiki
+  kept in the URL with the page (the `history-filters` pattern). Variant B (user decision, 10/12) puts the filters,
+  compact issue list and pager in a left column, and `IssueAssistDetail` in the right column on the existing
+  `/issue-assist/:issueKey` route. Both routes preserve the query string. The right column shows a selection hint
+  on the list route and keys the selected detail by issue key. Classification reasons and outcomes use words from a
+  feature-local label map. Confidence is a whole percentage. Sources link to Solution Detail for Tickets and the Wiki
   Document route); "N restricted sources" when N > 0; the duplicate warning with Confirm and Not a duplicate
   (`ConfirmDialog`) when `actions.canDecideDuplicate`; "Mark as wrong" (`FormModal` with the four reasons and the
   text box for OTHER) when `actions.canMarkWrong`, hidden after 201 by refetching the detail (AC-008.7); the wrong
