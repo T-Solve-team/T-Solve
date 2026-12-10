@@ -1,8 +1,10 @@
 package vn.tsolve.knowledgegap.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -72,6 +74,32 @@ public interface GapGroupingRepository extends Repository<KnowledgeGapTopic, UUI
             WHERE knowledge_gap_topic_id = :topicId
             """, nativeQuery = true)
     int updateTopicAfterJoin(@Param("topicId") UUID topicId, @Param("occurredAt") Instant occurredAt);
+
+    /**
+     * Reads the occurrence times of the newest grouped signals strictly after the topic's closing time, newest first,
+     * for the reopen rule (AC-006.1, AC-006.4).
+     */
+    @Query("""
+            select s.occurredAt
+            from KnowledgeGapSignal s
+            where s.topicId = :topicId
+              and s.occurredAt > :closedAt
+            order by s.occurredAt desc, s.id desc
+            """)
+    List<Instant> findRecentSignalTimesAfterClose(
+            @Param("topicId") UUID topicId, @Param("closedAt") Instant closedAt, Pageable pageable);
+
+    /**
+     * Counts grouped signals whose occurrence time is strictly after the topic's closing time, used for the reopen
+     * notification text (AC-006.2).
+     */
+    @Query("""
+            select count(s.id)
+            from KnowledgeGapSignal s
+            where s.topicId = :topicId
+              and s.occurredAt > :closedAt
+            """)
+    long countSignalsAfterClose(@Param("topicId") UUID topicId, @Param("closedAt") Instant closedAt);
 
     interface NearestTopic {
         UUID getTopicId();
