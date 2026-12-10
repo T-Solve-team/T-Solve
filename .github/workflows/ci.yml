@@ -53,6 +53,9 @@ jobs:
               - '.github/workflows/ci.yml'
             infra:
               - 'infra/**'
+              - 'docker-compose.yml'
+              - 'compose.host-dev.yml'
+              - '.env.example'
               - '.github/workflows/ci.yml'
 
   # The frontend runs as parallel jobs (KAN-305): the Vitest suite is the slow part, so it is split over four
@@ -249,3 +252,6 @@ jobs:
 
       - name: Monitoring config checks
         run: bash infra/tests/monitoring-config.test.sh
+
+      - name: Data plane compose and file checks
+        run: bash infra/tests/data-plane.test.sh --static

@@ -5,3 +5,10 @@ services:
   db:
     ports:
       - "127.0.0.1:5432:5432"
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+  garage:
+    ports:
+      # S3 API only; never the admin (3903) or RPC (3901) port
+      - "127.0.0.1:3900:3900"

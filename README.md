@@ -25,7 +25,7 @@ t-solve/
 ├── docs/bug-log.md        every bug found, its fix and its test (source of the test report's defect list)
 ├── infra/                 (planned) server compose files, main Caddyfile, monitoring, backup scripts, runbook
 ├── .github/               (planned) CI/CD workflows, CODEOWNERS, PR template, Dependabot
-├── docker-compose.yml     PostgreSQL 16 + pgvector for local dev
+├── docker-compose.yml     local dev services: PostgreSQL 16 + pgvector, Redis, Garage, Keycloak and others
 ├── .editorconfig          editor defaults (LF, UTF-8, indentation)
 └── .env.example           names of the backend settings (copy to .env and fill in)
 ```
@@ -72,6 +72,14 @@ changed. A job skipped this way reports success, so all of them can be required 
 #    KEYCLOAK_DB_PASSWORD, JOBS_DB_*, REGISTRY_DB_*, REDIS_HOST, REDIS_PORT and REDIS_PASSWORD;
 #    COMPOSE_FILE enables compose.host-dev.yml so db is reachable on 127.0.0.1:5432)
 cp .env.example .env
+#    Also required, even to start db alone (docker compose reads the whole file): the six Garage / file storage values.
+#    Run each command once and paste its output into .env:
+openssl rand -hex 32                # GARAGE_RPC_SECRET
+openssl rand -hex 32                # GARAGE_ADMIN_TOKEN
+openssl rand -hex 32                # GARAGE_METRICS_TOKEN
+echo "GK$(openssl rand -hex 12)"    # FILE_STORAGE_ACCESS_KEY
+openssl rand -hex 32                # FILE_STORAGE_SECRET_KEY
+#    FILE_STORAGE_BUCKET is a name you pick, e.g. tsolve-files
 
 # 1. database, db-init and Redis (check a wrong password: docker compose exec -e REDISCLI_AUTH= redis redis-cli ping -> NOAUTH)
 docker compose up -d db db-init redis

@@ -7,7 +7,8 @@ MSW mocks.
 
 ## Before you start
 
-1. Start the stack as the README says: `docker compose up -d db redis keycloak fake-google`, then the backend.
+1. Start the stack as the README says: `docker compose up -d db redis keycloak fake-google`, then the backend. `.env`
+   needs the Garage values of [README step 0](../../README.md#run-locally) first, or Compose fails.
 2. The backend needs the AI server: set `OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` in `.env` (the T-Solve AI server, or
    a local Ollama with `bge-m3` and a chat model). Without it every question answers MSG06.
 3. The Workspace needs at least one Published ticket with a Solution, so a question can get an `ANSWERED` reply.

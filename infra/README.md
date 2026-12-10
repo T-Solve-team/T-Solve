@@ -1,7 +1,7 @@
 # Staging deploy (one VPS, Docker Compose)
 
-One Compose project runs everything: Caddy (HTTPS), Postgres (pgvector), Redis, Keycloak, the backend (web), the
-worker and the web app. Ollama and Docling run on a separate GPU server, reached through the `gpu-tunnel` service
+One Compose project runs everything: Caddy (HTTPS), Postgres (pgvector), Redis, Garage (file storage), Keycloak, the
+backend (web), the worker and the web app. Ollama and Docling run on a separate GPU server, reached through the `gpu-tunnel` service
 (SSH). Only Caddy faces the internet (80, 443). Files:
 
 | File | What |
@@ -11,15 +11,17 @@ worker and the web app. Ollama and Docling run on a separate GPU server, reached
 | `caddy/Caddyfile` | hosts and routing |
 | `keycloak/staging/` | realm files and the Google redirect URIs (`README.md`) |
 | `postgres/init/10-tsolve-dbs.sh` | idempotently creates the roles, databases, `tsolve_template` and `CONNECT` revokes (initdb and `db-init`) |
+| `garage/garage.toml` | Garage settings, local and staging (no secret in it) |
+| `scripts/garage-init.sh` | idempotently makes the node layout, the private bucket and its read/write key (`garage-init`) |
 | `scripts/registry-adopt-workspace.sh` | adopts the existing Workspace into the Tenant Registry |
 | `scripts/seed-first-admin.sh` | creates the first admin Account |
 
 Hosts (all under `TSOLVE_DOMAIN`): `<slug>.<domain>` (company site and `/api`), `admin.<domain>` (Platform Console and
 `/api`), `login.<domain>` (Keycloak, `/admin` blocked), `api.<domain>` (Jira app and health only).
 
-Sizing: the memory limits add up to about 6.5 GB (db 2g, keycloak 1.5g, backend 1.5g, worker 1g, redis 192m,
-caddy 128m, web 64m, gpu-tunnel 64m); with the `local-ai` profile Ollama adds 6g, meant for a 16 GB box. Change them
-in the env file (`*_MEM_LIMIT`).
+Sizing: the memory limits add up to about 6.7 GB (db 2g, keycloak 1.5g, backend 1.5g, worker 1g, garage 256m, redis
+192m, caddy 128m, web 64m, gpu-tunnel 64m); with the `local-ai` profile Ollama adds 6g, meant for a 16 GB box. Change
+them in the env file (`*_MEM_LIMIT`; Redis and Garage also have `REDIS_CPUS` and `GARAGE_CPUS`).
 
 ## 1. Prerequisites
 
@@ -61,12 +63,20 @@ dc() { docker compose -f infra/compose.staging.yml --env-file "${TSOLVE_ENV_FILE
 
 ## 4. Start
 
+On a new server, first create Garage's two volumes (`compose.staging.yml` does not create them, so a missing one stops
+`up` instead of starting an empty store). A server that already runs Garage follows section 14 instead.
+
+```bash
+docker volume create tsolve-staging_garage-meta
+docker volume create tsolve-staging_garage-data
+```
+
 ```bash
 dc up -d --build --wait
 ```
 
 The first run builds the backend and the web image (several minutes) and starts the services in order: db, redis,
-keycloak (imports both realms), backend (runs Liquibase), worker. `--wait` returns when every service is healthy.
+garage (then `garage-init`), keycloak (imports both realms), backend (runs Liquibase), worker. `--wait` returns when every service is healthy.
 `dc ps` shows the state.
 
 The databases, roles, `tsolve_template` (with `pgvector`) and `CONNECT` revokes are created by
@@ -218,6 +228,8 @@ dc ps                                                                      # eve
 Then open `https://<slug>.<domain>` and sign in with the first admin's Google account.
 
 ## 8. Update
+
+**A server that ran Garage before KAN-249: do the one-time switch of section 14 first.** Until then, run no plain `dc up`.
 
 ```bash
 git pull
@@ -375,9 +387,13 @@ Rollout of the BUG-207 change (the own `DOCKER_CONFIG` and the `docker config` s
 ### "Manual step needed" warning
 
 Backend, worker and web are deployed (the new compose file applies to them), but `compose.staging.yml` (for the other
-services), a `keycloak/(staging/)realm-*.json` file, `keycloak/themes/` or `postgres/init/` changed and CD did not apply
-it. With no valid `DEPLOYED` file the warning lists every such file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`) and apply
-it by hand as in sections 4, 8 and 10 (for the compose file, `dc up -d --wait`; a realm file needs a realm reset).
+services), a `keycloak/(staging/)realm-*.json` file, `keycloak/themes/`, `postgres/init/`, `garage/` or
+`scripts/garage-init.sh` changed and CD did not apply it. With no valid `DEPLOYED` file the warning lists every such
+file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`) and apply it by hand as in sections 4,
+8 and 10 (for the compose file, `dc up -d --wait`; a realm file needs a realm reset; after a change to `garage/` or
+`garage-init.sh`, `dc up -d --force-recreate --wait garage` and `dc run --rm garage-init`). Until the one-time switch of
+section 14 is done, run no `dc up` that can reach `garage` (also `dc up -d backend worker`, which starts it as a
+dependency).
 
 ## 13. Monitoring (Prometheus, Alloy, Grafana)
 
@@ -407,12 +423,71 @@ published).
    # Wait for the resolved message in the alert channel, then check `dc ps` shows redis healthy.
    ```
 
+## 14. Garage: the one-time switch to `compose.staging.yml` (KAN-249)
+
+**Until this switch is done, run no plain `dc up`** (section 8's update and section 5's `dc up -d backend worker`
+included): it reaches `garage` and would skip the checks below.
+
+For the server that runs Garage from `/srv/tsolve/staging/garage/compose.garage.yml`. The new `garage` service reuses
+its two volumes, its key and its bucket. **Never `down -v`, never `docker rm -v`, never `docker volume rm`, and no
+`--remove-orphans` before the old container is gone.**
+
+**Before the merge**, add to `/srv/tsolve/staging/.env` (CD fails on a missing name or an empty required value):
+`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `GARAGE_METRICS_TOKEN`, `GARAGE_CAPACITY`, `GARAGE_MEM_LIMIT`,
+`GARAGE_CPUS`, `REDIS_CPUS` and the `FILE_STORAGE_*` names of `staging.env.example` that are not there yet. Copy the
+server's current rpc secret (`rpc_secret`), access key, secret and bucket; never generate new ones for these. The old
+setup has no admin API, so generate `GARAGE_ADMIN_TOKEN` and `GARAGE_METRICS_TOKEN` (`openssl rand -hex 32` each).
+`FILE_STORAGE_ENDPOINT` is `http://garage:3900`, the name of the new service.
+
+**After the merge**, checks first (they change nothing in Docker or the store):
+
+```bash
+cd /srv/tsolve/src
+docker volume ls | grep garage          # tsolve-staging_garage-meta and tsolve-staging_garage-data
+docker ps --format '{{.Names}}  {{.Image}}' | grep garage                      # <old> = the old container's name
+docker inspect -f '{{range .Mounts}}{{.Name}} {{.Destination}}{{println}}{{end}}' <old>
+docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' <old>   # tsolve-staging
+# Keep the rights as they are now (mode 600; the secret key is not printed without --show-secret)
+(umask 077; { docker exec <old> /garage key info <FILE_STORAGE_ACCESS_KEY>
+  docker exec <old> /garage bucket info <FILE_STORAGE_BUCKET>; } > /srv/tsolve/staging/garage/before-switch.txt)
+cat /srv/tsolve/staging/garage/before-switch.txt                              # note whether website access is on
+```
+
+Stop and ask when: a volume name differs or is not mounted at `/var/lib/garage/meta` / `data`; the old image is newer
+than the one in `compose.staging.yml`; or the key has rights on **another** bucket (`garage-init` removes them, and
+something else may use them). Owner on `FILE_STORAGE_BUCKET`, `createBucket` and website access are removed on purpose.
+
+Switch (file access is down for about a minute):
+
+```bash
+docker stop <old> && docker rm <old>    # the container only; its volumes stay
+dc up -d --wait garage
+dc run --rm garage-init                 # prints what it changed; it must end with "done"
+dc up -d --wait --no-deps redis         # applies REDIS_CPUS; sessions stay on redis-data
+dc up -d --wait --no-deps backend worker
+```
+
+Check: `dc ps` shows `garage`, `redis`, `backend` and `worker` healthy, `dc exec garage /garage bucket info
+<FILE_STORAGE_BUCKET>` shows the old objects, and a file stored before the switch still opens in the web app. Then
+reinstall the deploy script (section 12, "When the script changes"). If `garage-init` fails, nothing in the store was
+deleted: fix the env value it names and run it again, or go back to the old Garage (if the checks printed another
+project name than `tsolve-staging`, use that one after `-p`):
+
+```bash
+dc rm -sf garage                        # the new container only; the volumes stay
+docker compose -p tsolve-staging -f /srv/tsolve/staging/garage/compose.garage.yml up -d
+```
+
+Rights that `garage-init` already removed do not come back with this: restore them by hand from
+`/srv/tsolve/staging/garage/before-switch.txt`.
+
 ---
 
 ## Local development (data plane)
 
-The local PostgreSQL stack lives in `docker-compose.yml` (no published port on `db`) plus `compose.host-dev.yml` (publishes
-`127.0.0.1:5432` for a backend running on the host). `.env.example` turns `compose.host-dev.yml` on by default through
+The local data plane (PostgreSQL, Redis, Garage) lives in `docker-compose.yml` (no published port on `db`, `redis` or
+`garage`) plus `compose.host-dev.yml` (publishes `127.0.0.1:5432`, `:6379` and the Garage S3 port `:3900` for a backend
+running on the host; never the Garage admin or RPC port). `.env.example` turns `compose.host-dev.yml` on by default through
 `COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml` and `COMPOSE_PATH_SEPARATOR=:` (the same two lines work on Windows
 and elsewhere). Remove `compose.host-dev.yml` from `COMPOSE_FILE` when every service runs inside Docker.
 
@@ -421,18 +496,28 @@ and elsewhere). Remove `compose.host-dev.yml` from `COMPOSE_FILE` when every ser
 ```bash
 cp .env.example .env                    # fill in the variables below (never commit .env)
 docker compose up -d db db-init         # PostgreSQL + roles, databases, tsolve_template (pgvector) and CONNECT revokes
+docker compose up -d redis garage garage-init    # sessions and file storage
 ```
 
-To also start Redis and local Keycloak (with fake Google):
+Compose reads the whole file, so every required variable below must be set even to start `db` alone. The commands that
+generate the Garage and file storage values are in the root [README step 0](../README.md#run-locally).
+
+For a backend on the host set `FILE_STORAGE_ENDPOINT=http://localhost:3900` and `FILE_STORAGE_PUBLIC_URL_PATTERN` (see
+`.env.example`).
+
+To also start local Keycloak (with fake Google):
 
 ```bash
 docker compose up -d db db-init redis keycloak fake-google
 ```
 
-Check the result in `psql`:
+Check the result: the databases in `psql`, `redis` and `garage` healthy and `garage-init` exited 0, and the bucket:
 
 ```bash
 docker compose exec db psql -U postgres -c '\l' -c '\du'
+docker compose ps -a redis garage garage-init
+docker compose logs garage-init
+docker compose exec garage /garage bucket info tsolve-files      # your FILE_STORAGE_BUCKET
 ```
 
 ### One-time reset for an existing local volume
@@ -450,11 +535,18 @@ Local data is lost and Keycloak imports both realms again. **A server volume is 
 **Rule:** any realm change goes into `infra/keycloak/realm-*.json`, never only into the local database, so recreating the
 volume always reproduces the same Keycloak setup.
 
-### Local PostgreSQL variables (`.env`)
+### Local data plane variables (`.env`)
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | Enables `compose.host-dev.yml` (`127.0.0.1:5432`) by default | `docker-compose.yml:compose.host-dev.yml` · `:` |
+| `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | Enables `compose.host-dev.yml` (`127.0.0.1:5432`, `6379`, `3900`) by default | `docker-compose.yml:compose.host-dev.yml` · `:` |
+| `REDIS_PASSWORD` | Redis password (no spaces, no `$`) | required |
+| `GARAGE_RPC_SECRET` | Garage's internal secret (`garage` only) | required |
+| `GARAGE_ADMIN_TOKEN` | Garage Admin API (`garage` and `garage-init`; never the backend) | required |
+| `GARAGE_METRICS_TOKEN` | Protects Garage's `/metrics` (no published port) | required |
+| `GARAGE_CAPACITY` | Size of the node layout, read only while the node has none | `1G` |
+| `FILE_STORAGE_ACCESS_KEY`, `FILE_STORAGE_SECRET_KEY` | The key `garage-init` imports; read and write on the bucket only | required |
+| `FILE_STORAGE_BUCKET` | The private bucket `garage-init` creates | required |
 | `POSTGRES_PASSWORD` | Superuser `postgres` password (used by `db` and `db-init` only) | required |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | Owner role (`LOGIN`, `CREATEDB`, `CREATEROLE`, no superuser/`BYPASSRLS`) | required |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | App database and its non-privileged owner user | required |
