@@ -22,6 +22,7 @@ import vn.tsolve.knowledgegap.dto.AssignKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.dto.CloseKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.dto.GapScope;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
+import vn.tsolve.knowledgegap.dto.RenameKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.entity.GapLinkType;
 import vn.tsolve.knowledgegap.entity.GapStatus;
 import vn.tsolve.knowledgegap.entity.KnowledgeGapTopic;
@@ -109,6 +110,29 @@ public class KnowledgeGapCommandServiceImpl implements KnowledgeGapCommandServic
 
     @Override
     @Transactional
+    public KnowledgeGapDetailResponse rename(TSolveUser user, String gapId, RenameKnowledgeGapRequest request) {
+        Objects.requireNonNull(user, "user");
+        String title = validateRenameRequest(request);
+
+        UUID id = KnowledgeGapQueryServiceImpl.parseGapId(gapId);
+        GapScope scope = scopeResolver.resolve(user);
+        KnowledgeGapTopic topic = topics.findByIdForUpdate(id).orElseThrow(KnowledgeGapNotFoundException::new);
+
+        if (!scope.canSee(topic.getDepartmentId(), topic.getAssigneeId())) {
+            throw new KnowledgeGapNotFoundException();
+        }
+        if (!scope.canManage(topic.getDepartmentId())) {
+            throw new AccessDeniedException("MSG08");
+        }
+
+        topic.rename(title);
+        topics.save(topic);
+
+        return queryService.detail(user, id.toString());
+    }
+
+    @Override
+    @Transactional
     public KnowledgeGapDetailResponse close(TSolveUser user, String gapId, CloseKnowledgeGapRequest request) {
         Objects.requireNonNull(user, "user");
         validateCloseRequest(request);
@@ -144,6 +168,23 @@ public class KnowledgeGapCommandServiceImpl implements KnowledgeGapCommandServic
                 };
         return title.orElseThrow(
                 () -> new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG_NEW_KG_3", Map.of(), "linkId"));
+    }
+
+    private static String validateRenameRequest(RenameKnowledgeGapRequest request) {
+        String raw = request == null ? null : request.title();
+        if (raw == null || raw.isBlank()) {
+            throw new FieldMessageCodeException(
+                    HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "title"), "title");
+        }
+        String trimmed = raw.strip();
+        if (trimmed.length() > KnowledgeGapTopic.MAX_TITLE_LENGTH) {
+            throw new FieldMessageCodeException(
+                    HttpStatus.BAD_REQUEST,
+                    "MSG02",
+                    Map.of("field_name", "title", "max_length", KnowledgeGapTopic.MAX_TITLE_LENGTH),
+                    "title");
+        }
+        return trimmed;
     }
 
     private static void validateCloseRequest(CloseKnowledgeGapRequest request) {

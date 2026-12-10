@@ -321,6 +321,51 @@ public class JiraClient implements TicketTrackerClient {
         return selfAccountId(http(account));
     }
 
+    @Override
+    public Optional<String> issueLinkType(JiraAccount account, String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Issue link type name is required");
+        }
+        JsonNode response = call(() ->
+                http(account).get().uri("/rest/api/3/issueLinkType").retrieve().body(JsonNode.class));
+        if (response == null || !response.path("issueLinkTypes").isArray()) {
+            throw new JiraUnavailableException(0);
+        }
+        for (JsonNode linkType : response.path("issueLinkTypes")) {
+            String candidate = optionalText(linkType.path("name"));
+            if (candidate != null && candidate.equalsIgnoreCase(name)) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void linkIssues(JiraAccount account, String typeName, String issueKey, String otherKey) {
+        if (typeName == null || typeName.isBlank()) {
+            throw new IllegalArgumentException("Issue link type name is required");
+        }
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        if (otherKey == null || otherKey.isBlank()) {
+            throw new IllegalArgumentException("Other issue key is required");
+        }
+        // Jira's POST /issueLink directs the outward verb ("duplicates") from inwardIssue to outwardIssue,
+        // so issueKey is inwardIssue and otherKey is outwardIssue for issueKey to read "duplicates <otherKey>".
+        Map<String, Object> body = Map.of(
+                "type", Map.of("name", typeName),
+                "inwardIssue", Map.of("key", issueKey),
+                "outwardIssue", Map.of("key", otherKey));
+        call(() -> http(account)
+                .post()
+                .uri("/rest/api/3/issueLink")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
     private String selfAccountId(RestClient http) {
         JsonNode me = call(() -> http.get().uri("/rest/api/3/myself").retrieve().body(JsonNode.class));
         // Without the account id no comment can be recognised as ours, and "not found" would post a second one
