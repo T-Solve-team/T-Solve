@@ -25,12 +25,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
+import vn.tsolve.identity.service.AccountDirectory;
 import vn.tsolve.knowledgegap.config.KnowledgeGapProperties;
+import vn.tsolve.knowledgegap.entity.GapStatus;
 import vn.tsolve.knowledgegap.entity.KnowledgeGapSignal;
+import vn.tsolve.knowledgegap.entity.KnowledgeGapTopic;
 import vn.tsolve.knowledgegap.repository.GapGroupingRepository;
 import vn.tsolve.knowledgegap.repository.KnowledgeGapSignalRepository;
+import vn.tsolve.knowledgegap.repository.KnowledgeGapTopicRepository;
 import vn.tsolve.knowledgegap.service.GapGroupingService;
 
 class GapGroupingServiceImplTest {
@@ -40,7 +45,11 @@ class GapGroupingServiceImplTest {
     private static final String SECRET_QUESTION = "How do I reset my payroll VPN token 987654?";
 
     private final KnowledgeGapSignalRepository signals = mock(KnowledgeGapSignalRepository.class);
+    private final KnowledgeGapTopicRepository topics = mock(KnowledgeGapTopicRepository.class);
     private final GapGroupingRepository grouping = mock(GapGroupingRepository.class);
+    private final AccountDirectory accountDirectory = mock(AccountDirectory.class);
+    private final GapPorts gapPorts = mock(GapPorts.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final KnowledgeGapProperties properties = new KnowledgeGapProperties(0.8, 3, 14);
 
     private GapGroupingServiceImpl service;
@@ -52,7 +61,14 @@ class GapGroupingServiceImplTest {
         when(grouping.acquireGroupingLock(GapGroupingServiceImpl.GROUPING_LOCK_KEY))
                 .thenReturn(1);
         service = new GapGroupingServiceImpl(
-                signals, grouping, properties, provider(Clock.class, Clock.fixed(NOW, ZoneOffset.UTC)));
+                signals,
+                topics,
+                grouping,
+                properties,
+                provider(AccountDirectory.class, accountDirectory),
+                provider(GapPorts.class, gapPorts),
+                events,
+                provider(Clock.class, Clock.fixed(NOW, ZoneOffset.UTC)));
         logger = (Logger) LoggerFactory.getLogger(GapGroupingServiceImpl.class);
         appender = new ListAppender<>();
         appender.start();
@@ -107,6 +123,7 @@ class GapGroupingServiceImplTest {
                 .thenReturn(Optional.of(nearestTopic(topicId, 0.8 - (GapGroupingService.SIMILARITY_EPSILON / 2.0))));
         when(grouping.assignSignalToTopic(signalId, topicId)).thenReturn(1);
         when(grouping.updateTopicAfterJoin(topicId, OCCURRED_AT)).thenReturn(1);
+        when(topics.findByIdForUpdate(topicId)).thenReturn(Optional.of(openTopic(topicId)));
 
         service.group(signalId);
 
@@ -167,6 +184,13 @@ class GapGroupingServiceImplTest {
         ReflectionTestUtils.setField(signal, "text", text);
         ReflectionTestUtils.setField(signal, "occurredAt", OCCURRED_AT);
         return signal;
+    }
+
+    private static KnowledgeGapTopic openTopic(UUID topicId) {
+        KnowledgeGapTopic topic = BeanUtils.instantiateClass(KnowledgeGapTopic.class);
+        ReflectionTestUtils.setField(topic, "id", topicId);
+        ReflectionTestUtils.setField(topic, "status", GapStatus.OPEN);
+        return topic;
     }
 
     private static GapGroupingRepository.NearestTopic nearestTopic(UUID topicId, double similarity) {
