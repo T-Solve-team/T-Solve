@@ -3066,3 +3066,4 @@
 {"ts":"2026-12-10T06:52:46.384Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T18:24:45.137Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T18:24:45.217Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"0a57c441c66ed0ca86591adb92e2aed9f108af25"}
+{"ts":"2026-12-10T18:56:10.404Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses","from":"evaluating","to":"passing"}

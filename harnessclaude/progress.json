@@ -339,10 +339,10 @@
         "solution-versions-detail": "passing",
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
-        "solution-uses": "evaluating",
+        "solution-uses": "passing",
         "solution-uses-tracker": "pending"
       },
-      "lastUpdated": "2026-12-10T18:24:45.216Z",
+      "lastUpdated": "2026-12-10T18:56:10.402Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
