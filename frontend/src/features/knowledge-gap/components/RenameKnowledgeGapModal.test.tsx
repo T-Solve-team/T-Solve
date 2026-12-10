@@ -187,12 +187,50 @@ describe('RenameKnowledgeGapModal', () => {
     expect(titleInput).toHaveValue('Linux SSO configuration');
   });
 
+  it('AC-010.7 shows server MSG01 field error for title and keeps the typed title', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    server.use(
+      http.put('*/api/v1/knowledge-gaps/:gapId/title', () => {
+        calls += 1;
+        return problem(400, 'MSG01', {
+          fieldErrors: [{ field: 'title', code: 'MSG01', params: { field_name: 'Title' } }],
+        });
+      }),
+    );
+
+    const onClose = vi.fn();
+    renderWithProviders(
+      <RenameKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
+      { role: 'PROJECT_MANAGER' },
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Rename' });
+    const titleInput = within(dialog).getByLabelText('Title');
+    await user.clear(titleInput);
+    await user.paste('Linux SSO configuration');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      await within(dialog).findByText(msg('MSG01', { field_name: 'Title' })),
+    ).toBeInTheDocument();
+    expect(calls).toBe(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(titleInput).toHaveValue('Linux SSO configuration');
+  });
+
   it.each([
     { status: 404, code: 'MSG04' as const },
     { status: 500, code: 'MSG06' as const },
   ])('AC-010.7 shows $code on HTTP $status and keeps the typed title', async ({ status, code }) => {
     const user = userEvent.setup();
-    server.use(http.put('*/api/v1/knowledge-gaps/:gapId/title', () => problem(status, code)));
+    let calls = 0;
+    server.use(
+      http.put('*/api/v1/knowledge-gaps/:gapId/title', () => {
+        calls += 1;
+        return problem(status, code);
+      }),
+    );
 
     const onClose = vi.fn();
     renderWithProviders(
@@ -207,6 +245,7 @@ describe('RenameKnowledgeGapModal', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(msg(code))).toBeInTheDocument();
+    expect(calls).toBe(1);
     expect(onClose).not.toHaveBeenCalled();
     expect(titleInput).toHaveValue('Linux SSO configuration');
   });
