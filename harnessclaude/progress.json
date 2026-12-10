@@ -823,7 +823,7 @@
         "kg-close": "evaluating",
         "kg-reopen": "evaluating",
         "kg-rename": "evaluating",
-        "kg-handover": "pending",
+        "kg-handover": "evaluating",
         "kg-open-count": "evaluating",
         "kg-web-shell": "pending",
         "kg-web-list": "pending",
