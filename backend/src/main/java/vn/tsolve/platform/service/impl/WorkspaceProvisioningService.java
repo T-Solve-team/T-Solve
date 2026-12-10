@@ -1,5 +1,7 @@
 package vn.tsolve.platform.service.impl;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,7 +14,6 @@ import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
-import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.registry.PasswordCipher;
 import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.registry.RegistryRepository.NewWorkspace;
@@ -126,24 +127,25 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     .orElseThrow(() -> new IllegalStateException(
                             "Workspace row missing after creation for " + normalizedSiteName));
         } catch (RuntimeException failure) {
-            // Logged before the undo: an undo failure is thrown as it is, and would otherwise lose the step.
             LOG.error(
                     "Provisioning of Workspace {} ({}) failed at step {} ({}); undoing",
                     normalizedSiteName,
                     workspaceId,
                     currentStep,
                     failure.getClass().getSimpleName());
-            compensate(workspaceId, currentStep);
+            List<RuntimeException> undoFailures = compensate(workspaceId, currentStep);
+            RuntimeException thrown = null;
             if (currentStep == 4 && failure instanceof DuplicateKeyException duplicate) {
                 // Thrown with no cause: the duplicate key message names the value.
-                Optional<WorkspaceRuleException> refusal = WorkspaceRules.lostRace(duplicate);
-                if (refusal.isPresent()) {
-                    throw refusal.get();
-                }
+                thrown = WorkspaceRules.lostRace(duplicate).orElse(null);
             }
-            throw new IllegalStateException(
-                    "Workspace provisioning failed at step " + currentStep + " for " + normalizedSiteName,
-                    currentStep < 4 ? failure : withoutMessage(failure));
+            if (thrown == null) {
+                thrown = new IllegalStateException(
+                        "Workspace provisioning failed at step " + currentStep + " for " + normalizedSiteName,
+                        currentStep < 4 ? failure : withoutMessage(failure));
+            }
+            undoFailures.forEach(thrown::addSuppressed);
+            throw thrown;
         }
 
         try {
@@ -159,13 +161,24 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         return summary;
     }
 
-    private void compensate(UUID workspaceId, int failedStep) {
+    /** Registry rows first, so the Workspace is invisible at once; every step is tried (BUG-439). */
+    private List<RuntimeException> compensate(UUID workspaceId, int failedStep) {
+        var failures = new ArrayList<RuntimeException>();
+        undo(failures, () -> transactions.executeWithoutResult(status -> registry.deleteWorkspace(workspaceId)));
+        undo(failures, () -> poolRegistry.evict(workspaceId));
         if (failedStep >= 5) {
-            signInProvisioner.remove(workspaceId);
+            undo(failures, () -> signInProvisioner.remove(workspaceId));
         }
-        poolRegistry.evict(workspaceId);
-        transactions.executeWithoutResult(status -> registry.deleteWorkspace(workspaceId));
-        dbProvisioner.drop(workspaceId);
+        undo(failures, () -> dbProvisioner.drop(workspaceId));
+        return failures;
+    }
+
+    private static void undo(List<RuntimeException> failures, Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException failure) {
+            failures.add(failure);
+        }
     }
 
     /** From step 4 on a failure's message can name the Admin's email (a duplicate key does): keep type and trace. */

@@ -76,12 +76,19 @@ public final class TenantBootstrapCli {
         String database = env.get("DB_NAME");
         String owner = env.get("DB_MIGRATION_USER");
         String password = env.get("DB_MIGRATION_PASSWORD");
+        String url = "jdbc:postgresql://" + host + ":" + port + "/" + database;
+        String otherId = "tenant_identity in DB_NAME holds another Workspace id; nothing changed";
         try {
+            // Checked before the migration, so a refused database stays as it was (BUG-440).
+            try (Connection connection = DriverManager.getConnection(url, owner, password)) {
+                if (holdsAnotherId(connection, workspaceId)) {
+                    return refuse(err, otherId);
+                }
+            }
             String version = new TenantMigrator(null, null, host, port, CHANGELOG, owner, password).apply(database);
-            String url = "jdbc:postgresql://" + host + ":" + port + "/" + database;
             try (Connection connection = DriverManager.getConnection(url, owner, password)) {
                 if (!writeIdentity(connection, workspaceId, env.get("DB_USER"))) {
-                    return refuse(err, "tenant_identity in DB_NAME holds another Workspace id; nothing changed");
+                    return refuse(err, otherId);
                 }
             }
             out.println(version);
@@ -105,13 +112,7 @@ public final class TenantBootstrapCli {
             insert.executeUpdate();
         }
         try (Statement statement = connection.createStatement()) {
-            List<UUID> ids = new ArrayList<>();
-            try (ResultSet rows = statement.executeQuery("SELECT tenant_id FROM tenant_identity")) {
-                while (rows.next()) {
-                    ids.add(rows.getObject(1, UUID.class));
-                }
-            }
-            if (!ids.equals(List.of(workspaceId))) {
+            if (!identities(statement).equals(List.of(workspaceId))) {
                 connection.rollback();
                 return false;
             }
@@ -120,6 +121,30 @@ public final class TenantBootstrapCli {
         }
         connection.commit();
         return true;
+    }
+
+    /** False on a database without the table (not migrated yet) or with an empty one. */
+    private static boolean holdsAnotherId(Connection connection, UUID workspaceId) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            try (ResultSet table = statement.executeQuery("SELECT to_regclass('tenant_identity') IS NOT NULL")) {
+                table.next();
+                if (!table.getBoolean(1)) {
+                    return false;
+                }
+            }
+            List<UUID> ids = identities(statement);
+            return !ids.isEmpty() && !ids.equals(List.of(workspaceId));
+        }
+    }
+
+    private static List<UUID> identities(Statement statement) throws SQLException {
+        List<UUID> ids = new ArrayList<>();
+        try (ResultSet rows = statement.executeQuery("SELECT tenant_id FROM tenant_identity")) {
+            while (rows.next()) {
+                ids.add(rows.getObject(1, UUID.class));
+            }
+        }
+        return ids;
     }
 
     private static int refuse(PrintStream err, String message) {
