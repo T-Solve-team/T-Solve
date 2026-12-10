@@ -721,7 +721,7 @@
         "issue-handover": "evaluating",
         "issue-reassign": "evaluating",
         "duplicate-confirm": "evaluating",
-        "duplicate-dismiss": "pending",
+        "duplicate-dismiss": "in-progress",
         "jira-countdown-client": "pending",
         "countdown-schedule": "pending",
         "countdown-stops": "pending",
@@ -729,7 +729,7 @@
         "countdown-close": "pending",
         "countdown-job": "pending"
       },
-      "lastUpdated": "2026-12-09T23:25:33.636Z",
+      "lastUpdated": "2026-12-10T13:00:05.921Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
