@@ -3090,3 +3090,4 @@
 {"ts":"2026-12-10T14:46:37.356Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-assign-rename","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T15:08:02.082Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T15:32:37.174Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T18:27:31.465Z","type":"quick-opened","what":"BUG-442 (KAN-564): Give feedback finds the Ticket by internal or public id","files":["backend/src/main/java/vn/tsolve/search/feedback/service/impl/TicketFeedbackServiceImpl.java","backend/src/test/java/vn/tsolve/search/feedback/service/impl/TicketFeedbackServiceImplTest.java","docs/bug-log.md"]}

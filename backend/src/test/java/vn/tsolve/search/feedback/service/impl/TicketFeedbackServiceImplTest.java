@@ -79,6 +79,18 @@ class TicketFeedbackServiceImplTest {
     }
 
     @Test
+    void storesFeedbackByInternalTicketIdAndPublishesPublicId_BUG_442() {
+        SearchTicket ticket = publishedTicket();
+        when(tickets.findByPublicId(internalId)).thenReturn(Optional.empty());
+        when(tickets.findById(internalId)).thenReturn(Optional.of(ticket));
+
+        service.give(user, internalId, new TicketFeedbackRequest(true, null));
+
+        verify(feedback).upsert(internalId, user.id(), "HELPFUL", null, "WEB");
+        verify(events).publishEvent(new TicketFeedbackChangedEvent(publicId));
+    }
+
+    @Test
     void publishesOnePublicIdEventAfterUpsert_AC_014_1() {
         publishedTicket();
 
