@@ -3776,6 +3776,97 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist:
+    get:
+      tags: [triage]
+      operationId: listIssueAssist
+      summary: Lists Issue Assist results visible to the caller.
+      description: >
+        Includes issues of managed Projects, Resolver member Projects and issues reported by the caller.
+        Filters combine with AND. Results are newest first, with the issue key breaking ties.
+        A Project filter is available for managed and Resolver member Projects.
+      parameters:
+        - name: outcome
+          in: query
+          schema: { $ref: '#/components/schemas/IssueAssistOutcome' }
+        - name: classification
+          in: query
+          schema: { $ref: '#/components/schemas/IssueAssistClassification' }
+        - name: projectId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          description: First Vietnam calendar day, inclusive. Supply with to.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last Vietnam calendar day, inclusive. Supply with from.
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page of visible results.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueAssistPage' }
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        schema: { type: string, maxLength: 50 }
+    get:
+      tags: [triage]
+      operationId: getIssueAssist
+      summary: Gets one visible Issue Assist result with its sources and timeline.
+      responses:
+        '200':
+          description: The visible result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueAssistDetail' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}/duplicate:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        schema: { type: string, maxLength: 50 }
+    post:
+      tags: [triage]
+      operationId: decideDuplicate
+      summary: Confirms or dismisses a Possible duplicate as a Resolver of the Project.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueAssistDecision' }
+      responses:
+        '204':
+          description: The tracker handled the decision.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/Problem'
   /api/v1/issue-assist/{issueKey}/wrong-mark:
     parameters:
       - name: issueKey
@@ -5766,6 +5857,111 @@ components:
         documentId: { type: string, format: uuid }
         title: { type: string }
         isAvailable: { type: boolean }
+    IssueAssistClassification:
+      type: string
+      enum: [SIMPLE, COMPLEX]
+    IssueAssistOutcome:
+      type: string
+      enum: [WAITING_FOR_REPORTER, SOLVED_AUTOMATICALLY, CLOSED_NO_RESPONSE, HANDED_TO_PERSON, REOPENED, NO_SUGGESTION]
+    IssueAssistSummary:
+      type: object
+      required: [issueKey, jiraIssueUrl, project, createdAt, classification, complexReason, confidence, possibleDuplicateKey, outcome, resolverName]
+      properties:
+        issueKey: { type: string, maxLength: 50 }
+        jiraIssueUrl: { type: [string, 'null'], format: uri }
+        project: { $ref: '#/components/schemas/SuggestionProject' }
+        createdAt: { type: string, format: date-time }
+        classification:
+          oneOf:
+            - $ref: '#/components/schemas/IssueAssistClassification'
+            - type: 'null'
+        complexReason:
+          type: [string, 'null']
+          enum: [ASSIST_OFF, ASKED_BEFORE, BELOW_THRESHOLD, RESTRICTED_SOURCE, POSSIBLE_DUPLICATE, null]
+        confidence: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        possibleDuplicateKey: { type: [string, 'null'], maxLength: 50 }
+        outcome:
+          oneOf:
+            - $ref: '#/components/schemas/IssueAssistOutcome'
+            - type: 'null'
+        resolverName: { type: [string, 'null'] }
+    IssueAssistPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/IssueAssistSummary' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    IssueAssistDetail:
+      allOf:
+        - $ref: '#/components/schemas/IssueAssistSummary'
+        - type: object
+          required: [suggestedSolution, sources, restrictedSourceCount, possibleDuplicate, wrongMarks, timeline, actions]
+          properties:
+            suggestedSolution: { type: [string, 'null'] }
+            sources:
+              type: array
+              items: { $ref: '#/components/schemas/IssueAssistSource' }
+            restrictedSourceCount: { type: integer, minimum: 0 }
+            possibleDuplicate:
+              oneOf:
+                - $ref: '#/components/schemas/IssueAssistDuplicate'
+                - type: 'null'
+            wrongMarks:
+              type: array
+              items: { $ref: '#/components/schemas/IssueAssistWrongMark' }
+            timeline:
+              type: array
+              description: Oldest first.
+              items: { $ref: '#/components/schemas/IssueAssistTimelineEntry' }
+            actions: { $ref: '#/components/schemas/IssueAssistPermissions' }
+    IssueAssistSource:
+      type: object
+      required: [type, id, title, similarity]
+      properties:
+        type: { type: string, enum: [TICKET, WIKI] }
+        id: { type: string }
+        title: { type: string }
+        similarity:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: Null when an older result has no stored similarity.
+    IssueAssistDuplicate:
+      type: object
+      required: [issueKey, similarity, jiraIssueUrl]
+      properties:
+        issueKey: { type: string, maxLength: 50 }
+        similarity: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        jiraIssueUrl: { type: [string, 'null'], format: uri }
+    IssueAssistWrongMark:
+      type: object
+      required: [resolverName, reason, text, markedAt]
+      properties:
+        resolverName: { type: [string, 'null'] }
+        reason: { type: string, enum: [NOT_RELEVANT, OUTDATED, INCORRECT, OTHER] }
+        text: { type: [string, 'null'], maxLength: 500 }
+        markedAt: { type: string, format: date-time }
+    IssueAssistTimelineEntry:
+      type: object
+      required: [type, at, actorName, reason]
+      properties:
+        type: { type: string }
+        at: { type: string, format: date-time }
+        actorName: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+    IssueAssistPermissions:
+      type: object
+      required: [canMarkWrong, canDecideDuplicate]
+      properties:
+        canMarkWrong: { type: boolean }
+        canDecideDuplicate: { type: boolean }
+    IssueAssistDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [CONFIRM, DISMISS] }
     WrongMarkRequest:
       type: object
       required: [reason]

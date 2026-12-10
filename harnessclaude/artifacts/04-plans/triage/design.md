@@ -373,7 +373,7 @@ planning with the module owner (Trần Hải Anh, 2026-12-06):
   per issue key, read-only in triage's own query (as `SuggestionResultRecord` already reads `suggestion_result`), so
   that the outcome filter and paging are one query. The detail reads the timeline through `IssueOutcomes`.
 - **TP3** Which Ticket sources a viewer may open (T9) comes through a triage port `SourceTicketAccess` with a
-  fail-closed stand-in (every Ticket restricted) until `ticket-repository` implements it with its rule D28; triage
+  fail-closed inline default (every Ticket restricted) until `ticket-repository` implements it with its rule D28; triage
   does not copy that rule.
 - **TP4** Triage registers the `/issue-assist` route in `triageRoutes`; the path constant and the menu entries for
   Employee, Ticket Resolver and Project Manager are a proposed shared change for `fe-foundation` (Non-Functional 3:
@@ -391,13 +391,14 @@ planning with the module owner (Trần Hải Anh, 2026-12-06):
 | search (PR #402) | `SolutionRetrieval.nearestInProjectDepartment` applies Solution scope (AC-011.1–011.3) and returns `RetrievedTicketSolution.solutionScope` | Task 7 waits for search's retrieval task |
 | ticket-review (Task 27) | Port `review.service.SuggestionWrongMarks` → `Set<UUID> distinctResolvers(UUID ticketId, Instant since)` with its stand-in `StandInSuggestionWrongMarks`, and the event record `review.event.SuggestionMarkedWrongEvent(UUID ticketId)` | Task 8 waits; if Task 27 has not landed, agree with its owner who adds the two files |
 | project-integration (WP-07) | Implements the triage port `AssistSettings` below | Stand-in: Assist on, no threshold |
-| ticket-repository (WP-15) | Implements the triage port `SourceTicketAccess` below (TP3) | Stand-in: no Ticket may be opened |
+| ticket-repository (WP-15) | Implements the triage port `SourceTicketAccess` below (TP3) | inline default (no bean) → no Ticket may be opened |
+| tracker (KAN-544) | `ReportedIssues.issueKeysReportedBy(String email)` for Employee visibility (T7); tracker implements once it stores the reporter's Jira email | inline default (no bean) → no keys |
 | wiki | The existing triage port `WikiDocumentAccess` (AC-004.3) | Stand-in: no document available |
 | identity | `project_membership` (`PROJECT_MANAGER`, `MEMBER`), the account's Roles and email in `app_user` | — |
 | fe-foundation (TP4) | `paths.issueAssist = '/issue-assist'` and a menu entry "Issue Assist" for EMPLOYEE, TICKET_RESOLVER and PROJECT_MANAGER | Task 10 waits |
 
-Ports declared by triage (consumer names the port, handoff §5), in `vn.tsolve.triage.service`, each stand-in in
-`service/impl/` and `@ConditionalOnMissingBean`, so the provider's bean replaces it without a triage change:
+Triage declares these ports in `vn.tsolve.triage.service` (handoff §5). `AssistSettings` uses a conditional stand-in.
+`IssueAssistServiceImpl` resolves `SourceTicketAccess` and `ReportedIssues` through `ObjectProvider` with inline defaults.
 
 ```java
 public interface AssistSettings {
@@ -412,7 +413,7 @@ public interface SourceTicketAccess {
     List<OpenableTicket> openable(UUID userId, Collection<UUID> ticketIds);
 }
 public record OpenableTicket(UUID ticketId, String title) {}          // triage/dto
-// stand-in NoSourceTicketAccess: List.of()                                (T9, TP3)
+// inline default (no bean): List.of()                                    (T9, TP3)
 ```
 
 ### STORY-006 and STORY-007 — the suggestion with Confidence and classification
@@ -608,7 +609,7 @@ screen (WP-07), which calls `getSuggestionAccuracy`.
 | E17 | 008 | Data integrity | Transaction rolls back after publish | High | ticket-review listens after commit: no signal | Task 8 |
 | E18 | 009 | Authorization | Employee opens another reporter's issue | High | 404 MSG04 | Task 9 |
 | E19 | 009 | Authorization | `projectId` of a Project the user cannot see | High | 403 MSG08 | Task 9 |
-| E20 | 009 | Compliance | Ticket source the viewer may not open; stand-in in place | High | Not listed; counted in `restrictedSourceCount` | Task 9 |
+| E20 | 009 | Compliance | Ticket source the viewer may not open when the port bean is absent | High | Not listed; counted in `restrictedSourceCount` | Task 9 |
 | E21 | 009 | Integration | Jira refuses the Duplicate link | Medium | 502 MSG06, reason on the timeline | Task 9 |
 | E22 | 009 | Data integrity | Result recorded before the change (null new fields) | Medium | Listed with nulls; filtered out by `outcome`/`classification` filters | Task 9 |
 | E23 | 009 | Timing | Open A, then B while A loads | High | Only B shown | Task 10 |
