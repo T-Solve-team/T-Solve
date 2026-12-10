@@ -1,4 +1,4 @@
-/** Knowledge gap detail — knowledge-gap STORY-010 (AC-003.5, AC-010.4, AC-010.5, AC-010.7–AC-010.9). */
+/** Knowledge gap detail — knowledge-gap STORY-010 (AC-003.5, AC-010.4–AC-010.9). */
 import { Button, Descriptions, Flex, Typography, type DescriptionsProps } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
@@ -15,6 +15,7 @@ import { formatDate, formatDateTime } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { EmptyState, ErrorState, LoadingState, SectionCard } from '@/shared/ui';
 import { AssignKnowledgeGapModal } from '../components/AssignKnowledgeGapModal';
+import { CloseKnowledgeGapModal } from '../components/CloseKnowledgeGapModal';
 import { RenameKnowledgeGapModal } from '../components/RenameKnowledgeGapModal';
 import { useKnowledgeGapDetail } from '../hooks/useKnowledgeGapDetail';
 import styles from './KnowledgeGapDetailPage.module.css';
@@ -152,14 +153,18 @@ function ExampleItem({ example }: { example: KnowledgeGapExample }) {
 }
 
 function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
-  const { hasAnyRole } = useSession();
+  const { session, hasAnyRole } = useSession();
   const [isAssignOpen, setAssignOpen] = useState(false);
   const [isRenameOpen, setRenameOpen] = useState(false);
+  const [isCloseOpen, setCloseOpen] = useState(false);
 
   const canManage = hasAnyRole(['PROJECT_MANAGER', 'KNOWLEDGE_MANAGER']);
-  const canAssign = canManage && gap.status === KnowledgeGapStatus.OPEN;
+  const isAssignee = Boolean(session && gap.assignee?.id === session.user.id);
+  const isOpenTopic = gap.status === KnowledgeGapStatus.OPEN;
+  const canAssign = canManage && isOpenTopic;
   const canRename = canManage;
-  const hasActions = canAssign || canRename;
+  const canClose = isOpenTopic && (canManage || isAssignee);
+  const hasActions = canAssign || canRename || canClose;
 
   return (
     <Flex vertical gap="large" className={styles.content}>
@@ -175,6 +180,11 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
               </Button>
             )}
             {canRename && <Button onClick={() => setRenameOpen(true)}>Rename</Button>}
+            {canClose && (
+              <Button type={canAssign ? undefined : 'primary'} onClick={() => setCloseOpen(true)}>
+                Close
+              </Button>
+            )}
           </Flex>
         )}
       </Flex>
@@ -208,6 +218,13 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
             onClose={() => setRenameOpen(false)}
           />
         </>
+      )}
+      {(canManage || isAssignee) && (
+        <CloseKnowledgeGapModal
+          gap={gap}
+          isOpen={isCloseOpen}
+          onClose={() => setCloseOpen(false)}
+        />
       )}
     </Flex>
   );

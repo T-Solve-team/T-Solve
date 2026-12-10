@@ -390,4 +390,125 @@ describe('KnowledgeGapDetailPage', () => {
     expect(await screen.findByText(msg('MSG08'))).toBeInTheDocument();
     expect(titleInput).toHaveValue('Remote onboarding checklist');
   });
+
+  it('AC-010.6 shows Close to PM, KM and the assignee on open topics, and hides it when closed or not assigned', async () => {
+    const pmOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), {
+      role: 'PROJECT_MANAGER',
+    });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itUnassigned).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    pmOpen.unmount();
+
+    const kmOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.noDepartment), {
+      role: 'KNOWLEDGE_MANAGER',
+    });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.noDepartment).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    kmOpen.unmount();
+
+    const trAssigneeOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.itOverdue), {
+      role: 'TICKET_RESOLVER',
+    });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itOverdue).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+    trAssigneeOpen.unmount();
+
+    const pmClosed = renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), {
+      role: 'PROJECT_MANAGER',
+    });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itClosed).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    pmClosed.unmount();
+
+    server.use(getGetKnowledgeGapMockHandler(seededGap(GAP_IDS.itUnassigned)));
+    renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), { role: 'TICKET_RESOLVER' });
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itUnassigned).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
+
+  it('AC-010.6 closes an open Knowledge gap from the detail page as the assignee and refreshes the detail', async () => {
+    const closeRequests: string[] = [];
+    const recordClose = ({ request }: { request: Request }) => {
+      if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/close')) {
+        closeRequests.push(new URL(request.url).pathname);
+      }
+    };
+    server.events.on('request:start', recordClose);
+    onTestFinished(() => {
+      server.events.removeListener('request:start', recordClose);
+    });
+
+    const user = userEvent.setup();
+    renderApp(paths.knowledgeGapDetail(GAP_IDS.itOverdue), { role: 'TICKET_RESOLVER' });
+
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: seededGap(GAP_IDS.itOverdue).title },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    const closeDialog = await screen.findByRole('dialog', { name: 'Close' });
+    const solutionSelect = await within(closeDialog).findByRole('combobox', { name: 'Solution' });
+    await user.click(solutionSelect);
+    await user.type(solutionSelect, 'vpn');
+    await user.click(
+      await screen.findByText('VPN disconnects every 10 minutes on home Wi-Fi (ITSUP)'),
+    );
+    await user.click(within(closeDialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect(closeRequests).toEqual([`/api/v1/knowledge-gaps/${GAP_IDS.itOverdue}/close`]);
+
+    await waitFor(() => expect(closeDialog).toHaveClass('ant-zoom-leave-active'));
+    fireEvent(closeDialog, new Event('webkitAnimationEnd'));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Close' })).not.toBeInTheDocument(),
+    );
+
+    const solutionTitle = 'VPN disconnects every 10 minutes on home Wi-Fi';
+    const details = screen.getByRole('region', { name: 'Details' });
+    expect(await within(details).findByText('Closed')).toBeInTheDocument();
+    expect(within(details).queryByText('Overdue')).not.toBeInTheDocument();
+    expect(within(details).getByText('Closed by')).toBeInTheDocument();
+    expect(within(details).getByRole('link', { name: solutionTitle })).toHaveAttribute(
+      'href',
+      paths.ticketDetail(LINK_IDS.companySolution),
+    );
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
 });
