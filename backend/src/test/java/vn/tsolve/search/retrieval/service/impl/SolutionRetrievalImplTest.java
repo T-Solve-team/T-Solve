@@ -51,11 +51,15 @@ class SolutionRetrievalImplTest {
         when(row.getResolutionSteps()).thenReturn("steps");
         when(row.getWorkaround()).thenReturn("  \n ");
         when(row.getScopeOfApplicability()).thenReturn("scope");
+        when(row.getStatus()).thenReturn("PUBLISHED");
         when(row.getSimilarity()).thenReturn(0.9);
         when(repository.nearest(anyString(), anyDouble(), anyInt())).thenReturn(List.of(row));
 
         assertThat(retrieval.nearest(vector(), 0.7, 5))
-                .containsExactly(new RetrievedSolution(ticket, "symptoms", "cause", "steps", null, "scope", 0.9));
+                .containsExactly(
+                        new RetrievedSolution(ticket, "symptoms", "cause", "steps", null, "scope", "PUBLISHED", 0.9));
+        when(row.getStatus()).thenReturn("NEEDS_UPDATE");
+        assertThat(retrieval.nearest(vector(), 0.7, 5).getFirst().status()).isEqualTo("NEEDS_UPDATE");
         when(row.getWorkaround()).thenReturn("temporary fix");
         assertThat(retrieval.nearest(vector(), 0.7, 5).getFirst().workaround()).isEqualTo("temporary fix");
         when(row.getSymptoms()).thenReturn(" ");
@@ -71,6 +75,7 @@ class SolutionRetrievalImplTest {
                         "resolutionSteps",
                         "workaround",
                         "scopeOfApplicability",
+                        "status",
                         "similarity");
     }
 
@@ -107,7 +112,7 @@ class SolutionRetrievalImplTest {
     }
 
     @Test
-    void returnsTicketIdAndSections_AC_011_2() {
+    void mapsTicketIdSectionsAndSolutionScope_AC_011_2() {
         UUID ticketId = UUID.randomUUID();
         var row = mock(SolutionRetrievalRepository.TicketSolutionRow.class);
         when(row.getTicketId()).thenReturn(ticketId);
@@ -116,13 +121,14 @@ class SolutionRetrievalImplTest {
         when(row.getResolutionSteps()).thenReturn("steps");
         when(row.getWorkaround()).thenReturn(" ");
         when(row.getScopeOfApplicability()).thenReturn("scope");
+        when(row.getSolutionScope()).thenReturn("PROJECT");
         when(row.getSimilarity()).thenReturn(0.8);
         when(repository.nearestInProjectDepartment(any(UUID.class), anyString(), anyDouble(), anyInt()))
                 .thenReturn(List.of(row));
 
         assertThat(retrieval.nearestInProjectDepartment(PROJECT, vector(), 0.7, 5))
-                .containsExactly(
-                        new RetrievedTicketSolution(ticketId, "symptoms", "cause", "steps", null, "scope", 0.8));
+                .containsExactly(new RetrievedTicketSolution(
+                        ticketId, "symptoms", "cause", "steps", null, "scope", "PROJECT", 0.8));
         when(row.getWorkaround()).thenReturn("temporary fix");
         assertThat(retrieval
                         .nearestInProjectDepartment(PROJECT, vector(), 0.7, 5)
@@ -145,6 +151,7 @@ class SolutionRetrievalImplTest {
                         "resolutionSteps",
                         "workaround",
                         "scopeOfApplicability",
+                        "solutionScope",
                         "similarity");
     }
 

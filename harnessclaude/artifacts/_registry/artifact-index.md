@@ -61,6 +61,10 @@ Master registry of all artifacts in this workspace.
 | — | module | worker | draft | artifacts/03-modules/worker/module.md |
 | — | module | notification | draft | artifacts/03-modules/notification/module.md |
 | — | module | knowledge-gap | draft | artifacts/03-modules/knowledge-gap/module.md |
+| — | spec | knowledge-gap | approved | artifacts/03-modules/knowledge-gap/spec.md |
+| — | design | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/design.md |
+| — | design | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/iteration-1/design.md |
+| — | tasks | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/iteration-1/tasks.md |
 | — | spec | worker | draft | artifacts/03-modules/worker/spec.md |
 | — | design | worker | draft | artifacts/04-plans/worker/design.md |
 | — | design | worker | draft | artifacts/04-plans/worker/iteration-1/design.md |
@@ -215,6 +219,8 @@ Master registry of all artifacts in this workspace.
 | — | design | tracker | draft | artifacts/04-plans/tracker/design.md |
 | — | design | tracker | draft | artifacts/04-plans/tracker/iteration-1/design.md |
 | — | tasks | tracker | draft | artifacts/04-plans/tracker/iteration-1/tasks.md |
+| — | design | tracker | draft | artifacts/04-plans/tracker/iteration-2/design.md |
+| — | tasks | tracker | draft | artifacts/04-plans/tracker/iteration-2/tasks.md |
 | RESEARCH-002 | research | tracker | in-progress | artifacts/01-research/RESEARCH-002-servicenow-and-zendesk-trackers.md |
 | — | review | tracker | pass | artifacts/06-evaluation/tracker/quick-bug-403-bind-issue-created-review.md |
 | — | test-report | tracker | pass | artifacts/06-evaluation/tracker/quick-bug-403-bind-issue-created-test-report.md |
@@ -362,3 +368,5 @@ Master registry of all artifacts in this workspace.
 | — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-431-api-workspace-label-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-431-api-workspace-label-test-report.md |
 | — | session-log | platform | passing | artifacts/05-implementation/platform/quick-bug-431-api-workspace-label.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-25a-monitoring-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-25a-monitoring-test-report.md |

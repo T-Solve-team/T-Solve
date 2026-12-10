@@ -2,6 +2,7 @@ package vn.tsolve.ticket.repository;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,9 +16,9 @@ public interface TicketDecisionRepository extends JpaRepository<TicketDecision, 
     String HISTORY_FROM = """
             from ticket_decision d
             join ticket t on t.ticket_id = d.ticket_id
-            join app_user u on u.id = d.reviewer_id
+            left join app_user u on u.id = d.reviewer_id
             where t.project_id in (:projectIds)
-              and t.source = 'SOLUTION_FORM'
+              and (t.source in ('SOLUTION_FORM', 'UPDATE') or d.decision in ('NEEDS_UPDATE', 'STILL_RIGHT'))
               and d.decision in (:decisions)
               and d.decided_at >= :fromInclusive
               and d.decided_at < :toExclusive
@@ -26,7 +27,7 @@ public interface TicketDecisionRepository extends JpaRepository<TicketDecision, 
     String HISTORY_SELECT = """
             select d.ticket_decision_id as decisionId, t.ticket_id as ticketId, t.source_ticket_id as sourceTicketId,
                    t.title as title, t.project_id as projectId, d.decision as decision,
-                   d.reviewer_id as actorId, coalesce(u.full_name, u.email) as actorName,
+                   d.reviewer_id as actorId, coalesce(u.full_name, u.email, d.reviewer, 'T-Solve') as actorName,
                    t.writer as authorName, d.decided_at as decidedAt, d.feedback as feedback
             """;
 
@@ -52,6 +53,19 @@ public interface TicketDecisionRepository extends JpaRepository<TicketDecision, 
             @Param("fromInclusive") Instant fromInclusive,
             @Param("toExclusive") Instant toExclusive,
             Pageable page);
+
+    /**
+     * The feedback of the Ticket's newest decision when that decision is NEEDS_UPDATE, so a move that stored no
+     * decision of its own (a rejected new version) never shows an older move's reason; empty otherwise.
+     */
+    @Query(value = """
+            select d.feedback from ticket_decision d
+            where d.ticket_id = :ticketId and d.decision = 'NEEDS_UPDATE'
+              and not exists (select 1 from ticket_decision n where n.ticket_id = d.ticket_id
+                              and (n.decided_at > d.decided_at
+                                   or (n.decided_at = d.decided_at and n.ticket_decision_id > d.ticket_decision_id)))
+            """, nativeQuery = true)
+    Optional<String> findNewestNeedsUpdateReason(@Param("ticketId") UUID ticketId);
 
     interface HistoryRow {
         UUID getDecisionId();

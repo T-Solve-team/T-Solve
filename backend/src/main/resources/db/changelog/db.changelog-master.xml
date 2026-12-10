@@ -88,6 +88,13 @@
     <include file="changes/065-identity-jira-sync-run.sql" relativeToChangelogFile="true"/>
     <include file="changes/066-identity-allow-many-project-managers.sql" relativeToChangelogFile="true"/>
     <include file="changes/070-create-notification.sql" relativeToChangelogFile="true"/>
+    <include file="changes/071-ticket-issue-assist.sql" relativeToChangelogFile="true"/>
+    <include file="changes/072-review-audit-assign-update.sql" relativeToChangelogFile="true"/>
+    <include file="changes/073-review-update-source.sql" relativeToChangelogFile="true"/>
+    <include file="changes/074-triage-suggestion-wrong-mark.sql" relativeToChangelogFile="true"/>
+    <include file="changes/075-tracker-issue-assist.sql" relativeToChangelogFile="true"/>
+    <include file="changes/076-knowledge-gap.sql" relativeToChangelogFile="true"/>
+    <include file="changes/077-audit-workspace-restored.sql" relativeToChangelogFile="true"/>
 
     <!-- Last element, run on every update: gives every table above the policy tenant_guard (KAN-253, AC-001.31). -->
     <changeSet id="053-platform-tenant-guard-policies" author="platform" runAlways="true" runOnChange="true"

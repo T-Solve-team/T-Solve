@@ -8,6 +8,7 @@
  */
 import type { PageParameter } from './pageParameter';
 import type { SizeParameter } from './sizeParameter';
+import type { SolutionScope } from './solutionScope';
 import type { SortParameter } from './sortParameter';
 import type { TicketSource } from './ticketSource';
 import type { TicketStatus } from './ticketStatus';
@@ -20,8 +21,13 @@ export type GetTicketsParams = {
   keyword?: string;
   /** One Department; omitted = every Department the user may see. */
   departmentId?: string;
+  /** One Project; omitted = every Project the user may see. */
+  projectId?: string;
   source?: TicketSource;
   status?: TicketStatus;
+  scope?: SolutionScope;
+  /** True keeps only Solutions written by the signed-in user. */
+  mine?: boolean;
   /**
    * Page number, starting at 0.
    * @minimum 0

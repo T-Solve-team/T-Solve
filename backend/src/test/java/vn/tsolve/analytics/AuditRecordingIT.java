@@ -51,6 +51,7 @@ import vn.tsolve.ticket.service.impl.ImportBatchRecorder;
 import vn.tsolve.ticket.service.impl.ImportConfirmServiceImpl;
 import vn.tsolve.ticket.service.impl.TicketDecisionServiceImpl;
 import vn.tsolve.ticket.service.impl.TicketTransitions;
+import vn.tsolve.ticket.service.impl.UpdateSolutionServiceImpl;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -61,6 +62,7 @@ import vn.tsolve.ticket.service.impl.TicketTransitions;
     AuditServiceImpl.class,
     TicketDecisionServiceImpl.class,
     TicketTransitions.class,
+    UpdateSolutionServiceImpl.class,
     ImportConfirmServiceImpl.class,
     ImportBatchRecorder.class
 })

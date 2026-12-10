@@ -28,6 +28,7 @@ import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.mapper.TicketReviewMapper;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
+import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
 
 /** The text AI check reads, behind the same scope as the decisions (AC-015.7, AC-009.3). */
@@ -46,6 +47,9 @@ class TicketReviewTextTest {
     private TicketDecisionRepository decisions;
 
     @Mock
+    private TicketReportRepository reports;
+
+    @Mock
     private ScopeAccessService scopeAccess;
 
     private TicketReviewReadServiceImpl reads;
@@ -53,7 +57,7 @@ class TicketReviewTextTest {
     @BeforeEach
     void service() {
         reads = new TicketReviewReadServiceImpl(
-                tickets, evidence, decisions, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
+                tickets, evidence, decisions, reports, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
     }
 
     @Test
@@ -66,6 +70,15 @@ class TicketReviewTextTest {
         assertThat(text.description()).isEqualTo("Description");
         assertThat(text.solution())
                 .isEqualTo(new Solution("Login failed", "Token", "Refresh token", "Re-login", "Users"));
+    }
+
+    @Test
+    void returnsTheTextOfAPendingUpdateVersionLikeASolutionFormTicket_AC_016_1() {
+        ticket(TicketSource.UPDATE, TicketStatus.PENDING_REVIEW);
+
+        var text = reads.reviewText(Set.of(PROJECT), ID);
+
+        assertThat(text.title()).isEqualTo("Login restored");
     }
 
     @Test
@@ -97,7 +110,10 @@ class TicketReviewTextTest {
     }
 
     @ParameterizedTest(name = "AC-015.7 refuses a pending {0} ticket with 409")
-    @EnumSource(value = TicketSource.class, names = "SOLUTION_FORM", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = TicketSource.class,
+            names = {"SOLUTION_FORM", "UPDATE"},
+            mode = EnumSource.Mode.EXCLUDE)
     void refusesAnImportedTicketWith409_AC_015_7(TicketSource source) {
         ticket(source, TicketStatus.PENDING_REVIEW);
 

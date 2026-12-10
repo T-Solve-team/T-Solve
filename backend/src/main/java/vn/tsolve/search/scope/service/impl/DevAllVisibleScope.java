@@ -23,6 +23,7 @@ public class DevAllVisibleScope implements VisibleScope {
 
     @Override
     public Scope of(TSolveUser user) {
-        return new Scope(repository.activeDepartments(), repository.projects(), Optional.empty());
+        var projects = repository.projects();
+        return new Scope(repository.activeDepartments(), projects, projects, Optional.empty());
     }
 }

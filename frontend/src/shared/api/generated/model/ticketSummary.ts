@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { SolutionScope } from './solutionScope';
 import type { TicketDepartment } from './ticketDepartment';
 import type { TicketProject } from './ticketProject';
 import type { TicketSource } from './ticketSource';
@@ -20,6 +21,19 @@ export interface TicketSummary {
   department: TicketDepartment;
   source: TicketSource;
   status: TicketStatus;
+  solutionScope: SolutionScope;
+  /**
+   * Rounded percent of Helpful Feedback; null = no Feedback yet.
+   * @minimum 0
+   * @maximum 100
+   * @nullable
+   */
+  helpfulRate: number | null;
+  /**
+   * Number of Feedback rows.
+   * @minimum 0
+   */
+  ratingCount: number;
   /**
    * Only while Pending review or Changes requested.
    * @nullable

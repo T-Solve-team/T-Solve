@@ -1,0 +1,7 @@
+groups:
+  - name: tsolve_infra
+    interval: 15s
+    rules:
+      - record: tsolve:redis_down
+        # `up offset 1m` keeps a just-started stack, with no redis_up sample yet, from counting as unreachable.
+        expr: (max_over_time(redis_up[1m]) == 0) or (absent_over_time(redis_up[1m]) and on() count(up offset 1m))

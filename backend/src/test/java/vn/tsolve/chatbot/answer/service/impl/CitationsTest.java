@@ -15,6 +15,7 @@ import vn.tsolve.chatbot.answer.dto.TicketSolutionCitation;
 import vn.tsolve.chatbot.answer.dto.WikiDocumentCitation;
 import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
+import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
 
 class CitationsTest {
     private static final UUID DOCUMENT = UUID.fromString("80000000-0000-0000-0000-000000000001");
@@ -129,13 +130,42 @@ class CitationsTest {
                 ChatbotSource.of(solution("symptoms", "  ")).numbered(1).citation();
 
         assertThat(citation.number()).isEqualTo(1);
-        assertThat(citation.solution()).isEqualTo(new CitedSolution("symptoms", "cause", "steps", null, "scope"));
+        assertThat(citation.solution())
+                .isEqualTo(new CitedSolution("symptoms", "cause", "steps", null, "scope", "PUBLISHED"));
         assertThat(TicketSolutionCitation.class.getRecordComponents())
                 .extracting(RecordComponent::getName)
                 .containsExactly("number", "solution");
         assertThat(CitedSolution.class.getRecordComponents())
                 .extracting(RecordComponent::getName)
-                .containsExactly("symptoms", "rootCause", "resolutionSteps", "workaround", "scopeOfApplicability");
+                .containsExactly(
+                        "symptoms", "rootCause", "resolutionSteps", "workaround", "scopeOfApplicability", "status");
+    }
+
+    @Test
+    void copiesNeedsUpdateStatusWithoutMarkingPromptText_AC_019_1_AC_019_2() {
+        var published = ChatbotSource.of(solution("symptoms", null, "PUBLISHED"));
+        var needsUpdate = ChatbotSource.of(solution("symptoms", null, "NEEDS_UPDATE"));
+
+        assertThat(((TicketSolutionCitation) published.citation()).solution().status())
+                .isEqualTo("PUBLISHED");
+        assertThat(((TicketSolutionCitation) needsUpdate.citation()).solution().status())
+                .isEqualTo("NEEDS_UPDATE");
+        assertThat(needsUpdate.text()).isEqualTo(published.text()).doesNotContain("NEEDS_UPDATE", "Needs update");
+    }
+
+    @Test
+    void setsPublishedStatusForProjectDepartmentSource_AC_019_5() {
+        var source = ChatbotSource.of(new RetrievedTicketSolution(
+                UUID.randomUUID(), "symptoms", "cause", "steps", null, "scope", "DEPARTMENT", 0.9));
+
+        assertThat(((TicketSolutionCitation) source.citation()).solution().status())
+                .isEqualTo("PUBLISHED");
+    }
+
+    @Test
+    void defaultsMissingStatusToPublished_AC_019_4() {
+        assertThat(new CitedSolution("symptoms", "cause", "steps", null, "scope", null).status())
+                .isEqualTo("PUBLISHED");
     }
 
     @Test
@@ -147,6 +177,10 @@ class CitationsTest {
     }
 
     private static RetrievedSolution solution(String symptoms, String workaround) {
-        return new RetrievedSolution(UUID.randomUUID(), symptoms, "cause", "steps", workaround, "scope", 0.9);
+        return solution(symptoms, workaround, "PUBLISHED");
+    }
+
+    private static RetrievedSolution solution(String symptoms, String workaround, String status) {
+        return new RetrievedSolution(UUID.randomUUID(), symptoms, "cause", "steps", workaround, "scope", status, 0.9);
     }
 }

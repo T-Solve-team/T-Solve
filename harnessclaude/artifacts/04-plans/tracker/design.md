@@ -512,3 +512,10 @@ KAN-467, "issue created" binds its site's Workspace, AC-003.9).
 Edge cases: 66 — no Workspace bound and several or no mock Workspaces → no job, WARN (AC-011.11; does not arise for "issue created", AC-003.9). 67 — Jobs database down at the first job →
 no job, WARN, the next job retries the start; the web start is unaffected (AC-011.11). 68 — web-jobs on without
 outbox → start fails, naming both flags. Decisions: `iteration-1/kan-370-decisions.md`.
+
+## Issue Assist: hand-over, Possible duplicate, reminder and closing (KAN-544, 2026-12-09)
+
+STORY-018, STORY-020 and STORY-021 (TR2, TR4–TR9) are designed in `artifacts/04-plans/tracker/iteration-2/design.md`
+(tasks 24–36 in `iteration-2/tasks.md`, edge rows 69–107). Its decisions OD1–OD11 were taken by the user on 09/12 (all recommendations; OD9's spec change in a separate PR). KAN-543
+(STORY-016, 017, 019) builds on the seams listed there: `IssueAssistRecorder`, `IssueHandover`,
+`AutomaticCommentPoster`, `IssueClosedEvent` and the shared Jira client methods.

@@ -1,7 +1,10 @@
 import {
   askChatbot,
+  createChatbotIssue,
   deleteChatbotConversation,
+  draftChatbotIssue,
   getChatbotConversation,
+  getChatbotIssueAccess,
   listChatbotConversations,
   isApiError,
   listUnavailableCitedDocuments,
@@ -32,6 +35,59 @@ async function askError(question: string) {
 }
 
 describe('chatbot mock handlers', () => {
+  it('AC-004.9 reports a matched Jira account by default', async () => {
+    await expect(getChatbotIssueAccess()).resolves.toEqual({ jiraAccountMatched: true });
+  });
+
+  it('AC-004.9 answers draftChatbotIssue with a filled draft and at least two Departments', async () => {
+    const answer = await ask('VPN');
+    const draft = await draftChatbotIssue(answer.answerId);
+
+    expect(draft.summary.trim().length).toBeGreaterThan(0);
+    expect(draft.description.trim().length).toBeGreaterThan(0);
+    expect(draft.departments.length).toBeGreaterThanOrEqual(2);
+    expect(draft.departments.some((d) => d.departmentId === draft.departmentId)).toBe(true);
+  });
+
+  it('AC-004.9 creates an issue with 201 once, returns 200 with the same issue afterwards, keeps it on the turn, and clears it on reset', async () => {
+    const answer = await ask('VPN');
+    const chatSessionId = answer.chatSessionId ?? '';
+    const draft = await draftChatbotIssue(answer.answerId);
+    const departmentId = draft.departments[0]?.departmentId ?? 1;
+    const payload = { summary: draft.summary, description: draft.description, departmentId };
+
+    const firstResponse = await fetch(`/api/v1/chatbot/answers/${answer.answerId}/jira-issue`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    expect(firstResponse.status).toBe(201);
+    const created = (await firstResponse.json()) as { issueKey: string; issueUrl: string };
+    expect(created.issueKey).toMatch(/^[A-Z]+-\d+$/);
+    expect(created.issueUrl).toContain(`/browse/${created.issueKey}`);
+
+    const secondResponse = await fetch(`/api/v1/chatbot/answers/${answer.answerId}/jira-issue`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    expect(secondResponse.status).toBe(200);
+    expect(await secondResponse.json()).toEqual(created);
+
+    expect(await createChatbotIssue(answer.answerId, payload)).toEqual(created);
+    expect((await getChatbotConversation(chatSessionId)).turns[0]?.answer.jiraIssue).toEqual(
+      created,
+    );
+
+    resetMockData();
+    const afterReset = await fetch(`/api/v1/chatbot/answers/${answer.answerId}/jira-issue`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    expect(afterReset.status).toBe(201);
+  });
+
   it('AC-004.8 isolates conversations between users and keeps them through a new sign-in', async () => {
     setDevUser('employee');
     const answer = await ask('VPN');

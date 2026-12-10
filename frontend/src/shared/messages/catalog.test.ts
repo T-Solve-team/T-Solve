@@ -223,7 +223,43 @@ describe('message catalog', () => {
     );
   });
 
-  it('AC-006.7 holds no code other than the Report3 web codes, MSG_NEW_2 to MSG_NEW_7, MSG_NEW_AI_REVIEW_1 and _2, MSG142, MSG143 and MSG157', () => {
+  it('AC-016.2 AC-016.3 AC-016.5 AC-016.9 holds the provisional chatbot Jira issue messages as inline (KAN-242)', () => {
+    expect(entry('MSG144')).toEqual({
+      type: 'inline',
+      text: 'Check the issue T-Solve prepared for you before creating it in Jira.',
+    });
+    expect(entry('MSG145')).toEqual({ type: 'inline', text: 'Create issue anyway' });
+    expect(entry('MSG148')).toEqual({
+      type: 'inline',
+      text: 'Jira refused to create the issue. Check your Jira account, then try again.',
+    });
+    expect(entry('MSG149')).toEqual({
+      type: 'inline',
+      text: 'Jira cannot be reached right now. Try again later.',
+    });
+    expect(entry('MSG_NEW_CHATBOT_1')).toEqual({
+      type: 'inline',
+      text: 'You cannot create a Jira issue here: your T-Solve account matches no Jira account. Ask your Admin to use the same email in Jira.',
+    });
+  });
+
+  it('AC-010.7 AC-010.8 holds the provisional knowledge-gap messages MSG_NEW_KG_1 to MSG_NEW_KG_4', () => {
+    expect(entry('MSG_NEW_KG_1')).toEqual({
+      type: 'field',
+      text: 'The due date cannot be in the past.',
+    });
+    expect(entry('MSG_NEW_KG_2')).toEqual({
+      type: 'inline',
+      text: 'This Knowledge gap is closed.',
+    });
+    expect(entry('MSG_NEW_KG_3')).toEqual({
+      type: 'inline',
+      text: 'Choose a Published Solution or a Wiki page you can open.',
+    });
+    expect(entry('MSG_NEW_KG_4')).toEqual({ type: 'inline', text: 'No Knowledge gaps here.' });
+  });
+
+  it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
       'MSG_NEW_2',
@@ -243,6 +279,17 @@ describe('message catalog', () => {
       ...NOT_IN_REPORT3,
       // K121-D41: numbered in the Messages file, not yet in report3-messages.json.
       'MSG157',
+      // chatbot STORY-016 (KAN-242): provisional until System_Messages numbers or words them.
+      'MSG144',
+      'MSG145',
+      'MSG148',
+      'MSG149',
+      'MSG_NEW_CHATBOT_1',
+      // knowledge-gap STORY-004, STORY-005, STORY-010: provisional until System_Messages numbers them.
+      'MSG_NEW_KG_1',
+      'MSG_NEW_KG_2',
+      'MSG_NEW_KG_3',
+      'MSG_NEW_KG_4',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();

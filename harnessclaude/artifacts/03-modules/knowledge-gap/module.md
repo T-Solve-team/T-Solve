@@ -10,6 +10,9 @@ paths:
   - frontend/src/features/knowledge-gap/**
   - backend/src/main/resources/db/changelog/**
   - frontend/openapi/tsolve-api.yaml
+  - frontend/src/shared/api/generated/**
+  - backend/src/main/java/vn/tsolve/integration/KnowledgeGap*.java
+  - backend/src/test/java/vn/tsolve/integration/KnowledgeGap*.java
   - docs/bug-log.md
 ---
 

@@ -202,8 +202,11 @@ class TicketSuggestionControllerTest {
                         "Printer jams",
                         new TicketProjectRef(project, "IT"),
                         new TicketDepartmentRef(department, "Support"),
+                        "PUBLISHED",
+                        "DEPARTMENT",
                         "Remove stuck paper",
                         75,
+                        4,
                         OffsetDateTime.parse("2026-10-01T00:00:00+07:00"))));
         mvc.perform(post(PATH)
                         .with(csrf())

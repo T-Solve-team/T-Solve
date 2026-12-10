@@ -250,11 +250,15 @@ export const MOCK_NEEDS_UPDATE_ASSIGNEES: (NeedsUpdateAssignee & {
 export function seedReviewTickets(): MockReviewTicket[] {
   const tickets: MockReviewTicket[] = seedReviewQueue().map((ticket, index) => ({
     ...ticket,
+    source: index === 4 ? 'UPDATE' : ticket.source,
+    version: index === 4 ? 2 : 1,
+    replacesTicketId: index === 4 ? DETAIL_TICKET_IDS.published : null,
     authorName: ticket.authorName ?? null,
     authorId:
       index === 1 ? '00000000-0000-4000-8000-000000000004' : '00000000-0000-4000-8000-000000000005',
     description: `Reported issue: ${ticket.title}`,
     status: 'PENDING_REVIEW',
+    solutionScope: index === 5 ? 'PROJECT' : 'DEPARTMENT',
     workspaceId: REVIEW_WORKSPACE_ID,
     jiraStatus: 'Resolved',
     lastReviewComment: null,

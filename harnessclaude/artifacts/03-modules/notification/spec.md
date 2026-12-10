@@ -10,6 +10,8 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-09 | — (N4) | N4: the deadline notice covers tickets due after today and at most N working days away, as ticket-review AC-020.4 | Review of PR #464 (ticket-review changelog 2026-12-09); approved by the user |
+| 2026-12-08 | STORY-001 (N2) | Catalogue senders name the ticket-review criteria (AC-010.1, AC-020.1–020.4); the two "Proposed shared changes" for ticket-review are removed, because ticket-review now calls `notify` itself. No criterion changed | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A1, A7, fix F1), applied in ticket-review 08/12 |
 | 2026-12-05 | STORY-001..STORY-007 | Initial spec (WP-14, KAN-513): `NotificationService.notify` and the shared catalogue of ten notification types (N2), the in-app bell, the notification list, opening the target, action emails for seven types through the `worker` outbox, retention, access and privacy. Decisions N1–N10 (N10 from the builder check) | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 35, 43, 57, 61–64, 77, 96 and `module.md`; user decisions 05/12 (N1 no shared event table, N2 catalogue, N3 notification sends the review emails, N4 deadline notice from JOB-02 with N working days, N5 polling, N6 list filter and retention, N7 links and English emails) |
 | 2026-12-05 | STORY-002, STORY-007 | N5: the bell is updated in real time over Server-Sent Events fed by PostgreSQL `LISTEN/NOTIFY` instead of 60-second polling; AC-002.3 and AC-002.5 reworded; AC-002.7 to AC-002.10 and AC-007.6 added; `GET /api/v1/notifications/stream` added; real-time push removed from Out of Scope; Caddy timeout exemption proposed to `platform`. N2 says eleven types | PO review of PR #398 (Hiếu, "realtime"); user decision 05/12 (SSE + `LISTEN/NOTIFY`) |
 | 2026-12-07 | STORY-005 | Merge with the cross-check (#428): the Reject and Request Changes emails keep "Update in Jira" (AC-005.10, KAN-464) next to "Open in T-Solve"; AC-005.3 and AC-005.9 follow; the Issue link stays `/issue-assist/<issueKey>` | user decision 07/12 (Duong), revising the button decision of the row below |
@@ -23,7 +25,7 @@ owner: BA
 | N1 | The "shared event table" of the brief | No shared table (user decision 05/12). Each module keeps its own history: the Issue timeline in `issue_assist_event` (tracker TR8), review history in `ticket_decision` (ticket-review), the Audit Log in `audit_log_entry` (dashboard-audit). This module owns only the table `notification` and receives events by a direct call to `NotificationService.notify` from the sender. The shared part is the **catalogue of notification types** (N2), which every sender uses by name. The brief's wording goes to "Proposed shared changes". |
 | N2 | The notification types | The thirteen types of the table "Notification types" below, with their target, recipients and whether an email is sent (user decision 05/12; `KNOWLEDGE_GAP_REOPENED` and `DEFAULT_RESOLVER_CLEARED` added 07/12 for knowledge-gap and project-integration). The sender picks the recipients; this module never computes them. |
 | N3 | The existing review email (ticket-review STORY-010, KAN-155) | This module sends every email of the catalogue, the Reject and Request Changes emails included, with one shared layout taken from the KAN-155 email (user decision 05/12). ticket-review stops composing them and calls `notify` with SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED instead ("Proposed shared changes"). |
-| N4 | Who detects REVIEW_DEADLINE_NEAR | ticket-review's nightly JOB-02 calls `notify` for each Ticket in Pending review whose review due date is N working days away, N = `REVIEW_DEADLINE_NOTICE_DAYS` (default 1), once per Ticket and due date (user decision 05/12; "Proposed shared changes"). This module has no job reading another module's table. |
+| N4 | Who detects REVIEW_DEADLINE_NEAR | ticket-review's nightly JOB-02 calls `notify` for each Ticket in Pending review whose review due date is after today and at most N working days away, N = `REVIEW_DEADLINE_NOTICE_DAYS` (default 1), once per Ticket and due date (user decision 05/12; "Proposed shared changes"). This module has no job reading another module's table. |
 | N5 | How the bell refreshes | Real time (PO review of PR #398; user decision 05/12): the browser keeps one Server-Sent Events stream open to the web process, `GET /api/v1/notifications/stream`. Whatever process changes an Account's notifications (web or worker) runs `pg_notify` on the Workspace database after its transaction commits, naming only the recipient Account UUIDs; each web replica `LISTEN`s on the database of every Workspace that has at least one open stream on it, and pushes the new unread count to that Account's open streams. No WebSocket, no new Maven or npm dependency (Spring MVC `SseEmitter`, the PostgreSQL JDBC driver, and the browser's fetch-based SSE transport). The stream carries the unread count only; the dropdown and the list reload through the REST endpoints. |
 | N6 | List filter, read state and retention | Filter Unread / All only, no type filter; newest first; mark one as read (opening it also marks it read) and mark all as read; a nightly job deletes notifications older than `NOTIFICATION_RETENTION_DAYS` (default 90); the bell's dropdown shows the 5 newest and "See all" (user decision 05/12). |
 | N7 | Where a notification leads, and the email language | The in-app item and the email both open the T-Solve screen of the target (table "Targets and links"); emails of an Issue type also carry "Open in Jira". Emails are in English (user decision 05/12). |
@@ -37,13 +39,13 @@ owner: BA
 |------|--------------------|--------|---------------------------------|-------|-------------------------------|
 | ISSUE_HANDED_OVER | tracker AC-021.1, AC-021.2 | Issue | the Resolver the Issue is handed to, or every Resolver of the Project when there is none | yes | Issue handed to you |
 | ISSUE_ACTION_FAILED | tracker AC-017.6, AC-018.8, AC-019.5, AC-021.5 | Issue | the Project Managers of the Project | yes | Action failed in Jira |
-| SOLUTION_WAITING_REVIEW | ticket-review (a Solution enters Pending review) | Solution | the Project Managers of the Project | no | Solution waiting for your review |
-| REVIEW_DEADLINE_NEAR | ticket-review JOB-02 (N4) | Solution | the Project Managers of the Project | yes | Review deadline is near |
+| SOLUTION_WAITING_REVIEW | ticket-review AC-020.1 | Solution | the Project Managers of the Project | no | Solution waiting for your review |
+| REVIEW_DEADLINE_NEAR | ticket-review AC-020.4, JOB-02 (N4) | Solution | the Project Managers of the Project | yes | Review deadline is near |
 | SOLUTION_CHANGES_REQUESTED | ticket-review AC-010.1 (N3) | Solution | the author | yes | Changes requested |
 | SOLUTION_REJECTED | ticket-review AC-010.1 (N3) | Solution | the author | yes | Solution rejected |
-| SOLUTION_APPROVED | ticket-review (Approve) | Solution | the author | no | Solution approved |
-| SOLUTION_NEEDS_UPDATE | ticket-review AC-017.3 | Solution | the author and the Project Managers of the Project | yes | Solution needs update |
-| SOLUTION_UPDATE_ASSIGNED | ticket-review AC-018.2 | Solution | the assignee | yes | Solution update assigned to you |
+| SOLUTION_APPROVED | ticket-review AC-010.1 | Solution | the author | no | Solution approved |
+| SOLUTION_NEEDS_UPDATE | ticket-review AC-020.2 (on AC-017.3) | Solution | the author and the Project Managers of the Project | yes | Solution needs update |
+| SOLUTION_UPDATE_ASSIGNED | ticket-review AC-020.3 (on AC-018.2) | Solution | the assignee | yes | Solution update assigned to you |
 | KNOWLEDGE_GAP_ASSIGNED | knowledge-gap AC-004.2, AC-008.2 (brief story 57) | Knowledge gap | the assignee | no | Knowledge gap assigned to you |
 | KNOWLEDGE_GAP_REOPENED | knowledge-gap AC-006.2 (brief story 59) | Knowledge gap | the assignee | no | Knowledge gap reopened |
 | PROJECT_HANDED_OVER | identity AC-016.2 (brief story 77) | Project | the previous and the new Project Manager | no | Project handed over |
@@ -234,14 +236,6 @@ Jira link request builds it) followed by the in-app path.
 - Brief `issue-assist-redesign.md`, "New modules" and the `notification` row: replace "one shared event table also
   feeding Audit Log, review history and the Issue timeline" by "a shared catalogue of notification types; each module
   keeps its own history" (N1).
-- ticket-review STORY-010: the backend calls `notify` with SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED (the
-  reason or comment as text, the Ticket's Jira issue key as `jiraIssueKey` when it has one) instead of composing and
-  queueing the email; AC-010.2 to AC-010.9 move to notification
-  STORY-005 (N3). ticket-review also calls `notify` with SOLUTION_WAITING_REVIEW, SOLUTION_APPROVED,
-  SOLUTION_NEEDS_UPDATE (AC-017.3) and SOLUTION_UPDATE_ASSIGNED (AC-018.2).
-- ticket-review STORY-014 (JOB-02): each night, call `notify` with REVIEW_DEADLINE_NEAR for every Ticket in Pending
-  review whose review due date is `REVIEW_DEADLINE_NOTICE_DAYS` working days away (default 1), with the due date as
-  event key (N4).
 - tracker: the `notification` port of "Required from other modules" is `NotificationService.notify` with
   ISSUE_HANDED_OVER and ISSUE_ACTION_FAILED.
 - platform (Caddy, AC-014.11): exempt `GET /api/v1/notifications/stream` from the request timeout and response

@@ -11,7 +11,13 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import { OpenVersionStatus, ReviewHistoryDecision, TicketSource, TicketStatus } from '../model';
+import {
+  OpenVersionStatus,
+  ReviewHistoryDecision,
+  SolutionScope,
+  TicketSource,
+  TicketStatus,
+} from '../model';
 import type {
   AiReviewResult,
   ApproveTicketsRequest,
@@ -51,6 +57,11 @@ export const getGetReviewTicketDetailResponseMock = (
   ]),
   source: faker.helpers.arrayElement(Object.values(TicketSource)),
   status: faker.helpers.arrayElement(Object.values(TicketStatus)),
+  solutionScope: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(Object.values(SolutionScope)),
+    undefined,
+  ]),
+  updateAssigneeId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   authorId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   authorName: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -86,6 +97,30 @@ export const getGetReviewTicketDetailResponseMock = (
     null,
   ]),
   canDecide: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  reports: faker.helpers.arrayElement([
+    Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      reporter: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reportedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    undefined,
+  ]),
+  version: faker.helpers.arrayElement([faker.number.int({ min: 1 }), undefined]),
+  replacesTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  replacedByTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  versions: faker.helpers.arrayElement([
+    Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      ticketId: faker.string.uuid(),
+      version: faker.number.int({ min: 1 }),
+      status: faker.helpers.arrayElement(Object.values(TicketStatus)),
+      writer: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -175,6 +210,12 @@ export const getGetExpiredTicketsResponseMock = (
           null,
         ]),
         reviewDueDate: faker.date.past().toISOString().slice(0, 19) + 'Z',
+        solutionScope: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(Object.values(SolutionScope)),
+          undefined,
+        ]),
+        version: faker.helpers.arrayElement([faker.number.int({ min: 1 }), undefined]),
+        replacesTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
       },
       ...{
         expiredAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -300,6 +341,12 @@ export const getGetReviewQueueResponseMock = (
         null,
       ]),
       reviewDueDate: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      solutionScope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(SolutionScope)),
+        undefined,
+      ]),
+      version: faker.helpers.arrayElement([faker.number.int({ min: 1 }), undefined]),
+      replacesTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
     }),
   ),
   page: {

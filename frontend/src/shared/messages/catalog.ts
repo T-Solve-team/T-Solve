@@ -324,6 +324,35 @@ export const MESSAGES = {
     type: 'inline',
     text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
   },
+  /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
+  MSG144: {
+    type: 'inline',
+    text: 'Check the issue T-Solve prepared for you before creating it in Jira.',
+  },
+  MSG145: {
+    type: 'inline',
+    text: 'Create issue anyway',
+  },
+  MSG148: {
+    type: 'inline',
+    text: 'Jira refused to create the issue. Check your Jira account, then try again.',
+  },
+  MSG149: {
+    type: 'inline',
+    text: 'Jira cannot be reached right now. Try again later.',
+  },
+  MSG_NEW_CHATBOT_1: {
+    type: 'inline',
+    text: 'You cannot create a Jira issue here: your T-Solve account matches no Jira account. Ask your Admin to use the same email in Jira.',
+  },
+  /** Provisional keys (knowledge-gap STORY-004, 005, 010) until System_Messages numbers them. */
+  MSG_NEW_KG_1: { type: 'field', text: 'The due date cannot be in the past.' },
+  MSG_NEW_KG_2: { type: 'inline', text: 'This Knowledge gap is closed.' },
+  MSG_NEW_KG_3: {
+    type: 'inline',
+    text: 'Choose a Published Solution or a Wiki page you can open.',
+  },
+  MSG_NEW_KG_4: { type: 'inline', text: 'No Knowledge gaps here.' },
 } as const satisfies Record<string, MessageDefinition>;
 
 export type MsgCode = keyof typeof MESSAGES;

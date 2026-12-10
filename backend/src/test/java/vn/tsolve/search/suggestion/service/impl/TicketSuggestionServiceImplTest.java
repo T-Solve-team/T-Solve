@@ -42,9 +42,9 @@ class TicketSuggestionServiceImplTest {
     private final TicketSuggestionServiceImpl service = new TicketSuggestionServiceImpl(visibleScope, ranking, logs);
     private final TSolveUser user =
             new TSolveUser(UUID.randomUUID(), "writer@example.test", "Writer", Set.of(Role.TICKET_RESOLVER));
-    private final VisibleScope.Scope scope = new VisibleScope.Scope(Set.of(7L), Set.of(9L), Optional.of(WRITER_ID));
+    private final VisibleScope.Scope scope =
+            new VisibleScope.Scope(Set.of(7L), Set.of(9L), Set.of(9L), Optional.of(WRITER_ID));
     private final PageRequest pageRequest = PageRequest.of(0, 5);
-    private final RankFilter noFilter = new RankFilter(null, null, null, null);
 
     @BeforeEach
     void setUp() {
@@ -53,18 +53,21 @@ class TicketSuggestionServiceImplTest {
 
     @Test
     void ranksSummaryAndDescriptionTopFive_AC_009_1() {
-        List<TicketSearchResultResponse> items = List.of(item("First"), item("Second"));
+        List<TicketSearchResultResponse> items = List.of(
+                new TicketSearchResultResponse(
+                        UUID.randomUUID(), "First", null, null, "NEEDS_UPDATE", "COMPANY", "excerpt", 75, 4, null),
+                item("Second"));
         Page<TicketSearchResultResponse> page = new PageImpl<>(items, pageRequest, 12);
         when(ranking.rank(any(), any(), any(), any(), any())).thenReturn(new RankedPage(page, false));
 
         assertThat(service.suggest(user, new TicketSuggestionRequest("  Printer jams  ", "  Paper stuck\n ")))
                 .containsExactlyElementsOf(items);
-        verify(ranking).rank("Printer jams\n\nPaper stuck", "Printer jams", noFilter, scope, pageRequest);
+        verify(ranking).rank("Printer jams\n\nPaper stuck", "Printer jams", RankFilter.NONE, scope, pageRequest);
         for (String description : new String[] {null, "", "   "}) {
             assertThat(service.suggest(user, new TicketSuggestionRequest("  Printer jams  ", description)))
                     .containsExactlyElementsOf(items);
         }
-        verify(ranking, times(3)).rank("Printer jams", "Printer jams", noFilter, scope, pageRequest);
+        verify(ranking, times(3)).rank("Printer jams", "Printer jams", RankFilter.NONE, scope, pageRequest);
         verify(visibleScope, times(4)).of(user);
         verifyNoMoreInteractions(ranking, visibleScope);
     }
@@ -77,7 +80,7 @@ class TicketSuggestionServiceImplTest {
 
         assertThat(service.suggest(user, new TicketSuggestionRequest("  Printer jams  ", "  Paper stuck  ")))
                 .containsExactlyElementsOf(items);
-        verify(ranking).rank("Printer jams\n\nPaper stuck", "Printer jams", noFilter, scope, pageRequest);
+        verify(ranking).rank("Printer jams\n\nPaper stuck", "Printer jams", RankFilter.NONE, scope, pageRequest);
         verify(logs).log(user.id(), null, "Printer jams", "ISSUE_PANEL", 1, true);
     }
 
@@ -128,6 +131,7 @@ class TicketSuggestionServiceImplTest {
     }
 
     private TicketSearchResultResponse item(String title) {
-        return new TicketSearchResultResponse(UUID.randomUUID(), title, null, null, "excerpt", null, null);
+        return new TicketSearchResultResponse(
+                UUID.randomUUID(), title, null, null, "PUBLISHED", "DEPARTMENT", "excerpt", null, 0, null);
     }
 }

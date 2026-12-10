@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import vn.tsolve.ticket.entity.SolutionScope;
+import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 
 public final class TicketReviewView {
@@ -15,16 +17,22 @@ public final class TicketReviewView {
 
     public record Department(UUID id, String name) {}
 
+    public record DepartmentRef(UUID departmentId, String name) {}
+
     public record ProjectAccess(Project project, UUID departmentId, boolean managed) {}
 
     public record QueueRow(
             UUID ticketId,
             String sourceTicketId,
             UUID projectId,
+            TicketSource source,
             String title,
             String authorName,
             Instant enteredQueueAt,
-            LocalDate reviewDueDate) {}
+            LocalDate reviewDueDate,
+            SolutionScope solutionScope,
+            int version,
+            UUID replacesTicketId) {}
 
     public record QueueItem(
             UUID ticketId,
@@ -34,12 +42,16 @@ public final class TicketReviewView {
             String source,
             String authorName,
             Instant enteredQueueAt,
-            OffsetDateTime reviewDueDate) {}
+            OffsetDateTime reviewDueDate,
+            String solutionScope,
+            int version,
+            UUID replacesTicketId) {}
 
     public record ExpiredRow(
             UUID ticketId,
             String sourceTicketId,
             UUID projectId,
+            TicketSource source,
             String title,
             String authorName,
             Instant enteredQueueAt,
@@ -64,6 +76,10 @@ public final class TicketReviewView {
             String symptoms, String rootCause, String resolutionSteps, String workaround, String scope) {}
 
     public record Evidence(UUID id, String filename, long sizeBytes, String url) {}
+
+    public record Report(String reporter, Instant reportedAt, String reason) {}
+
+    public record VersionSummary(UUID ticketId, int version, String status, String writer, Instant createdAt) {}
 
     /** The ticket text AI check reads (STORY-015): no identity, no Evidence. */
     public record ReviewText(String title, String description, Solution solution) {}
@@ -94,6 +110,25 @@ public final class TicketReviewView {
             String reason,
             String comment) {}
 
+    public record NeedsUpdateItem(
+            UUID ticketId,
+            String sourceTicketId,
+            int version,
+            String title,
+            Project project,
+            DepartmentRef department,
+            String writerName,
+            Instant enteredNeedsUpdateAt,
+            long reportCount,
+            Double helpfulRate,
+            long ratingCount,
+            int wrongMarkCount,
+            UUID assigneeId,
+            String assigneeName,
+            String openVersionStatus) {}
+
+    public record NeedsUpdateAssignee(UUID id, String fullName, String email) {}
+
     public record Detail(
             UUID ticketId,
             String sourceTicketId,
@@ -105,11 +140,18 @@ public final class TicketReviewView {
             String sourceLink,
             String source,
             String status,
+            String solutionScope,
+            UUID updateAssigneeId,
             UUID authorId,
             String authorName,
             OffsetDateTime reviewDueDate,
             Solution solution,
             List<Evidence> evidence,
             String lastReviewComment,
-            boolean canDecide) {}
+            boolean canDecide,
+            List<Report> reports,
+            int version,
+            UUID replacesTicketId,
+            UUID replacedByTicketId,
+            List<VersionSummary> versions) {}
 }

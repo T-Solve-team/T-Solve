@@ -84,48 +84,36 @@ class TicketFeedbackRepositoryIT {
     @BeforeEach
     void seed() {
         jdbc.execute("TRUNCATE ticket_feedback, ticket, project, department CASCADE");
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO app_user(id, email, full_name, status, created_at)
                 VALUES (?, ?, 'Resolver', 'ACTIVE', now()) ON CONFLICT (id) DO NOTHING
-                """,
-                USER.id(),
-                USER.email());
+                """, USER.id(), USER.email());
         department = jdbc.queryForObject(
                 "INSERT INTO department(name,status) VALUES ('IT','ACTIVE') RETURNING department_id", Long.class);
         UUID project = jdbc.queryForObject(
                 "INSERT INTO project(department_id,jira_project_key) VALUES (?,'ITSUP') RETURNING public_id",
                 UUID.class,
                 department);
-        ticket = jdbc.queryForObject(
-                """
+        ticket = jdbc.queryForObject("""
                 INSERT INTO ticket(source_ticket_id, public_id, project_id, source, status, title,
                     symptoms, root_cause, resolution_steps, scope)
                 VALUES ('IT-1', ?, ?, 'CSV', 'PUBLISHED', 'Example', 'Symptoms', 'Cause', 'Steps', 'Scope')
                 RETURNING ticket_id
-                """,
-                UUID.class,
-                publicId,
-                project);
-        when(scope.of(any())).thenReturn(new VisibleScope.Scope(Set.of(department), Set.of(), Optional.empty()));
+                """, UUID.class, publicId, project);
+        when(scope.of(any()))
+                .thenReturn(new VisibleScope.Scope(Set.of(department), Set.of(), Set.of(), Optional.empty()));
     }
 
     @Test
     void replacesFeedbackOfSameUser_AC_008_2() {
         UUID otherUser = UUID.randomUUID();
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO app_user(id, email, status, created_at) VALUES (?, ?, 'ACTIVE', now())
-                """,
-                otherUser,
-                otherUser + "@example.test");
-        jdbc.update(
-                """
+                """, otherUser, otherUser + "@example.test");
+        jdbc.update("""
                 INSERT INTO ticket_feedback(ticket_id, user_id, rating, comment, channel, created_at, updated_at)
                 VALUES (?, ?, 'HELPFUL', 'Earlier', 'ISSUE_PANEL', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')
-                """,
-                ticket,
-                USER.id());
+                """, ticket, USER.id());
         TicketFeedback original = ownFeedback();
         service.give(USER, publicId, new TicketFeedbackRequest(false, "  Replaced  "));
 

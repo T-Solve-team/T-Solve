@@ -2,9 +2,14 @@ package vn.tsolve.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static vn.tsolve.identity.TwoTenantDatabases.ACME;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,11 +33,19 @@ import vn.tsolve.identity.dto.ProjectHandedOver;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationReadService;
+import vn.tsolve.review.dto.ReviewExpiryJobRequest;
+import vn.tsolve.review.service.ReviewDeadlineNotifier;
+import vn.tsolve.review.service.ReviewDeadlineService;
+import vn.tsolve.review.service.ReviewExpiryService;
+import vn.tsolve.review.service.impl.ReviewExpiryJobHandler;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.ticket.service.TicketDecisionService;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
+import vn.tsolve.ticket.service.TicketReportService;
+import vn.tsolve.worker.config.JobRunrRuntime;
+import vn.tsolve.worker.service.WorkerTenantService;
 
 /**
  * The producers of ticket-review wired to {@code NotificationService.notify} (Task 6): real tenant database for the
@@ -74,6 +87,9 @@ class NotificationSenderPortsIT {
 
     @Autowired
     private SolutionFormTicketService submissions;
+
+    @Autowired
+    private TicketReportService reports;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -124,7 +140,11 @@ class NotificationSenderPortsIT {
         db.update(
                 "DELETE FROM ticket_decision WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE project_id = ?)",
                 project);
+        db.update(
+                "DELETE FROM ticket_report WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE project_id = ?)",
+                project);
         db.update("DELETE FROM ticket WHERE project_id = ?", project);
+        db.update("DELETE FROM user_role WHERE user_id = ?", manager);
         db.update("DELETE FROM project_membership WHERE project_id = ?", project);
         db.update("DELETE FROM project WHERE public_id = ?", project);
         db.update("DELETE FROM department WHERE department_id = ?", department);
@@ -410,6 +430,216 @@ class NotificationSenderPortsIT {
         }
     }
 
+    @Test
+    void AC_001_1_needsUpdateSignalStoresNotificationForAuthorAndProjectManagersWithOneEmailEach() {
+        UUID id = ticket("SRC-557-N1", "PUBLISHED");
+
+        tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, "Low helpful rate: 2 of 6"));
+
+        var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
+        assertThat(rows).extracting(r -> r.get("recipient_account_id")).containsExactlyInAnyOrder(writer, manager);
+        assertThat(rows).allSatisfy(r -> assertThat(r)
+                .containsEntry("type", "SOLUTION_NEEDS_UPDATE")
+                .containsEntry("target_type", "SOLUTION")
+                .containsEntry("target_title", "Login restored")
+                .containsEntry("target_key", "SRC-557-N1")
+                .containsEntry("jira_issue_key", null)
+                .containsEntry("project_name", projectKey)
+                .containsEntry("text", "Low helpful rate: 2 of 6")
+                .containsEntry("read_at", null));
+        assertThat(rows.get(0).get("event_key")).isNotNull();
+        // The type sends an email (N2): one per recipient, with the reason (AC-005.1).
+        assertThat(queued())
+                .extracting(mail -> mail.get("recipient"))
+                .containsExactlyInAnyOrder(writerEmail, managerEmail);
+        assertThat((String) mailOf("SRC-557-N1").get("body_text")).contains("Low helpful rate: 2 of 6");
+    }
+
+    @Test
+    void AC_001_1_manualReportStoresNeedsUpdateNotificationWithTheStoredReason() {
+        UUID id = ticket("SRC-557-N2", "PUBLISHED");
+        db.update("INSERT INTO user_role (user_id, role, assigned_at) VALUES (?, 'PROJECT_MANAGER', now())", manager);
+
+        tenant.runIn(ACME, () -> reports.report(manager, true, id, "The steps no longer work"));
+
+        var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
+        assertThat(rows).extracting(r -> r.get("recipient_account_id")).containsExactlyInAnyOrder(writer, manager);
+        assertThat(rows).allSatisfy(r -> assertThat(r)
+                .containsEntry("type", "SOLUTION_NEEDS_UPDATE")
+                .containsEntry("text", "The steps no longer work"));
+    }
+
+    @Test
+    void AC_001_2_needsUpdateRollbackDoesNotNotify() {
+        UUID id = ticket("SRC-557-N3", "PUBLISHED");
+
+        tenant.runIn(ACME, () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            reports.moveToNeedsUpdate(List.of(id), null, null, "Marked wrong by 2 Resolvers in 30 days");
+            status.setRollbackOnly();
+        }));
+
+        assertThat(notifications(id)).isZero();
+        assertThat(queued()).isEmpty();
+    }
+
+    @Test
+    void AC_001_3_eachMoveToNeedsUpdateHasItsOwnKeySoARepeatedMoveNotifiesAgain() {
+        UUID id = ticket("SRC-557-N4", "PUBLISHED");
+
+        tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, "First signal"));
+        tenant.runIn(ACME, () -> reports.confirmStillRight(List.of(id), REVIEWER_ID, "Still correct"));
+        tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, "Second signal"));
+
+        var rows = db.queryForList(
+                "SELECT text, event_key FROM notification WHERE target_id = ? AND recipient_account_id = ? ORDER BY created_at",
+                id.toString(),
+                manager);
+        assertThat(rows).extracting(r -> r.get("text")).containsExactly("First signal", "Second signal");
+        assertThat(rows.stream().map(r -> r.get("event_key")).distinct()).hasSize(2);
+    }
+
+    @Test
+    void AC_001_1_needsUpdateOfATicketWithoutAWriterAccountNotifiesOnlyTheProjectManagers() {
+        UUID id = ticket("SRC-557-N5", "PUBLISHED");
+        db.update("UPDATE ticket SET writer_id = NULL WHERE ticket_id = ?", id);
+
+        tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, null));
+
+        var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
+        assertThat(rows).extracting(r -> r.get("recipient_account_id")).containsExactly(manager);
+        assertThat(rows.get(0)).containsEntry("text", null);
+    }
+
+    @Test
+    void AC_001_1_updateAssignmentNotifiesTheAssigneeOnceAndAReassignmentNotifiesTheNewAssignee() {
+        UUID id = ticket("SRC-557-U1", "NEEDS_UPDATE");
+        UUID first = resolver("Bao");
+        UUID second = resolver("Chi");
+
+        assign(id, first);
+
+        var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("recipient_account_id", first)
+                .containsEntry("type", "SOLUTION_UPDATE_ASSIGNED")
+                .containsEntry("target_type", "SOLUTION")
+                .containsEntry("target_key", "SRC-557-U1")
+                .containsEntry("target_title", "Login restored")
+                .containsEntry("project_name", projectKey);
+        assertThat(rows.get(0).get("event_key").toString()).startsWith("update-assigned:" + id + ":");
+        assertThat(queued()).extracting(mail -> mail.get("recipient")).containsExactly(first + "@example.test");
+
+        assign(id, second);
+
+        assertThat(db.queryForList(
+                        "SELECT recipient_account_id FROM notification WHERE target_id = ? ORDER BY created_at",
+                        UUID.class,
+                        id.toString()))
+                .containsExactly(first, second);
+        db.update("DELETE FROM notification WHERE recipient_account_id IN (?, ?)", first, second);
+        db.update("DELETE FROM project_membership WHERE user_id IN (?, ?)", first, second);
+        db.update("DELETE FROM user_role WHERE user_id IN (?, ?)", first, second);
+        db.update("DELETE FROM app_user WHERE id IN (?, ?)", first, second);
+    }
+
+    @Test
+    void AC_001_5_aFailingNotificationDoesNotUndoTheAssignment() {
+        UUID id = ticket("SRC-557-U2", "NEEDS_UPDATE");
+        UUID assignee = resolver("Dung");
+        // A blank title makes notify reject the call after the assignment has committed (N9).
+        db.update("UPDATE ticket SET title = ' ' WHERE ticket_id = ?", id);
+
+        assign(id, assignee);
+
+        assertThat(db.queryForObject("SELECT update_assignee_id FROM ticket WHERE ticket_id = ?", UUID.class, id))
+                .isEqualTo(assignee);
+        assertThat(notifications(id)).isZero();
+        db.update("DELETE FROM project_membership WHERE user_id = ?", assignee);
+        db.update("DELETE FROM user_role WHERE user_id = ?", assignee);
+        db.update("DELETE FROM app_user WHERE id = ?", assignee);
+    }
+
+    @Test
+    void AC_020_4_job02TellsTheProjectManagersOncePerDueDateAcrossRuns() {
+        UUID near = dueTicket("SRC-557-D1", "PENDING_REVIEW", "2026-12-10");
+        UUID far = dueTicket("SRC-557-D2", "PENDING_REVIEW", "2026-12-11");
+        UUID today = dueTicket("SRC-557-D3", "PENDING_REVIEW", "2026-12-09");
+        UUID notPending = dueTicket("SRC-557-D4", "CHANGES_REQUESTED", "2026-12-10");
+
+        ReviewExpiryJobHandler handler = jobHandler(context.getBean(ReviewDeadlineNotifier.class));
+        handler.run(new ReviewExpiryJobRequest(ACME, 1));
+        handler.run(new ReviewExpiryJobRequest(ACME, 1));
+
+        assertThat(row(near))
+                .containsEntry("recipient_account_id", manager)
+                .containsEntry("type", "REVIEW_DEADLINE_NEAR")
+                .containsEntry("target_type", "SOLUTION")
+                .containsEntry("target_key", "SRC-557-D1")
+                .containsEntry("event_key", "deadline-near:" + near + ":2026-12-10");
+        assertThat(notifications(near)).isEqualTo(1);
+        assertThat(notifications(far)).isZero();
+        assertThat(notifications(today)).isZero();
+        assertThat(notifications(notPending)).isZero();
+    }
+
+    @Test
+    void AC_020_5_job02KeepsTheExpiryWhenNotifyThrowsAndDoesNotRetry() {
+        UUID overdue = dueTicket("SRC-557-D5", "PENDING_REVIEW", "2026-12-08");
+        UUID near = dueTicket("SRC-557-D6", "PENDING_REVIEW", "2026-12-10");
+        ReviewDeadlineNotifier failing = ticket -> {
+            throw new IllegalStateException("notification store is down");
+        };
+
+        jobHandler(failing).run(new ReviewExpiryJobRequest(ACME, 1));
+
+        assertThat(db.queryForObject("SELECT status FROM ticket WHERE ticket_id = ?", String.class, overdue))
+                .isEqualTo("EXPIRED");
+        assertThat(db.queryForObject("SELECT status FROM ticket WHERE ticket_id = ?", String.class, near))
+                .isEqualTo("PENDING_REVIEW");
+        assertThat(notifications(near)).isZero();
+        verifyNoInteractions(runtime);
+    }
+
+    private final JobRunrRuntime runtime = mock(JobRunrRuntime.class);
+
+    private ReviewExpiryJobHandler jobHandler(ReviewDeadlineNotifier notifier) {
+        WorkerTenantService workers = mock(WorkerTenantService.class);
+        when(workers.isWorkspaceActive(ACME)).thenReturn(true);
+        // 2026-12-09 12:00 UTC is Wednesday 19:00 in Asia/Ho_Chi_Minh.
+        Clock clock = Clock.fixed(Instant.parse("2026-12-09T12:00:00Z"), ZoneOffset.UTC);
+        return new ReviewExpiryJobHandler(
+                workers,
+                (workspace, action) -> tenant.runIn(workspace, action),
+                context.getBean(ReviewExpiryService.class),
+                context.getBean(ReviewDeadlineService.class),
+                notifier,
+                runtime,
+                clock);
+    }
+
+    private UUID dueTicket(String key, String status, String due) {
+        UUID id = ticket(key, status);
+        db.update("UPDATE ticket SET review_due_date = ?::date WHERE ticket_id = ?", due, id);
+        return id;
+    }
+
+    private void assign(UUID ticket, UUID assignee) {
+        tenant.runIn(ACME, () -> decisions.assignUpdate(REVIEWER_ID, Set.of(project), ticket, assignee));
+    }
+
+    /** An Active Resolver with a Project membership, so the assignee rules of AC-018.2 pass. */
+    private UUID resolver(String name) {
+        UUID id = UUID.randomUUID();
+        account(id, id + "@example.test", name);
+        db.update("INSERT INTO user_role (user_id, role, assigned_at) VALUES (?, 'TICKET_RESOLVER', now())", id);
+        db.update(
+                "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?, 'MEMBER')",
+                id,
+                project);
+        return id;
+    }
+
     private void decide(UUID ticket, Action action, String feedback) {
         tenant.runIn(ACME, () -> decisions.decide(REVIEWER_ID, Set.of(project), List.of(ticket), action, feedback));
     }
@@ -423,13 +653,17 @@ class NotificationSenderPortsIT {
     }
 
     private UUID ticket(String key) {
+        return ticket(key, "PENDING_REVIEW");
+    }
+
+    private UUID ticket(String key, String status) {
         return db.queryForObject("""
                 INSERT INTO ticket (source_ticket_id, project_id, source, status, writer_id, title, symptoms,
                                     root_cause, resolution_steps, scope, review_due_date)
-                VALUES (?, ?, 'SOLUTION_FORM', 'PENDING_REVIEW', ?, 'Login restored', 'Login failed', 'Token',
+                VALUES (?, ?, 'SOLUTION_FORM', ?, ?, 'Login restored', 'Login failed', 'Token',
                         'Refresh token', 'Users', '2026-12-31')
                 RETURNING ticket_id
-                """, UUID.class, key, project, writer);
+                """, UUID.class, key, project, status, writer);
     }
 
     private UUID decisionId(UUID ticket) {

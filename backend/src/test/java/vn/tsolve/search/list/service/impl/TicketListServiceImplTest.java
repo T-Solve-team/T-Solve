@@ -43,17 +43,21 @@ class TicketListServiceImplTest {
 
     @BeforeEach
     void scope() {
-        when(visibleScope.of(user)).thenReturn(new VisibleScope.Scope(Set.of(1L), Set.of(7L), Optional.of(WRITER_ID)));
+        when(visibleScope.of(user))
+                .thenReturn(new VisibleScope.Scope(Set.of(1L), Set.of(7L), Set.of(7L), Optional.of(WRITER_ID)));
     }
 
     @Test
-    void returnsEmptyPageForEmptyScope_AC_006_2() {
+    void queriesVisibleTicketsEvenWithoutMembershipOrWriter_AC_006_1() {
         when(visibleScope.of(user)).thenReturn(VisibleScope.Scope.empty());
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenAnswer(invocation ->
+                        org.springframework.data.domain.Page.empty(invocation.getArgument(1, Pageable.class)));
         var page = service.list(user, query(null, null, null, null, 2, 10, null));
         assertThat(page.getNumber()).isEqualTo(2);
         assertThat(page.getSize()).isEqualTo(10);
         assertThat(page.getContent()).isEmpty();
-        verifyNoInteractions(repository, mapper);
+        verify(repository).findAll(any(Specification.class), any(Pageable.class));
     }
 
     @Test
@@ -69,14 +73,13 @@ class TicketListServiceImplTest {
     }
 
     @Test
-    void outsideDepartmentNarrowsEvenManagedProjects_AC_006_4() {
+    void appliesAnyDepartmentFilterWithinTicketVisibility_AC_006_4() {
         UUID department = UUID.randomUUID();
-        when(repository.findDepartmentId(department)).thenReturn(Optional.of(99L));
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<SearchTicket>(List.of()));
         var page = service.list(user, query(null, department.toString(), null, null, null, null, null));
         assertThat(page.getContent()).isEmpty();
-        verify(repository).findDepartmentId(department);
-        org.mockito.Mockito.verifyNoMoreInteractions(repository);
-        verifyNoInteractions(mapper);
+        verify(repository).findAll(any(Specification.class), any(Pageable.class));
     }
 
     @Test
@@ -185,6 +188,24 @@ class TicketListServiceImplTest {
         verify(repository).count(any(Specification.class));
     }
 
+    @Test
+    void acceptsTheNeedsUpdateStatusAndTheUpdateSource_AC_006_9_AC_005_1() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<SearchTicket>(List.of()));
+        service.list(user, query(null, null, "UPDATE", "NEEDS_UPDATE", null, null, null));
+        verify(repository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    void acceptsDraftAsAContractStatus_AC_006_9() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<SearchTicket>(List.of()));
+
+        service.list(user, query(null, null, null, "DRAFT", null, null, null));
+
+        verify(repository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
     private static Stream<TicketListQuery> invalidQueries() {
         return Stream.of(
                 query(null, "bad", null, null, null, null, null),
@@ -201,6 +222,6 @@ class TicketListServiceImplTest {
 
     private static TicketListQuery query(
             String keyword, String department, String source, String status, Integer page, Integer size, String sort) {
-        return new TicketListQuery(keyword, department, source, status, page, size, sort);
+        return new TicketListQuery(keyword, department, null, source, status, null, null, page, size, sort);
     }
 }

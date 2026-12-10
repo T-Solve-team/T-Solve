@@ -41,13 +41,13 @@ class TicketSearchServiceImplTest {
     private final TicketSearchServiceImpl service = new TicketSearchServiceImpl(visibleScope, ranking, logs);
     private final TSolveUser user =
             new TSolveUser(UUID.randomUUID(), "writer@example.test", "Writer", Set.of(Role.TICKET_RESOLVER));
-    private final VisibleScope.Scope scope = new VisibleScope.Scope(Set.of(7L), Set.of(), Optional.empty());
+    private final VisibleScope.Scope scope = new VisibleScope.Scope(Set.of(7L), Set.of(), Set.of(), Optional.empty());
 
     @Test
     void returnsResultsWhenSearchLogFailsWithoutLoggingQuery_BUG_156() {
         String privateQuery = "private-query-8483";
-        Page<TicketSearchResultResponse> page = new PageImpl<>(
-                List.of(new TicketSearchResultResponse(UUID.randomUUID(), "VPN", null, null, "excerpt", null, null)));
+        Page<TicketSearchResultResponse> page = new PageImpl<>(List.of(new TicketSearchResultResponse(
+                UUID.randomUUID(), "VPN", null, null, "PUBLISHED", "DEPARTMENT", "excerpt", null, 0, null)));
         when(visibleScope.of(user)).thenReturn(scope);
         when(ranking.rank(any(), any(), any(), any(), any())).thenReturn(new RankedPage(page, false));
         doThrow(new DataAccessResourceFailureException(privateQuery))
@@ -58,7 +58,10 @@ class TicketSearchServiceImplTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            assertThat(service.search(user, TicketSearchQuery.parse(privateQuery, null, null, null, null, null, null)))
+            assertThat(service.search(
+                            user,
+                            TicketSearchQuery.parse(
+                                    privateQuery, null, null, null, null, null, null, null, null, null, null)))
                     .isSameAs(page);
             verify(logs).log(user.id(), null, privateQuery, "WEB", 1, false);
             assertThat(appender.list).singleElement().satisfies(event -> {
@@ -82,19 +85,25 @@ class TicketSearchServiceImplTest {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             PageRequest page = call.getArgument(4);
-            TicketSearchResultResponse row =
-                    new TicketSearchResultResponse(UUID.randomUUID(), "VPN", null, null, "excerpt", null, null);
+            TicketSearchResultResponse row = new TicketSearchResultResponse(
+                    UUID.randomUUID(), "VPN", null, null, "PUBLISHED", "DEPARTMENT", "excerpt", null, 0, null);
             return new RankedPage(new PageImpl<>(List.of(row), page, 43), true);
         });
         var first = service.search(
-                user, TicketSearchQuery.parse("  VPN  ", department.toString(), "CSV", null, null, null, null));
+                user,
+                TicketSearchQuery.parse(
+                        "  VPN  ", department.toString(), null, "CSV", null, null, null, null, null, null, null));
         assertThat(first.getTotalElements()).isEqualTo(43);
-        service.search(user, TicketSearchQuery.parse("VPN", department.toString(), "CSV", null, null, "1", "20"));
+        service.search(
+                user,
+                TicketSearchQuery.parse(
+                        "VPN", department.toString(), null, "CSV", null, null, null, null, null, "1", "20"));
         verify(logs).log(user.id(), department.toString(), "VPN", "WEB", 43, true);
 
         when(ranking.rank(any(), any(), any(), any(), any()))
                 .thenReturn(new RankedPage(Page.empty(PageRequest.of(0, 20)), false));
-        service.search(user, TicketSearchQuery.parse("nothing", null, null, null, null, null, null));
+        service.search(
+                user, TicketSearchQuery.parse("nothing", null, null, null, null, null, null, null, null, null, null));
         verify(logs).log(user.id(), null, "nothing", "WEB", 0, false);
         verifyNoMoreInteractions(logs);
         verify(visibleScope, times(3)).of(user);
@@ -111,7 +120,9 @@ class TicketSearchServiceImplTest {
         appender.start();
         root.addAppender(appender);
         try {
-            service.search(user, TicketSearchQuery.parse(privateQuery, null, null, null, null, null, null));
+            service.search(
+                    user,
+                    TicketSearchQuery.parse(privateQuery, null, null, null, null, null, null, null, null, null, null));
             assertThat(appender.list)
                     .noneMatch(event -> event.getFormattedMessage().contains(privateQuery));
             verify(ranking).rank(eq(privateQuery), eq(privateQuery), any(), eq(scope), any());

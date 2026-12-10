@@ -73,7 +73,7 @@ describe('Review History', () => {
       'Needs update',
       'Still right',
     ])
-      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(within(screen.getByRole('table')).getByText(label)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     const rows = within(screen.getByRole('table'))
@@ -201,6 +201,7 @@ describe('Review History', () => {
     });
     await screen.findByRole('button', { name: 'Approve' });
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(reviewStore.history).toHaveLength(1));
     expect(
       view.queryClient.getQueryState(

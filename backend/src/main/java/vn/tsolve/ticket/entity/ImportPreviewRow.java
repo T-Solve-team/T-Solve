@@ -70,6 +70,9 @@ public class ImportPreviewRow {
     @Column(nullable = false, updatable = false, columnDefinition = "jsonb")
     private List<IssueComment> comments = List.of();
 
+    @Column(name = "has_security_level", nullable = false)
+    private boolean hasSecurityLevel;
+
     protected ImportPreviewRow() {}
 
     public ImportPreviewRow(Long previewId, int rowNo, Values values, List<RowError> errors, ImportType importType) {
@@ -91,9 +94,21 @@ public class ImportPreviewRow {
     /** One pulled Jira issue: the snapshot of AC-001.2, Needs Solution until its Solution is written. */
     public static ImportPreviewRow jiraIssue(
             Long previewId, int rowNo, Values values, String sourceUrl, List<IssueComment> comments) {
+        return jiraIssue(previewId, rowNo, values, sourceUrl, comments, false);
+    }
+
+    /** One pulled Jira issue, including whether Jira reported a security level (AC-001.2, AC-011.2). */
+    public static ImportPreviewRow jiraIssue(
+            Long previewId,
+            int rowNo,
+            Values values,
+            String sourceUrl,
+            List<IssueComment> comments,
+            boolean hasSecurityLevel) {
         ImportPreviewRow row = new ImportPreviewRow(previewId, rowNo, values, List.of(), ImportType.WITHOUT_SOLUTION);
         row.sourceUrl = sourceUrl;
         row.comments = List.copyOf(comments);
+        row.hasSecurityLevel = hasSecurityLevel;
         return row;
     }
 
@@ -187,5 +202,9 @@ public class ImportPreviewRow {
 
     public List<RowError> getErrors() {
         return errors;
+    }
+
+    public boolean hasSecurityLevel() {
+        return hasSecurityLevel;
     }
 }

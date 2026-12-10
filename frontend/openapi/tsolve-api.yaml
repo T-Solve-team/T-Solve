@@ -44,6 +44,10 @@ tags:
     description: Knowledge Dashboard figures, screen 9.1.
   - name: notification
     description: The bell and the notification list of the signed-in Account (notification STORY-002, STORY-003).
+  - name: knowledge-gap
+    description: Knowledge gaps, topics of questions the knowledge could not answer (knowledge-gap STORY-003 to STORY-007).
+  - name: issue-assist
+    description: Issue Assist actions on Jira issues (tracker STORY-021).
 paths:
   /api/v1/wiki/spaces/{spaceId}/settings:
     get:
@@ -1615,6 +1619,151 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/reports:
+    post:
+      tags: [tickets]
+      operationId: reportTicketOutdated
+      summary: Report a Published Solution as outdated or wrong (STORY-012).
+      description: |
+        Ticket Resolver or Project Manager who may open the Published Ticket (AC-008.1).
+        Stores the report, moves the Ticket to Needs update and records one NEEDS_UPDATE decision in one transaction.
+        400 MSG01/MSG02 on missing, blank or >1,000-character reason; 404 MSG04 unknown Ticket;
+        403 MSG08 caller may not open it; 409 MSG06 Ticket is not Published.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketReportRequest' }
+      responses:
+        '201':
+          description: Report stored and Ticket moved to Needs update.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/versions:
+    post:
+      tags: [tickets]
+      operationId: startSolutionUpdate
+      summary: Start Update Solution on a Needs update Ticket (STORY-013).
+      description: |
+        Writer of the Ticket, the person assigned to update it, or a Project Manager of its Project (D47).
+        In one transaction creates the Draft of the next version (copy of the fields of D48, the caller as writer),
+        moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_UPDATE audit entry.
+        404 MSG04 unknown Ticket; 403 MSG08 caller not allowed; 409 MSG06 Ticket not in Needs update or a newer
+        version is already open.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: The Draft was created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketVersionCreated' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/draft:
+    put:
+      tags: [tickets]
+      operationId: saveSolutionUpdateDraft
+      summary: Save a Draft of Update Solution (STORY-013).
+      description: |
+        Writer of the Draft only. Stores title, description, resolved date and the five Solution sections without
+        checking required sections; the Draft stays a Draft. 400 MSG02 title or description too long;
+        403 MSG08 not the writer; 404 MSG04 unknown Ticket; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketDraftRequest' }
+      responses:
+        '204':
+          description: The Draft was saved.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [tickets]
+      operationId: abandonSolutionUpdateDraft
+      summary: Abandon a Draft of Update Solution (STORY-013).
+      description: |
+        Writer of the Draft or a Project Manager of its Project. Deletes the Draft and moves the old Ticket from
+        Unpublished back to Needs update in one transaction. 403 MSG08; 404 MSG04; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: The Draft was deleted.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/submit:
+    post:
+      tags: [tickets]
+      operationId: submitSolutionUpdateDraft
+      summary: Submit a Draft of Update Solution for review (STORY-013).
+      description: |
+        Writer of the Draft only. Checks the Draft as a Solution (Root cause and Resolution steps required, at most
+        10,000 characters in all) and moves it to Pending review with the review due date of its Project; publishes
+        nothing. 400 MSG01/MSG02; 403 MSG08; 404 MSG04; 409 MSG06 the Ticket is not a Draft.
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: The Draft is now Pending review.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/ai-review:
     post:
       tags: [review]
@@ -2057,7 +2206,10 @@ paths:
       tags: [review]
       operationId: approveTickets
       summary: Approves and publishes the tickets (MSG14).
-      description: Frontend proposal. Validate and authorize the entire unique 1–500 UUID batch before applying any decision; retain mock history and immutable Ticket content.
+      description: |
+        Validate and authorize the entire unique 1–500 UUID batch before applying any decision. Eligible sources are
+        SOLUTION_FORM and UPDATE. When `useForWholeCompany` is true, widens each approved Ticket whose Solution scope
+        is DEPARTMENT to COMPANY in the same transaction; PROJECT and COMPANY stay unchanged (STORY-016, D-R2).
       requestBody:
         required: true
         content:
@@ -2086,7 +2238,10 @@ paths:
       tags: [review]
       operationId: rejectTickets
       summary: Rejects the tickets with one reason (MSG15 confirm, MSG16 result).
-      description: Frontend proposal. Reject the entire batch on any validation, authorization, missing or stale Ticket; retain the entered reason in mock history.
+      description: |
+        Reject the entire batch on any validation, authorization, missing or stale Ticket. Eligible sources are
+        SOLUTION_FORM and UPDATE. Rejecting an UPDATE Ticket returns the Ticket it replaces to NEEDS_UPDATE in the
+        same transaction; if that fails, the entire Reject rolls back (STORY-016, AC-016.2, AC-016.7).
       requestBody:
         required: true
         content:
@@ -3284,6 +3439,20 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/chatbot/issue-access:
+    get:
+      tags: [chatbot]
+      operationId: getChatbotIssueAccess
+      summary: Check whether the signed-in user has a linked Jira account.
+      responses:
+        '200':
+          description: Whether the user's account matches a Jira account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatbotIssueAccess'
+        '401':
+          $ref: '#/components/responses/Problem'
   /api/v1/chatbot/answers/{answerId}/issue-draft:
     parameters:
       - name: answerId
@@ -3374,7 +3543,7 @@ paths:
     get:
       tags: [tickets]
       operationId: getTickets
-      summary: One page of the tickets the user may see (UC-27; Published tickets of own Departments plus own tickets).
+      summary: One page of the Solutions the user may see (UC-27; searchable by Solution scope plus own or managed-Project tickets).
       parameters:
         - name: keyword
           in: query
@@ -3388,6 +3557,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: projectId
+          in: query
+          description: One Project; omitted = every Project the user may see.
+          schema:
+            type: string
+            format: uuid
         - name: source
           in: query
           schema:
@@ -3396,6 +3571,16 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/TicketStatus'
+        - name: scope
+          in: query
+          schema:
+            $ref: '#/components/schemas/SolutionScope'
+        - name: mine
+          in: query
+          description: True keeps only Solutions written by the signed-in user.
+          schema:
+            type: boolean
+            default: false
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
         - $ref: '#/components/parameters/Sort'
@@ -3414,11 +3599,27 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/tickets/filter-options:
+    get:
+      tags: [tickets]
+      operationId: getSolutionFilterOptions
+      summary: Distinct Projects and Departments of the Solutions the user may see (STORY-013).
+      responses:
+        '200':
+          description: Projects and Departments sorted by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SolutionFilterOptions'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/search/tickets:
     get:
       tags: [search]
       operationId: searchTickets
-      summary: One page of the Published tickets of the user's Departments that match a query, ranked by relevance (UC-26).
+      summary: One page of the Published and Needs update Solutions usable by the user that match a query, ranked by relevance (UC-26).
       parameters:
         - name: q
           in: query
@@ -3434,10 +3635,31 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: projectId
+          in: query
+          description: One Project; omitted = every Project usable by the user.
+          schema:
+            type: string
+            format: uuid
         - name: source
           in: query
           schema:
             $ref: '#/components/schemas/TicketSource'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PUBLISHED, NEEDS_UPDATE]
+        - name: scope
+          in: query
+          schema:
+            $ref: '#/components/schemas/SolutionScope'
+        - name: mine
+          in: query
+          description: True keeps only Solutions written by the signed-in user.
+          schema:
+            type: boolean
+            default: false
         - name: resolvedFrom
           in: query
           description: First resolved day, included.
@@ -3554,6 +3776,40 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}/wrong-mark:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        description: The Jira issue key, unique within this Workspace.
+        schema: { type: string, maxLength: 50 }
+    post:
+      tags: [triage]
+      operationId: markSuggestionWrong
+      summary: Marks the suggestion of an issue wrong, once per Resolver of its Project (triage STORY-008).
+      description: >
+        Stores one mark per Ticket source of the suggestion and signals ticket-review per Ticket. Checks in order:
+        400 MSG01 (reason missing or unknown, OTHER without text), 400 MSG02 (text over 500 characters), 404 MSG04
+        (no suggestion result), 403 MSG08 (not a Resolver of the issue's Project), 409 MSG06 (no suggested solution,
+        or already marked by the caller).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WrongMarkRequest' }
+      responses:
+        '201':
+          description: The mark is stored.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/feedback:
     parameters:
       - name: ticketId
@@ -3582,6 +3838,274 @@ paths:
         '403':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps:
+    get:
+      tags: [knowledge-gap]
+      operationId: listKnowledgeGaps
+      summary: Knowledge gaps the caller may see (knowledge-gap STORY-003, AC-003.2 to AC-003.4, AC-003.10).
+      description: |
+        Roles PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER, else 403 MSG08. Filters combine with AND.
+        Ordered by the signal count of the last 30 days (highest first), then last signal time (newest first),
+        then id. `size` above 100 is read as 100 (not refused). A bad parameter returns 400 MSG06.
+      parameters:
+        - name: status
+          in: query
+          description: OPEN (default), CLOSED or ALL.
+          schema:
+            type: string
+            enum: [OPEN, CLOSED, ALL]
+            default: OPEN
+        - name: assignedToMe
+          in: query
+          description: Only Knowledge gaps assigned to the caller.
+          schema:
+            type: boolean
+            default: false
+        - name: departmentId
+          in: query
+          description: One Department id, or the word `none` for Knowledge gaps with No Department.
+          schema:
+            type: string
+            pattern: '^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page of Knowledge gaps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/departments:
+    get:
+      tags: [knowledge-gap]
+      operationId: listKnowledgeGapDepartments
+      summary: Departments to filter the Knowledge gaps by (knowledge-gap AC-003.7).
+      description: The `id` is null for the entry that stands for No Department.
+      responses:
+        '200':
+          description: Departments the caller may filter by.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KnowledgeGapDepartment'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/assignees:
+    get:
+      tags: [knowledge-gap]
+      operationId: searchKnowledgeGapAssignees
+      summary: Active Accounts a Knowledge gap can be assigned to (knowledge-gap AC-004.4).
+      description: >
+        Active Accounts holding PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER whose name or email matches `q`;
+        at most 20.
+      parameters:
+        - name: q
+          in: query
+          description: Part of a name or email.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching Accounts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KnowledgeGapAssignee'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/{gapId}:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [knowledge-gap]
+      operationId: getKnowledgeGap
+      summary: One Knowledge gap with its examples and link (knowledge-gap AC-003.5, AC-003.9).
+      description: An unknown Knowledge gap, one outside the caller's scope and a non-UUID id all answer 404 MSG04.
+      responses:
+        '200':
+          description: The Knowledge gap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapDetail'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/{gapId}/assignment:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [knowledge-gap]
+      operationId: assignKnowledgeGap
+      summary: Assigns a Knowledge gap with a due date (knowledge-gap STORY-004).
+      description: |
+        Project Manager or Knowledge Manager of the Knowledge gap only. 400 MSG01 (missing field), 400 MSG_NEW_KG_1
+        (due date in the past), 400 MSG06 (assignee not eligible), 403 MSG08, 404 MSG04, 409 MSG_NEW_KG_2 (closed).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignKnowledgeGapRequest'
+      responses:
+        '200':
+          description: The Knowledge gap after the assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapDetail'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/{gapId}/title:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [knowledge-gap]
+      operationId: renameKnowledgeGap
+      summary: Renames a Knowledge gap (knowledge-gap STORY-007).
+      description: |
+        The trimmed title has 1 to 120 characters: 400 MSG01 (empty), 400 MSG02 (longer than 120). Project Manager or
+        Knowledge Manager only: 403 MSG08, 404 MSG04.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameKnowledgeGapRequest'
+      responses:
+        '200':
+          description: The Knowledge gap with its new title.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapDetail'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/knowledge-gaps/{gapId}/close:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [knowledge-gap]
+      operationId: closeKnowledgeGap
+      summary: Closes a Knowledge gap by linking a Solution or a Wiki page (knowledge-gap STORY-005).
+      description: |
+        The assignee or a manager of the Knowledge gap only. 400 MSG01 (missing field), 400 MSG_NEW_KG_3 (the link
+        is not a Published Solution or Wiki page the caller can open), 403 MSG08, 404 MSG04, 409 MSG_NEW_KG_2
+        (already closed).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseKnowledgeGapRequest'
+      responses:
+        '200':
+          description: The closed Knowledge gap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGapDetail'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}/resolver:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        description: The Jira issue key, e.g. ITSUP-1031.
+        schema:
+          type: string
+          maxLength: 50
+          pattern: '^[A-Z][A-Z0-9_]+-[0-9]+$'
+    put:
+      tags: [issue-assist]
+      operationId: reassignIssueResolver
+      summary: Reassigns the Issue's Resolver in Jira and records REASSIGNED (tracker AC-021.3, AC-021.4).
+      description: >
+        Signed-in Project Manager of the Issue's Project only; the target must be a Resolver of that Project,
+        else 403 MSG08 and nothing changes. Sets the Jira assignee outside any transaction; if Jira refuses or the
+        Resolver has no linked Jira account, keeps the Resolver in T-Solve, records ACTION_FAILED and notifies the
+        Project Managers (AC-021.5). Malformed issueKey = 400 MSG06; missing resolverId = 400 MSG01; unknown
+        issueKey = 404 MSG04; Jira unavailable = 503 MSG06.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReassignRequest'
+      responses:
+        '204':
+          description: Resolver reassigned.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
@@ -4126,6 +4650,7 @@ components:
           PROJECT_MEMBER_CHANGE,
           FOLDER_CHANGE,
           KNOWLEDGE_SOURCE_CHANGE,
+          WORKSPACE_RESTORED,
         ]
     AuditEntry:
       type: object
@@ -4421,7 +4946,7 @@ components:
       enum: [PROJECT_MANAGER, MEMBER]
     TicketSource:
       type: string
-      enum: [SOLUTION_FORM, JIRA_IMPORT, CSV, MANUAL]
+      enum: [SOLUTION_FORM, JIRA_IMPORT, CSV, MANUAL, UPDATE]
     UserSummary:
       type: object
       required: [id, fullName, email]
@@ -4893,6 +5418,16 @@ components:
         reviewDueDate:
           type: string
           format: date-time
+        solutionScope:
+          $ref: '#/components/schemas/SolutionScope'
+        version:
+          type: integer
+          minimum: 1
+          description: Version number of this Solution, starting at 1 (STORY-016).
+        replacesTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Previous version replaced by this Ticket, or null for version 1.
     NotificationType:
       type: string
       enum:
@@ -5054,7 +5589,7 @@ components:
             $ref: '#/components/schemas/ProjectRef'
     TicketStatus:
       type: string
-      enum: [PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED]
+      enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED, NEEDS_UPDATE]
     TicketProject:
       type: object
       required: [projectId, name]
@@ -5073,6 +5608,18 @@ components:
           format: uuid
         name:
           type: string
+    SolutionFilterOptions:
+      type: object
+      required: [projects, departments]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketProject'
+        departments:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketDepartment'
     TicketSummary:
       type: object
       required:
@@ -5084,6 +5631,9 @@ components:
           department,
           source,
           status,
+          solutionScope,
+          helpfulRate,
+          ratingCount,
           reviewDueDate,
           updatedAt,
         ]
@@ -5104,6 +5654,17 @@ components:
           $ref: '#/components/schemas/TicketSource'
         status:
           $ref: '#/components/schemas/TicketStatus'
+        solutionScope:
+          $ref: '#/components/schemas/SolutionScope'
+        helpfulRate:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+          description: Rounded percent of Helpful Feedback; null = no Feedback yet.
+        ratingCount:
+          type: integer
+          minimum: 0
+          description: Number of Feedback rows.
         reviewDueDate:
           type: [string, 'null']
           format: date-time
@@ -5123,7 +5684,19 @@ components:
           $ref: '#/components/schemas/PageMetadata'
     TicketSearchResult:
       type: object
-      required: [ticketId, title, project, department, excerpt, helpfulRate, resolvedAt]
+      required:
+        [
+          ticketId,
+          title,
+          project,
+          department,
+          status,
+          solutionScope,
+          excerpt,
+          helpfulRate,
+          ratingCount,
+          resolvedAt,
+        ]
       properties:
         ticketId:
           type: string
@@ -5134,6 +5707,11 @@ components:
           $ref: '#/components/schemas/TicketProject'
         department:
           $ref: '#/components/schemas/TicketDepartment'
+        status:
+          type: string
+          enum: [PUBLISHED, NEEDS_UPDATE]
+        solutionScope:
+          $ref: '#/components/schemas/SolutionScope'
         excerpt:
           type: string
           description: Short excerpt of the Symptoms and Resolution steps, plain text.
@@ -5142,6 +5720,10 @@ components:
           minimum: 0
           maximum: 100
           description: Rounded percent of Helpful Feedback; null = no Feedback yet.
+        ratingCount:
+          type: integer
+          minimum: 0
+          description: Number of Feedback rows.
         resolvedAt:
           type: [string, 'null']
           format: date-time
@@ -5184,6 +5766,18 @@ components:
         documentId: { type: string, format: uuid }
         title: { type: string }
         isAvailable: { type: boolean }
+    WrongMarkRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [NOT_RELEVANT, OUTDATED, INCORRECT, OTHER]
+        text:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: Required for OTHER; stored as given with another reason.
     SuggestionResultDetail:
       type: object
       required: [issueKey, jiraIssueUrl, project, createdAt, ticketSourceCount, wikiSourceCount, suggestedSolutionExcerpt, reporterAnswer, suggestedSolution, wikiSources]
@@ -5255,6 +5849,12 @@ components:
           items:
             type: string
             format: uuid
+        useForWholeCompany:
+          type: [boolean, 'null']
+          default: false
+          description: >
+            When true, widens each approved Ticket whose Solution scope is DEPARTMENT to COMPANY in the same
+            transaction; PROJECT and COMPANY stay unchanged (STORY-016, D-R2). Null or omitted means false.
     RejectTicketsRequest:
       type: object
       required: [ticketIds, reason]
@@ -5336,6 +5936,10 @@ components:
         filename: { type: string }
         sizeBytes: { type: integer, minimum: 0 }
         url: { type: [string, 'null'] }
+    SolutionScope:
+      type: string
+      description: Where a Solution may be used (STORY-011, D52).
+      enum: [DEPARTMENT, COMPANY, PROJECT]
     ReviewTicketDetail:
       type: object
       description: Frontend proposal; read-only content, author identity and review state. Does not implement production audit or Jira delivery.
@@ -5371,6 +5975,11 @@ components:
         sourceLink: { type: [string, 'null'] }
         source: { $ref: '#/components/schemas/TicketSource' }
         status: { $ref: '#/components/schemas/TicketStatus' }
+        solutionScope: { $ref: '#/components/schemas/SolutionScope' }
+        updateAssigneeId:
+          type: [string, 'null']
+          format: uuid
+          description: Account UUID assigned to update this Ticket while in Needs update; null when unassigned.
         authorId: { type: [string, 'null'], format: uuid }
         authorName: { type: [string, 'null'] }
         reviewDueDate: { type: [string, 'null'], format: date-time }
@@ -5381,7 +5990,70 @@ components:
         lastReviewComment: { type: [string, 'null'] }
         canDecide:
           type: boolean
-          description: Whether the current user may decide this pending Solution Form ticket in its managed Project.
+          description: Whether the current user may decide this pending Solution Form or Update ticket in its managed Project.
+        reports:
+          type: array
+          description: Reports that this Solution is outdated or wrong (STORY-012, AC-012.5).
+          items: { $ref: '#/components/schemas/TicketReport' }
+        version:
+          type: integer
+          minimum: 1
+          description: Version number of this Solution, starting at 1 (STORY-013, AC-013.12).
+        replacesTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Previous version replaced by this Ticket, or null for version 1.
+        replacedByTicketId:
+          type: [string, 'null']
+          format: uuid
+          description: Newer version that replaced this Ticket, or null when none replaces it.
+        versions:
+          type: array
+          description: Versions of this Ticket's chain visible to the caller, oldest first (AC-013.12).
+          items: { $ref: '#/components/schemas/TicketVersionSummary' }
+    TicketVersionSummary:
+      type: object
+      description: One version in a Ticket's version chain (STORY-013, AC-013.12).
+      required: [ticketId, version, status, writer, createdAt]
+      properties:
+        ticketId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/TicketStatus' }
+        writer: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    TicketReport:
+      type: object
+      required: [reporter, reportedAt, reason]
+      properties:
+        reporter: { type: string }
+        reportedAt: { type: string, format: date-time }
+        reason: { type: string }
+    TicketReportRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '\S'
+    TicketVersionCreated:
+      type: object
+      required: [ticketId]
+      properties:
+        ticketId: { type: string, format: uuid }
+    TicketDraftRequest:
+      type: object
+      description: Fields a writer saves in a Draft of Update Solution; nothing is required here, Submit checks.
+      properties:
+        title: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 10000 }
+        resolvedDate: { type: string, format: date }
+        symptoms: { type: string }
+        rootCause: { type: string }
+        resolutionSteps: { type: string }
+        workaround: { type: string }
+        scope: { type: string }
     AiReviewFinding:
       type: object
       description: One advisory finding of AI check (STORY-015); plain text, never stored.
@@ -6136,6 +6808,9 @@ components:
           description: >-
             A short AI-written name for a new conversation (chatbot AC-009.9); only on the answer to a first
             question that the classifier named. The server also stores it as the conversation title (AC-013.1), else the question.
+        jiraIssue:
+          description: The created Jira issue, present only on a saved conversation turn when the Jira site is readable.
+          $ref: '#/components/schemas/ChatbotJiraIssue'
     ChatbotCitation:
       description: A source of an answer. A ticket source carries only its Solution, never the ticket's details (GBR-36).
       oneOf:
@@ -6173,7 +6848,7 @@ components:
           $ref: '#/components/schemas/CitedSolution'
     CitedSolution:
       type: object
-      required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability]
+      required: [symptoms, rootCause, resolutionSteps, workaround, scopeOfApplicability, status]
       properties:
         symptoms:
           type: [string, 'null']
@@ -6185,6 +6860,9 @@ components:
           type: [string, 'null']
         scopeOfApplicability:
           type: [string, 'null']
+        status:
+          type: string
+          enum: [PUBLISHED, NEEDS_UPDATE]
     ChatbotRating:
       type: object
       required: [rating]
@@ -6201,6 +6879,12 @@ components:
           items:
             type: string
             format: uuid
+    ChatbotIssueAccess:
+      type: object
+      required: [jiraAccountMatched]
+      properties:
+        jiraAccountMatched:
+          type: boolean
     ChatbotIssueDraft:
       type: object
       required: [summary, description, departmentId, departments]
@@ -6295,3 +6979,229 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FieldError'
+    KnowledgeGapStatus:
+      type: string
+      enum: [OPEN, CLOSED]
+    KnowledgeGapDepartment:
+      type: object
+      description: A Department of a Knowledge gap or filter option; `id` is null for No Department.
+      required: [id, name]
+      properties:
+        id:
+          type: [string, 'null']
+          format: uuid
+        name:
+          type: string
+    KnowledgeGapPerson:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Full name, else email.
+    KnowledgeGap:
+      type: object
+      required:
+        - id
+        - title
+        - department
+        - status
+        - reopened
+        - signalCount
+        - signalCountLast30Days
+        - lastSignalAt
+        - assignee
+        - dueDate
+        - overdue
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        department:
+          description: Null = No Department.
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapDepartment'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/KnowledgeGapStatus'
+        reopened:
+          type: boolean
+        signalCount:
+          type: integer
+        signalCountLast30Days:
+          type: integer
+        lastSignalAt:
+          type: string
+          format: date-time
+        assignee:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapPerson'
+            - type: 'null'
+        dueDate:
+          type: [string, 'null']
+          format: date
+        overdue:
+          type: boolean
+    KnowledgeGapPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/KnowledgeGap' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    KnowledgeGapExample:
+      type: object
+      required: [text, kind, occurredAt, issueKey]
+      properties:
+        text:
+          type: string
+        kind:
+          type: string
+          enum: [CHATBOT_WEB, CHATBOT_JIRA_APP, ISSUE]
+        occurredAt:
+          type: string
+          format: date-time
+        issueKey:
+          type: [string, 'null']
+          description: The Jira issue key of an ISSUE example; null otherwise.
+    KnowledgeGapLink:
+      type: object
+      required: [type, id, title]
+      properties:
+        type:
+          type: string
+          enum: [SOLUTION, WIKI_PAGE]
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+    KnowledgeGapDetail:
+      type: object
+      description: A Knowledge gap with its 5 newest examples and its link history.
+      required:
+        - id
+        - title
+        - department
+        - status
+        - reopened
+        - signalCount
+        - signalCountLast30Days
+        - lastSignalAt
+        - assignee
+        - dueDate
+        - overdue
+        - createdAt
+        - examples
+        - closedAt
+        - closedBy
+        - link
+        - reopenedAt
+        - previousLink
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        department:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapDepartment'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/KnowledgeGapStatus'
+        reopened:
+          type: boolean
+        signalCount:
+          type: integer
+        signalCountLast30Days:
+          type: integer
+        lastSignalAt:
+          type: string
+          format: date-time
+        assignee:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapPerson'
+            - type: 'null'
+        dueDate:
+          type: [string, 'null']
+          format: date
+        overdue:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        examples:
+          type: array
+          description: The 5 newest examples.
+          items: { $ref: '#/components/schemas/KnowledgeGapExample' }
+        closedAt:
+          type: [string, 'null']
+          format: date-time
+        closedBy:
+          type: [string, 'null']
+          description: Full name, else email.
+        link:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapLink'
+            - type: 'null'
+        reopenedAt:
+          type: [string, 'null']
+          format: date-time
+        previousLink:
+          anyOf:
+            - $ref: '#/components/schemas/KnowledgeGapLink'
+            - type: 'null'
+    KnowledgeGapAssignee:
+      type: object
+      required: [id, fullName, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
+        email:
+          type: string
+          format: email
+    AssignKnowledgeGapRequest:
+      type: object
+      required: [assigneeId, dueDate]
+      properties:
+        assigneeId:
+          type: string
+          format: uuid
+        dueDate:
+          type: string
+          format: date
+          description: yyyy-MM-dd, not before today in the Workspace's time zone.
+    RenameKnowledgeGapRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 120
+    CloseKnowledgeGapRequest:
+      type: object
+      required: [linkType, linkId]
+      properties:
+        linkType:
+          type: string
+          enum: [SOLUTION, WIKI_PAGE]
+        linkId:
+          type: string
+          format: uuid
+    ReassignRequest:
+      type: object
+      required: [resolverId]
+      properties:
+        resolverId:
+          type: string
+          format: uuid

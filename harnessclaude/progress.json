@@ -332,14 +332,17 @@
         "drop-legacy-solution-tables": "passing",
         "jira-import-workspace-account": "passing",
         "optional-solution-sections": "passing",
-        "issue-assist-ticket-schema": "pending",
-        "solution-scope": "pending",
-        "needs-update-report": "pending",
-        "update-solution-backend": "pending",
-        "solution-versions-detail": "pending",
-        "update-solution-web": "pending"
+        "issue-assist-ticket-schema": "evaluating",
+        "solution-scope": "evaluating",
+        "needs-update-report": "evaluating",
+        "update-solution-backend": "evaluating",
+        "solution-versions-detail": "evaluating",
+        "update-solution-web": "evaluating",
+        "scope-aware-ticket-detail": "pending",
+        "solution-uses": "pending",
+        "solution-uses-tracker": "pending"
       },
-      "lastUpdated": "2026-12-06T17:35:41.259Z",
+      "lastUpdated": "2026-12-08T19:58:00.686Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
@@ -379,24 +382,24 @@
         "ticket-detail-feedback": "evaluating",
         "search-start-layout": "evaluating",
         "nullable-sections": "passing",
-        "feedback-event-counts": "pending",
-        "member-project-scope": "pending",
-        "solutions-contract-mocks": "pending",
-        "solutions-table": "pending",
-        "solutions-search": "pending",
-        "solutions-list-scope": "pending",
-        "solutions-search-scope": "pending",
-        "solutions-filter-options": "pending",
-        "retrieval-solution-scope": "pending",
-        "similar-solutions": "pending"
+        "feedback-event-counts": "evaluating",
+        "member-project-scope": "evaluating",
+        "solutions-contract-mocks": "evaluating",
+        "solutions-table": "evaluating",
+        "solutions-search": "evaluating",
+        "solutions-list-scope": "evaluating",
+        "solutions-search-scope": "evaluating",
+        "solutions-filter-options": "evaluating",
+        "retrieval-solution-scope": "evaluating",
+        "similar-solutions": "evaluating"
       },
-      "lastUpdated": "2026-12-08T10:13:37.450Z",
+      "lastUpdated": "2026-12-09T08:15:43.899Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "8f9146c1a38397eaf17de32bd3f8607b8b3ebb53"
+        "default": "1f6db2cdbc2d0b23a8ddd5382b1c286b4aa09c9e"
       }
     },
     "triage": {
@@ -410,12 +413,12 @@
         "jira-site": "passing",
         "managed-projects": "passing",
         "issue-classification": "pending",
-        "suggestion-wrong-mark": "pending",
+        "suggestion-wrong-mark": "evaluating",
         "issue-assist-api": "pending",
         "issue-assist-screen": "pending",
         "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-12-05T18:26:52.407Z",
+      "lastUpdated": "2026-12-09T09:31:42.401Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -462,7 +465,10 @@
         "answer-sources": "passing",
         "rag-eval-runner": "passing",
         "nullable-cited-sections": "passing",
-        "answer-quality-kan-492": "evaluating"
+        "answer-quality-kan-492": "evaluating",
+        "needs-update-citations": "evaluating",
+        "issue-access-api": "evaluating",
+        "create-issue-ui": "evaluating"
       },
       "lastUpdated": "2026-12-08T10:13:47.444Z",
       "branch": "feat/chatbot",
@@ -470,7 +476,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "6277172b4ad06907d75c649c6c4b36fd8f5661e4"
+        "default": "2a534818e83ef72d109efcc49260ac859eacdd3c"
       }
     },
     "jira-app": {
@@ -541,9 +547,10 @@
         "dashboard-page": "passing",
         "dashboard-sections": "passing",
         "jira-questions-gap": "evaluating",
-        "knowledge-source-audit-action": "evaluating"
+        "knowledge-source-audit-action": "evaluating",
+        "tenant-audit-log": "evaluating"
       },
-      "lastUpdated": "2026-12-07T17:55:01.489Z",
+      "lastUpdated": "2026-12-09T15:23:54.457Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -668,15 +675,20 @@
         "solution-draft": "passing",
         "solution-rewrite": "passing",
         "solution-review-fixes": "passing",
-        "draft-leaves-unknown-empty": "passing"
+        "draft-leaves-unknown-empty": "passing",
+        "draft-on-resolve": "evaluating",
+        "merge-candidate": "evaluating",
+        "sensitive-data-scan": "evaluating",
+        "batch-ai-fill": "evaluating",
+        "ai-calls-counter": "pending"
       },
-      "lastUpdated": "2026-11-27T12:12:11.102Z",
+      "lastUpdated": "2026-12-09T14:55:33.051Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "54224653b22b6612f6a8aa2c9198e9a749b942cc"
+        "default": "0f849acf7a7d4ad2007503a574a853be0bc4800b"
       }
     },
     "tracker": {
@@ -704,9 +716,22 @@
         "jira-project-read": "passing",
         "jira-gateway-bearer": "evaluating",
         "suggestion-web-jobs": "evaluating",
-        "issue-comments-read": "passing"
+        "issue-comments-read": "passing",
+        "issue-assist-timeline": "evaluating",
+        "issue-assist-ports": "evaluating",
+        "jira-issue-assign": "evaluating",
+        "issue-handover": "evaluating",
+        "issue-reassign": "evaluating",
+        "duplicate-confirm": "evaluating",
+        "duplicate-dismiss": "evaluating",
+        "jira-countdown-client": "evaluating",
+        "countdown-schedule": "pending",
+        "countdown-stops": "pending",
+        "countdown-reminder": "pending",
+        "countdown-close": "pending",
+        "countdown-job": "pending"
       },
-      "lastUpdated": "2026-11-27T12:16:11.654Z",
+      "lastUpdated": "2026-12-10T13:01:52.746Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
@@ -743,14 +768,14 @@
         "jira-rejected-feedback": "passing",
         "ai-review-assist": "passing",
         "review-email-jira-link": "in-progress",
-        "review-update-version": "pending",
-        "review-whole-company": "pending",
-        "review-needs-update-signals": "pending",
-        "review-needs-update-api": "pending",
+        "review-update-version": "evaluating",
+        "review-whole-company": "evaluating",
+        "review-needs-update-signals": "evaluating",
+        "review-needs-update-api": "evaluating",
         "review-needs-update-tab": "evaluating",
-        "review-tabs": "pending"
+        "review-tabs": "evaluating"
       },
-      "lastUpdated": "2026-12-08T12:35:02.016Z",
+      "lastUpdated": "2026-12-08T17:51:02.507Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
@@ -784,10 +809,40 @@
       }
     },
     "knowledge-gap": {
-      "status": "decomposed",
-      "currentPhase": "decompose",
-      "features": {},
-      "lastUpdated": "2026-12-05T10:47:58.982Z"
+      "status": "implementing",
+      "currentPhase": "implement",
+      "features": {
+        "kg-contract": "evaluating",
+        "kg-schema": "evaluating",
+        "kg-ports": "evaluating",
+        "kg-signal-store": "evaluating",
+        "kg-signal-listeners": "evaluating",
+        "kg-grouping": "evaluating",
+        "kg-list-api": "evaluating",
+        "kg-detail-api": "evaluating",
+        "kg-assign": "evaluating",
+        "kg-notifier": "evaluating",
+        "kg-close": "evaluating",
+        "kg-reopen": "evaluating",
+        "kg-rename": "evaluating",
+        "kg-handover": "evaluating",
+        "kg-open-count": "evaluating",
+        "kg-web-shell": "evaluating",
+        "kg-web-list": "evaluating",
+        "kg-web-detail": "evaluating",
+        "kg-web-assign-rename": "pending",
+        "kg-web-close": "pending",
+        "kg-web-live": "pending",
+        "kg-adapter-identity": "pending",
+        "kg-adapter-solution-links": "pending",
+        "kg-adapter-wiki-links": "pending"
+      },
+      "lastUpdated": "2026-12-10T14:08:11.303Z",
+      "branch": "feat/knowledge-gap",
+      "repos": [
+        "default"
+      ],
+      "lastCommit": {}
     }
   },
   "dependencies": {},

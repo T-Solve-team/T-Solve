@@ -126,6 +126,13 @@ tsolve:
     events:
       # Review Queue event stream: interval of the keep-alive comment (ISO-8601 duration).
       heartbeat: PT25S
+    # Working days before the review due date at which JOB-02 tells the Project Managers; empty = 1, else a whole number >= 1.
+    deadline-notice-days: ${REVIEW_DEADLINE_NOTICE_DAYS:}
+    needs-update:
+      helpful-rate: ${REVIEW_NEEDS_UPDATE_HELPFUL_RATE:}
+      min-ratings: ${REVIEW_NEEDS_UPDATE_MIN_RATINGS:}
+      wrong-marks: ${REVIEW_NEEDS_UPDATE_WRONG_MARKS:}
+      wrong-days: ${REVIEW_NEEDS_UPDATE_WRONG_DAYS:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   tracker:
@@ -150,6 +157,11 @@ tsolve:
   triage:
     # Cosine similarity (0 to 1) a Solution or Wiki document needs to be a source of the AI Solution Suggestion.
     min-similarity: ${SUGGESTION_MIN_SIMILARITY:0.7}
+  knowledge-gap:
+    # Topic grouping cosine similarity (0 to 1) and reopen window (STORY-002, STORY-006).
+    join-similarity: ${KNOWLEDGE_GAP_JOIN_SIMILARITY:0.8}
+    reopen-signals: ${KNOWLEDGE_GAP_REOPEN_SIGNALS:3}
+    reopen-days: ${KNOWLEDGE_GAP_REOPEN_DAYS:14}
 
 ---
 # Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). This document is active only in the `ops`

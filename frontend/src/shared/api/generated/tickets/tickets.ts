@@ -6,20 +6,31 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
 
-import type { GetTicketsParams, ProblemResponse, TicketSummaryPage } from '../model';
+import type {
+  GetTicketsParams,
+  ProblemResponse,
+  SolutionFilterOptions,
+  TicketDraftRequest,
+  TicketReportRequest,
+  TicketSummaryPage,
+  TicketVersionCreated,
+} from '../model';
 
 import { http } from '../../http';
 import type { ErrorType } from '../../http';
@@ -42,6 +53,497 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getReportTicketOutdatedUrl = (ticketId: string) => {
+  return `/api/v1/tickets/${ticketId}/reports`;
+};
+
+/**
+ * Ticket Resolver or Project Manager who may open the Published Ticket (AC-008.1).
+ * Stores the report, moves the Ticket to Needs update and records one NEEDS_UPDATE decision in one transaction.
+ * 400 MSG01/MSG02 on missing, blank or >1,000-character reason; 404 MSG04 unknown Ticket;
+ * 403 MSG08 caller may not open it; 409 MSG06 Ticket is not Published.
+ * @summary Report a Published Solution as outdated or wrong (STORY-012).
+ */
+export const reportTicketOutdated = async (
+  ticketId: string,
+  ticketReportRequest: TicketReportRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getReportTicketOutdatedUrl(ticketId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(ticketReportRequest),
+  });
+};
+
+export const getReportTicketOutdatedMutationKey = () => ['reportTicketOutdated'] as const;
+
+export const getReportTicketOutdatedMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reportTicketOutdated>>,
+    TError,
+    ReportTicketOutdatedMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reportTicketOutdated>>,
+  TError,
+  ReportTicketOutdatedMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReportTicketOutdatedMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reportTicketOutdated>>,
+    ReportTicketOutdatedMutationVariables
+  > = (props) => {
+    const { ticketId, data } = props ?? {};
+
+    return reportTicketOutdated(ticketId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReportTicketOutdatedMutationResult = NonNullable<
+  Awaited<ReturnType<typeof reportTicketOutdated>>
+>;
+export type ReportTicketOutdatedMutationBody = TicketReportRequest;
+export type ReportTicketOutdatedMutationError = ErrorType<ProblemResponse>;
+export type ReportTicketOutdatedMutationVariables = { ticketId: string; data: TicketReportRequest };
+
+/**
+ * @summary Report a Published Solution as outdated or wrong (STORY-012).
+ */
+export const useReportTicketOutdated = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof reportTicketOutdated>>,
+      TError,
+      ReportTicketOutdatedMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof reportTicketOutdated>>,
+  TError,
+  ReportTicketOutdatedMutationVariables,
+  TContext
+> => {
+  return useMutation(getReportTicketOutdatedMutationOptions(options), queryClient);
+};
+export const getStartSolutionUpdateUrl = (ticketId: string) => {
+  return `/api/v1/tickets/${ticketId}/versions`;
+};
+
+/**
+ * Writer of the Ticket, the person assigned to update it, or a Project Manager of its Project (D47).
+ * In one transaction creates the Draft of the next version (copy of the fields of D48, the caller as writer),
+ * moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_UPDATE audit entry.
+ * 404 MSG04 unknown Ticket; 403 MSG08 caller not allowed; 409 MSG06 Ticket not in Needs update or a newer
+ * version is already open.
+ * @summary Start Update Solution on a Needs update Ticket (STORY-013).
+ */
+export const startSolutionUpdate = async (
+  ticketId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<TicketVersionCreated> => {
+  return http<TicketVersionCreated>(getStartSolutionUpdateUrl(ticketId), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getStartSolutionUpdateMutationKey = () => ['startSolutionUpdate'] as const;
+
+export const getStartSolutionUpdateMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startSolutionUpdate>>,
+    TError,
+    StartSolutionUpdateMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startSolutionUpdate>>,
+  TError,
+  StartSolutionUpdateMutationVariables,
+  TContext
+> => {
+  const mutationKey = getStartSolutionUpdateMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startSolutionUpdate>>,
+    StartSolutionUpdateMutationVariables
+  > = (props) => {
+    const { ticketId } = props ?? {};
+
+    return startSolutionUpdate(ticketId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartSolutionUpdateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startSolutionUpdate>>
+>;
+
+export type StartSolutionUpdateMutationError = ErrorType<ProblemResponse>;
+export type StartSolutionUpdateMutationVariables = { ticketId: string };
+
+/**
+ * @summary Start Update Solution on a Needs update Ticket (STORY-013).
+ */
+export const useStartSolutionUpdate = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof startSolutionUpdate>>,
+      TError,
+      StartSolutionUpdateMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof startSolutionUpdate>>,
+  TError,
+  StartSolutionUpdateMutationVariables,
+  TContext
+> => {
+  return useMutation(getStartSolutionUpdateMutationOptions(options), queryClient);
+};
+export const getSaveSolutionUpdateDraftUrl = (ticketId: string) => {
+  return `/api/v1/tickets/${ticketId}/draft`;
+};
+
+/**
+ * Writer of the Draft only. Stores title, description, resolved date and the five Solution sections without
+ * checking required sections; the Draft stays a Draft. 400 MSG02 title or description too long;
+ * 403 MSG08 not the writer; 404 MSG04 unknown Ticket; 409 MSG06 the Ticket is not a Draft.
+ * @summary Save a Draft of Update Solution (STORY-013).
+ */
+export const saveSolutionUpdateDraft = async (
+  ticketId: string,
+  ticketDraftRequest: TicketDraftRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getSaveSolutionUpdateDraftUrl(ticketId), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(ticketDraftRequest),
+  });
+};
+
+export const getSaveSolutionUpdateDraftMutationKey = () => ['saveSolutionUpdateDraft'] as const;
+
+export const getSaveSolutionUpdateDraftMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveSolutionUpdateDraft>>,
+    TError,
+    SaveSolutionUpdateDraftMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveSolutionUpdateDraft>>,
+  TError,
+  SaveSolutionUpdateDraftMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSaveSolutionUpdateDraftMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveSolutionUpdateDraft>>,
+    SaveSolutionUpdateDraftMutationVariables
+  > = (props) => {
+    const { ticketId, data } = props ?? {};
+
+    return saveSolutionUpdateDraft(ticketId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveSolutionUpdateDraftMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveSolutionUpdateDraft>>
+>;
+export type SaveSolutionUpdateDraftMutationBody = TicketDraftRequest;
+export type SaveSolutionUpdateDraftMutationError = ErrorType<ProblemResponse>;
+export type SaveSolutionUpdateDraftMutationVariables = {
+  ticketId: string;
+  data: TicketDraftRequest;
+};
+
+/**
+ * @summary Save a Draft of Update Solution (STORY-013).
+ */
+export const useSaveSolutionUpdateDraft = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof saveSolutionUpdateDraft>>,
+      TError,
+      SaveSolutionUpdateDraftMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof saveSolutionUpdateDraft>>,
+  TError,
+  SaveSolutionUpdateDraftMutationVariables,
+  TContext
+> => {
+  return useMutation(getSaveSolutionUpdateDraftMutationOptions(options), queryClient);
+};
+export const getAbandonSolutionUpdateDraftUrl = (ticketId: string) => {
+  return `/api/v1/tickets/${ticketId}/draft`;
+};
+
+/**
+ * Writer of the Draft or a Project Manager of its Project. Deletes the Draft and moves the old Ticket from
+ * Unpublished back to Needs update in one transaction. 403 MSG08; 404 MSG04; 409 MSG06 the Ticket is not a Draft.
+ * @summary Abandon a Draft of Update Solution (STORY-013).
+ */
+export const abandonSolutionUpdateDraft = async (
+  ticketId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  return http<void>(getAbandonSolutionUpdateDraftUrl(ticketId), {
+    ...options,
+    method: 'DELETE',
+  });
+};
+
+export const getAbandonSolutionUpdateDraftMutationKey = () =>
+  ['abandonSolutionUpdateDraft'] as const;
+
+export const getAbandonSolutionUpdateDraftMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof abandonSolutionUpdateDraft>>,
+    TError,
+    AbandonSolutionUpdateDraftMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof abandonSolutionUpdateDraft>>,
+  TError,
+  AbandonSolutionUpdateDraftMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAbandonSolutionUpdateDraftMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof abandonSolutionUpdateDraft>>,
+    AbandonSolutionUpdateDraftMutationVariables
+  > = (props) => {
+    const { ticketId } = props ?? {};
+
+    return abandonSolutionUpdateDraft(ticketId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AbandonSolutionUpdateDraftMutationResult = NonNullable<
+  Awaited<ReturnType<typeof abandonSolutionUpdateDraft>>
+>;
+
+export type AbandonSolutionUpdateDraftMutationError = ErrorType<ProblemResponse>;
+export type AbandonSolutionUpdateDraftMutationVariables = { ticketId: string };
+
+/**
+ * @summary Abandon a Draft of Update Solution (STORY-013).
+ */
+export const useAbandonSolutionUpdateDraft = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof abandonSolutionUpdateDraft>>,
+      TError,
+      AbandonSolutionUpdateDraftMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof abandonSolutionUpdateDraft>>,
+  TError,
+  AbandonSolutionUpdateDraftMutationVariables,
+  TContext
+> => {
+  return useMutation(getAbandonSolutionUpdateDraftMutationOptions(options), queryClient);
+};
+export const getSubmitSolutionUpdateDraftUrl = (ticketId: string) => {
+  return `/api/v1/tickets/${ticketId}/submit`;
+};
+
+/**
+ * Writer of the Draft only. Checks the Draft as a Solution (Root cause and Resolution steps required, at most
+ * 10,000 characters in all) and moves it to Pending review with the review due date of its Project; publishes
+ * nothing. 400 MSG01/MSG02; 403 MSG08; 404 MSG04; 409 MSG06 the Ticket is not a Draft.
+ * @summary Submit a Draft of Update Solution for review (STORY-013).
+ */
+export const submitSolutionUpdateDraft = async (
+  ticketId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  return http<void>(getSubmitSolutionUpdateDraftUrl(ticketId), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getSubmitSolutionUpdateDraftMutationKey = () => ['submitSolutionUpdateDraft'] as const;
+
+export const getSubmitSolutionUpdateDraftMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitSolutionUpdateDraft>>,
+    TError,
+    SubmitSolutionUpdateDraftMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof submitSolutionUpdateDraft>>,
+  TError,
+  SubmitSolutionUpdateDraftMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSubmitSolutionUpdateDraftMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof submitSolutionUpdateDraft>>,
+    SubmitSolutionUpdateDraftMutationVariables
+  > = (props) => {
+    const { ticketId } = props ?? {};
+
+    return submitSolutionUpdateDraft(ticketId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SubmitSolutionUpdateDraftMutationResult = NonNullable<
+  Awaited<ReturnType<typeof submitSolutionUpdateDraft>>
+>;
+
+export type SubmitSolutionUpdateDraftMutationError = ErrorType<ProblemResponse>;
+export type SubmitSolutionUpdateDraftMutationVariables = { ticketId: string };
+
+/**
+ * @summary Submit a Draft of Update Solution for review (STORY-013).
+ */
+export const useSubmitSolutionUpdateDraft = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof submitSolutionUpdateDraft>>,
+      TError,
+      SubmitSolutionUpdateDraftMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof submitSolutionUpdateDraft>>,
+  TError,
+  SubmitSolutionUpdateDraftMutationVariables,
+  TContext
+> => {
+  return useMutation(getSubmitSolutionUpdateDraftMutationOptions(options), queryClient);
+};
 export const getGetTicketsUrl = (params?: GetTicketsParams) => {
   const normalizedParams = new URLSearchParams();
 
@@ -66,7 +568,7 @@ export const getGetTicketsUrl = (params?: GetTicketsParams) => {
 };
 
 /**
- * @summary One page of the tickets the user may see (UC-27; Published tickets of own Departments plus own tickets).
+ * @summary One page of the Solutions the user may see (UC-27; searchable by Solution scope plus own or managed-Project tickets).
  */
 export const getTickets = async (
   params?: GetTicketsParams,
@@ -159,7 +661,7 @@ export function useGetTickets<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary One page of the tickets the user may see (UC-27; Published tickets of own Departments plus own tickets).
+ * @summary One page of the Solutions the user may see (UC-27; searchable by Solution scope plus own or managed-Project tickets).
  */
 
 export function useGetTickets<
@@ -174,6 +676,134 @@ export function useGetTickets<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetTicketsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetSolutionFilterOptionsUrl = () => {
+  return `/api/v1/tickets/filter-options`;
+};
+
+/**
+ * @summary Distinct Projects and Departments of the Solutions the user may see (STORY-013).
+ */
+export const getSolutionFilterOptions = async (
+  options?: Parameters<typeof http>[1],
+): Promise<SolutionFilterOptions> => {
+  return http<SolutionFilterOptions>(getGetSolutionFilterOptionsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetSolutionFilterOptionsQueryKey = () => {
+  return [`/api/v1/tickets/filter-options`] as const;
+};
+
+export const getGetSolutionFilterOptionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSolutionFilterOptionsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSolutionFilterOptions>>> = ({
+    signal,
+  }) => getSolutionFilterOptions({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSolutionFilterOptionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSolutionFilterOptions>>
+>;
+export type GetSolutionFilterOptionsQueryError = ErrorType<ProblemResponse>;
+
+export function useGetSolutionFilterOptions<
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getSolutionFilterOptions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSolutionFilterOptions<
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getSolutionFilterOptions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSolutionFilterOptions<
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Distinct Projects and Departments of the Solutions the user may see (STORY-013).
+ */
+
+export function useGetSolutionFilterOptions<
+  TData = Awaited<ReturnType<typeof getSolutionFilterOptions>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionFilterOptions>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSolutionFilterOptionsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

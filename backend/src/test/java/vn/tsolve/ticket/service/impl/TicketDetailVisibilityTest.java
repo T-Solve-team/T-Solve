@@ -33,6 +33,7 @@ import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.mapper.TicketReviewMapper;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
+import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.repository.TicketRepository.Placement;
 
@@ -53,6 +54,9 @@ class TicketDetailVisibilityTest {
     private TicketDecisionRepository decisions;
 
     @Mock
+    private TicketReportRepository reports;
+
+    @Mock
     private ScopeAccessService scopeAccess;
 
     private TicketReviewReadServiceImpl reads;
@@ -60,7 +64,7 @@ class TicketDetailVisibilityTest {
     @BeforeEach
     void service() {
         reads = new TicketReviewReadServiceImpl(
-                tickets, evidence, decisions, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
+                tickets, evidence, decisions, reports, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
     }
 
     @ParameterizedTest(name = "AC-008.1 allows Department scope without Project access, manager = {0}")
@@ -80,7 +84,10 @@ class TicketDetailVisibilityTest {
     }
 
     @ParameterizedTest(name = "AC-008.2 lets the writer read {0} without Project access")
-    @EnumSource(value = TicketStatus.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = TicketStatus.class,
+            names = {"PUBLISHED", "NEEDS_UPDATE"},
+            mode = EnumSource.Mode.EXCLUDE)
     void nonPublishedWriter(TicketStatus status) {
         ticket(status, CALLER);
         var detail = reads.detail(Map.of(), CALLER, false, ID);
@@ -90,7 +97,10 @@ class TicketDetailVisibilityTest {
     }
 
     @ParameterizedTest(name = "AC-008.2 keeps the Project Manager access and decision permission for {0}")
-    @EnumSource(value = TicketStatus.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = TicketStatus.class,
+            names = {"PUBLISHED", "NEEDS_UPDATE"},
+            mode = EnumSource.Mode.EXCLUDE)
     void nonPublishedProjectManager(TicketStatus status) {
         ticket(status, null);
         assertThat(reads.detail(projects(true), CALLER, true, ID).canDecide())

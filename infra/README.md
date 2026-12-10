@@ -536,6 +536,34 @@ services), a `keycloak/(staging/)realm-*.json` file, `keycloak/themes/` or `post
 it. With no valid `DEPLOYED` file the warning lists every such file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`) and apply
 it by hand as in sections 4, 8 and 10 (for the compose file, `dc up -d --wait`; a realm file needs a realm reset).
 
+## 13. Monitoring (Prometheus, Alloy, Grafana)
+
+`infra/compose.monitoring.yml` overlays `infra/compose.staging.yml` on the same `tsolve` network (no host port is
+published).
+
+1. **Before merging**, add the four names from `infra/staging.env.example` to `/srv/tsolve/staging/.env` (`deploy.sh`
+   fails while any name is missing):
+   - `GRAFANA_ADMIN_USER`
+   - `GRAFANA_ADMIN_PASSWORD` (step 2 fails while it or the user is empty; read on Grafana's first start only)
+   - `GRAFANA_BASIC_AUTH_HASH` (may stay empty until `grafana.<base>` is routed)
+   - `GRAFANA_ALERT_WEBHOOK_URL` (your Discord webhook URL, or empty if no channel is configured yet)
+2. **Start the monitoring stack** on the VPS, after the deploy, in `/srv/tsolve/src`. CD does not start or update these
+   services: run the same command again after a change to `compose.monitoring.yml` or `monitoring/`.
+
+   ```bash
+   docker compose -f infra/compose.staging.yml -f infra/compose.monitoring.yml \
+     --env-file "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" up -d --force-recreate --wait prometheus alloy grafana
+   ```
+
+3. **Fire the "Redis unreachable" alert once and restore** (brief Redis outage on staging):
+
+   ```bash
+   dc stop redis
+   # Wait ~2 minutes for the "Redis unreachable" firing message in the alert channel.
+   dc start redis
+   # Wait for the resolved message in the alert channel, then check `dc ps` shows redis healthy.
+   ```
+
 ---
 
 ## Local development (data plane)
