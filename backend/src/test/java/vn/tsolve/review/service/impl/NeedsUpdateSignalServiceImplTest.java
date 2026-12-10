@@ -152,7 +152,7 @@ class NeedsUpdateSignalServiceImplTest {
     @Test
     void standInThresholdsAndWrongMarksReturnEmpty_AC_017_6_AC_017_8() {
         var standInThresholds = new StandInNeedsUpdateThresholds();
-        var standInMarks = new StandInSuggestionWrongMarks();
+        SuggestionWrongMarks standInMarks = (ticketId, since) -> Set.of();
 
         assertThat(standInThresholds.of(UUID.randomUUID())).isEqualTo(ProjectThresholds.EMPTY);
         assertThat(standInMarks.distinctResolvers(UUID.randomUUID(), Instant.EPOCH))
