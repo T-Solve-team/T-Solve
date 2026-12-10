@@ -822,7 +822,7 @@
         "kg-notifier": "evaluating",
         "kg-close": "evaluating",
         "kg-reopen": "evaluating",
-        "kg-rename": "pending",
+        "kg-rename": "evaluating",
         "kg-handover": "pending",
         "kg-open-count": "pending",
         "kg-web-shell": "pending",
