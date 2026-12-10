@@ -3084,3 +3084,4 @@
 {"ts":"2026-12-10T13:25:49.687Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-shell","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T13:49:53.306Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-list","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T13:52:04.659Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-list","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T14:00:14.510Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-detail","from":"pending","to":"in-progress"}
