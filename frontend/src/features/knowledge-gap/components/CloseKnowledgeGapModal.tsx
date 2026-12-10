@@ -1,5 +1,5 @@
 import { Flex, Form, Input, Select, Tabs, type FormRule, type TabsProps } from 'antd';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CloseKnowledgeGapRequestLinkType,
   isUnauthorizedError,
@@ -37,6 +37,7 @@ type CloseKnowledgeGapModalProps = {
   onClose: () => void;
 };
 
+const SEARCH_DELAY_MS = 300;
 const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const TICKET_PATH_RE = new RegExp(`^/tickets/(${UUID_PATTERN})/?$`, 'i');
 const WIKI_PATH_RE = new RegExp(`^/wiki/documents/(${UUID_PATTERN})/?$`, 'i');
@@ -49,7 +50,9 @@ function parseTSolveLink(raw: string): CloseKnowledgeGapRequest | null {
   if (trimmed.startsWith('/')) {
     if (trimmed.startsWith('//')) return null;
     try {
-      pathname = new URL(trimmed, 'https://tsolve.local').pathname;
+      const parsed = new URL(trimmed, 'https://tsolve.local');
+      if (parsed.origin !== 'https://tsolve.local') return null;
+      pathname = parsed.pathname;
     } catch {
       return null;
     }
@@ -57,6 +60,7 @@ function parseTSolveLink(raw: string): CloseKnowledgeGapRequest | null {
     try {
       const parsed = new URL(trimmed);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      if (parsed.origin !== window.location.origin) return null;
       pathname = parsed.pathname;
     } catch {
       return null;
@@ -138,10 +142,26 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
   const [form] = Form.useForm<CloseFormValues>();
   const [selectedTab, setSelectedTab] = useState<CloseTab | null>(null);
   const [solutionSearch, setSolutionSearch] = useState('');
+  const [solutionQuery, setSolutionQuery] = useState('');
   const [wikiSearch, setWikiSearch] = useState('');
+  const [wikiQuery, setWikiQuery] = useState('');
   const [pickedSolution, setPickedSolution] = useState<LinkSelectOption | null>(null);
   const [pickedWiki, setPickedWiki] = useState<LinkSelectOption | null>(null);
+  const solutionDropdownOpen = useRef(false);
+  const wikiDropdownOpen = useRef(false);
   const submitting = useRef(false);
+
+  useEffect(() => {
+    if (solutionSearch === '') return;
+    const timer = setTimeout(() => setSolutionQuery(solutionSearch), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [solutionSearch]);
+
+  useEffect(() => {
+    if (wikiSearch === '') return;
+    const timer = setTimeout(() => setWikiQuery(wikiSearch), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [wikiSearch]);
 
   const defaultTab: CloseTab = canSearchSolutions ? 'SOLUTION' : 'WIKI_PAGE';
   const activeTab: CloseTab =
@@ -152,13 +172,13 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
   const pastedLink = Form.useWatch('pastedLink', form);
 
   const solutions = useKnowledgeGapSolutionSearch(
-    solutionSearch,
+    solutionQuery,
     isOpen && canSearchSolutions && activeTab === 'SOLUTION',
   );
-  const wikiDocuments = useKnowledgeGapWikiSearch(wikiSearch, isOpen && activeTab === 'WIKI_PAGE');
+  const wikiDocuments = useKnowledgeGapWikiSearch(wikiQuery, isOpen && activeTab === 'WIKI_PAGE');
   const close = useCloseKnowledgeGapAction();
 
-  const fetchedSolutions: LinkSelectOption[] = solutionSearch
+  const fetchedSolutions: LinkSelectOption[] = solutionQuery
     ? (solutions.data?.content ?? []).map((ticket) => ({
         value: ticket.ticketId,
         label: solutionLabel(ticket),
@@ -171,7 +191,7 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
       ? [pickedSolution, ...fetchedSolutions]
       : fetchedSolutions;
 
-  const fetchedWiki: LinkSelectOption[] = wikiSearch
+  const fetchedWiki: LinkSelectOption[] = wikiQuery
     ? (wikiDocuments.data ?? []).map((document) => ({
         value: document.documentId,
         label: wikiLabel(document),
@@ -189,9 +209,13 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
   function resetAndClose() {
     setSelectedTab(null);
     setSolutionSearch('');
+    setSolutionQuery('');
     setWikiSearch('');
+    setWikiQuery('');
     setPickedSolution(null);
     setPickedWiki(null);
+    solutionDropdownOpen.current = false;
+    wikiDropdownOpen.current = false;
     onClose();
   }
 
@@ -202,13 +226,17 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
   }
 
   function handleSolutionSearch(value: string) {
+    if (value === '' && !solutionDropdownOpen.current) return;
     const trimmed = value.trim();
-    if (trimmed) setSolutionSearch(trimmed);
+    setSolutionSearch(trimmed);
+    if (trimmed === '') setSolutionQuery('');
   }
 
   function handleWikiSearch(value: string) {
+    if (value === '' && !wikiDropdownOpen.current) return;
     const trimmed = value.trim();
-    if (trimmed) setWikiSearch(trimmed);
+    setWikiSearch(trimmed);
+    if (trimmed === '') setWikiQuery('');
   }
 
   function handleSubmit(values: CloseFormValues) {
@@ -248,7 +276,7 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
 
   const solutionPanel = (
     <Flex vertical gap="middle">
-      {solutionSearch !== '' && solutions.isError && (
+      {solutionQuery !== '' && solutions.isError && (
         <ErrorState error={solutions.error} onRetry={() => void solutions.refetch()} />
       )}
       <FormField<CloseFormValues>
@@ -261,12 +289,19 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
           showSearch
           allowClear
           filterOption={false}
+          onOpenChange={(open) => {
+            solutionDropdownOpen.current = open;
+          }}
           onSearch={handleSolutionSearch}
           onSelect={(value, option) => setPickedSolution({ value, label: option.label })}
-          onClear={() => setPickedSolution(null)}
+          onClear={() => {
+            setPickedSolution(null);
+            setSolutionSearch('');
+            setSolutionQuery('');
+          }}
           loading={solutions.isFetching}
           disabled={close.isPending}
-          notFoundContent={solutionSearch === '' || solutions.isFetching ? null : msg('MSG04')}
+          notFoundContent={solutionQuery === '' || solutions.isFetching ? null : msg('MSG04')}
           virtual={false}
           options={solutionOptions}
         />
@@ -276,7 +311,7 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
 
   const wikiPanel = (
     <Flex vertical gap="middle">
-      {wikiSearch !== '' && wikiDocuments.isError && (
+      {wikiQuery !== '' && wikiDocuments.isError && (
         <ErrorState error={wikiDocuments.error} onRetry={() => void wikiDocuments.refetch()} />
       )}
       <FormField<CloseFormValues>
@@ -289,12 +324,19 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
           showSearch
           allowClear
           filterOption={false}
+          onOpenChange={(open) => {
+            wikiDropdownOpen.current = open;
+          }}
           onSearch={handleWikiSearch}
           onSelect={(value, option) => setPickedWiki({ value, label: option.label })}
-          onClear={() => setPickedWiki(null)}
+          onClear={() => {
+            setPickedWiki(null);
+            setWikiSearch('');
+            setWikiQuery('');
+          }}
           loading={wikiDocuments.isFetching}
           disabled={close.isPending}
-          notFoundContent={wikiSearch === '' || wikiDocuments.isFetching ? null : msg('MSG04')}
+          notFoundContent={wikiQuery === '' || wikiDocuments.isFetching ? null : msg('MSG04')}
           virtual={false}
           options={wikiOptions}
         />

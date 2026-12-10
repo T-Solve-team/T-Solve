@@ -32,6 +32,17 @@ async function pickCompanySolution(user: ReturnType<typeof userEvent.setup>, dia
   await user.click(await screen.findByText(COMPANY_SOLUTION_LABEL));
 }
 
+// antd closes a search Select's popup once it has no options (notFoundContent is null), but its leave
+// motion never ends in jsdom, so the closing popup keeps the old option nodes. Check what the user sees
+// instead: the combobox is collapsed and the popup it owns renders no options.
+async function expectSearchResultsCleared(combobox: HTMLElement) {
+  await waitFor(() => expect(combobox).toHaveAttribute('aria-expanded', 'false'));
+  const popup = document
+    .querySelector(`[id^="${combobox.id}_list"]`)
+    ?.closest('.ant-select-dropdown');
+  expect(popup).toHaveClass('ant-select-dropdown-empty');
+}
+
 describe('CloseKnowledgeGapModal', () => {
   it('AC-010.6 lets a PM search Published Solutions, close once, show MSG05 and invalidate list and detail', async () => {
     const user = userEvent.setup();
@@ -178,7 +189,7 @@ describe('CloseKnowledgeGapModal', () => {
     await user.click(within(dialog).getByRole('tab', { name: 'Paste a link' }));
     const linkInput = within(dialog).getByRole('textbox', { name: 'Paste a link' });
     await user.click(linkInput);
-    await user.paste(`https://acme.tsolve.io.vn/tickets/${LINK_IDS.companySolution}`);
+    await user.paste(`${window.location.origin}/tickets/${LINK_IDS.companySolution}`);
     await user.tab();
 
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -227,6 +238,40 @@ describe('CloseKnowledgeGapModal', () => {
     ]);
   });
 
+  it('AC-010.6 accepts a same-origin absolute URL in Paste a link', async () => {
+    const user = userEvent.setup();
+    const gap = seededGap(GAP_IDS.noDepartment);
+    const submittedBodies: CloseKnowledgeGapRequest[] = [];
+    server.use(
+      http.post('*/api/v1/knowledge-gaps/:gapId/close', async ({ request }) => {
+        submittedBodies.push((await request.clone().json()) as CloseKnowledgeGapRequest);
+        return undefined;
+      }),
+    );
+
+    const onClose = vi.fn();
+    renderWithProviders(<CloseKnowledgeGapModal gap={gap} isOpen onClose={onClose} />, {
+      role: 'KNOWLEDGE_MANAGER',
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close' });
+    await user.click(within(dialog).getByRole('tab', { name: 'Paste a link' }));
+    const linkInput = within(dialog).getByRole('textbox', { name: 'Paste a link' });
+    await user.click(linkInput);
+    await user.paste(`${window.location.origin}/wiki/documents/${LINK_IDS.companyWiki}`);
+    await user.tab();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(submittedBodies).toEqual([
+      {
+        linkType: 'WIKI_PAGE',
+        linkId: LINK_IDS.companyWiki,
+      },
+    ]);
+  });
+
   it('AC-010.6 blocks closing without a valid link and shows MSG_NEW_KG_3 for an unrecognised pasted link', async () => {
     const user = userEvent.setup();
     let calls = 0;
@@ -252,7 +297,7 @@ describe('CloseKnowledgeGapModal', () => {
 
     const linkInput = within(dialog).getByRole('textbox', { name: 'Paste a link' });
     await user.click(linkInput);
-    await user.paste('https://acme.tsolve.io.vn/tickets/not-a-uuid');
+    await user.paste(`${window.location.origin}/tickets/not-a-uuid`);
     await user.tab();
 
     expect(await within(dialog).findByText(msg('MSG_NEW_KG_3'))).toBeInTheDocument();
@@ -260,6 +305,93 @@ describe('CloseKnowledgeGapModal', () => {
     fireEvent.click(saveButton);
     expect(calls).toBe(0);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another host', `https://evil.example/tickets/${LINK_IDS.companySolution}`],
+    ['a protocol-relative URL', `//evil.example/tickets/${LINK_IDS.companySolution}`],
+    ['a javascript: URL', 'javascript:alert(1)'],
+    ['an ftp: URL', `ftp://evil.example/tickets/${LINK_IDS.companySolution}`],
+    ['an extra path segment', `/tickets/${LINK_IDS.companySolution}/x`],
+    ['a wrong Wiki prefix', `/wiki/${LINK_IDS.companyWiki}`],
+  ] as const)(
+    'AC-010.6 rejects %s in Paste a link with MSG_NEW_KG_3 and sends no close request',
+    async (_label, link) => {
+      const user = userEvent.setup();
+      let calls = 0;
+      server.use(
+        http.post('*/api/v1/knowledge-gaps/:gapId/close', () => {
+          calls += 1;
+          return undefined;
+        }),
+      );
+
+      const onClose = vi.fn();
+      renderWithProviders(
+        <CloseKnowledgeGapModal gap={seededGap(GAP_IDS.noDepartment)} isOpen onClose={onClose} />,
+        { role: 'KNOWLEDGE_MANAGER' },
+      );
+
+      const dialog = await screen.findByRole('dialog', { name: 'Close' });
+      await user.click(within(dialog).getByRole('tab', { name: 'Paste a link' }));
+      const linkInput = within(dialog).getByRole('textbox', { name: 'Paste a link' });
+      await user.click(linkInput);
+      await user.paste(link);
+      await user.tab();
+
+      expect(await within(dialog).findByText(msg('MSG_NEW_KG_3'))).toBeInTheDocument();
+      const saveButton = within(dialog).getByRole('button', { name: 'Save' });
+      expect(saveButton).toBeDisabled();
+      fireEvent.click(saveButton);
+      expect(calls).toBe(0);
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
+  it('AC-010.6 debounces link searches and clears old results when emptied', async () => {
+    const user = userEvent.setup();
+    const solutionQueries: (string | null)[] = [];
+    const wikiQueries: (string | null)[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/search/tickets')) {
+        solutionQueries.push(url.searchParams.get('q'));
+      }
+      if (url.pathname.endsWith('/wiki/documents/search')) {
+        wikiQueries.push(url.searchParams.get('q'));
+      }
+    };
+    server.events.on('request:start', onRequest);
+    onTestFinished(() => {
+      server.events.removeListener('request:start', onRequest);
+    });
+
+    renderWithProviders(
+      <CloseKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={vi.fn()} />,
+      { role: 'PROJECT_MANAGER' },
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close' });
+    const solutionSelect = await within(dialog).findByRole('combobox', { name: 'Solution' });
+    await user.click(solutionSelect);
+    await user.type(solutionSelect, 'vpn');
+    expect(await screen.findByText(COMPANY_SOLUTION_LABEL)).toBeInTheDocument();
+    expect(solutionQueries).toEqual(['vpn']);
+
+    await user.clear(solutionSelect);
+    await expectSearchResultsCleared(solutionSelect);
+
+    await user.click(within(dialog).getByRole('tab', { name: 'Wiki page' }));
+    const wikiSelect = await within(dialog).findByRole('combobox', { name: 'Wiki page' });
+    await user.click(wikiSelect);
+    await user.type(wikiSelect, 'vpn');
+    expect(await screen.findByText(COMPANY_WIKI_LABEL)).toBeInTheDocument();
+    expect(wikiQueries).toEqual(['vpn']);
+
+    await user.clear(wikiSelect);
+    await user.type(wikiSelect, '   ');
+    await expectSearchResultsCleared(wikiSelect);
+    expect(wikiQueries).toEqual(['vpn']);
   });
 
   it('AC-010.6 disables Save while pending and sends only one request on duplicate clicks', async () => {
