@@ -3077,3 +3077,4 @@
 {"ts":"2026-12-10T12:25:16.801Z","type":"feature-status","module":"knowledge-gap","feature":"kg-rename","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T12:28:32.177Z","type":"feature-status","module":"knowledge-gap","feature":"kg-rename","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T13:23:28.308Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-shell","from":"pending","to":"in-progress"}
+{"ts":"2026-12-10T13:25:49.687Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-shell","from":"in-progress","to":"evaluating"}
