@@ -18,6 +18,8 @@ import java.util.UUID;
 @Table(name = "knowledge_gap_topic")
 public class KnowledgeGapTopic {
 
+    public static final int MAX_TITLE_LENGTH = 120;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "knowledge_gap_topic_id")
@@ -96,7 +98,15 @@ public class KnowledgeGapTopic {
     }
 
     public void rename(String title) {
-        this.title = Objects.requireNonNull(title, "title");
+        Objects.requireNonNull(title, "title");
+        String trimmed = title.strip();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("Title must not be blank");
+        }
+        if (trimmed.length() > MAX_TITLE_LENGTH) {
+            throw new IllegalArgumentException("Title must be at most " + MAX_TITLE_LENGTH + " characters");
+        }
+        this.title = trimmed;
     }
 
     public void close(GapLinkType linkType, UUID linkId, String linkTitle, UUID closedBy, Instant closedAt) {
