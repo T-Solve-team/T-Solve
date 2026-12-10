@@ -110,6 +110,30 @@ class IssueCreatedServiceImplTest {
         assertThat(tenants.currentWorkspaceId()).isEmpty();
     }
 
+    // The web process queues through WebJobs, which reads the Workspace of the thread; with none bound it throws and
+    // WebSuggestionJobQueue only logs, so the issue stayed with "0 Tickets, 0 Wiki" and no suggestion.
+    @Test
+    void queuesTheSuggestionJobForTheWorkspaceOfTheCallersSite_BUG_393() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        savesRowWithId(SUGGESTION_ID);
+        List<UUID> queuedFor = new ArrayList<>();
+        SuggestionJobQueue webQueue = new WebSuggestionJobQueue((type, recordId) -> {
+            queuedFor.add(tenants.requireWorkspaceId());
+            return recordId;
+        });
+        IssueCreatedServiceImpl service = new IssueCreatedServiceImpl(
+                new StaticListableBeanFactory(Map.of("workspaceCatalog", catalog))
+                        .getBeanProvider(WorkspaceCatalog.class),
+                tenants,
+                projectService,
+                repository,
+                webQueue);
+
+        service.receive(SITE, PAYLOAD);
+
+        assertThat(queuedFor).containsExactly(WORKSPACE);
+    }
+
     @Test
     void unbindsTheWorkspaceWhenRecordingFails_BUG_403() {
         given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willThrow(new IllegalStateException("down"));
