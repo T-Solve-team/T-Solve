@@ -153,6 +153,11 @@ tsolve:
   triage:
     # Cosine similarity (0 to 1) a Solution or Wiki document needs to be a source of the AI Solution Suggestion.
     min-similarity: ${SUGGESTION_MIN_SIMILARITY:0.7}
+  knowledge-gap:
+    # Topic grouping cosine similarity (0 to 1) and reopen window (STORY-002, STORY-006).
+    join-similarity: ${KNOWLEDGE_GAP_JOIN_SIMILARITY:0.8}
+    reopen-signals: ${KNOWLEDGE_GAP_REOPEN_SIGNALS:3}
+    reopen-days: ${KNOWLEDGE_GAP_REOPEN_DAYS:14}
 
 ---
 # Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). This document is active only in the `ops`

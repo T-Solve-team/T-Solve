@@ -2,14 +2,18 @@ package vn.tsolve.tracker.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import vn.tsolve.tracker.dto.IssueOutcome;
 
 /**
  * The AI Solution Suggestion of one Jira issue; the tracker creates the row when the issue is created (AC-003.1)
@@ -59,6 +63,59 @@ public class SuggestionResult {
 
     @Column(name = "commented_at", insertable = false, updatable = false)
     private Instant commentedAt;
+
+    // Issue Assist outcome, countdown and classification columns (075-tracker-issue-assist), updated via repository.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "outcome", insertable = false, updatable = false)
+    private IssueOutcome outcome;
+
+    @Column(name = "resolver_id", insertable = false, updatable = false)
+    private UUID resolverId;
+
+    @Column(name = "duplicate_decision", insertable = false, updatable = false)
+    private String duplicateDecision;
+
+    @Column(name = "countdown_state", insertable = false, updatable = false)
+    private String countdownState;
+
+    @Column(name = "countdown_from", insertable = false, updatable = false)
+    private Instant countdownFrom;
+
+    @Column(name = "countdown_due_at", insertable = false, updatable = false)
+    private Instant countdownDueAt;
+
+    @Column(name = "countdown_attempts", nullable = false, insertable = false, updatable = false)
+    private int countdownAttempts;
+
+    @Column(name = "countdown_claimed_until", insertable = false, updatable = false)
+    private Instant countdownClaimedUntil;
+
+    @Column(name = "reminded_at", insertable = false, updatable = false)
+    private Instant remindedAt;
+
+    @Column(name = "reminder_comment_id", insertable = false, updatable = false)
+    private String reminderCommentId;
+
+    @Column(name = "closed_at", insertable = false, updatable = false)
+    private Instant closedAt;
+
+    @Column(name = "confidence", precision = 4, scale = 3, insertable = false, updatable = false)
+    private BigDecimal confidence;
+
+    @Column(name = "classification", insertable = false, updatable = false)
+    private String classification;
+
+    @Column(name = "complex_reason", insertable = false, updatable = false)
+    private String complexReason;
+
+    @Column(name = "duplicate_issue_key", insertable = false, updatable = false)
+    private String duplicateIssueKey;
+
+    @Column(name = "duplicate_similarity", precision = 4, scale = 3, insertable = false, updatable = false)
+    private BigDecimal duplicateSimilarity;
+
+    @Column(name = "best_ticket_id", insertable = false, updatable = false)
+    private UUID bestTicketId;
 
     protected SuggestionResult() {}
 
@@ -113,5 +170,73 @@ public class SuggestionResult {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public IssueOutcome getOutcome() {
+        return outcome;
+    }
+
+    public UUID getResolverId() {
+        return resolverId;
+    }
+
+    public String getDuplicateDecision() {
+        return duplicateDecision;
+    }
+
+    public String getCountdownState() {
+        return countdownState;
+    }
+
+    public Instant getCountdownFrom() {
+        return countdownFrom;
+    }
+
+    public Instant getCountdownDueAt() {
+        return countdownDueAt;
+    }
+
+    public int getCountdownAttempts() {
+        return countdownAttempts;
+    }
+
+    public Instant getCountdownClaimedUntil() {
+        return countdownClaimedUntil;
+    }
+
+    public Instant getRemindedAt() {
+        return remindedAt;
+    }
+
+    public String getReminderCommentId() {
+        return reminderCommentId;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
+    }
+
+    public BigDecimal getConfidence() {
+        return confidence;
+    }
+
+    public String getClassification() {
+        return classification;
+    }
+
+    public String getComplexReason() {
+        return complexReason;
+    }
+
+    public String getDuplicateIssueKey() {
+        return duplicateIssueKey;
+    }
+
+    public BigDecimal getDuplicateSimilarity() {
+        return duplicateSimilarity;
+    }
+
+    public UUID getBestTicketId() {
+        return bestTicketId;
     }
 }
