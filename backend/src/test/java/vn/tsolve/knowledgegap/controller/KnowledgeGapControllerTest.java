@@ -50,6 +50,7 @@ import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapExampleResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapLinkResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapResponse;
+import vn.tsolve.knowledgegap.dto.RenameKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.entity.GapLinkType;
 import vn.tsolve.knowledgegap.entity.GapSignalKind;
 import vn.tsolve.knowledgegap.entity.GapStatus;
@@ -72,6 +73,7 @@ class KnowledgeGapControllerTest {
     private static final UUID GAP_ID = UUID.fromString("80000000-0000-0000-0000-000000000001");
     private static final String DETAIL_PATH = PATH + "/" + GAP_ID;
     private static final String ASSIGNMENT_PATH = DETAIL_PATH + "/assignment";
+    private static final String TITLE_PATH = DETAIL_PATH + "/title";
     private static final String CLOSE_PATH = DETAIL_PATH + "/close";
     private static final UUID DEPARTMENT_ID = UUID.fromString("80000000-0000-0000-0000-000000000002");
     private static final UUID ASSIGNEE_ID = UUID.fromString("80000000-0000-0000-0000-000000000003");
@@ -79,6 +81,7 @@ class KnowledgeGapControllerTest {
     private static final UUID PREV_LINK_ID = UUID.fromString("80000000-0000-0000-0000-000000000005");
     private static final String VALID_ASSIGN_BODY =
             "{\"assigneeId\":\"" + ASSIGNEE_ID + "\",\"dueDate\":\"2026-12-15\"}";
+    private static final String VALID_RENAME_BODY = "{\"title\":\"VPN disconnects on wake\"}";
     private static final String VALID_CLOSE_BODY = "{\"linkType\":\"SOLUTION\",\"linkId\":\"" + LINK_ID + "\"}";
 
     @Autowired
@@ -176,6 +179,12 @@ class KnowledgeGapControllerTest {
                         .content(VALID_ASSIGN_BODY))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_RENAME_BODY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
         mvc.perform(post(CLOSE_PATH)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -206,6 +215,12 @@ class KnowledgeGapControllerTest {
                         .content(VALID_ASSIGN_BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_RENAME_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
         mvc.perform(post(CLOSE_PATH)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -234,6 +249,12 @@ class KnowledgeGapControllerTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_ASSIGN_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_RENAME_BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         mvc.perform(post(CLOSE_PATH)
@@ -654,6 +675,212 @@ class KnowledgeGapControllerTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_CLOSE_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG04"));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void renamesKnowledgeGapWithTrimmedTitleAndReturnsDetail_Edge29_AC_007_1() throws Exception {
+        KnowledgeGapDetailResponse renamed = new KnowledgeGapDetailResponse(
+                GAP_ID,
+                "VPN disconnects on wake",
+                new GapDepartmentResponse(DEPARTMENT_ID, "IT"),
+                GapStatus.OPEN,
+                false,
+                5,
+                3,
+                Instant.parse("2026-12-09T08:00:00Z"),
+                new GapPersonResponse(ASSIGNEE_ID, "Alice Nguyen"),
+                LocalDate.of(2026, 12, 15),
+                false,
+                Instant.parse("2026-11-01T08:00:00Z"),
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                null);
+        when(commandService.rename(
+                        any(), eq(GAP_ID.toString()), eq(new RenameKnowledgeGapRequest("VPN disconnects on wake"))))
+                .thenReturn(renamed);
+
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"  VPN disconnects on wake  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(GAP_ID.toString()))
+                .andExpect(jsonPath("$.title").value("VPN disconnects on wake"));
+
+        String exact120 = "a".repeat(120);
+        KnowledgeGapDetailResponse renamed120 = new KnowledgeGapDetailResponse(
+                GAP_ID,
+                exact120,
+                new GapDepartmentResponse(DEPARTMENT_ID, "IT"),
+                GapStatus.OPEN,
+                false,
+                5,
+                3,
+                Instant.parse("2026-12-09T08:00:00Z"),
+                null,
+                null,
+                false,
+                Instant.parse("2026-11-01T08:00:00Z"),
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                null);
+        when(commandService.rename(any(), eq(GAP_ID.toString()), eq(new RenameKnowledgeGapRequest(exact120))))
+                .thenReturn(renamed120);
+
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"   " + exact120 + "   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value(exact120));
+
+        String scriptTitle = "<script>alert(1)</script>";
+        KnowledgeGapDetailResponse renamedScript = new KnowledgeGapDetailResponse(
+                GAP_ID,
+                scriptTitle,
+                new GapDepartmentResponse(DEPARTMENT_ID, "IT"),
+                GapStatus.OPEN,
+                false,
+                5,
+                3,
+                Instant.parse("2026-12-09T08:00:00Z"),
+                null,
+                null,
+                false,
+                Instant.parse("2026-11-01T08:00:00Z"),
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                null);
+        when(commandService.rename(any(), eq(GAP_ID.toString()), eq(new RenameKnowledgeGapRequest(scriptTitle))))
+                .thenReturn(renamedScript);
+
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"  " + scriptTitle + "  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value(scriptTitle));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void rejectsEmptyOrBlankTitleWith400Msg01_Edge29_AC_007_2() throws Exception {
+        for (String body : List.of(
+                "{}",
+                "{\"title\":null}",
+                "{\"title\":\"\"}",
+                "{\"title\":\"   \"}",
+                "{\"title\":\"" + " ".repeat(150) + "\"}")) {
+            mvc.perform(put(TITLE_PATH)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value("MSG01"))
+                    .andExpect(jsonPath("$.params.field_name").value("title"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("title"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"))
+                    .andExpect(jsonPath("$.fieldErrors[0].params.field_name").value("title"));
+        }
+
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void rejectsTitleLongerThan120CharactersAfterTrimWith400Msg02AndMaxLength120_Edge29_AC_007_2() throws Exception {
+        String over120 = "a".repeat(121);
+        for (String body : List.of("{\"title\":\"" + over120 + "\"}", "{\"title\":\"   " + over120 + "   \"}")) {
+            mvc.perform(put(TITLE_PATH)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value("MSG02"))
+                    .andExpect(jsonPath("$.params.field_name").value("title"))
+                    .andExpect(jsonPath("$.params.max_length").value(120))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("title"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"))
+                    .andExpect(jsonPath("$.fieldErrors[0].params.field_name").value("title"))
+                    .andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(120));
+        }
+
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void answers403Msg08WhenTicketResolverCallsRename_AC_007_3() throws Exception {
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_RENAME_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG08"));
+
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
+    void mapsRenameServiceErrorsToContractStatusesAndCodes_AC_007_2_AC_007_3() throws Exception {
+        doThrow(new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "title"), "title"))
+                .when(commandService)
+                .rename(any(), any(), any());
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_RENAME_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
+
+        doThrow(new FieldMessageCodeException(
+                        HttpStatus.BAD_REQUEST, "MSG02", Map.of("field_name", "title", "max_length", 120), "title"))
+                .when(commandService)
+                .rename(any(), any(), any());
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_RENAME_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG02"))
+                .andExpect(jsonPath("$.params.max_length").value(120))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("title"))
+                .andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(120));
+
+        doThrow(new AccessDeniedException("MSG08")).when(commandService).rename(any(), any(), any());
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_RENAME_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MSG08"));
+
+        doThrow(new KnowledgeGapNotFoundException()).when(commandService).rename(any(), any(), any());
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_RENAME_BODY))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("MSG04"));

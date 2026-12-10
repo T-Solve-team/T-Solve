@@ -45,8 +45,10 @@ import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.knowledgegap.config.KnowledgeGapProperties;
+import vn.tsolve.knowledgegap.entity.KnowledgeGapTopic;
 import vn.tsolve.knowledgegap.exception.KnowledgeGapGroupingException;
 import vn.tsolve.knowledgegap.repository.GapVectors;
+import vn.tsolve.knowledgegap.repository.KnowledgeGapTopicRepository;
 import vn.tsolve.knowledgegap.service.GapGroupingService;
 import vn.tsolve.knowledgegap.service.impl.GapGroupJobHandler;
 import vn.tsolve.knowledgegap.service.impl.GapGroupingServiceImpl;
@@ -109,6 +111,9 @@ class GapGroupingIT {
 
     @Autowired
     private JobRunrRuntime jobRunrRuntime;
+
+    @Autowired
+    private KnowledgeGapTopicRepository topicRepository;
 
     @BeforeEach
     void clearBefore() {
@@ -394,6 +399,70 @@ class GapGroupingIT {
         assertThat(topicRow(db, topicId)).containsEntry("signal_count", 2);
         assertThat(centreComponent(db, topicId, 1)).isCloseTo(1.0f, within(1e-5f));
         assertThat(centreComponent(db, topicId, 2)).isCloseTo(0.0f, within(1e-5f));
+    }
+
+    @Test
+    void keepsStoredTitleWhenLaterSignalJoinsRenamedTopic_AC_007_4() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        UUID dept = UUID.randomUUID();
+        UUID s1 = insertSignal(db, dept, "Original question starting the topic", vector(1, 0), T1);
+
+        workspace.runIn(TwoTenantDatabases.ACME, () -> {
+            jobHandler.execute(s1);
+            return null;
+        });
+
+        UUID topicId = signalTopicId(db, s1);
+        assertThat(topicId).isNotNull();
+        assertThat(topicRow(db, topicId)).containsEntry("title", "Original question starting the topic");
+
+        workspace.runIn(TwoTenantDatabases.ACME, () -> {
+            tx.executeWithoutResult(status -> {
+                KnowledgeGapTopic topic =
+                        topicRepository.findByIdForUpdate(topicId).orElseThrow();
+                topic.rename("  Clear manually renamed title  ");
+                topicRepository.save(topic);
+            });
+            return null;
+        });
+        assertThat(topicRow(db, topicId)).containsEntry("title", "Clear manually renamed title");
+
+        UUID s2 = insertSignal(db, dept, "Later similar question with different wording", vector(4, 3), T2);
+        workspace.runIn(TwoTenantDatabases.ACME, () -> {
+            jobHandler.execute(s2);
+            return null;
+        });
+
+        assertThat(signalTopicId(db, s2)).isEqualTo(topicId);
+        assertThat(topicRow(db, topicId))
+                .containsEntry("title", "Clear manually renamed title")
+                .containsEntry("signal_count", 2)
+                .containsEntry("last_signal_at", Timestamp.from(T2));
+
+        UUID closedDept = UUID.randomUUID();
+        UUID closedTopicId = insertClosedTopic(db, closedDept, "Initial closed title", vector(1, 0), T1);
+        insertGroupedSignal(db, closedDept, "Original closed signal", vector(1, 0), T1, closedTopicId);
+        workspace.runIn(TwoTenantDatabases.ACME, () -> {
+            tx.executeWithoutResult(status -> {
+                KnowledgeGapTopic topic =
+                        topicRepository.findByIdForUpdate(closedTopicId).orElseThrow();
+                topic.rename("Renamed closed topic");
+                topicRepository.save(topic);
+            });
+            return null;
+        });
+
+        UUID s3 = insertSignal(db, closedDept, "Follow-up signal on renamed closed topic", vector(4, 3), T3);
+        workspace.runIn(TwoTenantDatabases.ACME, () -> {
+            jobHandler.execute(s3);
+            return null;
+        });
+
+        assertThat(signalTopicId(db, s3)).isEqualTo(closedTopicId);
+        assertThat(topicRow(db, closedTopicId))
+                .containsEntry("title", "Renamed closed topic")
+                .containsEntry("signal_count", 2)
+                .containsEntry("last_signal_at", Timestamp.from(T3));
     }
 
     @Test
