@@ -1,9 +1,13 @@
 package vn.tsolve.tracker.client;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.dto.TrackerAssigneeChange;
 import vn.tsolve.tracker.dto.TrackerComment;
+import vn.tsolve.tracker.dto.TrackerCommentMeta;
 import vn.tsolve.tracker.dto.TrackerCreateField;
 import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
@@ -19,6 +23,12 @@ public interface TicketTrackerClient {
 
     /** Adds a comment made of these paragraphs to the issue and returns the new comment's id. */
     String addComment(JiraAccount account, String issueKey, List<String> paragraphs);
+
+    /**
+     * Adds a comment made of these paragraphs to the issue, marking it customer-visible ({@code sd.public.comment})
+     * when {@code customerVisible} is true (TR9), and returns the new comment's id.
+     */
+    String addComment(JiraAccount account, String issueKey, List<String> paragraphs, boolean customerVisible);
 
     /**
      * The id of the newest comment on the issue written by this account whose text starts with {@code textPrefix},
@@ -80,4 +90,31 @@ public interface TicketTrackerClient {
      * the outward relation (for Duplicate: "{@code issueKey} duplicates {@code otherKey}") (STORY-020).
      */
     void linkIssues(JiraAccount account, String typeName, String issueKey, String otherKey);
+
+    /**
+     * Author and creation time of comments created after {@code since}, reading newest-first pages until older than
+     * {@code since} and at most 10 pages; comment bodies are never mapped (STORY-018, AC-021.7).
+     */
+    List<TrackerCommentMeta> commentAuthorsSince(JiraAccount account, String issueKey, Instant since);
+
+    /**
+     * Author and creation time of {@code assignee} changelog entries created after {@code since}, reading at most 10
+     * pages (STORY-018, OD5).
+     */
+    List<TrackerAssigneeChange> assigneeChangesSince(JiraAccount account, String issueKey, Instant since);
+
+    /** Reads the JSON value of a Jira issue property, or empty when Jira answers 404 (STORY-018, TR2). */
+    Optional<JsonNode> issueProperty(JiraAccount account, String issueKey, String propertyKey);
+
+    /** Writes the JSON value of a Jira issue property (STORY-018, TR2). */
+    void setIssueProperty(JiraAccount account, String issueKey, String propertyKey, JsonNode value);
+
+    /**
+     * Returns the id of the first available workflow transition whose target status category is {@code done}, or empty
+     * when none exists (STORY-018, AC-018.2).
+     */
+    Optional<String> doneTransition(JiraAccount account, String issueKey);
+
+    /** Transitions the issue in Jira using the given transition id (STORY-018, AC-018.2). */
+    void transition(JiraAccount account, String issueKey, String transitionId);
 }
