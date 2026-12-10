@@ -370,3 +370,5 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | passing | artifacts/05-implementation/platform/quick-bug-431-api-workspace-label.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-25a-monitoring-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-25a-monitoring-test-report.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-1-local-data-plane-pr2-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-1-local-data-plane-pr2-test-report.md |
