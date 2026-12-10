@@ -18,6 +18,7 @@ public class SuggestionWrongMarksImpl implements SuggestionWrongMarks {
         this.marks = marks;
     }
 
+    /** The Ticket ID may be its internal {@code ticket_id} or its {@code public_id}. */
     @Override
     @Transactional(readOnly = true)
     public Set<UUID> distinctResolvers(UUID ticketId, Instant since) {

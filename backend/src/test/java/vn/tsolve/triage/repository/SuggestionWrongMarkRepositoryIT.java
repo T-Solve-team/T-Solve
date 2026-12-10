@@ -51,6 +51,7 @@ class SuggestionWrongMarkRepositoryIT {
     private static final UUID MANAGER = new UUID(540, 3);
     private static final UUID TICKET_A = new UUID(540, 901);
     private static final UUID TICKET_B = new UUID(540, 902);
+    private static final UUID TICKET_A_INTERNAL_ID = new UUID(540, 903);
     private static final String KEY = "WMSUP-1";
 
     @Autowired
@@ -70,6 +71,7 @@ class SuggestionWrongMarkRepositoryIT {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         db.update("DELETE FROM suggestion_wrong_mark WHERE jira_issue_key LIKE 'WMSUP-%'");
         db.update("DELETE FROM suggestion_result WHERE jira_issue_key LIKE 'WMSUP-%'");
+        db.update("DELETE FROM ticket WHERE ticket_id = ?", TICKET_A_INTERNAL_ID);
         db.update("DELETE FROM project_membership WHERE project_id = ?", PROJECT);
         db.update("DELETE FROM project WHERE public_id = ?", PROJECT);
         db.update("DELETE FROM user_role WHERE user_id IN (?,?,?)", RESOLVER, OTHER_RESOLVER, MANAGER);
@@ -91,6 +93,11 @@ class SuggestionWrongMarkRepositoryIT {
         membership(db, RESOLVER, "MEMBER");
         membership(db, OTHER_RESOLVER, "MEMBER");
         membership(db, MANAGER, "PROJECT_MANAGER");
+        db.update("""
+                INSERT INTO ticket (ticket_id, public_id, source_ticket_id, project_id, source, status, title,
+                    symptoms, root_cause, resolution_steps, scope)
+                VALUES (?, ?, 'WMSUP-901', ?, 'CSV', 'PUBLISHED', 'VPN issue', 'Symptoms', 'Cause', 'Steps', 'Scope')
+                """, TICKET_A_INTERNAL_ID, TICKET_A, PROJECT);
         db.update(
                 "INSERT INTO suggestion_result (project_id, jira_issue_key, sources_used, suggested_solution) VALUES (?,"
                         + " ?, ?::jsonb, 'Restart the VPN client.')",
@@ -185,6 +192,19 @@ class SuggestionWrongMarkRepositoryIT {
                 .containsExactlyInAnyOrder(RESOLVER, OTHER_RESOLVER);
         assertThat(acme(() -> port.distinctResolvers(TICKET_A, after))).containsExactly(OTHER_RESOLVER);
         assertThat(acme(() -> port.distinctResolvers(TICKET_B, before))).isEmpty();
+    }
+
+    @Test
+    void countsMarksByTheTicketsInternalIdAsReviewPassesIt_AC_008_3_BUG_437() {
+        Instant before = Instant.parse("2026-12-01T00:00:00Z");
+        Instant markedAt = Instant.parse("2026-12-05T00:00:00Z");
+        acme(() -> {
+            repository.insert(KEY, TICKET_A, RESOLVER, "INCORRECT", null, markedAt);
+            return null;
+        });
+
+        assertThat(acme(() -> port.distinctResolvers(TICKET_A_INTERNAL_ID, before)))
+                .containsExactly(RESOLVER);
     }
 
     private <T> T acme(Supplier<T> work) {

@@ -58,7 +58,10 @@ public class SuggestionWrongMarkRepository {
 
     public Set<UUID> distinctResolvers(UUID ticketId, Instant since) {
         return new HashSet<>(jdbc.queryForList(
-                "SELECT DISTINCT marked_by FROM suggestion_wrong_mark WHERE ticket_id = :ticket AND marked_at >= :since",
+                "SELECT DISTINCT marked_by FROM suggestion_wrong_mark"
+                        + " WHERE ticket_id IN (SELECT public_id FROM ticket"
+                        + " WHERE ticket_id = :ticket OR public_id = :ticket)"
+                        + " AND marked_at >= :since",
                 Map.of("ticket", ticketId, "since", Timestamp.from(since)),
                 UUID.class));
     }
