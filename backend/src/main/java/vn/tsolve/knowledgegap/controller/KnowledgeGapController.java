@@ -13,6 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.knowledgegap.dto.AssignKnowledgeGapRequest;
+import vn.tsolve.knowledgegap.dto.CloseKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
 import vn.tsolve.knowledgegap.dto.GapListQuery;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
@@ -129,5 +131,21 @@ public class KnowledgeGapController {
             @Valid @RequestBody AssignKnowledgeGapRequest request,
             @AuthenticationPrincipal TSolveUser user) {
         return ResponseEntity.ok(commandService.assign(user, gapId, request));
+    }
+
+    @PostMapping("/{gapId}/close")
+    @Operation(
+            operationId = "closeKnowledgeGap",
+            summary = "Closes a Knowledge gap by linking a Solution or a Wiki page (knowledge-gap STORY-005).")
+    @ApiResponse(responseCode = "400", description = "MSG01 or MSG_NEW_KG_3")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    @ApiResponse(responseCode = "403", description = "MSG08")
+    @ApiResponse(responseCode = "404", description = "MSG04")
+    @ApiResponse(responseCode = "409", description = "MSG_NEW_KG_2")
+    public ResponseEntity<KnowledgeGapDetailResponse> closeKnowledgeGap(
+            @PathVariable @Parameter(schema = @Schema(type = "string", format = "uuid")) String gapId,
+            @Valid @RequestBody CloseKnowledgeGapRequest request,
+            @AuthenticationPrincipal TSolveUser user) {
+        return ResponseEntity.ok(commandService.close(user, gapId, request));
     }
 }

@@ -103,12 +103,17 @@ public class KnowledgeGapTopic {
         if (status != GapStatus.OPEN) {
             throw new IllegalStateException("Topic is already closed");
         }
+        Objects.requireNonNull(linkType, "linkType");
+        Objects.requireNonNull(linkId, "linkId");
+        Objects.requireNonNull(linkTitle, "linkTitle");
+        Objects.requireNonNull(closedBy, "closedBy");
+        Objects.requireNonNull(closedAt, "closedAt");
         this.status = GapStatus.CLOSED;
-        this.linkType = Objects.requireNonNull(linkType, "linkType");
-        this.linkId = Objects.requireNonNull(linkId, "linkId");
-        this.linkTitle = Objects.requireNonNull(linkTitle, "linkTitle");
-        this.closedBy = Objects.requireNonNull(closedBy, "closedBy");
-        this.closedAt = Objects.requireNonNull(closedAt, "closedAt");
+        this.linkType = linkType;
+        this.linkId = linkId;
+        this.linkTitle = linkTitle;
+        this.closedBy = closedBy;
+        this.closedAt = closedAt;
     }
 
     public void reopen(Instant reopenedAt, boolean keepAssignee) {
