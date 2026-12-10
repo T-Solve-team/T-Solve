@@ -59,7 +59,7 @@ bad() {
 note() { printf '       %s\n' "$@"; }
 
 cleanup() {
-  docker rm -f "$BARE" "$V1" "$V2" >/dev/null 2>&1
+  docker rm -fv "$BARE" "$V1" "$V2" >/dev/null 2>&1
   docker network rm "$NET" >/dev/null 2>&1
   rm -rf "$WORK"
 }
@@ -553,10 +553,19 @@ fi
 
 V1_NORM="$(norm_state "$V1")"
 V2_NORM="$(norm_state "$V2")"
-if [[ "$V2_NORM" != "$V1_NORM" ]]; then
+# The one intended difference (KAN-255): a new DB_NAME belongs to the owner role, an existing one keeps DB_USER as its
+# owner until the hand-over. Both rows are pinned; everything else must be equal.
+V1_APP="$(grep "^$APP_DB|" <<<"$V1_NORM")"
+if [[ "$V1_APP" != "$APP_DB|$OWNER_USER|"*"|{=T/$OWNER_USER,$OWNER_USER=CTc/$OWNER_USER,$APP_USER=c/$OWNER_USER}" ]]; then
   t6_ok=0
-  note "V2 normalised state differs from V1:"
-  note "$(diff <(echo "$V1_NORM") <(echo "$V2_NORM") | head -n 12)"
+  note "V1 $APP_DB is not owned by $OWNER_USER with CONNECT for $APP_USER only: $V1_APP"
+fi
+V2_APP="$(awk -F'|' -v OFS='|' -v u="$APP_USER" '{ $2 = u; $7 = "{=T/" u "," u "=CTc/" u "}"; print }' <<<"$V1_APP")"
+WANT_NORM="${V1_NORM/"$V1_APP"/$V2_APP}"
+if [[ "$V2_NORM" != "$WANT_NORM" ]]; then
+  t6_ok=0
+  note "V2 normalised state differs from the expected one:"
+  note "$(diff <(echo "$WANT_NORM") <(echo "$V2_NORM") | head -n 12)"
 fi
 
 for pair in "$APP_DB:$APP_USER:$APP_PW" "$KC_DB:$KC_USER:$KC_PW" "$JOBS_DB:$JOBS_USER:$JOBS_PW" "$REG_DB:$REG_USER:$REG_PW"; do
@@ -574,9 +583,9 @@ if [[ "$(sql "$V2" postgres "select pg_has_role('$REG_USER','pg_read_all_stats',
 fi
 
 if [[ $t6_ok -eq 1 ]]; then
-  pass "T6 edge 74 an existing volume ends in the same state as a new one"
+  pass "T6 edge 74 an existing volume ends like a new one, but keeps the owner of DB_NAME"
 else
-  bad "T6 edge 74 an existing volume ends in the same state as a new one"
+  bad "T6 edge 74 an existing volume ends like a new one, but keeps the owner of DB_NAME"
 fi
 
 # ---- T8 edge 75 ------------------------------------------------------------------------------------------------------

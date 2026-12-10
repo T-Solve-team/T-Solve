@@ -1,0 +1,6 @@
+# dev runs as the owner role: a table's owner skips the row policies, so the dev Workspaces (acme, beta) keep working
+# on one DB_NAME without tenant routing.
+spring:
+  datasource:
+    username: ${DB_MIGRATION_USER}
+    password: ${DB_MIGRATION_PASSWORD}

@@ -4,7 +4,7 @@ spring:
   application:
     name: t-solve
   config:
-    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+    import: classpath:liquibase-owner.yml,optional:file:.env[.properties],optional:file:../.env[.properties]
   mail:
     properties:
       "[mail.smtp.connectiontimeout]": ${SMTP_CONNECT_TIMEOUT_MS:5000}

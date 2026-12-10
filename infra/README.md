@@ -565,6 +565,17 @@ docker compose up -d db db-init
 
 Local data is lost and Keycloak imports both realms again. **A server volume is never reset.**
 
+The same one-time reset is needed for a volume from before KAN-255, where `DB_USER` still owns `DB_NAME`: `db-init`
+never changes the owner of an existing database, and the backend now migrates (and with `dev` also connects) as
+`DB_MIGRATION_USER`, which cannot connect to that database.
+
+### Which database user the backend uses
+
+- With the `dev` profile it connects as the owner role (`DB_MIGRATION_*`), which owns the tables and so skips the row
+  guard.
+- Without `dev` it connects as `DB_USER` and only Liquibase uses the owner role. Without tenant routing `DB_USER` sees
+  no row, so use `dev` or turn routing on.
+
 **Rule:** any realm change goes into `infra/keycloak/realm-*.json`, never only into the local database, so recreating the
 volume always reproduces the same Keycloak setup.
 
@@ -575,7 +586,7 @@ volume always reproduces the same Keycloak setup.
 | `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | Enables `compose.host-dev.yml` (`127.0.0.1:5432`) by default | `docker-compose.yml:compose.host-dev.yml` · `:` |
 | `POSTGRES_PASSWORD` | Superuser `postgres` password (used by `db` and `db-init` only) | required |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | Owner role (`LOGIN`, `CREATEDB`, `CREATEROLE`, no superuser/`BYPASSRLS`) | required |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | App database and its non-privileged owner user | required |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | App database (owned by the owner role) and its non-privileged runtime user | required |
 | `KEYCLOAK_DB_NAME`, `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD` | Keycloak database and user | `keycloak` · `keycloak` · required |
 | `JOBS_DB_NAME`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | JobRunr database and user | `tsolve_local_jobs` · required · required |
 | `REGISTRY_DB_NAME`, `REGISTRY_DB_USER`, `REGISTRY_DB_PASSWORD` | Tenant Registry database and its owner user | `tsolve_local_registry` · required · required |
