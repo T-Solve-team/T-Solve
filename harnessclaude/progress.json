@@ -821,7 +821,7 @@
         "kg-assign": "evaluating",
         "kg-notifier": "evaluating",
         "kg-close": "evaluating",
-        "kg-reopen": "pending",
+        "kg-reopen": "evaluating",
         "kg-rename": "evaluating",
         "kg-handover": "pending",
         "kg-open-count": "evaluating",

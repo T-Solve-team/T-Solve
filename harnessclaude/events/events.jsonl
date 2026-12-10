@@ -3068,5 +3068,7 @@
 {"ts":"2026-12-10T00:15:20.102Z","type":"feature-status","module":"knowledge-gap","feature":"kg-close","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T12:49:12.797Z","type":"feature-status","module":"knowledge-gap","feature":"kg-open-count","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T12:51:46.763Z","type":"feature-status","module":"knowledge-gap","feature":"kg-open-count","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T12:41:57.528Z","type":"feature-status","module":"knowledge-gap","feature":"kg-reopen","from":"pending","to":"in-progress"}
+{"ts":"2026-12-10T12:43:34.846Z","type":"feature-status","module":"knowledge-gap","feature":"kg-reopen","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T12:25:16.801Z","type":"feature-status","module":"knowledge-gap","feature":"kg-rename","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T12:28:32.177Z","type":"feature-status","module":"knowledge-gap","feature":"kg-rename","from":"in-progress","to":"evaluating"}
