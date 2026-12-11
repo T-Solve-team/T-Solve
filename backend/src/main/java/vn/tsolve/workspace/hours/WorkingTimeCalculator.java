@@ -13,6 +13,8 @@ public final class WorkingTimeCalculator {
 
     private static final Duration MIN_WINDOW = Duration.ofMinutes(30);
     private static final Duration MAX_DST_SHORTENING = Duration.ofHours(1);
+    /** Far above any countdown (X and Y are hours); keeps the day walk and its bound finite. */
+    private static final Duration MAX_WORKING_TIME = Duration.ofDays(3660);
 
     private WorkingTimeCalculator() {}
 
@@ -26,6 +28,9 @@ public final class WorkingTimeCalculator {
         }
         if (workingTime.isNegative()) {
             throw new IllegalArgumentException("workingTime must not be negative");
+        }
+        if (workingTime.compareTo(MAX_WORKING_TIME) > 0) {
+            throw new IllegalArgumentException("workingTime must not exceed " + MAX_WORKING_TIME.toDays() + " days");
         }
         if (workingTime.isZero()) {
             return from;
@@ -118,6 +123,8 @@ public final class WorkingTimeCalculator {
         if (!shortestWindow.multipliedBy(windows).equals(workingTime)) {
             windows++;
         }
-        return Math.addExact(Math.multiplyExact(7L, windows), 7L);
+        long days = Math.addExact(Math.multiplyExact(7L, windows), 7L);
+        // A DST gap can empty one window a year; each lost window costs at most a week (WH6).
+        return Math.addExact(days, Math.multiplyExact(7L, days / 365 + 1));
     }
 }
