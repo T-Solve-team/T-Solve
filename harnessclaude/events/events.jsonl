@@ -3148,3 +3148,4 @@
 {"ts":"2026-12-11T15:20:43.446Z","type":"feature-status","module":"tracker","feature":"countdown-reminder","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T15:13:32.449Z","type":"feature-status","module":"tracker","feature":"countdown-job","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T15:06:38.659Z","type":"feature-status","module":"tracker","feature":"countdown-schedule","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T19:12:42.097Z","type":"feature-status","module":"chatbot","feature":"knowledge-gap-signal","from":"evaluating","to":"passing"}

@@ -469,9 +469,9 @@
         "needs-update-citations": "evaluating",
         "issue-access-api": "evaluating",
         "create-issue-ui": "evaluating",
-        "knowledge-gap-signal": "evaluating"
+        "knowledge-gap-signal": "passing"
       },
-      "lastUpdated": "2026-12-11T06:23:31.816Z",
+      "lastUpdated": "2026-12-11T19:12:42.093Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
