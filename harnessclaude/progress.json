@@ -416,9 +416,9 @@
         "suggestion-wrong-mark": "evaluating",
         "issue-assist-api": "in-progress",
         "issue-assist-screen": "in-progress",
-        "suggestion-accuracy": "pending"
+        "suggestion-accuracy": "evaluating"
       },
-      "lastUpdated": "2026-12-10T16:50:47.646Z",
+      "lastUpdated": "2026-12-11T14:45:56.178Z",
       "branch": "feat/triage",
       "repos": [
         "default"
