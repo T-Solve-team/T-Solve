@@ -208,17 +208,17 @@
         "workspace-without-service-account": "evaluating",
         "workspace-jira-app-status-screen": "evaluating",
         "working-hours-calculator": "evaluating",
-        "working-hours-api": "pending",
+        "working-hours-api": "evaluating",
         "working-hours-ports": "pending",
         "working-hours-screen": "pending"
       },
-      "lastUpdated": "2026-12-11T14:46:49.246Z",
+      "lastUpdated": "2026-12-11T16:17:34.912Z",
       "branch": "feat/workspace",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "030ed7b71dc85c45fe3a3d21731bfde87c8f653a"
+        "default": "002558d503aeb8ece120c40a85361e57f460656a"
       }
     },
     "project-integration": {
