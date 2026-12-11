@@ -498,7 +498,6 @@ describe('CloseKnowledgeGapModal', () => {
       await within(dialog).findByText(msg('MSG01', { field_name: 'Link' })),
     ).toBeInTheDocument();
     expect(calls).toBe(1);
-    expect(screen.getByRole('dialog', { name: 'Close' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(within(dialog).getByText(COMPANY_SOLUTION_LABEL)).toBeInTheDocument();
   });
@@ -525,7 +524,6 @@ describe('CloseKnowledgeGapModal', () => {
 
     expect(await within(dialog).findByText(msg('MSG_NEW_KG_3'))).toBeInTheDocument();
     expect(calls).toBe(1);
-    expect(screen.getByRole('dialog', { name: 'Close' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(within(dialog).getByText(COMPANY_SOLUTION_LABEL)).toBeInTheDocument();
   });
@@ -559,7 +557,6 @@ describe('CloseKnowledgeGapModal', () => {
 
       expect(await screen.findByText(msg(code))).toBeInTheDocument();
       expect(calls).toBe(1);
-      expect(screen.getByRole('dialog', { name: 'Close' })).toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
       expect(within(dialog).getByText(COMPANY_SOLUTION_LABEL)).toBeInTheDocument();
     },

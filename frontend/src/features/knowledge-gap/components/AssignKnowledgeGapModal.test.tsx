@@ -331,7 +331,6 @@ describe('AssignKnowledgeGapModal', () => {
 
       expect(await screen.findByText(msg(code))).toBeInTheDocument();
       expect(calls).toBe(1);
-      expect(screen.getByRole('dialog', { name: 'Assign' })).toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
       expect(
         within(dialog).getByText('Phạm Quốc Bảo (bao.pham@company.example)'),

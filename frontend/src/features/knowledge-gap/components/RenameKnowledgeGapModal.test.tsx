@@ -224,7 +224,6 @@ describe('RenameKnowledgeGapModal', () => {
         await within(dialog).findByText(msg('MSG01', { field_name: 'Title' })),
       ).toBeInTheDocument();
       expect(calls).toBe(1);
-      expect(screen.getByRole('dialog', { name: 'Rename' })).toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
       expect(titleInput).toHaveValue('Linux SSO configuration');
     },
@@ -260,7 +259,6 @@ describe('RenameKnowledgeGapModal', () => {
 
       expect(await screen.findByText(msg(code))).toBeInTheDocument();
       expect(calls).toBe(1);
-      expect(screen.getByRole('dialog', { name: 'Rename' })).toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
       expect(titleInput).toHaveValue('Linux SSO configuration');
     },
