@@ -242,6 +242,30 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     int recordAttemptAndRelease(@Param("id") UUID id);
 
     /**
+     * Records the reminder and advances a REMINDER_DUE countdown to CLOSE_DUE while the issue is still
+     * WAITING_FOR_REPORTER, resetting the retry counter and releasing the claim (AC-018.1, AC-018.7).
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.remindedAt = :remindedAt,
+                   r.reminderCommentId = :reminderCommentId,
+                   r.countdownState = 'CLOSE_DUE',
+                   r.countdownDueAt = :closeDueAt,
+                   r.countdownAttempts = 0,
+                   r.countdownClaimedUntil = null
+             where r.id = :id
+               and r.countdownState = 'REMINDER_DUE'
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+            """)
+    int markReminded(
+            @Param("id") UUID id,
+            @Param("remindedAt") Instant remindedAt,
+            @Param("reminderCommentId") String reminderCommentId,
+            @Param("closeDueAt") Instant closeDueAt);
+
+    /**
      * Marks an Issue closed for no response only while its outcome is still {@code WAITING_FOR_REPORTER}, so a
      * concurrent Reporter answer (e.g. {@code SOLVED_AUTOMATICALLY}) is never overwritten (AC-018.2, edge row 93).
      */

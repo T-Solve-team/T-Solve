@@ -726,7 +726,7 @@
         "jira-countdown-client": "evaluating",
         "countdown-schedule": "evaluating",
         "countdown-stops": "in-progress",
-        "countdown-reminder": "pending",
+        "countdown-reminder": "in-progress",
         "countdown-close": "in-progress",
         "countdown-job": "in-progress"
       },
