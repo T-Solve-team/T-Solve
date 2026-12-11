@@ -34,6 +34,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
+import vn.tsolve.common.workspace.WorkingHours;
+import vn.tsolve.common.workspace.WorkspaceSuspension;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
@@ -491,6 +493,8 @@ class IssueAssistDuplicateDismissTest {
                 beans.getBeanProvider(ProjectResolvers.class),
                 beans.getBeanProvider(ResolverJiraAccounts.class),
                 beans.getBeanProvider(AutomaticCommentPoster.class),
+                beans.getBeanProvider(WorkingHours.class),
+                beans.getBeanProvider(WorkspaceSuspension.class),
                 projectRoles);
     }
 
