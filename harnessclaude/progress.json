@@ -5,8 +5,8 @@
   "status": "active",
   "modules": {
     "import-ticket-list": {
-      "status": "planned",
-      "currentPhase": "plan",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "csv-import-contract": "passing",
         "csv-import-schema": "passing",
@@ -41,7 +41,7 @@
         "publish-preview-row": "passing",
         "apply-and-publish-popup": "passing",
         "csv-optional-sections": "passing",
-        "ai-fill-contract": "pending",
+        "ai-fill-contract": "evaluating",
         "ai-fill-schema": "pending",
         "ai-fill-start-stop": "pending",
         "ai-fill-job": "pending",
@@ -49,13 +49,13 @@
         "ai-fill-tags": "pending",
         "ai-fill-unopened-warning": "pending"
       },
-      "lastUpdated": "2026-12-11T19:34:49.124Z",
+      "lastUpdated": "2026-12-11T20:33:30.874Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "2b09e3f185b0e768b036334ad40256f959def73d"
+        "default": "6431f67a6616e49e21b004c1dab310761aa2003b"
       }
     },
     "be-foundation": {
