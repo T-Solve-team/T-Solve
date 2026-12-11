@@ -170,7 +170,7 @@ export const getStartSolutionUpdateUrl = (ticketId: string) => {
 /**
  * Writer of the Ticket, the person assigned to update it, or a Project Manager of its Project (D47).
  * In one transaction creates the Draft of the next version (copy of the fields of D48, the caller as writer),
- * moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_UPDATE audit entry.
+ * moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_VERSION_CHANGE audit entry.
  * 404 MSG04 unknown Ticket; 403 MSG08 caller not allowed; 409 MSG06 Ticket not in Needs update or a newer
  * version is already open.
  * @summary Start Update Solution on a Needs update Ticket (STORY-013).

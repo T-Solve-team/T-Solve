@@ -2,6 +2,11 @@ package vn.tsolve.tracker.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -19,8 +24,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.dto.TrackerAssigneeChange;
 import vn.tsolve.tracker.dto.TrackerComment;
+import vn.tsolve.tracker.dto.TrackerCommentMeta;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerProjectRef;
 import vn.tsolve.tracker.dto.TrackerRole;
@@ -39,8 +47,23 @@ public class JiraClient implements TicketTrackerClient {
 
     // Jira lists comments oldest first by default; the newest page is enough to find the one T-Solve posted.
     private static final String COMMENTS = "/rest/api/3/issue/{issueKey}/comment?orderBy=-created&maxResults=100";
+    private static final String ISSUE_STATE =
+            "/rest/api/3/issue/{issueKey}?fields=status,priority,assignee,reporter,project";
 
     private static final int PAGE_SIZE = 200;
+    private static final int COUNTDOWN_PAGE_SIZE = 100;
+    private static final int MAX_COUNTDOWN_PAGES = 10;
+    private static final String COMMENTS_PAGED = "/rest/api/3/issue/{issueKey}/comment"
+            + "?orderBy=-created&startAt={startAt}&maxResults=" + COUNTDOWN_PAGE_SIZE;
+    private static final String CHANGELOG_PAGED =
+            "/rest/api/3/issue/{issueKey}/changelog?startAt={startAt}&maxResults=" + COUNTDOWN_PAGE_SIZE;
+    private static final String ISSUE_PROPERTY = "/rest/api/3/issue/{issueKey}/properties/{propertyKey}";
+    private static final String ISSUE_TRANSITIONS = "/rest/api/3/issue/{issueKey}/transitions";
+    // Jira Cloud timestamps use +0000/+0700 without a colon as well as ISO offsets (+07:00, Z).
+    private static final DateTimeFormatter JIRA_TIMESTAMP = new DateTimeFormatterBuilder()
+            .append(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+            .appendPattern("[XXX][XX][X]")
+            .toFormatter();
     private static final String ISSUE_TYPES =
             "/rest/api/3/issue/createmeta/{projectKey}/issuetypes?startAt={startAt}&maxResults=" + PAGE_SIZE;
     private static final String CREATE_FIELDS = "/rest/api/3/issue/createmeta/{projectKey}/issuetypes/{issueTypeId}"
@@ -78,7 +101,27 @@ public class JiraClient implements TicketTrackerClient {
 
     @Override
     public String addComment(JiraAccount account, String issueKey, List<String> paragraphs) {
-        Map<String, Object> body = Map.of("body", adf(paragraphs));
+        return addComment(account, issueKey, paragraphs, false);
+    }
+
+    @Override
+    public String addComment(JiraAccount account, String issueKey, List<String> paragraphs, boolean customerVisible) {
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        if (paragraphs == null) {
+            throw new IllegalArgumentException("Comment paragraphs are required");
+        }
+        Map<String, Object> body;
+        if (customerVisible) {
+            body = Map.of(
+                    "body",
+                    adf(paragraphs),
+                    "properties",
+                    List.of(Map.of("key", "sd.public.comment", "value", Map.of("internal", false))));
+        } else {
+            body = Map.of("body", adf(paragraphs));
+        }
         JsonNode created = call(() -> http(account)
                 .post()
                 .uri("/rest/api/3/issue/{issueKey}/comment", issueKey)
@@ -93,10 +136,7 @@ public class JiraClient implements TicketTrackerClient {
     @Override
     public Optional<String> findComment(JiraAccount account, String issueKey, String textPrefix) {
         RestClient http = http(account);
-        JsonNode me = call(() -> http.get().uri("/rest/api/3/myself").retrieve().body(JsonNode.class));
-        // Without the account id no comment can be recognised as ours, and "not found" would post a second one
-        // (BUG-168).
-        String accountId = requiredText(me, "accountId");
+        String accountId = selfAccountId(http);
         JsonNode page = call(() -> http.get().uri(COMMENTS, issueKey).retrieve().body(JsonNode.class));
         if (page == null) {
             throw new JiraUnavailableException(0);
@@ -114,8 +154,7 @@ public class JiraClient implements TicketTrackerClient {
     @Override
     public List<TrackerComment> comments(JiraAccount account, String issueKey) {
         RestClient http = http(account);
-        JsonNode me = call(() -> http.get().uri("/rest/api/3/myself").retrieve().body(JsonNode.class));
-        String accountId = requiredText(me, "accountId");
+        String accountId = selfAccountId(http);
         JsonNode page = call(() -> http.get().uri(COMMENTS, issueKey).retrieve().body(JsonNode.class));
         List<TrackerComment> comments = new ArrayList<>();
         for (JsonNode comment : items(page, "comments")) {
@@ -285,6 +324,291 @@ public class JiraClient implements TicketTrackerClient {
         return Optional.of(List.copyOf(fields));
     }
 
+    @Override
+    public TrackerIssueState issueState(JiraAccount account, String issueKey) {
+        JsonNode issue = call(
+                () -> http(account).get().uri(ISSUE_STATE, issueKey).retrieve().body(JsonNode.class));
+        if (issue == null || !issue.path("fields").isObject()) {
+            throw new JiraUnavailableException(0);
+        }
+        JsonNode fields = issue.path("fields");
+        return new TrackerIssueState(
+                optionalText(fields.path("status").path("statusCategory").path("key")),
+                optionalText(fields.path("priority").path("name")),
+                optionalText(fields.path("assignee").path("accountId")),
+                optionalText(fields.path("reporter").path("accountId")),
+                optionalText(fields.path("project").path("key")),
+                optionalText(fields.path("project").path("projectTypeKey")));
+    }
+
+    @Override
+    public void assign(JiraAccount account, String issueKey, String jiraAccountId) {
+        if (jiraAccountId == null || jiraAccountId.isBlank()) {
+            throw new IllegalArgumentException("Jira account id is required");
+        }
+        Map<String, String> body = Map.of("accountId", jiraAccountId);
+        call(() -> http(account)
+                .put()
+                .uri("/rest/api/3/issue/{issueKey}/assignee", issueKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    @Override
+    public String selfAccountId(JiraAccount account) {
+        return selfAccountId(http(account));
+    }
+
+    @Override
+    public Optional<String> issueLinkType(JiraAccount account, String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Issue link type name is required");
+        }
+        JsonNode response = call(() ->
+                http(account).get().uri("/rest/api/3/issueLinkType").retrieve().body(JsonNode.class));
+        if (response == null || !response.path("issueLinkTypes").isArray()) {
+            throw new JiraUnavailableException(0);
+        }
+        for (JsonNode linkType : response.path("issueLinkTypes")) {
+            String candidate = optionalText(linkType.path("name"));
+            if (candidate != null && candidate.equalsIgnoreCase(name)) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void linkIssues(JiraAccount account, String typeName, String issueKey, String otherKey) {
+        if (typeName == null || typeName.isBlank()) {
+            throw new IllegalArgumentException("Issue link type name is required");
+        }
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        if (otherKey == null || otherKey.isBlank()) {
+            throw new IllegalArgumentException("Other issue key is required");
+        }
+        // Jira's POST /issueLink directs the outward verb ("duplicates") from inwardIssue to outwardIssue,
+        // so issueKey is inwardIssue and otherKey is outwardIssue for issueKey to read "duplicates <otherKey>".
+        Map<String, Object> body = Map.of(
+                "type", Map.of("name", typeName),
+                "inwardIssue", Map.of("key", issueKey),
+                "outwardIssue", Map.of("key", otherKey));
+        call(() -> http(account)
+                .post()
+                .uri("/rest/api/3/issueLink")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    @Override
+    public List<TrackerCommentMeta> commentAuthorsSince(JiraAccount account, String issueKey, Instant since) {
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        if (since == null) {
+            throw new IllegalArgumentException("Since instant is required");
+        }
+        RestClient http = http(account);
+        List<TrackerCommentMeta> comments = new ArrayList<>();
+        int startAt = 0;
+        for (int pageIndex = 0; pageIndex < MAX_COUNTDOWN_PAGES; pageIndex++) {
+            int currentStart = startAt;
+            JsonNode page = call(() -> http.get()
+                    .uri(COMMENTS_PAGED, issueKey, currentStart)
+                    .retrieve()
+                    .body(JsonNode.class));
+            JsonNode pageComments = items(page, "comments");
+            if (pageComments.isEmpty()) {
+                break;
+            }
+            boolean reachedCutoff = false;
+            for (JsonNode comment : pageComments) {
+                Instant created = requiredTimestamp(comment, "created");
+                if (!created.isAfter(since)) {
+                    reachedCutoff = true;
+                    break;
+                }
+                // Only author and creation time are read; the body is never mapped (AC-021.7).
+                String authorAccountId = optionalText(comment.path("author").path("accountId"));
+                comments.add(new TrackerCommentMeta(authorAccountId, created));
+            }
+            startAt += pageComments.size();
+            if (reachedCutoff || isLastPage(page, startAt)) {
+                break;
+            }
+        }
+        return List.copyOf(comments);
+    }
+
+    @Override
+    public List<TrackerAssigneeChange> assigneeChangesSince(JiraAccount account, String issueKey, Instant since) {
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        if (since == null) {
+            throw new IllegalArgumentException("Since instant is required");
+        }
+        RestClient http = http(account);
+        List<TrackerAssigneeChange> changes = new ArrayList<>();
+        int startAt = 0;
+        for (int pageIndex = 0; pageIndex < MAX_COUNTDOWN_PAGES; pageIndex++) {
+            int currentStart = startAt;
+            JsonNode page = call(() -> http.get()
+                    .uri(CHANGELOG_PAGED, issueKey, currentStart)
+                    .retrieve()
+                    .body(JsonNode.class));
+            JsonNode histories = items(page, "values");
+            if (histories.isEmpty()) {
+                break;
+            }
+            for (JsonNode history : histories) {
+                Instant created = requiredTimestamp(history, "created");
+                if (!created.isAfter(since)) {
+                    continue;
+                }
+                JsonNode historyItems = history.path("items");
+                if (!historyItems.isArray()) {
+                    throw new JiraUnavailableException(0);
+                }
+                if (hasAssigneeChange(historyItems)) {
+                    String authorAccountId = optionalText(history.path("author").path("accountId"));
+                    changes.add(new TrackerAssigneeChange(authorAccountId, created));
+                }
+            }
+            startAt += histories.size();
+            if (isLastPage(page, startAt)) {
+                break;
+            }
+        }
+        return List.copyOf(changes);
+    }
+
+    @Override
+    public Optional<JsonNode> issueProperty(JiraAccount account, String issueKey, String propertyKey) {
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        if (propertyKey == null || propertyKey.isBlank()) {
+            throw new IllegalArgumentException("Property key is required");
+        }
+        try {
+            JsonNode response = call(() -> http(account)
+                    .get()
+                    .uri(ISSUE_PROPERTY, issueKey, propertyKey)
+                    .retrieve()
+                    .body(JsonNode.class));
+            if (response == null || !response.isObject() || !response.has("value")) {
+                throw new JiraUnavailableException(0);
+            }
+            JsonNode value = response.get("value");
+            return value.isNull() ? Optional.empty() : Optional.of(value);
+        } catch (JiraRejectedException e) {
+            if (e.getStatus() == 404) {
+                return Optional.empty();
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public void setIssueProperty(JiraAccount account, String issueKey, String propertyKey, JsonNode value) {
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        if (propertyKey == null || propertyKey.isBlank()) {
+            throw new IllegalArgumentException("Property key is required");
+        }
+        if (value == null || value.isNull()) {
+            throw new IllegalArgumentException("Property value is required");
+        }
+        call(() -> http(account)
+                .put()
+                .uri(ISSUE_PROPERTY, issueKey, propertyKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(value)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    @Override
+    public Optional<String> doneTransition(JiraAccount account, String issueKey) {
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        JsonNode response = call(() ->
+                http(account).get().uri(ISSUE_TRANSITIONS, issueKey).retrieve().body(JsonNode.class));
+        if (response == null || !response.path("transitions").isArray()) {
+            throw new JiraUnavailableException(0);
+        }
+        for (JsonNode transition : response.path("transitions")) {
+            if ("done"
+                    .equals(transition
+                            .path("to")
+                            .path("statusCategory")
+                            .path("key")
+                            .asText())) {
+                return Optional.of(requiredString(transition, "id"));
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void transition(JiraAccount account, String issueKey, String transitionId) {
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
+        }
+        if (transitionId == null || transitionId.isBlank()) {
+            throw new IllegalArgumentException("Transition id is required");
+        }
+        Map<String, Object> body = Map.of("transition", Map.of("id", transitionId));
+        call(() -> http(account)
+                .post()
+                .uri(ISSUE_TRANSITIONS, issueKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    private static boolean hasAssigneeChange(JsonNode historyItems) {
+        for (JsonNode item : historyItems) {
+            if ("assignee".equals(item.path("field").asText())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLastPage(JsonNode page, int nextStartAt) {
+        if (page.has("isLast") && page.get("isLast").isBoolean()) {
+            return page.get("isLast").booleanValue();
+        }
+        return nextStartAt >= page.path("total").asInt(0);
+    }
+
+    private static Instant requiredTimestamp(JsonNode node, String field) {
+        String value = requiredString(node, field);
+        try {
+            return OffsetDateTime.parse(value, JIRA_TIMESTAMP).toInstant();
+        } catch (DateTimeParseException e) {
+            throw new JiraUnavailableException(0);
+        }
+    }
+
+    private String selfAccountId(RestClient http) {
+        JsonNode me = call(() -> http.get().uri("/rest/api/3/myself").retrieve().body(JsonNode.class));
+        // Without the account id no comment can be recognised as ours, and "not found" would post a second one
+        // (BUG-168).
+        return requiredString(me, "accountId");
+    }
+
     // Every item of a startAt/total paged list; {@code uri} ends with the startAt variable, after {@code args}.
     private List<JsonNode> pages(RestClient http, String uri, String listName, Object... args) {
         List<JsonNode> all = new ArrayList<>();
@@ -307,6 +631,14 @@ public class JiraClient implements TicketTrackerClient {
             throw new JiraUnavailableException(0);
         }
         return items;
+    }
+
+    private static String optionalText(JsonNode node) {
+        if (node == null || !node.isTextual()) {
+            return null;
+        }
+        String value = node.asText();
+        return value.isBlank() ? null : value;
     }
 
     private static String requiredString(JsonNode node, String field) {

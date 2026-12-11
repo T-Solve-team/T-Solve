@@ -5,6 +5,7 @@ export * from './departments/departments';
 export * from './feedback/feedback';
 export * from './identity/identity';
 export * from './import/import';
+export * from './issue-assist/issue-assist';
 export * from './jira-app/jira-app';
 export * from './knowledge-gap/knowledge-gap';
 export * from './notification/notification';

@@ -332,23 +332,23 @@
         "drop-legacy-solution-tables": "passing",
         "jira-import-workspace-account": "passing",
         "optional-solution-sections": "passing",
-        "issue-assist-ticket-schema": "evaluating",
-        "solution-scope": "evaluating",
-        "needs-update-report": "evaluating",
-        "update-solution-backend": "evaluating",
-        "solution-versions-detail": "evaluating",
-        "update-solution-web": "evaluating",
-        "scope-aware-ticket-detail": "pending",
-        "solution-uses": "pending",
+        "issue-assist-ticket-schema": "passing",
+        "solution-scope": "passing",
+        "needs-update-report": "passing",
+        "update-solution-backend": "passing",
+        "solution-versions-detail": "passing",
+        "update-solution-web": "passing",
+        "scope-aware-ticket-detail": "passing",
+        "solution-uses": "passing",
         "solution-uses-tracker": "pending"
       },
-      "lastUpdated": "2026-12-08T19:58:00.686Z",
+      "lastUpdated": "2026-12-10T18:56:10.402Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "e20b07bdfa01f43eaa0f0af0ac17e42129403bf0"
+        "default": "0a57c441c66ed0ca86591adb92e2aed9f108af25"
       }
     },
     "search": {
@@ -413,12 +413,12 @@
         "jira-site": "passing",
         "managed-projects": "passing",
         "issue-classification": "pending",
-        "suggestion-wrong-mark": "pending",
+        "suggestion-wrong-mark": "evaluating",
         "issue-assist-api": "pending",
         "issue-assist-screen": "pending",
         "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-12-05T18:26:52.407Z",
+      "lastUpdated": "2026-12-09T09:31:42.401Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -468,9 +468,10 @@
         "answer-quality-kan-492": "evaluating",
         "needs-update-citations": "evaluating",
         "issue-access-api": "evaluating",
-        "create-issue-ui": "evaluating"
+        "create-issue-ui": "evaluating",
+        "knowledge-gap-signal": "evaluating"
       },
-      "lastUpdated": "2026-12-08T10:13:47.444Z",
+      "lastUpdated": "2026-12-11T06:23:31.816Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -547,7 +548,8 @@
         "dashboard-page": "passing",
         "dashboard-sections": "passing",
         "jira-questions-gap": "passing",
-        "knowledge-source-audit-action": "passing"
+        "knowledge-source-audit-action": "passing",
+        "tenant-audit-log": "evaluating"
       },
       "lastUpdated": "2026-12-09T16:35:21.900Z",
       "branch": "feat/dashboard-audit",
@@ -676,7 +678,8 @@
         "draft-on-resolve": "passing",
         "merge-candidate": "passing",
         "sensitive-data-scan": "passing",
-        "batch-ai-fill": "passing"
+        "batch-ai-fill": "passing",
+        "ai-calls-counter": "pending"
       },
       "lastUpdated": "2026-12-09T16:35:21.204Z",
       "branch": "feat/ai",
@@ -713,21 +716,21 @@
         "jira-gateway-bearer": "evaluating",
         "suggestion-web-jobs": "evaluating",
         "issue-comments-read": "passing",
-        "issue-assist-timeline": "pending",
-        "issue-assist-ports": "pending",
-        "jira-issue-assign": "pending",
-        "issue-handover": "pending",
-        "issue-reassign": "pending",
-        "duplicate-confirm": "pending",
-        "duplicate-dismiss": "pending",
-        "jira-countdown-client": "pending",
+        "issue-assist-timeline": "evaluating",
+        "issue-assist-ports": "evaluating",
+        "jira-issue-assign": "evaluating",
+        "issue-handover": "evaluating",
+        "issue-reassign": "evaluating",
+        "duplicate-confirm": "evaluating",
+        "duplicate-dismiss": "evaluating",
+        "jira-countdown-client": "evaluating",
         "countdown-schedule": "pending",
         "countdown-stops": "pending",
         "countdown-reminder": "pending",
         "countdown-close": "pending",
         "countdown-job": "pending"
       },
-      "lastUpdated": "2026-12-09T12:12:41.103Z",
+      "lastUpdated": "2026-12-10T13:01:52.746Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
@@ -808,32 +811,32 @@
       "status": "implementing",
       "currentPhase": "implement",
       "features": {
-        "kg-contract": "in-progress",
-        "kg-schema": "pending",
-        "kg-ports": "pending",
-        "kg-signal-store": "pending",
-        "kg-signal-listeners": "pending",
-        "kg-grouping": "pending",
-        "kg-list-api": "pending",
-        "kg-detail-api": "pending",
-        "kg-assign": "pending",
-        "kg-notifier": "pending",
-        "kg-close": "pending",
-        "kg-reopen": "pending",
-        "kg-rename": "pending",
-        "kg-handover": "pending",
-        "kg-open-count": "pending",
-        "kg-web-shell": "pending",
-        "kg-web-list": "pending",
-        "kg-web-detail": "pending",
-        "kg-web-assign-rename": "pending",
-        "kg-web-close": "pending",
+        "kg-contract": "evaluating",
+        "kg-schema": "evaluating",
+        "kg-ports": "evaluating",
+        "kg-signal-store": "evaluating",
+        "kg-signal-listeners": "evaluating",
+        "kg-grouping": "evaluating",
+        "kg-list-api": "evaluating",
+        "kg-detail-api": "evaluating",
+        "kg-assign": "evaluating",
+        "kg-notifier": "evaluating",
+        "kg-close": "evaluating",
+        "kg-reopen": "evaluating",
+        "kg-rename": "evaluating",
+        "kg-handover": "evaluating",
+        "kg-open-count": "evaluating",
+        "kg-web-shell": "evaluating",
+        "kg-web-list": "evaluating",
+        "kg-web-detail": "evaluating",
+        "kg-web-assign-rename": "evaluating",
+        "kg-web-close": "evaluating",
         "kg-web-live": "pending",
         "kg-adapter-identity": "pending",
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-09T16:06:58.323Z",
+      "lastUpdated": "2026-12-10T15:32:37.162Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"

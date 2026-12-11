@@ -83,6 +83,7 @@ export const handlers: HttpHandler[] = [
       replacedByTicketId: null,
       reviewDueDate: null,
       lastReviewComment: null,
+      useCount: 0,
       canDecide: false,
       evidence: [],
       reports: [],

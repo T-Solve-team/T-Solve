@@ -46,6 +46,8 @@ tags:
     description: The bell and the notification list of the signed-in Account (notification STORY-002, STORY-003).
   - name: knowledge-gap
     description: Knowledge gaps, topics of questions the knowledge could not answer (knowledge-gap STORY-003 to STORY-007).
+  - name: issue-assist
+    description: Issue Assist actions on Jira issues (tracker STORY-021).
 paths:
   /api/v1/wiki/spaces/{spaceId}/settings:
     get:
@@ -1597,7 +1599,7 @@ paths:
     get:
       tags: [review]
       operationId: getReviewTicketDetail
-      summary: Read Ticket Detail within the caller's Department or writer and Project Manager access.
+      summary: Read Ticket Detail the caller may open by its Solution scope, or as writer or Project Manager.
       parameters:
         - name: ticketId
           in: path
@@ -1605,7 +1607,9 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Published content or an unpublished Ticket authored or managed by the current user.
+          description: >-
+            A Published or Needs update Ticket the caller may use by its Solution scope (AC-008.1), or another Ticket
+            the caller wrote, manages, or writes the open new version of (AC-008.2).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReviewTicketDetail' }
@@ -1658,7 +1662,7 @@ paths:
       description: |
         Writer of the Ticket, the person assigned to update it, or a Project Manager of its Project (D47).
         In one transaction creates the Draft of the next version (copy of the fields of D48, the caller as writer),
-        moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_UPDATE audit entry.
+        moves the old Ticket to Unpublished and records one UNPUBLISH decision and one SOLUTION_VERSION_CHANGE audit entry.
         404 MSG04 unknown Ticket; 403 MSG08 caller not allowed; 409 MSG06 Ticket not in Needs update or a newer
         version is already open.
       parameters:
@@ -3774,6 +3778,40 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}/wrong-mark:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        description: The Jira issue key, unique within this Workspace.
+        schema: { type: string, maxLength: 50 }
+    post:
+      tags: [triage]
+      operationId: markSuggestionWrong
+      summary: Marks the suggestion of an issue wrong, once per Resolver of its Project (triage STORY-008).
+      description: >
+        Stores one mark per Ticket source of the suggestion and signals ticket-review per Ticket. Checks in order:
+        400 MSG01 (reason missing or unknown, OTHER without text), 400 MSG02 (text over 500 characters), 404 MSG04
+        (no suggestion result), 403 MSG08 (not a Resolver of the issue's Project), 409 MSG06 (no suggested solution,
+        or already marked by the caller).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WrongMarkRequest' }
+      responses:
+        '201':
+          description: The mark is stored.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/feedback:
     parameters:
       - name: ticketId
@@ -4031,6 +4069,45 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/issue-assist/{issueKey}/resolver:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        description: The Jira issue key, e.g. ITSUP-1031.
+        schema:
+          type: string
+          maxLength: 50
+          pattern: '^[A-Z][A-Z0-9_]+-[0-9]+$'
+    put:
+      tags: [issue-assist]
+      operationId: reassignIssueResolver
+      summary: Reassigns the Issue's Resolver in Jira and records REASSIGNED (tracker AC-021.3, AC-021.4).
+      description: >
+        Signed-in Project Manager of the Issue's Project only; the target must be a Resolver of that Project,
+        else 403 MSG08 and nothing changes. Sets the Jira assignee outside any transaction; if Jira refuses or the
+        Resolver has no linked Jira account, keeps the Resolver in T-Solve, records ACTION_FAILED and notifies the
+        Project Managers (AC-021.5). Malformed issueKey = 400 MSG06; missing resolverId = 400 MSG01; unknown
+        issueKey = 404 MSG04; Jira unavailable = 503 MSG06.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReassignRequest'
+      responses:
+        '204':
+          description: Resolver reassigned.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
@@ -4575,6 +4652,7 @@ components:
           PROJECT_MEMBER_CHANGE,
           FOLDER_CHANGE,
           KNOWLEDGE_SOURCE_CHANGE,
+          WORKSPACE_RESTORED,
         ]
     AuditEntry:
       type: object
@@ -5690,6 +5768,18 @@ components:
         documentId: { type: string, format: uuid }
         title: { type: string }
         isAvailable: { type: boolean }
+    WrongMarkRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [NOT_RELEVANT, OUTDATED, INCORRECT, OTHER]
+        text:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: Required for OTHER; stored as given with another reason.
     SuggestionResultDetail:
       type: object
       required: [issueKey, jiraIssueUrl, project, createdAt, ticketSourceCount, wikiSourceCount, suggestedSolutionExcerpt, reporterAnswer, suggestedSolution, wikiSources]
@@ -5870,6 +5960,7 @@ components:
           solution,
           evidence,
           lastReviewComment,
+          useCount,
         ]
       properties:
         ticketId: { type: string, format: uuid }
@@ -5900,6 +5991,11 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ReviewEvidence' }
         lastReviewComment: { type: [string, 'null'] }
+        useCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Number of recorded uses of this Ticket, including automatic uses (STORY-014, AC-014.5).
         canDecide:
           type: boolean
           description: Whether the current user may decide this pending Solution Form or Update ticket in its managed Project.
@@ -7108,5 +7204,12 @@ components:
           type: string
           enum: [SOLUTION, WIKI_PAGE]
         linkId:
+          type: string
+          format: uuid
+    ReassignRequest:
+      type: object
+      required: [resolverId]
+      properties:
+        resolverId:
           type: string
           format: uuid

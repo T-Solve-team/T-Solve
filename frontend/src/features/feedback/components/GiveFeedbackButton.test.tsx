@@ -44,6 +44,7 @@ function showTicket(status: TicketStatus = 'PUBLISHED') {
       },
       evidence: [],
       lastReviewComment: null,
+      useCount: 0,
       canDecide: false,
     }),
   );

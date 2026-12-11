@@ -1,7 +1,7 @@
 ---
 module: ai
 date: 2026-11-05
-total_tasks: 9
+total_tasks: 10
 owner: Dev
 ---
 
@@ -182,3 +182,24 @@ counts only.
 **Verification:** AC-009.1–009.7 named tests; `bun harnessclaude/hooks/sdd.ts trace ai` shows all 51 criteria
 covered except AC-003.9 / AC-003.10 (platform WP-11, not in KAN-501); `mvn verify`. Tell the `jira-app` (Đặng Tấn
 Bình), `search` and `import-ticket-list` (Đặng Nhật Minh) owners the calls are on `main`.
+
+## Task 10: AI call counter for the platform dashboards
+
+**Story:** STORY-003
+**Feature:** ai-calls-counter
+**Jira:** KAN-532 · branch `feat/KAN-532-ai-calls-counter`
+**Description:** Master design "Change 2026-12-09: AI call counter". `OllamaHttp` takes the `MeterRegistry` by
+constructor; `post(...)` increments `tsolve_ai_calls_total` once per call in a `finally`, tags `workspace`
+(`TenantMetrics.workspaceTag()`) and `status` (`success` when it returns, `failure` when it throws, a refused slot
+included) and no other tag (AC-003.9, AC-003.10). The existing constructors' callers (the two clients' wiring and the
+tests) pass the registry. Test-first, names with the AC ids; edge cases 42–45.
+**Files:**
+- Modify: `B/client/OllamaHttp.java` (a `@Component`: both constructors gain the `MeterRegistry` parameter)
+- Test: `BT/client/OllamaHttpTest.java` (AC-003.9: success, failure after retry, retry then success counts once,
+  refused slot counts as failure, `_none` without a Workspace and the site name with one; AC-003.10: the meter's tags
+  are exactly `workspace` and `status`); the other tests that build `OllamaHttp`
+  (`BT/client/OllamaEmbeddingClientTest.java`, `BT/client/OllamaLlmClientTest.java`) pass a `SimpleMeterRegistry`
+**Dependencies:** `TenantMetrics` and the Prometheus registry (platform, on `main`)
+**Estimated size:** small
+**Verification:** `bun harnessclaude/hooks/sdd.ts trace ai` shows AC-003.9 and AC-003.10 covered; `mvn verify`. Tell
+Hiếu (platform) the counter is on `main`.

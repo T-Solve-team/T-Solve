@@ -72,7 +72,7 @@ export const getGetReviewTicketDetailUrl = (ticketId: string) => {
 };
 
 /**
- * @summary Read Ticket Detail within the caller's Department or writer and Project Manager access.
+ * @summary Read Ticket Detail the caller may open by its Solution scope, or as writer or Project Manager.
  */
 export const getReviewTicketDetail = async (
   ticketId: string,
@@ -182,7 +182,7 @@ export function useGetReviewTicketDetail<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Ticket Detail within the caller's Department or writer and Project Manager access.
+ * @summary Read Ticket Detail the caller may open by its Solution scope, or as writer or Project Manager.
  */
 
 export function useGetReviewTicketDetail<

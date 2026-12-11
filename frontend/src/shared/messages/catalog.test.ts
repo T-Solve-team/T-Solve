@@ -243,6 +243,22 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-010.7 AC-010.8 holds the provisional knowledge-gap messages MSG_NEW_KG_1 to MSG_NEW_KG_4', () => {
+    expect(entry('MSG_NEW_KG_1')).toEqual({
+      type: 'field',
+      text: 'The due date cannot be in the past.',
+    });
+    expect(entry('MSG_NEW_KG_2')).toEqual({
+      type: 'inline',
+      text: 'This Knowledge gap is closed.',
+    });
+    expect(entry('MSG_NEW_KG_3')).toEqual({
+      type: 'inline',
+      text: 'Choose a Published Solution or a Wiki page you can open.',
+    });
+    expect(entry('MSG_NEW_KG_4')).toEqual({ type: 'inline', text: 'No Knowledge gaps here.' });
+  });
+
   it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
@@ -269,6 +285,11 @@ describe('message catalog', () => {
       'MSG148',
       'MSG149',
       'MSG_NEW_CHATBOT_1',
+      // knowledge-gap STORY-004, STORY-005, STORY-010: provisional until System_Messages numbers them.
+      'MSG_NEW_KG_1',
+      'MSG_NEW_KG_2',
+      'MSG_NEW_KG_3',
+      'MSG_NEW_KG_4',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();

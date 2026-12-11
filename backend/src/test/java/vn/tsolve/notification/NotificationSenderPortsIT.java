@@ -460,7 +460,7 @@ class NotificationSenderPortsIT {
         UUID id = ticket("SRC-557-N2", "PUBLISHED");
         db.update("INSERT INTO user_role (user_id, role, assigned_at) VALUES (?, 'PROJECT_MANAGER', now())", manager);
 
-        tenant.runIn(ACME, () -> reports.report(manager, true, id, "The steps no longer work"));
+        tenant.runIn(ACME, () -> reports.report(manager, id, "The steps no longer work"));
 
         var rows = db.queryForList("SELECT * FROM notification WHERE target_id = ?", id.toString());
         assertThat(rows).extracting(r -> r.get("recipient_account_id")).containsExactlyInAnyOrder(writer, manager);
