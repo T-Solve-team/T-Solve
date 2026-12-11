@@ -41,6 +41,7 @@ owner: BA
 | 2026-12-01 | STORY-001, STORY-005, STORY-009 | **Backend and frontend change.** AC-009.2: questions about the chatbot itself are `OFF_TOPIC`, and the category is decided from the new message (earlier turns only resolve references). AC-005.3, AC-005.5: the model replies `NO_ANSWER` when the sources do not answer; that reply is `NO_SOURCE` with no reminder call, and a reminder reply containing it is `NO_SOURCE` even with markers; the answer is written wholly in the question's language. AC-005.2: up to 3 × the limit of ticket Solutions are fetched and a ticket repeating a kept Solution (same Root cause and Resolution steps) is skipped. AC-001.7: a marker joins the word before it | Chatbot test 01/12: "làm toán được ko" after two audit-log questions was classified `QUESTION`, five near-identical HTTP 401 tickets passed the threshold, and the reminder call made the model cite all five while saying none answers; answers began with "The"; copied text read "7 năm ." |
 | 2026-12-06 | new STORY-016..STORY-019; STORY-004 | **Issue Assist redesign (WP-05, KAN-504).** New STORY-016 the "Create issue" button and Jira issue form in the web app, hidden with MSG_NEW_CHATBOT_1 for a user whose account matches no Jira account (AC-016.1–016.13; the web form of KAN-242 leaves Out of Scope); STORY-017 `getChatbotIssueAccess` and the created issue (`jiraIssue`) on a reopened answer (AC-017.1–017.4); STORY-018 one `ChatbotKnowledgeGapEvent` per `NO_SOURCE` answer for `knowledge-gap` (AC-018.1–018.6); STORY-019 Solutions in Needs update kept as sources with a warning on their citation (AC-019.1–019.6). New AC-004.9, AC-004.10 (mocks). Requirements 2, 4 and 10 reworded, Requirement 13 added; Out of Scope, Interface Contracts (`ChatbotIssueAccess`, `ChatbotAnswer.jiraIssue`, `CitedSolution.status`, the event, MSG_NEW_CHATBOT_1), Required from other modules and Definition of Done follow. Earlier criteria unchanged | Brief `02-discovery/issue-assist-redesign.md` stories 49, 50, 56, 95; handoff WP-05; identity ID15 (the Jira synchronisation records `jira_account_links`, the manual link of UC-59 is retired); search WP-04 (PR #402) left Needs update in the Chatbot to WP-05. User decision 06/12 (grill): the button and the form are specified here and built under KAN-242; the web app asks a chatbot endpoint once whether the account matches; Needs update Solutions are sources with a warning, ranked as usual, the status as at the time of the answer, the prompt unchanged, the Jira App path unchanged (Published only); the Chatbot keeps the WP-04 decision (Solutions of every Department, not Project only); the button opens the form on click (no automatic draft); one line MSG_NEW_CHATBOT_1 in place of the button; every `NO_SOURCE` answer, web and Jira App, sends one event with the question, the query vector and the Departments and no user id; a reopened answer shows its created issue |
 | 2026-12-07 | none (Required from other modules) | The `search` row no longer a Proposed shared change: search AC-010.2 and AC-010.3 now return Solutions in Needs update with their `status` (search Changelog 07/12). No criterion changed | `02-discovery/issue-assist-spec-conflicts.md` A2, fix F2. Asked by the user (Đặng Nhật Minh) 07/12 |
+| 2026-12-11 | STORY-018 | AC-018.3 and the event: `departmentIds` holds the Department's `public_id` (UUID), not the internal numeric `department.id`. No other criterion changed | Audit 10/12 (`plans/reports/audit-261210-main-vs-spec-report.md` F-5): the event declares `List<UUID>` while `department.id` is numeric. User decision 11/12 (KAN-550): the Department `public_id` |
 
 ## Requirements
 
@@ -652,8 +653,8 @@ owner: BA
     `queryVector` (the vector embedded for the retrieval of AC-005.1), `departmentIds`, `projectId` (the Project's
     public id for a Jira App answer, null on the web), `source` (`WEB` or `JIRA_APP`) and `occurredAt` (the row's
     `created_at`), and SHALL carry no user id, name, email, earlier turn or answer text.
-  - AC-018.3: THE `departmentIds` SHALL hold the asker's Department (`app_user.department_id`) for a web answer and
-    the Project's Department for a Jira App answer, and SHALL be empty when there is none.
+  - AC-018.3: THE `departmentIds` SHALL hold the `public_id` of the asker's Department (`app_user.department_id`) for
+    a web answer and of the Project's Department for a Jira App answer, and SHALL be empty when there is none.
   - AC-018.4: IF the answer is not `NO_SOURCE` or nothing is stored, THEN THE backend SHALL publish no event
     (`ANSWERED`, `GREETING`, `OFF_TOPIC`, `INJECTION`, or a failed ask: AC-005.7, AC-009.7, a 400); a rating SHALL
     publish none either (Requirement 4).
@@ -869,7 +870,7 @@ public record ChatbotKnowledgeGapEvent(
         UUID answerId,            // chatbot_answer_id
         String question,          // the trimmed question as stored
         float[] queryVector,      // bge-m3, 1024 dims: the retrieval vector of AC-005.1
-        List<UUID> departmentIds, // the asker's Department (web) or the Project's Department (Jira App); may be empty
+        List<UUID> departmentIds, // department.public_id of the asker's Department (web) or the Project's Department (Jira App); may be empty
         UUID projectId,           // the Project's public id for JIRA_APP; null for WEB
         Source source,            // WEB | JIRA_APP
         Instant occurredAt) {     // chatbot_answer.created_at
@@ -1006,7 +1007,7 @@ Backend settings (`.env.example`): `CHATBOT_MIN_SIMILARITY=0.7`, `CHATBOT_SOURCE
     `NEEDS_UPDATE` Workspace Solutions (Solution scope not `PROJECT`), and `RetrievedSolution` carries `status`
     (`PUBLISHED` | `NEEDS_UPDATE`). `nearestInProjectDepartment` is unchanged (AC-019.5).
   - `identity` (ID15): `jira_account_links` filled by the Jira synchronisation, read only (STORY-017); the asker's
-    `app_user.department_id`, read only (AC-018.3). The text of MSG146 in System_Messages still asks the user to
+    `app_user.department_id` and the Department's `public_id`, read only (AC-018.3). The text of MSG146 in System_Messages still asks the user to
     link an account, which ID15 retires (Proposed shared change: reword it).
   - `knowledge-gap` (WP-13): listens to `ChatbotKnowledgeGapEvent` after commit, in the shape above (Proposed
     shared change: name it in its spec's consumed interfaces).
