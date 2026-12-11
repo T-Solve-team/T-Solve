@@ -679,9 +679,9 @@
         "merge-candidate": "evaluating",
         "sensitive-data-scan": "evaluating",
         "batch-ai-fill": "evaluating",
-        "ai-calls-counter": "pending"
+        "ai-calls-counter": "evaluating"
       },
-      "lastUpdated": "2026-12-09T14:55:33.051Z",
+      "lastUpdated": "2026-12-09T15:05:47.172Z",
       "branch": "feat/ai",
       "repos": [
         "default"
