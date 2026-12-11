@@ -79,7 +79,7 @@ class TicketStatusAssistTest {
         assertThat(ids).containsExactly(new UUID(0, 1), new UUID(0, 2));
         assertThat(a.getStatus()).isEqualTo(NEEDS_UPDATE);
         assertThat(b.getStatus()).isEqualTo(NEEDS_UPDATE);
-        verify(events).publishEvent(new TicketsNeedUpdateEvent(ids));
+        verify(events).publishEvent(new TicketsNeedUpdateEvent(ids, AT));
         verify(events, never()).publishEvent(any(TicketsPublishedEvent.class));
         verify(events, never()).publishEvent(any(TicketsUnpublishedEvent.class));
     }
