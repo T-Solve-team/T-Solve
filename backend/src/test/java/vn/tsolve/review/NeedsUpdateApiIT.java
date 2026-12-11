@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -34,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -94,6 +98,8 @@ class NeedsUpdateApiIT {
     private static final UUID INACTIVE_RESOLVER = UUID.fromString("d39f9a2d-52d7-4f88-a5a6-184a54f1c205");
     private static final UUID EMPLOYEE_ONLY = UUID.fromString("d39f9a2d-52d7-4f88-a5a6-184a54f1c206");
     private static final UUID FOREIGN_RESOLVER = UUID.fromString("d39f9a2d-52d7-4f88-a5a6-184a54f1c207");
+    // BUG-436: a Project Manager of the Operations Department who is in no Project — Department access, no Project.
+    private static final UUID DEPT_MANAGER = UUID.fromString("d39f9a2d-52d7-4f88-a5a6-184a54f1c208");
 
     private static final UUID OPS = new UUID(0, 1110);
     private static final UUID SUPPORT = new UUID(0, 1111);
@@ -251,6 +257,9 @@ class NeedsUpdateApiIT {
 
         insertUser(acme, EMPLOYEE_ONLY, "nu-employee@example.test", "Employee Only", "ACTIVE", opsDeptId);
 
+        insertUser(acme, DEPT_MANAGER, "nu-dept-manager@example.test", "Bao Department Manager", "ACTIVE", opsDeptId);
+        insertRole(acme, DEPT_MANAGER, "PROJECT_MANAGER");
+
         JdbcTemplate beta = TwoTenantDatabases.tenantB();
         Long betaDeptId = beta.queryForObject(
                 "insert into department (name, public_id) values ('Beta Ops', ?) returning department_id",
@@ -263,6 +272,19 @@ class NeedsUpdateApiIT {
         insertUser(beta, FOREIGN_RESOLVER, "beta-resolver@example.test", "Beta Resolver", "ACTIVE", betaDeptId);
         insertRole(beta, FOREIGN_RESOLVER, "TICKET_RESOLVER");
         insertMembership(beta, FOREIGN_RESOLVER, OPS, "MEMBER");
+    }
+
+    /** Tenant A is shared by the ITs of one CI part: retire the active accounts so later classes do not count them. */
+    @AfterAll
+    static void retireAccounts() {
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "update app_user set status = 'DEACTIVATED' where id in (?, ?, ?, ?, ?)",
+                        MANAGER,
+                        RESOLVER_OPS,
+                        NAMELESS_RESOLVER,
+                        OTHER_DEPT_RESOLVER,
+                        DEPT_MANAGER);
     }
 
     @BeforeEach
@@ -399,17 +421,21 @@ class NeedsUpdateApiIT {
         UUID ticketId = ticket(acme, OPS, "NU-201", "VPN fix", "NEEDS_UPDATE", "SOLUTION_FORM", 1, null);
         decision(acme, ticketId, null, "NEEDS_UPDATE", "Reported", NOW.minus(Duration.ofHours(2)));
 
-        // Eligible D-R6 accounts for OPS department: An Resolver, Lan Manager, nameless-nu@example.test (ordered by
-        // name).
+        // Eligible D-R6 accounts for a DEPARTMENT Solution of OPS: An Resolver, Bao Department Manager, Lan Manager,
+        // nameless-nu@example.test (ordered by name).
         inAcme(get("/api/v1/needs-update-tickets/{ticketId}/assignees", ticketId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$", hasSize(4)))
                 .andExpect(jsonPath("$[*].id")
-                        .value(contains(RESOLVER_OPS.toString(), MANAGER.toString(), NAMELESS_RESOLVER.toString())))
+                        .value(contains(
+                                RESOLVER_OPS.toString(),
+                                DEPT_MANAGER.toString(),
+                                MANAGER.toString(),
+                                NAMELESS_RESOLVER.toString())))
                 .andExpect(jsonPath("$[0].fullName").value("An Resolver"))
                 .andExpect(jsonPath("$[0].email").value("nu-resolver@example.test"))
-                .andExpect(jsonPath("$[2].fullName").value(nullValue()))
-                .andExpect(jsonPath("$[2].email").value("nameless-nu@example.test"));
+                .andExpect(jsonPath("$[3].fullName").value(nullValue()))
+                .andExpect(jsonPath("$[3].email").value("nameless-nu@example.test"));
 
         inAcme(assignRequest(ticketId, RESOLVER_OPS)).andExpect(status().isNoContent());
 
@@ -435,6 +461,56 @@ class NeedsUpdateApiIT {
                         eq("TICKET"),
                         eq(ticketId),
                         eq(Map.of("assigneeId", NAMELESS_RESOLVER)));
+    }
+
+    @Test
+    void refusesAnAssigneeWhoMayNotOpenAProjectScopeTicket_AC_018_3_BUG_436() throws Exception {
+        JdbcTemplate acme = TwoTenantDatabases.tenantA();
+        UUID ticketId = ticket(acme, OPS, "NU-251", "VPN fix", "NEEDS_UPDATE", "SOLUTION_FORM", 1, null);
+        acme.update("update ticket set solution_scope = 'PROJECT' where ticket_id = ?", ticketId);
+
+        // D-R6 + AC-008.1: a PROJECT Solution opens only to Resolvers and Project Managers of its Project.
+        inAcme(get("/api/v1/needs-update-tickets/{ticketId}/assignees", ticketId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id")
+                        .value(contains(RESOLVER_OPS.toString(), MANAGER.toString(), NAMELESS_RESOLVER.toString())));
+
+        inAcme(assignRequest(ticketId, DEPT_MANAGER))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        assertThat(assigneeOf(acme, ticketId)).isNull();
+        verifyNoInteractions(audit);
+
+        inAcme(assignRequest(ticketId, RESOLVER_OPS)).andExpect(status().isNoContent());
+        assertThat(assigneeOf(acme, ticketId)).isEqualTo(RESOLVER_OPS);
+    }
+
+    @Test
+    void assignsACompanyScopeTicketToAResolverOfAnotherDepartment_AC_018_2_BUG_436() throws Exception {
+        JdbcTemplate acme = TwoTenantDatabases.tenantA();
+        UUID ticketId = ticket(acme, OPS, "NU-252", "VPN fix", "NEEDS_UPDATE", "SOLUTION_FORM", 1, null);
+        acme.update("update ticket set solution_scope = 'COMPANY' where ticket_id = ?", ticketId);
+
+        // D-R6 + AC-008.1: a COMPANY Solution opens to every Active Ticket Resolver or Project Manager.
+        inAcme(get("/api/v1/needs-update-tickets/{ticketId}/assignees", ticketId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id")
+                        .value(hasItems(
+                                RESOLVER_OPS.toString(),
+                                DEPT_MANAGER.toString(),
+                                MANAGER.toString(),
+                                OTHER_DEPT_RESOLVER.toString())))
+                .andExpect(jsonPath("$[*].id").value(not(hasItem(INACTIVE_RESOLVER.toString()))))
+                .andExpect(jsonPath("$[*].id").value(not(hasItem(EMPLOYEE_ONLY.toString()))));
+
+        inAcme(assignRequest(ticketId, OTHER_DEPT_RESOLVER)).andExpect(status().isNoContent());
+        assertThat(assigneeOf(acme, ticketId)).isEqualTo(OTHER_DEPT_RESOLVER);
+        verify(audit)
+                .record(
+                        eq(AuditAction.ASSIGN_UPDATE),
+                        eq("TICKET"),
+                        eq(ticketId),
+                        eq(Map.of("assigneeId", OTHER_DEPT_RESOLVER)));
     }
 
     @Test

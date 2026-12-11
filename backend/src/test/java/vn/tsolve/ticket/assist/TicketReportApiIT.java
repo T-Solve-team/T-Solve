@@ -207,6 +207,30 @@ class TicketReportApiIT {
     }
 
     @Test
+    @WithTSolveUser(id = TicketReportApiIT.OUTSIDER, roles = Role.TICKET_RESOLVER)
+    void reportsACompanyScopeTicketFromAnotherDepartment_AC_012_1_AC_008_1_BUG_434() throws Exception {
+        db.update("update ticket set solution_scope = 'COMPANY' where ticket_id = ?", ticket);
+
+        postReport(ticket, "{\"reason\":\"Outdated everywhere\"}").andExpect(status().isCreated());
+
+        assertThat(statusOf(ticket)).isEqualTo("NEEDS_UPDATE");
+        assertThat(reportCount(ticket)).isOne();
+    }
+
+    @Test
+    void refusesAProjectScopeTicketToADepartmentResolverOutsideTheProject_AC_012_3_AC_008_1_BUG_434() throws Exception {
+        db.update("update ticket set solution_scope = 'PROJECT' where ticket_id = ?", ticket);
+
+        postReport(ticket, "{\"reason\":\"Not my Project\"}")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+
+        assertThat(statusOf(ticket)).isEqualTo("PUBLISHED");
+        assertThat(reportCount(ticket)).isZero();
+        assertThat(decisionCount(ticket)).isZero();
+    }
+
+    @Test
     @WithTSolveUser(id = TicketReportApiIT.RESOLVER, roles = Role.EMPLOYEE)
     void rejectsEmployeeRoleWithForbidden_AC_012_3() throws Exception {
         postReport(ticket, "{\"reason\":\"Employee cannot report\"}")
