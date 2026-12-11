@@ -465,6 +465,12 @@ class NotificationSenderPortsIT {
                     .containsExactlyInAnyOrder(manager, secondManager)
                     .doesNotContain(previous);
             assertThat(queued()).isEmpty();
+            assertThat(db.queryForObject(
+                            "SELECT count(*) FROM notification WHERE text = 'Missing key' AND recipient_account_id IN (?, ?)",
+                            Integer.class,
+                            writer,
+                            manager))
+                    .isZero();
         } finally {
             db.update("DELETE FROM notification WHERE target_id = ?", project.toString());
             db.update("DELETE FROM app_user WHERE id IN (?, ?)", previous, secondManager);
@@ -933,6 +939,7 @@ class NotificationSenderPortsIT {
                             "event_key",
                             "created_at",
                             "read_at")
+                    .containsEntry("type", "SOLUTION_REJECTED")
                     .containsEntry("target_title", "Login restored")
                     .containsEntry("target_key", "SRC-557-P1")
                     .containsEntry("jira_issue_key", "SRC-557-P1")

@@ -538,7 +538,9 @@ class NotificationEmailOutboxIT {
             return new SwitchableOutbox(new EmailOutboxServiceImpl(repository, tenants, Clock.systemUTC()));
         }
 
+        // Primary: stays the one used here once identity ships its adapter (knowledge-gap Task 22).
         @Bean
+        @Primary
         KnowledgeGapAssignees notificationSenderKnowledgeGapAssignees(AccountDirectory accounts) {
             return new KnowledgeGapAssignees() {
                 @Override
