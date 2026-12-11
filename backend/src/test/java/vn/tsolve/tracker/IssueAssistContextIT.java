@@ -23,6 +23,8 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.util.ReflectionUtils;
 import vn.tsolve.common.tenant.KnownWorkspaces;
 import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.common.workspace.WorkingHours;
+import vn.tsolve.common.workspace.WorkspaceSuspension;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.integration.IssueAssistNotificationBridge;
 import vn.tsolve.support.PostgresTestBase;
@@ -30,6 +32,7 @@ import vn.tsolve.tracker.dto.AutoClose;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.service.AutoCloseSettings;
 import vn.tsolve.tracker.service.AutomaticCommentPoster;
+import vn.tsolve.tracker.service.CountdownService;
 import vn.tsolve.tracker.service.IssueAssistNotifier;
 import vn.tsolve.tracker.service.IssueHandover;
 import vn.tsolve.tracker.service.ProjectResolvers;
@@ -91,17 +94,22 @@ class IssueAssistContextIT {
         assertThat(context.getBeansOfType(ProjectResolvers.class)).isEmpty();
         assertThat(context.getBeansOfType(ResolverJiraAccounts.class)).isEmpty();
         assertThat(context.getBeansOfType(AutomaticCommentPoster.class)).isEmpty();
+        assertThat(context.getBeansOfType(WorkingHours.class)).isEmpty();
+        assertThat(context.getBeansOfType(WorkspaceSuspension.class)).isEmpty();
         assertThat(context.getBeansOfType(IssueAssistNotifier.class).values())
                 .singleElement()
                 .isInstanceOf(IssueAssistNotificationBridge.class);
         assertThat(context.getBean(IssueHandover.class)).isNotNull();
+        assertThat(context.getBean(CountdownService.class)).isNotNull();
 
         Object ports = context.getBean("issueAssistPorts");
         assertThat(ports)
                 .isNotInstanceOf(AutoCloseSettings.class)
                 .isNotInstanceOf(ProjectResolvers.class)
                 .isNotInstanceOf(ResolverJiraAccounts.class)
-                .isNotInstanceOf(AutomaticCommentPoster.class);
+                .isNotInstanceOf(AutomaticCommentPoster.class)
+                .isNotInstanceOf(WorkingHours.class)
+                .isNotInstanceOf(WorkspaceSuspension.class);
 
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         Long departmentId = null;
@@ -150,6 +158,8 @@ class IssueAssistContextIT {
                     .isEqualTo(Optional.empty());
             assertThat(invoke(ports, "jiraAccountId", new Class<?>[] {UUID.class}, seededResolverId))
                     .isEqualTo(Optional.empty());
+            assertThat(invoke(ports, "workingHours", new Class<?>[] {})).isEqualTo(Optional.empty());
+            assertThat(invoke(ports, "isWorkspaceSuspended", new Class<?>[] {})).isEqualTo(false);
             assertThatCode(() -> invoke(
                             ports,
                             "postAutomaticComment",
