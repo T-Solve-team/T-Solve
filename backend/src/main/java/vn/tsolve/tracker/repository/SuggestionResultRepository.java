@@ -100,21 +100,66 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             """)
     int markDuplicateDismissed(@Param("id") UUID id);
 
-    /** Pending countdowns waiting to be started once AutoClose is enabled (AC-018.3). */
+    interface PendingCountdown {
+        UUID getId();
+
+        UUID getProjectId();
+
+        String getJiraIssueKey();
+
+        IssueOutcome getOutcome();
+
+        Instant getCountdownFrom();
+    }
+
+    interface RunningCountdown {
+        UUID getId();
+
+        String getCountdownState();
+
+        Instant getCountdownFrom();
+
+        Instant getCountdownDueAt();
+    }
+
+    /** First page of pending countdowns waiting to be started once AutoClose is enabled (AC-018.3). */
     @Query("""
-            select r from SuggestionResult r
+            select r.id as id,
+                   r.projectId as projectId,
+                   r.jiraIssueKey as jiraIssueKey,
+                   r.outcome as outcome,
+                   r.countdownFrom as countdownFrom
+              from SuggestionResult r
              where r.countdownState = 'PENDING'
-             order by r.countdownFrom asc, r.id asc
+             order by r.id asc
             """)
-    List<SuggestionResult> findPendingCountdowns();
+    List<PendingCountdown> findPendingCountdowns(Pageable pageable);
+
+    /** Subsequent pages of pending countdowns ordered by id so rows started mid-scan are never skipped (AC-018.3). */
+    @Query("""
+            select r.id as id,
+                   r.projectId as projectId,
+                   r.jiraIssueKey as jiraIssueKey,
+                   r.outcome as outcome,
+                   r.countdownFrom as countdownFrom
+              from SuggestionResult r
+             where r.countdownState = 'PENDING'
+               and r.id > :afterId
+             order by r.id asc
+            """)
+    List<PendingCountdown> findPendingCountdownsAfter(@Param("afterId") UUID afterId, Pageable pageable);
 
     /** Running countdowns whose due or start times shift when a pause clears (AC-018.6). */
     @Query("""
-            select r from SuggestionResult r
+            select r.id as id,
+                   r.countdownState as countdownState,
+                   r.countdownFrom as countdownFrom,
+                   r.countdownDueAt as countdownDueAt
+              from SuggestionResult r
              where r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
              order by r.id asc
             """)
-    List<SuggestionResult> findRunningCountdowns();
+    List<RunningCountdown> findRunningCountdowns();
 
     /** Moves a PENDING countdown to REMINDER_DUE with its working-time due instant (AC-018.1, AC-018.3). */
     @Transactional
@@ -159,7 +204,8 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     List<SuggestionResult> findDueCountdowns(@Param("now") Instant now, Pageable pageable);
 
     /**
-     * Conditionally claims a due row for one tick step so overlapping ticks never handle the same row (edge row 86).
+     * Conditionally claims a due row for one tick step so overlapping ticks never handle the same row and rows answered
+     * or shifted since selection are skipped (edge row 86).
      */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -168,6 +214,8 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
                set r.countdownClaimedUntil = :claimedUntil
              where r.id = :id
                and r.countdownState = :expectedState
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+               and r.countdownDueAt <= :now
                and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
             """)
     int claimCountdown(

@@ -25,6 +25,8 @@ import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.repository.CountdownPauseRepository;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
+import vn.tsolve.tracker.repository.SuggestionResultRepository.PendingCountdown;
+import vn.tsolve.tracker.repository.SuggestionResultRepository.RunningCountdown;
 import vn.tsolve.tracker.service.CountdownService;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 
@@ -44,6 +46,7 @@ import vn.tsolve.tracker.service.JiraServiceAccount;
 public class CountdownServiceImpl implements CountdownService {
 
     static final int MAX_DUE_ROWS_PER_TICK = 50;
+    static final int PENDING_PAGE_SIZE = 200;
     static final Duration TICK_BUDGET = Duration.ofMinutes(10);
     static final Duration CLAIM_DURATION = Duration.ofMinutes(12);
 
@@ -217,7 +220,7 @@ public class CountdownServiceImpl implements CountdownService {
 
     private void resumeAndShift(WorkingHours workingHours, Instant now) {
         transactions.run(() -> {
-            Optional<CountdownPause> current = pauseRepository.findBySingletonTrue();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
             if (current.isEmpty() || !current.get().isPaused()) {
                 return;
             }
@@ -234,8 +237,8 @@ public class CountdownServiceImpl implements CountdownService {
                 return;
             }
 
-            List<SuggestionResult> running = suggestionResultRepository.findRunningCountdowns();
-            for (SuggestionResult row : running) {
+            List<RunningCountdown> running = suggestionResultRepository.findRunningCountdowns();
+            for (RunningCountdown row : running) {
                 if (STATE_PENDING.equals(row.getCountdownState())) {
                     if (row.getCountdownFrom() != null) {
                         Instant shiftedFrom = workingHours.plus(row.getCountdownFrom(), pauseWorkingTime);
@@ -254,26 +257,34 @@ public class CountdownServiceImpl implements CountdownService {
     }
 
     private void startPendingCountdowns(WorkingHours workingHours, Map<UUID, AutoClose> autoCloseCache, Instant now) {
-        List<SuggestionResult> pending = suggestionResultRepository.findPendingCountdowns();
-        for (SuggestionResult row : pending) {
-            try {
-                if (row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
-                    suggestionResultRepository.stopRunningCountdown(row.getId());
-                    continue;
+        PageRequest pageRequest = PageRequest.of(0, PENDING_PAGE_SIZE);
+        List<PendingCountdown> page = suggestionResultRepository.findPendingCountdowns(pageRequest);
+        while (!page.isEmpty()) {
+            for (PendingCountdown row : page) {
+                try {
+                    if (row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
+                        suggestionResultRepository.stopRunningCountdown(row.getId());
+                        continue;
+                    }
+                    AutoClose autoClose = autoCloseCache.computeIfAbsent(row.getProjectId(), ports::autoClose);
+                    if (!autoClose.enabled()) {
+                        continue;
+                    }
+                    Instant from = row.getCountdownFrom() != null ? row.getCountdownFrom() : now;
+                    Instant dueAt = workingHours.plus(from, Duration.ofHours(autoClose.reminderHours()));
+                    suggestionResultRepository.startCountdown(row.getId(), dueAt);
+                } catch (RuntimeException e) {
+                    log.warn(
+                            "Failed to start pending countdown for {} ({})",
+                            row.getJiraIssueKey(),
+                            e.getClass().getSimpleName());
                 }
-                AutoClose autoClose = autoCloseCache.computeIfAbsent(row.getProjectId(), ports::autoClose);
-                if (!autoClose.enabled()) {
-                    continue;
-                }
-                Instant from = row.getCountdownFrom() != null ? row.getCountdownFrom() : now;
-                Instant dueAt = workingHours.plus(from, Duration.ofHours(autoClose.reminderHours()));
-                suggestionResultRepository.startCountdown(row.getId(), dueAt);
-            } catch (RuntimeException e) {
-                log.warn(
-                        "Failed to start pending countdown for {} ({})",
-                        row.getJiraIssueKey(),
-                        e.getClass().getSimpleName());
             }
+            if (page.size() < PENDING_PAGE_SIZE) {
+                break;
+            }
+            UUID lastId = page.get(page.size() - 1).getId();
+            page = suggestionResultRepository.findPendingCountdownsAfter(lastId, pageRequest);
         }
     }
 
@@ -293,6 +304,17 @@ public class CountdownServiceImpl implements CountdownService {
                 log.info("Countdown tick reached time budget after {} rows", handled);
                 break;
             }
+            if (row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
+                try {
+                    suggestionResultRepository.stopRunningCountdown(row.getId());
+                } catch (RuntimeException e) {
+                    log.warn(
+                            "Failed to stop answered countdown for {} ({})",
+                            row.getJiraIssueKey(),
+                            e.getClass().getSimpleName());
+                }
+                continue;
+            }
             if (suggestionResultRepository.claimCountdown(row.getId(), row.getCountdownState(), now, claimedUntil)
                     == 0) {
                 continue;
@@ -301,10 +323,6 @@ public class CountdownServiceImpl implements CountdownService {
 
             String issueKey = row.getJiraIssueKey();
             try {
-                if (row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
-                    suggestionResultRepository.stopRunningCountdown(row.getId());
-                    continue;
-                }
                 AutoClose autoClose = autoCloseCache.computeIfAbsent(row.getProjectId(), ports::autoClose);
                 if (!autoClose.enabled()) {
                     suggestionResultRepository.releaseClaim(row.getId());
@@ -312,7 +330,20 @@ public class CountdownServiceImpl implements CountdownService {
                 }
 
                 TrackerIssueState state = jira.issueState(account, issueKey);
-                if (stopCheck.check(row, state, account, now)) {
+                boolean stopped;
+                try {
+                    stopped = stopCheck.check(row, state, account, now);
+                } catch (JiraUnavailableException e) {
+                    // Design (STORY-018): stop-check outage only releases the claim; attempts stay for reminder/close.
+                    safeReleaseClaim(row.getId(), issueKey);
+                    log.warn(
+                            "Countdown stop check deferred for {} (state {}, status {})",
+                            issueKey,
+                            row.getCountdownState(),
+                            e.getStatus() == 0 ? "none" : e.getStatus());
+                    continue;
+                }
+                if (stopped) {
                     continue;
                 }
                 if (STATE_REMINDER_DUE.equals(row.getCountdownState())) {
