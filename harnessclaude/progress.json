@@ -728,9 +728,9 @@
         "countdown-stops": "pending",
         "countdown-reminder": "pending",
         "countdown-close": "pending",
-        "countdown-job": "pending"
+        "countdown-job": "in-progress"
       },
-      "lastUpdated": "2026-12-11T14:47:09.566Z",
+      "lastUpdated": "2026-12-11T15:13:32.437Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
