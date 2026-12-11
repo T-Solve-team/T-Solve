@@ -725,12 +725,12 @@
         "duplicate-dismiss": "evaluating",
         "jira-countdown-client": "evaluating",
         "countdown-schedule": "evaluating",
-        "countdown-stops": "pending",
+        "countdown-stops": "in-progress",
         "countdown-reminder": "pending",
         "countdown-close": "pending",
         "countdown-job": "in-progress"
       },
-      "lastUpdated": "2026-12-11T15:13:32.437Z",
+      "lastUpdated": "2026-12-11T15:08:18.781Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
