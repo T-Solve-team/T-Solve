@@ -101,6 +101,23 @@ class CountdownStopCheckTest {
     private SuggestionResultRepository suggestionResultRepository;
 
     @Test
+    void readsFromTheAutomaticCommentWhenAPauseMovedTheCountdownStart_AC_018_4_AC_018_6() {
+        SuggestionResult row = countdownRow("REMINDER_DUE");
+        given(row.getCommentedAt()).willReturn(COMMENTED_AT);
+        // The shifted start is never read: the check reads from the Automatic comment.
+        lenient().when(row.getCountdownFrom()).thenReturn(COMMENTED_AT.plusSeconds(5 * 3600));
+        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
+                .willReturn(List.of(new TrackerCommentMeta(REPORTER_JIRA_ID, AFTER_COMMENT)));
+        given(handover.handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "REPORTER_COMMENTED"))
+                .willReturn(new HandoverResult(HandoverResult.Status.ASSIGNED_DEFAULT, RESOLVER_ID, null));
+
+        boolean stopped = stopCheck().check(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
+
+        assertThat(stopped).isTrue();
+        verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "REPORTER_COMMENTED");
+    }
+
+    @Test
     void handsOverWithoutDirectlyStoppingWhenReporterCommentedAfterAutomaticComment_AC_018_4() {
         SuggestionResult row = countdownRow("REMINDER_DUE");
         given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
