@@ -190,3 +190,23 @@ MSG_NEW_CHATBOT_1 are missing.
 **Covers:** AC-016.1–AC-016.13
 **Dependencies:** Task 32 (contract)
 **Estimated size:** medium
+
+---
+
+## Task 34: Publish the Knowledge gap signal for a NO_SOURCE answer (KAN-550)
+
+**Story:** STORY-018
+**Feature:** knowledge-gap-signal
+**Jira:** KAN-550 · branch `feat/KAN-550-chatbot-knowledge-gap-signal`
+**Description:** AC-018.1–018.6, design "Knowledge gap signal (change of 2026-12-11)". `ChatbotAnswerServiceImpl`
+publishes one `ChatbotKnowledgeGapEvent` in the transaction that stores a `NO_SOURCE` row, on the web and the Jira
+App paths; none for any other outcome, a failed ask or a rating. `departmentIds` holds Department `public_id`s
+(decision 11/12). A listener failure after commit leaves the answer and the response unchanged; the question and
+the vector are never logged. No schema, contract or frontend change.
+**Files:** `backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ChatbotAnswerServiceImpl.java`, the
+identity/project service interface the Department lookup needs (an existing one first), their tests, one chatbot IT.
+**Test:** unit tests `_AC_018_1` … `_AC_018_6` in `ChatbotAnswerServiceImplTest`; one IT ask → `NO_SOURCE` →
+`knowledge_gap_signal` stored, and a failing listener (AC-018.5).
+**Covers:** AC-018.1–AC-018.6
+**Dependencies:** none (`knowledge-gap` `ChatbotGapListener` is on main)
+**Estimated size:** small

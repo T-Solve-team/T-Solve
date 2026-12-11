@@ -267,8 +267,8 @@
     }
   },
   "chatbot": {
-    "specHash": "4ef7fe64b3d7d36f30a319e6c7399137808c42a3a47eed1012d1f4a4e825c425",
-    "approvedAt": "2026-12-10T18:08:39.792Z",
+    "specHash": "f4edd1ce77843aeaced4009f816c9b3584ce6713f733177ff9008341a87ebc1e",
+    "approvedAt": "2026-12-11T09:19:36.743Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -429,7 +429,7 @@
       "AC-017.4": "IF the Workspace's Jira site cannot be read, THEN THE backend SHALL still answer the conversation,",
       "AC-018.1": "WHEN a  answer is stored, THE backend SHALL publish exactly one",
       "AC-018.2": "THE event SHALL carry  (the row's id),  (the trimmed question as stored),",
-      "AC-018.3": "THE  SHALL hold the asker's Department () for a web answer and",
+      "AC-018.3": "THE  SHALL hold the  of the asker's Department () for",
       "AC-018.4": "IF the answer is not  or nothing is stored, THEN THE backend SHALL publish no event",
       "AC-018.5": "IF a listener fails after commit, THEN THE stored answer and the response SHALL be unchanged.",
       "AC-018.6": "THE backend SHALL write neither the question nor the vector of the event to the application log.",
