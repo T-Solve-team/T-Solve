@@ -1,6 +1,7 @@
 package vn.tsolve.tracker.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -29,6 +30,7 @@ import org.jobrunr.utils.mapper.jackson.JacksonJsonMapper;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.common.workspace.WorkingHours;
@@ -151,7 +153,7 @@ class CountdownJobHandlerTest {
         when(ports.isWorkspaceSuspended()).thenReturn(false);
         when(serviceAccount.current()).thenReturn(Optional.of(JIRA_ACCOUNT));
         when(pauseRepo.findBySingletonTrue()).thenReturn(Optional.empty());
-        when(suggestionRepo.findPendingCountdowns()).thenReturn(List.of());
+        when(suggestionRepo.findPendingCountdowns(any(Pageable.class))).thenReturn(List.of());
         when(suggestionRepo.findDueCountdowns(NOW, PageRequest.of(0, 50))).thenReturn(List.of(row1, row2));
         when(suggestionRepo.claimCountdown(SUGGESTION_1, "REMINDER_DUE", NOW, claimedUntil))
                 .thenReturn(1);
