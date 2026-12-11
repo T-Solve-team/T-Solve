@@ -3159,3 +3159,7 @@
 {"ts":"2026-12-11T20:10:15.770Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-contract","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T20:33:30.566Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"6431f67a6616e49e21b004c1dab310761aa2003b"}
 {"ts":"2026-12-11T20:33:30.876Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-contract","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T20:34:02.717Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-schema","from":"pending","to":"in-progress"}
+{"ts":"2026-12-11T21:11:38.122Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"41ced022538f598a4b4d3af85faa4db333cce105"}
+{"ts":"2026-12-11T21:11:38.476Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-schema","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T21:11:56.782Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"26f4439912f9c04928becfd350b4c661ac8d322a"}

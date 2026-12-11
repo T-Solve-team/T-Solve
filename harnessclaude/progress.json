@@ -42,20 +42,20 @@
         "apply-and-publish-popup": "passing",
         "csv-optional-sections": "passing",
         "ai-fill-contract": "evaluating",
-        "ai-fill-schema": "pending",
+        "ai-fill-schema": "evaluating",
         "ai-fill-start-stop": "pending",
         "ai-fill-job": "pending",
         "ai-fill-bar": "pending",
         "ai-fill-tags": "pending",
         "ai-fill-unopened-warning": "pending"
       },
-      "lastUpdated": "2026-12-11T20:33:30.874Z",
+      "lastUpdated": "2026-12-11T21:11:56.777Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "6431f67a6616e49e21b004c1dab310761aa2003b"
+        "default": "26f4439912f9c04928becfd350b4c661ac8d322a"
       }
     },
     "be-foundation": {
