@@ -97,6 +97,7 @@
     <include file="changes/077-audit-workspace-restored.sql" relativeToChangelogFile="true"/>
     <include file="changes/078-ticket-solution-use.sql" relativeToChangelogFile="true"/>
     <include file="changes/079-ticket-audit-solution-version-change.sql" relativeToChangelogFile="true"/>
+    <include file="changes/080-dashboard-read-model.sql" relativeToChangelogFile="true"/>
 
     <!-- Last element, run on every update: gives every table above the policy tenant_guard (KAN-253, AC-001.31). -->
     <changeSet id="053-platform-tenant-guard-policies" author="platform" runAlways="true" runOnChange="true"

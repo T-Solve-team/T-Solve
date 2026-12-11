@@ -20,9 +20,11 @@ describe('knowledge dashboard mock', () => {
     expect(data.coverage.perDepartment).toHaveLength(2);
     expect(data.feedback.topRated).toHaveLength(1);
     expect(data.feedback.lowestRated).toHaveLength(1);
-    expect(data.gaps.noResultSearches).toHaveLength(1);
-    expect(data.gaps.chatbotQuestions).toHaveLength(1);
-    expect(data.suggestions.posted).toBeGreaterThan(data.suggestions.solved);
+    expect(data.knowledgeGaps.openTopics).toBe(6);
+    expect(data.issueAssist.withAutomaticComment).toBeGreaterThan(
+      data.issueAssist.solvedAutomatically.numerator,
+    );
+    expect(data.chatbot.deflection.value).toBeNull();
   });
 
   it('AC-005.10 defaults to 30 days and accepts 366 inclusive days', async () => {
@@ -93,6 +95,7 @@ describe('knowledge dashboard mock', () => {
     });
     expect(data.options).toEqual(all.options);
     expect(data.outcomes.perProject.map((item) => item.projectId)).toEqual([project.projectId]);
-    expect(data.gaps).toEqual(department.gaps);
+    expect(data.knowledgeGaps).toEqual(department.knowledgeGaps);
+    expect(data.chatbot).toEqual(department.chatbot);
   });
 });

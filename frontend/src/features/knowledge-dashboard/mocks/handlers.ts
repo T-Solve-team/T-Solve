@@ -1,6 +1,6 @@
 import dayjs from 'dayjs';
 import { delay, http, HttpResponse, type HttpHandler } from 'msw';
-import type { DashboardOptions, KnowledgeDashboard } from '@/shared/api';
+import type { DashboardOptions, KnowledgeDashboard, Rate } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { getDevUser } from '@/shared/auth';
 import { dashboardRange, presetRange } from '../hooks/useDashboardFilters';
@@ -20,6 +20,10 @@ const OPTIONS: DashboardOptions = {
     { projectId: '00000000-0000-4000-8000-000000000201', departmentId: HR, name: 'HRHELP' },
   ],
 };
+
+function rate(numerator: number, denominator: number): Rate {
+  return { numerator, denominator, value: denominator ? numerator / denominator : null };
+}
 
 export const handlers: HttpHandler[] = [
   http.get('*/api/v1/dashboard', async ({ request }) => {
@@ -101,6 +105,7 @@ export const handlers: HttpHandler[] = [
         approvalRate: decisions ? totals.approved / decisions : null,
         pendingReview: count * 6,
         expired: count * 2,
+        needsUpdate: count,
         perDay,
         perProject: projects.map((item) => ({
           ...item,
@@ -142,15 +147,33 @@ export const handlers: HttpHandler[] = [
             ]
           : [],
       },
-      // Gaps use the Department scope even when a Project is selected.
-      gaps: {
-        noResultSearches: [{ query: 'VPN certificate renewal', count: departmentId ? 3 : 6 }],
-        chatbotNoSource: departmentId ? 4 : 8,
-        chatbotQuestions: [
-          { question: 'How do I renew my VPN certificate?', count: departmentId ? 4 : 8 },
-        ],
+      knowledgeGaps: { openTopics: departmentId ? 3 : 6 },
+      issueAssist: {
+        withAutomaticComment: count * 10,
+        solvedAutomatically: rate(count * 7, count * 10),
+        closedNoResponse: rate(count, count * 10),
+        handedToPerson: rate(count, count * 10),
+        waiting: rate(count, count * 10),
+        accuracy: rate(count * 7, count * 8),
+        coverage: rate(count * 10, count * 16),
+        resolverUse: null,
+        thresholds: projects.map(({ projectId, name }) => ({
+          projectId,
+          name,
+          threshold: 0.7,
+          changes: [],
+        })),
+        mttrHours: null,
+        resolvedIssues: 0,
+        baselineStatus: 'NOT_ENOUGH_DATA',
+        baselineMttrHours: null,
+        baselineIssues: 0,
+        mttrReduction: null,
+        hoursSaved: null,
+        projectsWithoutBaseline: projects.map(({ projectId, name }) => ({ projectId, name })),
       },
-      suggestions: { posted: count * 10, solved: count * 7, solvedShare: count ? 0.7 : null },
+      chatbot: { deflection: rate(0, 0), countedThrough: null },
+      freshness: { lastSuccessAt: null, lastRunFailed: false },
     });
   }),
 ];

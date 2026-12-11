@@ -6,9 +6,7 @@ import { useKnowledgeDashboard } from '../api/useKnowledgeDashboard';
 import { CoverageSection } from '../components/CoverageSection';
 import { DashboardFilters } from '../components/DashboardFilters';
 import { FeedbackSection } from '../components/FeedbackSection';
-import { GapsSection } from '../components/GapsSection';
 import { OutcomesSection } from '../components/OutcomesSection';
-import { SuggestionsSection } from '../components/SuggestionsSection';
 import { useDashboardFilters } from '../hooks/useDashboardFilters';
 
 export function KnowledgeDashboardPage() {
@@ -43,17 +41,6 @@ export function KnowledgeDashboardPage() {
                 feedback={dashboard.data.feedback}
                 canOpenTickets={hasRole('PROJECT_MANAGER')}
               />
-              <GapsSection
-                gaps={dashboard.data.gaps}
-                note={
-                  filters.projectId
-                    ? departmentId
-                      ? 'Figures count the whole Department.'
-                      : 'Figures count the whole Workspace.'
-                    : undefined
-                }
-              />
-              <SuggestionsSection suggestions={dashboard.data.suggestions} />
             </Flex>
           )
         ))}
