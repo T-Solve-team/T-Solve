@@ -551,9 +551,9 @@
         "tenant-audit-log": "evaluating",
         "issue-assist-figures": "in-progress",
         "dashboard-read-model": "in-progress",
-        "dashboard-formulas-ui": "pending"
+        "dashboard-formulas-ui": "in-progress"
       },
-      "lastUpdated": "2026-12-11T07:50:04.674Z",
+      "lastUpdated": "2026-12-11T08:37:01.480Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"

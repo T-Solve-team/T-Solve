@@ -3117,3 +3117,4 @@
 {"ts":"2026-12-11T07:50:04.048Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-formulas-ui","from":null,"to":"pending"}
 {"ts":"2026-12-11T07:50:04.364Z","type":"feature-status","module":"dashboard-audit","feature":"issue-assist-figures","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T07:50:04.675Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-read-model","from":"pending","to":"in-progress"}
+{"ts":"2026-12-11T08:37:01.483Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-formulas-ui","from":"pending","to":"in-progress"}
