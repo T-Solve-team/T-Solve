@@ -1,5 +1,6 @@
 package vn.tsolve.ticket.service.impl;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -26,7 +27,7 @@ public class NeedsUpdateNoticesImpl implements NeedsUpdateNotices {
 
     @Override
     @Transactional(readOnly = true)
-    public List<NeedsUpdateNotice> of(Collection<UUID> ticketIds) {
+    public List<NeedsUpdateNotice> of(Collection<UUID> ticketIds, Instant movedAt) {
         return tickets.findAllById(ticketIds).stream()
                 .filter(ticket -> ticket.getStatus() == TicketStatus.NEEDS_UPDATE)
                 .map(ticket -> {
@@ -42,7 +43,7 @@ public class NeedsUpdateNoticesImpl implements NeedsUpdateNotices {
                             ticket.getWriterId(),
                             managers,
                             reason,
-                            ticket.getUpdatedAt());
+                            movedAt);
                 })
                 .toList();
     }
