@@ -1,6 +1,7 @@
 package vn.tsolve.triage.repository;
 
 import jakarta.persistence.criteria.Predicate;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -24,6 +25,14 @@ public interface SuggestionResultRecordRepository
     Optional<SuggestionResultRecord> findByJiraIssueKeyAndProjectIdIn(String jiraIssueKey, Collection<UUID> projectIds);
 
     Optional<SuggestionResultRecord> findByJiraIssueKey(String jiraIssueKey);
+
+    List<AnsweredSuggestion> findByProjectIdAndReporterAnswerIsNotNullAndConfidenceIsNotNull(UUID projectId);
+
+    interface AnsweredSuggestion {
+        BigDecimal getConfidence();
+
+        String getReporterAnswer();
+    }
 
     interface ProjectKey {
         UUID getId();
