@@ -231,10 +231,11 @@ class CountdownStopCheckTest {
                 new CountdownTransactions(),
                 Clock.fixed(tick1, ZoneOffset.UTC));
 
-        // Tick 1: hand-over hits Jira 503 -> nothing recorded, row released still REMINDER_DUE.
+        // Tick 1: hand-over hits Jira 503 -> nothing recorded, row released still REMINDER_DUE, no attempt counted.
         countdown.tick(tick1);
 
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository).releaseClaim(SUGGESTION_ID);
+        verify(suggestionResultRepository, never()).recordAttemptAndRelease(any());
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verifyNoInteractions(recorder, reminderStep, closeStep);
 
