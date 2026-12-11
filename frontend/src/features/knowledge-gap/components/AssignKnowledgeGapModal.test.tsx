@@ -306,8 +306,9 @@ describe('AssignKnowledgeGapModal', () => {
   it.each([
     { status: 400, code: 'MSG06' as const },
     { status: 404, code: 'MSG04' as const },
+    { status: 409, code: 'MSG_NEW_KG_2' as const },
   ])(
-    'AC-010.7 shows $code on HTTP $status and keeps the dialog input',
+    'AC-010.7 shows $code on HTTP $status, keeps the dialog open and sends one request',
     async ({ status, code }) => {
       const user = userEvent.setup();
       let calls = 0;
@@ -330,6 +331,7 @@ describe('AssignKnowledgeGapModal', () => {
 
       expect(await screen.findByText(msg(code))).toBeInTheDocument();
       expect(calls).toBe(1);
+      expect(screen.getByRole('dialog', { name: 'Assign' })).toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
       expect(
         within(dialog).getByText('Phạm Quốc Bảo (bao.pham@company.example)'),

@@ -472,15 +472,80 @@ describe('CloseKnowledgeGapModal', () => {
     expect(within(dialog).getByText(COMPANY_SOLUTION_LABEL)).toBeInTheDocument();
   });
 
+  it('AC-010.7 shows server MSG01, keeps the dialog open and sends one request', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    server.use(
+      http.post('*/api/v1/knowledge-gaps/:gapId/close', () => {
+        calls += 1;
+        return problem(400, 'MSG01', {
+          fieldErrors: [{ field: 'linkId', code: 'MSG01', params: { field_name: 'Link' } }],
+        });
+      }),
+    );
+
+    const onClose = vi.fn();
+    renderWithProviders(
+      <CloseKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
+      { role: 'PROJECT_MANAGER' },
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close' });
+    await pickCompanySolution(user, dialog);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      await within(dialog).findByText(msg('MSG01', { field_name: 'Link' })),
+    ).toBeInTheDocument();
+    expect(calls).toBe(1);
+    expect(screen.getByRole('dialog', { name: 'Close' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(within(dialog).getByText(COMPANY_SOLUTION_LABEL)).toBeInTheDocument();
+  });
+
+  it('AC-010.7 shows server MSG_NEW_KG_3 on HTTP 400 and sends one request', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    server.use(
+      http.post('*/api/v1/knowledge-gaps/:gapId/close', () => {
+        calls += 1;
+        return problem(400, 'MSG_NEW_KG_3');
+      }),
+    );
+
+    const onClose = vi.fn();
+    renderWithProviders(
+      <CloseKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
+      { role: 'PROJECT_MANAGER' },
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close' });
+    await pickCompanySolution(user, dialog);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(dialog).findByText(msg('MSG_NEW_KG_3'))).toBeInTheDocument();
+    expect(calls).toBe(1);
+    expect(screen.getByRole('dialog', { name: 'Close' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(within(dialog).getByText(COMPANY_SOLUTION_LABEL)).toBeInTheDocument();
+  });
+
   it.each([
     { status: 403, code: 'MSG08' as const },
     { status: 404, code: 'MSG04' as const },
+    { status: 409, code: 'MSG_NEW_KG_2' as const },
     { status: 500, code: 'MSG06' as const },
   ])(
-    'AC-010.7 shows $code on HTTP $status and keeps the chosen link (Edge 36)',
+    'AC-010.7 shows $code on HTTP $status, keeps the dialog open and sends one request (Edge 36)',
     async ({ status, code }) => {
       const user = userEvent.setup();
-      server.use(http.post('*/api/v1/knowledge-gaps/:gapId/close', () => problem(status, code)));
+      let calls = 0;
+      server.use(
+        http.post('*/api/v1/knowledge-gaps/:gapId/close', () => {
+          calls += 1;
+          return problem(status, code);
+        }),
+      );
 
       const onClose = vi.fn();
       renderWithProviders(
@@ -493,6 +558,8 @@ describe('CloseKnowledgeGapModal', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByText(msg(code))).toBeInTheDocument();
+      expect(calls).toBe(1);
+      expect(screen.getByRole('dialog', { name: 'Close' })).toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
       expect(within(dialog).getByText(COMPANY_SOLUTION_LABEL)).toBeInTheDocument();
     },
