@@ -3025,7 +3025,25 @@
 {"ts":"2026-12-09T12:26:21.522Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.574Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":null,"to":"pending"}
 {"ts":"2026-12-09T12:26:21.615Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":null,"to":"pending"}
+{"ts":"2026-12-09T16:03:16.482Z","type":"feature-status","module":"search","feature":"give-feedback-connect","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:17.171Z","type":"feature-status","module":"search","feature":"membership-visible-scope","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:17.791Z","type":"feature-status","module":"search","feature":"collapse-duplicate-solutions","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:18.452Z","type":"feature-status","module":"search","feature":"list-review-due-date","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:19.084Z","type":"feature-status","module":"search","feature":"ticket-detail-feedback","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:19.784Z","type":"feature-status","module":"search","feature":"search-start-layout","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:20.890Z","type":"feature-status","module":"search","feature":"feedback-event-counts","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:22.117Z","type":"feature-status","module":"search","feature":"member-project-scope","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:23.043Z","type":"feature-status","module":"search","feature":"solutions-contract-mocks","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:23.675Z","type":"feature-status","module":"search","feature":"solutions-table","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:24.374Z","type":"feature-status","module":"search","feature":"solutions-search","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:25.138Z","type":"feature-status","module":"search","feature":"solutions-list-scope","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:25.924Z","type":"feature-status","module":"search","feature":"solutions-search-scope","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:26.667Z","type":"feature-status","module":"search","feature":"solutions-filter-options","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:27.376Z","type":"feature-status","module":"search","feature":"retrieval-solution-scope","from":"evaluating","to":"passing"}
+{"ts":"2026-12-09T16:03:28.180Z","type":"feature-status","module":"search","feature":"similar-solutions","from":"evaluating","to":"passing"}
 {"ts":"2026-12-09T14:55:33.052Z","type":"feature-status","module":"ai","feature":"ai-calls-counter","from":null,"to":"pending"}
+{"ts":"2026-12-09T15:05:46.819Z","type":"feature-status","module":"ai","feature":"ai-calls-counter","from":"pending","to":"in-progress"}
+{"ts":"2026-12-09T15:05:47.175Z","type":"feature-status","module":"ai","feature":"ai-calls-counter","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-09T14:54:37.304Z","type":"feature-status","module":"dashboard-audit","feature":"tenant-audit-log","from":null,"to":"pending"}
 {"ts":"2026-12-09T15:23:54.174Z","type":"feature-status","module":"dashboard-audit","feature":"tenant-audit-log","from":"pending","to":"in-progress"}
 {"ts":"2026-12-09T15:23:54.459Z","type":"feature-status","module":"dashboard-audit","feature":"tenant-audit-log","from":"in-progress","to":"evaluating"}
@@ -3109,6 +3127,8 @@
 {"ts":"2026-12-10T14:08:11.304Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-detail","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T14:38:24.186Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-assign-rename","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T14:46:37.356Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-assign-rename","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T15:36:21.208Z","type":"feature-status","module":"triage","feature":"issue-assist-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-10T16:50:47.660Z","type":"feature-status","module":"triage","feature":"issue-assist-screen","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T15:08:02.082Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T15:32:37.174Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T18:27:31.465Z","type":"quick-opened","what":"BUG-442 (KAN-564): Give feedback finds the Ticket by internal or public id","files":["backend/src/main/java/vn/tsolve/search/feedback/service/impl/TicketFeedbackServiceImpl.java","backend/src/test/java/vn/tsolve/search/feedback/service/impl/TicketFeedbackServiceImplTest.java","docs/bug-log.md"]}

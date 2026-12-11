@@ -1,4 +1,10 @@
-import type { SuggestionResultDetail } from '@/shared/api';
+import type {
+  IssueAssistDetail,
+  IssueAssistSource,
+  IssueAssistSummary,
+  IssueAssistWrongMark,
+  SuggestionResultDetail,
+} from '@/shared/api';
 
 export const MOCK_WORKSPACE = 'current';
 export const PROJECTS = {
@@ -106,3 +112,98 @@ export const MOCK_SUGGESTION_RESULTS: MockSuggestionResult[] = [
     wikiSources: [],
   },
 ];
+
+type MockIssueAssist = {
+  summary: IssueAssistSummary;
+  detail: Pick<
+    IssueAssistDetail,
+    'suggestedSolution' | 'sources' | 'restrictedSourceCount' | 'possibleDuplicate' | 'timeline'
+  >;
+  wrongMarks: [accountId: string, mark: IssueAssistWrongMark][];
+  reporterEmail: string;
+  workspaceId: string;
+};
+
+const ISSUE_ASSIST_SOURCES: IssueAssistSource[] = [
+  {
+    type: 'TICKET',
+    id: '5ea70000-0000-4000-8000-000000000001',
+    title: 'VPN disconnects every 10 minutes on home Wi-Fi',
+    similarity: 0.83,
+  },
+  {
+    type: 'WIKI',
+    id: '00000000-0000-4000-8000-000000009001',
+    title: 'VPN connection guide',
+    similarity: 0.77,
+  },
+];
+
+const POSSIBLE_DUPLICATE = {
+  issueKey: 'ITSUP-990',
+  jiraIssueUrl: 'https://jira.example/browse/ITSUP-990',
+  similarity: 0.91,
+};
+
+export const MOCK_ISSUE_ASSIST: MockIssueAssist[] = MOCK_SUGGESTION_RESULTS.map((row) => {
+  const isDuplicate = row.issueKey === 'ITSUP-1001';
+  const legacy = row.issueKey === 'ITSUP-1002' || row.issueKey === 'ITNET-2002';
+  const suggestedSolution = isDuplicate ? 'Reset the VPN credential cache.' : row.suggestedSolution;
+  const sources = suggestedSolution && row.project.key === 'ITSUP' ? ISSUE_ASSIST_SOURCES : [];
+  return {
+    summary: {
+      issueKey: row.issueKey,
+      jiraIssueUrl: row.jiraIssueUrl,
+      project: row.project,
+      createdAt: row.issueKey === 'ITSUP-1002' ? '2026-11-01T09:30:00Z' : row.createdAt,
+      classification: legacy ? null : isDuplicate || !suggestedSolution ? 'COMPLEX' : 'SIMPLE',
+      complexReason: isDuplicate ? 'POSSIBLE_DUPLICATE' : null,
+      confidence: legacy || !suggestedSolution ? null : isDuplicate ? 0.64 : 0.88,
+      possibleDuplicateKey: isDuplicate ? POSSIBLE_DUPLICATE.issueKey : null,
+      outcome: legacy
+        ? null
+        : isDuplicate
+          ? 'HANDED_TO_PERSON'
+          : !suggestedSolution
+            ? 'NO_SUGGESTION'
+            : row.reporterAnswer === 'YES'
+              ? 'SOLVED_AUTOMATICALLY'
+              : row.reporterAnswer === 'NO'
+                ? 'REOPENED'
+                : 'WAITING_FOR_REPORTER',
+      resolverName: isDuplicate ? 'Phạm Quốc Bảo' : null,
+    },
+    detail: {
+      suggestedSolution,
+      sources,
+      restrictedSourceCount: isDuplicate ? 2 : 0,
+      possibleDuplicate: isDuplicate ? POSSIBLE_DUPLICATE : null,
+      timeline: isDuplicate
+        ? [
+            { type: 'COMMENTED', at: '2026-11-01T10:01:00Z', actorName: null, reason: null },
+            {
+              type: 'HANDED_OVER',
+              at: '2026-11-01T10:02:00Z',
+              actorName: 'Phạm Quốc Bảo',
+              reason: null,
+            },
+          ]
+        : [],
+    },
+    wrongMarks: isDuplicate
+      ? [
+          [
+            '00000000-0000-4000-8000-000000000005',
+            {
+              resolverName: 'Ngô Thị Mai',
+              reason: 'OUTDATED',
+              text: 'The GlobalProtect menu moved in v6.',
+              markedAt: '2026-11-01T10:05:00Z',
+            },
+          ],
+        ]
+      : [],
+    reporterEmail: isDuplicate ? 'lan.tran@company.example' : 'other.reporter@company.example',
+    workspaceId: row.workspaceId,
+  };
+});

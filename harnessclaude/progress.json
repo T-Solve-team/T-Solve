@@ -371,29 +371,29 @@
         "ticket-search-api": "passing",
         "ticket-search-connect": "passing",
         "ticket-feedback-api": "passing",
-        "give-feedback-connect": "evaluating",
+        "give-feedback-connect": "passing",
         "ticket-suggestion-api": "passing",
         "solution-retrieval": "passing",
         "department-solution-retrieval": "passing",
-        "membership-visible-scope": "evaluating",
+        "membership-visible-scope": "passing",
         "embed-description": "passing",
-        "collapse-duplicate-solutions": "evaluating",
-        "list-review-due-date": "evaluating",
-        "ticket-detail-feedback": "evaluating",
-        "search-start-layout": "evaluating",
+        "collapse-duplicate-solutions": "passing",
+        "list-review-due-date": "passing",
+        "ticket-detail-feedback": "passing",
+        "search-start-layout": "passing",
         "nullable-sections": "passing",
-        "feedback-event-counts": "evaluating",
-        "member-project-scope": "evaluating",
-        "solutions-contract-mocks": "evaluating",
-        "solutions-table": "evaluating",
-        "solutions-search": "evaluating",
-        "solutions-list-scope": "evaluating",
-        "solutions-search-scope": "evaluating",
-        "solutions-filter-options": "evaluating",
-        "retrieval-solution-scope": "evaluating",
-        "similar-solutions": "evaluating"
+        "feedback-event-counts": "passing",
+        "member-project-scope": "passing",
+        "solutions-contract-mocks": "passing",
+        "solutions-table": "passing",
+        "solutions-search": "passing",
+        "solutions-list-scope": "passing",
+        "solutions-search-scope": "passing",
+        "solutions-filter-options": "passing",
+        "retrieval-solution-scope": "passing",
+        "similar-solutions": "passing"
       },
-      "lastUpdated": "2026-12-09T08:15:43.899Z",
+      "lastUpdated": "2026-12-09T16:03:28.174Z",
       "branch": "feat/search",
       "repos": [
         "default"
@@ -414,11 +414,11 @@
         "managed-projects": "passing",
         "issue-classification": "pending",
         "suggestion-wrong-mark": "evaluating",
-        "issue-assist-api": "pending",
-        "issue-assist-screen": "pending",
+        "issue-assist-api": "in-progress",
+        "issue-assist-screen": "in-progress",
         "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-12-09T09:31:42.401Z",
+      "lastUpdated": "2026-12-10T16:50:47.646Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -682,9 +682,9 @@
         "merge-candidate": "evaluating",
         "sensitive-data-scan": "evaluating",
         "batch-ai-fill": "evaluating",
-        "ai-calls-counter": "pending"
+        "ai-calls-counter": "evaluating"
       },
-      "lastUpdated": "2026-12-09T14:55:33.051Z",
+      "lastUpdated": "2026-12-09T15:05:47.172Z",
       "branch": "feat/ai",
       "repos": [
         "default"

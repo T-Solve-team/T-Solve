@@ -2,6 +2,9 @@ package vn.tsolve.ai.client;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
@@ -19,6 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import vn.tsolve.ai.exception.AiUnavailableException;
+import vn.tsolve.common.tenant.TenantMetrics;
 
 /**
  * The only class that talks to Ollama: bounded by time and by concurrent calls, one retry for a transient error, one
@@ -44,6 +48,7 @@ class OllamaHttp {
     private final RestClient embedClient;
     private final Semaphore slots;
     private final Duration permitWait;
+    private final MeterRegistry meterRegistry;
 
     @Autowired
     OllamaHttp(
@@ -52,14 +57,16 @@ class OllamaHttp {
             @Value("${AI_CHAT_TIMEOUT:60s}") String chatTimeout,
             @Value("${AI_EMBED_TIMEOUT:10s}") String embedTimeout,
             @Value("${AI_MAX_CONCURRENT:2}") int maxConcurrent,
-            @Value("${AI_PERMIT_WAIT:1s}") String permitWait) {
+            @Value("${AI_PERMIT_WAIT:1s}") String permitWait,
+            MeterRegistry meterRegistry) {
         this(
                 baseUrl,
                 DurationStyle.detectAndParse(connectTimeout),
                 DurationStyle.detectAndParse(chatTimeout),
                 DurationStyle.detectAndParse(embedTimeout),
                 maxConcurrent,
-                DurationStyle.detectAndParse(permitWait));
+                DurationStyle.detectAndParse(permitWait),
+                meterRegistry);
     }
 
     OllamaHttp(
@@ -68,7 +75,8 @@ class OllamaHttp {
             Duration chatTimeout,
             Duration embedTimeout,
             int maxConcurrent,
-            Duration permitWait) {
+            Duration permitWait,
+            MeterRegistry meterRegistry) {
         String url = required("OLLAMA_BASE_URL", baseUrl);
         if (maxConcurrent <= 0) {
             throw new IllegalStateException("AI_MAX_CONCURRENT must be positive");
@@ -77,6 +85,7 @@ class OllamaHttp {
         this.embedClient = client(url, connectTimeout, embedTimeout);
         this.slots = new Semaphore(maxConcurrent);
         this.permitWait = permitWait;
+        this.meterRegistry = meterRegistry;
     }
 
     /** The value of a setting that has no default; an unset one (no value, or a placeholder left as is) stops startup. */
@@ -103,6 +112,7 @@ class OllamaHttp {
         String op = operation.name().toLowerCase(Locale.ROOT);
         long started = System.nanoTime();
         boolean acquired = false;
+        boolean succeeded = false;
         try {
             acquired = slots.tryAcquire(permitWait.toMillis(), TimeUnit.MILLISECONDS);
             if (!acquired) {
@@ -114,6 +124,7 @@ class OllamaHttp {
             }
             T result = parse.apply(answer);
             LOG.info("ai call op={} model={} durationMs={} outcome=ok", op, model, millisSince(started));
+            succeeded = true;
             return result;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -124,6 +135,11 @@ class OllamaHttp {
             if (acquired) {
                 slots.release();
             }
+            Counter.builder("tsolve_ai_calls")
+                    .tags(Tags.of(TenantMetrics.workspaceTag()))
+                    .tag("status", succeeded ? "success" : "failure")
+                    .register(meterRegistry)
+                    .increment();
         }
     }
 
