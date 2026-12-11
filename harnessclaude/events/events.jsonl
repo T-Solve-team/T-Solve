@@ -3140,3 +3140,8 @@
 {"ts":"2026-12-11T05:00:10.293Z","type":"spec-approved","module":"ticket-repository","specHash":"54e2c714acdbf8272ad14d2840bb23f6bf5203549856a4a264b2300cd067d821"}
 {"ts":"2026-12-11T12:47:38.782Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T12:47:38.832Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T14:47:38.368Z","type":"feature-status","module":"triage","feature":"issue-assist-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T14:47:39.058Z","type":"feature-status","module":"triage","feature":"issue-assist-screen","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T14:54:25.861Z","type":"feature-status","module":"triage","feature":"suggestion-wrong-mark","from":"evaluating","to":"passing"}
+{"ts":"2026-12-11T14:56:29.815Z","type":"feature-status","module":"triage","feature":"issue-assist-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-11T14:56:51.454Z","type":"feature-status","module":"triage","feature":"issue-assist-api","from":"evaluating","to":"passing"}
