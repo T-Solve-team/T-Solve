@@ -7,7 +7,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +29,11 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.ticket.repository.TicketDecisionRepository;
+import vn.tsolve.ticket.repository.TicketDecisionRepository.NeedsUpdateReasonRow;
+import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.repository.TicketRepository.ProjectKeyRow;
+import vn.tsolve.ticket.repository.TicketRepository.ProjectManagerRow;
 
 /** Report outdated or wrong, Needs update detail, and unpublish from Needs update (AC-012.1–012.5, AC-009.1). */
 @SpringBootTest(
@@ -54,8 +65,15 @@ class TicketReportApiIT {
     @Autowired
     private TenantScope scope;
 
+    @Autowired
+    private TicketRepository tickets;
+
+    @Autowired
+    private TicketDecisionRepository decisions;
+
     private final JdbcTemplate db = TwoTenantDatabases.tenantA();
     private UUID project;
+    private UUID memberProject;
     private UUID ticket;
 
     @BeforeAll
@@ -92,7 +110,7 @@ class TicketReportApiIT {
                 departmentKey,
                 "R" + project.toString().substring(0, 12),
                 project);
-        UUID memberProject = UUID.randomUUID();
+        memberProject = UUID.randomUUID();
         db.update(
                 "insert into project(department_id, jira_project_key, public_id) values (?, ?, ?)",
                 departmentKey,
@@ -280,6 +298,122 @@ class TicketReportApiIT {
                         String.class,
                         ticket))
                 .containsExactly("UNPUBLISH");
+    }
+
+    @Test
+    void findProjectKeysReturnsPublicAndLegacyProjectKeysAndOmitsMissing() {
+        UUID legacyProject = legacyProjectId(project);
+        UUID legacyMemberProject = legacyProjectId(memberProject);
+        UUID missingProject = UUID.randomUUID();
+
+        List<ProjectKeyRow> rows = scope.runIn(
+                TwoTenantDatabases.ACME,
+                () -> tickets.findProjectKeys(List.of(project, legacyProject, legacyMemberProject, missingProject)));
+
+        Map<UUID, String> byProject = new HashMap<>();
+        for (ProjectKeyRow row : rows) {
+            byProject.put(row.getProjectId(), row.getProjectKey());
+        }
+        String projectKey = "R" + project.toString().substring(0, 12);
+        String memberProjectKey = "M" + memberProject.toString().substring(0, 12);
+        assertThat(byProject)
+                .containsOnly(
+                        Map.entry(project, projectKey),
+                        Map.entry(legacyProject, projectKey),
+                        Map.entry(legacyMemberProject, memberProjectKey));
+    }
+
+    @Test
+    void findProjectManagerIdsByProjectIdsReturnsOnlyManagersForPublicAndLegacyProjects() {
+        db.update(
+                "insert into project_membership(user_id, project_id, role_in_project) values (?, ?, 'MEMBER')",
+                RESOLVER_ID,
+                project);
+        db.update(
+                "insert into project_membership(user_id, project_id, role_in_project) values (?, ?, 'PROJECT_MANAGER')",
+                OUTSIDER_ID,
+                memberProject);
+        UUID legacyMemberProject = legacyProjectId(memberProject);
+        UUID missingProject = UUID.randomUUID();
+        List<UUID> projectIds = List.of(project, legacyMemberProject, missingProject);
+
+        List<ProjectManagerRow> rows =
+                scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findProjectManagerIdsByProjectIds(projectIds));
+
+        Map<UUID, Set<UUID>> byProject = new HashMap<>();
+        for (ProjectManagerRow row : rows) {
+            byProject
+                    .computeIfAbsent(row.getProjectId(), ignored -> new HashSet<>())
+                    .add(row.getUserId());
+        }
+        assertThat(byProject)
+                .containsOnly(
+                        Map.entry(project, Set.of(MANAGER_ID)), Map.entry(legacyMemberProject, Set.of(OUTSIDER_ID)));
+    }
+
+    @Test
+    void findNewestNeedsUpdateReasonsReturnsOnlyNewestNeedsUpdateFeedbackAndBreaksTiesById() {
+        Instant base = Instant.parse("2026-12-09T01:00:00Z");
+        insertDecision(ticket, "NEEDS_UPDATE", "Older reason", base);
+        insertDecision(ticket, "NEEDS_UPDATE", "Newest reason", base.plusSeconds(60));
+
+        UUID superseded = insertTicket(db, project, "NEEDS_UPDATE");
+        insertDecision(superseded, "NEEDS_UPDATE", "Superseded reason", base);
+        insertDecision(superseded, "STILL_RIGHT", "Confirmed valid", base.plusSeconds(60));
+
+        UUID tied = insertTicket(db, project, "NEEDS_UPDATE");
+        long hi = UUID.randomUUID().getMostSignificantBits() & 0x0fffffffffffffffL;
+        long lo = UUID.randomUUID().getLeastSignificantBits() & 0x7ffffffffffffff0L;
+        insertDecisionWithId(new UUID(hi, lo | 1L), tied, "NEEDS_UPDATE", "Lower id", base);
+        insertDecisionWithId(new UUID(hi, lo | 2L), tied, "NEEDS_UPDATE", "Higher id", base);
+
+        UUID noDecision = insertTicket(db, project, "NEEDS_UPDATE");
+        UUID nullReason = insertTicket(db, project, "NEEDS_UPDATE");
+        insertDecision(nullReason, "NEEDS_UPDATE", null, base);
+        List<UUID> ticketIds = List.of(ticket, superseded, tied, noDecision, nullReason);
+
+        List<NeedsUpdateReasonRow> rows =
+                scope.runIn(TwoTenantDatabases.ACME, () -> decisions.findNewestNeedsUpdateReasons(ticketIds));
+
+        Map<UUID, String> byTicket = new HashMap<>();
+        for (NeedsUpdateReasonRow row : rows) {
+            byTicket.put(row.getTicketId(), row.getFeedback());
+        }
+        assertThat(byTicket.keySet()).containsExactlyInAnyOrder(ticket, tied, nullReason);
+        assertThat(byTicket.get(ticket)).isEqualTo("Newest reason");
+        assertThat(byTicket.get(tied)).isEqualTo("Higher id");
+        assertThat(byTicket.get(nullReason)).isNull();
+    }
+
+    private UUID legacyProjectId(UUID publicId) {
+        return db.queryForObject(
+                "select lpad(to_hex(project_id), 32, '0')::uuid from project where public_id = ?",
+                UUID.class,
+                publicId);
+    }
+
+    private void insertDecision(UUID ticketId, String decision, String feedback, Instant decidedAt) {
+        db.update(
+                "insert into ticket_decision(ticket_id, reviewer_id, decision, feedback, decided_at)"
+                        + " values (?, ?, ?, ?, ?)",
+                ticketId,
+                MANAGER_ID,
+                decision,
+                feedback,
+                Timestamp.from(decidedAt));
+    }
+
+    private void insertDecisionWithId(
+            UUID decisionId, UUID ticketId, String decision, String feedback, Instant decidedAt) {
+        db.update(
+                "insert into ticket_decision(ticket_decision_id, ticket_id, reviewer_id, decision, feedback,"
+                        + " decided_at) values (?, ?, ?, ?, ?, ?)",
+                decisionId,
+                ticketId,
+                MANAGER_ID,
+                decision,
+                feedback,
+                Timestamp.from(decidedAt));
     }
 
     private ResultActions postReport(UUID id, String body) {
