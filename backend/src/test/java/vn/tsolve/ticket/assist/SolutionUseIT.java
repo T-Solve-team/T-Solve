@@ -15,7 +15,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,7 +29,6 @@ import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.exception.ScopeAccessDeniedException;
 import vn.tsolve.identity.signin.port.TenantScope;
-import vn.tsolve.knowledgegap.service.GapSolutionLinks;
 import vn.tsolve.ticket.exception.SolutionNotUsableException;
 import vn.tsolve.ticket.service.SolutionUse;
 import vn.tsolve.ticket.service.SolutionUseRecorder;
@@ -61,9 +59,6 @@ class SolutionUseIT {
 
     @Autowired
     private SolutionUses uses;
-
-    @Autowired
-    private ObjectProvider<GapSolutionLinks> gapLinks;
 
     @Autowired
     private TenantScope scope;
@@ -188,15 +183,15 @@ class SolutionUseIT {
     }
 
     @Test
-    void providesTheKnowledgeGapPortWithScopedPublishedTitlesForEitherId_AC_014_6() {
+    void returnsScopedPublishedTitlesForEitherId_AC_014_6() {
         TicketIds published = ticket("PUBLISHED");
         TicketIds needsUpdate = ticket("NEEDS_UPDATE");
-        GapSolutionLinks links = gapLinks.getObject();
         scope.runIn(TwoTenantDatabases.ACME, () -> {
-            assertThat(links.solution(RESOLVER, published.id())).contains(TITLE);
-            assertThat(links.solution(RESOLVER, published.publicId())).contains(TITLE);
-            assertThat(links.solution(UUID.randomUUID(), published.publicId())).isEmpty();
-            assertThat(links.solution(RESOLVER, needsUpdate.publicId())).isEmpty();
+            assertThat(uses.publishedTitle(RESOLVER, published.id())).contains(TITLE);
+            assertThat(uses.publishedTitle(RESOLVER, published.publicId())).contains(TITLE);
+            assertThat(uses.publishedTitle(UUID.randomUUID(), published.publicId()))
+                    .isEmpty();
+            assertThat(uses.publishedTitle(RESOLVER, needsUpdate.publicId())).isEmpty();
             return null;
         });
     }

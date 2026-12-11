@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.identity.exception.ScopeAccessDeniedException;
-import vn.tsolve.knowledgegap.service.GapSolutionLinks;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.InvalidIssueKeyException;
@@ -25,7 +24,7 @@ import vn.tsolve.ticket.service.TicketOpenAccess;
 
 @Service
 @Transactional(readOnly = true)
-public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses, GapSolutionLinks {
+public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses {
 
     /** The length of `solution_use.issue_key` (changeset 078). */
     private static final int MAX_ISSUE_KEY_LENGTH = 50;
@@ -73,8 +72,8 @@ public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses
     }
 
     @Override
-    public Optional<String> solution(UUID accountId, UUID solutionId) {
-        return tickets.findForReviewDetail(solutionId)
+    public Optional<String> publishedTitle(UUID accountId, UUID ticketId) {
+        return tickets.findForReviewDetail(ticketId)
                 .filter(ticket -> ticket.getStatus() == TicketStatus.PUBLISHED)
                 .filter(ticket -> openAccess.mayOpen(accountId, ticket))
                 .map(Ticket::getTitle);

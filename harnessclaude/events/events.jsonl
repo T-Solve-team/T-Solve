@@ -3138,3 +3138,5 @@
 {"ts":"2026-12-11T06:10:21.816Z","type":"feature-status","module":"chatbot","feature":"knowledge-gap-signal","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T06:23:31.822Z","type":"feature-status","module":"chatbot","feature":"knowledge-gap-signal","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-11T05:00:10.293Z","type":"spec-approved","module":"ticket-repository","specHash":"54e2c714acdbf8272ad14d2840bb23f6bf5203549856a4a264b2300cd067d821"}
+{"ts":"2026-12-11T12:47:38.782Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"pending","to":"in-progress"}
+{"ts":"2026-12-11T12:47:38.832Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"in-progress","to":"evaluating"}

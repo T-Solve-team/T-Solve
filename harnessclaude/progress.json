@@ -833,10 +833,10 @@
         "kg-web-close": "evaluating",
         "kg-web-live": "pending",
         "kg-adapter-identity": "pending",
-        "kg-adapter-solution-links": "pending",
+        "kg-adapter-solution-links": "evaluating",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-10T15:32:37.162Z",
+      "lastUpdated": "2026-12-11T12:47:38.831Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
