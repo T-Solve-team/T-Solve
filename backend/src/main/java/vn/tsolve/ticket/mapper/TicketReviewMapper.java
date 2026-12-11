@@ -42,7 +42,8 @@ public interface TicketReviewMapper {
             boolean canDecide,
             List<Report> reports,
             UUID replacedByTicketId,
-            List<VersionSummary> versions);
+            List<VersionSummary> versions,
+            long useCount);
 
     ReviewText reviewText(Ticket ticket);
 }

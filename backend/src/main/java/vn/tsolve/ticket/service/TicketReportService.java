@@ -11,7 +11,7 @@ public interface TicketReportService {
      * Stores a report on a Published Ticket, moves it to Needs update, and records a NEEDS_UPDATE decision in one
      * transaction (AC-012.1–AC-012.3).
      */
-    void report(UUID accountId, boolean manager, UUID ticketId, String reason);
+    void report(UUID accountId, UUID ticketId, String reason);
 
     /**
      * Moves Published Tickets to Needs update through the Ticket state machine and stores one NEEDS_UPDATE decision

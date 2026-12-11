@@ -49,6 +49,11 @@ export interface ReviewTicketDetail {
   evidence: ReviewEvidence[];
   /** @nullable */
   lastReviewComment: string | null;
+  /**
+   * Number of recorded uses of this Ticket, including automatic uses (STORY-014, AC-014.5).
+   * @minimum 0
+   */
+  useCount: number;
   /** Whether the current user may decide this pending Solution Form or Update ticket in its managed Project. */
   canDecide?: boolean;
   /** Reports that this Solution is outdated or wrong (STORY-012, AC-012.5). */
