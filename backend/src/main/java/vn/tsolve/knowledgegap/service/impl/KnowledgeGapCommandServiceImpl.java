@@ -177,7 +177,7 @@ public class KnowledgeGapCommandServiceImpl implements KnowledgeGapCommandServic
                     HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "title"), "title");
         }
         String trimmed = raw.strip();
-        if (trimmed.length() > KnowledgeGapTopic.MAX_TITLE_LENGTH) {
+        if (trimmed.codePointCount(0, trimmed.length()) > KnowledgeGapTopic.MAX_TITLE_LENGTH) {
             throw new FieldMessageCodeException(
                     HttpStatus.BAD_REQUEST,
                     "MSG02",
