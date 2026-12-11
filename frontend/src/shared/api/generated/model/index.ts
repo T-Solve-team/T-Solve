@@ -8,6 +8,11 @@
  */
 
 export * from './addProjectMembersRequest';
+export * from './aiFillState';
+export * from './aiFillStateStatus';
+export * from './aiFinding';
+export * from './aiFindingKind';
+export * from './aiFindingSection';
 export * from './aiReviewFinding';
 export * from './aiReviewFindingField';
 export * from './aiReviewFindingSeverity';
@@ -100,6 +105,7 @@ export * from './importPreviewRowResponse';
 export * from './importPreviewRowStatus';
 export * from './importPreviewRowSummary';
 export * from './importResultResponse';
+export * from './importRowAiFillStatus';
 export * from './importSource';
 export * from './importType';
 export * from './issueAssistClassification';
