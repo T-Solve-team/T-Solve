@@ -130,6 +130,13 @@ export const handlers: HttpHandler[] = [
       // The Jira App sends its token after it is installed (KAN-349); a new Workspace starts not connected.
       jiraAppConnected: false,
       jiraAppTokenReceivedAt: null,
+      // KAN-507: the default Working hours until the Setup form sends its own (working-hours-screen).
+      workingHours: {
+        start: '08:00',
+        end: '17:00',
+        weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+        timeZone: 'Asia/Ho_Chi_Minh',
+      },
     };
     return HttpResponse.json<WorkspaceInfo>(workspace, { status: 201 });
   }),

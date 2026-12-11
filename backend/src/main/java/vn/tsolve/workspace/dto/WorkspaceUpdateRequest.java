@@ -12,7 +12,8 @@ import io.swagger.v3.oas.annotations.media.SchemaProperty;
         type = "object",
         requiredProperties = {"companyName"})
 @SchemaProperties({
-    @SchemaProperty(name = "companyName", schema = @Schema(type = "string", minLength = 1, maxLength = 100))
+    @SchemaProperty(name = "companyName", schema = @Schema(type = "string", minLength = 1, maxLength = 100)),
+    @SchemaProperty(name = "workingHours", schema = @Schema(implementation = WorkingHoursDto.class))
 })
 public record WorkspaceUpdateRequest(@Schema(hidden = true) JsonNode body) {
     public static WorkspaceUpdateRequest parse(String json, ObjectMapper mapper) {

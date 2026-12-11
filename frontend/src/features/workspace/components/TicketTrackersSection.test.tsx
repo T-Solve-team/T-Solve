@@ -13,6 +13,12 @@ const INFO: WorkspaceInfo = {
   jiraSiteUrl: 'https://company.atlassian.net',
   jiraAppConnected: true,
   jiraAppTokenReceivedAt: '2026-11-17T03:00:00Z',
+  workingHours: {
+    start: '08:00',
+    end: '17:00',
+    weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+    timeZone: 'Asia/Ho_Chi_Minh',
+  },
 };
 const NOT_CONNECTED: WorkspaceInfo = {
   ...INFO,

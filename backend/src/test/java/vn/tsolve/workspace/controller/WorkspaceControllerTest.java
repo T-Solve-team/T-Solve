@@ -32,6 +32,8 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.common.workspace.WorkingHoursSettings;
+import vn.tsolve.workspace.dto.WorkingHoursDto;
 import vn.tsolve.workspace.dto.WorkspaceInfoResponse;
 import vn.tsolve.workspace.service.WorkspaceService;
 
@@ -51,7 +53,12 @@ class WorkspaceControllerTest {
     @DisplayName("AC-007.1 Admin can PUT Workspace information")
     void updatesWorkspace() throws Exception {
         when(service.update(any()))
-                .thenReturn(new WorkspaceInfoResponse("Renamed", "https://fake.atlassian.net", false, null));
+                .thenReturn(new WorkspaceInfoResponse(
+                        "Renamed",
+                        "https://fake.atlassian.net",
+                        false,
+                        null,
+                        WorkingHoursDto.of(WorkingHoursSettings.DEFAULT)));
         mvc.perform(put("/api/v1/workspace")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -125,7 +132,12 @@ class WorkspaceControllerTest {
     @DisplayName("AC-005.1 setup returns 201 with Workspace information")
     void createsWorkspace() throws Exception {
         when(service.setup(any()))
-                .thenReturn(new WorkspaceInfoResponse("Fake company", "https://fake.atlassian.net", false, null));
+                .thenReturn(new WorkspaceInfoResponse(
+                        "Fake company",
+                        "https://fake.atlassian.net",
+                        false,
+                        null,
+                        WorkingHoursDto.of(WorkingHoursSettings.DEFAULT)));
         mvc.perform(post("/api/v1/workspace/setup")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -194,10 +206,15 @@ class WorkspaceControllerTest {
 
     @Test
     @WithTSolveUser(roles = Role.ADMIN)
-    @DisplayName("AC-006.2 AC-006.6 GET returns 200 with the company, the site and the Jira App status only")
+    @DisplayName("AC-006.2 AC-006.6 AC-016.1 GET returns the company, the site, the Jira App status and the hours only")
     void readsWorkspace() throws Exception {
         when(service.get())
-                .thenReturn(new WorkspaceInfoResponse("Fake company", "https://fake.atlassian.net", false, null));
+                .thenReturn(new WorkspaceInfoResponse(
+                        "Fake company",
+                        "https://fake.atlassian.net",
+                        false,
+                        null,
+                        WorkingHoursDto.of(WorkingHoursSettings.DEFAULT)));
         String body = mvc.perform(get("/api/v1/workspace"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.companyName").value("Fake company"))
@@ -205,13 +222,18 @@ class WorkspaceControllerTest {
                 .andExpect(jsonPath("$.jiraAppConnected").value(false))
                 .andExpect(jsonPath("$.jiraAppTokenReceivedAt").doesNotExist())
                 .andExpect(jsonPath("$.serviceAccountEmail").doesNotExist())
+                .andExpect(jsonPath("$.workingHours.start").value("08:00"))
+                .andExpect(jsonPath("$.workingHours.end").value("17:00"))
+                .andExpect(jsonPath("$.workingHours.weekdays[0]").value("MONDAY"))
+                .andExpect(jsonPath("$.workingHours.weekdays[4]").value("FRIDAY"))
+                .andExpect(jsonPath("$.workingHours.timeZone").value("Asia/Ho_Chi_Minh"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
                         .readTree(body)
                         .size())
-                .isBetween(3, 4);
+                .isBetween(4, 5);
     }
 
     @Test

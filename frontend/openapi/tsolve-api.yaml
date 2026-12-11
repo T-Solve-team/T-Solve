@@ -4463,17 +4463,41 @@ components:
           minLength: 1
           maxLength: 200
           description: HTTPS Jira Cloud site; a single label followed by .atlassian.net, optionally a trailing slash.
+        workingHours:
+          $ref: '#/components/schemas/WorkingHours'
+          description: Absent → 08:00–17:00, Monday–Friday, Asia/Ho_Chi_Minh (KAN-507).
     WorkspaceUpdateRequest:
       type: object
       required: [companyName]
       properties:
         companyName: { type: string, minLength: 1, maxLength: 100 }
+        workingHours:
+          $ref: '#/components/schemas/WorkingHours'
+          description: Absent → the stored Working hours are kept (KAN-507).
+    WorkingHours:
+      type: object
+      required: [start, end, weekdays, timeZone]
+      description: One working window for every working weekday, on 30-minute steps; it never crosses midnight.
+      properties:
+        start: { type: string, pattern: '^[0-9]{2}:[0-9]{2}$', description: 'HH:mm, 00:00 to 23:30 on the hour or half hour.' }
+        end: { type: string, pattern: '^[0-9]{2}:[0-9]{2}$', description: 'HH:mm, later than start.' }
+        weekdays:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/DayOfWeek' }
+          description: Answered Monday first.
+        timeZone: { type: string, description: 'A region-based IANA time zone id, e.g. Asia/Ho_Chi_Minh.' }
+    DayOfWeek:
+      type: string
+      enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
     WorkspaceInfo:
       type: object
-      required: [companyName, jiraSiteUrl, jiraAppConnected, jiraAppTokenReceivedAt]
+      required: [companyName, jiraSiteUrl, jiraAppConnected, jiraAppTokenReceivedAt, workingHours]
       properties:
         companyName: { type: string }
         jiraSiteUrl: { type: string }
+        workingHours: { $ref: '#/components/schemas/WorkingHours' }
         jiraAppConnected:
           type: boolean
           description: True while the T-Solve Jira App's token is held for the Workspace (KAN-349).

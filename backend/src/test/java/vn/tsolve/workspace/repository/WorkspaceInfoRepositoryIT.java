@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import vn.tsolve.common.workspace.WorkingHoursSettings;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.identity.signin.port.TenantScope;
@@ -133,7 +134,12 @@ class WorkspaceInfoRepositoryIT {
                         "token_expiry_date:date:YES:-",
                         "singleton:boolean:NO:-",
                         // KAN-344, changeset 042 (AC-005.1, AC-011.8)
-                        "jira_cloud_id:character varying:YES:36");
+                        "jira_cloud_id:character varying:YES:36",
+                        // KAN-507, changeset 080 (AC-016.11)
+                        "work_start:time without time zone:NO:-",
+                        "work_end:time without time zone:NO:-",
+                        "work_weekdays:character varying:NO:62",
+                        "work_time_zone:character varying:NO:64");
         assertThat(db.queryForObject(
                         "SELECT conname FROM pg_constraint WHERE conrelid = 'workspace'::regclass AND contype = 'p'",
                         String.class))
@@ -187,6 +193,55 @@ class WorkspaceInfoRepositoryIT {
                 .isTrue();
         assertThat(db.queryForObject("SELECT count(*) FROM workspace", Integer.class))
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("AC-016.11 a row stored before changeset 080 reads the default Working hours after it (WH-E7)")
+    void fillsExistingRowsWithTheDefault_AC_016_11() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantB();
+        try (Connection connection = db.getDataSource().getConnection();
+                ClassLoaderResourceAccessor resources = new ClassLoaderResourceAccessor();
+                Liquibase liquibase = new Liquibase(
+                        "db/changelog/db.changelog-master.xml",
+                        resources,
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            var changesets = liquibase.getDatabaseChangeLog().getChangeSets();
+            var hoursIndex = changesets.stream()
+                    .map(changeSet -> changeSet.getId())
+                    .toList()
+                    .indexOf("080-workspace-working-hours");
+            assertThat(hoursIndex).isNotNegative();
+            try {
+                liquibase.rollback(changesets.size() - hoursIndex, "");
+                assertThat(db.queryForObject(
+                                "SELECT count(*) FROM information_schema.columns"
+                                        + " WHERE table_name = 'workspace' AND column_name IN ('work_start', 'work_end', 'work_weekdays', 'work_time_zone')",
+                                Integer.class))
+                        .isZero();
+                insertWorkspace(db, TwoTenantDatabases.BETA);
+            } finally {
+                liquibase.update("");
+            }
+        }
+        UUID id = TwoTenantDatabases.BETA;
+        assertThat(scope.runIn(id, () -> repository.findById(id).orElseThrow().workingHours()))
+                .isEqualTo(WorkingHoursSettings.DEFAULT);
+    }
+
+    @Test
+    @DisplayName("AC-016.11 AC-016.5 the CHECK refuses a start not earlier than the end")
+    void refusesAnEmptyWindow_AC_016_11() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        for (String end : new String[] {"08:00", "07:30"}) {
+            assertThatThrownBy(() -> db.update(
+                            "INSERT INTO workspace (workspace_id, company_name, sign_in_provider, work_start, work_end)"
+                                    + " VALUES (?, 'Fake company', 'GOOGLE', '08:00', ?::time)",
+                            TwoTenantDatabases.ACME,
+                            end))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_workspace_work_window");
+        }
     }
 
     private static void insertWorkspace(JdbcTemplate db, UUID id) {
