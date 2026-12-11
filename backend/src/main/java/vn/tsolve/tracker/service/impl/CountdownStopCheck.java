@@ -206,12 +206,16 @@ class CountdownStopCheck {
         });
     }
 
+    /**
+     * Reads from the Automatic comment itself: a resumed pause moves {@code countdown_from} later, and an answer or a
+     * person's assignment made during the pause must still count.
+     */
     private static Instant sinceTime(SuggestionResult row, Instant now) {
-        if (row.getCountdownFrom() != null) {
-            return row.getCountdownFrom();
-        }
         if (row.getCommentedAt() != null) {
             return row.getCommentedAt();
+        }
+        if (row.getCountdownFrom() != null) {
+            return row.getCountdownFrom();
         }
         return now;
     }
