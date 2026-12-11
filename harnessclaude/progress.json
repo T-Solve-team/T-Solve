@@ -726,11 +726,11 @@
         "jira-countdown-client": "evaluating",
         "countdown-schedule": "evaluating",
         "countdown-stops": "in-progress",
-        "countdown-reminder": "pending",
+        "countdown-reminder": "in-progress",
         "countdown-close": "pending",
         "countdown-job": "in-progress"
       },
-      "lastUpdated": "2026-12-11T15:08:18.781Z",
+      "lastUpdated": "2026-12-11T15:20:43.431Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
