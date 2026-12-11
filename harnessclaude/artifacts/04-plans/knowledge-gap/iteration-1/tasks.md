@@ -422,6 +422,9 @@ own read from its Task 40 (`solution-uses`): the title of a Published Ticket the
 (ticket-repository AC-014.6, AC-008.1), else empty. **Waits** for Task 40 to merge; until then `GapSolutionLinks` has
 no bean and every Solution link answers `MSG_NEW_KG_3`. ticket-repository Task 40 no longer implements the
 knowledge-gap port and drops its own `T/service/GapSolutionLinks.java` (Đặng Nhật Minh told, OD7).
+**Update 11/12:** Task 40 merged (PR #514) with `SolutionUseServiceImpl implements GapSolutionLinks`, a module cycle
+(BUG-444). This task moves the port to the adapter and leaves ticket-repository's read as
+`SolutionUses.publishedTitle(accountId, ticketId)`, with the same rule (Published and openable only).
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/integration/KnowledgeGapSolutionLinksAdapter.java`
 - Test: `backend/src/test/java/vn/tsolve/integration/KnowledgeGapSolutionLinksAdapterTest.java` (AC-005.1 title of an openable Published Solution, AC-005.3 empty for one the Account cannot open)
