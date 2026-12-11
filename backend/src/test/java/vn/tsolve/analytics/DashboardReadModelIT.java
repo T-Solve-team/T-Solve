@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -190,7 +191,7 @@ class DashboardReadModelIT {
                         "select resolved_at from dashboard_issue where issue_key = 'OPS-1'", Timestamp.class))
                 .isNull();
         assertThat(dashboard.findCountedThrough()).hasValue(LocalDate.of(2026, 11, 4));
-        when(tracker.issues("APP", FIRST_RUN)).thenReturn(List.of());
+        doReturn(List.of()).when(tracker).issues("APP", FIRST_RUN);
         run(THIRD_RUN);
         verify(tracker).issues("OPS", NEXT_RUN);
         assertThat(dashboard.findFreshness()).isEqualTo(new Freshness(THIRD_RUN, false));
