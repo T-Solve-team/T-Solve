@@ -5,6 +5,7 @@ export { getDepartmentsMock } from './departments/departments.msw';
 export { getFeedbackMock } from './feedback/feedback.msw';
 export { getIdentityMock } from './identity/identity.msw';
 export { getImportMock } from './import/import.msw';
+export { getIssueAssistMock } from './issue-assist/issue-assist.msw';
 export { getJiraAppMock } from './jira-app/jira-app.msw';
 export { getKnowledgeGapMock } from './knowledge-gap/knowledge-gap.msw';
 export { getNotificationMock } from './notification/notification.msw';

@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.review.repository.ReviewExpiryRepository;
 import vn.tsolve.review.service.ReviewExpiryService;
@@ -33,6 +34,7 @@ import vn.tsolve.ticket.dto.TicketReviewView.Project;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
 import vn.tsolve.ticket.mapper.TicketReviewMapperImpl;
 import vn.tsolve.ticket.service.TicketReviewReadService;
+import vn.tsolve.ticket.service.impl.TicketOpenAccessImpl;
 import vn.tsolve.ticket.service.impl.TicketReviewReadServiceImpl;
 
 @DataJpaTest
@@ -42,6 +44,7 @@ import vn.tsolve.ticket.service.impl.TicketReviewReadServiceImpl;
     ReviewExpiryRepository.class,
     ReviewExpiryServiceImpl.class,
     TicketReviewReadServiceImpl.class,
+    TicketOpenAccessImpl.class,
     TicketReviewMapperImpl.class,
     ReviewExpiryIT.JdbcConfiguration.class
 })
@@ -64,6 +67,9 @@ class ReviewExpiryIT {
 
     @MockBean
     private ScopeAccessService scopeAccess;
+
+    @MockBean
+    private ProjectRoles projectRoles;
 
     @Autowired
     private ReviewExpiryService expiry;

@@ -259,3 +259,29 @@ Skipped: Authorization (the viewer's scope is search's AC-015.1), Data integrity
 | 39 | STORY-009 | Error cascades | Row 2 of 3 fails | High | `DRAFTED`, `FAILED`, `DRAFTED`; progress called 3 times | T-9 |
 | 40 | STORY-009 | Timing | Progress answers stop after row 1 | High | Rows 2–3 `NOT_RUN`, LLM calls for row 1 only | T-9 |
 | 41 | STORY-009 | Scale | 500 rows | Medium | Sequential; time is the caller's background job (import-ticket-list) | — |
+
+## Change 2026-12-09: AI call counter for the platform dashboards (KAN-532, AC-003.9, AC-003.10)
+
+Platform asks (WP-11, Hiếu 06/12): the Grafana dashboards and alerts of platform read
+`increase(tsolve_ai_calls_total[24h])` per Workspace.
+
+### Key decisions
+- **One place counts:** `OllamaHttp.post(...)` is the only path of every `LlmClient` and `EmbeddingClient` call
+  (`OllamaLlmClient`, `OllamaEmbeddingClient` are its only implementations), so the counter is incremented there,
+  once per `post`, in a `finally` (chosen; alternative: a decorator around each client — two places, same result).
+  The retry of AC-003.3 happens inside `sendWithOneRetry`, so one call counts once whatever the retries.
+- **Status:** `success` when `post` returns; `failure` when it throws — refused slot (`BusyException`, AC-003.5),
+  transport error after the retry, empty answer, parse failure, interruption.
+- **Labels (AC-003.10):** exactly `workspace` = `TenantMetrics.workspaceTag()` (site name, `_none` with no bound
+  Workspace; the lookup never throws) and `status`. The operation, model and content are not labels.
+- **Registry:** `OllamaHttp` gets the `MeterRegistry` bean by constructor (`Counter.builder("tsolve_ai_calls")`,
+  Micrometer's Prometheus naming adds `_total`); the existing log line is unchanged. Tests use a
+  `SimpleMeterRegistry`.
+
+### Edge cases
+| # | Case | Expected | Test |
+|---|------|----------|------|
+| 42 | First attempt fails, retry succeeds | one `success`, no `failure` | `OllamaHttpTest` |
+| 43 | No slot within the wait (AC-003.5) | one `failure`, no HTTP call | `OllamaHttpTest` |
+| 44 | No Workspace bound (startup check, a job without Workspace) | `workspace="_none"` | `OllamaHttpTest` |
+| 45 | Prompt or answer text, email, UUID | never a label value; the meter has only the two tags | `OllamaHttpTest` |

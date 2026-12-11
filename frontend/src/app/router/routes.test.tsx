@@ -46,11 +46,12 @@ describe('routing and access', () => {
     const menu = await screen.findByRole('menu', { name: 'Main menu' });
     const items = await waitFor(() => {
       const found = menu.querySelectorAll('[role="menuitem"]');
-      expect(found).toHaveLength(3);
+      expect(found).toHaveLength(4);
       return found;
     });
     expect([...items].map((item) => item.textContent)).toEqual([
       'Solutions',
+      'Knowledge gaps',
       'Knowledge Chatbot',
       'Wiki',
     ]);

@@ -77,4 +77,24 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
              where r.id = :id and r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
             """)
     int stopRunningCountdown(@Param("id") UUID id);
+
+    /** Records a confirmed Possible duplicate decision once (AC-020.1). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.duplicateDecision = 'CONFIRMED'
+             where r.id = :id and (r.duplicateDecision is null or r.duplicateDecision <> 'CONFIRMED')
+            """)
+    int markDuplicateConfirmed(@Param("id") UUID id);
+
+    /** Records a dismissed Possible duplicate decision only while undecided, never overwriting CONFIRMED (AC-020.2). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.duplicateDecision = 'DISMISSED'
+             where r.id = :id and r.duplicateDecision is null
+            """)
+    int markDuplicateDismissed(@Param("id") UUID id);
 }

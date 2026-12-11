@@ -1,7 +1,7 @@
 ---
 module: dashboard-audit
 date: 2026-10-31
-total_tasks: 8
+total_tasks: 11
 owner: Dev
 ---
 
@@ -204,3 +204,34 @@ change: `target_type` is a `VARCHAR` with no constraint. The Workspace time zone
 **Covers:** AC-002.16
 **Dependencies:** approved spec
 **Estimated size:** small
+
+## Task 11: `TenantAuditLog` for the Workspace restore (KAN-531)
+
+**Story:** STORY-002
+**Feature:** tenant-audit-log
+**Description:** AC-002.12–AC-002.15 (platform WP-11), master design "Change 2026-12-09 — KAN-531". Create the port
+`vn.tsolve.platform.service.TenantAuditLog` (`void record(String action, String actor, Map<String, Object> detail)`,
+user decision A). `TenantAuditLogImpl` (`@Service`, no `@Profile`): checks (bound Workspace, `AuditAction` name,
+non-blank actor, JSON-serialisable detail) then one INSERT into `audit_log_entry` in its own `REQUIRES_NEW`
+transaction — `actor_id` null, `actor_email` the actor, target type `WORKSPACE`, target id the bound Workspace id,
+`details` the detail, `created_at` now UTC. `AuditAction.WORKSPACE_RESTORED`; a changeset replacing
+`ck_audit_log_entry_action` with the current list plus `WORKSPACE_RESTORED`; the contract enum and the filter label
+"Workspace restored". Test-first, test names with the AC ids; edge cases 39–44.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/TenantAuditLog.java`,
+  `backend/src/main/java/vn/tsolve/common/audit/impl/TenantAuditLogImpl.java`
+- Create: `backend/src/main/resources/db/changelog/changes/NNN-audit-workspace-restored.sql` (next free number at merge)
+- Modify: `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`,
+  `backend/src/main/resources/db/changelog/db.changelog-master.xml`
+- Modify: `frontend/openapi/tsolve-api.yaml`; generate only: `frontend/src/shared/api/generated/**`
+- Modify: `frontend/src/features/audit-log/hooks/audit-filters.ts`
+- Test: `backend/src/test/java/vn/tsolve/analytics/TenantAuditLogImplTest.java` (AC-002.13: edge cases 39–41),
+  `backend/src/test/java/vn/tsolve/analytics/TenantAuditLogIT.java` (AC-002.12, AC-002.14: row columns, own
+  transaction, two Workspaces, constraint accepts `WORKSPACE_RESTORED`; AC-002.15: the bean in a context with the
+  `ops` profile), `frontend/src/features/audit-log/hooks/audit-filters.test.ts` (AC-002.14 label)
+**Covers:** AC-002.12, AC-002.13, AC-002.14, AC-002.15
+**Dependencies:** approved spec; `TenantContext.runIn` and the routing data source (on `main`). Platform Task 35 then
+calls the port.
+**Estimated size:** small
+**Verification:** `sdd.ts trace dashboard-audit`; in `backend/`, `mvn verify`; in `frontend/`, format:check, lint,
+typecheck, test, build, `generate:api` with no diff. Report before committing.

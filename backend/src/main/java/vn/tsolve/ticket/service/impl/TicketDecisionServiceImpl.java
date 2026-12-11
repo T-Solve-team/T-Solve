@@ -22,7 +22,6 @@ import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
-import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
@@ -35,6 +34,7 @@ import vn.tsolve.ticket.exception.ReviewSourceNotEligibleException;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.service.TicketDecisionService;
+import vn.tsolve.ticket.service.TicketOpenAccess;
 import vn.tsolve.ticket.service.UpdateSolutionService;
 
 @Service
@@ -50,7 +50,8 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
     private final AuditService audit;
     private final TicketTransitions transitions;
     private final UpdateSolutionService updateSolutions;
-    private final Optional<ScopeAccessService> scopeAccess;
+    // Optional: slice contexts (TicketDecisionIT, AuditRecordingIT) have no TicketOpenAccess bean
+    private final Optional<TicketOpenAccess> openAccess;
     private final ApplicationEventPublisher events;
 
     public TicketDecisionServiceImpl(
@@ -73,7 +74,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             AuditService audit,
             TicketTransitions transitions,
             UpdateSolutionService updateSolutions,
-            Optional<ScopeAccessService> scopeAccess,
+            Optional<TicketOpenAccess> openAccess,
             ApplicationEventPublisher events) {
         this.events = events;
         this.tickets = tickets;
@@ -83,7 +84,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         this.audit = audit;
         this.transitions = transitions;
         this.updateSolutions = updateSolutions;
-        this.scopeAccess = scopeAccess;
+        this.openAccess = openAccess;
     }
 
     /**
@@ -219,14 +220,9 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         if (ticket.getStatus() != TicketStatus.NEEDS_UPDATE) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
-        var placement =
-                tickets.findPlacement(ticket.getProjectId()).filter(TicketRepository.Placement::getDepartmentActive);
-        boolean eligible = placement.isPresent()
-                && tickets.isEligibleUpdateAssigneeAccount(assigneeId)
-                && scopeAccess
-                        .map(access -> access.canAccessDepartment(
-                                assigneeId, placement.get().getDepartmentId()))
-                        .orElse(false);
+        // D-R6: an Active Resolver or Project Manager who may open the Ticket by its Solution scope (AC-008.1)
+        boolean eligible = tickets.isActiveResolverOrManager(assigneeId)
+                && openAccess.map(access -> access.mayOpen(assigneeId, ticket)).orElse(false);
         if (!eligible) {
             throw new InvalidUpdateAssigneeException();
         }

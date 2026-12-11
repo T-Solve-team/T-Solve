@@ -35,6 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,6 +47,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -64,6 +66,8 @@ import vn.tsolve.chatbot.answer.dto.TicketSolutionCitation;
 import vn.tsolve.chatbot.answer.dto.WikiDocumentCitation;
 import vn.tsolve.chatbot.answer.entity.AnswerSource;
 import vn.tsolve.chatbot.answer.entity.ChatbotAnswer;
+import vn.tsolve.chatbot.answer.event.ChatbotKnowledgeGapEvent;
+import vn.tsolve.chatbot.answer.event.ChatbotKnowledgeGapEvent.Source;
 import vn.tsolve.chatbot.answer.repository.ChatbotAnswerRepository;
 import vn.tsolve.chatbot.answer.service.ChatbotRetrieval;
 import vn.tsolve.chatbot.conversation.exception.ChatbotConversationNotFoundException;
@@ -74,6 +78,10 @@ import vn.tsolve.chatbot.rating.exception.ChatbotAnswerNotFoundException;
 import vn.tsolve.chatbot.source.service.WikiSources;
 import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.dto.DepartmentRefResponse;
+import vn.tsolve.identity.dto.UserDetailResponse;
+import vn.tsolve.identity.service.UserDetailService;
+import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
 import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
@@ -84,6 +92,7 @@ class ChatbotAnswerServiceImplTest {
     private static final UUID ANSWER_ID = UUID.fromString("70000000-0000-0000-0000-000000000001");
     private static final UUID SESSION = UUID.fromString("71000000-0000-0000-0000-000000000001");
     private static final Instant NOW = Instant.parse("2026-11-17T10:00:00Z");
+    private static final Instant CREATED_AT = NOW.minusSeconds(10);
     private static final TSolveUser USER = new TSolveUser(UUID.randomUUID(), "asker@example.test", "Asker", Set.of());
     private final EmbeddingClient embeddings = mock(EmbeddingClient.class);
     private final LlmClient llm = mock(LlmClient.class);
@@ -92,6 +101,10 @@ class ChatbotAnswerServiceImplTest {
     private final ChatbotAnswerRepository answers = mock(ChatbotAnswerRepository.class);
     private final ChatConversationService conversations = mock(ChatConversationService.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final UserDetailService users = mock(UserDetailService.class);
+    private final ProjectService projectDetails = mock(ProjectService.class);
+    private final UserDetailResponse userDetails = mock(UserDetailResponse.class);
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final float[] vector = new float[1024];
     private ChatbotAnswerServiceImpl service;
@@ -101,6 +114,7 @@ class ChatbotAnswerServiceImplTest {
         when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         when(embeddings.embed(any())).thenReturn(List.of(vector));
         when(llm.chat(any(), notNull())).thenReturn("{\"category\":\"QUESTION\",\"query\":\"\"}");
+        when(users.getDetail(USER.id(), USER)).thenReturn(userDetails);
         service = service(Duration.ofSeconds(2), 5);
         when(answers.save(any())).thenAnswer(invocation -> {
             ChatbotAnswer answer = invocation.getArgument(0);
@@ -996,7 +1010,7 @@ class ChatbotAnswerServiceImplTest {
     }
 
     @Test
-    void ratesOnlyAJiraQuestionOfThatProject_AC_012_7() {
+    void ratesOnlyAJiraQuestionOfThatProjectWithoutPublishing_AC_012_7_AC_018_4() {
         UUID project = UUID.randomUUID();
         UUID answer = UUID.randomUUID();
         var service = projectService(project, true);
@@ -1012,6 +1026,7 @@ class ChatbotAnswerServiceImplTest {
                 .hasMessage("MSG04");
         assertThatThrownBy(() -> service.rateForProject(project, answer, null))
                 .isInstanceOf(ChatbotAnswerNotFoundException.class);
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -1109,7 +1124,10 @@ class ChatbotAnswerServiceImplTest {
                 5,
                 Duration.ofSeconds(2),
                 projects,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                events,
+                users,
+                projectDetails);
     }
 
     private ChatbotAnswerServiceImpl service(Duration timeout, int limit) {
@@ -1126,7 +1144,12 @@ class ChatbotAnswerServiceImplTest {
                 executor,
                 0.7,
                 limit,
-                timeout);
+                timeout,
+                null,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                events,
+                users,
+                projectDetails);
     }
 
     private void withSolution() {
@@ -1236,6 +1259,153 @@ class ChatbotAnswerServiceImplTest {
         assertThatThrownBy(() -> service.ask(USER, newAsk())).isInstanceOf(AiUnavailableException.class);
 
         verify(answers, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WEB, false", "WEB, true", "JIRA_APP, false", "JIRA_APP, true"})
+    void publishesOneEventForNoSource_AC_018_1(Source source, boolean modelDeclines) {
+        UUID project = UUID.randomUUID();
+        if (modelDeclines) {
+            withSolution();
+            when(solutions.nearestInProjectDepartment(project, vector, 0.7, 15))
+                    .thenReturn(List.of(new RetrievedTicketSolution(
+                            UUID.randomUUID(), null, "cause", "steps", null, null, "DEPARTMENT", 0.9)));
+            when(llm.chat(any(), isNull())).thenReturn("NO_ANSWER");
+        }
+
+        var response = source == Source.WEB
+                ? service.ask(USER, newAsk())
+                : projectService(project, true).askForProject(project, Optional.empty(), question());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
+        var order = inOrder(answers, conversations, events, transactions);
+        order.verify(answers).save(any());
+        order.verify(answers).flush();
+        if (source == Source.WEB) {
+            order.verify(conversations).record(any(), any(), any(), any(), any(), any(), any(), any());
+        }
+        order.verify(events).publishEvent(any(ChatbotKnowledgeGapEvent.class));
+        order.verify(transactions).commit(any());
+        verifyNoMoreInteractions(events);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"WEB", "JIRA_APP"})
+    void eventCarriesStoredFields_AC_018_2(Source source) {
+        var saved = new AtomicReference<ChatbotAnswer>();
+        // doAnswer: a when(...) here would call setUp's save stub with a null answer.
+        doAnswer(call -> {
+                    ChatbotAnswer answer = call.getArgument(0);
+                    ReflectionTestUtils.setField(answer, "id", ANSWER_ID);
+                    saved.set(answer);
+                    return answer;
+                })
+                .when(answers)
+                .save(any());
+        doAnswer(call -> {
+                    ReflectionTestUtils.setField(saved.get(), "createdAt", CREATED_AT);
+                    return null;
+                })
+                .when(answers)
+                .flush();
+        UUID project = UUID.randomUUID();
+        String padded = "  VPN drops with error 52  ";
+        var response = source == Source.WEB
+                ? service.ask(USER, new ChatbotAskRequest(padded, null))
+                : projectService(project, true)
+                        .askForProject(project, Optional.of(USER), new ChatbotQuestionRequest(padded, List.of()));
+
+        var event = publishedEvent();
+        assertThat(event.answerId()).isEqualTo(response.answerId()).isEqualTo(ANSWER_ID);
+        assertThat(event.question())
+                .isEqualTo("VPN drops with error 52")
+                .isEqualTo(saved.get().getQuestion());
+        assertThat(event.queryVector()).containsExactly(vector);
+        assertThat(event.projectId()).isEqualTo(source == Source.WEB ? null : project);
+        assertThat(event.source()).isEqualTo(source);
+        assertThat(event.occurredAt()).isEqualTo(CREATED_AT);
+        assertThat(ChatbotKnowledgeGapEvent.class.getRecordComponents())
+                .extracting(RecordComponent::getName)
+                .containsExactly(
+                        "answerId", "question", "queryVector", "departmentIds", "projectId", "source", "occurredAt");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WEB, true", "WEB, false", "JIRA_APP, true", "JIRA_APP, false"})
+    void departmentIdsArePublicIds_AC_018_3(Source source, boolean hasDepartment) {
+        UUID userDepartment = UUID.randomUUID();
+        UUID projectDepartment = UUID.randomUUID();
+        UUID project = UUID.randomUUID();
+        when(userDetails.department())
+                .thenReturn(hasDepartment ? new DepartmentRefResponse(userDepartment, "Support") : null);
+        when(projectDetails.findDepartmentPublicId(project))
+                .thenReturn(hasDepartment ? Optional.of(projectDepartment) : Optional.empty());
+
+        if (source == Source.WEB) {
+            service.ask(USER, newAsk());
+            verifyNoInteractions(projectDetails);
+        } else {
+            projectService(project, true).askForProject(project, Optional.of(USER), question());
+            verifyNoInteractions(users);
+        }
+
+        UUID expected = source == Source.WEB ? userDepartment : projectDepartment;
+        assertThat(publishedEvent().departmentIds())
+                .containsExactlyElementsOf(hasDepartment ? List.of(expected) : List.of());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GREETING", "OFF_TOPIC", "INJECTION", "ANSWERED"})
+    void publishesNoEventForOtherOutcomes_AC_018_4(Outcome outcome) {
+        if (outcome == Outcome.ANSWERED) {
+            withSolution();
+            when(llm.chat(any(), isNull())).thenReturn("Reconnect [1]");
+        } else {
+            when(llm.chat(any(), notNull())).thenReturn("{\"category\":\"" + outcome + "\",\"query\":\"\"}");
+        }
+
+        assertThat(service.ask(USER, newAsk()).outcome()).isEqualTo(outcome);
+
+        verifyNoInteractions(events, users, projectDetails);
+    }
+
+    @Test
+    void publishesNoEventWhenEmbeddingFails_AC_018_4() {
+        when(embeddings.embed(any())).thenThrow(new AiUnavailableException());
+
+        assertThatThrownBy(() -> service.ask(USER, newAsk())).isInstanceOf(AiUnavailableException.class);
+
+        verifyNoInteractions(events, answers);
+    }
+
+    @Test
+    void publishesNoEventWhenConversationWriteFails_AC_018_4() {
+        when(conversations.record(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(new ChatbotConversationNotFoundException());
+
+        assertThatThrownBy(() -> service.ask(USER, newAsk())).isInstanceOf(ChatbotConversationNotFoundException.class);
+
+        verify(answers).flush();
+        verify(transactions).rollback(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void noQuestionOrVectorInLog_AC_018_6(CapturedOutput output) {
+        String question = "Private VPN setup question";
+        vector[0] = 0.82531984f;
+
+        service.ask(USER, new ChatbotAskRequest(question, null));
+
+        var event = publishedEvent();
+        assertThat(output.getAll()).doesNotContain(question, Float.toString(vector[0]));
+        assertThat(event.toString()).doesNotContain(question, Float.toString(vector[0]), vector.toString());
+    }
+
+    private ChatbotKnowledgeGapEvent publishedEvent() {
+        var event = ArgumentCaptor.forClass(ChatbotKnowledgeGapEvent.class);
+        verify(events).publishEvent(event.capture());
+        return event.getValue();
     }
 
     private static ChatbotQuestionRequest question() {

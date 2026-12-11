@@ -36,6 +36,10 @@ async function failureOf(promise: Promise<unknown>): Promise<ApiError> {
 }
 
 describe('http (fetch wrapper)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('returns the JSON body of a 2xx response', async () => {
     server.use(mock.get(`*${URL}`, () => HttpResponse.json({ count: 3 })));
     await expect(http<{ count: number }>(URL)).resolves.toEqual({ count: 3 });
@@ -110,6 +114,26 @@ describe('http (fetch wrapper)', () => {
     const error = await failureOf(http(URL));
     expect(error.status).toBe(0);
     expect(error.code).toBe('MSG06');
+  });
+
+  it('reports an unreadable 503 response as an ApiError with status 503 and MSG06 (BUG-395)', async () => {
+    server.use(mock.get(`*${URL}`, () => HttpResponse.json({}, { status: 503 })));
+    vi.spyOn(Response.prototype, 'json').mockRejectedValueOnce(
+      new TypeError('Response body could not be read'),
+    );
+
+    const error = await failureOf(http(URL));
+    expect(error).toMatchObject({ status: 503, code: 'MSG06', fieldErrors: [] });
+  });
+
+  it('reports an unreadable 200 response as a network ApiError with MSG06 (BUG-395)', async () => {
+    server.use(mock.get(`*${URL}`, () => HttpResponse.json({})));
+    vi.spyOn(Response.prototype, 'json').mockRejectedValueOnce(
+      new TypeError('Response body could not be read'),
+    );
+
+    const error = await failureOf(http(URL));
+    expect(error).toMatchObject({ status: 0, code: 'MSG06', message: 'Network error' });
   });
 });
 

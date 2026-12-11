@@ -24,7 +24,7 @@ import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.ticket.service.ProjectAccess;
 
-/** AC-011.5 and T9: Ticket Detail includes solutionScope while keeping AC-008.1 Department access. */
+/** AC-011.5: Ticket Detail includes solutionScope; AC-008.1 (09/12): a COMPANY Solution opens from any Department. */
 @SpringBootTest(
         properties = {
             "TSOLVE_LOGIN_ORIGIN=http://login.localhost:8081",
@@ -108,11 +108,11 @@ class SolutionScopeDetailIT {
 
     @Test
     @WithTSolveUser(id = OUTSIDER, roles = Role.TICKET_RESOLVER)
-    void keepsDepartmentAccessRuleForCompanyScopeTicketDetail_AC_011_5() throws Exception {
+    void opensCompanyScopeTicketDetailOutsideItsDepartment_AC_011_5_AC_008_1() throws Exception {
         UUID companyTicket = insertTicket("COMPANY");
         read(companyTicket)
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.solutionScope").value("COMPANY"));
     }
 
     private UUID insertTicket(String solutionScope) {

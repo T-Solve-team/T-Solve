@@ -18,6 +18,8 @@ import java.util.UUID;
 @Table(name = "knowledge_gap_topic")
 public class KnowledgeGapTopic {
 
+    public static final int MAX_TITLE_LENGTH = 120;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "knowledge_gap_topic_id")
@@ -96,27 +98,41 @@ public class KnowledgeGapTopic {
     }
 
     public void rename(String title) {
-        this.title = Objects.requireNonNull(title, "title");
+        Objects.requireNonNull(title, "title");
+        String trimmed = title.strip();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("Title must not be blank");
+        }
+        if (trimmed.length() > MAX_TITLE_LENGTH) {
+            throw new IllegalArgumentException("Title must be at most " + MAX_TITLE_LENGTH + " characters");
+        }
+        this.title = trimmed;
     }
 
     public void close(GapLinkType linkType, UUID linkId, String linkTitle, UUID closedBy, Instant closedAt) {
         if (status != GapStatus.OPEN) {
             throw new IllegalStateException("Topic is already closed");
         }
+        Objects.requireNonNull(linkType, "linkType");
+        Objects.requireNonNull(linkId, "linkId");
+        Objects.requireNonNull(linkTitle, "linkTitle");
+        Objects.requireNonNull(closedBy, "closedBy");
+        Objects.requireNonNull(closedAt, "closedAt");
         this.status = GapStatus.CLOSED;
-        this.linkType = Objects.requireNonNull(linkType, "linkType");
-        this.linkId = Objects.requireNonNull(linkId, "linkId");
-        this.linkTitle = Objects.requireNonNull(linkTitle, "linkTitle");
-        this.closedBy = Objects.requireNonNull(closedBy, "closedBy");
-        this.closedAt = Objects.requireNonNull(closedAt, "closedAt");
+        this.linkType = linkType;
+        this.linkId = linkId;
+        this.linkTitle = linkTitle;
+        this.closedBy = closedBy;
+        this.closedAt = closedAt;
     }
 
     public void reopen(Instant reopenedAt, boolean keepAssignee) {
         if (status != GapStatus.CLOSED) {
             throw new IllegalStateException("Topic is not closed");
         }
+        Objects.requireNonNull(reopenedAt, "reopenedAt");
         this.status = GapStatus.OPEN;
-        this.reopenedAt = Objects.requireNonNull(reopenedAt, "reopenedAt");
+        this.reopenedAt = reopenedAt;
         this.previousLinkType = this.linkType;
         this.previousLinkId = this.linkId;
         this.previousLinkTitle = this.linkTitle;

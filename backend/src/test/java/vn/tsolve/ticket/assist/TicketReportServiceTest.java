@@ -23,10 +23,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
-import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
@@ -36,6 +36,7 @@ import vn.tsolve.ticket.event.TicketsPublishedEvent;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.TicketOpenAccess;
 import vn.tsolve.ticket.service.impl.TicketReportServiceImpl;
 import vn.tsolve.ticket.service.impl.TicketTransitions;
 
@@ -49,10 +50,10 @@ class TicketReportServiceTest {
     private final TicketRepository tickets = mock(TicketRepository.class);
     private final TicketReportRepository reports = mock(TicketReportRepository.class);
     private final TicketDecisionRepository decisions = mock(TicketDecisionRepository.class);
-    private final ScopeAccessService scopeAccess = mock(ScopeAccessService.class);
+    private final TicketOpenAccess openAccess = mock(TicketOpenAccess.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final TicketReportServiceImpl service = new TicketReportServiceImpl(
-            tickets, reports, decisions, scopeAccess, new TicketTransitions(events), Clock.fixed(NOW, ZoneOffset.UTC));
+            tickets, reports, decisions, openAccess, new TicketTransitions(events), Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final List<Ticket> store = new ArrayList<>();
 
@@ -185,6 +186,38 @@ class TicketReportServiceTest {
         assertThat(published.getStatus()).isEqualTo(TicketStatus.PUBLISHED);
         verify(decisions, never()).saveAll(any());
         verifyNoInteractions(events);
+    }
+
+    @Test
+    void reportUsesTheTicketOpenRuleBeforeTheStatus_AC_012_1_AC_012_3_BUG_434() {
+        Ticket published = stored(1, TicketStatus.PUBLISHED);
+        Ticket unpublished = stored(2, TicketStatus.UNPUBLISHED);
+        when(openAccess.mayOpen(REVIEWER, published)).thenReturn(false);
+        when(openAccess.mayOpen(REVIEWER, unpublished)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.report(REVIEWER, published.getId(), "Outdated"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.report(REVIEWER, unpublished.getId(), "Outdated"))
+                .isInstanceOf(AccessDeniedException.class);
+
+        when(openAccess.mayOpen(REVIEWER, unpublished)).thenReturn(true);
+        assertThatThrownBy(() -> service.report(REVIEWER, unpublished.getId(), "Outdated"))
+                .isInstanceOf(BusinessRuleException.class)
+                .extracting("code")
+                .isEqualTo("MSG06");
+        verifyNoInteractions(reports, events);
+    }
+
+    @Test
+    void reportStoresTheReportWhenTheCallerMayOpenThePublishedTicket_AC_012_1() {
+        Ticket published = stored(1, TicketStatus.PUBLISHED);
+        when(openAccess.mayOpen(REVIEWER, published)).thenReturn(true);
+
+        service.report(REVIEWER, published.getId(), "  Outdated  ");
+
+        assertThat(published.getStatus()).isEqualTo(TicketStatus.NEEDS_UPDATE);
+        verify(reports).save(any());
+        verify(decisions).save(any());
     }
 
     @SuppressWarnings("unchecked")

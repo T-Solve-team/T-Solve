@@ -16,6 +16,7 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   PROJECT_MEMBER_CHANGE: 'Project member change',
   FOLDER_CHANGE: 'Folder change',
   KNOWLEDGE_SOURCE_CHANGE: 'Knowledge source change',
+  WORKSPACE_RESTORED: 'Workspace restored',
 };
 
 export function isAuditAction(value: string | null): value is AuditAction {
