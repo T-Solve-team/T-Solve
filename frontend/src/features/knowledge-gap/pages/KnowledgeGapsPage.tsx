@@ -64,7 +64,7 @@ export function KnowledgeGapsPage() {
   const isUnknownDepartment =
     departmentId !== undefined &&
     !departments.isPending &&
-    (departments.isError || !hasDepartmentOption(departments.data, departmentId));
+    (departments.data ? !hasDepartmentOption(departments.data, departmentId) : departments.isError);
 
   useEffect(() => {
     if (!isUnknownDepartment) return;
