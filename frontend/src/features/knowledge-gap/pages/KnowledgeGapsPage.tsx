@@ -1,8 +1,8 @@
 /** Knowledge gaps — knowledge-gap STORY-010 (AC-010.2, AC-010.3, AC-010.8, AC-010.9). */
 import { Flex } from 'antd';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
-import { ListKnowledgeGapsStatus } from '@/shared/api';
+import { ListKnowledgeGapsStatus, type KnowledgeGapDepartment } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
 import { ErrorState, LoadingState } from '@/shared/ui';
 import { KnowledgeGapFilters } from '../components/KnowledgeGapFilters';
@@ -30,6 +30,14 @@ function parsePage(value: string | null): number {
   return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
 }
 
+function hasDepartmentOption(
+  departments: readonly KnowledgeGapDepartment[] | undefined,
+  departmentId: string,
+): boolean {
+  if (!departments) return false;
+  return departments.some((department) => (department.id ?? NO_DEPARTMENT) === departmentId);
+}
+
 export function KnowledgeGapsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const status = parseStatus(searchParams.get('status'));
@@ -38,25 +46,39 @@ export function KnowledgeGapsPage() {
   const page = parsePage(searchParams.get('page'));
 
   const updateParams = useCallback(
-    (changes: Record<string, string | null>) => {
-      setSearchParams((current) => {
+    (changes: Record<string, string | null>, options?: { replace?: boolean }) => {
+      const applyChanges = (current: URLSearchParams) => {
         const next = new URLSearchParams(current);
         for (const [name, value] of Object.entries(changes)) {
           if (value === null || value === '') next.delete(name);
           else next.set(name, value);
         }
         return next;
-      });
+      };
+      setSearchParams(applyChanges, options);
     },
     [setSearchParams],
   );
 
   const departments = useKnowledgeGapDepartments();
+  const isUnknownDepartment =
+    departmentId !== undefined &&
+    !departments.isPending &&
+    (departments.isError || !hasDepartmentOption(departments.data, departmentId));
+
+  useEffect(() => {
+    if (!isUnknownDepartment) return;
+    // Drop an unknown or failed Department filter so the URL, filter and list agree (BUG-447).
+    updateParams({ departmentId: null, page: null }, { replace: true });
+  }, [isUnknownDepartment, updateParams]);
+
+  const effectiveDepartmentId = isUnknownDepartment ? undefined : departmentId;
+  const effectivePage = isUnknownDepartment ? 1 : page;
   const gaps = useKnowledgeGaps({
     status,
     assignedToMe: assignedToMe ? true : undefined,
-    departmentId,
-    page: page - 1,
+    departmentId: effectiveDepartmentId,
+    page: effectivePage - 1,
     size: PAGE_SIZE,
   });
 
@@ -84,7 +106,7 @@ export function KnowledgeGapsPage() {
       <KnowledgeGapFilters
         status={status}
         assignedToMe={assignedToMe}
-        departmentId={departmentId}
+        departmentId={effectiveDepartmentId}
         departments={departments.data}
         isDepartmentsPending={departments.isPending}
         isDepartmentsError={departments.isError}
@@ -105,7 +127,7 @@ export function KnowledgeGapsPage() {
             isLoading={gaps.isFetching}
             error={gaps.isError ? gaps.error : null}
             onRetry={() => void gaps.refetch()}
-            page={page}
+            page={effectivePage}
             onPageChange={handlePageChange}
           />
         )}
