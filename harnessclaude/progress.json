@@ -209,16 +209,16 @@
         "workspace-jira-app-status-screen": "evaluating",
         "working-hours-calculator": "evaluating",
         "working-hours-api": "evaluating",
-        "working-hours-ports": "pending",
+        "working-hours-ports": "evaluating",
         "working-hours-screen": "pending"
       },
-      "lastUpdated": "2026-12-11T16:17:34.912Z",
+      "lastUpdated": "2026-12-11T16:27:10.655Z",
       "branch": "feat/workspace",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "002558d503aeb8ece120c40a85361e57f460656a"
+        "default": "3c02dc0951a96422b2b7cfb4b705489fff0cb8c8"
       }
     },
     "project-integration": {
