@@ -135,7 +135,8 @@ describe('DashboardFigures', () => {
       'Issues solved automatically × baseline MTTR, per Project',
       'Conversations with an answer rated Helpful and no Issue from the asker within 3 days ÷ conversations with a question',
     ]) {
-      expect(screen.getByText(formula)).toBeVisible();
+      // The collapse animates open, so jsdom may still report it hidden: check the text is rendered.
+      expect(screen.getByText(formula)).toBeInTheDocument();
     }
     view.rerender(
       <DashboardFigures

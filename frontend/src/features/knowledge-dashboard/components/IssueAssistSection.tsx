@@ -52,7 +52,7 @@ function IssueAssistFigures({ figures }: { figures: DashboardIssueAssist }) {
   const availableOutcomes = outcomes.filter((key) => figures[key].value !== null);
   const formulas = [
     ...availableOutcomes,
-    ...otherRates.filter((key) => figures[key]?.value != null),
+    ...otherRates.filter((key) => (figures[key]?.value ?? null) !== null),
   ];
   return (
     <Flex vertical gap="middle">

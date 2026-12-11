@@ -55,7 +55,8 @@ describe('knowledge dashboard mock', () => {
     const failed = await getKnowledgeDashboard({
       departmentId: '00000000-0000-4000-8000-0000000000d1',
     });
-    expect(failed.freshness).toEqual({ lastSuccessAt: expect.any(String), lastRunFailed: true });
+    expect(failed.freshness.lastSuccessAt).toEqual(expect.any(String));
+    expect(failed.freshness.lastRunFailed).toBe(true);
     expect(failed.issueAssist.mttrHours).toBeGreaterThan(0);
     expect(failed.chatbot.deflection.value).toBeGreaterThan(0);
 

@@ -6,7 +6,7 @@ import { Share } from './Share';
 export function RateFigure({ label, rate }: { label: string; rate: Rate | null }) {
   return (
     <Flex vertical role="group" aria-label={label}>
-      {rate?.value == null ? (
+      {rate === null || rate.value === null ? (
         <>
           <Typography.Text type="secondary">{label}</Typography.Text>
           <Typography.Text>{msg('MSG04')}</Typography.Text>
