@@ -27,7 +27,7 @@ class SensitivePatternsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"access_token=", "client_secret=", "SECRET_KEY=", "aws_secret_access_key=", "x-api-key: "})
-    void AC_008_1_detectsPrefixedSecretNames_BUG_446(String assignment) {
+    void AC_008_1_detectsPrefixedSecretNames_BUG_452(String assignment) {
         String text = assignment + "abcdefghijklmnopqrst";
 
         assertThat(SensitivePatterns.find(text))
@@ -42,7 +42,7 @@ class SensitivePatternsTest {
                 "access_token abcdefghijklmnopqrst",
                 "x-api-key: abcdefghijklmno"
             })
-    void AC_008_1_requiresSeparatorAndLongValueForPrefixedSecretNames_BUG_446(String text) {
+    void AC_008_1_requiresSeparatorAndLongValueForPrefixedSecretNames_BUG_452(String text) {
         assertThat(SensitivePatterns.find(text)).isEmpty();
     }
 

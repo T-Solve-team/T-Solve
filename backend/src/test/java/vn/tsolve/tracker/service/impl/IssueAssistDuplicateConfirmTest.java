@@ -327,6 +327,39 @@ class IssueAssistDuplicateConfirmTest {
     }
 
     @Test
+    void stillThrowsJiraUnavailableAndLogsOnlyClassNameWhenRecordingFailureThrows_AC_020_3(CapturedOutput output) {
+        String secretSummary = "Confidential payroll outage";
+        givenIssueRow(ISSUE_KEY, secretSummary, null);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willReturn(Optional.of("Duplicate"));
+        doThrow(new JiraUnavailableException(503))
+                .when(jira)
+                .linkIssues(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY);
+        doThrow(new IllegalStateException("secret-db-detail for customer@acme.test"))
+                .when(recorder)
+                .record(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> service().confirmDuplicate(ISSUE_KEY, OTHER_KEY))
+                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
+                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_UNAVAILABLE);
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(e.getCode()).isEqualTo("MSG06");
+                    assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
+                    assertThat(e.getCause()).isNull();
+                });
+
+        assertThat(output)
+                .contains(ISSUE_KEY)
+                .contains("JIRA_UNAVAILABLE")
+                .contains("IllegalStateException")
+                .doesNotContain(secretSummary)
+                .doesNotContain("secret-token")
+                .doesNotContain("secret-db-detail")
+                .doesNotContain("customer@acme.test");
+        verifyNoInteractions(ports, notifier);
+    }
+
+    @Test
     void linksOnceAndSkipsJiraOnSecondConfirmWhenAlreadyConfirmed_E81_AC_020_1() {
         SuggestionResult pending = issueRow(ISSUE_KEY, SUMMARY, null);
         SuggestionResult confirmed = issueRow(ISSUE_KEY, SUMMARY, "CONFIRMED");
