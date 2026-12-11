@@ -1630,8 +1630,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "7bef3c3ee5e7bd08785cba1743731de3cab261b3d8d0c24c9e99ba7dc851b0ca",
-    "approvedAt": "2026-12-09T19:00:19.959Z",
+    "specHash": "54e2c714acdbf8272ad14d2840bb23f6bf5203549856a4a264b2300cd067d821",
+    "approvedAt": "2026-12-11T05:00:10.288Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1772,7 +1772,7 @@
       "AC-013.16": "WHEN Ticket Detail shows a Ticket a newer version replaces, THE web app SHALL show \"Replaced by version N\" with a link to it and no Re-publish button.",
       "AC-013.17": "WHEN a new version is created, saved, submitted or abandoned, THE system SHALL record one audit entry with action  (dashboard-audit AC-002.17), target type , the step (, ,  or ), the caller and both Ticket ids in , and no Solution text.",
       "AC-014.1": "WHEN  is called for a Ticket in Published or Needs update that the Account may open (AC-008.1), THE system SHALL store one use with the issue key, the Ticket, the Account and the time, replacing an earlier use of the same issue key.",
-      "AC-014.2": "IF the Ticket is in another status, THEN THE system SHALL throw  (the caller answers 409, MSG06) and store nothing; IF the Account may not open it, THEN  (403, MSG08).",
+      "AC-014.2": "IF the Ticket is in another status, THEN THE system SHALL throw  (the caller answers 409, MSG06) and store nothing; IF the Account may not open it, THEN  (403, MSG08), checked before the status so the caller learns nothing about a Ticket it may not open; IF the issue key is blank or longer than 50 characters, THEN  (400, MSG06), checked first.",
       "AC-014.3": "WHEN the tracker publishes \"issue closed\" for an Issue whose outcome is SOLVED_AUTOMATICALLY and whose suggestion result has a , THE system SHALL store one use of that Ticket with no Account, unless the issue key already has a use.",
       "AC-014.4": "WHEN  is called, THE system SHALL return, for each given issue key with a use whose Account is not null, the Ticket's , the Account and the time; an issue key with no Resolver use SHALL be absent.",
       "AC-014.5": "WHEN the system returns a Ticket Detail, THE system SHALL include , the number of uses of that Ticket (D55).",

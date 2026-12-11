@@ -3111,3 +3111,4 @@
 {"ts":"2026-12-10T14:46:37.356Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-assign-rename","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T15:08:02.082Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T15:32:37.174Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T05:00:10.293Z","type":"spec-approved","module":"ticket-repository","specHash":"54e2c714acdbf8272ad14d2840bb23f6bf5203549856a4a264b2300cd067d821"}
