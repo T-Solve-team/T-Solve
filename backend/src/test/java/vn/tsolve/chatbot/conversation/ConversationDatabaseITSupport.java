@@ -58,7 +58,10 @@ abstract class ConversationDatabaseITSupport {
         }
         factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(source);
-        factory.setPackagesToScan("vn.tsolve.chatbot.answer.entity", "vn.tsolve.chatbot.conversation.entity");
+        factory.setPackagesToScan(
+                "vn.tsolve.chatbot.answer.entity",
+                "vn.tsolve.chatbot.conversation.entity",
+                "vn.tsolve.knowledgegap.entity");
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "validate"));
         factory.afterPropertiesSet();
