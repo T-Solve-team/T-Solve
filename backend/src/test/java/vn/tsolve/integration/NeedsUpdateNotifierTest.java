@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -27,7 +26,10 @@ import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.event.TicketsNeedUpdateEvent;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
+import vn.tsolve.ticket.repository.TicketDecisionRepository.NeedsUpdateReasonRow;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.repository.TicketRepository.ProjectKeyRow;
+import vn.tsolve.ticket.repository.TicketRepository.ProjectManagerRow;
 import vn.tsolve.ticket.service.NeedsUpdateNotices;
 import vn.tsolve.ticket.service.impl.NeedsUpdateNoticesImpl;
 
@@ -113,9 +115,10 @@ class NeedsUpdateNotifierTest {
         TicketRepository ticketRepository = mock(TicketRepository.class);
         TicketDecisionRepository decisionRepository = mock(TicketDecisionRepository.class);
         when(ticketRepository.findAllById(List.of(id))).thenReturn(List.of(ticket));
-        when(ticketRepository.findProjectManagerIds(projectId)).thenReturn(List.of(manager));
-        when(ticketRepository.findProjectKey(projectId)).thenReturn(Optional.of("HELP"));
-        when(decisionRepository.findNewestNeedsUpdateReason(id)).thenReturn(Optional.of("Outdated"));
+        when(ticketRepository.findProjectManagerIdsByProjectIds(Set.of(projectId)))
+                .thenReturn(List.of(projectManager(projectId, manager)));
+        when(ticketRepository.findProjectKeys(Set.of(projectId))).thenReturn(List.of(projectKey(projectId, "HELP")));
+        when(decisionRepository.findNewestNeedsUpdateReasons(List.of(id))).thenReturn(List.of(reason(id, "Outdated")));
 
         NeedsUpdateNotices realNotices = new NeedsUpdateNoticesImpl(ticketRepository, decisionRepository);
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
@@ -130,5 +133,47 @@ class NeedsUpdateNotifierTest {
                         any(),
                         eq("Outdated"),
                         eq("needs-update:" + movedAt));
+    }
+
+    private static ProjectManagerRow projectManager(UUID projectId, UUID userId) {
+        return new ProjectManagerRow() {
+            @Override
+            public UUID getProjectId() {
+                return projectId;
+            }
+
+            @Override
+            public UUID getUserId() {
+                return userId;
+            }
+        };
+    }
+
+    private static ProjectKeyRow projectKey(UUID projectId, String projectKey) {
+        return new ProjectKeyRow() {
+            @Override
+            public UUID getProjectId() {
+                return projectId;
+            }
+
+            @Override
+            public String getProjectKey() {
+                return projectKey;
+            }
+        };
+    }
+
+    private static NeedsUpdateReasonRow reason(UUID ticketId, String feedback) {
+        return new NeedsUpdateReasonRow() {
+            @Override
+            public UUID getTicketId() {
+                return ticketId;
+            }
+
+            @Override
+            public String getFeedback() {
+                return feedback;
+            }
+        };
     }
 }
