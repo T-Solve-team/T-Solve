@@ -1,5 +1,7 @@
 package vn.tsolve.tracker.service.impl;
 
+import static org.mockito.Mockito.mock;
+
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -45,9 +47,10 @@ public final class CountdownTestFactory {
                 () -> Optional.of(account),
                 jira,
                 ports,
-                new CountdownStopCheck(),
-                new CountdownReminderStep(),
-                new CountdownCloseStep(),
+                // The resume and claim tests never reach a step; Tasks 33-35 give the steps real collaborators.
+                mock(CountdownStopCheck.class),
+                mock(CountdownReminderStep.class),
+                mock(CountdownCloseStep.class),
                 context.getBean(CountdownTransactions.class),
                 Clock.system(ZoneOffset.UTC));
     }
