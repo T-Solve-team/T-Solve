@@ -2,14 +2,22 @@ package vn.tsolve.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static vn.tsolve.identity.TwoTenantDatabases.ACME;
 
+import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,10 +34,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.security.Role;
+import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.dto.ProjectHandedOver;
+import vn.tsolve.knowledgegap.dto.AssignKnowledgeGapRequest;
+import vn.tsolve.knowledgegap.event.KnowledgeGapAssignedEvent;
+import vn.tsolve.knowledgegap.event.KnowledgeGapReopenedEvent;
+import vn.tsolve.knowledgegap.repository.GapVectors;
+import vn.tsolve.knowledgegap.service.GapGroupingService;
+import vn.tsolve.knowledgegap.service.GapHandoverService;
+import vn.tsolve.knowledgegap.service.KnowledgeGapCommandService;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationReadService;
@@ -44,6 +60,8 @@ import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.ticket.service.TicketDecisionService;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
 import vn.tsolve.ticket.service.TicketReportService;
+import vn.tsolve.tracker.dto.IssueNotice;
+import vn.tsolve.tracker.service.IssueAssistNotifier;
 import vn.tsolve.worker.config.JobRunrRuntime;
 import vn.tsolve.worker.service.WorkerTenantService;
 
@@ -69,6 +87,7 @@ class NotificationSenderPortsIT {
 
     static final String REVIEWER = "00000000-0557-4000-8000-000000000001";
     private static final UUID REVIEWER_ID = UUID.fromString(REVIEWER);
+    private static final ZoneId WORKSPACE_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final JdbcTemplate db = TwoTenantDatabases.tenantA();
     private final UUID writer = UUID.randomUUID();
@@ -78,6 +97,8 @@ class NotificationSenderPortsIT {
     private final String projectKey = "P" + UUID.randomUUID().toString().substring(0, 8);
     private UUID project;
     private Long department;
+    private UUID departmentPublicId;
+    private String departmentName;
 
     @Autowired
     private TenantContext tenant;
@@ -90,6 +111,18 @@ class NotificationSenderPortsIT {
 
     @Autowired
     private TicketReportService reports;
+
+    @Autowired
+    private KnowledgeGapCommandService gapCommands;
+
+    @Autowired
+    private GapHandoverService gapHandover;
+
+    @Autowired
+    private GapGroupingService gapGrouping;
+
+    @Autowired
+    private IssueAssistNotifier issueAssist;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -118,10 +151,11 @@ class NotificationSenderPortsIT {
                 REVIEWER_ID);
         account(writer, writerEmail, "Linh");
         account(manager, managerEmail, "Mai");
+        departmentName = "Senders " + UUID.randomUUID();
         department = db.queryForObject(
-                "INSERT INTO department (name) VALUES (?) RETURNING department_id",
-                Long.class,
-                "Senders " + UUID.randomUUID());
+                "INSERT INTO department (name) VALUES (?) RETURNING department_id", Long.class, departmentName);
+        departmentPublicId =
+                db.queryForObject("SELECT public_id FROM department WHERE department_id = ?", UUID.class, department);
         project = UUID.randomUUID();
         db.update(
                 "INSERT INTO project (department_id, jira_project_key, public_id) VALUES (?, ?, ?)",
@@ -137,6 +171,13 @@ class NotificationSenderPortsIT {
     @AfterEach
     void clean() {
         db.update("DELETE FROM notification WHERE recipient_account_id IN (?, ?)", writer, manager);
+        db.update(
+                "DELETE FROM knowledge_gap_signal WHERE department_id = ?"
+                        + " OR topic_id IN"
+                        + " (SELECT knowledge_gap_topic_id FROM knowledge_gap_topic WHERE department_id = ?)",
+                departmentPublicId,
+                departmentPublicId);
+        db.update("DELETE FROM knowledge_gap_topic WHERE department_id = ?", departmentPublicId);
         db.update(
                 "DELETE FROM ticket_decision WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE project_id = ?)",
                 project);
@@ -601,6 +642,334 @@ class NotificationSenderPortsIT {
         verifyNoInteractions(runtime);
     }
 
+    @Test
+    void AC_001_1_knowledgeGapAssignmentAndHandoverStoresAssigneeNotifications() {
+        db.update("INSERT INTO user_role (user_id, role, assigned_at) VALUES (?, 'PROJECT_MANAGER', now())", manager);
+        Instant createdAt = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
+        LocalDate assignDue = LocalDate.now(WORKSPACE_ZONE).plusDays(7);
+        LocalDate handoverDue = LocalDate.now(WORKSPACE_ZONE).plusDays(10);
+        Instant handoverTime = Instant.parse("2026-12-10T09:15:00Z");
+        UUID previousPm = UUID.randomUUID();
+        account(previousPm, previousPm + "@example.test", "Previous PM");
+        UUID assignedGap = insertOpenGap("VPN drops after sleep", null, null, createdAt);
+        UUID handoverGap = insertOpenGap("SSO token loop on mobile", previousPm, handoverDue, createdAt);
+        try {
+            TSolveUser pmUser = new TSolveUser(manager, managerEmail, "Mai", Set.of(Role.PROJECT_MANAGER));
+            tenant.runIn(
+                    ACME,
+                    () -> gapCommands.assign(
+                            pmUser, assignedGap.toString(), new AssignKnowledgeGapRequest(writer, assignDue)));
+
+            Map<String, Object> assignedRow = row(assignedGap);
+            assertThat(assignedRow)
+                    .containsEntry("recipient_account_id", writer)
+                    .containsEntry("type", "KNOWLEDGE_GAP_ASSIGNED")
+                    .containsEntry("target_type", "KNOWLEDGE_GAP")
+                    .containsEntry("target_id", assignedGap.toString())
+                    .containsEntry("target_title", "VPN drops after sleep")
+                    .containsEntry("target_key", null)
+                    .containsEntry("jira_issue_key", null)
+                    .containsEntry("project_name", departmentName)
+                    .containsEntry("text", "Due " + assignDue)
+                    .containsEntry("read_at", null);
+            String assignEventKey = (String) assignedRow.get("event_key");
+            assertThat(assignEventKey).startsWith("assign:");
+            Instant storedAssignedAt = db.queryForObject(
+                            "SELECT assigned_at FROM knowledge_gap_topic WHERE knowledge_gap_topic_id = ?",
+                            Timestamp.class,
+                            assignedGap)
+                    .toInstant();
+            assertThat(Instant.parse(assignEventKey.substring("assign:".length())))
+                    .isCloseTo(storedAssignedAt, within(1, ChronoUnit.MILLIS));
+
+            var handoverEvent = new ProjectHandedOver(
+                    project,
+                    previousPm,
+                    Set.of(manager),
+                    handoverTime,
+                    projectKey,
+                    departmentName,
+                    "Handed over from Previous PM to Mai",
+                    "run-557:" + previousPm);
+            tenant.runIn(ACME, () -> gapHandover.handOver(handoverEvent));
+
+            assertThat(row(handoverGap))
+                    .containsEntry("recipient_account_id", manager)
+                    .containsEntry("type", "KNOWLEDGE_GAP_ASSIGNED")
+                    .containsEntry("target_type", "KNOWLEDGE_GAP")
+                    .containsEntry("target_id", handoverGap.toString())
+                    .containsEntry("target_title", "SSO token loop on mobile")
+                    .containsEntry("target_key", null)
+                    .containsEntry("jira_issue_key", null)
+                    .containsEntry("project_name", departmentName)
+                    .containsEntry("text", "Due " + handoverDue)
+                    .containsEntry("event_key", "handover:" + previousPm + ":" + handoverTime)
+                    .containsEntry("read_at", null);
+
+            // KNOWLEDGE_GAP_ASSIGNED is in-app only (N2 / AC-005.1).
+            assertThat(queued()).isEmpty();
+        } finally {
+            db.update(
+                    "DELETE FROM notification WHERE target_id IN (?, ?)",
+                    assignedGap.toString(),
+                    handoverGap.toString());
+            db.update(
+                    "DELETE FROM knowledge_gap_topic WHERE knowledge_gap_topic_id IN (?, ?)", assignedGap, handoverGap);
+            db.update("DELETE FROM app_user WHERE id = ?", previousPm);
+        }
+    }
+
+    @Test
+    void AC_001_1_knowledgeGapReopeningStoresNotificationForRetainedActiveAssignee() {
+        Instant closedAt = Instant.now().minus(Duration.ofDays(10)).truncatedTo(ChronoUnit.SECONDS);
+        UUID gapId = insertClosedGapWithSignals("VPN drops after sleep", writer, closedAt, "VPN question");
+        UUID triggerSignal = insertUngroupedGapSignal("Follow-up VPN question", closedAt.plus(Duration.ofDays(3)));
+        try {
+            tenant.runIn(ACME, () -> gapGrouping.group(triggerSignal));
+
+            Map<String, Object> stored = row(gapId);
+            assertThat(stored)
+                    .containsEntry("recipient_account_id", writer)
+                    .containsEntry("type", "KNOWLEDGE_GAP_REOPENED")
+                    .containsEntry("target_type", "KNOWLEDGE_GAP")
+                    .containsEntry("target_id", gapId.toString())
+                    .containsEntry("target_title", "VPN drops after sleep")
+                    .containsEntry("target_key", null)
+                    .containsEntry("jira_issue_key", null)
+                    .containsEntry("project_name", departmentName)
+                    .containsEntry("text", "Reopened after 3 new signals")
+                    .containsEntry("read_at", null);
+            String eventKey = (String) stored.get("event_key");
+            assertThat(eventKey).startsWith("reopen:");
+            Instant storedReopenedAt = db.queryForObject(
+                            "SELECT reopened_at FROM knowledge_gap_topic WHERE knowledge_gap_topic_id = ?",
+                            Timestamp.class,
+                            gapId)
+                    .toInstant();
+            assertThat(Instant.parse(eventKey.substring("reopen:".length())))
+                    .isCloseTo(storedReopenedAt, within(1, ChronoUnit.MILLIS));
+            assertThat(notifications(gapId)).isEqualTo(1);
+        } finally {
+            cleanGap(gapId, triggerSignal);
+        }
+    }
+
+    @Test
+    void AC_001_3_replayedKnowledgeGapEventsDoNotDuplicate() {
+        UUID assignedGap = UUID.randomUUID();
+        UUID reopenedGap = UUID.randomUUID();
+        LocalDate dueDate = LocalDate.of(2026, 12, 20);
+        Instant assignedAt = Instant.parse("2026-12-10T03:00:00Z");
+        Instant reopenedAt = Instant.parse("2026-12-10T05:30:00Z");
+        var assignedEvent = new KnowledgeGapAssignedEvent(
+                assignedGap, writer, "VPN drops after sleep", departmentName, dueDate, "assign:" + assignedAt);
+        var reopenedEvent = new KnowledgeGapReopenedEvent(
+                reopenedGap, writer, "SSO token loop on mobile", departmentName, 3, reopenedAt);
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        try {
+            tenant.runIn(ACME, () -> tx.executeWithoutResult(status -> context.publishEvent(assignedEvent)));
+            tenant.runIn(ACME, () -> tx.executeWithoutResult(status -> context.publishEvent(assignedEvent)));
+
+            assertThat(notifications(assignedGap)).isEqualTo(1);
+            assertThat(row(assignedGap))
+                    .containsEntry("recipient_account_id", writer)
+                    .containsEntry("type", "KNOWLEDGE_GAP_ASSIGNED")
+                    .containsEntry("event_key", "assign:" + assignedAt);
+
+            tenant.runIn(ACME, () -> tx.executeWithoutResult(status -> context.publishEvent(reopenedEvent)));
+            tenant.runIn(ACME, () -> tx.executeWithoutResult(status -> context.publishEvent(reopenedEvent)));
+
+            assertThat(notifications(reopenedGap)).isEqualTo(1);
+            assertThat(row(reopenedGap))
+                    .containsEntry("recipient_account_id", writer)
+                    .containsEntry("type", "KNOWLEDGE_GAP_REOPENED")
+                    .containsEntry("event_key", "reopen:" + reopenedAt);
+            assertThat(queued()).isEmpty();
+        } finally {
+            db.update(
+                    "DELETE FROM notification WHERE target_id IN (?, ?)",
+                    assignedGap.toString(),
+                    reopenedGap.toString());
+        }
+    }
+
+    @Test
+    void AC_005_1_knowledgeGapReopeningStaysInApp() {
+        Instant closedAt = Instant.now().minus(Duration.ofDays(10)).truncatedTo(ChronoUnit.SECONDS);
+        UUID gapId = insertClosedGapWithSignals("VPN drops after sleep", writer, closedAt, "VPN question");
+        UUID triggerSignal = insertUngroupedGapSignal("Follow-up VPN question", closedAt.plus(Duration.ofDays(3)));
+        try {
+            tenant.runIn(ACME, () -> gapGrouping.group(triggerSignal));
+
+            assertThat(row(gapId))
+                    .containsEntry("recipient_account_id", writer)
+                    .containsEntry("type", "KNOWLEDGE_GAP_REOPENED")
+                    .containsEntry("target_type", "KNOWLEDGE_GAP");
+            assertThat(queued()).isEmpty();
+        } finally {
+            cleanGap(gapId, triggerSignal);
+        }
+    }
+
+    @Test
+    void AC_005_9_issueSenderOmitsOpenInJiraWithoutUsableSiteOrKey() {
+        List<String> keys = new ArrayList<>();
+        try {
+            String usableKey = "ITSUP-557-OK";
+            keys.add(usableKey);
+            tenant.runIn(
+                    ACME,
+                    () -> issueAssist.handedOver(
+                            new IssueNotice(usableKey, "VPN drops", projectKey),
+                            Set.of(writer),
+                            "Assigned to you",
+                            "handover:557:ok"));
+
+            assertThat(queued()).singleElement().satisfies(mail -> {
+                assertThat((String) mail.get("body_text"))
+                        .contains("Open in T-Solve: https://acme.tsolve.test/issue-assist/" + usableKey)
+                        .contains("Open in Jira: https://jira.example.test/browse/" + usableKey)
+                        .doesNotContain("Update in Jira");
+                assertThat((String) mail.get("body_html"))
+                        .contains("Open in T-Solve", "Open in Jira")
+                        .doesNotContain("Update in Jira");
+            });
+
+            String[] unusableSites = {null, "", "   ", "http://jira.example.test"};
+            for (int i = 0; i < unusableSites.length; i++) {
+                jobs.update("DELETE FROM email_outbox");
+                jira.site = unusableSites[i];
+                String issueKey = "ITSUP-557-S" + i;
+                keys.add(issueKey);
+                String eventKey = "handover:557:site-" + i;
+                tenant.runIn(
+                        ACME,
+                        () -> issueAssist.handedOver(
+                                new IssueNotice(issueKey, "VPN drops", projectKey),
+                                Set.of(writer),
+                                "Assigned to you",
+                                eventKey));
+
+                assertThat(db.queryForMap("SELECT * FROM notification WHERE target_id = ?", issueKey))
+                        .containsEntry("recipient_account_id", writer)
+                        .containsEntry("type", "ISSUE_HANDED_OVER")
+                        .containsEntry("target_type", "ISSUE");
+                assertThat(queued()).singleElement().satisfies(mail -> {
+                    assertThat((String) mail.get("body_text"))
+                            .contains("Open in T-Solve: https://acme.tsolve.test/issue-assist/" + issueKey)
+                            .doesNotContain("Open in Jira", "Update in Jira", "/browse/");
+                    assertThat((String) mail.get("body_html"))
+                            .contains("Open in T-Solve", "https://acme.tsolve.test/issue-assist/" + issueKey)
+                            .doesNotContain("Open in Jira", "Update in Jira", "/browse/");
+                });
+            }
+
+            // Without a nonblank issue key the bridge skips notifying, so no broken Jira link can be queued.
+            jobs.update("DELETE FROM email_outbox");
+            jira.site = "https://jira.example.test/";
+            tenant.runIn(ACME, () -> {
+                issueAssist.handedOver(
+                        new IssueNotice("   ", "VPN drops", projectKey),
+                        Set.of(writer),
+                        "Missing key",
+                        "handover:557:blank");
+                issueAssist.actionFailed(
+                        new IssueNotice(null, "VPN drops", projectKey),
+                        Set.of(manager),
+                        "Missing key",
+                        "failed:557:null");
+            });
+            assertThat(queued()).isEmpty();
+        } finally {
+            for (String key : keys) {
+                db.update("DELETE FROM notification WHERE target_id = ?", key);
+            }
+        }
+    }
+
+    @Test
+    void AC_007_3_senderPassesOnlyNotificationSnapshot() {
+        String secretSymptom = "SECRET-SYMPTOM customer SSN 123-45-6789";
+        String secretRootCause = "SECRET-ROOT-CAUSE token-xyz-99";
+        String secretSteps = "SECRET-STEPS reset for private-user@example.test";
+        String secretScope = "SECRET-SCOPE payroll-only";
+        String secretQuestion = "SECRET-QUESTION payroll ID 998877 asker@private.test";
+
+        UUID ticketId = db.queryForObject(
+                """
+                INSERT INTO ticket (source_ticket_id, project_id, source, status, writer_id, title, symptoms,
+                                    root_cause, resolution_steps, scope, review_due_date)
+                VALUES (?, ?, 'SOLUTION_FORM', 'PENDING_REVIEW', ?, 'Login restored', ?, ?, ?, ?, '2026-12-31')
+                RETURNING ticket_id
+                """,
+                UUID.class,
+                "SRC-557-P1",
+                project,
+                writer,
+                secretSymptom,
+                secretRootCause,
+                secretSteps,
+                secretScope);
+        Instant closedAt = Instant.now().minus(Duration.ofDays(10)).truncatedTo(ChronoUnit.SECONDS);
+        UUID gapId = insertClosedGapWithSignals("VPN drops after sleep", writer, closedAt, secretQuestion);
+        UUID triggerSignal = insertUngroupedGapSignal(secretQuestion, closedAt.plus(Duration.ofDays(3)));
+        try {
+            decide(ticketId, Action.REJECTED, "Add clear steps");
+            tenant.runIn(ACME, () -> gapGrouping.group(triggerSignal));
+
+            Map<String, Object> ticketRow = row(ticketId);
+            assertThat(ticketRow)
+                    .containsOnlyKeys(
+                            "notification_id",
+                            "recipient_account_id",
+                            "type",
+                            "target_type",
+                            "target_id",
+                            "target_title",
+                            "target_key",
+                            "jira_issue_key",
+                            "project_name",
+                            "text",
+                            "event_key",
+                            "created_at",
+                            "read_at")
+                    .containsEntry("target_title", "Login restored")
+                    .containsEntry("target_key", "SRC-557-P1")
+                    .containsEntry("jira_issue_key", "SRC-557-P1")
+                    .containsEntry("project_name", projectKey)
+                    .containsEntry("text", "Add clear steps");
+            assertThat(ticketRow.values().toString())
+                    .doesNotContain(secretSymptom, secretRootCause, secretSteps, secretScope, "123-45-6789");
+
+            assertThat(queued()).singleElement().satisfies(mail -> {
+                String combined = mail.get("subject") + "\n" + mail.get("body_text") + "\n" + mail.get("body_html");
+                assertThat(combined)
+                        .contains("Login restored", "Add clear steps", "SRC-557-P1", projectKey)
+                        .doesNotContain(
+                                secretSymptom,
+                                secretRootCause,
+                                secretSteps,
+                                secretScope,
+                                "123-45-6789",
+                                "private-user@example.test",
+                                secretQuestion);
+            });
+
+            Map<String, Object> gapRow = row(gapId);
+            assertThat(gapRow)
+                    .containsEntry("type", "KNOWLEDGE_GAP_REOPENED")
+                    .containsEntry("target_type", "KNOWLEDGE_GAP")
+                    .containsEntry("target_id", gapId.toString())
+                    .containsEntry("target_title", "VPN drops after sleep")
+                    .containsEntry("project_name", departmentName)
+                    .containsEntry("text", "Reopened after 3 new signals");
+            assertThat(gapRow.values().toString())
+                    .doesNotContain(secretQuestion, "998877", "asker@private.test", "VPN Reconnect Solution");
+        } finally {
+            cleanGap(gapId, triggerSignal);
+        }
+    }
+
     private final JobRunrRuntime runtime = mock(JobRunrRuntime.class);
 
     private ReviewExpiryJobHandler jobHandler(ReviewDeadlineNotifier notifier) {
@@ -697,5 +1066,107 @@ class NotificationSenderPortsIT {
                 id,
                 email,
                 name);
+    }
+
+    private static String unitVector() {
+        float[] vector = new float[GapVectors.DIMENSIONS];
+        vector[0] = 1f;
+        return GapVectors.literal(vector);
+    }
+
+    private UUID insertOpenGap(String title, UUID assigneeId, LocalDate dueDate, Instant createdAt) {
+        UUID gapId = UUID.randomUUID();
+        db.update(
+                """
+                INSERT INTO knowledge_gap_topic (
+                    knowledge_gap_topic_id, department_id, title, centre, status,
+                    signal_count, last_signal_at, assignee_id, due_date, assigned_by, assigned_at, created_at)
+                VALUES (?, ?, ?, CAST(? AS vector), 'OPEN', 1, ?, ?, ?, ?, ?, ?)
+                """,
+                gapId,
+                departmentPublicId,
+                title,
+                unitVector(),
+                Timestamp.from(createdAt),
+                assigneeId,
+                dueDate == null ? null : Date.valueOf(dueDate),
+                assigneeId == null ? null : manager,
+                assigneeId == null ? null : Timestamp.from(createdAt),
+                Timestamp.from(createdAt));
+        return gapId;
+    }
+
+    private UUID insertClosedGapWithSignals(String title, UUID assigneeId, Instant closedAt, String signalText) {
+        UUID gapId = UUID.randomUUID();
+        Instant createdAt = closedAt.minus(Duration.ofDays(2));
+        LocalDate dueDate = LocalDate.now(WORKSPACE_ZONE).plusDays(5);
+        db.update(
+                """
+                INSERT INTO knowledge_gap_topic (
+                    knowledge_gap_topic_id, department_id, title, centre, status,
+                    signal_count, last_signal_at, assignee_id, due_date, assigned_by, assigned_at,
+                    closed_at, closed_by, link_type, link_id, link_title, created_at)
+                VALUES (?, ?, ?, CAST(? AS vector), 'CLOSED', 3, ?, ?, ?, ?, ?, ?, ?, 'SOLUTION', ?, ?, ?)
+                """,
+                gapId,
+                departmentPublicId,
+                title,
+                unitVector(),
+                Timestamp.from(closedAt.plus(Duration.ofDays(2))),
+                assigneeId,
+                Date.valueOf(dueDate),
+                manager,
+                Timestamp.from(createdAt),
+                Timestamp.from(closedAt),
+                manager,
+                UUID.randomUUID(),
+                "VPN Reconnect Solution",
+                Timestamp.from(createdAt));
+        insertGroupedGapSignal(gapId, signalText, closedAt.minus(Duration.ofDays(1)));
+        insertGroupedGapSignal(gapId, signalText, closedAt.plus(Duration.ofDays(1)));
+        insertGroupedGapSignal(gapId, signalText, closedAt.plus(Duration.ofDays(2)));
+        return gapId;
+    }
+
+    private void insertGroupedGapSignal(UUID topicId, String text, Instant occurredAt) {
+        db.update(
+                """
+                INSERT INTO knowledge_gap_signal (
+                    kind, source_ref, department_id, text, vector, occurred_at, received_at, topic_id)
+                VALUES ('CHATBOT_WEB', ?, ?, ?, CAST(? AS vector), ?, ?, ?)
+                """,
+                "ports-kg-" + UUID.randomUUID(),
+                departmentPublicId,
+                text,
+                unitVector(),
+                Timestamp.from(occurredAt),
+                Timestamp.from(occurredAt),
+                topicId);
+    }
+
+    private UUID insertUngroupedGapSignal(String text, Instant occurredAt) {
+        return db.queryForObject(
+                """
+                INSERT INTO knowledge_gap_signal (
+                    kind, source_ref, department_id, text, vector, occurred_at, received_at)
+                VALUES ('CHATBOT_WEB', ?, ?, ?, CAST(? AS vector), ?, ?)
+                RETURNING knowledge_gap_signal_id
+                """,
+                UUID.class,
+                "ports-kg-" + UUID.randomUUID(),
+                departmentPublicId,
+                text,
+                unitVector(),
+                Timestamp.from(occurredAt),
+                Timestamp.from(occurredAt));
+    }
+
+    private void cleanGap(UUID gapId, UUID ungroupedSignalId) {
+        db.update("DELETE FROM notification WHERE target_id = ?", gapId.toString());
+        db.update(
+                "DELETE FROM knowledge_gap_signal WHERE topic_id = ? OR knowledge_gap_signal_id = ?",
+                gapId,
+                ungroupedSignalId);
+        db.update("DELETE FROM knowledge_gap_topic WHERE knowledge_gap_topic_id = ?", gapId);
     }
 }
