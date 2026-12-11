@@ -670,7 +670,7 @@ class KnowledgeGapCloseIT {
     @TestConfiguration(proxyBeanMethods = false)
     static class Fixtures {
 
-        // Primary over ticket-repository's SolutionUseServiceImpl, the production port (Task 40).
+        // Primary over KnowledgeGapSolutionLinksAdapter, the production port (Task 23).
         @Bean
         @Primary
         GapSolutionLinks knowledgeGapCloseSolutionLinks() {

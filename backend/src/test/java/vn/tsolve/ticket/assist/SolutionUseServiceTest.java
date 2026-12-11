@@ -159,7 +159,7 @@ class SolutionUseServiceTest {
         when(access.mayOpen(ACCOUNT_ID, ticket)).thenReturn(true);
         when(ticket.getTitle()).thenReturn("Reset the connection");
 
-        assertThat(service.solution(ACCOUNT_ID, PUBLIC_ID)).contains("Reset the connection");
+        assertThat(service.publishedTitle(ACCOUNT_ID, PUBLIC_ID)).contains("Reset the connection");
     }
 
     @ParameterizedTest
@@ -167,7 +167,7 @@ class SolutionUseServiceTest {
     void omitsAnyNonPublishedSolution_AC_014_6(TicketStatus status) {
         foundTicket(status);
 
-        assertThat(service.solution(ACCOUNT_ID, PUBLIC_ID)).isEmpty();
+        assertThat(service.publishedTitle(ACCOUNT_ID, PUBLIC_ID)).isEmpty();
         verifyNoInteractions(access);
     }
 
@@ -175,8 +175,8 @@ class SolutionUseServiceTest {
     void omitsAnInaccessibleOrUnknownPublishedSolution_AC_014_6() {
         foundTicket(TicketStatus.PUBLISHED);
 
-        assertThat(service.solution(ACCOUNT_ID, PUBLIC_ID)).isEmpty();
-        assertThat(service.solution(ACCOUNT_ID, TICKET_ID)).isEmpty();
+        assertThat(service.publishedTitle(ACCOUNT_ID, PUBLIC_ID)).isEmpty();
+        assertThat(service.publishedTitle(ACCOUNT_ID, TICKET_ID)).isEmpty();
         verify(access).mayOpen(ACCOUNT_ID, ticket);
     }
 
