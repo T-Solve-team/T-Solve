@@ -71,7 +71,7 @@ class TicketOpenAccessTest {
     @Test
     void companyScopeAllowedFromAnyDepartmentWithTheRole_AC_008_1() {
         Ticket ticket = ticket(TicketStatus.PUBLISHED, SolutionScope.COMPANY, null);
-        when(tickets.isEligibleUpdateAssigneeAccount(CALLER)).thenReturn(true);
+        when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(true);
 
         assertThat(access.mayOpen(CALLER, ticket)).isTrue();
         verifyNoInteractions(scopeAccess, projectRoles);
@@ -80,7 +80,7 @@ class TicketOpenAccessTest {
     @Test
     void companyScopeRefusedWithoutTheResolverOrManagerRole_AC_008_1_AC_008_4() {
         Ticket ticket = ticket(TicketStatus.NEEDS_UPDATE, SolutionScope.COMPANY, null);
-        when(tickets.isEligibleUpdateAssigneeAccount(CALLER)).thenReturn(false);
+        when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(false);
 
         assertThat(access.mayOpen(CALLER, ticket)).isFalse();
     }
@@ -142,7 +142,7 @@ class TicketOpenAccessTest {
     void nonPublishedRefusedToAnyoneElseWhateverTheScope_AC_008_2_AC_008_4() {
         Ticket ticket = ticket(TicketStatus.UNPUBLISHED, SolutionScope.COMPANY, null);
         when(scopeAccess.canAccessDepartment(CALLER, DEPARTMENT)).thenReturn(true);
-        when(tickets.isEligibleUpdateAssigneeAccount(CALLER)).thenReturn(true);
+        when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(true);
 
         assertThat(access.mayOpen(CALLER, ticket)).isFalse();
     }
@@ -159,7 +159,7 @@ class TicketOpenAccessTest {
     void missingProjectOrDepartmentOpensForNobody_AC_008_3() {
         Ticket ticket = ticket(TicketStatus.PUBLISHED, SolutionScope.COMPANY, CALLER);
         when(tickets.findPlacement(PROJECT)).thenReturn(Optional.empty());
-        when(tickets.isEligibleUpdateAssigneeAccount(CALLER)).thenReturn(true);
+        when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(true);
 
         assertThat(access.mayOpen(CALLER, ticket)).isFalse();
     }

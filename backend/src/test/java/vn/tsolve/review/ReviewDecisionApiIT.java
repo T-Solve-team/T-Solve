@@ -172,6 +172,11 @@ class ReviewDecisionApiIT {
                 .update(
                         "insert into app_user (id, email, status, created_at) values (?, 'review-manager@example.test', 'ACTIVE', now())",
                         MANAGER);
+        // Ticket Detail needs the global role too, not only the membership row (BUG-442)
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "insert into user_role(user_id, role, assigned_at) values (?, 'PROJECT_MANAGER', now())",
+                        MANAGER);
         var own = TwoTenantDatabases.tenantA();
         Long department = own.queryForObject(
                 "insert into department(name, public_id) values ('Review decision IT', ?) returning department_id",

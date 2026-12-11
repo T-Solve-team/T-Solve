@@ -431,6 +431,8 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
     }
 
     /** The versions of the chain the caller may open, by the same rule as the Ticket itself (AC-013.12, U1). */
+    // ponytail: mayOpen re-reads the placement per version, though every version shares the Project; chains are
+    // short. Add a mayOpen(accountId, ticket, placement) overload if chains grow.
     private List<Ticket> visibleVersions(List<Ticket> chain, UUID accountId, Ticket opened) {
         return chain.stream()
                 .filter(candidate ->

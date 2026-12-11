@@ -184,6 +184,17 @@ class ScopeTicketDetailIT {
         denied(UPDATER, old);
     }
 
+    @Test
+    void aProjectManagerMembershipWithoutTheGlobalRoleDoesNotOpenAnUnpublishedTicket_AC_008_2_BUG_442()
+            throws Exception {
+        UUID draft = ticket("PROJECT", "DRAFT");
+        // the global PROJECT_MANAGER role was revoked; the membership row was left behind
+        membership(OUTSIDER, project, "PROJECT_MANAGER");
+
+        denied(OUTSIDER, draft);
+        read(MANAGER, draft).andExpect(status().isOk());
+    }
+
     private UUID project(long department) {
         UUID id = UUID.randomUUID();
         db.update(

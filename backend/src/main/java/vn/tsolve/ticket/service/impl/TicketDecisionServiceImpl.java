@@ -221,7 +221,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         // D-R6: an Active Resolver or Project Manager who may open the Ticket by its Solution scope (AC-008.1)
-        boolean eligible = tickets.isEligibleUpdateAssigneeAccount(assigneeId)
+        boolean eligible = tickets.isActiveResolverOrManager(assigneeId)
                 && openAccess.map(access -> access.mayOpen(assigneeId, ticket)).orElse(false);
         if (!eligible) {
             throw new InvalidUpdateAssigneeException();

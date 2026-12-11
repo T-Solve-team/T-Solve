@@ -164,6 +164,11 @@ class ReviewUpdateVersionIT {
                 values (?, 'upd-pm@example.test', 'Update Manager', 'ACTIVE', now())
                 on conflict (id) do nothing
                 """, MANAGER);
+        // Ticket Detail needs the global role too, not only the membership row (BUG-442)
+        db.update("""
+                insert into user_role(user_id, role, assigned_at) values (?, 'PROJECT_MANAGER', now())
+                on conflict do nothing
+                """, MANAGER);
         db.update("""
                 insert into app_user (id, email, full_name, status, created_at)
                 values (?, 'upd-writer@example.test', 'Update Writer', 'ACTIVE', now())

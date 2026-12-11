@@ -140,11 +140,17 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             """, nativeQuery = true)
     Optional<Placement> findPlacement(@Param("projectId") UUID projectId);
 
-    /** Whether the account is PROJECT_MANAGER of the Project in project_membership, whatever its status (AC-008.2). */
+    /**
+     * Whether the account holds the global PROJECT_MANAGER role and is PROJECT_MANAGER of the Project in
+     * project_membership, whatever the membership's status (AC-008.2, BUG-312). A revoked global role loses the
+     * Project too, even when the membership row is left behind.
+     */
     @Query(value = """
             select exists (select 1 from project_membership m
                            where m.project_id = :projectId and m.user_id = :accountId
                              and m.role_in_project = 'PROJECT_MANAGER')
+               and exists (select 1 from user_role r
+                           where r.user_id = :accountId and r.role = 'PROJECT_MANAGER')
             """, nativeQuery = true)
     boolean isProjectManager(@Param("projectId") UUID projectId, @Param("accountId") UUID accountId);
 
@@ -449,7 +455,11 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             """, nativeQuery = true)
     List<AssigneeAccountRow> findEligibleUpdateAssigneeAccounts();
 
-    /** Whether the account is ACTIVE in this Workspace and holds TICKET_RESOLVER or PROJECT_MANAGER (D-R6). */
+    /**
+     * Whether the account is ACTIVE in this Workspace and holds TICKET_RESOLVER or PROJECT_MANAGER. Two rules use it:
+     * the Needs update assignee (D-R6) and who opens a COMPANY-scope Ticket (AC-008.1). Change it only if both
+     * rules change.
+     */
     @Query(value = """
             select exists (
                 select 1 from app_user u
@@ -462,5 +472,5 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
                   )
             )
             """, nativeQuery = true)
-    boolean isEligibleUpdateAssigneeAccount(@Param("accountId") UUID accountId);
+    boolean isActiveResolverOrManager(@Param("accountId") UUID accountId);
 }

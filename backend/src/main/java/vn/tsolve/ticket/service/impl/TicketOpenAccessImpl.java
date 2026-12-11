@@ -42,7 +42,7 @@ public class TicketOpenAccessImpl implements TicketOpenAccess {
             return switch (ticket.getSolutionScope()) {
                 case DEPARTMENT -> scopeAccess.canAccessDepartment(accountId, placement.getDepartmentId());
                 // an ACTIVE Ticket Resolver or Project Manager
-                case COMPANY -> tickets.isEligibleUpdateAssigneeAccount(accountId);
+                case COMPANY -> tickets.isActiveResolverOrManager(accountId);
                 case PROJECT ->
                     projectRoles.isResolver(accountId, projectId)
                             || projectRoles.isProjectManager(accountId, projectId);
