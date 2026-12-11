@@ -17,6 +17,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import vn.tsolve.identity.TwoTenantDatabases;
@@ -27,6 +28,7 @@ import vn.tsolve.knowledgegap.service.GapWikiLinks;
 import vn.tsolve.knowledgegap.service.GapWorkspaceZone;
 import vn.tsolve.knowledgegap.service.KnowledgeGapAssignees;
 import vn.tsolve.knowledgegap.service.impl.GapPorts;
+import vn.tsolve.ticket.service.impl.SolutionUseServiceImpl;
 
 class GapPortsBootIT {
 
@@ -81,14 +83,16 @@ class GapPortsBootIT {
         @Test
         void startsWithoutPortBeansAndUsesFailClosedDefaults_AC_005_3() {
             assertThat(context.getBeansOfType(KnowledgeGapAssignees.class)).isEmpty();
-            assertThat(context.getBeansOfType(GapSolutionLinks.class)).isEmpty();
+            // ticket-repository provides the Solution port since its Task 40 (STORY-014, AC-014.6).
+            assertThat(context.getBeansOfType(GapSolutionLinks.class).values())
+                    .singleElement()
+                    .isInstanceOf(SolutionUseServiceImpl.class);
             assertThat(context.getBeansOfType(GapWikiLinks.class)).isEmpty();
             assertThat(context.getBeansOfType(GapWorkspaceZone.class)).isEmpty();
             assertThat(context.getBeansOfType(GapDepartmentNames.class)).isEmpty();
 
             assertThat(ports.searchAssignees("a", 20)).isEmpty();
             assertThat(ports.isEligibleAssignee(UUID.randomUUID())).isFalse();
-            assertThat(ports.solution(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
             assertThat(ports.wikiPage(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
             assertThat(ports.workspaceZone()).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
         }
@@ -133,9 +137,7 @@ class GapPortsBootIT {
 
         @Test
         void usesComponentScannedPortImplementationWhenPresent_AC_005_1() {
-            assertThat(context.getBeansOfType(GapSolutionLinks.class).values())
-                    .singleElement()
-                    .isInstanceOf(ComponentScannedGapSolutionLinks.class);
+            assertThat(context.getBean(GapSolutionLinks.class)).isInstanceOf(ComponentScannedGapSolutionLinks.class);
 
             assertThat(ports.solution(UUID.randomUUID(), UUID.randomUUID()))
                     .contains(ComponentScannedGapSolutionLinks.STUB_TITLE);
@@ -146,7 +148,9 @@ class GapPortsBootIT {
     }
 }
 
+/** Primary over ticket-repository's own implementation, so GapPorts picks this one. */
 @Component
+@Primary
 @ConditionalOnProperty(name = "tsolve.test.knowledge-gap.stub-solution-links", havingValue = "true")
 class ComponentScannedGapSolutionLinks implements GapSolutionLinks {
     static final String STUB_TITLE = "Published Solution from component scan";

@@ -270,7 +270,7 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-021.2: IF there is no assignee and no default Resolver, THEN THE tracker SHALL leave the Issue unassigned and tell every Resolver of the Project.
   - AC-021.3: WHEN a Project Manager of the Project reassigns the Issue to a Resolver of the Project, THE tracker SHALL set the Jira assignee to that person and add the timeline event REASSIGNED with both names.
   - AC-021.4: IF the person is not a Resolver of the Project, or the principal is not a Project Manager of it, THEN THE tracker SHALL respond 403 with MSG08 and change nothing.
-  - AC-021.5: IF Jira refuses the assignee (no assign permission, user not assignable), THEN THE tracker SHALL keep the Resolver in T-Solve, add the reason to the timeline and tell the Project Manager.
+  - AC-021.5: IF Jira refuses the assignee (no assign permission, user not assignable), THEN THE tracker SHALL keep the Resolver in T-Solve (the newly chosen Resolver stays recorded; T-Solve does not roll back to the previous one, decided 11/12), add the reason to the timeline and tell the Project Manager.
   - AC-021.6: THE tracker SHALL expose `IssueOutcomes` to triage: the outcome, the Resolver and the timeline (event type, time, actor, reason) of an issue key, newest last.
   - AC-021.7: THE tracker SHALL never store the Reporter's comment text beyond the one-line answer comment, and log only ids and event types.
 

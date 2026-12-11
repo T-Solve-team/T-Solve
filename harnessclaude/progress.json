@@ -332,23 +332,23 @@
         "drop-legacy-solution-tables": "passing",
         "jira-import-workspace-account": "passing",
         "optional-solution-sections": "passing",
-        "issue-assist-ticket-schema": "evaluating",
-        "solution-scope": "evaluating",
-        "needs-update-report": "evaluating",
-        "update-solution-backend": "evaluating",
-        "solution-versions-detail": "evaluating",
-        "update-solution-web": "evaluating",
-        "scope-aware-ticket-detail": "pending",
-        "solution-uses": "pending",
+        "issue-assist-ticket-schema": "passing",
+        "solution-scope": "passing",
+        "needs-update-report": "passing",
+        "update-solution-backend": "passing",
+        "solution-versions-detail": "passing",
+        "update-solution-web": "passing",
+        "scope-aware-ticket-detail": "passing",
+        "solution-uses": "passing",
         "solution-uses-tracker": "pending"
       },
-      "lastUpdated": "2026-12-08T19:58:00.686Z",
+      "lastUpdated": "2026-12-10T18:56:10.402Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "e20b07bdfa01f43eaa0f0af0ac17e42129403bf0"
+        "default": "0a57c441c66ed0ca86591adb92e2aed9f108af25"
       }
     },
     "search": {
@@ -829,13 +829,13 @@
         "kg-web-list": "evaluating",
         "kg-web-detail": "evaluating",
         "kg-web-assign-rename": "evaluating",
-        "kg-web-close": "pending",
+        "kg-web-close": "evaluating",
         "kg-web-live": "pending",
         "kg-adapter-identity": "pending",
         "kg-adapter-solution-links": "pending",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-10T14:46:37.355Z",
+      "lastUpdated": "2026-12-10T15:32:37.162Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
