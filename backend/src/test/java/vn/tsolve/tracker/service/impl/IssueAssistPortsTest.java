@@ -15,6 +15,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import vn.tsolve.common.workspace.WorkingHours;
+import vn.tsolve.common.workspace.WorkspaceSuspension;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.tracker.dto.AutoClose;
 import vn.tsolve.tracker.service.AutoCloseSettings;
@@ -42,6 +44,12 @@ class IssueAssistPortsTest {
 
     @Mock
     private AutomaticCommentPoster automaticCommentPoster;
+
+    @Mock
+    private WorkingHours workingHours;
+
+    @Mock
+    private WorkspaceSuspension workspaceSuspension;
 
     @Mock
     private ProjectRoles projectRoles;
@@ -126,6 +134,38 @@ class IssueAssistPortsTest {
     }
 
     @Test
+    void workingHoursDefaultsToEmptyWhenBeanAbsent_AC_018_7_row_106() {
+        IssueAssistPorts ports = ports(new StaticListableBeanFactory());
+
+        assertThat(ports.workingHours()).isEmpty();
+    }
+
+    @Test
+    void workingHoursDelegatesToBeanWhenPresent_AC_018_7() {
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("workingHours", workingHours);
+
+        assertThat(ports(beans).workingHours()).containsSame(workingHours);
+    }
+
+    @Test
+    void workspaceSuspensionDefaultsToFalseWhenBeanAbsent_AC_018_6_row_106() {
+        IssueAssistPorts ports = ports(new StaticListableBeanFactory());
+
+        assertThat(ports.isWorkspaceSuspended()).isFalse();
+    }
+
+    @Test
+    void workspaceSuspensionDelegatesToBeanWhenPresent_AC_018_6() {
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("workspaceSuspension", workspaceSuspension);
+        given(workspaceSuspension.isSuspended()).willReturn(true);
+
+        assertThat(ports(beans).isWorkspaceSuspended()).isTrue();
+        verify(workspaceSuspension).isSuspended();
+    }
+
+    @Test
     void mapsKnownReasonCodesToFixedEnglishSentences_AC_021_5() {
         assertThat(IssueAssistReasons.text("NO_DONE_TRANSITION"))
                 .isEqualTo("Closing for no response failed: the workflow has no transition to Done.");
@@ -164,6 +204,8 @@ class IssueAssistPortsTest {
                 beans.getBeanProvider(ProjectResolvers.class),
                 beans.getBeanProvider(ResolverJiraAccounts.class),
                 beans.getBeanProvider(AutomaticCommentPoster.class),
+                beans.getBeanProvider(WorkingHours.class),
+                beans.getBeanProvider(WorkspaceSuspension.class),
                 projectRoles);
     }
 }

@@ -3142,3 +3142,4 @@
 {"ts":"2026-12-11T12:47:38.832Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-11T14:39:45.622Z","type":"feature-status","module":"workspace","feature":"working-hours-calculator","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T14:46:49.258Z","type":"feature-status","module":"workspace","feature":"working-hours-calculator","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T14:47:09.567Z","type":"feature-status","module":"tracker","feature":"countdown-schedule","from":"pending","to":"in-progress"}

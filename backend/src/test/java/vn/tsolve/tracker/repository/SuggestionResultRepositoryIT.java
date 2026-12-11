@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.TestPropertySource;
@@ -33,6 +35,7 @@ import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
+import vn.tsolve.tracker.entity.CountdownPause;
 import vn.tsolve.tracker.entity.IssueAssistEvent;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.service.IssueAssistRecorder;
@@ -78,6 +81,9 @@ class SuggestionResultRepositoryIT {
 
     @Autowired
     private IssueAssistEventRepository eventRepository;
+
+    @Autowired
+    private CountdownPauseRepository pauseRepository;
 
     @Autowired
     private IssueAssistRecorder recorder;
@@ -559,6 +565,153 @@ class SuggestionResultRepositoryIT {
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("INSERT INTO tracker_countdown_pause (singleton) VALUES (false)"))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void countdownPauseRepositoryPersistsAndClearsSingletonMarker_AC_018_6() {
+        Instant t1 = Instant.parse("2026-12-14T02:00:00Z");
+        Instant t2 = Instant.parse("2026-12-14T05:00:00Z");
+
+        assertThat(pauseRepository.findBySingletonTrue()).isEmpty();
+
+        CountdownPause pause = CountdownPause.unpaused();
+        pause.markSuspended(t1);
+        pause.markJiraLost(t2);
+        pauseRepository.saveAndFlush(pause);
+
+        CountdownPause loaded = pauseRepository.findBySingletonTrue().orElseThrow();
+        assertThat(loaded.getId()).isNotNull();
+        assertThat(loaded.isSingleton()).isTrue();
+        assertThat(loaded.getSuspendedAt()).isEqualTo(t1);
+        assertThat(loaded.getJiraLostAt()).isEqualTo(t2);
+        assertThat(loaded.getPausedSince()).isEqualTo(t1);
+
+        loaded.clearAll();
+        pauseRepository.saveAndFlush(loaded);
+
+        assertThat(pauseRepository.findBySingletonTrue()).hasValueSatisfying(cleared -> {
+            assertThat(cleared.isPaused()).isFalse();
+            assertThat(cleared.getSuspendedAt()).isNull();
+            assertThat(cleared.getJiraLostAt()).isNull();
+            assertThat(cleared.getPausedSince()).isNull();
+        });
+    }
+
+    @Test
+    void claimsRowConditionallyUntilClaimExpiresAndPreventsOverlap_row_86() {
+        Instant commentedAt = Instant.parse("2026-12-14T01:00:00Z");
+        Instant dueAt = Instant.parse("2026-12-14T02:00:00Z");
+        Instant now = Instant.parse("2026-12-14T02:05:00Z");
+        Instant claimUntil = now.plus(Duration.ofMinutes(12));
+
+        repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(saved.getId(), commentedAt);
+        assertThat(repository.startCountdown(saved.getId(), dueAt)).isEqualTo(1);
+        assertThat(repository.startCountdown(saved.getId(), dueAt.plusSeconds(60)))
+                .isZero();
+
+        // First tick claims the row; an overlapping tick before claim expiry sees 0 rows claimed and skips it.
+        assertThat(repository.claimCountdown(saved.getId(), "REMINDER_DUE", now, claimUntil))
+                .isEqualTo(1);
+        assertThat(repository.claimCountdown(
+                        saved.getId(), "REMINDER_DUE", now.plus(Duration.ofMinutes(5)), claimUntil.plusSeconds(60)))
+                .isZero();
+        assertThat(repository.findDueCountdowns(now.plus(Duration.ofMinutes(5)), PageRequest.of(0, 50)))
+                .isEmpty();
+
+        // Wrong expected state does not claim even after expiry.
+        Instant afterExpiry = claimUntil.plusSeconds(1);
+        assertThat(repository.claimCountdown(
+                        saved.getId(), "CLOSE_DUE", afterExpiry, afterExpiry.plus(Duration.ofMinutes(12))))
+                .isZero();
+
+        // Once expired, a later tick can claim it again.
+        assertThat(repository.findDueCountdowns(afterExpiry, PageRequest.of(0, 50)))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(saved.getId());
+        assertThat(repository.claimCountdown(
+                        saved.getId(), "REMINDER_DUE", afterExpiry, afterExpiry.plus(Duration.ofMinutes(12))))
+                .isEqualTo(1);
+
+        // Recording an attempt increments countdown_attempts and releases the claim.
+        assertThat(repository.recordAttemptAndRelease(saved.getId())).isEqualTo(1);
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getCountdownAttempts()).isEqualTo(1);
+            assertThat(result.getCountdownClaimedUntil()).isNull();
+        });
+    }
+
+    @Test
+    void findsDueCountdownsOldestFirstUpToBatchLimitAndShiftsRunningRows_AC_018_6_row_86() {
+        Instant base = Instant.parse("2026-12-14T02:00:00Z");
+        Instant now = base.plus(Duration.ofHours(2));
+
+        // Seed 60 due rows (reverse insertion order to verify ORDER BY countdown_due_at ASC) plus non-due/stopped rows.
+        for (int i = 59; i >= 0; i--) {
+            Instant due = base.plusSeconds(i * 60L);
+            jdbc.update("""
+                    INSERT INTO suggestion_result (
+                        project_id, jira_issue_key, outcome, countdown_state, countdown_from, countdown_due_at
+                    ) VALUES (?, ?, 'WAITING_FOR_REPORTER', 'REMINDER_DUE', ?, ?)
+                    """, projectId, "ITSUP-DUE-" + i, Timestamp.from(base), Timestamp.from(due));
+        }
+        // Future due row, STOPPED row, FINISHED row, and PENDING row must not appear in findDueCountdowns.
+        jdbc.update("""
+                INSERT INTO suggestion_result (
+                    project_id, jira_issue_key, outcome, countdown_state, countdown_from, countdown_due_at
+                ) VALUES (?, 'ITSUP-FUTURE', 'WAITING_FOR_REPORTER', 'REMINDER_DUE', ?, ?)
+                """, projectId, Timestamp.from(base), Timestamp.from(now.plusSeconds(60)));
+        jdbc.update("""
+                INSERT INTO suggestion_result (
+                    project_id, jira_issue_key, outcome, countdown_state, countdown_from, countdown_due_at
+                ) VALUES (?, 'ITSUP-STOPPED', 'HANDED_TO_PERSON', 'STOPPED', ?, ?)
+                """, projectId, Timestamp.from(base), Timestamp.from(base));
+        jdbc.update("""
+                INSERT INTO suggestion_result (
+                    project_id, jira_issue_key, outcome, countdown_state, countdown_from, countdown_due_at
+                ) VALUES (?, 'ITSUP-FINISHED', 'CLOSED_NO_RESPONSE', 'FINISHED', ?, ?)
+                """, projectId, Timestamp.from(base), Timestamp.from(base));
+        UUID pendingId = jdbc.queryForObject("""
+                INSERT INTO suggestion_result (
+                    project_id, jira_issue_key, outcome, countdown_state, countdown_from
+                ) VALUES (?, 'ITSUP-PENDING', 'WAITING_FOR_REPORTER', 'PENDING', ?)
+                RETURNING suggestion_id
+                """, UUID.class, projectId, Timestamp.from(base));
+
+        List<SuggestionResult> firstBatch = repository.findDueCountdowns(now, PageRequest.of(0, 50));
+        assertThat(firstBatch).hasSize(50);
+        assertThat(firstBatch.get(0).getJiraIssueKey()).isEqualTo("ITSUP-DUE-0");
+        assertThat(firstBatch.get(49).getJiraIssueKey()).isEqualTo("ITSUP-DUE-49");
+
+        // Claiming the first 50 leaves the remaining 10 for the next tick.
+        Instant claimUntil = now.plus(Duration.ofMinutes(12));
+        for (SuggestionResult row : firstBatch) {
+            assertThat(repository.claimCountdown(row.getId(), "REMINDER_DUE", now, claimUntil))
+                    .isEqualTo(1);
+        }
+        List<SuggestionResult> secondBatch = repository.findDueCountdowns(now, PageRequest.of(0, 50));
+        assertThat(secondBatch).hasSize(10);
+        assertThat(secondBatch.get(0).getJiraIssueKey()).isEqualTo("ITSUP-DUE-50");
+        assertThat(secondBatch.get(9).getJiraIssueKey()).isEqualTo("ITSUP-DUE-59");
+
+        // Releasing a claim makes it due again; shiftDueAt and shiftPendingFrom update only their expected states.
+        UUID firstDueId = firstBatch.get(0).getId();
+        assertThat(repository.releaseClaim(firstDueId)).isEqualTo(1);
+        Instant shiftedDue = base.plus(Duration.ofHours(5));
+        Instant shiftedFrom = base.plus(Duration.ofHours(3));
+        assertThat(repository.shiftDueAt(firstDueId, shiftedDue)).isEqualTo(1);
+        assertThat(repository.shiftDueAt(pendingId, shiftedDue)).isZero();
+        assertThat(repository.shiftPendingFrom(pendingId, shiftedFrom)).isEqualTo(1);
+        assertThat(repository.shiftPendingFrom(firstDueId, shiftedFrom)).isZero();
+
+        assertThat(repository.findById(firstDueId)).hasValueSatisfying(result -> {
+            assertThat(result.getCountdownDueAt()).isEqualTo(shiftedDue);
+            assertThat(result.getCountdownClaimedUntil()).isNull();
+        });
+        assertThat(repository.findById(pendingId)).hasValueSatisfying(result -> assertThat(result.getCountdownFrom())
+                .isEqualTo(shiftedFrom));
+        // 60 due + 1 future + 1 pending = 62 running countdowns (STOPPED, FINISHED and null excluded).
+        assertThat(repository.findRunningCountdowns()).hasSize(62);
     }
 
     @Test

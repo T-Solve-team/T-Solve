@@ -1,8 +1,10 @@
 package vn.tsolve.tracker.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -97,4 +99,97 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
              where r.id = :id and r.duplicateDecision is null
             """)
     int markDuplicateDismissed(@Param("id") UUID id);
+
+    /** Pending countdowns waiting to be started once AutoClose is enabled (AC-018.3). */
+    @Query("""
+            select r from SuggestionResult r
+             where r.countdownState = 'PENDING'
+             order by r.countdownFrom asc, r.id asc
+            """)
+    List<SuggestionResult> findPendingCountdowns();
+
+    /** Running countdowns whose due or start times shift when a pause clears (AC-018.6). */
+    @Query("""
+            select r from SuggestionResult r
+             where r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
+             order by r.id asc
+            """)
+    List<SuggestionResult> findRunningCountdowns();
+
+    /** Moves a PENDING countdown to REMINDER_DUE with its working-time due instant (AC-018.1, AC-018.3). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.countdownState = 'REMINDER_DUE', r.countdownDueAt = :dueAt
+             where r.id = :id and r.countdownState = 'PENDING'
+            """)
+    int startCountdown(@Param("id") UUID id, @Param("dueAt") Instant dueAt);
+
+    /** Shifts a PENDING countdown's start reference after a pause clears (AC-018.6). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.countdownFrom = :countdownFrom
+             where r.id = :id and r.countdownState = 'PENDING'
+            """)
+    int shiftPendingFrom(@Param("id") UUID id, @Param("countdownFrom") Instant countdownFrom);
+
+    /** Shifts a REMINDER_DUE or CLOSE_DUE countdown's due instant after a pause clears (AC-018.6). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.countdownDueAt = :countdownDueAt
+             where r.id = :id and r.countdownState in ('REMINDER_DUE', 'CLOSE_DUE')
+            """)
+    int shiftDueAt(@Param("id") UUID id, @Param("countdownDueAt") Instant countdownDueAt);
+
+    /**
+     * Due unclaimed rows ordered oldest due first, bounded by {@code pageable} (at most 50 per tick; edge row 86).
+     */
+    @Query("""
+            select r from SuggestionResult r
+             where r.countdownState in ('REMINDER_DUE', 'CLOSE_DUE')
+               and r.countdownDueAt <= :now
+               and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
+             order by r.countdownDueAt asc, r.id asc
+            """)
+    List<SuggestionResult> findDueCountdowns(@Param("now") Instant now, Pageable pageable);
+
+    /**
+     * Conditionally claims a due row for one tick step so overlapping ticks never handle the same row (edge row 86).
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.countdownClaimedUntil = :claimedUntil
+             where r.id = :id
+               and r.countdownState = :expectedState
+               and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
+            """)
+    int claimCountdown(
+            @Param("id") UUID id,
+            @Param("expectedState") String expectedState,
+            @Param("now") Instant now,
+            @Param("claimedUntil") Instant claimedUntil);
+
+    /** Releases a row's claim without advancing its state or attempt count. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SuggestionResult r set r.countdownClaimedUntil = null where r.id = :id")
+    int releaseClaim(@Param("id") UUID id);
+
+    /** Increments the retry attempt count and releases the claim after a transient or read failure. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.countdownAttempts = r.countdownAttempts + 1,
+                   r.countdownClaimedUntil = null
+             where r.id = :id
+            """)
+    int recordAttemptAndRelease(@Param("id") UUID id);
 }
