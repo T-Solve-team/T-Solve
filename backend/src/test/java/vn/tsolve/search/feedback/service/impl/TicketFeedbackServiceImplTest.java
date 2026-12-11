@@ -79,7 +79,7 @@ class TicketFeedbackServiceImplTest {
     }
 
     @Test
-    void storesFeedbackByInternalTicketIdAndPublishesPublicId_BUG_442() {
+    void storesFeedbackByInternalTicketIdAndPublishesPublicId_BUG_443() {
         SearchTicket ticket = publishedTicket();
         when(tickets.findByPublicId(internalId)).thenReturn(Optional.empty());
         when(tickets.findById(internalId)).thenReturn(Optional.of(ticket));

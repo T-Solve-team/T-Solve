@@ -29,6 +29,7 @@ function showTicket(overrides: Partial<ReviewTicketDetail> = {}) {
     solution: { symptoms: 'Login failed', rootCause: 'Token', resolutionSteps: 'Refresh token' },
     evidence: [],
     lastReviewComment: null,
+    useCount: 0,
     canDecide: false,
     ...overrides,
   };
