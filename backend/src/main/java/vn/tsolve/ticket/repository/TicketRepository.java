@@ -59,6 +59,46 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             """, nativeQuery = true)
     List<UUID> findProjectManagerIds(@Param("projectId") UUID projectId);
 
+    interface ProjectKeyRow {
+        UUID getProjectId();
+
+        String getProjectKey();
+    }
+
+    /** Jira keys of the given Projects, found by either form of the id a Ticket stores (BUG-213). */
+    @Query(value = """
+            select p.public_id as "projectId", p.jira_project_key as "projectKey"
+            from project p
+            where p.public_id in (:projectIds)
+            union
+            select lpad(to_hex(p.project_id), 32, '0')::uuid as "projectId", p.jira_project_key as "projectKey"
+            from project p
+            where lpad(to_hex(p.project_id), 32, '0')::uuid in (:projectIds)
+            """, nativeQuery = true)
+    List<ProjectKeyRow> findProjectKeys(@Param("projectIds") Collection<UUID> projectIds);
+
+    interface ProjectManagerRow {
+        UUID getProjectId();
+
+        UUID getUserId();
+    }
+
+    /** Accounts that manage each given Project, found by either form of the id a Ticket stores. */
+    @Query(value = """
+            select p.public_id as "projectId", m.user_id as "userId"
+            from project_membership m
+            join project p on p.public_id = m.project_id
+            where m.role_in_project = 'PROJECT_MANAGER'
+              and p.public_id in (:projectIds)
+            union
+            select lpad(to_hex(p.project_id), 32, '0')::uuid as "projectId", m.user_id as "userId"
+            from project_membership m
+            join project p on p.public_id = m.project_id
+            where m.role_in_project = 'PROJECT_MANAGER'
+              and lpad(to_hex(p.project_id), 32, '0')::uuid in (:projectIds)
+            """, nativeQuery = true)
+    List<ProjectManagerRow> findProjectManagerIdsByProjectIds(@Param("projectIds") Collection<UUID> projectIds);
+
     /** Whether the Ticket already has an open new version: Draft, Pending review, Changes requested or Expired (D49). */
     @Query("""
             select count(t) > 0 from Ticket t
