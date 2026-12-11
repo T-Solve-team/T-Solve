@@ -158,7 +158,7 @@ class TicketIssueAssistMigrationIT {
     }
 
     @Test
-    void acceptsNewDecisionValuesTicketReportAndSolutionUpdateAuditAction_AC_010_6() {
+    void acceptsNewDecisionValuesTicketReportAndSolutionVersionChangeAuditAction_AC_010_6_AC_013_17() {
         for (String decision : List.of("NEEDS_UPDATE", "STILL_RIGHT")) {
             jdbc.update(
                     "insert into ticket_decision (ticket_id, reviewer, decision) values (?, 'pm', ?)",
@@ -175,7 +175,7 @@ class TicketIssueAssistMigrationIT {
 
         UUID auditId = jdbc.queryForObject("""
                 insert into audit_log_entry (actor_email, action, target_type, target_id, created_at)
-                values ('pm@example.test', 'SOLUTION_UPDATE', 'TICKET', ?, now())
+                values ('pm@example.test', 'SOLUTION_VERSION_CHANGE', 'TICKET', ?, now())
                 returning audit_log_entry_id
                 """, UUID.class, existingTicketId);
         assertThat(auditId).isNotNull();

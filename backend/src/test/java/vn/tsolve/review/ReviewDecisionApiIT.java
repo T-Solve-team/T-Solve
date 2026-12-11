@@ -172,6 +172,11 @@ class ReviewDecisionApiIT {
                 .update(
                         "insert into app_user (id, email, status, created_at) values (?, 'review-manager@example.test', 'ACTIVE', now())",
                         MANAGER);
+        // Ticket Detail needs the global role too, not only the membership row (BUG-442)
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "insert into user_role(user_id, role, assigned_at) values (?, 'PROJECT_MANAGER', now())",
+                        MANAGER);
         var own = TwoTenantDatabases.tenantA();
         Long department = own.queryForObject(
                 "insert into department(name, public_id) values ('Review decision IT', ?) returning department_id",
@@ -182,6 +187,11 @@ class ReviewDecisionApiIT {
                     "insert into project(department_id, jira_project_key, public_id) values (?, ?, ?)",
                     department,
                     "RD-" + project.getLeastSignificantBits(),
+                    project);
+            // Ticket Detail reads a non-Published ticket's Project Manager from project_membership (AC-008.2)
+            own.update(
+                    "insert into project_membership(user_id, project_id, role_in_project) values (?, ?, 'PROJECT_MANAGER')",
+                    MANAGER,
                     project);
         }
         for (JdbcTemplate db : List.of(TwoTenantDatabases.tenantA(), TwoTenantDatabases.tenantB())) {
