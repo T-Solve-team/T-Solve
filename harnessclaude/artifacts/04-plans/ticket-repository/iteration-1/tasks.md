@@ -697,14 +697,16 @@ Design: master design section "Change 2026-12-09"; planning decisions U1–U6 ar
 **Feature:** scope-aware-ticket-detail
 **Description:** New `TicketOpenAccess.mayOpen(accountId, ticket)` (U1) with the three scope branches of AC-008.1 and
 the Department of the Ticket's Project read at every call (D54); `TicketReviewReadServiceImpl.detail` and
-`visibleVersions` use it. Changeset of U6 (part of `074-ticket-solution-use.sql`, or its own if Task 40 lands later):
+`visibleVersions` use it, and so does `TicketReportServiceImpl.report`, whose Department-only copy of the rule goes
+(AC-012.1, AC-012.3; Task 35 review). `mayOpen` also lets the writer of an open new version (D49) read the Ticket it
+replaces (AC-008.2 of 09/12; Task 38 review): the update assignee then reads the old Ticket's reports in the Draft editor. Changeset of U6 (part of `078-ticket-solution-use.sql`, or its own if Task 40 lands later):
 `SOLUTION_UPDATE` → `SOLUTION_VERSION_CHANGE` in the CHECK and in existing audit rows, detail key `operation` → `step`;
 `AuditAction` and `UpdateSolutionServiceImpl` follow (CREATE, SAVE, SUBMIT, ABANDON) (AC-013.17). OpenAPI text and the
 generated client follow.
 **Files:**
-- Create: `T/service/TicketOpenAccess.java`, `T/service/impl/TicketOpenAccessImpl.java`, `backend/src/main/resources/db/changelog/changes/074-ticket-solution-use.sql`
-- Modify: `db.changelog-master.xml`, `T/service/impl/TicketReviewReadServiceImpl.java`, `T/service/impl/UpdateSolutionServiceImpl.java`, `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`, `frontend/openapi/tsolve-api.yaml`
-- Test: `TT/assist/TicketOpenAccessTest.java` (AC-008.1: DEPARTMENT allowed / refused, COMPANY any Department, PROJECT Resolver, PM, outsider), `TT/assist/ScopeTicketDetailIT.java` (AC-008.1 through `GET /tickets/{id}`), `TT/assist/UpdateSolutionAuditIT.java` (AC-013.17 action and `step`), `TT/assist/AuditActionRenameMigrationIT.java` (U6: an old row is relabelled)
+- Create: `T/service/TicketOpenAccess.java`, `T/service/impl/TicketOpenAccessImpl.java`, `backend/src/main/resources/db/changelog/changes/078-ticket-solution-use.sql`
+- Modify: `db.changelog-master.xml`, `T/service/impl/TicketReviewReadServiceImpl.java`, `T/service/impl/TicketReportServiceImpl.java`, `T/service/impl/UpdateSolutionServiceImpl.java`, `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`, `frontend/openapi/tsolve-api.yaml`
+- Test: `TT/assist/TicketOpenAccessTest.java` (AC-008.1: DEPARTMENT allowed / refused, COMPANY any Department, PROJECT Resolver, PM, outsider), `TT/assist/ScopeTicketDetailIT.java` (AC-008.1 through `GET /tickets/{id}`; AC-008.2: the writer of the open new version reads the old Ticket, and loses it once that version is Published or Rejected), `TT/assist/TicketReportApiIT.java` (AC-012.1 / AC-012.3: COMPANY ticket from another Department → 201, PROJECT ticket by a Department Resolver outside the Project → 403), `SolutionScopeDetailIT.java` (invert or drop `keepsDepartmentAccessRuleForCompanyScopeTicketDetail_AC_011_5`), `TT/assist/UpdateSolutionAuditIT.java` (AC-013.17 action and `step`), `TT/assist/AuditActionRenameMigrationIT.java` (U6: an old row is relabelled)
 **Dependencies:** Task 33
 **Estimated size:** medium
 
@@ -721,8 +723,8 @@ generated client follow.
 (AC-014.6). Ticket Detail returns `useCount` (U5) and the web app shows "Used N times" (AC-014.5). The stand-ins of
 dashboard-audit and knowledge-gap give way to these beans (`@ConditionalOnMissingBean` on their side).
 **Files:**
-- Create: `T/service/SolutionUseRecorder.java`, `T/service/SolutionUses.java`, `T/service/SolutionUse.java`, `T/service/GapSolutionLinks.java`, `T/service/impl/SolutionUseServiceImpl.java`, `T/entity/SolutionUseEntry.java`, `T/repository/SolutionUseRepository.java`, `T/exception/SolutionNotUsableException.java`
-- Modify: `074-ticket-solution-use.sql` (the table), `T/service/impl/TicketReviewReadServiceImpl.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`
+- Create: `T/service/SolutionUseRecorder.java`, `T/service/SolutionUses.java`, `T/service/SolutionUse.java`, `T/service/impl/SolutionUseServiceImpl.java` (also implements knowledge-gap's own port `vn.tsolve.knowledgegap.service.GapSolutionLinks`, which it reads through `ObjectProvider`; no second interface — user decision 10/12), `T/entity/SolutionUseEntry.java`, `T/repository/SolutionUseRepository.java`, `T/exception/SolutionNotUsableException.java`
+- Modify: `078-ticket-solution-use.sql` (the table), `T/service/impl/TicketReviewReadServiceImpl.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`
 - Test: `TT/assist/SolutionUseRecorderIT.java` (AC-014.1, AC-014.2, U3 replace), `TT/assist/SolutionUsesIT.java` (AC-014.4), `TT/assist/SolutionUseCountIT.java` (AC-014.5), `TT/assist/GapSolutionLinksIT.java` (AC-014.6), `TT/assist/SolutionUseMigrationIT.java` (AC-014.7: columns, unique issue key, no text column), `ReviewTicketDetail.test.tsx` (AC-014.5 "Used N times")
 **Dependencies:** Task 39
 **Estimated size:** medium

@@ -44,6 +44,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -669,7 +670,9 @@ class KnowledgeGapCloseIT {
     @TestConfiguration(proxyBeanMethods = false)
     static class Fixtures {
 
+        // Primary over ticket-repository's SolutionUseServiceImpl, the production port (Task 40).
         @Bean
+        @Primary
         GapSolutionLinks knowledgeGapCloseSolutionLinks() {
             return (accountId, solutionId) ->
                     OPEN_SOLUTION_ID.equals(solutionId) ? Optional.of("VPN Reconnect Solution") : Optional.empty();
