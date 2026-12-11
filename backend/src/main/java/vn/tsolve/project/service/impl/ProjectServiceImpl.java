@@ -355,4 +355,10 @@ public class ProjectServiceImpl implements ProjectService {
                 .findByJiraProjectKeyAndStatus(jiraProjectKey, ProjectStatus.ACTIVE)
                 .map(Project::getPublicId);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> findDepartmentPublicId(UUID projectId) {
+        return links.readProject(projectId).map(ProjectResponse::departmentId);
+    }
 }

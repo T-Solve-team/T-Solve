@@ -3,6 +3,7 @@ package vn.tsolve.ai.client;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,6 +17,7 @@ class AiStartupTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withBean(ObjectMapper.class)
+            .withBean(SimpleMeterRegistry.class)
             .withUserConfiguration(
                     OllamaHttp.class,
                     OllamaLlmClient.class,
