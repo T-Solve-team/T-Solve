@@ -263,4 +263,28 @@ class WorkingTimeCalculatorTest {
         assertThatThrownBy(() -> new WorkingHoursSettings(LocalTime.of(8, 0), LocalTime.of(17, 0), source, null))
                 .isInstanceOf(NullPointerException.class);
     }
+
+    @Test
+    void halfHourWindowLostToADstGapStillTerminates_AC_018_7() {
+        // Sunday-only, 02:30-03:00 in Berlin: the spring change Sunday's window falls in the DST gap and counts zero.
+        WorkingHoursSettings settings =
+                new WorkingHoursSettings(LocalTime.of(2, 30), LocalTime.of(3, 0), EnumSet.of(DayOfWeek.SUNDAY), BERLIN);
+        Instant from = berlin(2026, 1, 5, 0, 0);
+        Duration workingTime = Duration.ofHours(27);
+
+        Instant result = WorkingTimeCalculator.plus(settings, from, workingTime);
+
+        ZonedDateTime local = result.atZone(BERLIN);
+        assertThat(local.getDayOfWeek()).isEqualTo(DayOfWeek.SUNDAY);
+        assertThat(local.toLocalTime()).isEqualTo(LocalTime.of(3, 0));
+        assertThat(WorkingTimeCalculator.between(settings, from, result)).isEqualTo(workingTime);
+    }
+
+    @Test
+    void workingTimeBeyondTenYearsIsRefused_AC_018_5() {
+        Instant from = hcmc(2026, 12, 11, 16, 0);
+
+        assertThatThrownBy(() -> WorkingTimeCalculator.plus(DEFAULT, from, Duration.ofSeconds(Long.MAX_VALUE)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

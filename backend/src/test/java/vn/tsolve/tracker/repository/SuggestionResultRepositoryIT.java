@@ -2,6 +2,8 @@ package vn.tsolve.tracker.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -13,6 +15,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -23,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,15 +38,24 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import vn.tsolve.common.workspace.WorkingHours;
+import vn.tsolve.common.workspace.WorkingHoursSettings;
 import vn.tsolve.identity.signin.SignInTestFixtures;
+import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.entity.CountdownPause;
 import vn.tsolve.tracker.entity.IssueAssistEvent;
 import vn.tsolve.tracker.entity.SuggestionResult;
+import vn.tsolve.tracker.repository.SuggestionResultRepository.PendingCountdown;
+import vn.tsolve.tracker.repository.SuggestionResultRepository.RunningCountdown;
+import vn.tsolve.tracker.service.CountdownService;
 import vn.tsolve.tracker.service.IssueAssistRecorder;
+import vn.tsolve.tracker.service.impl.CountdownTestFactory;
+import vn.tsolve.workspace.hours.WorkingTimeCalculator;
 
 /**
  * What only PostgreSQL can show: the UUID keys, the JSONB write and the conditional update that guards a second run.
@@ -87,6 +104,9 @@ class SuggestionResultRepositoryIT {
 
     @Autowired
     private IssueAssistRecorder recorder;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     private UUID projectId;
     private SuggestionResult saved;
@@ -712,6 +732,170 @@ class SuggestionResultRepositoryIT {
                 .isEqualTo(shiftedFrom));
         // 60 due + 1 future + 1 pending = 62 running countdowns (STOPPED, FINISHED and null excluded).
         assertThat(repository.findRunningCountdowns()).hasSize(62);
+    }
+
+    @Test
+    void resumeShiftsOnlyOnceForTwoTicks_AC_018_6() throws Exception {
+        // Paused Mon 09:00 -> resumed Mon 13:00 Asia/Ho_Chi_Minh (+07:00): 4 working hours.
+        Instant pausedAt = Instant.parse("2026-12-14T02:00:00Z");
+        Instant resumeAt = Instant.parse("2026-12-14T06:00:00Z");
+        Instant originalDue = Instant.parse("2026-12-14T04:00:00Z"); // Mon 11:00 (+07:00)
+        Instant originalFrom = Instant.parse("2026-12-14T01:30:00Z"); // Mon 08:30 (+07:00)
+        WorkingHours workingHours = new WorkingHours() {
+            @Override
+            public WorkingHoursSettings current() {
+                return WorkingHoursSettings.DEFAULT;
+            }
+
+            @Override
+            public Instant plus(Instant from, Duration workingTime) {
+                return WorkingTimeCalculator.plus(WorkingHoursSettings.DEFAULT, from, workingTime);
+            }
+
+            @Override
+            public Duration between(Instant from, Instant to) {
+                return WorkingTimeCalculator.between(WorkingHoursSettings.DEFAULT, from, to);
+            }
+        };
+        Duration expectedShift = workingHours.between(pausedAt, resumeAt);
+        Instant expectedDue = workingHours.plus(originalDue, expectedShift);
+        Instant expectedFrom = workingHours.plus(originalFrom, expectedShift);
+
+        repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(saved.getId(), pausedAt);
+        repository.startCountdown(saved.getId(), originalDue);
+
+        SuggestionResult pendingRow = repository.saveAndFlush(
+                new SuggestionResult(projectId, "ITSUP-2", "Wifi drops", "Needs reset.", pausedAt));
+        repository.updateOutcome(pendingRow.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(pendingRow.getId(), originalFrom);
+
+        pauseRepository.saveAndFlush(new CountdownPause(null, pausedAt, pausedAt));
+
+        JiraAccount account =
+                new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
+        TicketTrackerClient jira = mock(TicketTrackerClient.class);
+        CyclicBarrier bothProbed = new CyclicBarrier(2);
+        doAnswer(inv -> {
+                    bothProbed.await(10, TimeUnit.SECONDS);
+                    return "bot-account-id";
+                })
+                .when(jira)
+                .selfAccountId(account);
+        CountdownService countdown =
+                CountdownTestFactory.withRealTransactions(applicationContext, workingHours, account, jira);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = pool.submit(() -> countdown.tick(resumeAt));
+            Future<?> second = pool.submit(() -> countdown.tick(resumeAt));
+            first.get(15, TimeUnit.SECONDS);
+            second.get(15, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(pauseRepository.findBySingletonTrue()).hasValueSatisfying(cleared -> {
+            assertThat(cleared.isPaused()).isFalse();
+            assertThat(cleared.getSuspendedAt()).isNull();
+            assertThat(cleared.getJiraLostAt()).isNull();
+            assertThat(cleared.getPausedSince()).isNull();
+        });
+        assertThat(repository.findById(saved.getId()))
+                .hasValueSatisfying(
+                        result -> assertThat(result.getCountdownDueAt()).isEqualTo(expectedDue));
+        assertThat(repository.findById(pendingRow.getId()))
+                .hasValueSatisfying(
+                        result -> assertThat(result.getCountdownFrom()).isEqualTo(expectedFrom));
+    }
+
+    @Test
+    void claimSkipsAnAnsweredRow_row_86() {
+        Instant commentedAt = Instant.parse("2026-12-14T01:00:00Z");
+        Instant dueAt = Instant.parse("2026-12-14T02:00:00Z");
+        Instant now = Instant.parse("2026-12-14T02:05:00Z");
+        Instant claimUntil = now.plus(Duration.ofMinutes(12));
+
+        repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(saved.getId(), commentedAt);
+        repository.startCountdown(saved.getId(), dueAt);
+
+        assertThat(repository.findDueCountdowns(now, PageRequest.of(0, 50)))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(saved.getId());
+
+        // Row answered between select and claim: even while countdown_state is still REMINDER_DUE, claim refuses it.
+        repository.updateOutcome(saved.getId(), IssueOutcome.SOLVED_AUTOMATICALLY);
+        assertThat(repository.claimCountdown(saved.getId(), "REMINDER_DUE", now, claimUntil))
+                .isZero();
+        assertThat(repository.findById(saved.getId()))
+                .hasValueSatisfying(
+                        result -> assertThat(result.getCountdownClaimedUntil()).isNull());
+
+        // Row shifted past now between select and claim: claim also refuses it.
+        SuggestionResult shifted = repository.saveAndFlush(
+                new SuggestionResult(projectId, "ITSUP-SHIFTED", "Printer offline", "Restarted.", commentedAt));
+        repository.updateOutcome(shifted.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(shifted.getId(), commentedAt);
+        repository.startCountdown(shifted.getId(), dueAt);
+        assertThat(repository.findDueCountdowns(now, PageRequest.of(0, 50)))
+                .extracting(SuggestionResult::getId)
+                .contains(shifted.getId());
+
+        repository.shiftDueAt(shifted.getId(), now.plus(Duration.ofHours(1)));
+        assertThat(repository.claimCountdown(shifted.getId(), "REMINDER_DUE", now, claimUntil))
+                .isZero();
+        assertThat(repository.findById(shifted.getId()))
+                .hasValueSatisfying(
+                        result -> assertThat(result.getCountdownClaimedUntil()).isNull());
+    }
+
+    @Test
+    void pagesPendingCountdownsByIdCursorWithProjection_AC_018_3() {
+        Instant base = Instant.parse("2026-12-14T02:00:00Z");
+        Instant dueAt = base.plus(Duration.ofHours(8));
+        SuggestionResult second =
+                repository.saveAndFlush(new SuggestionResult(projectId, "ITSUP-2", "Summary 2", "Desc 2", base));
+        SuggestionResult third =
+                repository.saveAndFlush(new SuggestionResult(projectId, "ITSUP-3", "Summary 3", "Desc 3", base));
+        for (SuggestionResult row : List.of(saved, second, third)) {
+            repository.updateOutcome(row.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+            repository.markCountdownPending(row.getId(), base);
+        }
+
+        List<PendingCountdown> firstPage = repository.findPendingCountdowns(PageRequest.of(0, 2));
+        assertThat(firstPage).hasSize(2).allSatisfy(row -> {
+            assertThat(row.getId()).isNotNull();
+            assertThat(row.getProjectId()).isEqualTo(projectId);
+            assertThat(row.getJiraIssueKey()).startsWith("ITSUP-");
+            assertThat(row.getOutcome()).isEqualTo(IssueOutcome.WAITING_FOR_REPORTER);
+            assertThat(row.getCountdownFrom()).isEqualTo(base);
+        });
+
+        // Start the first page's rows so they leave PENDING mid-scan; the id cursor must still reach the 3rd row.
+        for (PendingCountdown row : firstPage) {
+            assertThat(repository.startCountdown(row.getId(), dueAt)).isEqualTo(1);
+        }
+        UUID lastId = firstPage.get(firstPage.size() - 1).getId();
+        List<PendingCountdown> secondPage = repository.findPendingCountdownsAfter(lastId, PageRequest.of(0, 2));
+        assertThat(secondPage).singleElement().satisfies(row -> {
+            assertThat(row.getId())
+                    .isNotIn(firstPage.get(0).getId(), firstPage.get(1).getId());
+            assertThat(row.getProjectId()).isEqualTo(projectId);
+            assertThat(row.getOutcome()).isEqualTo(IssueOutcome.WAITING_FOR_REPORTER);
+            assertThat(row.getCountdownFrom()).isEqualTo(base);
+        });
+
+        List<RunningCountdown> running = repository.findRunningCountdowns();
+        assertThat(running).hasSize(3);
+        assertThat(running)
+                .filteredOn(r -> "REMINDER_DUE".equals(r.getCountdownState()))
+                .hasSize(2)
+                .allSatisfy(r -> assertThat(r.getCountdownDueAt()).isEqualTo(dueAt));
+        assertThat(running)
+                .filteredOn(r -> "PENDING".equals(r.getCountdownState()))
+                .singleElement()
+                .satisfies(r -> assertThat(r.getCountdownFrom()).isEqualTo(base));
     }
 
     @Test
