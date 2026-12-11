@@ -84,7 +84,7 @@ class TicketReportServiceTest {
                                 TicketDecision.Decision.NEEDS_UPDATE,
                                 "Helpful rate fell below threshold",
                                 NOW));
-        verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(a.getId(), b.getId())));
+        verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(a.getId(), b.getId()), NOW));
         verifyNoInteractions(reports);
     }
 
@@ -100,7 +100,7 @@ class TicketReportServiceTest {
                 .extracting("ticketId", "reviewerId", "reviewer", "decision", "feedback", "decidedAt")
                 .containsExactly(tuple(
                         a.getId(), REVIEWER, null, TicketDecision.Decision.NEEDS_UPDATE, "Wrong suggestion", NOW));
-        verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(a.getId())));
+        verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(a.getId()), NOW));
     }
 
     @ParameterizedTest
@@ -218,6 +218,7 @@ class TicketReportServiceTest {
         assertThat(published.getStatus()).isEqualTo(TicketStatus.NEEDS_UPDATE);
         verify(reports).save(any());
         verify(decisions).save(any());
+        verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(published.getId()), NOW));
     }
 
     @SuppressWarnings("unchecked")

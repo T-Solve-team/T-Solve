@@ -11,18 +11,25 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationService;
 import vn.tsolve.ticket.dto.NeedsUpdateNotice;
+import vn.tsolve.ticket.entity.Ticket;
+import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.event.TicketsNeedUpdateEvent;
+import vn.tsolve.ticket.repository.TicketDecisionRepository;
+import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.service.NeedsUpdateNotices;
+import vn.tsolve.ticket.service.impl.NeedsUpdateNoticesImpl;
 
 class NeedsUpdateNotifierTest {
 
@@ -42,9 +49,9 @@ class NeedsUpdateNotifierTest {
     @Test
     void AC_001_1_mapsNeedsUpdateToNotifyForAuthorAndManagers() {
         UUID id = UUID.randomUUID();
-        when(notices.of(List.of(id))).thenReturn(List.of(notice(id, writer, "Low helpful rate: 2 of 6")));
+        when(notices.of(List.of(id), movedAt)).thenReturn(List.of(notice(id, writer, "Low helpful rate: 2 of 6")));
 
-        notifier.onTicketsNeedUpdate(new TicketsNeedUpdateEvent(List.of(id)));
+        notifier.onTicketsNeedUpdate(new TicketsNeedUpdateEvent(List.of(id), movedAt));
 
         ArgumentCaptor<NotificationTarget> target = ArgumentCaptor.forClass(NotificationTarget.class);
         verify(notifications)
@@ -62,9 +69,9 @@ class NeedsUpdateNotifierTest {
     @Test
     void AC_001_1_aTicketWithoutWriterNotifiesOnlyManagers() {
         UUID id = UUID.randomUUID();
-        when(notices.of(List.of(id))).thenReturn(List.of(notice(id, null, null)));
+        when(notices.of(List.of(id), movedAt)).thenReturn(List.of(notice(id, null, null)));
 
-        notifier.onTicketsNeedUpdate(new TicketsNeedUpdateEvent(List.of(id)));
+        notifier.onTicketsNeedUpdate(new TicketsNeedUpdateEvent(List.of(id), movedAt));
 
         verify(notifications)
                 .notify(eq(Set.of(manager)), eq(NotificationType.SOLUTION_NEEDS_UPDATE), any(), eq(null), any());
@@ -74,12 +81,54 @@ class NeedsUpdateNotifierTest {
     void AC_001_5_aFailureForOneTicketDoesNotStopTheOthersOrEscape() {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        when(notices.of(List.of(first, second)))
+        when(notices.of(List.of(first, second), movedAt))
                 .thenReturn(List.of(notice(first, writer, "a"), notice(second, writer, "b")));
         doThrow(new IllegalArgumentException("boom")).when(notifications).notify(any(), any(), any(), eq("a"), any());
 
-        notifier.onTicketsNeedUpdate(new TicketsNeedUpdateEvent(List.of(first, second)));
+        notifier.onTicketsNeedUpdate(new TicketsNeedUpdateEvent(List.of(first, second), movedAt));
 
         verify(notifications, times(2)).notify(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void usesTheMoveTimeCarriedByTheEventAsTheKey_BUG_445() {
+        UUID id = UUID.randomUUID();
+        UUID projectId = UUID.randomUUID();
+        Instant laterUpdatedAt = movedAt.plusSeconds(300);
+        Ticket ticket = Ticket.manual(
+                "SRC-445",
+                projectId,
+                null,
+                "Login restored",
+                null,
+                "Linh",
+                writer,
+                null,
+                new Ticket.Solution("s", "r", "steps", null, null));
+        ReflectionTestUtils.setField(ticket, "id", id);
+        ticket.moveTo(TicketStatus.NEEDS_UPDATE, movedAt);
+        ticket.assignUpdate(UUID.randomUUID(), laterUpdatedAt);
+        assertThat(ticket.getUpdatedAt()).isEqualTo(laterUpdatedAt);
+
+        TicketRepository ticketRepository = mock(TicketRepository.class);
+        TicketDecisionRepository decisionRepository = mock(TicketDecisionRepository.class);
+        when(ticketRepository.findAllById(List.of(id))).thenReturn(List.of(ticket));
+        when(ticketRepository.findProjectManagerIds(projectId)).thenReturn(List.of(manager));
+        when(ticketRepository.findProjectKey(projectId)).thenReturn(Optional.of("HELP"));
+        when(decisionRepository.findNewestNeedsUpdateReason(id)).thenReturn(Optional.of("Outdated"));
+
+        NeedsUpdateNotices realNotices = new NeedsUpdateNoticesImpl(ticketRepository, decisionRepository);
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        NeedsUpdateNotifier wired = new NeedsUpdateNotifier(notifications, realNotices, transactions);
+
+        wired.onTicketsNeedUpdate(new TicketsNeedUpdateEvent(List.of(id), movedAt));
+
+        verify(notifications)
+                .notify(
+                        eq(Set.of(writer, manager)),
+                        eq(NotificationType.SOLUTION_NEEDS_UPDATE),
+                        any(),
+                        eq("Outdated"),
+                        eq("needs-update:" + movedAt));
     }
 }
