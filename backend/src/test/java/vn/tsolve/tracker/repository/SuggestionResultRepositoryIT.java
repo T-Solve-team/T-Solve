@@ -715,6 +715,45 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void marksClosedNoResponseOnceAndNeverOverwritesReporterAnswer_AC_018_2_row_93() {
+        Instant claimedUntil = Instant.parse("2026-12-16T02:12:00Z");
+        Instant closedAt = Instant.parse("2026-12-16T02:00:00Z");
+        Instant answeredAt = Instant.parse("2026-12-16T01:59:00Z");
+
+        jdbc.update("""
+                UPDATE suggestion_result
+                   SET outcome = 'WAITING_FOR_REPORTER',
+                       countdown_state = 'CLOSE_DUE',
+                       countdown_claimed_until = ?
+                 WHERE suggestion_id = ?
+                """, Timestamp.from(claimedUntil), saved.getId());
+
+        assertThat(repository.markClosedNoResponse(saved.getId(), closedAt)).isEqualTo(1);
+        assertThat(repository.markClosedNoResponse(saved.getId(), closedAt.plusSeconds(60)))
+                .isZero();
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.CLOSED_NO_RESPONSE);
+            assertThat(result.getClosedAt()).isEqualTo(closedAt);
+            assertThat(result.getCountdownState()).isEqualTo("FINISHED");
+            assertThat(result.getCountdownClaimedUntil()).isNull();
+        });
+
+        UUID solvedRowId = jdbc.queryForObject("""
+                INSERT INTO suggestion_result (
+                    project_id, jira_issue_key, outcome, countdown_state, closed_at
+                ) VALUES (?, 'ITSUP-SOLVED', 'SOLVED_AUTOMATICALLY', 'STOPPED', ?)
+                RETURNING suggestion_id
+                """, UUID.class, projectId, Timestamp.from(answeredAt));
+
+        assertThat(repository.markClosedNoResponse(solvedRowId, closedAt)).isZero();
+        assertThat(repository.findById(solvedRowId)).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.SOLVED_AUTOMATICALLY);
+            assertThat(result.getClosedAt()).isEqualTo(answeredAt);
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+        });
+    }
+
+    @Test
     void changeset075PreservesExistingSuggestionRowsWithNullOutcome_AC_021_6() throws Exception {
         String dbName = "tracker_075_upgrade_it";
         try (Connection admin = DriverManager.getConnection(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword());
