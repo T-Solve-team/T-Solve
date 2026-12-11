@@ -414,11 +414,11 @@
         "managed-projects": "passing",
         "issue-classification": "pending",
         "suggestion-wrong-mark": "evaluating",
-        "issue-assist-api": "pending",
-        "issue-assist-screen": "pending",
+        "issue-assist-api": "in-progress",
+        "issue-assist-screen": "in-progress",
         "suggestion-accuracy": "pending"
       },
-      "lastUpdated": "2026-12-09T09:31:42.401Z",
+      "lastUpdated": "2026-12-10T16:50:47.646Z",
       "branch": "feat/triage",
       "repos": [
         "default"
