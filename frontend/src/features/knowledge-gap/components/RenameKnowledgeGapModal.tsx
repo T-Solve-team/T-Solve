@@ -1,4 +1,4 @@
-import { Form, Input } from 'antd';
+import { Form, Input, type FormRule } from 'antd';
 import { useRef } from 'react';
 import {
   isUnauthorizedError,
@@ -11,6 +11,21 @@ import { FormField, FormModal } from '@/shared/ui';
 import { useRenameKnowledgeGapAction } from '../hooks/useKnowledgeGapActions';
 
 const TITLE_MAX = 120;
+
+function countCodePoints(text: string): number {
+  return [...text].length;
+}
+
+function maxCodePoints(label: string, max: number): FormRule {
+  return {
+    validator: (_rule, value: unknown) => {
+      if (typeof value !== 'string') return Promise.resolve();
+      return countCodePoints(value.trim()) <= max
+        ? Promise.resolve()
+        : Promise.reject(new Error(msg('MSG02', { field_name: label, max_length: max })));
+    },
+  };
+}
 
 type RenameKnowledgeGapModalProps = {
   gap: Pick<KnowledgeGapDetail, 'id' | 'title'>;
@@ -85,9 +100,12 @@ export function RenameKnowledgeGapModal({ gap, isOpen, onClose }: RenameKnowledg
         name="title"
         label="Title"
         initialValue={gap.title}
-        rules={[rules.required('Title'), rules.maxLength('Title', TITLE_MAX)]}
+        rules={[rules.required('Title'), maxCodePoints('Title', TITLE_MAX)]}
       >
-        <Input count={{ show: true, max: TITLE_MAX }} disabled={rename.isPending} />
+        <Input
+          count={{ show: true, max: TITLE_MAX, strategy: countCodePoints }}
+          disabled={rename.isPending}
+        />
       </FormField>
     </FormModal>
   );

@@ -97,6 +97,50 @@ describe('RenameKnowledgeGapModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('120 emoji pass and 121 show MSG02 (BUG-446)', async () => {
+    const user = userEvent.setup();
+    const submittedBodies: RenameKnowledgeGapRequest[] = [];
+    server.use(
+      http.put('*/api/v1/knowledge-gaps/:gapId/title', async ({ request }) => {
+        submittedBodies.push((await request.clone().json()) as RenameKnowledgeGapRequest);
+        return undefined;
+      }),
+    );
+
+    const onClose = vi.fn();
+    renderWithProviders(
+      <RenameKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
+      { role: 'PROJECT_MANAGER' },
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Rename' });
+    const titleInput = within(dialog).getByLabelText('Title');
+
+    const title121Emoji = '🚀'.repeat(121);
+    await user.clear(titleInput);
+    await user.paste(title121Emoji);
+    expect(titleInput).toHaveValue(title121Emoji);
+    expect(within(dialog).getByText(/^121\s*\/\s*120$/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(
+      await within(dialog).findByText(msg('MSG02', { field_name: 'Title', max_length: 120 })),
+    ).toBeInTheDocument();
+    expect(submittedBodies).toHaveLength(0);
+    expect(onClose).not.toHaveBeenCalled();
+
+    const title120Emoji = '🚀'.repeat(120);
+    await user.clear(titleInput);
+    await user.paste(title120Emoji);
+    expect(titleInput).toHaveValue(title120Emoji);
+    expect(within(dialog).getByText(/^120\s*\/\s*120$/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(submittedBodies).toEqual([{ title: title120Emoji }]);
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+  });
+
   it('AC-010.5 disables Save while rename is pending and prevents duplicate submits', async () => {
     const user = userEvent.setup();
     let calls = 0;
