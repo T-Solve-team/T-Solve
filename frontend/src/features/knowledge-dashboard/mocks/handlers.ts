@@ -3,10 +3,11 @@ import { delay, http, HttpResponse, type HttpHandler } from 'msw';
 import type { DashboardOptions, KnowledgeDashboard, Rate } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { getDevUser } from '@/shared/auth';
-import { dashboardRange, presetRange } from '../hooks/useDashboardFilters';
+import { dashboardRange, dashboardToday, presetRange } from '../hooks/useDashboardFilters';
 
 const IT = '00000000-0000-4000-8000-0000000000d1';
 const HR = '00000000-0000-4000-8000-0000000000d2';
+const ITSUP = '00000000-0000-4000-8000-000000000101';
 /** The backend accepts only the canonical 8-4-4-4-12 form, in either case. */
 const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPTIONS: DashboardOptions = {
@@ -15,7 +16,7 @@ const OPTIONS: DashboardOptions = {
     { departmentId: HR, name: 'HR' },
   ],
   projects: [
-    { projectId: '00000000-0000-4000-8000-000000000101', departmentId: IT, name: 'ITSUP' },
+    { projectId: ITSUP, departmentId: IT, name: 'ITSUP' },
     { projectId: '00000000-0000-4000-8000-000000000102', departmentId: IT, name: 'ITNET' },
     { projectId: '00000000-0000-4000-8000-000000000201', departmentId: HR, name: 'HRHELP' },
   ],
@@ -97,6 +98,28 @@ export const handlers: HttpHandler[] = [
         };
       });
     const count = projects.length;
+    // Exercise the three nightly states through the existing scope filters.
+    const hasRun = departmentId !== HR;
+    const lastRunFailed = departmentId === IT;
+    const today = dashboardToday();
+    const ranTonight = dayjs().isAfter(dayjs(`${today}T02:10:00+07:00`));
+    const runDay = dayjs(today).subtract(Number(!ranTonight) + Number(lastRunFailed), 'day');
+    const lastSuccessAt = hasRun ? `${runDay.format('YYYY-MM-DD')}T02:10:00+07:00` : null;
+    const countedThrough = hasRun ? runDay.subtract(3, 'day').format('YYYY-MM-DD') : null;
+    const countedTo = countedThrough && countedThrough < period.to ? countedThrough : period.to;
+    const countedDays = hasRun ? Math.max(0, dayjs(countedTo).diff(period.from, 'day') + 1) : 0;
+    const conversationDays = departmentId ? countedDays : countedDays * 2;
+
+    const hasBaseline = hasRun && projects.some(({ projectId }) => projectId === ITSUP);
+    const baselineHours = 9.1;
+    const currentHoursWithBaseline = 7.4;
+    const totalMttrHours = hasBaseline ? currentHoursWithBaseline + (count - 1) * 8.4 : count * 8.4;
+    const mttrHours = hasRun && count > 0 ? Number((totalMttrHours / count).toFixed(1)) : null;
+    const projectsWithoutBaseline = projects
+      .filter(({ projectId }) => !hasRun || projectId !== ITSUP)
+      .map(({ projectId, name }) => ({ projectId, name }));
+    const thresholdChanged = dayjs(today).subtract(5, 'day').format('YYYY-MM-DD');
+    const showThresholdChange = thresholdChanged >= period.from && thresholdChanged <= period.to;
     return HttpResponse.json<KnowledgeDashboard>({
       period: { from: period.from, to: period.to },
       options,
@@ -149,31 +172,36 @@ export const handlers: HttpHandler[] = [
       },
       knowledgeGaps: { openTopics: departmentId ? 3 : 6 },
       issueAssist: {
-        withAutomaticComment: count * 10,
-        solvedAutomatically: rate(count * 7, count * 10),
-        closedNoResponse: rate(count, count * 10),
-        handedToPerson: rate(count, count * 10),
-        waiting: rate(count, count * 10),
-        accuracy: rate(count * 7, count * 8),
-        coverage: rate(count * 10, count * 16),
-        resolverUse: null,
+        withAutomaticComment: count * 20,
+        solvedAutomatically: rate(count * 8, count * 20),
+        closedNoResponse: rate(count * 3, count * 20),
+        handedToPerson: rate(count * 7, count * 20),
+        waiting: rate(count * 2, count * 20),
+        accuracy: rate(count * 8, count * 15),
+        coverage: rate(count * 20, count * 30),
+        resolverUse: hasRun ? rate(count * 4, count * 6) : null,
         thresholds: projects.map(({ projectId, name }) => ({
           projectId,
           name,
-          threshold: 0.7,
-          changes: [],
+          threshold: projectId === ITSUP ? 0.78 : 0.8,
+          changes:
+            projectId === ITSUP && showThresholdChange
+              ? [{ at: `${thresholdChanged}T12:00:00+07:00`, from: 0.8, to: 0.78 }]
+              : [],
         })),
-        mttrHours: null,
-        resolvedIssues: 0,
-        baselineStatus: 'NOT_ENOUGH_DATA',
-        baselineMttrHours: null,
-        baselineIssues: 0,
-        mttrReduction: null,
-        hoursSaved: null,
-        projectsWithoutBaseline: projects.map(({ projectId, name }) => ({ projectId, name })),
+        mttrHours,
+        resolvedIssues: hasRun ? count * 16 : 0,
+        baselineStatus: hasBaseline ? 'AVAILABLE' : 'NOT_ENOUGH_DATA',
+        baselineMttrHours: hasBaseline ? baselineHours : null,
+        baselineIssues: hasBaseline ? 21 : 0,
+        mttrReduction: hasBaseline
+          ? (baselineHours - currentHoursWithBaseline) / baselineHours
+          : null,
+        hoursSaved: hasBaseline ? Number((8 * baselineHours).toFixed(1)) : null,
+        projectsWithoutBaseline,
       },
-      chatbot: { deflection: rate(0, 0), countedThrough: null },
-      freshness: { lastSuccessAt: null, lastRunFailed: false },
+      chatbot: { deflection: rate(conversationDays * 13, conversationDays * 25), countedThrough },
+      freshness: { lastSuccessAt, lastRunFailed },
     });
   }),
 ];

@@ -34,12 +34,22 @@ async function ready() {
 }
 
 describe('KnowledgeDashboardPage', () => {
-  it('AC-005.1 shows the outcomes, coverage and feedback sections', async () => {
+  it('AC-005.1 shows the dashboard sections in variant C order from one request', async () => {
     const requests = recordRequests();
     renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
-    for (const name of ['Solution outcomes', 'Knowledge coverage', 'Reuse & feedback']) {
-      expect(await screen.findByRole('heading', { name }, { timeout: 5000 })).toBeInTheDocument();
-    }
+    await ready();
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      'What Issue Assist did',
+      'Time saved',
+      'Chatbot',
+      'Solutions',
+      'Knowledge gaps',
+      'Solution outcomes',
+      'Knowledge coverage',
+      'Reuse & feedback',
+    ]);
     expect(requests).toHaveLength(1);
   });
 

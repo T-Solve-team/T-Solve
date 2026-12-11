@@ -24,7 +24,47 @@ describe('knowledge dashboard mock', () => {
     expect(data.issueAssist.withAutomaticComment).toBeGreaterThan(
       data.issueAssist.solvedAutomatically.numerator,
     );
-    expect(data.chatbot.deflection.value).toBeNull();
+    expect(data.chatbot.deflection.value).toBeGreaterThan(0);
+  });
+
+  it('returns every dashboard group and mock scopes for missing baseline, failed run and no run (AC-008.10)', async () => {
+    const workspace = await getKnowledgeDashboard();
+    expect(workspace.issueAssist).toMatchObject({ baselineStatus: 'AVAILABLE' });
+    expect(workspace.issueAssist.thresholds.some((project) => project.changes.length > 0)).toBe(
+      true,
+    );
+    expect(workspace.issueAssist.hoursSaved).toBeGreaterThan(0);
+    expect(workspace.issueAssist.resolverUse?.value).toBeGreaterThan(0);
+    expect(workspace.chatbot.deflection.value).toBeGreaterThan(0);
+    expect(workspace.chatbot.countedThrough).not.toBeNull();
+    expect(workspace.knowledgeGaps.openTopics).toBeGreaterThan(0);
+    expect(workspace.outcomes.needsUpdate).toBeGreaterThan(0);
+
+    const noBaseline = await getKnowledgeDashboard({
+      projectId: '00000000-0000-4000-8000-000000000102',
+    });
+    expect(noBaseline.issueAssist).toMatchObject({
+      baselineStatus: 'NOT_ENOUGH_DATA',
+      baselineMttrHours: null,
+      mttrReduction: null,
+      hoursSaved: null,
+      projectsWithoutBaseline: [expect.objectContaining({ name: 'ITNET' })],
+    });
+    expect(noBaseline.issueAssist.mttrHours).toBeGreaterThan(0);
+
+    const failed = await getKnowledgeDashboard({
+      departmentId: '00000000-0000-4000-8000-0000000000d1',
+    });
+    expect(failed.freshness).toEqual({ lastSuccessAt: expect.any(String), lastRunFailed: true });
+    expect(failed.issueAssist.mttrHours).toBeGreaterThan(0);
+    expect(failed.chatbot.deflection.value).toBeGreaterThan(0);
+
+    const noRun = await getKnowledgeDashboard({
+      departmentId: '00000000-0000-4000-8000-0000000000d2',
+    });
+    expect(noRun.freshness).toEqual({ lastSuccessAt: null, lastRunFailed: false });
+    expect(noRun.issueAssist.mttrHours).toBeNull();
+    expect(noRun.chatbot.deflection.value).toBeNull();
   });
 
   it('AC-005.10 defaults to 30 days and accepts 366 inclusive days', async () => {

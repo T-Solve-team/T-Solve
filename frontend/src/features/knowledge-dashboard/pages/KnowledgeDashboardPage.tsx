@@ -4,6 +4,7 @@ import { useSession } from '@/shared/auth';
 import { ErrorState, LoadingState } from '@/shared/ui';
 import { useKnowledgeDashboard } from '../api/useKnowledgeDashboard';
 import { CoverageSection } from '../components/CoverageSection';
+import { DashboardFigures } from '../components/DashboardFigures';
 import { DashboardFilters } from '../components/DashboardFilters';
 import { FeedbackSection } from '../components/FeedbackSection';
 import { OutcomesSection } from '../components/OutcomesSection';
@@ -35,6 +36,16 @@ export function KnowledgeDashboardPage() {
         ) : (
           dashboard.data && (
             <Flex vertical gap="middle">
+              <DashboardFigures
+                issueAssist={dashboard.data.issueAssist}
+                chatbot={dashboard.data.chatbot}
+                freshness={dashboard.data.freshness}
+                outcomes={dashboard.data.outcomes}
+                knowledgeGaps={dashboard.data.knowledgeGaps}
+                projectScope={
+                  filters.params.projectId ? (departmentId ? 'Department' : 'Workspace') : undefined
+                }
+              />
               <OutcomesSection outcomes={dashboard.data.outcomes} />
               <CoverageSection coverage={dashboard.data.coverage} />
               <FeedbackSection
