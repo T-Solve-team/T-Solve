@@ -6,15 +6,18 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
@@ -24,6 +27,7 @@ import type {
   ProblemResponse,
   SuggestionResultDetail,
   SuggestionResultPage,
+  WrongMarkRequest,
 } from '../model';
 
 import { http } from '../../http';
@@ -343,3 +347,111 @@ export function useGetSuggestionResult<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getMarkSuggestionWrongUrl = (issueKey: string) => {
+  return `/api/v1/issue-assist/${issueKey}/wrong-mark`;
+};
+
+/**
+ * Stores one mark per Ticket source of the suggestion and signals ticket-review per Ticket. Checks in order: 400 MSG01 (reason missing or unknown, OTHER without text), 400 MSG02 (text over 500 characters), 404 MSG04 (no suggestion result), 403 MSG08 (not a Resolver of the issue's Project), 409 MSG06 (no suggested solution, or already marked by the caller).
+ * @summary Marks the suggestion of an issue wrong, once per Resolver of its Project (triage STORY-008).
+ */
+export const markSuggestionWrong = async (
+  issueKey: string,
+  wrongMarkRequest: WrongMarkRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getMarkSuggestionWrongUrl(issueKey), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(wrongMarkRequest),
+  });
+};
+
+export const getMarkSuggestionWrongMutationKey = () => ['markSuggestionWrong'] as const;
+
+export const getMarkSuggestionWrongMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof markSuggestionWrong>>,
+    TError,
+    MarkSuggestionWrongMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof markSuggestionWrong>>,
+  TError,
+  MarkSuggestionWrongMutationVariables,
+  TContext
+> => {
+  const mutationKey = getMarkSuggestionWrongMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof markSuggestionWrong>>,
+    MarkSuggestionWrongMutationVariables
+  > = (props) => {
+    const { issueKey, data } = props ?? {};
+
+    return markSuggestionWrong(issueKey, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MarkSuggestionWrongMutationResult = NonNullable<
+  Awaited<ReturnType<typeof markSuggestionWrong>>
+>;
+export type MarkSuggestionWrongMutationBody = WrongMarkRequest;
+export type MarkSuggestionWrongMutationError = ErrorType<ProblemResponse>;
+export type MarkSuggestionWrongMutationVariables = { issueKey: string; data: WrongMarkRequest };
+
+/**
+ * @summary Marks the suggestion of an issue wrong, once per Resolver of its Project (triage STORY-008).
+ */
+export const useMarkSuggestionWrong = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof markSuggestionWrong>>,
+      TError,
+      MarkSuggestionWrongMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof markSuggestionWrong>>,
+  TError,
+  MarkSuggestionWrongMutationVariables,
+  TContext
+> => {
+  return useMutation(getMarkSuggestionWrongMutationOptions(options), queryClient);
+};

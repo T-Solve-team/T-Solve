@@ -9,7 +9,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
-import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.dto.TicketReviewView.Department;
 import vn.tsolve.ticket.dto.TicketReviewView.DepartmentRef;
 import vn.tsolve.ticket.dto.TicketReviewView.Detail;
@@ -57,12 +55,14 @@ import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.InvalidReviewHistoryFilterException;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.mapper.TicketReviewMapper;
+import vn.tsolve.ticket.repository.SolutionUseRepository;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketDecisionRepository.HistoryRow;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
 import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.repository.TicketRepository.NeedsUpdateRow;
+import vn.tsolve.ticket.service.TicketOpenAccess;
 import vn.tsolve.ticket.service.TicketReviewReadService;
 
 @Service
@@ -101,8 +101,9 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
     private final TicketEvidenceRepository evidence;
     private final TicketDecisionRepository decisions;
     private final TicketReportRepository reports;
+    private final SolutionUseRepository uses;
     private final TicketReviewMapper mapper;
-    private final ScopeAccessService scopeAccess;
+    private final TicketOpenAccess openAccess;
     private final Clock clock;
 
     public TicketReviewReadServiceImpl(
@@ -110,9 +111,10 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             TicketEvidenceRepository evidence,
             TicketDecisionRepository decisions,
             TicketReportRepository reports,
+            SolutionUseRepository uses,
             TicketReviewMapper mapper,
-            ScopeAccessService scopeAccess) {
-        this(tickets, evidence, decisions, reports, mapper, scopeAccess, Optional.empty());
+            TicketOpenAccess openAccess) {
+        this(tickets, evidence, decisions, reports, uses, mapper, openAccess, Optional.empty());
     }
 
     @Autowired
@@ -121,15 +123,17 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
             TicketEvidenceRepository evidence,
             TicketDecisionRepository decisions,
             TicketReportRepository reports,
+            SolutionUseRepository uses,
             TicketReviewMapper mapper,
-            ScopeAccessService scopeAccess,
+            TicketOpenAccess openAccess,
             Optional<Clock> clock) {
         this.tickets = tickets;
         this.evidence = evidence;
         this.decisions = decisions;
         this.reports = reports;
+        this.uses = uses;
         this.mapper = mapper;
-        this.scopeAccess = scopeAccess;
+        this.openAccess = openAccess;
         this.clock = clock.orElseGet(Clock::systemUTC);
     }
 
@@ -272,14 +276,11 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         if (ticket.getStatus() != TicketStatus.NEEDS_UPDATE) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
-        var placement =
-                tickets.findPlacement(ticket.getProjectId()).filter(TicketRepository.Placement::getDepartmentActive);
-        if (placement.isEmpty()) {
-            return List.of();
-        }
-        UUID departmentId = placement.get().getDepartmentId();
+        // D-R6: an Active Resolver or Project Manager who may open the Ticket by its Solution scope (AC-008.1)
+        // ponytail: mayOpen re-reads the placement per account (N+1 queries per picker open); add a
+        // mayOpen(accountId, ticket, placement) overload if large Workspaces make the picker slow.
         return tickets.findEligibleUpdateAssigneeAccounts().stream()
-                .filter(account -> scopeAccess.canAccessDepartment(account.getId(), departmentId))
+                .filter(account -> openAccess.mayOpen(account.getId(), ticket))
                 .map(account -> new NeedsUpdateAssignee(account.getId(), account.getFullName(), account.getEmail()))
                 .toList();
     }
@@ -384,12 +385,7 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         ? project.managed()
                         : tickets.isProjectManager(placement.getProjectPublicId(), accountId));
         boolean canReadReview = Objects.equals(ticket.getWriterId(), accountId) || projectManager;
-        boolean departmentVisible =
-                ticket.getStatus() == TicketStatus.PUBLISHED || ticket.getStatus() == TicketStatus.NEEDS_UPDATE;
-        boolean canRead = departmentVisible
-                ? scopeAccess.canAccessDepartment(accountId, placement.getDepartmentId())
-                : canReadReview;
-        if (!canRead) {
+        if (!openAccess.mayOpen(accountId, ticket)) {
             throw new AccessDeniedException("Ticket access required");
         }
         List<Evidence> attachments = evidence.findByTicketIdOrderById(ticket.getId()).stream()
@@ -398,12 +394,8 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         List<Report> ticketReports = reports.findReportsForTicket(ticket.getId()).stream()
                 .map(row -> new Report(row.getReporter(), row.getReportedAt(), row.getReason()))
                 .toList();
-        List<Ticket> visibleChain = visibleVersions(
-                tickets.findVersions(ticket.getTicketId(), ticket.getProjectId()),
-                accountId,
-                projectManager,
-                placement.getDepartmentId(),
-                departmentVisible);
+        List<Ticket> visibleChain =
+                visibleVersions(tickets.findVersions(ticket.getTicketId(), ticket.getProjectId()), accountId, ticket);
         List<VersionSummary> versions = visibleChain.stream()
                 .map(version -> new VersionSummary(
                         version.getId(),
@@ -433,34 +425,19 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         && ticket.getStatus() == TicketStatus.PENDING_REVIEW,
                 ticketReports,
                 replacedByTicketId,
-                versions);
+                versions,
+                // AC-014.5: the uses of this version (its ticket row), not of the whole chain; user decision 11/12
+                uses.countByTicketId(ticket.getId()));
     }
 
-    private List<Ticket> visibleVersions(
-            List<Ticket> chain,
-            UUID accountId,
-            boolean projectManager,
-            UUID departmentId,
-            boolean alreadyAllowedDepartment) {
-        Boolean canAccessDepartment = alreadyAllowedDepartment ? Boolean.TRUE : null;
-        List<Ticket> visible = new ArrayList<>(chain.size());
-        for (Ticket candidate : chain) {
-            boolean candidateDepartmentVisible = candidate.getStatus() == TicketStatus.PUBLISHED
-                    || candidate.getStatus() == TicketStatus.NEEDS_UPDATE;
-            boolean allowed;
-            if (candidateDepartmentVisible) {
-                if (canAccessDepartment == null) {
-                    canAccessDepartment = scopeAccess.canAccessDepartment(accountId, departmentId);
-                }
-                allowed = canAccessDepartment;
-            } else {
-                allowed = Objects.equals(candidate.getWriterId(), accountId) || projectManager;
-            }
-            if (allowed) {
-                visible.add(candidate);
-            }
-        }
-        return visible;
+    /** The versions of the chain the caller may open, by the same rule as the Ticket itself (AC-013.12, U1). */
+    // ponytail: mayOpen re-reads the placement per version, though every version shares the Project; chains are
+    // short. Add a mayOpen(accountId, ticket, placement) overload if chains grow.
+    private List<Ticket> visibleVersions(List<Ticket> chain, UUID accountId, Ticket opened) {
+        return chain.stream()
+                .filter(candidate ->
+                        candidate.getId().equals(opened.getId()) || openAccess.mayOpen(accountId, candidate))
+                .toList();
     }
 
     private static UUID findReplacedByTicketId(Ticket ticket, List<Ticket> visibleChain) {
