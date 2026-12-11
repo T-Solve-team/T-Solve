@@ -41,6 +41,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.workspace.WorkingHours;
 import vn.tsolve.common.workspace.WorkingHoursSettings;
@@ -314,7 +315,8 @@ class CountdownReminderTest {
         given(ports.autoClose(PROJECT_ID)).willReturn(AUTO_CLOSE_ON);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(pauseRepository.findBySingletonTrue()).willReturn(Optional.empty());
-        given(suggestionResultRepository.findPendingCountdowns()).willReturn(List.of());
+        given(suggestionResultRepository.findPendingCountdowns(any(Pageable.class)))
+                .willReturn(List.of());
         given(suggestionResultRepository.findDueCountdowns(any(), eq(PageRequest.of(0, 50))))
                 .willReturn(List.of(row));
         given(suggestionResultRepository.claimCountdown(eq(SUGGESTION_ID), eq("REMINDER_DUE"), any(), any()))
@@ -436,7 +438,8 @@ class CountdownReminderTest {
         given(ports.autoClose(PROJECT_ID)).willReturn(AUTO_CLOSE_ON);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(pauseRepository.findBySingletonTrue()).willReturn(Optional.empty());
-        given(suggestionResultRepository.findPendingCountdowns()).willReturn(List.of());
+        given(suggestionResultRepository.findPendingCountdowns(any(Pageable.class)))
+                .willReturn(List.of());
         given(suggestionResultRepository.findDueCountdowns(NOW, PageRequest.of(0, 50)))
                 .willReturn(List.of(row));
         given(suggestionResultRepository.claimCountdown(
@@ -507,7 +510,8 @@ class CountdownReminderTest {
         given(ports.autoClose(PROJECT_ID)).willReturn(AUTO_CLOSE_ON);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(pauseRepository.findBySingletonTrue()).willReturn(Optional.empty());
-        given(suggestionResultRepository.findPendingCountdowns()).willReturn(List.of());
+        given(suggestionResultRepository.findPendingCountdowns(any(Pageable.class)))
+                .willReturn(List.of());
         given(suggestionResultRepository.findDueCountdowns(NOW, PageRequest.of(0, 50)))
                 .willReturn(List.of(row));
         given(suggestionResultRepository.claimCountdown(
@@ -555,7 +559,8 @@ class CountdownReminderTest {
         given(ports.autoClose(PROJECT_ID)).willReturn(AUTO_CLOSE_OFF);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(pauseRepository.findBySingletonTrue()).willReturn(Optional.empty());
-        given(suggestionResultRepository.findPendingCountdowns()).willReturn(List.of());
+        given(suggestionResultRepository.findPendingCountdowns(any(Pageable.class)))
+                .willReturn(List.of());
         given(suggestionResultRepository.findDueCountdowns(NOW, PageRequest.of(0, 50)))
                 .willReturn(List.of(row));
         given(suggestionResultRepository.claimCountdown(
