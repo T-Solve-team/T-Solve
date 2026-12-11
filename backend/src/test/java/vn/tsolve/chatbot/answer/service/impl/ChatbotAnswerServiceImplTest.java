@@ -1226,12 +1226,15 @@ class ChatbotAnswerServiceImplTest {
     @ValueSource(strings = {"WEB", "JIRA_APP"})
     void eventCarriesStoredFields_AC_018_2(Source source) {
         var saved = new AtomicReference<ChatbotAnswer>();
-        when(answers.save(any())).thenAnswer(call -> {
-            ChatbotAnswer answer = call.getArgument(0);
-            ReflectionTestUtils.setField(answer, "id", ANSWER_ID);
-            saved.set(answer);
-            return answer;
-        });
+        // doAnswer: a when(...) here would call setUp's save stub with a null answer.
+        doAnswer(call -> {
+                    ChatbotAnswer answer = call.getArgument(0);
+                    ReflectionTestUtils.setField(answer, "id", ANSWER_ID);
+                    saved.set(answer);
+                    return answer;
+                })
+                .when(answers)
+                .save(any());
         doAnswer(call -> {
                     ReflectionTestUtils.setField(saved.get(), "createdAt", CREATED_AT);
                     return null;
