@@ -468,9 +468,10 @@
         "answer-quality-kan-492": "evaluating",
         "needs-update-citations": "evaluating",
         "issue-access-api": "evaluating",
-        "create-issue-ui": "evaluating"
+        "create-issue-ui": "evaluating",
+        "knowledge-gap-signal": "evaluating"
       },
-      "lastUpdated": "2026-12-08T10:13:47.444Z",
+      "lastUpdated": "2026-12-11T06:23:31.816Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
