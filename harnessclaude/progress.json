@@ -58,9 +58,9 @@
         "problem-errors": "passing",
         "roles-security": "passing",
         "me-session": "passing",
-        "audit-writer": "pending"
+        "audit-writer": "passing"
       },
-      "lastUpdated": "2026-11-13T13:54:45.150Z",
+      "lastUpdated": "2026-12-11T19:12:46.754Z",
       "branch": "feat/be-foundation",
       "repos": [
         "default"
