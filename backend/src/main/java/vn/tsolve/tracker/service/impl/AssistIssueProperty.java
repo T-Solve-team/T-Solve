@@ -1,0 +1,70 @@
+package vn.tsolve.tracker.service.impl;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+import vn.tsolve.tracker.client.TicketTrackerClient;
+import vn.tsolve.tracker.dto.JiraAccount;
+
+/**
+ * Reads and merges the {@code tsolve.assist} Jira issue property while preserving unrelated keys such as
+ * {@code commented} written by STORY-016 (TR2, AC-018.7).
+ */
+@Component
+class AssistIssueProperty {
+
+    static final String PROPERTY_KEY = "tsolve.assist";
+    static final String FIELD_REMINDED = "reminded";
+
+    private final TicketTrackerClient jira;
+
+    AssistIssueProperty(TicketTrackerClient jira) {
+        this.jira = jira;
+    }
+
+    State read(JiraAccount account, String issueKey) {
+        Optional<JsonNode> existing = jira.issueProperty(account, issueKey, PROPERTY_KEY);
+        if (existing.isPresent() && existing.get().isObject() && existing.get().hasNonNull(FIELD_REMINDED)) {
+            return new State(existing, true, parseInstant(existing.get().get(FIELD_REMINDED)));
+        }
+        return new State(existing, false, Optional.empty());
+    }
+
+    void writeReminded(JiraAccount account, String issueKey, Optional<JsonNode> existing, Instant remindedAt) {
+        ObjectNode merged = mergeReminded(existing == null ? null : existing.orElse(null), remindedAt);
+        jira.setIssueProperty(account, issueKey, PROPERTY_KEY, merged);
+    }
+
+    static ObjectNode mergeReminded(JsonNode existing, Instant remindedAt) {
+        if (remindedAt == null) {
+            throw new IllegalArgumentException("Reminded instant is required");
+        }
+        ObjectNode target = existing != null && existing.isObject()
+                ? ((ObjectNode) existing).deepCopy()
+                : JsonNodeFactory.instance.objectNode();
+        target.put(FIELD_REMINDED, remindedAt.toString());
+        return target;
+    }
+
+    private static Optional<Instant> parseInstant(JsonNode node) {
+        if (node == null || !node.isTextual()) {
+            return Optional.empty();
+        }
+        String text = node.asText().trim();
+        if (text.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(OffsetDateTime.parse(text).toInstant());
+        } catch (DateTimeParseException e) {
+            return Optional.empty();
+        }
+    }
+
+    record State(Optional<JsonNode> raw, boolean reminded, Optional<Instant> remindedAt) {}
+}
