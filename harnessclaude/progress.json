@@ -65,9 +65,9 @@
         "problem-errors": "passing",
         "roles-security": "passing",
         "me-session": "passing",
-        "audit-writer": "pending"
+        "audit-writer": "passing"
       },
-      "lastUpdated": "2026-11-13T13:54:45.150Z",
+      "lastUpdated": "2026-12-11T19:12:46.754Z",
       "branch": "feat/be-foundation",
       "repos": [
         "default"
@@ -476,9 +476,9 @@
         "needs-update-citations": "passing",
         "issue-access-api": "passing",
         "create-issue-ui": "passing",
-        "knowledge-gap-signal": "evaluating"
+        "knowledge-gap-signal": "passing"
       },
-      "lastUpdated": "2026-12-11T06:23:31.816Z",
+      "lastUpdated": "2026-12-11T19:12:42.093Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -556,12 +556,12 @@
         "dashboard-sections": "passing",
         "jira-questions-gap": "passing",
         "knowledge-source-audit-action": "passing",
-        "tenant-audit-log": "evaluating",
+        "tenant-audit-log": "passing",
         "issue-assist-figures": "in-progress",
         "dashboard-read-model": "in-progress",
         "dashboard-formulas-ui": "in-progress"
       },
-      "lastUpdated": "2026-12-11T08:37:01.480Z",
+      "lastUpdated": "2026-12-11T19:12:43.538Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
