@@ -3131,6 +3131,7 @@
 {"ts":"2026-12-10T16:50:47.660Z","type":"feature-status","module":"triage","feature":"issue-assist-screen","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T15:08:02.082Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T15:32:37.174Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-close","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-10T18:08:39.805Z","type":"spec-approved","module":"chatbot","specHash":"4ef7fe64b3d7d36f30a319e6c7399137808c42a3a47eed1012d1f4a4e825c425"}
 {"ts":"2026-12-10T18:27:31.465Z","type":"quick-opened","what":"BUG-442 (KAN-564): Give feedback finds the Ticket by internal or public id","files":["backend/src/main/java/vn/tsolve/search/feedback/service/impl/TicketFeedbackServiceImpl.java","backend/src/test/java/vn/tsolve/search/feedback/service/impl/TicketFeedbackServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-10T18:31:02.372Z","type":"quick-closed","what":"BUG-442 (KAN-564): Give feedback finds the Ticket by internal or public id","files":["backend/src/main/java/vn/tsolve/search/feedback/service/impl/TicketFeedbackServiceImpl.java","backend/src/test/java/vn/tsolve/search/feedback/service/impl/TicketFeedbackServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-11T06:09:59.407Z","type":"spec-approved","module":"chatbot","specHash":"53d152c63502443076dad7848cd7fb6b064b4ec7dd983a1aa44ee00a38ed6740"}
@@ -3138,6 +3139,7 @@
 {"ts":"2026-12-11T06:10:21.816Z","type":"feature-status","module":"chatbot","feature":"knowledge-gap-signal","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T06:23:31.822Z","type":"feature-status","module":"chatbot","feature":"knowledge-gap-signal","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-11T05:00:10.293Z","type":"spec-approved","module":"ticket-repository","specHash":"54e2c714acdbf8272ad14d2840bb23f6bf5203549856a4a264b2300cd067d821"}
+{"ts":"2026-12-11T09:19:36.748Z","type":"spec-approved","module":"chatbot","specHash":"f4edd1ce77843aeaced4009f816c9b3584ce6713f733177ff9008341a87ebc1e"}
 {"ts":"2026-12-11T12:47:38.782Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T12:47:38.832Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-11T14:39:45.622Z","type":"feature-status","module":"workspace","feature":"working-hours-calculator","from":"pending","to":"in-progress"}
