@@ -2,6 +2,7 @@ package vn.tsolve.ticket.dto;
 
 import java.util.List;
 import vn.tsolve.ticket.csv.RowError;
+import vn.tsolve.ticket.entity.AiFillRowStatus;
 import vn.tsolve.ticket.entity.IssueComment;
 import vn.tsolve.ticket.entity.PreviewRowStatus;
 
@@ -21,4 +22,10 @@ public record ImportPreviewRowResponse(
         PreviewRowStatus status,
         List<RowError> errors,
         String sourceUrl,
-        List<IssueComment> comments) {}
+        List<IssueComment> comments,
+        AiFillRowStatus aiFillStatus,
+        boolean aiDrafted,
+        boolean opened,
+        int findingCount,
+        List<AiFinding> findings,
+        Boolean aiChecked) {}

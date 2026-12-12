@@ -252,7 +252,7 @@ public class ImportPreviewRow {
     private int solutionLength() {
         return Stream.of(symptoms, rootCause, resolutionSteps, workaround, scope)
                 .filter(Objects::nonNull)
-                .mapToInt(String::length)
+                .mapToInt(s -> s.codePointCount(0, s.length()))
                 .sum();
     }
 

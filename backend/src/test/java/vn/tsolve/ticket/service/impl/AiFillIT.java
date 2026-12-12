@@ -12,17 +12,22 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.ticket.TicketTestDatabase;
+import vn.tsolve.ticket.dto.AiFillState;
 import vn.tsolve.ticket.dto.AiFinding;
+import vn.tsolve.ticket.dto.ImportPreviewResponse;
 import vn.tsolve.ticket.entity.AiFillRowStatus;
 import vn.tsolve.ticket.entity.AiFillStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
+import vn.tsolve.ticket.service.AiFillService;
+import vn.tsolve.ticket.service.ImportPreviewService;
 
 /** AI fill state as the database stores it (changeset 080, STORY-018). Same configuration as the other ticket ITs. */
 @SpringBootTest
@@ -47,6 +52,7 @@ import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
         })
 class AiFillIT {
     private static final UUID PROJECT = new UUID(0, 1);
+    private static final String MANAGER = "11111111-1111-1111-1111-111111111111";
     private static final ImportPreviewRow.Values ISSUE = new ImportPreviewRow.Values(
             "ITSUP-7", "VPN fails", "After the update", null, "2026-10-01", null, null, null, null, null);
     private static final AiFinding FINDING = new AiFinding("PASSWORD", "RESOLUTION_STEPS", "pass•••", "password");
@@ -62,6 +68,12 @@ class AiFillIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AiFillService aiFills;
+
+    @Autowired
+    private ImportPreviewService previewService;
 
     @BeforeEach
     void cleanDatabase() {
@@ -136,5 +148,67 @@ class AiFillIT {
         assertThat(row.getAiFindings()).isEmpty();
         assertThat(previews.findById(preview.getId()).orElseThrow().getAiFillStatus())
                 .isNull();
+    }
+
+    private static ImportPreviewRow row(ImportPreview preview, int rowNo) {
+        return ImportPreviewRow.jiraIssue(preview.getId(), rowNo, ISSUE, null, List.of());
+    }
+
+    /** Rows 1 to 6: plain, Drafting, AI drafted but incomplete, "AI could not draft", Removed, plain. */
+    private ImportPreview savedPreviewWithEveryKindOfRow() {
+        ImportPreview preview = previews.save(ImportPreview.jira(MANAGER, PROJECT, null, null, false, Instant.now()));
+        ImportPreviewRow drafting = row(preview, 2);
+        drafting.markDrafting();
+        ImportPreviewRow drafted = row(preview, 3);
+        drafted.storeAiDraft(new ImportPreviewRow.Sections("slow", null, null, null, null), List.of(FINDING), true);
+        ImportPreviewRow failed = row(preview, 4);
+        failed.markAiFailed();
+        ImportPreviewRow removed = row(preview, 5);
+        removed.storeAiDraft(new ImportPreviewRow.Sections(null, "a", "b", null, null), List.of(), true);
+        removed.remove();
+        rows.saveAll(List.of(row(preview, 6), removed, failed, drafted, drafting, row(preview, 1)));
+        return preview;
+    }
+
+    @Test
+    void theNextRunTakesTheFirstNeedsSolutionRowsByRowNumber_AC_018_1() {
+        ImportPreview preview = savedPreviewWithEveryKindOfRow();
+
+        assertThat(rows.findAiFillEligible(preview.getId(), PageRequest.of(0, 100)))
+                .extracting(ImportPreviewRow::getRowNo)
+                .containsExactly(1, 4, 6);
+        assertThat(rows.findAiFillEligible(preview.getId(), PageRequest.of(0, 2)))
+                .extracting(ImportPreviewRow::getRowNo)
+                .containsExactly(1, 4);
+    }
+
+    @Test
+    void openingAnAiDraftedRowLowersTheNotOpenedCount_AC_018_13_AC_018_14() {
+        ImportPreview preview = savedPreviewWithEveryKindOfRow();
+
+        ImportPreviewResponse before = previewService.preview(MANAGER, preview.getId());
+        assertThat(before.aiFill()).isNull();
+        assertThat(before.aiFillEligibleCount()).isEqualTo(3);
+        assertThat(before.aiDraftedNotOpenedCount()).isEqualTo(1);
+
+        previewService.row(MANAGER, preview.getId(), 3);
+
+        assertThat(previewService.preview(MANAGER, preview.getId()).aiDraftedNotOpenedCount())
+                .isZero();
+    }
+
+    @Test
+    void startAnswersRunningAndAJobThatCannotBeQueuedStopsTheRun_AC_018_1_AC_018_10() {
+        ImportPreview preview = savedPreviewWithEveryKindOfRow();
+
+        // no worker is configured here, so queueing after the commit fails
+        ImportPreviewResponse started = aiFills.start(MANAGER, preview.getId());
+
+        assertThat(started.aiFill()).isEqualTo(new AiFillState(AiFillStatus.RUNNING, 0, 3));
+        assertThat(started.aiFillEligibleCount()).isZero();
+        assertThat(previews.findById(preview.getId()).orElseThrow().getAiFillStatus())
+                .isEqualTo(AiFillStatus.STOPPED);
+        assertThat(rows.findByIdPreviewIdAndAiFillStatus(preview.getId(), AiFillRowStatus.DRAFTING))
+                .isEmpty();
     }
 }

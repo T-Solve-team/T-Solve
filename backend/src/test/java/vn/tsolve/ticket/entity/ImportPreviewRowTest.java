@@ -107,6 +107,19 @@ class ImportPreviewRowTest {
         }
 
         @Test
+        void countsTheSolutionLimitInCharactersNotUtf16Units_AC_018_5_BUG_449() {
+            ImportPreviewRow row = drafting();
+
+            // 10,000 characters, 10,001 UTF-16 units
+            row.storeAiDraft(
+                    new ImportPreviewRow.Sections(null, "a".repeat(5_000), "b".repeat(4_999) + "🔒", null, null),
+                    List.of(),
+                    true);
+
+            assertThat(row.getStatus()).isEqualTo(PreviewRowStatus.VALID);
+        }
+
+        @Test
         void aFailedDraftLeavesTheRowNeedsSolutionWithoutSolution_AC_018_6() {
             ImportPreviewRow row = drafting();
 
