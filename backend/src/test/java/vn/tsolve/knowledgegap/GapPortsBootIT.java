@@ -22,13 +22,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.integration.KnowledgeGapSolutionLinksAdapter;
 import vn.tsolve.knowledgegap.service.GapDepartmentNames;
 import vn.tsolve.knowledgegap.service.GapSolutionLinks;
 import vn.tsolve.knowledgegap.service.GapWikiLinks;
 import vn.tsolve.knowledgegap.service.GapWorkspaceZone;
 import vn.tsolve.knowledgegap.service.KnowledgeGapAssignees;
 import vn.tsolve.knowledgegap.service.impl.GapPorts;
-import vn.tsolve.ticket.service.impl.SolutionUseServiceImpl;
 
 class GapPortsBootIT {
 
@@ -83,10 +83,10 @@ class GapPortsBootIT {
         @Test
         void startsWithoutPortBeansAndUsesFailClosedDefaults_AC_005_3() {
             assertThat(context.getBeansOfType(KnowledgeGapAssignees.class)).isEmpty();
-            // ticket-repository provides the Solution port since its Task 40 (STORY-014, AC-014.6).
+            // KnowledgeGapSolutionLinksAdapter bridges GapSolutionLinks to ticket-repository (Task 23, BUG-444).
             assertThat(context.getBeansOfType(GapSolutionLinks.class).values())
                     .singleElement()
-                    .isInstanceOf(SolutionUseServiceImpl.class);
+                    .isInstanceOf(KnowledgeGapSolutionLinksAdapter.class);
             assertThat(context.getBeansOfType(GapWikiLinks.class)).isEmpty();
             assertThat(context.getBeansOfType(GapWorkspaceZone.class)).isEmpty();
             assertThat(context.getBeansOfType(GapDepartmentNames.class)).isEmpty();
@@ -148,7 +148,7 @@ class GapPortsBootIT {
     }
 }
 
-/** Primary over ticket-repository's own implementation, so GapPorts picks this one. */
+/** Primary over the production adapter, so GapPorts picks this one. */
 @Component
 @Primary
 @ConditionalOnProperty(name = "tsolve.test.knowledge-gap.stub-solution-links", havingValue = "true")

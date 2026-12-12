@@ -40,9 +40,16 @@
         "fill-solution-screen": "passing",
         "publish-preview-row": "passing",
         "apply-and-publish-popup": "passing",
-        "csv-optional-sections": "passing"
+        "csv-optional-sections": "passing",
+        "ai-fill-contract": "pending",
+        "ai-fill-schema": "pending",
+        "ai-fill-start-stop": "pending",
+        "ai-fill-job": "pending",
+        "ai-fill-bar": "pending",
+        "ai-fill-tags": "pending",
+        "ai-fill-unopened-warning": "pending"
       },
-      "lastUpdated": "2026-11-27T12:01:52.287Z",
+      "lastUpdated": "2026-12-11T19:34:49.124Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
@@ -207,12 +214,12 @@
         "jira-app-token": "evaluating",
         "workspace-without-service-account": "evaluating",
         "workspace-jira-app-status-screen": "evaluating",
-        "working-hours-calculator": "pending",
+        "working-hours-calculator": "evaluating",
         "working-hours-api": "pending",
         "working-hours-ports": "pending",
         "working-hours-screen": "pending"
       },
-      "lastUpdated": "2026-12-06T10:33:28.782Z",
+      "lastUpdated": "2026-12-11T14:46:49.246Z",
       "branch": "feat/workspace",
       "repos": [
         "default"
@@ -727,13 +734,13 @@
         "duplicate-confirm": "evaluating",
         "duplicate-dismiss": "evaluating",
         "jira-countdown-client": "evaluating",
-        "countdown-schedule": "pending",
-        "countdown-stops": "pending",
-        "countdown-reminder": "pending",
-        "countdown-close": "pending",
-        "countdown-job": "pending"
+        "countdown-schedule": "evaluating",
+        "countdown-stops": "in-progress",
+        "countdown-reminder": "in-progress",
+        "countdown-close": "in-progress",
+        "countdown-job": "in-progress"
       },
-      "lastUpdated": "2026-12-10T13:01:52.746Z",
+      "lastUpdated": "2026-12-11T15:21:52.652Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
@@ -836,10 +843,10 @@
         "kg-web-close": "evaluating",
         "kg-web-live": "pending",
         "kg-adapter-identity": "pending",
-        "kg-adapter-solution-links": "pending",
+        "kg-adapter-solution-links": "evaluating",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-10T15:32:37.162Z",
+      "lastUpdated": "2026-12-11T12:47:38.831Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"

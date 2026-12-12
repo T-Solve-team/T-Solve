@@ -13,6 +13,8 @@ paths:
   - backend/src/test/java/vn/tsolve/ticket/service/impl/ImportPreviewServiceImplTest.java
   - backend/src/test/java/vn/tsolve/ticket/service/impl/PreviewCleanupJobTest.java
   - backend/src/test/java/vn/tsolve/ticket/service/impl/StubProjectAccessTest.java
+  - backend/src/test/java/vn/tsolve/ticket/service/impl/AiFill*.java
+  - backend/src/test/java/vn/tsolve/ticket/entity/ImportPreviewRowTest.java
   - backend/src/test/java/vn/tsolve/review/ReviewStorageIT.java
   - backend/src/main/resources/db/changelog/changes/*-ticket-import*.sql
   - backend/src/main/resources/db/changelog/db.changelog-master.xml
@@ -24,6 +26,7 @@ paths:
   - frontend/src/features/ticket-import/lib/**
   - frontend/src/features/ticket-import/mocks/**
   - frontend/src/features/ticket-import/components/Csv*
+  - frontend/src/features/ticket-import/components/AiFill*
   - frontend/src/features/ticket-import/components/ImportPreviewTable*
   - frontend/src/features/ticket-import/components/ImportTicketPreviewModal*
   - frontend/src/features/ticket-import/components/SolutionFormModal*
