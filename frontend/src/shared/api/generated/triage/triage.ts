@@ -29,6 +29,7 @@ import type {
   IssueAssistPage,
   ListIssueAssistParams,
   ProblemResponse,
+  SuggestionAccuracy,
   SuggestionResultDetail,
   SuggestionResultPage,
   WrongMarkRequest,
@@ -344,6 +345,147 @@ export function useGetSuggestionResult<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetSuggestionResultQueryOptions(issueKey, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetSuggestionAccuracyUrl = (projectId: string) => {
+  return `/api/v1/projects/${projectId}/suggestion-accuracy`;
+};
+
+/**
+ * Counts results with both a Reporter answer and recorded Confidence. Returns no points if fewer than 30 results qualify. A Project the caller does not manage returns 403 MSG08.
+ * @summary Gets suggestion accuracy by confidence threshold for a managed Project.
+ */
+export const getSuggestionAccuracy = async (
+  projectId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<SuggestionAccuracy> => {
+  return http<SuggestionAccuracy>(getGetSuggestionAccuracyUrl(projectId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetSuggestionAccuracyQueryKey = (projectId: string) => {
+  return [`/api/v1/projects/${projectId}/suggestion-accuracy`] as const;
+};
+
+export const getGetSuggestionAccuracyQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSuggestionAccuracyQueryKey(projectId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSuggestionAccuracy>>> = ({ signal }) =>
+    getSuggestionAccuracy(projectId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSuggestionAccuracyQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSuggestionAccuracy>>
+>;
+export type GetSuggestionAccuracyQueryError = ErrorType<ProblemResponse>;
+
+export function useGetSuggestionAccuracy<
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+          TError,
+          Awaited<ReturnType<typeof getSuggestionAccuracy>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSuggestionAccuracy<
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+          TError,
+          Awaited<ReturnType<typeof getSuggestionAccuracy>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSuggestionAccuracy<
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Gets suggestion accuracy by confidence threshold for a managed Project.
+ */
+
+export function useGetSuggestionAccuracy<
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSuggestionAccuracyQueryOptions(projectId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
