@@ -2,7 +2,7 @@
 
 **Module:** import-ticket-list
 **Assignee:** Đặng Nhật Minh (with Claude Code)
-**Status:** in-progress (code committed; integration tests and the full verify not run yet)
+**Status:** evaluating
 **Iteration:** 1
 
 ## Session 2026-12-12
@@ -21,12 +21,17 @@
 
 ### Verify
 - Ticket unit tests: 613/613. `spotless:check` passes.
-- **Not run:** `AiFillIT` (3 new tests on the real queries) and the full `mvn verify` — Docker was stopped at the user's request.
+- 2026-12-13: `AiFillIT` 6/6, with the 3 new tests on the real queries.
+- 2026-12-13, full `mvn verify`: unit 4618/4618; integration 1452 of 1454, so the build fails on two classes outside this
+  module. Both pass alone (11/11):
+  - `HttpMetricsLabelIT` (our BUG-448): second full run in a row with the same failure.
+  - `KeycloakFailurePlacementIT` (BUG-438): `mvn package` failed while Docker built the fake-google image.
 
 ### Commit
 - default@b9033757
 
 ### Next up
-- Run `AiFillIT` and the full `mvn verify`, then set the feature to evaluating.
+- When `main` is merged into this branch, renumber what `main` has taken since: BUG-448 and BUG-449 (also in the test name
+  `..._BUG_449` and in the Task 35 log), and changeset `080-ticket-import-ai-fill.sql` (`main` has `080-dashboard-read-model.sql`).
 - Task 37: no handler for `ticket-import.ai-fill` exists until then. Its stuck-run sweep must also cover runs whose
   `ai_fill_updated_at` is still null (queued but never picked up).
