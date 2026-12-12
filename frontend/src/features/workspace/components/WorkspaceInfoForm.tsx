@@ -1,9 +1,11 @@
 import { Button, Flex, Form, Input } from 'antd';
 import type { WorkspaceInfo, WorkspaceUpdateRequest } from '@/shared/api';
-import { applyApiErrors, rules } from '@/shared/forms';
+import { rules } from '@/shared/forms';
 import { showMessage } from '@/shared/messages';
 import { AppForm, FormField, SectionCard } from '@/shared/ui';
 import { useUpdateWorkspaceInfo } from '../hooks/useWorkspace';
+import { applyWorkspaceErrors } from '../lib/workingHours';
+import { WorkingHoursFields } from './WorkingHoursFields';
 
 type WorkspaceInfoFormProps = { workspace: WorkspaceInfo };
 
@@ -11,15 +13,19 @@ type WorkspaceInfoFormProps = { workspace: WorkspaceInfo };
 export function WorkspaceInfoForm({ workspace }: WorkspaceInfoFormProps) {
   const [form] = Form.useForm<WorkspaceUpdateRequest>();
   const update = useUpdateWorkspaceInfo();
-  // Only the company name is edited (AC-010.3); the Jira site is in the Ticket trackers section (AC-010.1, KAN-494).
-  const loaded = { companyName: workspace.companyName };
+  // The company name and the Working hours are edited (AC-010.3); the Jira site is in the Ticket trackers section
+  // (AC-010.1, KAN-494). Cancel restores both (AC-017.6).
+  const loaded: WorkspaceUpdateRequest = {
+    companyName: workspace.companyName,
+    workingHours: workspace.workingHours,
+  };
 
   function submit(values: WorkspaceUpdateRequest) {
     update.mutate(
-      { data: { companyName: values.companyName } },
+      { data: { companyName: values.companyName, workingHours: values.workingHours } },
       {
         onError: (error) => {
-          if (!applyApiErrors(form, error)) showMessage(error.code, error.params);
+          if (!applyWorkspaceErrors(form, error)) showMessage(error.code, error.params);
         },
       },
     );
@@ -40,6 +46,7 @@ export function WorkspaceInfoForm({ workspace }: WorkspaceInfoFormProps) {
         >
           <Input autoComplete="organization" count={{ show: true, max: 100 }} />
         </FormField>
+        <WorkingHoursFields timeZone={workspace.workingHours.timeZone} />
         <Flex justify="end" gap="small">
           <Button onClick={() => form.resetFields()}>Cancel</Button>
           <Button

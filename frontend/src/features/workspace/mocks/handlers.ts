@@ -3,11 +3,13 @@ import type {
   DepartmentDetail,
   DepartmentProjectOption,
   DepartmentRef,
+  WorkingHours,
   WorkspaceInfo,
 } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { getDevUser } from '@/shared/auth';
 import type { MsgCode, MsgParams } from '@/shared/messages';
+import { DEFAULT_WORKING_HOURS } from '../lib/workingHours';
 
 let workspace: WorkspaceInfo | undefined;
 
@@ -29,6 +31,17 @@ function fieldError(field: string, code: MsgCode, params?: MsgParams) {
 
 function isRecord(input: unknown): input is Record<string, unknown> {
   return typeof input === 'object' && input !== null && !Array.isArray(input);
+}
+
+// The Working hours sent, Monday first as the backend answers them (AC-016.10); absent → the fallback.
+function hoursOf(input: Record<string, unknown>, fallback: WorkingHours): WorkingHours {
+  if (!isRecord(input.workingHours)) return fallback;
+  const sent = input.workingHours as unknown as WorkingHours;
+  const order = DEFAULT_WORKING_HOURS.weekdays.concat(['SATURDAY', 'SUNDAY']);
+  return {
+    ...sent,
+    weekdays: [...sent.weekdays].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
+  };
 }
 
 function validate(input: Record<string, unknown>, isSetup: boolean) {
@@ -130,13 +143,7 @@ export const handlers: HttpHandler[] = [
       // The Jira App sends its token after it is installed (KAN-349); a new Workspace starts not connected.
       jiraAppConnected: false,
       jiraAppTokenReceivedAt: null,
-      // KAN-507: the default Working hours until the Setup form sends its own (working-hours-screen).
-      workingHours: {
-        start: '08:00',
-        end: '17:00',
-        weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
-        timeZone: 'Asia/Ho_Chi_Minh',
-      },
+      workingHours: hoursOf(input, DEFAULT_WORKING_HOURS),
     };
     return HttpResponse.json<WorkspaceInfo>(workspace, { status: 201 });
   }),
@@ -157,7 +164,11 @@ export const handlers: HttpHandler[] = [
     const invalid = validate(input, false);
     if (invalid) return invalid;
     if (typeof input.companyName !== 'string') return problem(400);
-    workspace = { ...workspace, companyName: input.companyName.trim() };
+    workspace = {
+      ...workspace,
+      companyName: input.companyName.trim(),
+      workingHours: hoursOf(input, workspace.workingHours),
+    };
     return HttpResponse.json<WorkspaceInfo>(workspace);
   }),
   http.post('*/api/v1/departments', async ({ request }) => {
