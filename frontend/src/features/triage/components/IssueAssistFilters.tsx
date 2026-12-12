@@ -40,22 +40,24 @@ export function IssueAssistFilters({ filters, hasDateFilter, projects, onChange 
           onChange={(outcome) => onChange({ outcome })}
         />
       </div>
-      <div>
-        <label htmlFor="issue-assist-project">Project</label>
-        <Select
-          id="issue-assist-project"
-          virtual={false}
-          value={apiParams.projectId ?? ''}
-          options={[
-            { value: '', label: 'All Projects' },
-            ...projects.map(({ projectId, jiraProjectKey }) => ({
-              value: projectId,
-              label: jiraProjectKey,
-            })),
-          ]}
-          onChange={(projectId) => onChange({ projectId })}
-        />
-      </div>
+      {projects.length > 0 && (
+        <div>
+          <label htmlFor="issue-assist-project">Project</label>
+          <Select
+            id="issue-assist-project"
+            virtual={false}
+            value={apiParams.projectId ?? ''}
+            options={[
+              { value: '', label: 'All Projects' },
+              ...projects.map(({ projectId, jiraProjectKey }) => ({
+                value: projectId,
+                label: jiraProjectKey,
+              })),
+            ]}
+            onChange={(projectId) => onChange({ projectId })}
+          />
+        </div>
+      )}
       <div>
         <label htmlFor="issue-assist-classification">Classification</label>
         <Select
