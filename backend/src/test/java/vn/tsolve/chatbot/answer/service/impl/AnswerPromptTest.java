@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.ai.client.ChatMessage.Role;
 import vn.tsolve.chatbot.answer.dto.ChatbotTurnRequest;
 import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
@@ -65,6 +67,39 @@ class AnswerPromptTest {
                 new RetrievedSolution(UUID.randomUUID(), null, "cause", "steps", null, null, "PUBLISHED", 0.9));
 
         assertThat(source.text()).contains("Symptoms: \n", "Root cause: cause").doesNotContain("null");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"VPN báo Authentication failed", "ĐỔI MẬT KHẨU", "VPN bao lo\u0302\u0303i", "đ", "Đ"})
+    void namesVietnameseAfterTheQuestion_AC_005_3_BUG_247(String question) {
+        var messages = AnswerPrompt.messages(question, List.of(), List.of(englishSource()));
+
+        assertThat(messages.getLast().content()).endsWith("</question>\nWrite the answer in Vietnamese.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"VPN says authentication failed", "vpn bao loi xac thuc"})
+    void namesTheQuestionLanguageWithoutAVietnameseLetter_AC_005_3_BUG_247(String question) {
+        var messages = AnswerPrompt.messages(question, List.of(), List.of(englishSource()));
+
+        assertThat(messages.getLast().content())
+                .endsWith("</question>\nWrite the answer in the language of the question.");
+    }
+
+    @Test
+    void namesTheLanguageOfTheNewQuestionNotOfTheHistory_AC_005_3_BUG_247() {
+        var messages = AnswerPrompt.messages(
+                "What about the web portal?",
+                List.of(new ChatbotTurnRequest("VPN báo lỗi", "Đổi mật khẩu [1]")),
+                List.of(englishSource()));
+
+        assertThat(messages.getLast().content())
+                .endsWith("</question>\nWrite the answer in the language of the question.");
+    }
+
+    private static ChatbotSource englishSource() {
+        return ChatbotSource.of(new WikiPassage(UUID.randomUUID(), "VPN policy", "Reset your password.", 0.8))
+                .numbered(1);
     }
 
     @Test
