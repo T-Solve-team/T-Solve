@@ -235,3 +235,43 @@ calls the port.
 **Estimated size:** small
 **Verification:** `sdd.ts trace dashboard-audit`; in `backend/`, `mvn verify`; in `frontend/`, format:check, lint,
 typecheck, test, build, `generate:api` with no diff. Report before committing.
+
+## Task 12: Issue Assist, Chatbot and Knowledge figures on the dashboard endpoint (KAN-549)
+
+**Story:** STORY-006
+**Feature:** issue-assist-figures
+**Jira:** KAN-549 · branch `feat/KAN-549-dashboard-audit-issue-assist-figures`
+**Description:** AC-006.1–AC-006.21, master design "Change 2026-12-11 — KAN-549". Contract first
+(`KnowledgeDashboard` groups, `Rate`), then the service and repository reads, ports with stand-ins.
+**Files:** `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/**` (generated),
+`backend/src/main/java/vn/tsolve/analytics/**`; tests in `backend/src/test/java/vn/tsolve/analytics/**`.
+**Test:** unit tests per AC id (`_AC_006_n`); one IT for the SQL reads over real tables.
+**Covers:** AC-006.1–AC-006.21
+**Dependencies:** none (stand-ins for missing ports)
+**Estimated size:** large
+
+## Task 13: Nightly read model of Jira Issues and Chatbot deflection (KAN-549)
+
+**Story:** STORY-007
+**Feature:** dashboard-read-model
+**Jira:** KAN-549 · same branch
+**Description:** AC-007.1–AC-007.10: changeset for the three read-model tables, `TrackerIssueHistory` port with a
+failing stand-in, the nightly tenant job on `worker`, the daily deflection count.
+**Files:** `backend/src/main/resources/db/changelog/**`, `backend/src/main/java/vn/tsolve/analytics/**`; tests.
+**Test:** unit tests per AC id; one IT (shared container) for a run that stores Issues and day counts, and a failed
+Project keeping its rows.
+**Covers:** AC-007.1–AC-007.10
+**Dependencies:** Task 12 (shared read model types)
+**Estimated size:** medium
+
+## Task 14: Show the redesign figures with their formulas (KAN-549)
+
+**Story:** STORY-008
+**Feature:** dashboard-formulas-ui
+**Jira:** KAN-549 · same branch
+**Description:** AC-008.1–AC-008.11 in `features/knowledge-dashboard`, layout from variant C (chosen by the user on 2026-12-11): the four outcomes as one stacked bar, baseline-vs-now MTTR bars with hours saved as the headline, numerator ÷ denominator always visible, and the formula list in a collapse under each card — `harnessclaude/artifacts/assets/dashboard-audit/issue-assist-figures-variants.html#C`, built only from the T-Solve theme tokens and `shared/ui` cards.
+**Files:** `frontend/src/features/knowledge-dashboard/**` (components, hooks, catalog, mocks, tests).
+**Test:** component tests named with the AC ids.
+**Covers:** AC-008.1–AC-008.11
+**Dependencies:** Task 12 (contract)
+**Estimated size:** medium

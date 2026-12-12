@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -30,13 +31,17 @@ import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.DepartmentOption;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ProjectOption;
 import vn.tsolve.analytics.repository.DashboardRepository;
 import vn.tsolve.analytics.service.DashboardService;
+import vn.tsolve.analytics.service.impl.DashboardPorts;
 import vn.tsolve.analytics.service.impl.DashboardServiceImpl;
+import vn.tsolve.common.config.TriageProperties;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardServiceImpl.class, DashboardRepository.class, DashboardIT.FixedClockConfig.class})
+@EnableConfigurationProperties(TriageProperties.class)
+@Import({DashboardServiceImpl.class, DashboardPorts.class, DashboardRepository.class, DashboardIT.FixedClockConfig.class
+})
 class DashboardIT {
     @ServiceConnection
     static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>(

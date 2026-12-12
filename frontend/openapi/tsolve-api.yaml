@@ -808,6 +808,11 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+        '500':
+          description: A dashboard data source failed (MSG06).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/audit-events:
     get:
       tags: [audit-log]
@@ -4508,15 +4513,17 @@ components:
           description: When the Jira App's token arrived; null while not connected.
     KnowledgeDashboard:
       type: object
-      required: [period, options, outcomes, coverage, feedback, gaps, suggestions]
+      required: [period, options, outcomes, coverage, feedback, knowledgeGaps, issueAssist, chatbot, freshness]
       properties:
         period: { $ref: '#/components/schemas/DashboardPeriod' }
         options: { $ref: '#/components/schemas/DashboardOptions' }
         outcomes: { $ref: '#/components/schemas/DashboardOutcomes' }
         coverage: { $ref: '#/components/schemas/DashboardCoverage' }
         feedback: { $ref: '#/components/schemas/DashboardFeedback' }
-        gaps: { $ref: '#/components/schemas/DashboardGaps' }
-        suggestions: { $ref: '#/components/schemas/DashboardSuggestions' }
+        knowledgeGaps: { $ref: '#/components/schemas/DashboardKnowledgeGaps' }
+        issueAssist: { $ref: '#/components/schemas/DashboardIssueAssist' }
+        chatbot: { $ref: '#/components/schemas/DashboardChatbot' }
+        freshness: { $ref: '#/components/schemas/DashboardFreshness' }
     DashboardPeriod:
       type: object
       required: [from, to]
@@ -4548,7 +4555,7 @@ components:
         departmentId: { type: string, format: uuid }
     DashboardOutcomes:
       type: object
-      required: [approved, rejected, changesRequested, approvalRate, pendingReview, expired, perDay, perProject]
+      required: [approved, rejected, changesRequested, approvalRate, pendingReview, expired, needsUpdate, perDay, perProject]
       properties:
         approved: { type: integer, format: int64, minimum: 0 }
         rejected: { type: integer, format: int64, minimum: 0 }
@@ -4556,6 +4563,7 @@ components:
         approvalRate: { type: [number, 'null'], format: double, minimum: 0, maximum: 1 }
         pendingReview: { type: integer, format: int64, minimum: 0 }
         expired: { type: integer, format: int64, minimum: 0 }
+        needsUpdate: { type: integer, format: int64, minimum: 0 }
         perDay:
           type: array
           description: Every day of the period, zeros included, ascending.
@@ -4623,38 +4631,81 @@ components:
         helpful: { type: integer, format: int64, minimum: 0 }
         notHelpful: { type: integer, format: int64, minimum: 0 }
         helpfulRate: { type: number, format: double, minimum: 0, maximum: 1 }
-    DashboardGaps:
+    Rate:
       type: object
-      required: [noResultSearches, chatbotNoSource, chatbotQuestions]
+      required: [numerator, denominator, value]
       properties:
-        noResultSearches:
+        numerator: { type: integer, format: int64, minimum: 0 }
+        denominator: { type: integer, format: int64, minimum: 0 }
+        value: { type: [number, 'null'], format: double, minimum: 0, maximum: 1 }
+    DashboardKnowledgeGaps:
+      type: object
+      required: [openTopics]
+      properties:
+        openTopics: { type: [integer, 'null'], format: int64, minimum: 0 }
+    DashboardIssueAssist:
+      type: object
+      required: [withAutomaticComment, solvedAutomatically, closedNoResponse, handedToPerson, waiting, accuracy, coverage, resolverUse, thresholds, mttrHours, resolvedIssues, baselineStatus, baselineMttrHours, baselineIssues, mttrReduction, hoursSaved, projectsWithoutBaseline]
+      properties:
+        withAutomaticComment: { type: integer, format: int64, minimum: 0 }
+        solvedAutomatically: { $ref: '#/components/schemas/Rate' }
+        closedNoResponse: { $ref: '#/components/schemas/Rate' }
+        handedToPerson: { $ref: '#/components/schemas/Rate' }
+        waiting: { $ref: '#/components/schemas/Rate' }
+        accuracy: { $ref: '#/components/schemas/Rate' }
+        coverage: { $ref: '#/components/schemas/Rate' }
+        resolverUse:
+          anyOf:
+            - $ref: '#/components/schemas/Rate'
+            - type: 'null'
+        thresholds:
           type: array
-          maxItems: 10
-          items: { $ref: '#/components/schemas/DashboardSearchGap' }
-        chatbotNoSource: { type: integer, format: int64, minimum: 0 }
-        chatbotQuestions:
+          items: { $ref: '#/components/schemas/DashboardThreshold' }
+        mttrHours: { type: [number, 'null'], format: double, minimum: 0 }
+        resolvedIssues: { type: integer, format: int64, minimum: 0 }
+        baselineStatus: { type: string, enum: [AVAILABLE, NOT_ENOUGH_DATA] }
+        baselineMttrHours: { type: [number, 'null'], format: double, minimum: 0 }
+        baselineIssues: { type: integer, format: int64, minimum: 0 }
+        mttrReduction: { type: [number, 'null'], format: double }
+        hoursSaved: { type: [number, 'null'], format: double, minimum: 0 }
+        projectsWithoutBaseline:
           type: array
-          maxItems: 10
-          items: { $ref: '#/components/schemas/DashboardQuestionGap' }
-    DashboardSearchGap:
+          items: { $ref: '#/components/schemas/DashboardProjectRef' }
+    DashboardThreshold:
       type: object
-      required: [query, count]
+      required: [projectId, name, threshold, changes]
       properties:
-        query: { type: string }
-        count: { type: integer, format: int64, minimum: 0 }
-    DashboardQuestionGap:
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        threshold: { type: number, format: double, minimum: 0, maximum: 1 }
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/DashboardThresholdChange' }
+    DashboardThresholdChange:
       type: object
-      required: [question, count]
+      required: [at, from, to]
       properties:
-        question: { type: string }
-        count: { type: integer, format: int64, minimum: 0 }
-    DashboardSuggestions:
+        at: { type: string, format: date-time }
+        from: { type: number, format: double, minimum: 0, maximum: 1 }
+        to: { type: number, format: double, minimum: 0, maximum: 1 }
+    DashboardProjectRef:
       type: object
-      required: [posted, solved, solvedShare]
+      required: [projectId, name]
       properties:
-        posted: { type: integer, format: int64, minimum: 0 }
-        solved: { type: integer, format: int64, minimum: 0 }
-        solvedShare: { type: [number, 'null'], format: double, minimum: 0, maximum: 1 }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+    DashboardChatbot:
+      type: object
+      required: [deflection, countedThrough]
+      properties:
+        deflection: { $ref: '#/components/schemas/Rate' }
+        countedThrough: { type: [string, 'null'], format: date }
+    DashboardFreshness:
+      type: object
+      required: [lastSuccessAt, lastRunFailed]
+      properties:
+        lastSuccessAt: { type: [string, 'null'], format: date-time }
+        lastRunFailed: { type: boolean }
     IssueCreatedPayload:
       type: object
       description: >

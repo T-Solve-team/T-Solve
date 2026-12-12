@@ -7,8 +7,10 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 
-export interface DashboardQuestionGap {
-  question: string;
-  /** @minimum 0 */
-  count: number;
-}
+export type DashboardIssueAssistBaselineStatus =
+  (typeof DashboardIssueAssistBaselineStatus)[keyof typeof DashboardIssueAssistBaselineStatus];
+
+export const DashboardIssueAssistBaselineStatus = {
+  AVAILABLE: 'AVAILABLE',
+  NOT_ENOUGH_DATA: 'NOT_ENOUGH_DATA',
+} as const;

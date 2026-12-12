@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -26,21 +27,26 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ChatbotQuestion;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Feedback;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Gaps;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.NoResultSearch;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Suggestions;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Rate;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.TicketFeedback;
 import vn.tsolve.analytics.repository.DashboardRepository;
 import vn.tsolve.analytics.service.DashboardService;
+import vn.tsolve.analytics.service.impl.DashboardPorts;
 import vn.tsolve.analytics.service.impl.DashboardServiceImpl;
+import vn.tsolve.common.config.TriageProperties;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 
 @DataJpaTest(showSql = false)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardServiceImpl.class, DashboardRepository.class, DashboardReuseGapsIT.FixedClockConfig.class})
+@EnableConfigurationProperties(TriageProperties.class)
+@Import({
+    DashboardServiceImpl.class,
+    DashboardPorts.class,
+    DashboardRepository.class,
+    DashboardReuseGapsIT.FixedClockConfig.class
+})
 @ExtendWith(OutputCaptureExtension.class)
 class DashboardReuseGapsIT {
     private static final String OLD = "2026-09-01T00:00:00Z";
@@ -70,7 +76,6 @@ class DashboardReuseGapsIT {
     private UUID otherProject;
     private UUID emptyProject;
     private UUID manager;
-    private UUID otherUser;
 
     @BeforeEach
     void seedScope() {
@@ -81,7 +86,6 @@ class DashboardReuseGapsIT {
         otherProject = insertProject(otherDepartment, "OTHER");
         emptyProject = insertProject(department, "EMPTY");
         manager = insertUser(department);
-        otherUser = insertUser(otherDepartment);
     }
 
     @Test
@@ -180,153 +184,70 @@ class DashboardReuseGapsIT {
     }
 
     @Test
-    void groupsSearchVariantsUsingEarliestSpellingAcrossChannelsAndDepartmentSnapshot_AC_004_11() {
-        insertSearch(otherUser, department, " vpn ERROR ", "ISSUE_PANEL", 0, LAST);
-        insertSearch(manager, department, "VPN error", "WEB", 0, START);
-        insertSearch(manager, department, " VpN Error ", "CHATBOT", 0, LAST);
-        insertSearch(manager, department, "vpn error", "WEB", 1, START);
-        insertSearch(manager, department, "vpn error", "WEB", 0, BEFORE);
-        insertSearch(manager, department, "vpn error", "WEB", 0, END);
-        insertSearch(manager, department, " Beta ", "WEB", 0, START);
-        insertSearch(manager, department, " Alpha ", "WEB", 0, START);
-        insertSearch(manager, otherDepartment, "Foreign", "WEB", 0, START);
-        insertSearch(manager, null, "Unassigned", "CHATBOT", 0, START);
-
-        var scoped = dashboard(Role.ADMIN, department, null).gaps();
-        assertThat(scoped.noResultSearches())
-                .containsExactly(
-                        new NoResultSearch("VPN error", 3),
-                        new NoResultSearch("Alpha", 1),
-                        new NoResultSearch("Beta", 1));
-        assertThat(dashboard(Role.PROJECT_MANAGER, null, null).gaps()).isEqualTo(scoped);
-        assertThat(dashboard(Role.PROJECT_MANAGER, null, emptyProject).gaps()).isEqualTo(scoped);
-        assertThat(dashboard(Role.ADMIN, department, emptyProject).gaps()).isEqualTo(scoped);
-        var workspace = dashboard(Role.ADMIN, null, null).gaps();
-        assertThat(workspace.noResultSearches())
-                .containsExactly(
-                        new NoResultSearch("VPN error", 3),
-                        new NoResultSearch("Alpha", 1),
-                        new NoResultSearch("Beta", 1),
-                        new NoResultSearch("Foreign", 1),
-                        new NoResultSearch("Unassigned", 1));
-        assertThat(dashboard(Role.ADMIN, null, project).gaps()).isEqualTo(workspace);
-    }
-
-    @Test
-    void countsAndGroupsOnlyNoSourceQuestionsByAskerDepartmentAndPeriod_AC_004_11() {
-        insertAnswer(manager, " vpn QUESTION ", "NO_SOURCE", LAST);
-        insertAnswer(manager, "VPN question", "NO_SOURCE", START);
-        insertAnswer(manager, " VpN Question ", "NO_SOURCE", LAST);
-        insertAnswer(manager, "vpn question", "ANSWERED", START);
-        insertAnswer(manager, "vpn question", "NO_SOURCE", BEFORE);
-        insertAnswer(manager, "vpn question", "NO_SOURCE", END);
-        insertAnswer(manager, " Beta ", "NO_SOURCE", START);
-        insertAnswer(manager, " Alpha ", "NO_SOURCE", START);
-        insertAnswer(otherUser, "Foreign question", "NO_SOURCE", START);
-        UUID unassigned = insertUser(null);
-        insertAnswer(unassigned, "Unassigned question", "NO_SOURCE", LAST);
-
-        var scoped = dashboard(Role.PROJECT_MANAGER, null, null).gaps();
-        assertThat(scoped.chatbotNoSource()).isEqualTo(5);
-        assertThat(scoped.chatbotQuestions())
-                .containsExactly(
-                        new ChatbotQuestion("VPN question", 3),
-                        new ChatbotQuestion("Alpha", 1),
-                        new ChatbotQuestion("Beta", 1));
-        assertThat(dashboard(Role.ADMIN, department, null).gaps()).isEqualTo(scoped);
-        assertThat(dashboard(Role.PROJECT_MANAGER, null, emptyProject).gaps()).isEqualTo(scoped);
-        assertThat(dashboard(Role.ADMIN, department, emptyProject).gaps()).isEqualTo(scoped);
-        var workspace = dashboard(Role.ADMIN, null, project).gaps();
-        assertThat(workspace.chatbotNoSource()).isEqualTo(7);
-        assertThat(workspace.chatbotQuestions())
-                .containsExactly(
-                        new ChatbotQuestion("VPN question", 3),
-                        new ChatbotQuestion("Alpha", 1),
-                        new ChatbotQuestion("Beta", 1),
-                        new ChatbotQuestion("Foreign question", 1),
-                        new ChatbotQuestion("Unassigned question", 1));
-    }
-
-    @Test
-    void limitsBothGapListsToTenWithCountThenGroupingKeyOrder_AC_004_11() {
-        for (int index = 11; index >= 0; index--) {
-            String text = "Gap %02d".formatted(index);
-            insertSearch(manager, department, text, "WEB", 0, START);
-            insertAnswer(manager, text, "NO_SOURCE", START);
-        }
-        insertSearch(manager, department, " GAP 11 ", "ISSUE_PANEL", 0, LAST);
-        insertAnswer(manager, " GAP 11 ", "NO_SOURCE", LAST);
-        var result = dashboard(Role.PROJECT_MANAGER, null, project).gaps();
-        var expected = List.of(
-                "Gap 11", "Gap 00", "Gap 01", "Gap 02", "Gap 03", "Gap 04", "Gap 05", "Gap 06", "Gap 07", "Gap 08");
-        assertThat(result.noResultSearches()).extracting(NoResultSearch::query).containsExactlyElementsOf(expected);
-        assertThat(result.noResultSearches())
-                .extracting(NoResultSearch::count)
-                .containsExactly(2L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L);
-        assertThat(result.chatbotQuestions())
-                .extracting(ChatbotQuestion::question)
-                .containsExactlyElementsOf(expected);
-        assertThat(result.chatbotQuestions())
-                .extracting(ChatbotQuestion::count)
-                .containsExactly(2L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L);
-        assertThat(result.chatbotNoSource()).isEqualTo(13);
-    }
-
-    @Test
-    void returnsEmptyGapsForPeriodWithoutEvents_AC_004_11() {
-        insertSearch(manager, department, "Old search", "WEB", 0, BEFORE);
-        insertAnswer(manager, "Old question", "NO_SOURCE", BEFORE);
-        assertThat(dashboard(Role.ADMIN, null, null).gaps()).isEqualTo(new Gaps(List.of(), 0, List.of()));
-    }
-
-    @Test
-    void countsOnlyCommentedSuggestionsAndYesAnswersWithinHalfOpenPeriod_AC_004_12() {
+    void countsAutomaticCommentsAtCommentTimeAndInTheProjectScope_AC_006_2() {
         insertSuggestion(project, "YES", START, OLD);
-        insertSuggestion(project, "YES", LAST, OLD);
         insertSuggestion(project, "NO", LAST, OLD);
-        insertSuggestion(project, null, START, OLD);
-        insertSuggestion(project, "YES", null, START);
+        insertSuggestion(project, null, null, START);
         insertSuggestion(project, "YES", BEFORE, START);
         insertSuggestion(project, "YES", END, START);
-        assertThat(dashboard(Role.ADMIN, null, null).suggestions()).isEqualTo(new Suggestions(4, 2, 0.5));
-        assertThat(service.dashboard(user(Role.ADMIN), "2026-11-05", "2026-11-07", null, null)
-                        .suggestions())
-                .isEqualTo(new Suggestions(0, 0, null));
-    }
-
-    @Test
-    void scopesSuggestionsByProjectPublicIdAndDepartmentAndReturnsNullWhenEmpty_AC_004_12() {
-        insertSuggestion(project, "YES", START, OLD);
-        insertSuggestion(project, "NO", LAST, OLD);
-        insertSuggestion(project, null, LAST, OLD);
-        insertSuggestion(siblingProject, "YES", LAST, OLD);
+        insertSuggestion(siblingProject, null, START, OLD);
         insertSuggestion(otherProject, "YES", LAST, OLD);
-        assertThat(dashboard(Role.ADMIN, null, null).suggestions()).isEqualTo(new Suggestions(5, 3, 0.6));
-        assertThat(dashboard(Role.ADMIN, department, null).suggestions()).isEqualTo(new Suggestions(4, 2, 0.5));
-        assertThat(dashboard(Role.PROJECT_MANAGER, null, null).suggestions()).isEqualTo(new Suggestions(4, 2, 0.5));
-        var selected = new Suggestions(3, 1, 1.0 / 3);
-        assertThat(dashboard(Role.ADMIN, null, project).suggestions()).isEqualTo(selected);
-        assertThat(dashboard(Role.PROJECT_MANAGER, department, project).suggestions())
-                .isEqualTo(selected);
-        assertThat(dashboard(Role.ADMIN, null, emptyProject).suggestions()).isEqualTo(new Suggestions(0, 0, null));
+        assertThat(dashboard(Role.ADMIN, null, null).issueAssist().withAutomaticComment())
+                .isEqualTo(4);
+        assertThat(dashboard(Role.PROJECT_MANAGER, null, null).issueAssist().withAutomaticComment())
+                .isEqualTo(3);
+        assertThat(dashboard(Role.ADMIN, department, project).issueAssist().withAutomaticComment())
+                .isEqualTo(2);
+        assertThat(dashboard(Role.ADMIN, null, emptyProject).issueAssist().withAutomaticComment())
+                .isZero();
     }
 
     @Test
-    void neverLogsQueryQuestionOrTicketTitle_AC_004_15(CapturedOutput output) {
-        String query = "distinctive-dashboard-query-150";
-        String question = "distinctive-dashboard-question-150";
+    void groupsCurrentOutcomesIncludingReopenedAndWaiting_AC_006_3() {
+        insertSuggestion(project, "YES", START, OLD, "REOPENED", null, null);
+        insertSuggestion(project, null, START, OLD, "CLOSED_NO_RESPONSE", null, null);
+        insertSuggestion(project, "YES", START, OLD, "SOLVED_AUTOMATICALLY", null, null);
+        insertSuggestion(project, null, START, OLD, "WAITING_FOR_REPORTER", null, null);
+        insertSuggestion(project, "NO", START, OLD, "HANDED_TO_PERSON", null, null);
+        var result = dashboard(Role.ADMIN, null, project).issueAssist();
+        assertThat(result.solvedAutomatically()).isEqualTo(Rate.of(1, 5));
+        assertThat(result.closedNoResponse()).isEqualTo(Rate.of(1, 5));
+        assertThat(result.handedToPerson()).isEqualTo(Rate.of(2, 5));
+        assertThat(result.waiting()).isEqualTo(Rate.of(1, 5));
+    }
+
+    @Test
+    void countsOnlyReporterAnswersAndTreatsReopenedAsInaccurate_AC_006_4() {
+        insertSuggestion(project, "YES", START, OLD, "REOPENED", null, null);
+        insertSuggestion(project, "YES", START, OLD, "SOLVED_AUTOMATICALLY", null, null);
+        insertSuggestion(project, "NO", START, OLD, "HANDED_TO_PERSON", null, null);
+        insertSuggestion(project, null, START, OLD, "CLOSED_NO_RESPONSE", null, null);
+        insertSuggestion(project, null, START, OLD, "WAITING_FOR_REPORTER", null, null);
+        assertThat(dashboard(Role.ADMIN, null, project).issueAssist().accuracy())
+                .isEqualTo(Rate.of(1, 3));
+    }
+
+    @Test
+    void readsTriageClassificationByRecordedTimeAndLeavesOutAssistOff_AC_006_5() {
+        insertSuggestion(project, null, null, START, null, "SIMPLE", null);
+        insertSuggestion(project, null, null, LAST, null, "COMPLEX", null);
+        insertSuggestion(project, null, null, START, null, "COMPLEX", "ASSIST_OFF");
+        insertSuggestion(project, null, START, END, null, "SIMPLE", null);
+        insertSuggestion(otherProject, null, null, START, null, "SIMPLE", null);
+        assertThat(dashboard(Role.ADMIN, null, project).issueAssist().coverage())
+                .isEqualTo(Rate.of(1, 2));
+    }
+
+    @Test
+    void neverLogsTicketTitle_AC_004_15(CapturedOutput output) {
         String title = "distinctive-dashboard-title-150";
-        insertSearch(manager, department, query, "WEB", 0, START);
-        insertAnswer(manager, question, "NO_SOURCE", START);
         UUID ticket = insertTicket(project, false, title, UUID.randomUUID());
         insertFeedback(ticket, "HELPFUL", OLD, START);
         var result = dashboard(Role.PROJECT_MANAGER, null, project);
-        assertThat(result.gaps().noResultSearches()).containsExactly(new NoResultSearch(query, 1));
-        assertThat(result.gaps().chatbotQuestions()).containsExactly(new ChatbotQuestion(question, 1));
         assertThat(result.feedback().topRated())
                 .extracting(TicketFeedback::title)
                 .containsExactly(title);
-        assertThat(output.getAll()).doesNotContain(query, question, title);
+        assertThat(output.getAll()).doesNotContain(title);
     }
 
     private TicketFeedback ratedTicket(String title, int helpful, int notHelpful, boolean legacy, UUID publicId) {
@@ -412,51 +333,34 @@ class DashboardReuseGapsIT {
                 timestamp(updatedAt));
     }
 
-    private void insertSearch(
-            UUID asker, UUID loggedDepartment, String query, String channel, int results, String createdAt) {
-        jdbc.update("""
-                insert into search_log (search_log_id, user_id, department_id, query, channel, result_count, is_fallback, created_at)
-                values (?, ?, (select department_id from department where public_id = ?), ?, ?, ?, true, ?)
-                """, UUID.randomUUID(), asker, loggedDepartment, query, channel, results, timestamp(createdAt));
-    }
-
-    @Test
-    void countsAJiraQuestionInTheDepartmentOfItsProject_AC_004_11() {
-        insertAnswer(manager, "Web question", "NO_SOURCE", START);
-        insertJiraAnswer(project, "Jira question", START);
-        insertJiraAnswer(otherProject, "Other Jira question", START);
-
-        var scoped = dashboard(Role.ADMIN, department, null).gaps();
-        assertThat(scoped.chatbotNoSource()).isEqualTo(2);
-        assertThat(scoped.chatbotQuestions())
-                .containsExactly(new ChatbotQuestion("Jira question", 1), new ChatbotQuestion("Web question", 1));
-        assertThat(dashboard(Role.ADMIN, otherDepartment, null).gaps().chatbotQuestions())
-                .containsExactly(new ChatbotQuestion("Other Jira question", 1));
-        assertThat(dashboard(Role.ADMIN, null, null).gaps().chatbotNoSource()).isEqualTo(3);
-    }
-
-    private void insertJiraAnswer(UUID askedIn, String question, String createdAt) {
-        jdbc.update("""
-                insert into chatbot_answer (chatbot_answer_id, source, project_id, question, outcome, answer_text,
-                    created_at)
-                values (?, 'JIRA_APP', ?, ?, 'NO_SOURCE', '', ?)
-                """, UUID.randomUUID(), askedIn, question, timestamp(createdAt));
-    }
-
-    private void insertAnswer(UUID asker, String question, String outcome, String createdAt) {
-        jdbc.update("""
-                insert into chatbot_answer (chatbot_answer_id, user_id, question, outcome, answer_text, created_at)
-                values (?, ?, ?, ?, 'Test answer', ?)
-                """, UUID.randomUUID(), asker, question, outcome, timestamp(createdAt));
-    }
-
     private void insertSuggestion(UUID owningProject, String answer, String commentedAt, String createdAt) {
+        insertSuggestion(owningProject, answer, commentedAt, createdAt, null, null, null);
+    }
+
+    private void insertSuggestion(
+            UUID owningProject,
+            String answer,
+            String commentedAt,
+            String createdAt,
+            String outcome,
+            String classification,
+            String reason) {
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        jdbc.update(
+                """
                 insert into suggestion_result (suggestion_id, project_id, jira_issue_key, sources_used,
-                    reporter_answer, commented_at, created_at)
-                values (?, ?, ?, '[]'::jsonb, ?, ?, ?)
-                """, id, owningProject, "APP-" + id, answer, timestamp(commentedAt), timestamp(createdAt));
+                    reporter_answer, commented_at, created_at, outcome, classification, complex_reason)
+                values (?, ?, ?, '[]'::jsonb, ?, ?, ?, ?, ?, ?)
+                """,
+                id,
+                owningProject,
+                "APP-" + id,
+                answer,
+                timestamp(commentedAt),
+                timestamp(createdAt),
+                outcome,
+                classification,
+                reason);
     }
 
     private Timestamp timestamp(String instant) {
