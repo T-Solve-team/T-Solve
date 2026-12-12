@@ -6,13 +6,15 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { DashboardChatbot } from './dashboardChatbot';
 import type { DashboardCoverage } from './dashboardCoverage';
 import type { DashboardFeedback } from './dashboardFeedback';
-import type { DashboardGaps } from './dashboardGaps';
+import type { DashboardFreshness } from './dashboardFreshness';
+import type { DashboardIssueAssist } from './dashboardIssueAssist';
+import type { DashboardKnowledgeGaps } from './dashboardKnowledgeGaps';
 import type { DashboardOptions } from './dashboardOptions';
 import type { DashboardOutcomes } from './dashboardOutcomes';
 import type { DashboardPeriod } from './dashboardPeriod';
-import type { DashboardSuggestions } from './dashboardSuggestions';
 
 export interface KnowledgeDashboard {
   period: DashboardPeriod;
@@ -20,6 +22,8 @@ export interface KnowledgeDashboard {
   outcomes: DashboardOutcomes;
   coverage: DashboardCoverage;
   feedback: DashboardFeedback;
-  gaps: DashboardGaps;
-  suggestions: DashboardSuggestions;
+  knowledgeGaps: DashboardKnowledgeGaps;
+  issueAssist: DashboardIssueAssist;
+  chatbot: DashboardChatbot;
+  freshness: DashboardFreshness;
 }

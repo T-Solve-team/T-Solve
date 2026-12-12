@@ -26,6 +26,8 @@ export interface DashboardOutcomes {
   pendingReview: number;
   /** @minimum 0 */
   expired: number;
+  /** @minimum 0 */
+  needsUpdate: number;
   /** Every day of the period, zeros included, ascending. */
   perDay: DashboardOutcomeDay[];
   perProject: DashboardOutcomeProject[];

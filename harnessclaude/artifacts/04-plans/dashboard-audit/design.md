@@ -367,3 +367,45 @@ entry in the restored Workspace with no signed-in user. This module implements t
 - The `ops` context test sets in the test the properties the `ops` profile requires (as `KeycloakProvisioningProperties`
   needs), rather than adding defaults to production config.
 - Label text and enum position: `WORKSPACE_RESTORED` is appended at the end of `AuditAction` and of the filter list.
+
+## Change 2026-12-11 — KAN-549: Issue Assist figures, nightly read model, formulas (STORY-006..STORY-008)
+
+Spec decisions DA1–DA13 hold; this section only places them in code.
+
+### Backend figures (STORY-006, `vn.tsolve.analytics`, read only)
+- `KnowledgeDashboardResponse` gains the groups of the spec contract (`issueAssist`, `chatbot`, `knowledgeGaps`,
+  `freshness`, `outcomes.needsUpdate`); `gaps` and `suggestions` are replaced. One `Rate` record
+  (`numerator`, `denominator`, `value`) built by one factory so `value` is null when the denominator is 0 (AC-006.1).
+- `DashboardServiceImpl` keeps the scope, period and validation of STORY-004 (AC-006.18) and adds one read per group
+  in `DashboardRepository` (native SQL over the tracker suggestion-result tables, triage classifications, chatbot
+  tables, `jira_account_links`, and the read model of STORY-007). Nothing is written while answering.
+- Ports of other modules are consumed the way `tracker` `IssueAssistPorts` does it: an interface in
+  `vn.tsolve.analytics.service` port package, obtained with `ObjectProvider.getIfAvailable(() -> stand-in)`, never a
+  second bean. Stand-ins per the spec table: `AssistSettingsHistory` → no history (no baseline, no change);
+  threshold → the existing triage/project lookup, else `SUGGESTION_MIN_SIMILARITY`; `WorkingHours` → 08:00–17:00
+  Mon–Fri Asia/Ho_Chi_Minh unless the workspace service already provides one; `KnowledgeGapTopics` (on main) and
+  `SolutionUses` (on main) are used directly when their method fits, else adapted.
+- Working-hours durations (AC-006.7/006.8) use one helper shared by MTTR and baseline; hours with one decimal.
+- A port failure → `IllegalStateException` mapped to 500 MSG06, no partial figures (AC-006.19).
+
+### Nightly read model (STORY-007)
+- One changeset adds `dashboard_issue` (issue key PK, project id, created_at, resolved_at, reporter account id),
+  `dashboard_chatbot_day` (day + department_id PK, conversations, deflected) and `dashboard_job_run` (run id,
+  project id null for the whole run, started_at, succeeded). Tenant-table convention (AC-001.20) applies.
+- `DashboardReadModelJob` is a recurring tenant job on the existing `worker` scheduler (as JOB-02), once a night per
+  Workspace, skipping Suspended Workspaces (AC-007.10). Per ACTIVE Project it reads `TrackerIssueHistory.issues(key,
+  since)`; the port's stand-in throws, so with no tracker implementation every run is recorded failed (AC-007.8).
+- The deflection count (AC-007.5–007.7) is one SQL statement per day over `chat_session`, `chatbot_answer`,
+  `jira_account_links` and `dashboard_issue`.
+- Logs carry Project keys, counts, outcome and HTTP status only (AC-007.9).
+
+### Frontend (STORY-008, `features/knowledge-dashboard`)
+- Layout chosen by the user from three variants (`harnessclaude/artifacts/assets/dashboard-audit/`), recorded in
+  Task 14 before code. Formula texts and MSG_NEW_DASHBOARD_1..4 go in the feature catalog; each figure shows its
+  formula and numerator ÷ denominator (or Issue counts). MSW handler covers NOT_ENOUGH_DATA, a failed run and no run.
+
+### Edge cases
+- Denominator 0 → `value` null, the page shows MSG04 (AC-008.8).
+- Negative MTTR reduction shown as an increase (AC-008.9).
+- A Project with < 10 baseline Issues or never turned on → listed in `projectsWithoutBaseline`.
+- `lastSuccessAt` null → every nightly figure null, `baselineStatus` NOT_ENOUGH_DATA (AC-006.17).
