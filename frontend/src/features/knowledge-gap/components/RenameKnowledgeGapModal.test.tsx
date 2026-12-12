@@ -97,6 +97,50 @@ describe('RenameKnowledgeGapModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('120 emoji pass and 121 show MSG02 (BUG-446)', async () => {
+    const user = userEvent.setup();
+    const submittedBodies: RenameKnowledgeGapRequest[] = [];
+    server.use(
+      http.put('*/api/v1/knowledge-gaps/:gapId/title', async ({ request }) => {
+        submittedBodies.push((await request.clone().json()) as RenameKnowledgeGapRequest);
+        return undefined;
+      }),
+    );
+
+    const onClose = vi.fn();
+    renderWithProviders(
+      <RenameKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
+      { role: 'PROJECT_MANAGER' },
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Rename' });
+    const titleInput = within(dialog).getByLabelText('Title');
+
+    const title121Emoji = '🚀'.repeat(121);
+    await user.clear(titleInput);
+    await user.paste(title121Emoji);
+    expect(titleInput).toHaveValue(title121Emoji);
+    expect(within(dialog).getByText(/^121\s*\/\s*120$/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(
+      await within(dialog).findByText(msg('MSG02', { field_name: 'Title', max_length: 120 })),
+    ).toBeInTheDocument();
+    expect(submittedBodies).toHaveLength(0);
+    expect(onClose).not.toHaveBeenCalled();
+
+    const title120Emoji = '🚀'.repeat(120);
+    await user.clear(titleInput);
+    await user.paste(title120Emoji);
+    expect(titleInput).toHaveValue(title120Emoji);
+    expect(within(dialog).getByText(/^120\s*\/\s*120$/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(submittedBodies).toEqual([{ title: title120Emoji }]);
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+  });
+
   it('AC-010.5 disables Save while rename is pending and prevents duplicate submits', async () => {
     const user = userEvent.setup();
     let calls = 0;
@@ -187,66 +231,80 @@ describe('RenameKnowledgeGapModal', () => {
     expect(titleInput).toHaveValue('Linux SSO configuration');
   });
 
-  it('AC-010.7 shows server MSG01 field error for title and keeps the typed title', async () => {
-    const user = userEvent.setup();
-    let calls = 0;
-    server.use(
-      http.put('*/api/v1/knowledge-gaps/:gapId/title', () => {
-        calls += 1;
-        return problem(400, 'MSG01', {
+  it.each([
+    {
+      label: 'with fieldErrors',
+      response: () =>
+        problem(400, 'MSG01', {
           fieldErrors: [{ field: 'title', code: 'MSG01', params: { field_name: 'Title' } }],
-        });
-      }),
-    );
+        }),
+    },
+    { label: 'without fieldErrors', response: () => problem(400, 'MSG01') },
+  ])(
+    'AC-010.7 shows server MSG01 for title ($label), keeps the dialog open and sends one request',
+    async ({ response }) => {
+      const user = userEvent.setup();
+      let calls = 0;
+      server.use(
+        http.put('*/api/v1/knowledge-gaps/:gapId/title', () => {
+          calls += 1;
+          return response();
+        }),
+      );
 
-    const onClose = vi.fn();
-    renderWithProviders(
-      <RenameKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
-      { role: 'PROJECT_MANAGER' },
-    );
+      const onClose = vi.fn();
+      renderWithProviders(
+        <RenameKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
+        { role: 'PROJECT_MANAGER' },
+      );
 
-    const dialog = await screen.findByRole('dialog', { name: 'Rename' });
-    const titleInput = within(dialog).getByLabelText('Title');
-    await user.clear(titleInput);
-    await user.paste('Linux SSO configuration');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Rename' });
+      const titleInput = within(dialog).getByRole('textbox', { name: 'Title' });
+      await user.clear(titleInput);
+      await user.paste('Linux SSO configuration');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(
-      await within(dialog).findByText(msg('MSG01', { field_name: 'Title' })),
-    ).toBeInTheDocument();
-    expect(calls).toBe(1);
-    expect(onClose).not.toHaveBeenCalled();
-    expect(titleInput).toHaveValue('Linux SSO configuration');
-  });
+      expect(
+        await within(dialog).findByText(msg('MSG01', { field_name: 'Title' })),
+      ).toBeInTheDocument();
+      expect(calls).toBe(1);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(titleInput).toHaveValue('Linux SSO configuration');
+    },
+  );
 
   it.each([
     { status: 404, code: 'MSG04' as const },
+    { status: 409, code: 'MSG_NEW_KG_2' as const },
     { status: 500, code: 'MSG06' as const },
-  ])('AC-010.7 shows $code on HTTP $status and keeps the typed title', async ({ status, code }) => {
-    const user = userEvent.setup();
-    let calls = 0;
-    server.use(
-      http.put('*/api/v1/knowledge-gaps/:gapId/title', () => {
-        calls += 1;
-        return problem(status, code);
-      }),
-    );
+  ])(
+    'AC-010.7 shows $code on HTTP $status, keeps the dialog open and sends one request',
+    async ({ status, code }) => {
+      const user = userEvent.setup();
+      let calls = 0;
+      server.use(
+        http.put('*/api/v1/knowledge-gaps/:gapId/title', () => {
+          calls += 1;
+          return problem(status, code);
+        }),
+      );
 
-    const onClose = vi.fn();
-    renderWithProviders(
-      <RenameKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
-      { role: 'PROJECT_MANAGER' },
-    );
+      const onClose = vi.fn();
+      renderWithProviders(
+        <RenameKnowledgeGapModal gap={seededGap(GAP_IDS.itUnassigned)} isOpen onClose={onClose} />,
+        { role: 'PROJECT_MANAGER' },
+      );
 
-    const dialog = await screen.findByRole('dialog', { name: 'Rename' });
-    const titleInput = within(dialog).getByLabelText('Title');
-    await user.clear(titleInput);
-    await user.paste('Linux SSO configuration');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Rename' });
+      const titleInput = within(dialog).getByRole('textbox', { name: 'Title' });
+      await user.clear(titleInput);
+      await user.paste('Linux SSO configuration');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText(msg(code))).toBeInTheDocument();
-    expect(calls).toBe(1);
-    expect(onClose).not.toHaveBeenCalled();
-    expect(titleInput).toHaveValue('Linux SSO configuration');
-  });
+      expect(await screen.findByText(msg(code))).toBeInTheDocument();
+      expect(calls).toBe(1);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(titleInput).toHaveValue('Linux SSO configuration');
+    },
+  );
 });
