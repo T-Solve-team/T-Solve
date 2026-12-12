@@ -268,6 +268,8 @@ export * from './spaceRef';
 export * from './stillRightRequest';
 export * from './submitSolutionRequest';
 export * from './submittedTicket';
+export * from './suggestionAccuracy';
+export * from './suggestionAccuracyPointsItem';
 export * from './suggestionProject';
 export * from './suggestionResultDetail';
 export * from './suggestionResultDetailReporterAnswer';

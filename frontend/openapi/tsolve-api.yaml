@@ -3783,6 +3783,31 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/projects/{projectId}/suggestion-accuracy:
+    get:
+      tags: [triage]
+      operationId: getSuggestionAccuracy
+      summary: Gets suggestion accuracy by confidence threshold for a managed Project.
+      description: >
+        Counts results with both a Reporter answer and recorded Confidence. Returns no points if fewer than
+        30 results qualify. A Project the caller does not manage returns 403 MSG08.
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Suggestion accuracy figures for the Project.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestionAccuracy' }
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/issue-assist:
     get:
       tags: [triage]
@@ -5881,6 +5906,28 @@ components:
             $ref: '#/components/schemas/TicketSearchResult'
         page:
           $ref: '#/components/schemas/PageMetadata'
+    SuggestionAccuracy:
+      type: object
+      required: [enoughData, points]
+      properties:
+        enoughData: { type: boolean }
+        points:
+          type: array
+          description: Thresholds from 0.50 through 0.95 in steps of 0.05, or empty when data is insufficient.
+          items:
+            type: object
+            required: [threshold, answered]
+            properties:
+              threshold: { type: number, minimum: 0.5, maximum: 0.95, multipleOf: 0.05 }
+              answered:
+                type: integer
+                minimum: 0
+                description: Number of answered results with Confidence at or above the threshold.
+              solvedShare:
+                type: [number, 'null']
+                minimum: 0
+                maximum: 1
+                description: Share of those results answered Solved, rounded to three decimals, or null when answered is zero.
     SuggestionResultSummary:
       type: object
       required: [issueKey, jiraIssueUrl, project, createdAt, ticketSourceCount, wikiSourceCount, suggestedSolutionExcerpt, reporterAnswer]
