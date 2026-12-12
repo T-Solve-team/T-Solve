@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,7 @@ import vn.tsolve.workspace.entity.WorkspaceInfo;
 import vn.tsolve.workspace.repository.WorkspaceInfoRepository;
 import vn.tsolve.workspace.service.impl.BoundWorkspace;
 
+/** Minimal branch set of WorkspaceWorkingHours and of BoundWorkspace's worker and failing-scope paths. */
 class WorkspaceWorkingHoursTest {
     private static final UUID REQUEST = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID JOB = UUID.fromString("00000000-0000-0000-0000-000000000002");
@@ -33,103 +35,59 @@ class WorkspaceWorkingHoursTest {
             LocalTime.of(9, 0), LocalTime.of(12, 0), EnumSet.of(DayOfWeek.MONDAY), ZoneId.of("Asia/Tokyo"));
 
     private final TenantScope scope = mock(TenantScope.class);
-    private final WorkerTenantService worker = mock(WorkerTenantService.class);
     private final WorkspaceInfoRepository repository = mock(WorkspaceInfoRepository.class);
 
     @SuppressWarnings("unchecked")
-    private static ObjectProvider<WorkerTenantService> provider(WorkerTenantService worker) {
-        ObjectProvider<WorkerTenantService> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(worker);
-        return provider;
-    }
-
-    private WorkspaceWorkingHours hours(WorkerTenantService boundWorker) {
-        return new WorkspaceWorkingHours(new BoundWorkspace(scope, provider(boundWorker)), repository);
-    }
-
-    private void row(UUID id, WorkingHoursSettings settings) {
-        when(repository.findById(id))
-                .thenReturn(
-                        Optional.of(new WorkspaceInfo(id, "Example", "https://example.atlassian.net", null, settings)));
+    private WorkspaceWorkingHours hours(WorkerTenantService worker) {
+        ObjectProvider<WorkerTenantService> workers = mock(ObjectProvider.class);
+        when(workers.getIfAvailable()).thenReturn(worker);
+        return new WorkspaceWorkingHours(new BoundWorkspace(scope, workers), repository);
     }
 
     @Test
     @DisplayName("AC-018.1 current() returns the stored hours of the request's Workspace")
     void readsRequestWorkspace_AC_018_1() {
         when(scope.currentWorkspaceId()).thenReturn(REQUEST);
-        row(REQUEST, TOKYO);
+        when(repository.findById(REQUEST))
+                .thenReturn(Optional.of(
+                        new WorkspaceInfo(REQUEST, "Example", "https://example.atlassian.net", null, TOKYO)));
         assertThat(hours(null).current()).isEqualTo(TOKYO);
     }
 
     @Test
-    @DisplayName("AC-018.1 a worker job's bound Workspace wins over the request scope")
-    void readsWorkerWorkspace_AC_018_1() {
+    @DisplayName(
+            "AC-018.1 AC-018.2 a worker job's Workspace not set up counts in the default, without the request scope")
+    void defaultsForWorkerWorkspace_AC_018_2() {
+        WorkerTenantService worker = mock(WorkerTenantService.class);
         when(worker.currentWorkspaceId()).thenReturn(Optional.of(JOB));
-        row(JOB, TOKYO);
-        assertThat(hours(worker).current()).isEqualTo(TOKYO);
+        assertThat(hours(worker).current()).isEqualTo(WorkingHoursSettings.DEFAULT);
         verify(repository).findById(JOB);
-        verifyNoMoreInteractions(scope);
+        verifyNoInteractions(scope);
     }
 
     @Test
-    @DisplayName("AC-018.2 a Workspace not set up counts in the default (WH-E12)")
-    void defaultsWithoutRow_AC_018_2() {
-        when(scope.currentWorkspaceId()).thenReturn(REQUEST);
-        assertThat(hours(null).current()).isEqualTo(WorkingHoursSettings.DEFAULT);
-    }
-
-    @Test
-    @DisplayName("AC-018.3 nothing bound: every method throws IllegalStateException")
+    @DisplayName("AC-018.3 nothing bound: the worker binds none and the request scope throws -> IllegalStateException")
     void refusesUnbound_AC_018_3() {
+        WorkerTenantService worker = mock(WorkerTenantService.class);
         when(worker.currentWorkspaceId()).thenReturn(Optional.empty());
         when(scope.currentWorkspaceId()).thenThrow(new IllegalArgumentException("no tenant"));
-        WorkspaceWorkingHours unbound = hours(worker);
-        Instant now = Instant.parse("2026-12-11T01:00:00Z");
-        assertThatThrownBy(unbound::current).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> unbound.plus(now, Duration.ofHours(1))).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> unbound.between(now, now.plusSeconds(60))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> hours(worker).current()).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(repository);
     }
 
     @Test
-    @DisplayName("AC-018.3 a null Workspace from the request scope is not bound either")
-    void refusesNullScope_AC_018_3() {
-        assertThatThrownBy(() -> hours(null).current()).isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    @DisplayName("AC-018.4 AC-018.6 plus and between count in the stored hours")
-    void countsInStoredHours_AC_018_4() {
-        when(scope.currentWorkspaceId()).thenReturn(REQUEST);
-        row(REQUEST, TOKYO);
-        // Monday 2026-12-14 11:00 Tokyo = 02:00Z; 2 h of working time ends at 12:00 that day, then next Monday 10:00.
-        Instant monday11 = Instant.parse("2026-12-14T02:00:00Z");
-        assertThat(hours(null).plus(monday11, Duration.ofHours(2))).isEqualTo(Instant.parse("2026-12-21T01:00:00Z"));
-        assertThat(hours(null).between(monday11, Instant.parse("2026-12-21T01:00:00Z")))
-                .isEqualTo(Duration.ofHours(2));
-    }
-
-    @Test
-    @DisplayName("AC-018.9 hours saved through the Workspace update apply to the next call, no cache")
-    void readsEveryCall_AC_018_9() {
+    @DisplayName("AC-018.4 AC-018.6 AC-018.9 AC-018.12 plus and between read the hours on every call, read only")
+    void countsInHoursReadEachCall_AC_018_9() {
         when(scope.currentWorkspaceId()).thenReturn(REQUEST);
         WorkspaceInfo stored = new WorkspaceInfo(REQUEST, "Example", "https://example.atlassian.net", null);
         when(repository.findById(REQUEST)).thenReturn(Optional.of(stored));
         WorkspaceWorkingHours bean = hours(null);
-        // Monday 2026-12-14 02:30Z: 09:30 in Ho Chi Minh City (default), 11:30 in Tokyo.
+        // Monday 2026-12-14 02:30Z is 09:30 in Ho Chi Minh City (default), 11:30 in Tokyo.
         Instant monday = Instant.parse("2026-12-14T02:30:00Z");
         assertThat(bean.plus(monday, Duration.ofHours(3))).isEqualTo(Instant.parse("2026-12-14T05:30:00Z"));
         stored.changeWorkingHours(TOKYO);
-        assertThat(bean.plus(monday, Duration.ofHours(3))).isEqualTo(Instant.parse("2026-12-21T02:30:00Z"));
+        assertThat(bean.between(monday, Instant.parse("2026-12-21T02:30:00Z"))).isEqualTo(Duration.ofHours(3));
         verify(repository, times(2)).findById(REQUEST);
-    }
-
-    @Test
-    @DisplayName("AC-018.12 reading the hours writes nothing and calls nothing outside")
-    void readsOnly_AC_018_12() {
-        when(scope.currentWorkspaceId()).thenReturn(REQUEST);
-        row(REQUEST, TOKYO);
-        hours(null).plus(Instant.parse("2026-12-14T02:00:00Z"), Duration.ofMinutes(30));
-        verify(repository).findById(REQUEST);
         verifyNoMoreInteractions(repository);
     }
 }

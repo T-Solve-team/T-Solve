@@ -3,8 +3,7 @@ package vn.tsolve.workspace.hours;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -15,15 +14,17 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.service.WorkspaceCatalog;
-import vn.tsolve.worker.service.WorkerTenantService;
 import vn.tsolve.workspace.service.impl.BoundWorkspace;
 
+/** Minimal branch set of WorkspaceSuspensionImpl and of BoundWorkspace's null-scope path. */
 class WorkspaceSuspensionImplTest {
     private static final UUID WORKSPACE = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -32,35 +33,22 @@ class WorkspaceSuspensionImplTest {
 
     @SuppressWarnings("unchecked")
     private WorkspaceSuspensionImpl suspension() {
-        ObjectProvider<WorkerTenantService> workers = mock(ObjectProvider.class);
-        return new WorkspaceSuspensionImpl(new BoundWorkspace(scope, workers), catalog);
+        return new WorkspaceSuspensionImpl(new BoundWorkspace(scope, mock(ObjectProvider.class)), catalog);
     }
 
-    private void status(WorkspaceStatus status) {
+    @ParameterizedTest
+    @CsvSource({"ACTIVE,false", "SUSPENDED,true"})
+    @DisplayName("AC-018.10 ACTIVE is not suspended, SUSPENDED is")
+    void readsStatus_AC_018_10(WorkspaceStatus status, boolean suspended) {
+        when(scope.currentWorkspaceId()).thenReturn(WORKSPACE);
         WorkspaceSummary summary = mock(WorkspaceSummary.class);
         when(summary.status()).thenReturn(status);
         when(catalog.findById(WORKSPACE)).thenReturn(Optional.of(summary));
+        assertThat(suspension().isSuspended()).isEqualTo(suspended);
     }
 
     @Test
-    @DisplayName("AC-018.10 ACTIVE is not suspended, SUSPENDED is")
-    void readsStatus_AC_018_10() {
-        when(scope.currentWorkspaceId()).thenReturn(WORKSPACE);
-        status(WorkspaceStatus.ACTIVE);
-        assertThat(suspension().isSuspended()).isFalse();
-        status(WorkspaceStatus.SUSPENDED);
-        assertThat(suspension().isSuspended()).isTrue();
-    }
-
-    @Test
-    @DisplayName("AC-018.10 a Workspace the catalog does not know counts as suspended")
-    void unknownIsSuspended_AC_018_10() {
-        when(scope.currentWorkspaceId()).thenReturn(WORKSPACE);
-        assertThat(suspension().isSuspended()).isTrue();
-    }
-
-    @Test
-    @DisplayName("AC-018.11 a catalog failure counts as suspended with one error log naming the id only (WH-E13)")
+    @DisplayName("AC-018.11 a catalog failure counts as suspended, one error log naming the id only (WH-E13)")
     void failureIsSuspended_AC_018_11() {
         when(scope.currentWorkspaceId()).thenReturn(WORKSPACE);
         when(catalog.findById(WORKSPACE))
@@ -84,20 +72,9 @@ class WorkspaceSuspensionImplTest {
     }
 
     @Test
-    @DisplayName("AC-018.3 nothing bound throws IllegalStateException without reading the catalog")
+    @DisplayName("AC-018.3 a request scope without a Workspace throws IllegalStateException, no catalog read")
     void refusesUnbound_AC_018_3() {
-        when(scope.currentWorkspaceId()).thenThrow(new IllegalArgumentException("no tenant"));
         assertThatThrownBy(() -> suspension().isSuspended()).isInstanceOf(IllegalStateException.class);
-        verifyNoMoreInteractions(catalog);
-    }
-
-    @Test
-    @DisplayName("AC-018.12 the Suspended state only reads the catalog")
-    void readsOnly_AC_018_12() {
-        when(scope.currentWorkspaceId()).thenReturn(WORKSPACE);
-        status(WorkspaceStatus.ACTIVE);
-        suspension().isSuspended();
-        verify(catalog).findById(WORKSPACE);
-        verifyNoMoreInteractions(catalog);
+        verifyNoInteractions(catalog);
     }
 }

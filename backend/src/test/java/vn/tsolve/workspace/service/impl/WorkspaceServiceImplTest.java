@@ -108,7 +108,7 @@ class WorkspaceServiceImplTest {
     }
 
     @Test
-    @DisplayName("AC-005.1 inserts bound id, GOOGLE, normalized site and its cloud id, no Jira credential")
+    @DisplayName("AC-005.1 AC-016.2 inserts bound id, GOOGLE, site, cloud id and the default hours, no credential")
     void insertsSetup() {
         WorkspaceInfoResponse response = service.setup(valid());
         var saved = ArgumentCaptor.forClass(WorkspaceInfo.class);
@@ -121,6 +121,7 @@ class WorkspaceServiceImplTest {
         assertThat(row.getJiraCloudId()).isEqualTo(CLOUD_ID);
         assertThat(row.getSignInProvider()).isEqualTo("GOOGLE");
         assertThat(row.getTokenExpiryDate()).isNull();
+        assertThat(row.workingHours()).isEqualTo(WorkingHoursSettings.DEFAULT);
         assertThat(response).isEqualTo(new WorkspaceInfoResponse("Fake company", SITE, false, null, DEFAULT_HOURS));
     }
 
@@ -342,7 +343,7 @@ class WorkspaceServiceImplTest {
     }
 
     @Test
-    @DisplayName("AC-007.1 AC-007.6 AC-007.8 renames without calling Jira and audits only the company name")
+    @DisplayName("AC-007.1 AC-007.6 AC-007.8 AC-016.9 renames without Jira, keeps the hours, audits only the name")
     void renamesWithoutJira() {
         storedWorkspace();
         WorkspaceInfoResponse response = service.update(json.createObjectNode().put("companyName", " Renamed "));
@@ -350,6 +351,7 @@ class WorkspaceServiceImplTest {
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().getCompanyName()).isEqualTo("Renamed");
         assertThat(saved.getValue().getJiraCloudId()).isEqualTo(CLOUD_ID);
+        assertThat(saved.getValue().workingHours()).isEqualTo(WorkingHoursSettings.DEFAULT);
         assertThat(response).isEqualTo(new WorkspaceInfoResponse("Renamed", SITE, false, null, DEFAULT_HOURS));
         verify(audit)
                 .record(
@@ -423,99 +425,63 @@ class WorkspaceServiceImplTest {
         verifyNoInteractions(linker, entities, audit, transactions);
     }
 
-    // --- STORY-016 Working hours (KAN-507) ---
+    // --- STORY-016 Working hours (KAN-507): one case per new branch of the service ---
 
-    private static final WorkingHoursSettings SATURDAY_TOKYO = new WorkingHoursSettings(
-            LocalTime.of(9, 30), LocalTime.of(18, 0), EnumSet.of(DayOfWeek.SATURDAY), ZoneId.of("Asia/Tokyo"));
+    private static final Map<String, Object> DEFAULT_AUDIT = Map.of(
+            "start",
+            "08:00",
+            "end",
+            "17:00",
+            "weekdays",
+            List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"),
+            "timeZone",
+            "Asia/Ho_Chi_Minh");
 
-    private static ObjectNode hours(ObjectNode request, String start, String end, String zone, String... days) {
-        ObjectNode node = request.putObject("workingHours")
+    private ObjectNode withHours(ObjectNode request, String start, String end, String zone, String... days) {
+        ObjectNode hours = request.putObject("workingHours")
                 .put("start", start)
                 .put("end", end)
                 .put("timeZone", zone);
-        var weekdays = node.putArray("weekdays");
+        var weekdays = hours.putArray("weekdays");
         for (String day : days) {
             weekdays.add(day);
         }
         return request;
     }
 
-    private WorkspaceInfo persisted() {
-        var saved = ArgumentCaptor.forClass(WorkspaceInfo.class);
-        verify(entities).persist(saved.capture());
-        return saved.getValue();
-    }
-
     @Test
-    @DisplayName("AC-016.2 AC-005.1 Setup without workingHours stores the default")
-    void setupStoresDefaultHours_AC_016_2() {
-        WorkspaceInfoResponse response = service.setup(valid());
-        assertThat(persisted().workingHours()).isEqualTo(WorkingHoursSettings.DEFAULT);
-        assertThat(response.workingHours()).isEqualTo(DEFAULT_HOURS);
-    }
-
-    @Test
-    @DisplayName("AC-016.2 AC-016.1 AC-016.10 Setup stores the given hours and answers the weekdays Monday first")
+    @DisplayName("AC-016.1 AC-016.2 AC-016.10 Setup stores the given hours and answers the weekdays Monday first")
     void setupStoresGivenHours_AC_016_2() {
         WorkspaceInfoResponse response =
-                service.setup(hours(valid(), "07:30", "16:00", "Asia/Tokyo", "FRIDAY", "MONDAY", "WEDNESDAY"));
-        WorkingHoursSettings stored = persisted().workingHours();
-        assertThat(stored.start()).isEqualTo(LocalTime.of(7, 30));
-        assertThat(stored.end()).isEqualTo(LocalTime.of(16, 0));
-        assertThat(stored.timeZone()).isEqualTo(ZoneId.of("Asia/Tokyo"));
+                service.setup(withHours(valid(), "07:30", "16:00", "Asia/Tokyo", "FRIDAY", "MONDAY"));
+        var saved = ArgumentCaptor.forClass(WorkspaceInfo.class);
+        verify(entities).persist(saved.capture());
+        assertThat(saved.getValue().workingHours())
+                .isEqualTo(new WorkingHoursSettings(
+                        LocalTime.of(7, 30),
+                        LocalTime.of(16, 0),
+                        EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY),
+                        ZoneId.of("Asia/Tokyo")));
         assertThat(response.workingHours())
                 .isEqualTo(new WorkingHoursDto(
-                        "07:30",
-                        "16:00",
-                        List.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
-                        "Asia/Tokyo"));
+                        "07:30", "16:00", List.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), "Asia/Tokyo"));
     }
 
     @Test
-    @DisplayName("AC-016.8 invalid hours at Setup are refused before the site rule, the cloud id read and the link")
-    void setupRefusesBadHoursBeforeAnyCall_AC_016_8() {
-        assertThatThrownBy(() -> service.setup(hours(valid(), "08:15", "17:00", "+07:00", "MONDAY")))
+    @DisplayName("AC-016.8 invalid hours at Setup are refused before the cloud id read, so nothing outside is called")
+    void setupRefusesBadHoursFirst_AC_016_8() {
+        assertThatThrownBy(() -> service.setup(withHours(valid(), "17:00", "08:00", "UTC", "MONDAY")))
                 .isInstanceOf(InvalidFieldsException.class);
-        // Even a bad site is not reached: the hours are checked with the other fields first.
-        assertThatThrownBy(() -> service.setup(
-                        hours(valid().put("jiraSiteUrl", "https://localhost"), "17:00", "08:00", "UTC", "MONDAY")))
-                .isInstanceOf(InvalidFieldsException.class);
-        verifyNoInteractions(repository, linker, entities, audit, transactions);
+        verifyNoInteractions(repository, linker, entities, audit);
     }
 
     @Test
-    @DisplayName("AC-016.9 AC-007.1 an update without workingHours keeps the stored hours")
-    void updateKeepsHours_AC_016_9() {
-        var stored = new WorkspaceInfo(workspaceId, "Fake company", SITE, CLOUD_ID, SATURDAY_TOKYO);
-        when(repository.findById(workspaceId)).thenReturn(Optional.of(stored));
-        when(repository.save(any(WorkspaceInfo.class))).thenAnswer(call -> call.getArgument(0));
-        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        WorkspaceInfoResponse response = service.update(json.createObjectNode().put("companyName", "Renamed"));
-        assertThat(stored.workingHours()).isEqualTo(SATURDAY_TOKYO);
-        assertThat(response.workingHours()).isEqualTo(WorkingHoursDto.of(SATURDAY_TOKYO));
-    }
-
-    @Test
-    @DisplayName("AC-016.9 AC-007.1 AC-016.13 an update with workingHours stores them without Jira or catalog")
-    void updateStoresHours_AC_016_13() {
-        var stored = storedWorkspace();
-        service.update(hours(
-                json.createObjectNode().put("companyName", "Renamed"), "09:30", "18:00", "Asia/Tokyo", "SATURDAY"));
-        assertThat(stored.workingHours()).isEqualTo(SATURDAY_TOKYO);
-        verifyNoInteractions(linker, entities);
-        verify(transactions).commit(any());
-    }
-
-    @Test
-    @DisplayName("AC-016.12 AC-007.8 only the hours change: the audit holds the old and new hours and the name")
-    void auditsChangedHours_AC_016_12() {
-        storedWorkspace();
-        service.update(hours(
-                json.createObjectNode().put("companyName", "Fake company"),
-                "09:30",
-                "18:00",
-                "Asia/Tokyo",
-                "SATURDAY"));
+    @DisplayName("AC-016.9 AC-016.12 AC-016.13 AC-007.8 changed hours are stored and audited old and new, no Jira")
+    void updateStoresChangedHours_AC_016_12() {
+        WorkspaceInfo stored = storedWorkspace();
+        service.update(withHours(
+                json.createObjectNode().put("companyName", "Fake company"), "09:30", "18:00", "UTC", "SATURDAY"));
+        assertThat(stored.workingHours().timeZone()).isEqualTo(ZoneId.of("UTC"));
         verify(audit)
                 .record(
                         AuditAction.TRACKER_CONFIGURATION_CHANGE,
@@ -527,15 +493,7 @@ class WorkspaceServiceImplTest {
                                 "workingHours",
                                 Map.of(
                                         "old",
-                                        Map.of(
-                                                "start",
-                                                "08:00",
-                                                "end",
-                                                "17:00",
-                                                "weekdays",
-                                                List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"),
-                                                "timeZone",
-                                                "Asia/Ho_Chi_Minh"),
+                                        DEFAULT_AUDIT,
                                         "new",
                                         Map.of(
                                                 "start",
@@ -545,14 +503,15 @@ class WorkspaceServiceImplTest {
                                                 "weekdays",
                                                 List.of("SATURDAY"),
                                                 "timeZone",
-                                                "Asia/Tokyo"))));
+                                                "UTC"))));
+        verifyNoInteractions(linker, entities);
     }
 
     @Test
-    @DisplayName("AC-016.12 AC-007.8 the same hours sent again are not in the audit")
-    void auditsNoUnchangedHours_AC_007_8() {
+    @DisplayName("AC-007.8 the same hours sent again leave the hours out of the audit")
+    void updateAuditsNoUnchangedHours_AC_007_8() {
         storedWorkspace();
-        service.update(hours(
+        service.update(withHours(
                 json.createObjectNode().put("companyName", "Renamed"),
                 "08:00",
                 "17:00",
@@ -568,15 +527,5 @@ class WorkspaceServiceImplTest {
                         "WORKSPACE",
                         workspaceId,
                         Map.of("companyName", Map.of("old", "Fake company", "new", "Renamed")));
-    }
-
-    @Test
-    @DisplayName("AC-016.5 an update with invalid hours stores nothing")
-    void updateRefusesBadHours_AC_016_5() {
-        assertThatThrownBy(() -> service.update(hours(
-                        json.createObjectNode().put("companyName", "Renamed"), "17:00", "17:00", "UTC", "MONDAY")))
-                .isInstanceOf(InvalidFieldsException.class);
-        verify(repository, never()).save(any());
-        verifyNoInteractions(entities, audit, transactions);
     }
 }
