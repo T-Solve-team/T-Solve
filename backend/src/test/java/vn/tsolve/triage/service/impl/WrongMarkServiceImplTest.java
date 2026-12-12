@@ -176,6 +176,22 @@ class WrongMarkServiceImplTest {
     }
 
     @Test
+    void accepts300EmojiAndRefuses501CodePoints_AC_008_5_BUG_449() {
+        String emoji = "\uD83D\uDE00";
+        String tooLong = emoji.repeat(501);
+        assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OTHER", tooLong)), "MSG02");
+        verifyNoInteractions(marks, projectRoles, events);
+
+        String note = emoji.repeat(300);
+        suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
+        given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(true);
+
+        service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OTHER", note));
+
+        verify(marks).insert(KEY, TICKET_A, RESOLVER, "OTHER", note, NOW);
+    }
+
+    @Test
     void refusesACallerWhoIsNotAResolverOfTheProjectWith403_AC_008_6_E13() {
         suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
         given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(false);

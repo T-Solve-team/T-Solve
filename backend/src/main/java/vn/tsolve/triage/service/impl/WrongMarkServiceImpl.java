@@ -60,7 +60,7 @@ public class WrongMarkServiceImpl implements WrongMarkService {
         if ("OTHER".equals(reason) && (text == null || text.isBlank())) {
             throw badRequest("MSG01", "text");
         }
-        if (text != null && text.length() > MAX_TEXT) {
+        if (text != null && text.codePointCount(0, text.length()) > MAX_TEXT) {
             throw badRequest("MSG02", "text");
         }
 

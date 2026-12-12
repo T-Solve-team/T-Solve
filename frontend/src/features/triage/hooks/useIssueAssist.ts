@@ -33,7 +33,11 @@ export function useIssueAssistActions(issueKey: string) {
     },
   });
   const wrongMark = useMarkSuggestionWrong<ApiError>({
-    mutation: { onSuccess: refreshDetail, meta: { handlesOwnErrors: true } },
+    mutation: {
+      onSuccess: refreshDetail,
+      onError: (error) => (error.status === 409 ? refreshDetail() : undefined),
+      meta: { handlesOwnErrors: true },
+    },
   });
   return { duplicate, wrongMark };
 }

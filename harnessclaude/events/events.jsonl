@@ -3142,6 +3142,11 @@
 {"ts":"2026-12-11T09:19:36.748Z","type":"spec-approved","module":"chatbot","specHash":"f4edd1ce77843aeaced4009f816c9b3584ce6713f733177ff9008341a87ebc1e"}
 {"ts":"2026-12-11T12:47:38.782Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T12:47:38.832Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-solution-links","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T14:47:38.368Z","type":"feature-status","module":"triage","feature":"issue-assist-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T14:47:39.058Z","type":"feature-status","module":"triage","feature":"issue-assist-screen","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T14:54:25.861Z","type":"feature-status","module":"triage","feature":"suggestion-wrong-mark","from":"evaluating","to":"passing"}
+{"ts":"2026-12-11T14:56:29.815Z","type":"feature-status","module":"triage","feature":"issue-assist-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-11T14:56:51.454Z","type":"feature-status","module":"triage","feature":"issue-assist-api","from":"evaluating","to":"passing"}
 {"ts":"2026-12-11T14:26:13.908Z","type":"feature-status","module":"triage","feature":"suggestion-accuracy","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T14:45:56.180Z","type":"feature-status","module":"triage","feature":"suggestion-accuracy","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-11T14:39:45.622Z","type":"feature-status","module":"workspace","feature":"working-hours-calculator","from":"pending","to":"in-progress"}
