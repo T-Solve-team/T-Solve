@@ -43,19 +43,19 @@
         "csv-optional-sections": "passing",
         "ai-fill-contract": "evaluating",
         "ai-fill-schema": "evaluating",
-        "ai-fill-start-stop": "pending",
+        "ai-fill-start-stop": "in-progress",
         "ai-fill-job": "pending",
         "ai-fill-bar": "pending",
         "ai-fill-tags": "pending",
         "ai-fill-unopened-warning": "pending"
       },
-      "lastUpdated": "2026-12-11T21:11:56.777Z",
+      "lastUpdated": "2026-12-12T16:38:37.651Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "26f4439912f9c04928becfd350b4c661ac8d322a"
+        "default": "b9033757c1e18f10ee445096211947dc2071e9a2"
       }
     },
     "be-foundation": {
