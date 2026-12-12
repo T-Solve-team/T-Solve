@@ -554,11 +554,11 @@
         "dashboard-reuse-gaps": "passing",
         "dashboard-page": "passing",
         "dashboard-sections": "passing",
-        "jira-questions-gap": "evaluating",
-        "knowledge-source-audit-action": "evaluating",
+        "jira-questions-gap": "passing",
+        "knowledge-source-audit-action": "passing",
         "tenant-audit-log": "evaluating"
       },
-      "lastUpdated": "2026-12-09T15:23:54.457Z",
+      "lastUpdated": "2026-12-09T16:35:21.900Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -682,13 +682,13 @@
         "solution-rewrite": "passing",
         "solution-review-fixes": "passing",
         "draft-leaves-unknown-empty": "passing",
-        "draft-on-resolve": "evaluating",
-        "merge-candidate": "evaluating",
-        "sensitive-data-scan": "evaluating",
-        "batch-ai-fill": "evaluating",
+        "draft-on-resolve": "passing",
+        "merge-candidate": "passing",
+        "sensitive-data-scan": "passing",
+        "batch-ai-fill": "passing",
         "ai-calls-counter": "evaluating"
       },
-      "lastUpdated": "2026-12-09T15:05:47.172Z",
+      "lastUpdated": "2026-12-09T16:35:21.204Z",
       "branch": "feat/ai",
       "repos": [
         "default"

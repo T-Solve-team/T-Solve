@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.ai.dto.SensitiveKind;
 
 class SensitivePatternsTest {
@@ -22,6 +23,27 @@ class SensitivePatternsTest {
                 .satisfies(found ->
                         assertThat(text.substring(found.start(), found.end())).isEqualTo(match));
         assertThat(SensitivePatterns.find(nearMiss)).noneMatch(found -> found.kind() == kind);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"access_token=", "client_secret=", "SECRET_KEY=", "aws_secret_access_key=", "x-api-key: "})
+    void AC_008_1_detectsPrefixedSecretNames_BUG_452(String assignment) {
+        String text = assignment + "abcdefghijklmnopqrst";
+
+        assertThat(SensitivePatterns.find(text))
+                .containsExactly(new SensitivePatterns.Match(SensitiveKind.API_KEY_OR_TOKEN, 0, text.length()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "monkey business",
+                "tokenization is fine",
+                "access_token abcdefghijklmnopqrst",
+                "x-api-key: abcdefghijklmno"
+            })
+    void AC_008_1_requiresSeparatorAndLongValueForPrefixedSecretNames_BUG_452(String text) {
+        assertThat(SensitivePatterns.find(text)).isEmpty();
     }
 
     @Test
