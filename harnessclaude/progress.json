@@ -40,9 +40,16 @@
         "fill-solution-screen": "passing",
         "publish-preview-row": "passing",
         "apply-and-publish-popup": "passing",
-        "csv-optional-sections": "passing"
+        "csv-optional-sections": "passing",
+        "ai-fill-contract": "pending",
+        "ai-fill-schema": "pending",
+        "ai-fill-start-stop": "pending",
+        "ai-fill-job": "pending",
+        "ai-fill-bar": "pending",
+        "ai-fill-tags": "pending",
+        "ai-fill-unopened-warning": "pending"
       },
-      "lastUpdated": "2026-11-27T12:01:52.287Z",
+      "lastUpdated": "2026-12-11T19:34:49.124Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
