@@ -45,6 +45,7 @@ export const getGetKnowledgeDashboardResponseMock = (
     ]),
     pendingReview: faker.number.int({ min: 0 }),
     expired: faker.number.int({ min: 0 }),
+    needsUpdate: faker.number.int({ min: 0 }),
     perDay: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
       () => ({
         date: faker.date.past().toISOString().slice(0, 10),
@@ -110,30 +111,126 @@ export const getGetKnowledgeDashboardResponseMock = (
       }),
     ),
   },
-  gaps: {
-    noResultSearches: Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      query: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      count: faker.number.int({ min: 0 }),
-    })),
-    chatbotNoSource: faker.number.int({ min: 0 }),
-    chatbotQuestions: Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      question: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      count: faker.number.int({ min: 0 }),
-    })),
-  },
-  suggestions: {
-    posted: faker.number.int({ min: 0 }),
-    solved: faker.number.int({ min: 0 }),
-    solvedShare: faker.helpers.arrayElement([
-      faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+  knowledgeGaps: { openTopics: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]) },
+  issueAssist: {
+    withAutomaticComment: faker.number.int({ min: 0 }),
+    solvedAutomatically: {
+      numerator: faker.number.int({ min: 0 }),
+      denominator: faker.number.int({ min: 0 }),
+      value: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+    },
+    closedNoResponse: {
+      numerator: faker.number.int({ min: 0 }),
+      denominator: faker.number.int({ min: 0 }),
+      value: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+    },
+    handedToPerson: {
+      numerator: faker.number.int({ min: 0 }),
+      denominator: faker.number.int({ min: 0 }),
+      value: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+    },
+    waiting: {
+      numerator: faker.number.int({ min: 0 }),
+      denominator: faker.number.int({ min: 0 }),
+      value: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+    },
+    accuracy: {
+      numerator: faker.number.int({ min: 0 }),
+      denominator: faker.number.int({ min: 0 }),
+      value: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+    },
+    coverage: {
+      numerator: faker.number.int({ min: 0 }),
+      denominator: faker.number.int({ min: 0 }),
+      value: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+    },
+    resolverUse: faker.helpers.arrayElement([
+      {
+        numerator: faker.number.int({ min: 0 }),
+        denominator: faker.number.int({ min: 0 }),
+        value: faker.helpers.arrayElement([
+          faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+          null,
+        ]),
+      },
       null,
     ]),
+    thresholds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
+        projectId: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        threshold: faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        changes: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+          () => ({
+            at: faker.date.past().toISOString().slice(0, 19) + 'Z',
+            from: faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+            to: faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+          }),
+        ),
+      }),
+    ),
+    mttrHours: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, fractionDigits: 2 }),
+      null,
+    ]),
+    resolvedIssues: faker.number.int({ min: 0 }),
+    baselineStatus: faker.helpers.arrayElement(['AVAILABLE', 'NOT_ENOUGH_DATA'] as const),
+    baselineMttrHours: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, fractionDigits: 2 }),
+      null,
+    ]),
+    baselineIssues: faker.number.int({ min: 0 }),
+    mttrReduction: faker.helpers.arrayElement([faker.number.float({ fractionDigits: 2 }), null]),
+    hoursSaved: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, fractionDigits: 2 }),
+      null,
+    ]),
+    projectsWithoutBaseline: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      projectId: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+  },
+  chatbot: {
+    deflection: {
+      numerator: faker.number.int({ min: 0 }),
+      denominator: faker.number.int({ min: 0 }),
+      value: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+    },
+    countedThrough: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+  },
+  freshness: {
+    lastSuccessAt: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + 'Z',
+      null,
+    ]),
+    lastRunFailed: faker.datatype.boolean(),
   },
   ...overrideResponse,
 });
