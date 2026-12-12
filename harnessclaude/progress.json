@@ -556,9 +556,12 @@
         "dashboard-sections": "passing",
         "jira-questions-gap": "evaluating",
         "knowledge-source-audit-action": "evaluating",
-        "tenant-audit-log": "evaluating"
+        "tenant-audit-log": "evaluating",
+        "issue-assist-figures": "in-progress",
+        "dashboard-read-model": "in-progress",
+        "dashboard-formulas-ui": "in-progress"
       },
-      "lastUpdated": "2026-12-09T15:23:54.457Z",
+      "lastUpdated": "2026-12-11T08:37:01.480Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"

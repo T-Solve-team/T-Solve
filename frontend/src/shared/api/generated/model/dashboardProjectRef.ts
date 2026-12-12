@@ -7,15 +7,7 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 
-export interface DashboardSuggestions {
-  /** @minimum 0 */
-  posted: number;
-  /** @minimum 0 */
-  solved: number;
-  /**
-   * @minimum 0
-   * @maximum 1
-   * @nullable
-   */
-  solvedShare: number | null;
+export interface DashboardProjectRef {
+  projectId: string;
+  name: string;
 }

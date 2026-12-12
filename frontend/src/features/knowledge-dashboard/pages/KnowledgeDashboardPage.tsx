@@ -4,11 +4,10 @@ import { useSession } from '@/shared/auth';
 import { ErrorState, LoadingState } from '@/shared/ui';
 import { useKnowledgeDashboard } from '../api/useKnowledgeDashboard';
 import { CoverageSection } from '../components/CoverageSection';
+import { DashboardFigures } from '../components/DashboardFigures';
 import { DashboardFilters } from '../components/DashboardFilters';
 import { FeedbackSection } from '../components/FeedbackSection';
-import { GapsSection } from '../components/GapsSection';
 import { OutcomesSection } from '../components/OutcomesSection';
-import { SuggestionsSection } from '../components/SuggestionsSection';
 import { useDashboardFilters } from '../hooks/useDashboardFilters';
 
 export function KnowledgeDashboardPage() {
@@ -37,23 +36,22 @@ export function KnowledgeDashboardPage() {
         ) : (
           dashboard.data && (
             <Flex vertical gap="middle">
+              <DashboardFigures
+                issueAssist={dashboard.data.issueAssist}
+                chatbot={dashboard.data.chatbot}
+                freshness={dashboard.data.freshness}
+                outcomes={dashboard.data.outcomes}
+                knowledgeGaps={dashboard.data.knowledgeGaps}
+                projectScope={
+                  filters.params.projectId ? (departmentId ? 'Department' : 'Workspace') : undefined
+                }
+              />
               <OutcomesSection outcomes={dashboard.data.outcomes} />
               <CoverageSection coverage={dashboard.data.coverage} />
               <FeedbackSection
                 feedback={dashboard.data.feedback}
                 canOpenTickets={hasRole('PROJECT_MANAGER')}
               />
-              <GapsSection
-                gaps={dashboard.data.gaps}
-                note={
-                  filters.projectId
-                    ? departmentId
-                      ? 'Figures count the whole Department.'
-                      : 'Figures count the whole Workspace.'
-                    : undefined
-                }
-              />
-              <SuggestionsSection suggestions={dashboard.data.suggestions} />
             </Flex>
           )
         ))}

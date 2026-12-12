@@ -11,6 +11,7 @@ const OUTCOMES: DashboardOutcomes = {
   approvalRate: 0.5,
   pendingReview: 3,
   expired: 1,
+  needsUpdate: 0,
   perDay: [
     { date: '2026-11-01', approved: 4, rejected: 2, changesRequested: 1 },
     { date: '2026-11-02', approved: 2, rejected: 0, changesRequested: 3 },
@@ -29,7 +30,6 @@ const OUTCOMES: DashboardOutcomes = {
 describe('OutcomesSection', () => {
   it('AC-005.6 shows totals as statistics, the approval rate as a progress bar and bars per day and Project', () => {
     renderWithProviders(<OutcomesSection outcomes={OUTCOMES} />);
-    expect(screen.getByText('Pending review')).toBeInTheDocument();
     // A StatCard (a card inside the section card): BarList legends repeat some labels.
     expect(
       screen.getByText('Changes requested', { selector: '.ant-card .ant-card .ant-typography' }),

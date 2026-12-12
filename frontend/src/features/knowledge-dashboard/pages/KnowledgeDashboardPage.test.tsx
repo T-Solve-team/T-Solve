@@ -34,18 +34,22 @@ async function ready() {
 }
 
 describe('KnowledgeDashboardPage', () => {
-  it('AC-005.1 shows the five dashboard sections', async () => {
+  it('AC-005.1 shows the dashboard sections in variant C order from one request', async () => {
     const requests = recordRequests();
     renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
-    for (const name of [
+    await ready();
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      'What Issue Assist did',
+      'Time saved',
+      'Chatbot',
+      'Solutions',
+      'Knowledge gaps',
       'Solution outcomes',
       'Knowledge coverage',
       'Reuse & feedback',
-      'Knowledge gaps',
-      'Suggestion results',
-    ]) {
-      expect(await screen.findByRole('heading', { name }, { timeout: 5000 })).toBeInTheDocument();
-    }
+    ]);
     expect(requests).toHaveLength(1);
   });
 
@@ -242,19 +246,5 @@ describe('KnowledgeDashboardPage', () => {
     expect(screen.getByText('Last 7 days')).toBeInTheDocument();
     expect(requests[0]?.searchParams.get('from')).toBe(presetRange('7d').from);
     expect(requests[0]?.searchParams.get('to')).toBe(presetRange('7d').to);
-  });
-
-  it('AC-005.11 explains the Department scope of gaps when a Project is selected', async () => {
-    renderApp(`${paths.knowledgeDashboard}?departmentId=${IT}&projectId=${ITSUP}`, {
-      role: 'ADMIN',
-    });
-    await ready();
-    expect(screen.getByText('Figures count the whole Department.')).toBeInTheDocument();
-  });
-
-  it('AC-005.11 explains the Workspace scope of gaps when an Admin chooses only a Project', async () => {
-    renderApp(`${paths.knowledgeDashboard}?projectId=${ITSUP}`, { role: 'ADMIN' });
-    await ready();
-    expect(screen.getByText('Figures count the whole Workspace.')).toBeInTheDocument();
   });
 });

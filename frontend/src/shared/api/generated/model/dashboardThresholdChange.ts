@@ -6,14 +6,17 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import type { DashboardQuestionGap } from './dashboardQuestionGap';
-import type { DashboardSearchGap } from './dashboardSearchGap';
 
-export interface DashboardGaps {
-  /** @maxItems 10 */
-  noResultSearches: DashboardSearchGap[];
-  /** @minimum 0 */
-  chatbotNoSource: number;
-  /** @maxItems 10 */
-  chatbotQuestions: DashboardQuestionGap[];
+export interface DashboardThresholdChange {
+  at: string;
+  /**
+   * @minimum 0
+   * @maximum 1
+   */
+  from: number;
+  /**
+   * @minimum 0
+   * @maximum 1
+   */
+  to: number;
 }

@@ -116,6 +116,7 @@ class DashboardControllerTest {
 
     private void assertContract() throws Exception {
         LocalDate date = LocalDate.of(2026, 11, 7);
+        var zero = KnowledgeDashboardResponse.Rate.of(0, 0);
         var response = new KnowledgeDashboardResponse(
                 new KnowledgeDashboardResponse.Period(date, date),
                 new KnowledgeDashboardResponse.Options(List.of(), List.of()),
@@ -126,12 +127,32 @@ class DashboardControllerTest {
                         null,
                         0,
                         0,
+                        0,
                         List.of(new KnowledgeDashboardResponse.DayOutcome(date, 0, 0, 0)),
                         List.of()),
                 new KnowledgeDashboardResponse.Coverage(0, 0, null, List.of()),
                 new KnowledgeDashboardResponse.Feedback(0, 0, null, List.of(), List.of()),
-                new KnowledgeDashboardResponse.Gaps(List.of(), 0, List.of()),
-                new KnowledgeDashboardResponse.Suggestions(0, 0, null));
+                new KnowledgeDashboardResponse.KnowledgeGaps(null),
+                new KnowledgeDashboardResponse.IssueAssist(
+                        0,
+                        zero,
+                        zero,
+                        zero,
+                        zero,
+                        zero,
+                        zero,
+                        null,
+                        List.of(),
+                        null,
+                        0,
+                        KnowledgeDashboardResponse.BaselineStatus.NOT_ENOUGH_DATA,
+                        null,
+                        0,
+                        null,
+                        null,
+                        List.of()),
+                new KnowledgeDashboardResponse.Chatbot(zero, null),
+                new KnowledgeDashboardResponse.Freshness(null, false));
         when(service.dashboard(any(), any(), any(), any(), any())).thenReturn(response);
         mvc.perform(get("/api/v1/dashboard"))
                 .andExpect(status().isOk())
@@ -162,12 +183,22 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.feedback.helpfulRate").value(nullValue()))
                 .andExpect(jsonPath("$.feedback.topRated").isArray())
                 .andExpect(jsonPath("$.feedback.lowestRated").isArray())
-                .andExpect(jsonPath("$.gaps.noResultSearches").isArray())
-                .andExpect(jsonPath("$.gaps.chatbotNoSource").value(0))
-                .andExpect(jsonPath("$.gaps.chatbotQuestions").isArray())
-                .andExpect(jsonPath("$.suggestions.posted").value(0))
-                .andExpect(jsonPath("$.suggestions.solved").value(0))
-                .andExpect(jsonPath("$.suggestions", hasKey("solvedShare")))
-                .andExpect(jsonPath("$.suggestions.solvedShare").value(nullValue()));
+                .andExpect(jsonPath("$.outcomes.needsUpdate").value(0))
+                .andExpect(jsonPath("$.knowledgeGaps.openTopics").value(nullValue()))
+                .andExpect(jsonPath("$.issueAssist.accuracy.numerator").value(0))
+                .andExpect(jsonPath("$.issueAssist.accuracy.value").value(nullValue()))
+                .andExpect(jsonPath("$.chatbot.countedThrough").value(nullValue()))
+                .andExpect(jsonPath("$.freshness.lastRunFailed").value(false));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void rendersSourceFailureAsMsg06_AC_006_19() throws Exception {
+        when(service.dashboard(any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("Source failed"));
+        mvc.perform(get("/api/v1/dashboard"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("MSG06"))
+                .andExpect(jsonPath("$.issueAssist").doesNotExist());
     }
 }
