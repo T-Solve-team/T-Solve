@@ -103,7 +103,7 @@ public class KnowledgeGapTopic {
         if (trimmed.isEmpty()) {
             throw new IllegalArgumentException("Title must not be blank");
         }
-        if (trimmed.length() > MAX_TITLE_LENGTH) {
+        if (trimmed.codePointCount(0, trimmed.length()) > MAX_TITLE_LENGTH) {
             throw new IllegalArgumentException("Title must be at most " + MAX_TITLE_LENGTH + " characters");
         }
         this.title = trimmed;
