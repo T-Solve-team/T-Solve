@@ -1,5 +1,6 @@
 package vn.tsolve.analytics.dto;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -10,8 +11,10 @@ public record KnowledgeDashboardResponse(
         Outcomes outcomes,
         Coverage coverage,
         Feedback feedback,
-        Gaps gaps,
-        Suggestions suggestions) {
+        KnowledgeGaps knowledgeGaps,
+        IssueAssist issueAssist,
+        Chatbot chatbot,
+        Freshness freshness) {
     public record Period(LocalDate from, LocalDate to) {}
 
     public record Options(List<DepartmentOption> departments, List<ProjectOption> projects) {}
@@ -27,6 +30,7 @@ public record KnowledgeDashboardResponse(
             Double approvalRate,
             long pendingReview,
             long expired,
+            long needsUpdate,
             List<DayOutcome> perDay,
             List<ProjectOutcome> perProject) {}
 
@@ -49,12 +53,45 @@ public record KnowledgeDashboardResponse(
 
     public record TicketFeedback(UUID ticketId, String title, long helpful, long notHelpful, double helpfulRate) {}
 
-    public record Gaps(
-            List<NoResultSearch> noResultSearches, long chatbotNoSource, List<ChatbotQuestion> chatbotQuestions) {}
+    public record KnowledgeGaps(Long openTopics) {}
 
-    public record NoResultSearch(String query, long count) {}
+    public record Rate(long numerator, long denominator, Double value) {
+        public static Rate of(long numerator, long denominator) {
+            return new Rate(numerator, denominator, denominator == 0 ? null : (double) numerator / denominator);
+        }
+    }
 
-    public record ChatbotQuestion(String question, long count) {}
+    public record IssueAssist(
+            long withAutomaticComment,
+            Rate solvedAutomatically,
+            Rate closedNoResponse,
+            Rate handedToPerson,
+            Rate waiting,
+            Rate accuracy,
+            Rate coverage,
+            Rate resolverUse,
+            List<Threshold> thresholds,
+            Double mttrHours,
+            long resolvedIssues,
+            BaselineStatus baselineStatus,
+            Double baselineMttrHours,
+            long baselineIssues,
+            Double mttrReduction,
+            Double hoursSaved,
+            List<ProjectRef> projectsWithoutBaseline) {}
 
-    public record Suggestions(long posted, long solved, Double solvedShare) {}
+    public enum BaselineStatus {
+        AVAILABLE,
+        NOT_ENOUGH_DATA
+    }
+
+    public record Threshold(UUID projectId, String name, double threshold, List<ThresholdChange> changes) {}
+
+    public record ThresholdChange(Instant at, double from, double to) {}
+
+    public record ProjectRef(UUID projectId, String name) {}
+
+    public record Chatbot(Rate deflection, LocalDate countedThrough) {}
+
+    public record Freshness(Instant lastSuccessAt, boolean lastRunFailed) {}
 }
