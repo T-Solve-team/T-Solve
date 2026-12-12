@@ -19,7 +19,7 @@ final class SensitivePatterns {
             rule(SensitiveKind.API_KEY_OR_TOKEN, "\\bAKIA[A-Z0-9]{16}\\b"),
             rule(SensitiveKind.API_KEY_OR_TOKEN, "\\bgh[pousr]_[A-Za-z0-9]{36,}\\b"),
             rule(SensitiveKind.API_KEY_OR_TOKEN, "\\bATATT[A-Za-z0-9_+/-]{20,}=*"),
-            rule(SensitiveKind.API_KEY_OR_TOKEN, "(?iU)\\b(?:key|token|secret|api_key)\\h*[:=]\\h*\\S{16,}"),
+            rule(SensitiveKind.API_KEY_OR_TOKEN, "(?iU)(?<![\\w-])[\\w-]*(?:key|token|secret)\\h*[:=]\\h*\\S{16,}"),
             rule(SensitiveKind.PRIVATE_KEY, "(?m)^-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----(?=\\h*$)"),
             rule(
                     SensitiveKind.CONNECTION_STRING,
