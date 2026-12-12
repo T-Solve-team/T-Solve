@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -192,7 +193,9 @@ class DashboardReadModelIT {
                 .isNull();
         assertThat(dashboard.findCountedThrough()).hasValue(LocalDate.of(2026, 11, 4));
         doReturn(List.of()).when(tracker).issues("APP", FIRST_RUN);
+        when(tracker.issues("OPS", NEXT_RUN)).thenReturn(List.of());
         run(THIRD_RUN);
+        verify(tracker, times(2)).issues("APP", FIRST_RUN);
         verify(tracker).issues("OPS", NEXT_RUN);
         assertThat(dashboard.findFreshness()).isEqualTo(new Freshness(THIRD_RUN, false));
         assertThat(dashboard.findResolvedIssues(List.of(project, other), FIRST_QUESTION, THIRD_RUN))
