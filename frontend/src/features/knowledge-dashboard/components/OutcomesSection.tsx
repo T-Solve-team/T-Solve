@@ -3,25 +3,51 @@ import dayjs from 'dayjs';
 import type { DashboardOutcomes } from '@/shared/api';
 import { EmptyState, SectionCard, StatCard } from '@/shared/ui';
 import { BarList } from './BarList';
+import styles from './DashboardFigures.module.css';
 import { Share } from './Share';
 
 const SERIES = ['Approved', 'Rejected', 'Changes requested'];
 
-export function OutcomesSection({ outcomes }: { outcomes: DashboardOutcomes }) {
-  const { approved, rejected, changesRequested, pendingReview, expired } = outcomes;
-  const isEmpty = approved + rejected + changesRequested + pendingReview + expired === 0;
+type OutcomesProps = { outcomes?: DashboardOutcomes | null };
+
+export function SolutionStatusSection({ outcomes }: OutcomesProps) {
+  return (
+    <section aria-label="Solutions">
+      <SectionCard title="Solutions">
+        {outcomes ? (
+          <dl className={styles.solutionCounts}>
+            <div>
+              <dt>Pending review</dt>
+              <dd>{outcomes.pendingReview}</dd>
+            </div>
+            <div>
+              <dt>Expired</dt>
+              <dd>{outcomes.expired}</dd>
+            </div>
+            <div>
+              <dt>Needs update</dt>
+              <dd>{outcomes.needsUpdate}</dd>
+            </div>
+          </dl>
+        ) : (
+          <EmptyState />
+        )}
+      </SectionCard>
+    </section>
+  );
+}
+
+export function OutcomesSection({ outcomes }: OutcomesProps) {
+  const hasDecisions =
+    outcomes && outcomes.approved + outcomes.rejected + outcomes.changesRequested > 0;
   return (
     <SectionCard title="Solution outcomes">
-      {isEmpty ? (
-        <EmptyState />
-      ) : (
+      {hasDecisions ? (
         <Flex vertical gap="large">
           <Flex wrap gap="large">
-            <StatCard label="Approved" value={approved} />
-            <StatCard label="Rejected" value={rejected} />
-            <StatCard label="Changes requested" value={changesRequested} />
-            <StatCard label="Pending review" value={pendingReview} />
-            <StatCard label="Expired" value={expired} />
+            <StatCard label="Approved" value={outcomes.approved} />
+            <StatCard label="Rejected" value={outcomes.rejected} />
+            <StatCard label="Changes requested" value={outcomes.changesRequested} />
           </Flex>
           <Share label="Approval rate" value={outcomes.approvalRate} />
           <Typography.Title level={3}>Per day</Typography.Title>
@@ -46,6 +72,8 @@ export function OutcomesSection({ outcomes }: { outcomes: DashboardOutcomes }) {
             }))}
           />
         </Flex>
+      ) : (
+        <EmptyState />
       )}
     </SectionCard>
   );

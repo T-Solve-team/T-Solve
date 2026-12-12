@@ -267,8 +267,8 @@
     }
   },
   "chatbot": {
-    "specHash": "53d152c63502443076dad7848cd7fb6b064b4ec7dd983a1aa44ee00a38ed6740",
-    "approvedAt": "2026-12-11T06:09:59.391Z",
+    "specHash": "f4edd1ce77843aeaced4009f816c9b3584ce6713f733177ff9008341a87ebc1e",
+    "approvedAt": "2026-12-11T09:19:36.743Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",

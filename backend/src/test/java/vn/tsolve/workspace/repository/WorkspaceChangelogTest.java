@@ -32,14 +32,14 @@ class WorkspaceChangelogTest {
 
     @Test
     @DisplayName(
-            "AC-016.11 changeset 080 adds the four not-null columns with the default for every row, and rolls back")
+            "AC-016.11 changeset 081 adds the four not-null columns with the default for every row, and rolls back")
     void addsWorkingHoursWithDefault_AC_016_11() throws Exception {
         try (ClassLoaderResourceAccessor resources = new ClassLoaderResourceAccessor()) {
             var changeSet = new XMLChangeLogSAXParser()
                             .parse("db/changelog/db.changelog-master.xml", new ChangeLogParameters(), resources)
                             .getChangeSets()
                             .stream()
-                            .filter(candidate -> candidate.getId().equals("080-workspace-working-hours"))
+                            .filter(candidate -> candidate.getId().equals("081-workspace-working-hours"))
                             .findFirst()
                             .orElseThrow();
             String sql = ((RawSQLChange) changeSet.getChanges().getFirst()).getSql();

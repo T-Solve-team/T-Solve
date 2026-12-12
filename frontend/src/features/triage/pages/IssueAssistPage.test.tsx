@@ -143,6 +143,13 @@ describe('Issue Assist', () => {
     expect(row).not.toHaveTextContent('%');
   });
 
+  it('AC-009.9 hides the Project filter without visible Projects (BUG-450)', async () => {
+    renderApp('/issue-assist', { role: 'EMPLOYEE' });
+
+    expect(await screen.findByLabelText('Outcome', {}, { timeout: 5000 })).toBeVisible();
+    expect(listPane().queryByLabelText('Project')).not.toBeInTheDocument();
+  });
+
   it('AC-009.10 renders the deep-linked detail, source links, wrong marks and oldest-first timeline', async () => {
     server.use(http.get(DETAIL, () => HttpResponse.json(detail)));
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
@@ -200,6 +207,50 @@ describe('Issue Assist', () => {
       await detailPane().findByText('The VPN screen has changed.', {}, { timeout: 5000 }),
     ).toBeVisible();
     expect(detailPane().queryByRole('button', { name: 'Mark as wrong' })).toBeNull();
+  });
+
+  it('AC-008.7 refreshes the detail and hides Mark as wrong after a 409 (BUG-451)', async () => {
+    let marked = false;
+    const note = 'Already marked from another tab.';
+    server.use(
+      http.get(LIST, () => HttpResponse.json(emptyPage)),
+      http.get(DETAIL, () =>
+        HttpResponse.json<IssueAssistDetail>(
+          marked
+            ? {
+                ...detail,
+                actions: { ...detail.actions, canMarkWrong: false },
+                wrongMarks: [
+                  {
+                    resolverName: 'Alex Nguyen',
+                    reason: 'OUTDATED',
+                    text: note,
+                    markedAt: detail.createdAt,
+                  },
+                ],
+              }
+            : detail,
+        ),
+      ),
+      http.post(`${DETAIL}/wrong-mark`, () => {
+        marked = true;
+        return problem(409, 'MSG06');
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Mark as wrong' }, { timeout: 5000 }),
+    );
+    const dialog = within(await screen.findByRole('dialog', { name: 'Mark as wrong' }));
+    await user.click(dialog.getByRole('combobox', { name: 'Reason' }));
+    await user.click(await screen.findByRole('option', { name: 'Outdated' }));
+    await user.click(dialog.getByRole('button', { name: 'Mark as wrong' }));
+
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(await detailPane().findByText(note)).toBeVisible();
+    expect(detailPane().queryByRole('button', { name: 'Mark as wrong' })).not.toBeInTheDocument();
   });
 
   it.each([

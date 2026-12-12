@@ -7,8 +7,8 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 
-export interface DashboardSearchGap {
-  query: string;
-  /** @minimum 0 */
-  count: number;
+export interface DashboardFreshness {
+  /** @nullable */
+  lastSuccessAt: string | null;
+  lastRunFailed: boolean;
 }

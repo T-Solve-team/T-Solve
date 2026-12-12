@@ -3,6 +3,7 @@ package vn.tsolve.analytics.repository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -12,14 +13,13 @@ import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ChatbotQuestion;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.DepartmentOption;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Feedback;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Gaps;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.NoResultSearch;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Freshness;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Options;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ProjectOption;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Suggestions;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ProjectRef;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Rate;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.TicketFeedback;
 
 @Repository
@@ -118,13 +118,13 @@ public class DashboardRepository {
     }
 
     /** {@code ticketProjects} must not be empty. */
-    public List<OutcomeCount> findOutcomeCounts(List<UUID> ticketProjects, Instant start, Instant end) {
-        var parameters = new MapSqlParameterSource("ticketProjects", ticketProjects)
-                .addValue("start", Timestamp.from(start))
-                .addValue("end", Timestamp.from(end));
+    public List<OutcomeCount> findOutcomeCounts(List<UUID> ticketProjects, Instant start, Instant end, ZoneId zone) {
+        var parameters = periodParameters(start, end)
+                .addValue("ticketProjects", ticketProjects)
+                .addValue("zone", zone.getId());
         String filter = " and t.project_id in (:ticketProjects)";
         String decisions = """
-                select (r.decided_at at time zone 'Asia/Ho_Chi_Minh')::date as day,
+                select (r.decided_at at time zone :zone)::date as day,
                     p.project_id, p.public_id, p.jira_project_key, r.decision
                 from ticket_decision r join ticket t on t.ticket_id = r.ticket_id
                 """
@@ -133,7 +133,7 @@ public class DashboardRepository {
                 + " and t.source = 'SOLUTION_FORM' and r.decision in ('APPROVED', 'REJECTED', 'CHANGES_REQUESTED')"
                 + filter;
         String imports = """
-                select (t.created_at at time zone 'Asia/Ho_Chi_Minh')::date as day,
+                select (t.created_at at time zone :zone)::date as day,
                     p.project_id, p.public_id, p.jira_project_key, 'APPROVED' as decision
                 from ticket t
                 """
@@ -243,84 +243,144 @@ public class DashboardRepository {
         return new Feedback(totals.helpful(), totals.notHelpful(), totals.rate(), topRated, lowestRated);
     }
 
-    /** Gaps follow the asker's Department, independently of the selected Project. */
-    public Gaps findGaps(Set<Long> departments, Instant start, Instant end) {
-        var parameters = new MapSqlParameterSource()
-                .addValue("departments", departments)
-                .addValue("start", Timestamp.from(start))
-                .addValue("end", Timestamp.from(end));
-        var searches = jdbc.query(
-                """
-                select spelling, total from (
-                    select distinct on (lower(trim(query)))
-                        lower(trim(query)) as grouping_key, trim(query) as spelling,
-                        count(*) over (partition by lower(trim(query))) as total
-                    from search_log
-                    where result_count = 0 and created_at >= :start and created_at < :end
-                """ + (departments == null ? "" : " and department_id in (:departments)") + """
-                    order by lower(trim(query)), created_at, search_log_id
-                ) grouped order by total desc, grouping_key limit 10
-                """,
-                parameters,
-                (row, index) -> new NoResultSearch(row.getString("spelling"), row.getLong("total")));
-        var questions = jdbc.query(
-                """
-                with grouped as (
-                    select distinct on (lower(trim(a.question)))
-                        lower(trim(a.question)) as grouping_key, trim(a.question) as spelling,
-                        count(*) over (partition by lower(trim(a.question))) as total
-                    from chatbot_answer a left join app_user u on u.id = a.user_id
-                    left join project p on p.public_id = a.project_id
-                    where a.outcome = 'NO_SOURCE' and a.created_at >= :start and a.created_at < :end
-                      and (u.id is not null or p.project_id is not null)
-                """
-                        + (departments == null
-                                ? ""
-                                // AC-004.11: a question asked in Jira has no asker; it counts in its Project's
-                                // Department.
-                                : " and coalesce(u.department_id, p.department_id) in (:departments)")
-                        + """
-                    order by lower(trim(a.question)), a.created_at, a.chatbot_answer_id
-                )
-                select spelling, total, sum(total) over () as no_source
-                from grouped order by total desc, grouping_key limit 10
-                """,
-                parameters,
-                (row, index) -> new QuestionCount(
-                        new ChatbotQuestion(row.getString("spelling"), row.getLong("total")),
-                        row.getLong("no_source")));
-        return new Gaps(
-                searches,
-                questions.isEmpty() ? 0 : questions.getFirst().noSource(),
-                questions.stream().map(QuestionCount::question).toList());
+    public List<ProjectRef> findAssistProjects(Set<Long> departments, UUID projectId) {
+        return jdbc.query(
+                "select p.public_id, p.jira_project_key from project p where true" + scopeFilter(departments, projectId)
+                        + " order by lower(p.jira_project_key), p.project_id",
+                scopeParameters(departments, projectId),
+                (row, index) ->
+                        new ProjectRef(row.getObject("public_id", UUID.class), row.getString("jira_project_key")));
     }
 
-    /** {@code ticketProjects} must not be empty; {@code suggestion_result.project_id} holds the public id. */
-    public Suggestions findSuggestions(List<UUID> ticketProjects, Instant start, Instant end) {
+    public Set<UUID> findDepartmentPublicIds(Set<Long> departments) {
+        return Set.copyOf(jdbc.queryForList(
+                "select public_id from department where department_id in (:departments)",
+                Map.of("departments", departments),
+                UUID.class));
+    }
+
+    public List<AutomaticComments> findAutomaticComments(List<UUID> projects, Instant start, Instant end) {
+        return jdbc.query(
+                """
+                with automatic_comment as (
+                    select project_id, reporter_answer,
+                        coalesce(outcome, case reporter_answer
+                            when 'YES' then 'SOLVED_AUTOMATICALLY'
+                            when 'NO' then 'HANDED_TO_PERSON'
+                            else 'WAITING_FOR_REPORTER' end) as outcome
+                    from suggestion_result
+                    where project_id in (:projects)
+                      and coalesce(countdown_from, commented_at) >= :start
+                      and coalesce(countdown_from, commented_at) < :end
+                )
+                select project_id, count(*) as total,
+                    count(*) filter (where outcome = 'SOLVED_AUTOMATICALLY') as solved,
+                    count(*) filter (where outcome = 'CLOSED_NO_RESPONSE') as closed,
+                    count(*) filter (where outcome in ('HANDED_TO_PERSON', 'REOPENED')) as handed,
+                    count(*) filter (where outcome = 'WAITING_FOR_REPORTER') as waiting,
+                    count(*) filter (where reporter_answer = 'YES' and outcome not in ('REOPENED', 'CLOSED_NO_RESPONSE'))
+                        as accurate,
+                    count(*) filter (where reporter_answer in ('YES', 'NO') and outcome <> 'CLOSED_NO_RESPONSE')
+                        as answered
+                from automatic_comment
+                group by project_id
+                """,
+                periodParameters(start, end).addValue("projects", projects),
+                (row, index) -> new AutomaticComments(
+                        row.getObject("project_id", UUID.class),
+                        row.getLong("total"),
+                        row.getLong("solved"),
+                        row.getLong("closed"),
+                        row.getLong("handed"),
+                        row.getLong("waiting"),
+                        row.getLong("accurate"),
+                        row.getLong("answered")));
+    }
+
+    public Rate findAssistCoverage(List<UUID> projects, Instant start, Instant end) {
         return jdbc.queryForObject(
                 """
-                select count(*) as posted,
-                    count(*) filter (where s.reporter_answer = 'YES') as solved,
-                    (count(*) filter (where s.reporter_answer = 'YES'))::numeric / nullif(count(*), 0) as solved_share
-                from suggestion_result s
-                where s.commented_at >= :start and s.commented_at < :end and s.project_id in (:ticketProjects)
+                select count(*) filter (where classification = 'SIMPLE') as simple, count(*) as total
+                from suggestion_result
+                where project_id in (:projects) and created_at >= :start and created_at < :end
+                  and (classification = 'COMPLEX' and complex_reason = 'ASSIST_OFF') is not true
                 """,
-                new MapSqlParameterSource("ticketProjects", ticketProjects)
-                        .addValue("start", Timestamp.from(start))
-                        .addValue("end", Timestamp.from(end)),
-                (row, index) -> {
-                    var solvedShare = row.getBigDecimal("solved_share");
-                    return new Suggestions(
-                            row.getLong("posted"),
-                            row.getLong("solved"),
-                            solvedShare == null ? null : solvedShare.doubleValue());
-                });
+                periodParameters(start, end).addValue("projects", projects),
+                (row, index) -> Rate.of(row.getLong("simple"), row.getLong("total")));
     }
+
+    public List<ResolvedIssue> findResolvedIssues(List<UUID> projects, Instant start, Instant end) {
+        return jdbc.query(
+                """
+                select i.issue_key, i.published_project_id as project_id, i.published_created_at as created_at,
+                    i.published_resolved_at as resolved_at, s.outcome, s.best_ticket_id
+                from dashboard_issue i
+                left join suggestion_result s on s.jira_issue_key = i.issue_key and s.project_id = i.published_project_id
+                where i.published_project_id in (:projects)
+                  and i.published_resolved_at >= :start and i.published_resolved_at < :end
+                """,
+                periodParameters(start, end).addValue("projects", projects),
+                (row, index) -> new ResolvedIssue(
+                        row.getString("issue_key"), row.getObject("project_id", UUID.class),
+                        row.getTimestamp("created_at").toInstant(),
+                                row.getTimestamp("resolved_at").toInstant(),
+                        row.getString("outcome"), row.getObject("best_ticket_id", UUID.class)));
+    }
+
+    public Optional<LocalDate> findCountedThrough() {
+        return Optional.ofNullable(
+                jdbc.queryForObject("select max(day) from dashboard_chatbot_day", Map.of(), LocalDate.class));
+    }
+
+    public Rate findDeflection(Set<Long> departments, LocalDate from, LocalDate to) {
+        return jdbc.queryForObject(
+                """
+                select coalesce(sum(deflected), 0) as deflected, coalesce(sum(conversations), 0) as conversations
+                from dashboard_chatbot_day where day between :from and :to
+                """ + (departments == null ? "" : " and department_id in (:departments)"),
+                new MapSqlParameterSource("departments", departments)
+                        .addValue("from", from)
+                        .addValue("to", to),
+                (row, index) -> Rate.of(row.getLong("deflected"), row.getLong("conversations")));
+    }
+
+    public Freshness findFreshness() {
+        return jdbc.queryForObject("""
+                select max(started_at) filter (where succeeded) as last_success_at,
+                    coalesce((select not succeeded from dashboard_job_run where project_id is null
+                        order by started_at desc, dashboard_job_run_id desc limit 1), false) as last_run_failed
+                from dashboard_job_run where project_id is null
+                """, Map.of(), (row, index) -> {
+            Timestamp lastSuccess = row.getTimestamp("last_success_at");
+            return new Freshness(
+                    lastSuccess == null ? null : lastSuccess.toInstant(), row.getBoolean("last_run_failed"));
+        });
+    }
+
+    static MapSqlParameterSource periodParameters(Instant start, Instant end) {
+        return new MapSqlParameterSource("start", Timestamp.from(start)).addValue("end", Timestamp.from(end));
+    }
+
+    public record AutomaticComments(
+            UUID projectId,
+            long total,
+            long solved,
+            long closed,
+            long handed,
+            long waiting,
+            long accurate,
+            long answered) {}
+
+    public record ResolvedIssue(
+            String issueKey,
+            UUID projectId,
+            Instant createdAt,
+            Instant resolvedAt,
+            String outcome,
+            UUID bestTicketId) {}
 
     private record RankedFeedback(
             TicketFeedback ticket, long topRank, long lowestRank, long helpful, long notHelpful, double rate) {}
-
-    private record QuestionCount(ChatbotQuestion question, long noSource) {}
 
     private String scopeFilter(Set<Long> departments, UUID projectId) {
         return (departments == null ? "" : " and p.department_id in (:departments)")

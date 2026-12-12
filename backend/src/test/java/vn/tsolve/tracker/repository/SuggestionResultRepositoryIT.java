@@ -735,6 +735,84 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void marksClosedNoResponseOnceAndNeverOverwritesReporterAnswer_AC_018_2_row_93() {
+        Instant claimedUntil = Instant.parse("2026-12-16T02:12:00Z");
+        Instant closedAt = Instant.parse("2026-12-16T02:00:00Z");
+        Instant answeredAt = Instant.parse("2026-12-16T01:59:00Z");
+
+        jdbc.update("""
+                UPDATE suggestion_result
+                   SET outcome = 'WAITING_FOR_REPORTER',
+                       countdown_state = 'CLOSE_DUE',
+                       countdown_claimed_until = ?
+                 WHERE suggestion_id = ?
+                """, Timestamp.from(claimedUntil), saved.getId());
+
+        assertThat(repository.markClosedNoResponse(saved.getId(), closedAt)).isEqualTo(1);
+        assertThat(repository.markClosedNoResponse(saved.getId(), closedAt.plusSeconds(60)))
+                .isZero();
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.CLOSED_NO_RESPONSE);
+            assertThat(result.getClosedAt()).isEqualTo(closedAt);
+            assertThat(result.getCountdownState()).isEqualTo("FINISHED");
+            assertThat(result.getCountdownClaimedUntil()).isNull();
+        });
+
+        UUID solvedRowId = jdbc.queryForObject("""
+                INSERT INTO suggestion_result (
+                    project_id, jira_issue_key, outcome, countdown_state, closed_at
+                ) VALUES (?, 'ITSUP-SOLVED', 'SOLVED_AUTOMATICALLY', 'STOPPED', ?)
+                RETURNING suggestion_id
+                """, UUID.class, projectId, Timestamp.from(answeredAt));
+
+        assertThat(repository.markClosedNoResponse(solvedRowId, closedAt)).isZero();
+        assertThat(repository.findById(solvedRowId)).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.SOLVED_AUTOMATICALLY);
+            assertThat(result.getClosedAt()).isEqualTo(answeredAt);
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+        });
+    }
+
+    @Test
+    void marksRemindedOnceWhileReminderDueAndWaitingForReporter_AC_018_1() {
+        Instant commentedAt = Instant.parse("2026-12-14T02:00:00Z");
+        Instant reminderDue = Instant.parse("2026-12-14T10:00:00Z");
+        Instant closeDue = Instant.parse("2026-12-16T08:00:00Z");
+
+        repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(saved.getId(), commentedAt);
+        repository.startCountdown(saved.getId(), reminderDue);
+        repository.claimCountdown(saved.getId(), "REMINDER_DUE", reminderDue, reminderDue.plus(Duration.ofMinutes(12)));
+        repository.recordAttemptAndRelease(saved.getId());
+        repository.claimCountdown(saved.getId(), "REMINDER_DUE", reminderDue, reminderDue.plus(Duration.ofMinutes(12)));
+
+        assertThat(repository.markReminded(saved.getId(), reminderDue, "comment-101", closeDue))
+                .isEqualTo(1);
+        assertThat(repository.markReminded(saved.getId(), reminderDue.plusSeconds(60), "comment-102", closeDue))
+                .isZero();
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getCountdownState()).isEqualTo("CLOSE_DUE");
+            assertThat(result.getRemindedAt()).isEqualTo(reminderDue);
+            assertThat(result.getReminderCommentId()).isEqualTo("comment-101");
+            assertThat(result.getCountdownDueAt()).isEqualTo(closeDue);
+            assertThat(result.getCountdownAttempts()).isZero();
+            assertThat(result.getCountdownClaimedUntil()).isNull();
+        });
+
+        // A row whose outcome already left WAITING_FOR_REPORTER must not advance to CLOSE_DUE.
+        SuggestionResult answered = repository.saveAndFlush(
+                new SuggestionResult(projectId, "ITSUP-2", "Answered before reminder", "Details.", Instant.now()));
+        repository.updateOutcome(answered.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(answered.getId(), commentedAt);
+        repository.startCountdown(answered.getId(), reminderDue);
+        repository.updateOutcome(answered.getId(), IssueOutcome.SOLVED_AUTOMATICALLY);
+
+        assertThat(repository.markReminded(answered.getId(), reminderDue, null, closeDue))
+                .isZero();
+    }
+
+    @Test
     void resumeShiftsOnlyOnceForTwoTicks_AC_018_6() throws Exception {
         // Paused Mon 09:00 -> resumed Mon 13:00 Asia/Ho_Chi_Minh (+07:00): 4 working hours.
         Instant pausedAt = Instant.parse("2026-12-14T02:00:00Z");
