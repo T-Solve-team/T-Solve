@@ -65,9 +65,9 @@
         "problem-errors": "passing",
         "roles-security": "passing",
         "me-session": "passing",
-        "audit-writer": "pending"
+        "audit-writer": "passing"
       },
-      "lastUpdated": "2026-11-13T13:54:45.150Z",
+      "lastUpdated": "2026-12-11T19:12:46.754Z",
       "branch": "feat/be-foundation",
       "repos": [
         "default"
@@ -420,12 +420,12 @@
         "jira-site": "passing",
         "managed-projects": "passing",
         "issue-classification": "pending",
-        "suggestion-wrong-mark": "evaluating",
-        "issue-assist-api": "in-progress",
-        "issue-assist-screen": "in-progress",
+        "suggestion-wrong-mark": "passing",
+        "issue-assist-api": "passing",
+        "issue-assist-screen": "passing",
         "suggestion-accuracy": "evaluating"
       },
-      "lastUpdated": "2026-12-11T14:45:56.178Z",
+      "lastUpdated": "2026-12-11T14:56:51.450Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -452,8 +452,8 @@
         "answer-rating-api": "passing",
         "jira-issue-draft": "passing",
         "jira-issue-create": "passing",
-        "chatbot-ask-for-project": "evaluating",
-        "classify-outcome-schema": "evaluating",
+        "chatbot-ask-for-project": "passing",
+        "classify-outcome-schema": "passing",
         "classify-question": "passing",
         "classify-question-ui": "passing",
         "combined-answer-prompt": "passing",
@@ -466,19 +466,19 @@
         "conversation-api": "passing",
         "conversation-ui": "passing",
         "conversation-paging": "passing",
-        "merge-title-paging": "evaluating",
-        "cite-retry": "evaluating",
-        "marker-only-answer": "evaluating",
+        "merge-title-paging": "passing",
+        "cite-retry": "passing",
+        "marker-only-answer": "passing",
         "answer-sources": "passing",
         "rag-eval-runner": "passing",
         "nullable-cited-sections": "passing",
-        "answer-quality-kan-492": "evaluating",
-        "needs-update-citations": "evaluating",
-        "issue-access-api": "evaluating",
-        "create-issue-ui": "evaluating",
-        "knowledge-gap-signal": "evaluating"
+        "answer-quality-kan-492": "passing",
+        "needs-update-citations": "passing",
+        "issue-access-api": "passing",
+        "create-issue-ui": "passing",
+        "knowledge-gap-signal": "passing"
       },
-      "lastUpdated": "2026-12-11T06:23:31.816Z",
+      "lastUpdated": "2026-12-11T19:12:42.093Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -554,11 +554,14 @@
         "dashboard-reuse-gaps": "passing",
         "dashboard-page": "passing",
         "dashboard-sections": "passing",
-        "jira-questions-gap": "evaluating",
-        "knowledge-source-audit-action": "evaluating",
-        "tenant-audit-log": "evaluating"
+        "jira-questions-gap": "passing",
+        "knowledge-source-audit-action": "passing",
+        "tenant-audit-log": "passing",
+        "issue-assist-figures": "in-progress",
+        "dashboard-read-model": "in-progress",
+        "dashboard-formulas-ui": "in-progress"
       },
-      "lastUpdated": "2026-12-09T15:23:54.457Z",
+      "lastUpdated": "2026-12-11T19:12:43.538Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -682,13 +685,13 @@
         "solution-rewrite": "passing",
         "solution-review-fixes": "passing",
         "draft-leaves-unknown-empty": "passing",
-        "draft-on-resolve": "evaluating",
-        "merge-candidate": "evaluating",
-        "sensitive-data-scan": "evaluating",
-        "batch-ai-fill": "evaluating",
-        "ai-calls-counter": "evaluating"
+        "draft-on-resolve": "passing",
+        "merge-candidate": "passing",
+        "sensitive-data-scan": "passing",
+        "batch-ai-fill": "passing",
+        "ai-calls-counter": "passing"
       },
-      "lastUpdated": "2026-12-09T15:05:47.172Z",
+      "lastUpdated": "2026-12-11T15:11:30.739Z",
       "branch": "feat/ai",
       "repos": [
         "default"
