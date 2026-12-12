@@ -4,7 +4,9 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
@@ -18,6 +20,7 @@ import vn.tsolve.analytics.service.port.TrackerIssueHistory;
 import vn.tsolve.analytics.service.port.WorkingHours;
 import vn.tsolve.analytics.service.port.WorkingHours.Schedule;
 import vn.tsolve.knowledgegap.service.KnowledgeGapTopics;
+import vn.tsolve.ticket.service.SolutionUse;
 import vn.tsolve.ticket.service.SolutionUses;
 
 @Component
@@ -37,6 +40,17 @@ public class DashboardPorts {
         @Override
         public List<ThresholdChange> thresholdChanges(UUID projectId, Instant from, Instant to) {
             return List.of();
+        }
+    };
+    private static final SolutionUses NO_USES = new SolutionUses() {
+        @Override
+        public Map<String, SolutionUse> forIssues(Collection<String> issueKeys) {
+            return null;
+        }
+
+        @Override
+        public Optional<String> publishedTitle(UUID accountId, UUID ticketId) {
+            return Optional.empty();
         }
     };
 
@@ -81,7 +95,7 @@ public class DashboardPorts {
     }
 
     SolutionUses uses() {
-        return uses.getIfAvailable(() -> keys -> null);
+        return uses.getIfAvailable(() -> NO_USES);
     }
 
     TrackerIssueHistory tracker() {
