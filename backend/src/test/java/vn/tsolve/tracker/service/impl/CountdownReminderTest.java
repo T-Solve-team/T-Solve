@@ -348,7 +348,8 @@ class CountdownReminderTest {
         // Tick 1: comment posted, property write fails with 503 -> nothing recorded in DB, row retried next tick.
         countdown.tick(tick1);
 
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(tick1.plus(Duration.ofMinutes(15))));
         verify(suggestionResultRepository, never()).markReminded(any(), any(), any(), any());
         verifyNoInteractions(recorder, closeStep);
 
@@ -468,7 +469,8 @@ class CountdownReminderTest {
         verify(jira, never()).findComment(any(), any(), any());
         verify(jira, never()).addComment(any(), any(), anyList(), anyBoolean());
         verify(jira, never()).setIssueProperty(any(), any(), any(), any());
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(NOW.plus(Duration.ofMinutes(15))));
         verify(suggestionResultRepository, never()).markReminded(any(), any(), any(), any());
         verifyNoInteractions(recorder, closeStep);
     }

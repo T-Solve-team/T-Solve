@@ -443,17 +443,18 @@ class CountdownCloseTest {
         given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
         given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
         doThrow(new JiraUnavailableException(503)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
-        given(suggestionResultRepository.recordAttemptAndRelease(SUGGESTION_ID)).willAnswer(inv -> {
-            attempts.incrementAndGet();
-            return 1;
-        });
+        given(suggestionResultRepository.recordAttemptAndHoldUntil(eq(SUGGESTION_ID), any()))
+                .willAnswer(inv -> {
+                    attempts.incrementAndGet();
+                    return 1;
+                });
 
-        // Tick 1: 1st 503 -> attempt incremented to 1, released, still CLOSE_DUE.
+        // Tick 1: 1st 503 -> attempt incremented to 1, held back, still CLOSE_DUE.
         countdown.tick(tick1);
         assertThat(attempts.get()).isEqualTo(1);
         verifyNoInteractions(handover, recorder, notifier, events);
 
-        // Tick 2: 2nd 503 -> attempt incremented to 2, released, still CLOSE_DUE.
+        // Tick 2: 2nd 503 -> attempt incremented to 2, held back, still CLOSE_DUE.
         countdown.tick(tick2);
         assertThat(attempts.get()).isEqualTo(2);
         verifyNoInteractions(handover, recorder, notifier, events);
@@ -465,7 +466,11 @@ class CountdownCloseTest {
 
         countdown.tick(tick3);
 
-        verify(suggestionResultRepository, times(2)).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(tick1.plus(Duration.ofMinutes(15))));
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(tick2.plus(Duration.ofMinutes(30))));
+        verify(suggestionResultRepository, times(2)).recordAttemptAndHoldUntil(eq(SUGGESTION_ID), any());
         verify(suggestionResultRepository, never()).markClosedNoResponse(any(), any());
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verifyNoInteractions(events);
@@ -610,12 +615,14 @@ class CountdownCloseTest {
         doThrow(new JiraUnavailableException(503))
                 .when(handover)
                 .handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
-        given(suggestionResultRepository.recordAttemptAndRelease(SUGGESTION_ID)).willAnswer(inv -> {
-            attempts.incrementAndGet();
-            return 1;
-        });
+        Instant retryAt = tick1.plus(Duration.ofMinutes(45));
+        given(suggestionResultRepository.recordAttemptAndHoldUntil(SUGGESTION_ID, retryAt))
+                .willAnswer(inv -> {
+                    attempts.incrementAndGet();
+                    return 1;
+                });
 
-        // Tick 1 (3rd attempt): transition 503 -> ACTION_FAILED recorded, handOver 503 -> row released still CLOSE_DUE.
+        // Tick 1 (3rd attempt): transition 503 -> ACTION_FAILED recorded, handOver 503 -> row held still CLOSE_DUE.
         countdown.tick(tick1);
 
         verify(recorder)
@@ -634,7 +641,7 @@ class CountdownCloseTest {
                                 null,
                                 "close-failed:CLOSE_UNAVAILABLE")));
         verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository).recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(retryAt));
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verify(suggestionResultRepository, never()).markClosedNoResponse(any(), any());
         verifyNoInteractions(notifier, events);

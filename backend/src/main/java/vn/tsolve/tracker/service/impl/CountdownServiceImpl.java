@@ -49,9 +49,12 @@ public class CountdownServiceImpl implements CountdownService {
     static final int PENDING_PAGE_SIZE = 200;
     static final Duration TICK_BUDGET = Duration.ofMinutes(10);
     static final Duration CLAIM_DURATION = Duration.ofMinutes(12);
+    static final Duration RETRY_STEP = Duration.ofMinutes(15);
+    static final int MAX_RETRY_STEPS = 16;
 
     private static final Logger log = LoggerFactory.getLogger(CountdownServiceImpl.class);
     private static final int HTTP_UNAUTHORIZED = 401;
+    private static final AutoClose AUTO_CLOSE_DISABLED = new AutoClose(false, 0, 0);
     private static final String STATE_PENDING = "PENDING";
     private static final String STATE_REMINDER_DUE = "REMINDER_DUE";
     private static final String STATE_CLOSE_DUE = "CLOSE_DUE";
@@ -340,6 +343,7 @@ public class CountdownServiceImpl implements CountdownService {
                 try {
                     autoClose = autoCloseCache.computeIfAbsent(row.getProjectId(), ports::autoClose);
                 } catch (RuntimeException e) {
+                    autoCloseCache.put(row.getProjectId(), AUTO_CLOSE_DISABLED);
                     log.warn(
                             "Failed to read AutoClose setting for {} ({})",
                             issueKey,
@@ -386,21 +390,21 @@ public class CountdownServiceImpl implements CountdownService {
                         log.warn("Countdown paused: Jira rejected {} with status 401", issueKey);
                         return;
                     }
-                    safeRecordAttemptAndRelease(row.getId(), issueKey);
+                    safeRecordAttemptAndBackOff(row, now);
                     log.warn(
                             "Countdown step rejected for {} (state {}, status {})",
                             issueKey,
                             row.getCountdownState(),
                             e.getStatus());
                 } catch (JiraUnavailableException e) {
-                    safeRecordAttemptAndRelease(row.getId(), issueKey);
+                    safeRecordAttemptAndBackOff(row, now);
                     log.warn(
                             "Countdown step deferred for {} (state {}, status {})",
                             issueKey,
                             row.getCountdownState(),
                             e.getStatus() == 0 ? "none" : e.getStatus());
                 } catch (RuntimeException e) {
-                    safeRecordAttemptAndRelease(row.getId(), issueKey);
+                    safeRecordAttemptAndBackOff(row, now);
                     log.warn(
                             "Countdown step failed for {} ({})",
                             issueKey,
@@ -422,26 +426,28 @@ public class CountdownServiceImpl implements CountdownService {
 
     private void pauseForJira401(UUID suggestionId, Instant now) {
         transactions.run(() -> {
-            suggestionResultRepository.releaseClaim(suggestionId);
+            // Pause row is always locked before suggestion_result rows (same order as resumeAndShift).
             pauseRepository.insertSingletonIfMissing();
             Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
-            if (current.isEmpty()) {
-                return;
+            if (current.isPresent()) {
+                CountdownPause pause = current.get();
+                if (pause.markJiraLost(now)) {
+                    pauseRepository.save(pause);
+                }
             }
-            CountdownPause pause = current.get();
-            if (pause.markJiraLost(now)) {
-                pauseRepository.save(pause);
-            }
+            suggestionResultRepository.releaseClaim(suggestionId);
         });
     }
 
-    private void safeRecordAttemptAndRelease(UUID suggestionId, String issueKey) {
+    private void safeRecordAttemptAndBackOff(SuggestionResult row, Instant now) {
+        int steps = Math.min(row.getCountdownAttempts() + 1, MAX_RETRY_STEPS);
+        Instant retryAt = now.plus(RETRY_STEP.multipliedBy(steps));
         try {
-            suggestionResultRepository.recordAttemptAndRelease(suggestionId);
+            suggestionResultRepository.recordAttemptAndHoldUntil(row.getId(), retryAt);
         } catch (RuntimeException e) {
             log.warn(
                     "Failed to record countdown attempt for {} ({})",
-                    issueKey,
+                    row.getJiraIssueKey(),
                     e.getClass().getSimpleName());
         }
     }

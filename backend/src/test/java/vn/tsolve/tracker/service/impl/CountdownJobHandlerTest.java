@@ -2,6 +2,7 @@ package vn.tsolve.tracker.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -190,7 +191,7 @@ class CountdownJobHandlerTest {
         try {
             realHandler.run(new CountdownJobRequest(workspace));
 
-            verify(suggestionRepo).recordAttemptAndRelease(SUGGESTION_1);
+            verify(suggestionRepo).recordAttemptAndHoldUntil(eq(SUGGESTION_1), eq(NOW.plus(Duration.ofMinutes(15))));
             verify(suggestionRepo, never()).releaseClaim(SUGGESTION_1);
             verify(reminderStep).run(row2, OPEN_ISSUE, JIRA_ACCOUNT, autoClose, workingHours, NOW);
             assertThat(tenants.currentWorkspaceId()).isEmpty();

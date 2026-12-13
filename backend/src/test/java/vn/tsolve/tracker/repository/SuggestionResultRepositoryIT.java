@@ -670,11 +670,12 @@ class SuggestionResultRepositoryIT {
                         saved.getId(), "REMINDER_DUE", afterExpiry, afterExpiry.plus(Duration.ofMinutes(12))))
                 .isEqualTo(1);
 
-        // Recording an attempt increments countdown_attempts and releases the claim.
-        assertThat(repository.recordAttemptAndRelease(saved.getId())).isEqualTo(1);
+        // Recording an attempt increments countdown_attempts and holds the row until retryAt.
+        Instant retryAt = afterExpiry.plus(Duration.ofMinutes(15));
+        assertThat(repository.recordAttemptAndHoldUntil(saved.getId(), retryAt)).isEqualTo(1);
         assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
             assertThat(result.getCountdownAttempts()).isEqualTo(1);
-            assertThat(result.getCountdownClaimedUntil()).isNull();
+            assertThat(result.getCountdownClaimedUntil()).isEqualTo(retryAt);
         });
     }
 
@@ -793,6 +794,29 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void keepsAHeldRowOutOfTheDueListUntilRetryAt_BUG_457() {
+        Instant commentedAt = Instant.parse("2026-12-14T01:00:00Z");
+        Instant dueAt = Instant.parse("2026-12-14T02:00:00Z");
+        Instant now = Instant.parse("2026-12-14T02:05:00Z");
+        Instant retryAt = now.plus(Duration.ofMinutes(15));
+
+        repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(saved.getId(), commentedAt);
+        repository.startCountdown(saved.getId(), dueAt);
+
+        assertThat(repository.recordAttemptAndHoldUntil(saved.getId(), retryAt)).isEqualTo(1);
+
+        assertThat(repository.findDueCountdowns(now, PageRequest.of(0, 50))).isEmpty();
+        assertThat(repository.findDueCountdowns(now.plus(Duration.ofMinutes(16)), PageRequest.of(0, 50)))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(saved.getId());
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getCountdownAttempts()).isEqualTo(1);
+            assertThat(result.getCountdownClaimedUntil()).isEqualTo(retryAt);
+        });
+    }
+
+    @Test
     void marksClosedNoResponseOnceAndNeverOverwritesReporterAnswer_AC_018_2_row_93() {
         Instant claimedUntil = Instant.parse("2026-12-16T02:12:00Z");
         Instant closedAt = Instant.parse("2026-12-16T02:00:00Z");
@@ -841,8 +865,10 @@ class SuggestionResultRepositoryIT {
         repository.markCountdownPending(saved.getId(), commentedAt);
         repository.startCountdown(saved.getId(), reminderDue);
         repository.claimCountdown(saved.getId(), "REMINDER_DUE", reminderDue, reminderDue.plus(Duration.ofMinutes(12)));
-        repository.recordAttemptAndRelease(saved.getId());
-        repository.claimCountdown(saved.getId(), "REMINDER_DUE", reminderDue, reminderDue.plus(Duration.ofMinutes(12)));
+        Instant retryAt = reminderDue.plus(Duration.ofMinutes(15));
+        repository.recordAttemptAndHoldUntil(saved.getId(), retryAt);
+        Instant afterRetry = retryAt.plusSeconds(1);
+        repository.claimCountdown(saved.getId(), "REMINDER_DUE", afterRetry, afterRetry.plus(Duration.ofMinutes(12)));
 
         assertThat(repository.markReminded(saved.getId(), reminderDue, "comment-101", closeDue))
                 .isEqualTo(1);

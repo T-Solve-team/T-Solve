@@ -495,7 +495,7 @@ class CountdownServiceImplTest {
 
         // Row 1 released, jira_lost_at recorded, row 2 never claimed.
         verify(suggestionResultRepository).releaseClaim(SUGGESTION_1);
-        verify(suggestionResultRepository, never()).recordAttemptAndRelease(SUGGESTION_1);
+        verify(suggestionResultRepository, never()).recordAttemptAndHoldUntil(eq(SUGGESTION_1), any());
         verify(suggestionResultRepository, never()).claimCountdown(eq(SUGGESTION_2), any(), any(), any());
         assertThat(storedPause.get().getJiraLostAt()).isEqualTo(t1);
         assertThat(storedPause.get().getPausedSince()).isEqualTo(t1);
@@ -773,8 +773,115 @@ class CountdownServiceImplTest {
 
         service().tick(MON_09);
 
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_1);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_1), eq(MON_09.plus(Duration.ofMinutes(15))));
         verify(suggestionResultRepository, never()).releaseClaim(any());
+    }
+
+    @Test
+    void pausesBeforeReleasingTheClaimOnJira401_BUG_457() {
+        givenActiveWorkspaceWithWorkingHours();
+        CountdownPause lockedRow = CountdownPause.unpaused();
+        SuggestionResult row = countdownRow(
+                SUGGESTION_1, "ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, "REMINDER_DUE", MON_09, MON_09);
+        given(suggestionResultRepository.findPendingCountdowns(PENDING_PAGE)).willReturn(List.of());
+        given(suggestionResultRepository.findDueCountdowns(MON_09, PageRequest.of(0, 50)))
+                .willReturn(List.of(row));
+        given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(true, 8, 16));
+        given(suggestionResultRepository.claimCountdown(
+                        SUGGESTION_1, "REMINDER_DUE", MON_09, MON_09.plus(Duration.ofMinutes(12))))
+                .willReturn(1);
+        doThrow(new JiraRejectedException(401)).when(jira).issueState(JIRA_ACCOUNT, "ITSUP-1");
+        given(pauseRepository.findBySingletonTrueForUpdate()).willReturn(Optional.of(lockedRow));
+
+        service().tick(MON_09);
+
+        InOrder order = inOrder(pauseRepository, suggestionResultRepository);
+        order.verify(pauseRepository).insertSingletonIfMissing();
+        order.verify(pauseRepository).findBySingletonTrueForUpdate();
+        order.verify(pauseRepository).save(lockedRow);
+        order.verify(suggestionResultRepository).releaseClaim(SUGGESTION_1);
+        assertThat(lockedRow.getJiraLostAt()).isEqualTo(MON_09);
+    }
+
+    @Test
+    void holdsAFailingRowBackLongerEachAttempt_BUG_457() {
+        givenActiveWorkspaceWithWorkingHours();
+        SuggestionResult row1 = countdownRow(
+                SUGGESTION_1, "ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, "REMINDER_DUE", MON_09, MON_09);
+        SuggestionResult row2 = countdownRow(
+                SUGGESTION_2, "ITSUP-2", IssueOutcome.WAITING_FOR_REPORTER, "REMINDER_DUE", MON_09, MON_09);
+        given(row1.getCountdownAttempts()).willReturn(2);
+        given(row2.getCountdownAttempts()).willReturn(20);
+        given(suggestionResultRepository.findPendingCountdowns(PENDING_PAGE)).willReturn(List.of());
+        given(suggestionResultRepository.findDueCountdowns(MON_09, PageRequest.of(0, 50)))
+                .willReturn(List.of(row1, row2));
+        given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(true, 8, 16));
+        given(suggestionResultRepository.claimCountdown(
+                        any(), eq("REMINDER_DUE"), eq(MON_09), eq(MON_09.plus(Duration.ofMinutes(12)))))
+                .willReturn(1);
+        given(jira.issueState(eq(JIRA_ACCOUNT), any())).willReturn(OPEN_ISSUE);
+        given(stopCheck.check(any(), eq(OPEN_ISSUE), eq(JIRA_ACCOUNT), eq(MON_09)))
+                .willReturn(false);
+        doThrow(new JiraUnavailableException(503))
+                .when(reminderStep)
+                .run(
+                        any(),
+                        eq(OPEN_ISSUE),
+                        eq(JIRA_ACCOUNT),
+                        eq(new AutoClose(true, 8, 16)),
+                        eq(DEFAULT_WORKING_HOURS),
+                        eq(MON_09));
+
+        service().tick(MON_09);
+
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_1), eq(MON_09.plus(Duration.ofMinutes(45))));
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_2), eq(MON_09.plus(Duration.ofHours(4))));
+    }
+
+    @Test
+    void cachesAFailedAutoCloseReadForTheRestOfTheTick_AC_018_3(CapturedOutput output) {
+        givenActiveWorkspaceWithWorkingHours();
+        UUID enabledProject = UUID.fromString("6c1f8b2d-4a3e-4f9c-8d22-3b8e5a7f9c02");
+        SuggestionResult failing1 = countdownRow(
+                SUGGESTION_1, PROJECT_ID, "BAD-1", IssueOutcome.WAITING_FOR_REPORTER, "REMINDER_DUE", MON_09, MON_09);
+        SuggestionResult failing2 = countdownRow(
+                new UUID(0L, 2L),
+                PROJECT_ID,
+                "BAD-2",
+                IssueOutcome.WAITING_FOR_REPORTER,
+                "REMINDER_DUE",
+                MON_09,
+                MON_09);
+        SuggestionResult enabledRow = countdownRow(
+                SUGGESTION_2,
+                enabledProject,
+                "ON-1",
+                IssueOutcome.WAITING_FOR_REPORTER,
+                "REMINDER_DUE",
+                MON_09,
+                MON_09);
+        AutoClose autoCloseOn = new AutoClose(true, 8, 16);
+
+        given(suggestionResultRepository.findPendingCountdowns(PENDING_PAGE)).willReturn(List.of());
+        given(suggestionResultRepository.findDueCountdowns(MON_09, PageRequest.of(0, 50)))
+                .willReturn(List.of(failing1, failing2, enabledRow));
+        given(ports.autoClose(PROJECT_ID)).willThrow(new IllegalStateException("Project settings unavailable"));
+        given(ports.autoClose(enabledProject)).willReturn(autoCloseOn);
+        given(suggestionResultRepository.claimCountdown(
+                        SUGGESTION_2, "REMINDER_DUE", MON_09, MON_09.plus(Duration.ofMinutes(12))))
+                .willReturn(1);
+        given(jira.issueState(JIRA_ACCOUNT, "ON-1")).willReturn(OPEN_ISSUE);
+        given(stopCheck.check(enabledRow, OPEN_ISSUE, JIRA_ACCOUNT, MON_09)).willReturn(false);
+
+        service().tick(MON_09);
+
+        verify(ports, times(1)).autoClose(PROJECT_ID);
+        verify(suggestionResultRepository, never()).claimCountdown(eq(SUGGESTION_1), any(), any(), any());
+        verify(reminderStep).run(enabledRow, OPEN_ISSUE, JIRA_ACCOUNT, autoCloseOn, DEFAULT_WORKING_HOURS, MON_09);
+        assertThat(output).contains("BAD-1").doesNotContain("BAD-2");
     }
 
     @Test
@@ -822,7 +929,7 @@ class CountdownServiceImplTest {
         service().tick(MON_09);
 
         verify(suggestionResultRepository).releaseClaim(SUGGESTION_1);
-        verify(suggestionResultRepository, never()).recordAttemptAndRelease(SUGGESTION_1);
+        verify(suggestionResultRepository, never()).recordAttemptAndHoldUntil(eq(SUGGESTION_1), any());
         verify(closeStep, never()).run(row1, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
         verify(closeStep).run(row2, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
         verify(pauseRepository, never()).save(any());
@@ -849,7 +956,7 @@ class CountdownServiceImplTest {
         service().tick(MON_09);
 
         verify(suggestionResultRepository).releaseClaim(SUGGESTION_1);
-        verify(suggestionResultRepository, never()).recordAttemptAndRelease(SUGGESTION_1);
+        verify(suggestionResultRepository, never()).recordAttemptAndHoldUntil(eq(SUGGESTION_1), any());
         verify(suggestionResultRepository, never()).claimCountdown(eq(SUGGESTION_2), any(), any(), any());
         ArgumentCaptor<CountdownPause> saved = ArgumentCaptor.forClass(CountdownPause.class);
         verify(pauseRepository).save(saved.capture());
@@ -880,7 +987,8 @@ class CountdownServiceImplTest {
 
         service().tick(MON_09);
 
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_1);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_1), eq(MON_09.plus(Duration.ofMinutes(15))));
         verify(suggestionResultRepository, never()).releaseClaim(SUGGESTION_1);
         verify(closeStep).run(row2, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
     }
@@ -905,7 +1013,8 @@ class CountdownServiceImplTest {
 
         service().tick(MON_09);
 
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_1);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_1), eq(MON_09.plus(Duration.ofMinutes(15))));
         verify(pauseRepository, never()).save(any());
         verify(closeStep).run(row2, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
     }
@@ -930,7 +1039,8 @@ class CountdownServiceImplTest {
 
         service().tick(MON_09);
 
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_1);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_1), eq(MON_09.plus(Duration.ofMinutes(15))));
         verify(pauseRepository, never()).save(any());
         verify(reminderStep)
                 .run(row2, OPEN_ISSUE, JIRA_ACCOUNT, new AutoClose(true, 8, 16), DEFAULT_WORKING_HOURS, MON_09);
@@ -960,7 +1070,8 @@ class CountdownServiceImplTest {
 
         service().tick(MON_09);
 
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_1);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_1), eq(MON_09.plus(Duration.ofMinutes(15))));
         verify(suggestionResultRepository, never()).releaseClaim(SUGGESTION_1);
         verify(closeStep).run(row2, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
         assertThat(output)
