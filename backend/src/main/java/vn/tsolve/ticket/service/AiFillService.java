@@ -10,4 +10,7 @@ public interface AiFillService {
 
     /** Ends the running AI fill; rows drafted so far keep their draft (AC-018.8). */
     ImportPreviewResponse stop(String user, long previewId);
+
+    /** Ends the runs of every user whose job was lost, so AI fill can be started again (AC-018.10). */
+    void stopStuckRuns();
 }

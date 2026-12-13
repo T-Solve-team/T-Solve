@@ -11,11 +11,14 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * An uploaded file or a Jira pull waiting for Confirm. Each Project Manager has at most one that is not a Draft
  * (partial unique index on owner); Drafts are kept until finished or deleted (GBR-26).
  */
+// Save as draft writes without the preview lock; writing every column would undo a concurrent AI fill step (BUG-453)
+@DynamicUpdate
 @Entity
 @Table(name = "import_preview")
 public class ImportPreview {
@@ -135,6 +138,11 @@ public class ImportPreview {
         this.aiFillTotal = total;
         this.aiFillRunId = runId;
         this.aiFillUpdatedAt = null;
+    }
+
+    /** The job took the run; a second delivery of the same run finds this time set (AC-018.10). */
+    public void aiFillPickedUp(Instant now) {
+        this.aiFillUpdatedAt = now;
     }
 
     /** One row of the run has a result (AC-018.5, AC-018.6). */

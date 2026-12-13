@@ -11,7 +11,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,8 +57,16 @@ class AiFillServiceImplTest {
     private final ProjectAccess projects = mock(ProjectAccess.class);
     private final AiFillJobQueue queue = mock(AiFillJobQueue.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private static final Instant NOW = Instant.parse("2026-12-13T18:00:00Z");
     private final AiFillServiceImpl service = new AiFillServiceImpl(
-            previews, rows, previewService, projects, queue, events, mock(PlatformTransactionManager.class));
+            previews,
+            rows,
+            previewService,
+            projects,
+            queue,
+            events,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(PlatformTransactionManager.class));
 
     private final ImportPreviewResponse response = mock(ImportPreviewResponse.class);
     private ImportPreview preview;
@@ -218,5 +228,51 @@ class AiFillServiceImplTest {
         preview.finishAiFill(AiFillStatus.DONE);
         assertRejected(() -> service.stop(PM, ID), BusinessRuleException.class, "MSG06");
         assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.DONE);
+    }
+
+    /** A run with two Drafting rows that the daily cleanup found without progress. */
+    private List<ImportPreviewRow> stuckRun() {
+        UUID run = UUID.randomUUID();
+        preview.startAiFill(run, 2);
+        List<ImportPreviewRow> drafting = needsSolutionRows(2);
+        drafting.forEach(ImportPreviewRow::markDrafting);
+        when(rows.findByIdPreviewIdAndAiFillStatus(ID, AiFillRowStatus.DRAFTING))
+                .thenReturn(drafting);
+        when(previews.findStuckAiFillRuns(NOW.minusSeconds(3600))).thenReturn(List.of(run));
+        when(previews.lockByAiFillRunId(run)).thenReturn(Optional.of(preview));
+        return drafting;
+    }
+
+    @Test
+    void aRunWhoseJobWasLostIsStopped_AC_018_10() {
+        List<ImportPreviewRow> drafting = stuckRun();
+
+        service.stopStuckRuns();
+
+        assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
+        assertThat(drafting).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
+    }
+
+    @Test
+    void aRunThatWentOnWhileTheCleanupWaitedIsKept_AC_018_10() {
+        stuckRun();
+        preview.aiFillRowDone(NOW);
+
+        service.stopStuckRuns();
+
+        assertThat(preview.isAiFillRunning()).isTrue();
+    }
+
+    @Test
+    void oneStuckRunThatCannotBeStoppedDoesNotKeepTheNext_AC_018_10() {
+        stuckRun();
+        UUID broken = UUID.randomUUID();
+        when(previews.findStuckAiFillRuns(NOW.minusSeconds(3600)))
+                .thenReturn(List.of(broken, preview.getAiFillRunId()));
+        when(previews.lockByAiFillRunId(broken)).thenThrow(new IllegalStateException("lock timeout"));
+
+        service.stopStuckRuns();
+
+        assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
     }
 }

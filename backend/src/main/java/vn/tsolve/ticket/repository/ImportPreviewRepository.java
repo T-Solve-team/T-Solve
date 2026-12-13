@@ -26,6 +26,15 @@ public interface ImportPreviewRepository extends JpaRepository<ImportPreview, Lo
     @Query("select p from ImportPreview p where p.aiFillRunId = :runId")
     Optional<ImportPreview> lockByAiFillRunId(@Param("runId") UUID runId);
 
+    /**
+     * Runs with no progress since {@code before}, and runs no job picked up: those have no time of their own, so one
+     * queued just now is included too.
+     */
+    @Query(
+            "select p.aiFillRunId from ImportPreview p where p.aiFillStatus = vn.tsolve.ticket.entity.AiFillStatus.RUNNING"
+                    + " and (p.aiFillUpdatedAt is null or p.aiFillUpdatedAt < :before)")
+    List<UUID> findStuckAiFillRuns(@Param("before") Instant before);
+
     /** The caller's open preview, before a new upload or pull; Drafts stay (AC-004.6). Rows go through ON DELETE CASCADE. */
     @Modifying
     @Query("delete from ImportPreview p where p.owner = :owner and p.draftSavedAt is null")

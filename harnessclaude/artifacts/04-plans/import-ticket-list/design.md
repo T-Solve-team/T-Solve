@@ -501,6 +501,8 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
      `log.warn("AI fill ended early for preview {}: {}", previewId, e.getClass().getSimpleName())` (AC-018.10, AC-018.11).
 - **Stuck run sweep:** `PreviewCleanupJob` (daily) also sets `STOPPED` and clears Drafting on previews `RUNNING` with
   `ai_fill_updated_at` older than 1 hour — a job lost without redelivery cannot keep the button disabled for ever (Drafts live past 24 h).
+  It also covers runs no job picked up (`ai_fill_updated_at` null), through `AiFillService.stopStuckRuns()` (Task 37).
+- **Save as draft during a run:** it writes the preview without the lock, so `ImportPreview` is `@DynamicUpdate` (BUG-453).
 - **Queue:** `AiFillJobQueue` like `GapJobQueue`: `TenantJobService.enqueueFromRequest` when the worker is active, else `WebJobQueue`.
 - **Opened** (AC-018.13): `GET /imports/previews/{previewId}/rows/{rowNo}` becomes a write transaction that calls `markOpened()`;
   it serves CSV and Jira rows (ticket-repository AC-002.2 uses the same endpoint).

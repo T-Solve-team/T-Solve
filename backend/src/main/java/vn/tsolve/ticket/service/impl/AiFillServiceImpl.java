@@ -1,5 +1,8 @@
 package vn.tsolve.ticket.service.impl;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,6 +37,7 @@ public class AiFillServiceImpl implements AiFillService {
     private static final Logger log = LoggerFactory.getLogger(AiFillServiceImpl.class);
 
     static final int MAX_ROWS = 100;
+    static final Duration STUCK_AFTER = Duration.ofHours(1);
 
     /** A run was started; its job is queued only once the Drafting marks are committed. */
     record AiFillStarted(UUID runId) {}
@@ -44,6 +48,7 @@ public class AiFillServiceImpl implements AiFillService {
     private final ProjectAccess projects;
     private final AiFillJobQueue queue;
     private final ApplicationEventPublisher events;
+    private final Clock clock;
     private final TransactionTemplate newTransaction;
 
     AiFillServiceImpl(
@@ -53,6 +58,7 @@ public class AiFillServiceImpl implements AiFillService {
             ProjectAccess projects,
             AiFillJobQueue queue,
             ApplicationEventPublisher events,
+            Clock clock,
             PlatformTransactionManager transactions) {
         this.previews = previews;
         this.previewRows = previewRows;
@@ -60,6 +66,7 @@ public class AiFillServiceImpl implements AiFillService {
         this.projects = projects;
         this.queue = queue;
         this.events = events;
+        this.clock = clock;
         this.newTransaction = new TransactionTemplate(transactions);
         this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -90,7 +97,7 @@ public class AiFillServiceImpl implements AiFillService {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         // the job is not signalled: it sees the new status at its next row and answers stop to ai
-        end(preview);
+        end(preview, previewRows, AiFillStatus.STOPPED);
         return previewService.preview(user, previewId);
     }
 
@@ -103,7 +110,7 @@ public class AiFillServiceImpl implements AiFillService {
             newTransaction.executeWithoutResult(status -> previews.lockByAiFillRunId(started.runId())
                     .filter(ImportPreview::isAiFillRunning)
                     .ifPresent(preview -> {
-                        end(preview);
+                        end(preview, previewRows, AiFillStatus.STOPPED);
                         log.warn(
                                 "AI fill not queued for preview {}: {}",
                                 preview.getId(),
@@ -112,11 +119,36 @@ public class AiFillServiceImpl implements AiFillService {
         }
     }
 
-    private void end(ImportPreview preview) {
+    // ponytail: a run still waiting in the queue when the daily cleanup runs is stopped too; keep a start time if
+    // that ever happens in practice
+    @Override
+    public void stopStuckRuns() {
+        Instant before = Instant.now(clock).minus(STUCK_AFTER);
+        for (UUID runId : previews.findStuckAiFillRuns(before)) {
+            try {
+                newTransaction.executeWithoutResult(status -> previews.lockByAiFillRunId(runId)
+                        .filter(ImportPreview::isAiFillRunning)
+                        // the job may have gone on while this waited for the lock
+                        .filter(p -> p.getAiFillUpdatedAt() == null
+                                || p.getAiFillUpdatedAt().isBefore(before))
+                        .ifPresent(preview -> {
+                            end(preview, previewRows, AiFillStatus.STOPPED);
+                            log.warn("AI fill ended early for preview {}: no progress", preview.getId());
+                        }));
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "A stuck AI fill could not be stopped: {}",
+                        failure.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /** Ends the run of a locked preview: no row keeps a Drafting mark. */
+    static void end(ImportPreview preview, ImportPreviewRowRepository previewRows, AiFillStatus status) {
         previewRows
                 .findByIdPreviewIdAndAiFillStatus(preview.getId(), AiFillRowStatus.DRAFTING)
                 .forEach(ImportPreviewRow::clearDrafting);
-        preview.finishAiFill(AiFillStatus.STOPPED);
+        preview.finishAiFill(status);
     }
 
     /** The caller's own preview of a Project they still manage (AC-018.3), under the lock Confirm takes. */

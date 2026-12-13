@@ -1,8 +1,14 @@
 package vn.tsolve.ticket.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +21,18 @@ import org.springframework.boot.testcontainers.context.ImportTestcontainers;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import vn.tsolve.ai.dto.BatchDraft;
+import vn.tsolve.ai.dto.IssueContent;
+import vn.tsolve.ai.dto.ScanResult;
+import vn.tsolve.ai.dto.SensitiveFinding;
+import vn.tsolve.ai.dto.SensitiveKind;
+import vn.tsolve.ai.dto.SolutionSection;
+import vn.tsolve.ai.dto.SolutionSections;
+import vn.tsolve.ai.service.BatchProgress;
+import vn.tsolve.ai.service.SolutionAiService;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.ticket.TicketTestDatabase;
 import vn.tsolve.ticket.dto.AiFillState;
@@ -24,6 +42,7 @@ import vn.tsolve.ticket.entity.AiFillRowStatus;
 import vn.tsolve.ticket.entity.AiFillStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
+import vn.tsolve.ticket.entity.PreviewRowStatus;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
 import vn.tsolve.ticket.service.AiFillService;
@@ -56,6 +75,17 @@ class AiFillIT {
     private static final ImportPreviewRow.Values ISSUE = new ImportPreviewRow.Values(
             "ITSUP-7", "VPN fails", "After the update", null, "2026-10-01", null, null, null, null, null);
     private static final AiFinding FINDING = new AiFinding("PASSWORD", "RESOLUTION_STEPS", "pass•••", "password");
+    private static final BatchDraft DRAFT = new BatchDraft(
+            BatchDraft.Status.DRAFTED,
+            new SolutionSections("slow", "Expired cert", "Renew it", "", ""),
+            new ScanResult(
+                    List.of(new SensitiveFinding(
+                            SensitiveKind.PASSWORD,
+                            SensitiveFinding.Source.PATTERN,
+                            SolutionSection.RESOLUTION_STEPS,
+                            "pass•••",
+                            "password")),
+                    true));
 
     @MockBean
     private AuditService audit;
@@ -74,6 +104,9 @@ class AiFillIT {
 
     @Autowired
     private ImportPreviewService previewService;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @BeforeEach
     void cleanDatabase() {
@@ -210,5 +243,128 @@ class AiFillIT {
                 .isEqualTo(AiFillStatus.STOPPED);
         assertThat(rows.findByIdPreviewIdAndAiFillStatus(preview.getId(), AiFillRowStatus.DRAFTING))
                 .isEmpty();
+    }
+
+    /** A started run over rows 1 to 3 of a Jira preview, as Start commits it. */
+    private ImportPreview savedRun(UUID runId) {
+        ImportPreview preview = ImportPreview.jira(MANAGER, PROJECT, null, null, false, Instant.now());
+        preview.startAiFill(runId, 3);
+        previews.save(preview);
+        rows.saveAll(List.of(drafting(preview, 1), drafting(preview, 2), drafting(preview, 3)));
+        return preview;
+    }
+
+    private static ImportPreviewRow drafting(ImportPreview preview, int rowNo) {
+        ImportPreviewRow row = row(preview, rowNo);
+        row.markDrafting();
+        return row;
+    }
+
+    /** The job with an {@code ai} that drafts every row, running the action while it drafts the second one. */
+    private AiFillJobHandler job(Runnable whileDraftingTheSecond) {
+        SolutionAiService ai = mock(SolutionAiService.class);
+        when(ai.draftBatch(anyList(), any())).thenAnswer(call -> {
+            int total = call.<List<IssueContent>>getArgument(0).size();
+            BatchProgress progress = call.getArgument(1);
+            for (int i = 0; i < total; i++) {
+                if (i == 1) {
+                    whileDraftingTheSecond.run();
+                }
+                if (!progress.onIssueDone(i, i + 1, total, DRAFT)) {
+                    break;
+                }
+            }
+            return List.of();
+        });
+        return new AiFillJobHandler(previews, rows, ai, Clock.systemUTC(), transactions);
+    }
+
+    @Test
+    void eachDraftIsVisibleWhileTheRunGoesOnAndTheRunEndsDone_AC_018_5_AC_018_10() {
+        UUID run = UUID.randomUUID();
+        ImportPreview preview = savedRun(run);
+        List<ImportPreviewResponse> during = new ArrayList<>();
+
+        job(() -> during.add(previewService.preview(MANAGER, preview.getId()))).execute(run);
+
+        assertThat(during.get(0).aiFill()).isEqualTo(new AiFillState(AiFillStatus.RUNNING, 1, 3));
+        assertThat(during.get(0).aiDraftedNotOpenedCount()).isEqualTo(1);
+        assertThat(previewService.preview(MANAGER, preview.getId()).aiFill())
+                .isEqualTo(new AiFillState(AiFillStatus.DONE, 3, 3));
+        ImportPreviewRow third =
+                rows.findById(new ImportPreviewRow.Id(preview.getId(), 3)).orElseThrow();
+        assertThat(third.getStatus()).isEqualTo(PreviewRowStatus.VALID);
+        assertThat(third.getAiFindings()).containsExactly(FINDING);
+    }
+
+    @Test
+    void stopAndDeleteEndTheJobAtItsNextRow_AC_018_8_AC_018_9() {
+        UUID stopped = UUID.randomUUID();
+        ImportPreview preview = savedRun(stopped);
+        job(() -> aiFills.stop(MANAGER, preview.getId())).execute(stopped);
+
+        assertThat(previewService.preview(MANAGER, preview.getId()).aiFill())
+                .isEqualTo(new AiFillState(AiFillStatus.STOPPED, 1, 3));
+        assertThat(rows.findByIdPreviewIdAndAiFillStatus(preview.getId(), AiFillRowStatus.DRAFTING))
+                .isEmpty();
+        previews.deleteById(preview.getId());
+
+        UUID deleted = UUID.randomUUID();
+        ImportPreview gone = savedRun(deleted);
+        job(() -> previews.deleteById(gone.getId())).execute(deleted);
+
+        assertThat(previews.count()).isZero();
+        assertThat(rows.count()).isZero();
+    }
+
+    @Test
+    void onlyRunsWithoutProgressAreStuck_AC_018_10() {
+        Instant now = Instant.now();
+        UUID lost = UUID.randomUUID();
+        UUID neverPickedUp = UUID.randomUUID();
+        savedDraft(lost, now.minusSeconds(7200), null);
+        savedDraft(neverPickedUp, null, null);
+        savedDraft(UUID.randomUUID(), now.minusSeconds(60), null);
+        savedDraft(UUID.randomUUID(), now.minusSeconds(7200), AiFillStatus.DONE);
+
+        assertThat(previews.findStuckAiFillRuns(now.minusSeconds(3600))).containsExactlyInAnyOrder(lost, neverPickedUp);
+
+        aiFills.stopStuckRuns();
+
+        assertThat(previews.findStuckAiFillRuns(now.minusSeconds(3600))).isEmpty();
+    }
+
+    private void savedDraft(UUID runId, Instant progressAt, AiFillStatus ended) {
+        ImportPreview preview = ImportPreview.jira(MANAGER, PROJECT, null, null, false, Instant.now());
+        preview.saveAsDraft(Instant.now());
+        preview.startAiFill(runId, 1);
+        if (progressAt != null) {
+            preview.aiFillPickedUp(progressAt);
+        }
+        if (ended != null) {
+            preview.finishAiFill(ended);
+        }
+        previews.save(preview);
+    }
+
+    @Test
+    void saveAsDraftDoesNotUndoAConcurrentAiFillStep_BUG_453() {
+        ImportPreview saved = savedRun(UUID.randomUUID());
+        TransactionTemplate outer = new TransactionTemplate(transactions);
+        TransactionTemplate job = new TransactionTemplate(transactions);
+        job.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        outer.executeWithoutResult(status -> {
+            // Save as draft reads the preview without a lock, then the job ends the run, then Save as draft writes
+            ImportPreview read = previews.findById(saved.getId()).orElseThrow();
+            job.executeWithoutResult(
+                    inner -> jdbc.update("update import_preview set ai_fill_status = 'DONE', ai_fill_done = 3"));
+            read.saveAsDraft(Instant.now());
+        });
+
+        ImportPreview after = previews.findById(saved.getId()).orElseThrow();
+        assertThat(after.isDraft()).isTrue();
+        assertThat(after.getAiFillStatus()).isEqualTo(AiFillStatus.DONE);
+        assertThat(after.getAiFillDone()).isEqualTo(3);
     }
 }
