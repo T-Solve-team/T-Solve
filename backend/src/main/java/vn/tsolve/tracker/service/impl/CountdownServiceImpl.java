@@ -173,7 +173,12 @@ public class CountdownServiceImpl implements CountdownService {
 
     private void recordSuspended(Instant now) {
         transactions.run(() -> {
-            CountdownPause pause = pauseRepository.findBySingletonTrue().orElseGet(CountdownPause::unpaused);
+            pauseRepository.insertSingletonIfMissing();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
+            if (current.isEmpty()) {
+                return;
+            }
+            CountdownPause pause = current.get();
             if (pause.markSuspended(now)) {
                 pauseRepository.save(pause);
             }
@@ -182,7 +187,12 @@ public class CountdownServiceImpl implements CountdownService {
 
     private void recordJiraLostAndClearSuspended(Instant now) {
         transactions.run(() -> {
-            CountdownPause pause = pauseRepository.findBySingletonTrue().orElseGet(CountdownPause::unpaused);
+            pauseRepository.insertSingletonIfMissing();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
+            if (current.isEmpty()) {
+                return;
+            }
+            CountdownPause pause = current.get();
             // Set jira_lost_at before clearing suspended_at so paused_since stays anchored at the first cause.
             boolean changed = pause.markJiraLost(now);
             if (pause.clearSuspended()) {
@@ -196,9 +206,14 @@ public class CountdownServiceImpl implements CountdownService {
 
     private void clearSuspendedWhileJiraLost() {
         transactions.run(() -> {
-            Optional<CountdownPause> current = pauseRepository.findBySingletonTrue();
-            if (current.isPresent() && current.get().clearSuspended()) {
-                pauseRepository.save(current.get());
+            pauseRepository.insertSingletonIfMissing();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
+            if (current.isEmpty()) {
+                return;
+            }
+            CountdownPause pause = current.get();
+            if (pause.clearSuspended()) {
+                pauseRepository.save(pause);
             }
         });
     }
@@ -383,7 +398,12 @@ public class CountdownServiceImpl implements CountdownService {
     private void pauseForJira401(UUID suggestionId, Instant now) {
         transactions.run(() -> {
             suggestionResultRepository.releaseClaim(suggestionId);
-            CountdownPause pause = pauseRepository.findBySingletonTrue().orElseGet(CountdownPause::unpaused);
+            pauseRepository.insertSingletonIfMissing();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
+            if (current.isEmpty()) {
+                return;
+            }
+            CountdownPause pause = current.get();
             if (pause.markJiraLost(now)) {
                 pauseRepository.save(pause);
             }

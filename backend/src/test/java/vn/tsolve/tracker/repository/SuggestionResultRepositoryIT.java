@@ -618,6 +618,23 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void pausesWhenTwoTicksInsertThePauseRowAtOnce_BUG_455() {
+        assertThat(pauseRepository.insertSingletonIfMissing()).isEqualTo(1);
+        assertThat(pauseRepository.insertSingletonIfMissing()).isZero();
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracker_countdown_pause", Integer.class))
+                .isEqualTo(1);
+        assertThat(pauseRepository.findBySingletonTrue()).hasValueSatisfying(row -> {
+            assertThat(row.getId()).isNotNull();
+            assertThat(row.isSingleton()).isTrue();
+            assertThat(row.isPaused()).isFalse();
+            assertThat(row.getSuspendedAt()).isNull();
+            assertThat(row.getJiraLostAt()).isNull();
+            assertThat(row.getPausedSince()).isNull();
+        });
+    }
+
+    @Test
     void claimsRowConditionallyUntilClaimExpiresAndPreventsOverlap_row_86() {
         Instant commentedAt = Instant.parse("2026-12-14T01:00:00Z");
         Instant dueAt = Instant.parse("2026-12-14T02:00:00Z");

@@ -510,6 +510,7 @@ class CountdownReminderTest {
         given(ports.autoClose(PROJECT_ID)).willReturn(AUTO_CLOSE_ON);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(pauseRepository.findBySingletonTrue()).willReturn(Optional.empty());
+        given(pauseRepository.findBySingletonTrueForUpdate()).willReturn(Optional.of(CountdownPause.unpaused()));
         given(suggestionResultRepository.findPendingCountdowns(any(Pageable.class)))
                 .willReturn(List.of());
         given(suggestionResultRepository.findDueCountdowns(NOW, PageRequest.of(0, 50)))

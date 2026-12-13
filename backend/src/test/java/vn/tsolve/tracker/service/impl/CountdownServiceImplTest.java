@@ -196,16 +196,37 @@ class CountdownServiceImplTest {
     void pausesAndDoesNothingWhenWorkspaceIsSuspended_AC_018_6_row_90() {
         given(ports.workingHours()).willReturn(Optional.of(DEFAULT_WORKING_HOURS));
         given(ports.isWorkspaceSuspended()).willReturn(true);
-        given(pauseRepository.findBySingletonTrue()).willReturn(Optional.empty());
+        given(pauseRepository.findBySingletonTrueForUpdate()).willReturn(Optional.of(CountdownPause.unpaused()));
 
         service().tick(MON_09);
 
         ArgumentCaptor<CountdownPause> saved = ArgumentCaptor.forClass(CountdownPause.class);
+        verify(pauseRepository).insertSingletonIfMissing();
         verify(pauseRepository).save(saved.capture());
         assertThat(saved.getValue().getSuspendedAt()).isEqualTo(MON_09);
         assertThat(saved.getValue().getJiraLostAt()).isNull();
         assertThat(saved.getValue().getPausedSince()).isEqualTo(MON_09);
         verifyNoInteractions(serviceAccount, jira, suggestionResultRepository, stopCheck, reminderStep, closeStep);
+    }
+
+    @Test
+    void recordsJiraLostOnTheLockedRowAfterEnsuringIt_BUG_455() {
+        CountdownPause lockedRow = CountdownPause.unpaused();
+        given(ports.workingHours()).willReturn(Optional.of(DEFAULT_WORKING_HOURS));
+        given(ports.isWorkspaceSuspended()).willReturn(false);
+        given(serviceAccount.current()).willReturn(Optional.empty());
+        given(pauseRepository.findBySingletonTrueForUpdate()).willReturn(Optional.of(lockedRow));
+
+        service().tick(MON_09);
+
+        InOrder order = inOrder(pauseRepository);
+        order.verify(pauseRepository).insertSingletonIfMissing();
+        order.verify(pauseRepository).findBySingletonTrueForUpdate();
+        order.verify(pauseRepository).save(lockedRow);
+        verify(pauseRepository, never()).findBySingletonTrue();
+        assertThat(lockedRow.getJiraLostAt()).isEqualTo(MON_09);
+        assertThat(lockedRow.getPausedSince()).isEqualTo(MON_09);
+        verifyNoInteractions(jira, suggestionResultRepository, stopCheck, reminderStep, closeStep);
     }
 
     @Test
@@ -281,6 +302,10 @@ class CountdownServiceImplTest {
 
         AtomicReference<CountdownPause> storedPause = new AtomicReference<>();
         given(ports.workingHours()).willReturn(Optional.of(DEFAULT_WORKING_HOURS));
+        given(pauseRepository.insertSingletonIfMissing()).willAnswer(inv -> {
+            storedPause.compareAndSet(null, CountdownPause.unpaused());
+            return 1;
+        });
         given(pauseRepository.findBySingletonTrue()).willAnswer(inv -> Optional.ofNullable(storedPause.get()));
         given(pauseRepository.findBySingletonTrueForUpdate()).willAnswer(inv -> Optional.ofNullable(storedPause.get()));
         given(pauseRepository.save(any(CountdownPause.class))).willAnswer(inv -> {
@@ -339,6 +364,10 @@ class CountdownServiceImplTest {
 
         AtomicReference<CountdownPause> storedPause = new AtomicReference<>();
         given(ports.workingHours()).willReturn(Optional.of(DEFAULT_WORKING_HOURS));
+        given(pauseRepository.insertSingletonIfMissing()).willAnswer(inv -> {
+            storedPause.compareAndSet(null, CountdownPause.unpaused());
+            return 1;
+        });
         given(pauseRepository.findBySingletonTrue()).willAnswer(inv -> Optional.ofNullable(storedPause.get()));
         given(pauseRepository.findBySingletonTrueForUpdate()).willAnswer(inv -> Optional.ofNullable(storedPause.get()));
         given(pauseRepository.save(any(CountdownPause.class))).willAnswer(inv -> {
@@ -390,6 +419,10 @@ class CountdownServiceImplTest {
         AtomicReference<CountdownPause> storedPause = new AtomicReference<>();
         given(ports.workingHours()).willReturn(Optional.of(DEFAULT_WORKING_HOURS));
         given(ports.isWorkspaceSuspended()).willReturn(false);
+        given(pauseRepository.insertSingletonIfMissing()).willAnswer(inv -> {
+            storedPause.compareAndSet(null, CountdownPause.unpaused());
+            return 1;
+        });
         given(pauseRepository.findBySingletonTrue()).willAnswer(inv -> Optional.ofNullable(storedPause.get()));
         given(pauseRepository.findBySingletonTrueForUpdate()).willAnswer(inv -> Optional.ofNullable(storedPause.get()));
         given(pauseRepository.save(any(CountdownPause.class))).willAnswer(inv -> {
@@ -432,6 +465,10 @@ class CountdownServiceImplTest {
         given(ports.workingHours()).willReturn(Optional.of(DEFAULT_WORKING_HOURS));
         given(ports.isWorkspaceSuspended()).willReturn(false);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(pauseRepository.insertSingletonIfMissing()).willAnswer(inv -> {
+            storedPause.compareAndSet(null, CountdownPause.unpaused());
+            return 1;
+        });
         given(pauseRepository.findBySingletonTrue()).willAnswer(inv -> Optional.ofNullable(storedPause.get()));
         given(pauseRepository.findBySingletonTrueForUpdate()).willAnswer(inv -> Optional.ofNullable(storedPause.get()));
         given(pauseRepository.save(any(CountdownPause.class))).willAnswer(inv -> {
@@ -727,6 +764,7 @@ class CountdownServiceImplTest {
         given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(true, 8, 16));
         given(jira.issueState(JIRA_ACCOUNT, "ITSUP-1")).willReturn(OPEN_ISSUE);
         doThrow(new JiraRejectedException(401)).when(stopCheck).check(row1, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
+        given(pauseRepository.findBySingletonTrueForUpdate()).willReturn(Optional.of(CountdownPause.unpaused()));
 
         service().tick(MON_09);
 
