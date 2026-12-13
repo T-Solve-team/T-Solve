@@ -607,8 +607,8 @@ and the "AI could not check this text" line in the popup of an AI-drafted row, w
 
 **Story:** STORY-019
 **Feature:** ai-fill-unopened-warning
-**Description:** Confirm and Finish ask `MSG_NEW_5` with `aiDraftedNotOpenedCount` when it is above 0; refusal sends nothing (AC-019.7).
-`MSG_NEW_5` in the message catalog.
+**Description:** Confirm and Finish ask `MSG_NEW_IMPORT_1` with `aiDraftedNotOpenedCount` when it is above 0; refusal sends nothing (AC-019.7).
+`MSG_NEW_IMPORT_1` in the message catalog.
 **Files:**
 - Modify: `pages/ImportPreviewPage.tsx`, `pages/JiraImportPreviewPage.tsx` (ticket-repository), `frontend/src/shared/messages/catalog.ts`, their tests
 **Dependencies:** Task 38

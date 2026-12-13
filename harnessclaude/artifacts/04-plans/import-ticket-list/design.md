@@ -525,8 +525,8 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 - `ImportTicketPreviewModal` / `SolutionFormModal`: the findings list above the sections and the "AI could not check this text"
   line while `aiChecked === false` (AC-019.6).
 - Confirm (`ImportPreviewPage`) and Finish (`JiraImportPreviewPage`): when `aiDraftedNotOpenedCount > 0`, `Modal.confirm`
-  through the kit with `MSG_NEW_5`; refusal sends nothing (AC-019.7). The Summary shows the not-opened count next to Valid (AC-019.8).
-- `shared/messages/catalog.ts`: `MSG_NEW_5`.
+  through the kit with `MSG_NEW_IMPORT_1`; refusal sends nothing (AC-019.7). The Summary shows the not-opened count next to Valid (AC-019.8).
+- `shared/messages/catalog.ts`: `MSG_NEW_IMPORT_1`.
 
 ### Key decisions (change)
 

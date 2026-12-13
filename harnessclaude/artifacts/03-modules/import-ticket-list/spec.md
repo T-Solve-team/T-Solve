@@ -30,6 +30,7 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 | 2026-12-07 | STORY-018, STORY-019 (new) | **AI fill on the Import Preview (Issue Assist redesign, WP-03, KAN-502).** New STORY-018 (AC-018.1 to AC-018.16): the Project Manager starts "AI fill" on a preview of a file without Solutions or a Jira preview; a background job drafts up to 100 Needs Solution rows one at a time through `ai` `SolutionAiService.draftBatch` (title, description, and Jira comments), marks each drafted row "AI drafted", keeps the `ai` sensitive-data findings on the row, can be stopped, and stops when the preview ends; a confirmed AI-drafted row is Published as any other row. New STORY-019 (AC-019.1 to AC-019.8): AI fill button, progress and Stop, the "AI drafted" and "Not opened" tags, the findings in the popup, and the warning `MSG_NEW_5` "N AI-drafted rows not opened" before Confirm or Finish. Requirement 5, Non-Functional 4, Out of Scope, Interface Contracts, Required from other modules and New messages follow. Story 55 (Security Level → Project scope) is already `ticket-repository` AC-011.2 and AC-011.3 | Brief `02-discovery/issue-assist-redesign.md` stories 51–55 and "AI drafts" decision; handoff WP-03; `ai` STORY-009 (WP-02). Decisions A1–A10 taken without the PO (user rule 11/11) and listed for the PO to decide in `artifacts/04-plans/import-ticket-list/ai-fill-decisions.md`; changing one changes only the criteria named there |
 | 2026-12-07 | none (Required from other modules) | The `BatchProgress` contract asked of `ai` (decision A5) is now `ai` AC-009.4; the stop-gap "one row at a time" sentence removed. No criterion changed | `02-discovery/issue-assist-spec-conflicts.md` D7 |
 | 2026-11-27 | STORY-001, STORY-002, STORY-013 | D1, D4, AC-001.5, AC-002.2, AC-013.2: `symptoms` and `scope` are optional (column and value); only `root_cause` and `resolution_steps` are required. | User decision 2026-11-27 (KAN-474): a Solution requires only Root cause and Resolution steps; Symptoms, Workaround and Scope of applicability may be empty, everywhere a Solution is written. An empty section is stored as null and not shown, as Workaround already was. |
+| 2026-12-13 | AC-019.7 | The warning before Confirm or Finish is `MSG_NEW_IMPORT_1`, not `MSG_NEW_5`; its text and the behaviour are unchanged. Messages and Definition of Done follow | `MSG_NEW_5` has been the Chatbot greeting since 2026-11-17 (chatbot KAN-243, fe-foundation AC-006.7); user, 2026-12-13 |
 
 ## Decisions taken while planning (2026-10-21, with the user)
 | # | Question | Decision |
@@ -289,7 +290,7 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
   - AC-019.4: IF starting or stopping AI fill is rejected, THEN THE web app SHALL show the message the backend returned and refresh the Summary.
   - AC-019.5: THE web app SHALL show in the rows list and in the popup an "AI drafted" tag on an AI-drafted row, a "Not opened" tag WHILE it is not opened, a "Drafting…" tag on a Drafting row, an "AI could not draft" tag on a row so marked, and a warning icon with the number of findings on a row that has findings.
   - AC-019.6: WHEN the popup opens an AI-drafted row, THE web app SHALL show its Solution sections as editable fields filled with the draft (AC-015.2, `ticket-repository` STORY-002) and, above them, each finding as "Possible <kind> in <section>: <masked excerpt>"; WHILE `aiChecked` is false, it SHALL also show "AI could not check this text; only the patterns were checked."
-  - AC-019.7: WHEN the Project Manager clicks Confirm or Finish while `aiDraftedNotOpenedCount` is above 0, THE web app SHALL ask `MSG_NEW_5` with that number and send the Confirm or Finish only on confirmation; on refusal it SHALL send nothing and keep the Import Preview as it was.
+  - AC-019.7: WHEN the Project Manager clicks Confirm or Finish while `aiDraftedNotOpenedCount` is above 0, THE web app SHALL ask `MSG_NEW_IMPORT_1` with that number and send the Confirm or Finish only on confirmation; on refusal it SHALL send nothing and keep the Import Preview as it was.
   - AC-019.8: WHILE the Summary is shown, THE web app SHALL show the number of AI-drafted rows not opened next to the Valid count when it is above 0.
 
 ## Out of Scope
@@ -346,7 +347,7 @@ Contract pair WP-02 ↔ WP-03 (decision A5), agreed in `ai` AC-009.4 on 07/12: `
 |---|---|---|
 | `MSG_NEW_3` | Inline (error row in the preview) | *Ticket ID [ticket_id] appears more than once in this file.* (placeholder written as in SRS V.2 with braces; provisional key until System_Messages numbers it, D14) |
 | `MSG_NEW_4` | Inline (Import Preview of a file without Solutions) | *[count] row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.* (placeholder written as in SRS V.2 with braces; provisional key until System_Messages numbers it, D20) |
-| `MSG_NEW_5` | Confirm dialog (Import Preview, before Confirm or Finish) | *[count] AI-drafted row(s) have not been opened. Publish them anyway?* (provisional key until System_Messages numbers it, like `MSG_NEW_3`; decision A9) |
+| `MSG_NEW_IMPORT_1` | Confirm dialog (Import Preview, before Confirm or Finish) | *[count] AI-drafted row(s) have not been opened. Publish them anyway?* (provisional key until System_Messages numbers it, like `MSG_NEW_3`; decision A9) |
 
 ## Definition of Done
 - [ ] Every acceptance criterion has a test whose name starts with its AC id
@@ -356,7 +357,7 @@ Contract pair WP-02 ↔ WP-03 (decision A5), agreed in `ai` AC-009.4 on 07/12: `
 - [ ] The SRS owner is told about D1 (GBR-33 fix), `MSG_NEW_3` and MSG39 used for the resolved date (D14), and about the new import type: UC-21, the CSV sentence of the business rules ("each row must contain the required Solution sections") and `MSG_NEW_4` (D15–D20)
 - [ ] Web app: `npm run format:check`, `lint`, `typecheck`, `test` and `build` pass, and `npm run generate:api` leaves no diff in `src/shared/api/generated`
 - [ ] AI fill (STORY-018) is tested with a stubbed `SolutionAiService`; no test calls Ollama
-- [ ] The SRS owner is told about AI fill on UC-20 / UC-21 and `MSG_NEW_5`
+- [ ] The SRS owner is told about AI fill on UC-20 / UC-21 and `MSG_NEW_IMPORT_1`
 - [ ] The pull request asks the FE Lead to review `src/shared/ui/CsvUpload` (D12) and `src/shared/ui/DetailModal` (design D15)
 
 <!-- ACCEPTANCE CRITERIA: one testable statement per item, id AC-<story>.<n> (never reuse a

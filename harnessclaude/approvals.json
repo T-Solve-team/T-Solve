@@ -78,8 +78,8 @@
     }
   },
   "import-ticket-list": {
-    "specHash": "75c91afac90f25714b3e2cefd33007ba743ff35f422906465529a7ce69a3911e",
-    "approvedAt": "2026-12-08T19:35:31.623Z",
+    "specHash": "cf0b55919ea3438495968f6386d8eccb89baff4b32ab089987b33293ec3a1818",
+    "approvedAt": "2026-12-13T19:43:45.236Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
