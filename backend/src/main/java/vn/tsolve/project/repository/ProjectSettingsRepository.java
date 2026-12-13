@@ -67,20 +67,42 @@ public class ProjectSettingsRepository {
                 .findFirst();
     }
 
-    /** Updates the Project's Department from its public UUID, or clears it when {@code null}. */
-    public int updateDepartment(UUID projectId, UUID departmentPublicId) {
-        if (departmentPublicId == null) {
-            return jdbc.update(
-                    "UPDATE project SET department_id = NULL WHERE public_id = :projectId",
-                    Map.of("projectId", projectId));
+    /**
+     * Updates the Project's Department from its public UUID (or clears it when {@code after} is {@code null}) only
+     * while its current Department public UUID still matches {@code expectedBefore} and, when setting a Department,
+     * that Department is {@code ACTIVE}.
+     */
+    public int updateDepartment(UUID projectId, UUID expectedBefore, UUID after) {
+        MapSqlParameterSource params =
+                new MapSqlParameterSource().addValue("projectId", projectId).addValue("expectedBefore", expectedBefore);
+        if (after == null) {
+            return jdbc.update("""
+                    UPDATE project
+                    SET department_id = NULL
+                    WHERE public_id = :projectId
+                      AND (SELECT cur.public_id FROM department cur WHERE cur.department_id = project.department_id)
+                          IS NOT DISTINCT FROM CAST(:expectedBefore AS uuid)
+                    """, params);
         }
+        params.addValue("after", after);
         return jdbc.update("""
                 UPDATE project
-                SET department_id = d.department_id
-                FROM department d
-                WHERE project.public_id = :projectId
-                  AND d.public_id = :departmentPublicId
-                """, Map.of("projectId", projectId, "departmentPublicId", departmentPublicId));
+                SET department_id = (
+                    SELECT target.department_id
+                    FROM department target
+                    WHERE target.public_id = :after
+                      AND target.status = 'ACTIVE'
+                )
+                WHERE public_id = :projectId
+                  AND (SELECT cur.public_id FROM department cur WHERE cur.department_id = project.department_id)
+                      IS NOT DISTINCT FROM CAST(:expectedBefore AS uuid)
+                  AND EXISTS (
+                      SELECT 1
+                      FROM department target
+                      WHERE target.public_id = :after
+                        AND target.status = 'ACTIVE'
+                  )
+                """, params);
     }
 
     /** Clears {@code default_resolver_id} only while it still matches {@code expectedResolverId}. */

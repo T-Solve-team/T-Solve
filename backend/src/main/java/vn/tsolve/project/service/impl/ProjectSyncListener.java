@@ -29,7 +29,6 @@ import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
-import vn.tsolve.tracker.dto.TrackerProjectRef;
 import vn.tsolve.tracker.service.TrackerProjectService;
 
 /**
@@ -42,6 +41,8 @@ public class ProjectSyncListener {
     private static final String ACTOR_JIRA_SYNC = "Jira sync";
     private static final String OPERATION_DEPARTMENT = "DEPARTMENT";
     private static final String OPERATION_DEFAULT_RESOLVER_CLEARED = "DEFAULT_RESOLVER_CLEARED";
+    // tracker W4: TrackerProjectRef has no category id yet; until then never clear a stored Department (review M4)
+    private static final boolean CATEGORY_IDS_AVAILABLE = false;
     static final String DEFAULT_RESOLVER_CLEARED_TEXT =
             "The default Resolver was cleared because they are no longer a Resolver of the Project";
 
@@ -82,42 +83,29 @@ public class ProjectSyncListener {
     }
 
     private void reconcileWorkspace(UUID workspaceId, UUID runId) {
-        TrackerProjectList jiraList = trackerProjects.listProjects();
-        boolean jiraAvailable = jiraList != null && jiraList.outcome() == Outcome.FOUND;
-        List<TrackerProjectRef> jiraProjects = jiraAvailable ? jiraList.projects() : List.of();
-        if (!jiraAvailable) {
-            log.warn("Jira project list unavailable for workspace {}; keeping stored Departments", workspaceId);
-        }
-
-        List<ProjectSettingsRow> activeProjects = settings.findActive();
-        List<DepartmentChange> departmentChanges = new ArrayList<>();
-        List<ResolverClearing> resolverClearings = new ArrayList<>();
-
-        for (ProjectSettingsRow row : activeProjects) {
-            if (jiraAvailable) {
-                String categoryId = categoryIdFor(row, jiraProjects).orElse(null);
-                UUID decidedDepartment =
-                        departmentDecider.decide(row.projectId(), categoryId).orElse(null);
-                if (!Objects.equals(decidedDepartment, row.departmentId())) {
-                    departmentChanges.add(new DepartmentChange(row.projectId(), row.departmentId(), decidedDepartment));
-                }
-            }
-
-            if (row.defaultResolverId() != null
-                    && !people.resolvers(row.projectId()).contains(row.defaultResolverId())) {
-                resolverClearings.add(new ResolverClearing(row.projectId(), row.defaultResolverId()));
-            }
+        ReconciliationPlan plan;
+        try {
+            plan = planReconciliation(workspaceId);
+        } catch (RuntimeException failure) {
+            log.error("Jira sync reconciliation failed for workspace {}", workspaceId);
+            return;
         }
 
         int departmentsChanged = 0;
+        List<PendingAudit> audits = List.of();
         List<ClearedNotice> clearedNotices = List.of();
-        if (!departmentChanges.isEmpty() || !resolverClearings.isEmpty()) {
-            ApplySummary summary =
-                    writeTransaction.execute(status -> applyChanges(departmentChanges, resolverClearings));
+        if (!plan.departmentChanges().isEmpty() || !plan.resolverClearings().isEmpty()) {
+            ApplySummary summary = writeTransaction.execute(
+                    status -> applyChanges(plan.departmentChanges(), plan.resolverClearings()));
             if (summary != null) {
                 departmentsChanged = summary.departmentsChanged();
+                audits = summary.audits();
                 clearedNotices = summary.clearedNotices();
             }
+        }
+
+        for (PendingAudit entry : audits) {
+            recordAudit(entry);
         }
 
         for (ClearedNotice notice : clearedNotices) {
@@ -131,18 +119,59 @@ public class ProjectSyncListener {
                 clearedNotices.size());
     }
 
+    private ReconciliationPlan planReconciliation(UUID workspaceId) {
+        TrackerProjectList jiraList = trackerProjects.listProjects();
+        boolean jiraAvailable = jiraList != null && jiraList.outcome() == Outcome.FOUND;
+        if (!jiraAvailable) {
+            log.warn("Jira project list unavailable for workspace {}; keeping stored Departments", workspaceId);
+        }
+
+        List<ProjectSettingsRow> activeProjects = settings.findActive();
+        List<DepartmentChange> departmentChanges = new ArrayList<>();
+        List<ResolverClearing> resolverClearings = new ArrayList<>();
+
+        for (ProjectSettingsRow row : activeProjects) {
+            if (jiraAvailable) {
+                String categoryId = categoryIdFor().orElse(null);
+                UUID decidedDepartment =
+                        departmentDecider.decide(row.projectId(), categoryId).orElse(null);
+                if (shouldUpdateDepartment(row.departmentId(), decidedDepartment)) {
+                    departmentChanges.add(new DepartmentChange(row.projectId(), row.departmentId(), decidedDepartment));
+                }
+            }
+
+            if (row.defaultResolverId() != null
+                    && !people.resolvers(row.projectId()).contains(row.defaultResolverId())) {
+                resolverClearings.add(new ResolverClearing(row.projectId(), row.defaultResolverId()));
+            }
+        }
+
+        return new ReconciliationPlan(List.copyOf(departmentChanges), List.copyOf(resolverClearings));
+    }
+
+    private static boolean shouldUpdateDepartment(UUID currentDepartmentId, UUID decidedDepartmentId) {
+        if (Objects.equals(decidedDepartmentId, currentDepartmentId)) {
+            return false;
+        }
+        if (!CATEGORY_IDS_AVAILABLE && decidedDepartmentId == null && currentDepartmentId != null) {
+            return false;
+        }
+        return true;
+    }
+
     private ApplySummary applyChanges(
             List<DepartmentChange> departmentChanges, List<ResolverClearing> resolverClearings) {
         int departmentsChanged = 0;
+        List<PendingAudit> audits = new ArrayList<>();
         for (DepartmentChange change : departmentChanges) {
-            if (settings.updateDepartment(change.projectId(), change.after()) > 0) {
+            if (settings.updateDepartment(change.projectId(), change.before(), change.after()) > 0) {
                 departmentsChanged++;
                 Map<String, Object> detail = new LinkedHashMap<>();
                 detail.put("operation", OPERATION_DEPARTMENT);
                 detail.put("projectId", change.projectId());
                 detail.put("before", change.before());
                 detail.put("after", change.after());
-                auditLog.record(AuditAction.TRACKER_CONFIGURATION_CHANGE.name(), ACTOR_JIRA_SYNC, detail);
+                audits.add(new PendingAudit(change.projectId(), detail));
             }
         }
 
@@ -153,7 +182,7 @@ public class ProjectSyncListener {
                 detail.put("operation", OPERATION_DEFAULT_RESOLVER_CLEARED);
                 detail.put("projectId", clearing.projectId());
                 detail.put("before", clearing.previousResolverId());
-                auditLog.record(AuditAction.TRACKER_CONFIGURATION_CHANGE.name(), ACTOR_JIRA_SYNC, detail);
+                audits.add(new PendingAudit(clearing.projectId(), detail));
                 String title = settings.findJiraProjectKey(clearing.projectId())
                         .filter(key -> !key.isBlank())
                         .orElse(clearing.projectId().toString());
@@ -161,7 +190,15 @@ public class ProjectSyncListener {
             }
         }
 
-        return new ApplySummary(departmentsChanged, List.copyOf(clearedNotices));
+        return new ApplySummary(departmentsChanged, List.copyOf(audits), List.copyOf(clearedNotices));
+    }
+
+    private void recordAudit(PendingAudit entry) {
+        try {
+            auditLog.record(AuditAction.TRACKER_CONFIGURATION_CHANGE.name(), ACTOR_JIRA_SYNC, entry.detail());
+        } catch (RuntimeException failure) {
+            log.error("Failed to record Jira sync audit entry for project {}", entry.projectId());
+        }
     }
 
     private void notifyClearedDefaultResolver(UUID runId, ClearedNotice notice) {
@@ -185,16 +222,22 @@ public class ProjectSyncListener {
         }
     }
 
-    private Optional<String> categoryIdFor(ProjectSettingsRow row, List<TrackerProjectRef> jiraProjects) {
+    private Optional<String> categoryIdFor() {
         // category ids arrive with tracker W4
         return Optional.empty();
     }
+
+    private record ReconciliationPlan(
+            List<DepartmentChange> departmentChanges, List<ResolverClearing> resolverClearings) {}
 
     private record DepartmentChange(UUID projectId, UUID before, UUID after) {}
 
     private record ResolverClearing(UUID projectId, UUID previousResolverId) {}
 
+    private record PendingAudit(UUID projectId, Map<String, Object> detail) {}
+
     private record ClearedNotice(UUID projectId, String title) {}
 
-    private record ApplySummary(int departmentsChanged, List<ClearedNotice> clearedNotices) {}
+    private record ApplySummary(
+            int departmentsChanged, List<PendingAudit> audits, List<ClearedNotice> clearedNotices) {}
 }

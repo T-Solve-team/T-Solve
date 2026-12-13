@@ -1,6 +1,7 @@
 package vn.tsolve.project.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static vn.tsolve.identity.TwoTenantDatabases.ACME;
 import static vn.tsolve.identity.TwoTenantDatabases.BETA;
 
@@ -67,7 +68,13 @@ class ProjectSyncListenerIT {
     private final String removedKey = "PSL" + suffix + "R";
 
     private RoutingTestTenantContext tenantContext;
+    private DataSourceTransactionManager transactionManager;
+    private NamedParameterJdbcTemplate routedNamedJdbc;
     private ProjectSettingsRepository settingsRepository;
+    private DepartmentDecider decider;
+    private ProjectPeople people;
+    private TenantAuditLog auditLog;
+    private TrackerProjectService tracker;
     private RecordingNotificationService notificationService;
     private ProjectSyncListener listener;
 
@@ -86,18 +93,18 @@ class ProjectSyncListenerIT {
         routingDataSource.setLenientFallback(false);
         routingDataSource.afterPropertiesSet();
 
-        DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(routingDataSource);
+        transactionManager = new DataSourceTransactionManager(routingDataSource);
         JdbcTemplate routedJdbc = new JdbcTemplate(routingDataSource);
-        NamedParameterJdbcTemplate routedNamedJdbc = new NamedParameterJdbcTemplate(routedJdbc);
+        routedNamedJdbc = new NamedParameterJdbcTemplate(routedJdbc);
 
         settingsRepository = new ProjectSettingsRepository(routedNamedJdbc);
         PersonDepartmentRepository personDepartments = new PersonDepartmentRepository(routedNamedJdbc);
         ProjectRoles projectRoles = new JdbcProjectRoles(routedNamedJdbc);
-        ProjectPeople people = new MembershipProjectPeople(projectRoles, personDepartments);
-        DepartmentDecider decider = new DepartmentDecider(categoryId -> Optional.empty(), people);
-        TenantAuditLog auditLog = new TenantAuditLogImpl(tenantContext, routedJdbc, objectMapper, transactionManager);
+        people = new MembershipProjectPeople(projectRoles, personDepartments);
+        decider = new DepartmentDecider(categoryId -> Optional.empty(), people);
+        auditLog = new TenantAuditLogImpl(tenantContext, routedJdbc, objectMapper, transactionManager);
         notificationService = new RecordingNotificationService(tenantContext);
-        TrackerProjectService tracker = new StubTrackerProjectService(activeKey);
+        tracker = new StubTrackerProjectService(activeKey);
 
         listener = new ProjectSyncListener(
                 tenantContext,
@@ -212,19 +219,23 @@ class ProjectSyncListenerIT {
 
             assertThat(settingsRepository.findJiraProjectKey(activeProjectId)).contains(activeKey);
 
-            assertThat(settingsRepository.updateDepartment(activeProjectId, deptB))
+            assertThat(settingsRepository.updateDepartment(activeProjectId, deptA, deptB))
+                    .isZero();
+            assertThat(settingsRepository.updateDepartment(activeProjectId, null, deptB))
                     .isEqualTo(1);
             assertThat(settingsRepository.findByProjectId(activeProjectId))
                     .map(ProjectSettingsRow::departmentId)
                     .contains(deptB);
 
-            assertThat(settingsRepository.updateDepartment(activeProjectId, UUID.randomUUID()))
+            assertThat(settingsRepository.updateDepartment(activeProjectId, deptB, UUID.randomUUID()))
                     .isZero();
             assertThat(settingsRepository.findByProjectId(activeProjectId))
                     .map(ProjectSettingsRow::departmentId)
                     .contains(deptB);
 
-            assertThat(settingsRepository.updateDepartment(activeProjectId, null))
+            assertThat(settingsRepository.updateDepartment(activeProjectId, null, null))
+                    .isZero();
+            assertThat(settingsRepository.updateDepartment(activeProjectId, deptB, null))
                     .isEqualTo(1);
             assertThat(settingsRepository
                             .findByProjectId(activeProjectId)
@@ -256,6 +267,65 @@ class ProjectSyncListenerIT {
                 .orElseThrow();
         assertThat(betaActive.departmentId()).isNull();
         assertThat(betaActive.defaultResolverId()).isEqualTo(formerResolverId);
+    }
+
+    @Test
+    void rollsBackDepartmentWritesAndRecordsNoAuditWhenSecondUpdateThrows_AC_015_3() {
+        UUID secondProjectId = UUID.randomUUID();
+        String secondKey = "PSL" + suffix + "B";
+        tenantA.update(
+                "INSERT INTO project(public_id, department_id, jira_project_key, status)"
+                        + " VALUES (?, NULL, ?, 'ACTIVE')",
+                secondProjectId,
+                secondKey);
+        tenantA.update(
+                "INSERT INTO project_membership(user_id, project_id, role_in_project)"
+                        + " VALUES (?, ?, 'PROJECT_MANAGER')",
+                pmId,
+                secondProjectId);
+        try {
+            ProjectSettingsRepository failingOnSecond = new ProjectSettingsRepository(routedNamedJdbc) {
+                private int calls;
+
+                @Override
+                public int updateDepartment(UUID projectId, UUID expectedBefore, UUID after) {
+                    calls++;
+                    if (calls == 2) {
+                        throw new IllegalStateException("simulated write failure");
+                    }
+                    return super.updateDepartment(projectId, expectedBefore, after);
+                }
+            };
+            ProjectSyncListener failingListener = new ProjectSyncListener(
+                    tenantContext,
+                    tracker,
+                    failingOnSecond,
+                    decider,
+                    people,
+                    auditLog,
+                    notificationService,
+                    transactionManager);
+
+            JiraSyncFinished event = new JiraSyncFinished(ACME, UUID.randomUUID());
+            assertThatThrownBy(() -> failingListener.onJiraSyncFinished(event))
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(tenantContext
+                            .runIn(ACME, () -> settingsRepository.findByProjectId(activeProjectId))
+                            .orElseThrow()
+                            .departmentId())
+                    .isNull();
+            assertThat(tenantContext
+                            .runIn(ACME, () -> settingsRepository.findByProjectId(secondProjectId))
+                            .orElseThrow()
+                            .departmentId())
+                    .isNull();
+            assertThat(auditEntriesForProject(tenantA, activeProjectId)).isEmpty();
+            assertThat(auditEntriesForProject(tenantA, secondProjectId)).isEmpty();
+        } finally {
+            tenantA.update("DELETE FROM project_membership WHERE project_id = ?", secondProjectId);
+            tenantA.update("DELETE FROM project WHERE public_id = ?", secondProjectId);
+        }
     }
 
     private void seedTenant(JdbcTemplate db) {

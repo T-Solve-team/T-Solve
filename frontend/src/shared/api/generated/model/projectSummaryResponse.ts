@@ -11,7 +11,11 @@ import type { ProjectSummaryResponseStatus } from './projectSummaryResponseStatu
 export interface ProjectSummaryResponse {
   id: string;
   jiraProjectKey: string;
-  departmentName: string;
+  /**
+   * null while the Project has no Department (AC-015.2).
+   * @nullable
+   */
+  departmentName: string | null;
   /** @nullable */
   projectManagerName: string | null;
   status: ProjectSummaryResponseStatus;

@@ -2,6 +2,7 @@ package vn.tsolve.project.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -62,6 +63,7 @@ class ProjectSyncListenerTest {
     private static final UUID RUN_ID = new UUID(542, 2);
     private static final UUID PROJECT_A = new UUID(542, 101);
     private static final UUID PROJECT_B = new UUID(542, 102);
+    private static final UUID PROJECT_C = new UUID(542, 103);
     private static final UUID DEPT_A = new UUID(542, 201);
     private static final UUID DEPT_B = new UUID(542, 202);
     private static final UUID PM_A = new UUID(542, 301);
@@ -139,7 +141,7 @@ class ProjectSyncListenerTest {
         given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
         given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, null, null)));
         given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
-        given(settings.updateDepartment(PROJECT_A, DEPT_A)).willReturn(1);
+        given(settings.updateDepartment(PROJECT_A, null, DEPT_A)).willReturn(1);
 
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
 
@@ -147,9 +149,9 @@ class ProjectSyncListenerTest {
         InOrder order = inOrder(trackerProjects, transactionManager, settings, auditLog);
         order.verify(trackerProjects).listProjects();
         order.verify(transactionManager).getTransaction(any());
-        order.verify(settings).updateDepartment(PROJECT_A, DEPT_A);
-        order.verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", expectedDetail);
+        order.verify(settings).updateDepartment(PROJECT_A, null, DEPT_A);
         order.verify(transactionManager).commit(transactionStatus);
+        order.verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", expectedDetail);
         verify(transactionManager, times(1)).getTransaction(any());
         verifyNoInteractions(notificationService);
         assertThat(logsAt(Level.INFO)).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
@@ -157,17 +159,15 @@ class ProjectSyncListenerTest {
     }
 
     @Test
-    void clearsDepartmentWhenDecidedDepartmentBecomesEmpty_AC_015_1_AC_015_3() {
+    void keepsStoredDepartmentWhileCategoriesUnavailable_AC_015_2() {
         given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
         given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null)));
         given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.empty());
-        given(settings.updateDepartment(PROJECT_A, null)).willReturn(1);
 
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
 
-        verify(settings).updateDepartment(PROJECT_A, null);
-        verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_A, DEPT_A, null));
-        verifyNoInteractions(notificationService);
+        verify(settings, never()).updateDepartment(any(), any(), any());
+        verifyNoInteractions(auditLog, notificationService, transactionManager);
     }
 
     @Test
@@ -180,7 +180,7 @@ class ProjectSyncListenerTest {
 
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
 
-        verify(settings, never()).updateDepartment(any(), any());
+        verify(settings, never()).updateDepartment(any(), any(), any());
         verify(settings, never()).clearDefaultResolver(any(), any());
         verifyNoInteractions(auditLog, notificationService, transactionManager);
     }
@@ -201,7 +201,7 @@ class ProjectSyncListenerTest {
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
 
         verifyNoInteractions(departmentDecider);
-        verify(settings, never()).updateDepartment(any(), any());
+        verify(settings, never()).updateDepartment(any(), any(), any());
         verify(settings).clearDefaultResolver(PROJECT_A, STALE_RESOLVER);
         verify(auditLog)
                 .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", clearedResolverDetail(PROJECT_A, STALE_RESOLVER));
@@ -243,9 +243,9 @@ class ProjectSyncListenerTest {
         order.verify(trackerProjects).listProjects();
         order.verify(transactionManager).getTransaction(any());
         order.verify(settings).clearDefaultResolver(PROJECT_A, STALE_RESOLVER);
+        order.verify(transactionManager).commit(transactionStatus);
         order.verify(auditLog)
                 .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", clearedResolverDetail(PROJECT_A, STALE_RESOLVER));
-        order.verify(transactionManager).commit(transactionStatus);
         order.verify(notificationService)
                 .notify(
                         Set.of(PM_A, PM_B),
@@ -330,8 +330,8 @@ class ProjectSyncListenerTest {
         given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
         given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.of(DEPT_B));
         given(people.resolvers(PROJECT_A)).willReturn(Set.of());
-        given(settings.updateDepartment(PROJECT_A, DEPT_A)).willReturn(1);
-        given(settings.updateDepartment(PROJECT_B, DEPT_B)).willReturn(1);
+        given(settings.updateDepartment(PROJECT_A, null, DEPT_A)).willReturn(1);
+        given(settings.updateDepartment(PROJECT_B, DEPT_A, DEPT_B)).willReturn(1);
         given(settings.clearDefaultResolver(PROJECT_A, STALE_RESOLVER)).willReturn(1);
         given(settings.findJiraProjectKey(PROJECT_A)).willReturn(Optional.of("OPS"));
         given(people.projectManagers(PROJECT_A)).willReturn(Set.of(PM_A));
@@ -352,6 +352,81 @@ class ProjectSyncListenerTest {
                         any(),
                         eq(ProjectSyncListener.DEFAULT_RESOLVER_CLEARED_TEXT),
                         eq(RUN_ID + ":" + PROJECT_A));
+    }
+
+    @Test
+    void rollsBackAndRecordsNoAuditWhenSecondDepartmentUpdateThrows_AC_015_3() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive())
+                .willReturn(List.of(activeRow(PROJECT_A, null, null), activeRow(PROJECT_B, DEPT_A, null)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.of(DEPT_B));
+        given(settings.updateDepartment(PROJECT_A, null, DEPT_A)).willReturn(1);
+        given(settings.updateDepartment(PROJECT_B, DEPT_A, DEPT_B))
+                .willThrow(new IllegalStateException("write failed"));
+
+        assertThatThrownBy(() -> listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID)))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(transactionManager).rollback(transactionStatus);
+        verify(transactionManager, never()).commit(any());
+        verifyNoInteractions(auditLog, notificationService);
+    }
+
+    @Test
+    void recordsAuditsAfterCommitOnlyForChangedRowsAndContinuesOnAuditFailure_AC_015_3() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive())
+                .willReturn(List.of(
+                        activeRow(PROJECT_A, null, null),
+                        activeRow(PROJECT_B, DEPT_A, null),
+                        activeRow(PROJECT_C, null, null)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.of(DEPT_B));
+        given(departmentDecider.decide(PROJECT_C, null)).willReturn(Optional.of(DEPT_B));
+        given(settings.updateDepartment(PROJECT_A, null, DEPT_A)).willReturn(1);
+        given(settings.updateDepartment(PROJECT_B, DEPT_A, DEPT_B)).willReturn(0);
+        given(settings.updateDepartment(PROJECT_C, null, DEPT_B)).willReturn(1);
+        doThrow(new IllegalStateException("audit failed for secret@example.test"))
+                .when(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_A, null, DEPT_A));
+
+        assertThatCode(() -> listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID)))
+                .doesNotThrowAnyException();
+
+        InOrder order = inOrder(transactionManager, settings, auditLog);
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(settings).updateDepartment(PROJECT_A, null, DEPT_A);
+        order.verify(settings).updateDepartment(PROJECT_B, DEPT_A, DEPT_B);
+        order.verify(settings).updateDepartment(PROJECT_C, null, DEPT_B);
+        order.verify(transactionManager).commit(transactionStatus);
+        order.verify(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_A, null, DEPT_A));
+        order.verify(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_C, null, DEPT_B));
+        verify(auditLog, never()).record(anyString(), anyString(), eq(departmentDetail(PROJECT_B, DEPT_A, DEPT_B)));
+        assertThat(logsAt(Level.ERROR)).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage())
+                    .contains(PROJECT_A.toString())
+                    .doesNotContain("secret@example.test", PROJECT_B.toString(), PROJECT_C.toString());
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
+    void logsWorkspaceIdOnlyAndReturnsWhenReadAndDecidePhaseThrows_AC_015_4() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive()).willThrow(new IllegalStateException("db error carrying secret@example.test"));
+
+        assertThatCode(() -> listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID)))
+                .doesNotThrowAnyException();
+
+        verifyNoInteractions(departmentDecider, people, auditLog, notificationService, transactionManager);
+        assertThat(logsAt(Level.ERROR)).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage())
+                    .isEqualTo("Jira sync reconciliation failed for workspace " + WORKSPACE);
+            assertThat(event.getThrowableProxy()).isNull();
+        });
     }
 
     private List<ILoggingEvent> logsAt(Level level) {

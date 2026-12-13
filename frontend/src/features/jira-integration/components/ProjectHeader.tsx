@@ -10,7 +10,7 @@ export function ProjectHeader({ project }: { project: ProjectSummaryResponse }) 
         column={2}
         items={[
           { key: 'key', label: 'Jira project key', children: project.jiraProjectKey },
-          { key: 'department', label: 'Department', children: project.departmentName },
+          { key: 'department', label: 'Department', children: project.departmentName ?? '' },
           { key: 'manager', label: 'Project Manager', children: project.projectManagerName ?? '' },
           { key: 'status', label: 'Status', children: <StatusTag status={project.status} /> },
         ]}

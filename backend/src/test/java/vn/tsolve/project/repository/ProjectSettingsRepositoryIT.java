@@ -21,6 +21,8 @@ import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow
 
 class ProjectSettingsRepositoryIT {
     private static final UUID DEPARTMENT = new UUID(542, 1);
+    private static final UUID SECOND_DEPARTMENT = new UUID(542, 2);
+    private static final UUID INACTIVE_DEPARTMENT = new UUID(542, 3);
     private static final UUID EXISTING_PROJECT = new UUID(542, 10);
     private static final UUID NULL_DEPT_PROJECT = new UUID(542, 11);
     private static final UUID RESOLVER = new UUID(542, 20);
@@ -34,7 +36,12 @@ class ProjectSettingsRepositoryIT {
     @BeforeEach
     void seed() {
         cleanUp();
-        db.update("INSERT INTO department(public_id, name, status) VALUES (?, 'PST Operations', 'ACTIVE')", DEPARTMENT);
+        db.update(
+                "INSERT INTO department(public_id, name, status) VALUES (?, 'PST Operations', 'ACTIVE'),"
+                        + " (?, 'PST Support', 'ACTIVE'), (?, 'PST Retired', 'INACTIVE')",
+                DEPARTMENT,
+                SECOND_DEPARTMENT,
+                INACTIVE_DEPARTMENT);
         db.update(
                 "INSERT INTO app_user(id, email, full_name, status, created_at)"
                         + " VALUES (?, ?, 'PST Resolver', 'ACTIVE', now())",
@@ -53,7 +60,11 @@ class ProjectSettingsRepositoryIT {
                 + " (SELECT public_id FROM project WHERE jira_project_key LIKE 'PST%')");
         db.update("DELETE FROM project WHERE jira_project_key LIKE 'PST%'");
         db.update("DELETE FROM app_user WHERE email LIKE '%@pst-fixture.test'");
-        db.update("DELETE FROM department WHERE public_id = ?", DEPARTMENT);
+        db.update(
+                "DELETE FROM department WHERE public_id IN (?, ?, ?)",
+                DEPARTMENT,
+                SECOND_DEPARTMENT,
+                INACTIVE_DEPARTMENT);
     }
 
     @Test
@@ -192,6 +203,75 @@ class ProjectSettingsRepositoryIT {
             assertThat(project.departmentId()).isNull();
             assertThat(project.jiraProjectKey()).isEqualTo("PSTNUL");
         });
+    }
+
+    @Test
+    void returnsNullDepartmentFieldsFromMemberAndLinkReaders_AC_015_2() {
+        db.update(
+                "INSERT INTO project(public_id, department_id, jira_project_key, review_range, status)"
+                        + " VALUES (?, NULL, 'PSTNL2', 5, 'ACTIVE')",
+                NULL_DEPT_PROJECT);
+
+        assertThat(memberRepository.findProject(NULL_DEPT_PROJECT)).hasValueSatisfying(summary -> {
+            assertThat(summary.id()).isEqualTo(NULL_DEPT_PROJECT);
+            assertThat(summary.jiraProjectKey()).isEqualTo("PSTNL2");
+            assertThat(summary.departmentName()).isNull();
+            assertThat(summary.projectManagerName()).isNull();
+            assertThat(summary.status()).isEqualTo(ProjectStatus.ACTIVE);
+        });
+
+        assertThat(linkRepository.readProject(NULL_DEPT_PROJECT)).hasValueSatisfying(project -> {
+            assertThat(project.projectId()).isEqualTo(NULL_DEPT_PROJECT);
+            assertThat(project.departmentId()).isNull();
+            assertThat(project.jiraProjectKey()).isEqualTo("PSTNL2");
+            assertThat(project.reviewRange()).isEqualTo(5);
+            assertThat(project.status()).isEqualTo("ACTIVE");
+        });
+    }
+
+    @Test
+    void updatesDepartmentOnlyWhenExpectedBeforeMatchesAndTargetIsActive_AC_015_3() {
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, null, SECOND_DEPARTMENT))
+                .isZero();
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, SECOND_DEPARTMENT, SECOND_DEPARTMENT))
+                .isZero();
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, DEPARTMENT, INACTIVE_DEPARTMENT))
+                .isZero();
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, DEPARTMENT, UUID.randomUUID()))
+                .isZero();
+        assertThat(settingsRepository.findByProjectId(EXISTING_PROJECT))
+                .map(ProjectSettingsRow::departmentId)
+                .contains(DEPARTMENT);
+
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, DEPARTMENT, SECOND_DEPARTMENT))
+                .isEqualTo(1);
+        assertThat(settingsRepository.findByProjectId(EXISTING_PROJECT))
+                .map(ProjectSettingsRow::departmentId)
+                .contains(SECOND_DEPARTMENT);
+
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, DEPARTMENT, null))
+                .isZero();
+        assertThat(settingsRepository.findByProjectId(EXISTING_PROJECT))
+                .map(ProjectSettingsRow::departmentId)
+                .contains(SECOND_DEPARTMENT);
+
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, SECOND_DEPARTMENT, null))
+                .isEqualTo(1);
+        assertThat(settingsRepository
+                        .findByProjectId(EXISTING_PROJECT)
+                        .orElseThrow()
+                        .departmentId())
+                .isNull();
+
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, SECOND_DEPARTMENT, DEPARTMENT))
+                .isZero();
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, null, INACTIVE_DEPARTMENT))
+                .isZero();
+        assertThat(settingsRepository.updateDepartment(EXISTING_PROJECT, null, DEPARTMENT))
+                .isEqualTo(1);
+        assertThat(settingsRepository.findByProjectId(EXISTING_PROJECT))
+                .map(ProjectSettingsRow::departmentId)
+                .contains(DEPARTMENT);
     }
 
     private static Stream<InvalidCase> invalidSettings() {
