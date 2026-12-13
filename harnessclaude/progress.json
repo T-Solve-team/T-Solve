@@ -777,14 +777,14 @@
         "jira-rejected-feedback": "passing",
         "ai-review-assist": "passing",
         "review-email-jira-link": "in-progress",
-        "review-update-version": "evaluating",
-        "review-whole-company": "evaluating",
-        "review-needs-update-signals": "evaluating",
-        "review-needs-update-api": "evaluating",
-        "review-needs-update-tab": "evaluating",
-        "review-tabs": "evaluating"
+        "review-update-version": "passing",
+        "review-whole-company": "passing",
+        "review-needs-update-signals": "passing",
+        "review-needs-update-api": "fixing",
+        "review-needs-update-tab": "passing",
+        "review-tabs": "passing"
       },
-      "lastUpdated": "2026-12-08T17:51:02.507Z",
+      "lastUpdated": "2026-12-13T16:17:36.186Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
