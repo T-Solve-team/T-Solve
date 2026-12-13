@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { DashboardIssueAssist, Rate } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { renderWithProviders } from '@/test/render';
+import { dashboardFormulas } from '../catalog';
 import { DashboardFigures, type DashboardFiguresProps } from './DashboardFigures';
 
 const lastSuccessAt = '2026-12-10T19:10:00Z';
@@ -61,6 +62,13 @@ function renderFigures(overrides: Partial<DashboardFiguresProps> = {}) {
   return renderWithProviders(<DashboardFigures {...figures} {...overrides} />);
 }
 
+function getFigureCard(name: string) {
+  const heading = screen.getByRole('heading', { name });
+  const card = heading.closest<HTMLElement>('.ant-card');
+  if (!card) throw new Error(`No card contains the "${name}" heading`);
+  return card;
+}
+
 async function openFormulas() {
   const user = userEvent.setup();
   for (const toggle of screen.getAllByRole('button', { name: /\bFormulas?$/ })) {
@@ -104,39 +112,58 @@ describe('DashboardFigures', () => {
     );
   });
 
-  it('shows numerator and denominator beside each rate and issue counts beside the MTTR figures (AC-008.2)', async () => {
+  it('AC-008.2 shows rate parts and Issue counts with one collapsible formula list per card', async () => {
+    const user = userEvent.setup();
     const view = renderFigures();
-    for (const parts of [
-      '8 ÷ 20',
-      '3 ÷ 20',
-      '7 ÷ 20',
-      '2 ÷ 20',
-      '8 ÷ 15',
-      '20 ÷ 30',
-      '4 ÷ 6',
-      '13 ÷ 25',
-    ]) {
-      expect(screen.getByText(parts)).toBeVisible();
+    for (const [key, parts] of [
+      ['solvedAutomatically', '8 ÷ 20'],
+      ['closedNoResponse', '3 ÷ 20'],
+      ['handedToPerson', '7 ÷ 20'],
+      ['waiting', '2 ÷ 20'],
+      ['accuracy', '8 ÷ 15'],
+      ['coverage', '20 ÷ 30'],
+      ['resolverUse', '4 ÷ 6'],
+      ['deflection', '13 ÷ 25'],
+    ] as const) {
+      const rate = within(screen.getByRole('group', { name: dashboardFormulas[key].label }));
+      expect(rate.getByText(parts)).toBeVisible();
     }
-    expect(screen.getByText('Baseline MTTR · 21 Issues')).toBeVisible();
-    expect(screen.getByText('MTTR · 16 Issues')).toBeVisible();
-    expect(screen.getByText('8 Issues solved automatically')).toBeVisible();
-    await openFormulas();
-    for (const formula of [
-      'Issues solved by the Reporter\'s "Solved" and not reopened ÷ Issues with an Automatic comment',
-      'Issues Closed for no response ÷ Issues with an Automatic comment',
-      'Issues handed to a person or reopened ÷ Issues with an Automatic comment',
-      'Issues still waiting for the Reporter ÷ Issues with an Automatic comment',
-      'Answered "Solved" and not reopened ÷ answered "Solved" or "I need a person"',
-      'New Issues that were Simple ÷ new Issues with Issue Assist on',
-      'Mean of (resolved − created) in Working hours, Issues resolved in the period, Closed for no response left out',
-      'The same over the 3 months before Issue Assist was first turned on, same Project (at least 10 Issues)',
-      '(baseline MTTR − MTTR) ÷ baseline MTTR',
-      'Issues solved automatically × baseline MTTR, per Project',
-      'Conversations with an answer rated Helpful and no Issue from the asker within 3 days ÷ conversations with a question',
-    ]) {
-      // The collapse animates open, so jsdom may still report it hidden: check the text is rendered.
-      expect(screen.getByText(formula)).toBeInTheDocument();
+
+    const timeSaved = within(getFigureCard('Time saved'));
+    expect(timeSaved.getByText('Baseline MTTR · 21 Issues')).toBeVisible();
+    expect(timeSaved.getByText('MTTR · 16 Issues')).toBeVisible();
+    expect(timeSaved.getByText('Baseline MTTR · 21 Issues / MTTR · 16 Issues')).toBeVisible();
+    expect(timeSaved.getByText('8 Issues solved automatically')).toBeVisible();
+
+    for (const [name, keys] of [
+      [
+        'What Issue Assist did',
+        [
+          'solvedAutomatically',
+          'closedNoResponse',
+          'handedToPerson',
+          'waiting',
+          'accuracy',
+          'coverage',
+          'resolverUse',
+        ],
+      ],
+      ['Time saved', ['mttr', 'baselineMttr', 'mttrReduction', 'hoursSaved']],
+      ['Chatbot', ['deflection']],
+    ] as const) {
+      const card = getFigureCard(name);
+      const toggle = within(card).getByRole('button', { name: /^Formulas?$/ });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await user.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      const lists = card.querySelectorAll('dl');
+      expect(lists).toHaveLength(1);
+      const definitions = within(lists.item(0)).getAllByRole('definition', { hidden: true });
+      expect(definitions).toHaveLength(keys.length);
+      expect(definitions.map((definition) => definition.textContent)).toEqual(
+        expect.arrayContaining(keys.map((key) => dashboardFormulas[key].text)),
+      );
     }
     view.rerender(
       <DashboardFigures

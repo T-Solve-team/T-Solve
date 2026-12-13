@@ -1065,8 +1065,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "3c20f4eb1e444101322c4acdeb1c2ce610c81ac3f4bc2d00a6b0e46a9886e51d",
-    "approvedAt": "2026-12-07T19:18:54.815Z",
+    "specHash": "5abec99276ec5acd7d96f7c16740559026723966fdbf0b4c0c36d0ce8c70128e",
+    "approvedAt": "2026-12-13T08:07:46.071Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1169,7 +1169,7 @@
       "AC-007.9": "THE read model tables SHALL be written only by this job, SHALL hold no question, answer or Issue text, and the job's logs SHALL carry only Project keys, counts, the run outcome and HTTP status, never a Jira accountId or a question.",
       "AC-007.10": "WHILE the Workspace is Suspended, THE job SHALL skip that Workspace and record no run, so that the next run reads from the previous successful run.",
       "AC-008.1": "WHEN the figures are loaded, THE web app SHALL show in the Issue Assist section the rates solved automatically, Closed for no response, handed to a person and waiting, the suggestion accuracy, the coverage with each Project's threshold and threshold changes, MTTR, baseline MTTR, MTTR reduction and hours saved, and in the Chatbot section the deflection rate.",
-      "AC-008.2": "THE web app SHALL show beside every rate its formula text from the frontend catalog (Interface Contracts, \"Formulas\") and its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and hours saved their formula and the number of Issues they count (AC-006.12).",
+      "AC-008.2": "THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and hours saved the number of Issues they count (AC-006.12); THE web app SHALL list under each card, in one collapsible list, the formula text from the frontend catalog (Interface Contracts, \"Formulas\") of every rate and figure the card shows.",
       "AC-008.3": "THE web app SHALL show the current numbers of Solutions in Pending review, Expired and Needs update together, and the number of open Knowledge gap topics in the Knowledge gaps section.",
       "AC-008.4": "IF  is NOT_ENOUGH_DATA, THEN THE web app SHALL show MSG_NEW_DASHBOARD_1 in place of baseline MTTR, MTTR reduction and hours saved, and SHALL list the Projects of the scope with no baseline.",
       "AC-008.5": "THE web app SHALL show beside MTTR and the Chatbot deflection MSG_NEW_DASHBOARD_2 with , and beside the deflection the day  with the note that the last 3 days are not counted yet.",

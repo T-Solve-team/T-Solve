@@ -557,11 +557,11 @@
         "jira-questions-gap": "passing",
         "knowledge-source-audit-action": "passing",
         "tenant-audit-log": "passing",
-        "issue-assist-figures": "in-progress",
-        "dashboard-read-model": "in-progress",
-        "dashboard-formulas-ui": "in-progress"
+        "issue-assist-figures": "evaluating",
+        "dashboard-read-model": "passing",
+        "dashboard-formulas-ui": "evaluating"
       },
-      "lastUpdated": "2026-12-11T19:12:43.538Z",
+      "lastUpdated": "2026-12-13T08:15:52.942Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
