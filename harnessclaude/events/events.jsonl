@@ -3268,3 +3268,4 @@
 {"ts":"2026-12-13T15:43:04.558Z","type":"feature-status","module":"workspace","feature":"working-hours-api","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T15:43:04.634Z","type":"feature-status","module":"workspace","feature":"working-hours-ports","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T15:43:04.708Z","type":"feature-status","module":"workspace","feature":"working-hours-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T16:12:13.687Z","type":"feature-status","module":"notification","feature":"notification-sender-ports","from":"in-progress","to":"evaluating"}
