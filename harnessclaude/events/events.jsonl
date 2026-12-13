@@ -3193,3 +3193,6 @@
 {"ts":"2026-12-11T19:34:48.523Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-bar","from":null,"to":"pending"}
 {"ts":"2026-12-11T19:34:48.816Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-tags","from":null,"to":"pending"}
 {"ts":"2026-12-11T19:34:49.126Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-unopened-warning","from":null,"to":"pending"}
+{"ts":"2026-12-13T02:13:18.337Z","type":"feature-status","module":"dashboard-audit","feature":"issue-assist-figures","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T02:13:19.260Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-read-model","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T02:13:19.913Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-formulas-ui","from":"in-progress","to":"evaluating"}
