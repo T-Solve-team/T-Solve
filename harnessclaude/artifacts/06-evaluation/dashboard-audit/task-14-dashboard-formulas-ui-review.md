@@ -2,41 +2,41 @@
 module: dashboard-audit
 feature: dashboard-formulas-ui
 task: 14
-verdict: fail
-attempt: 1
+verdict: pass
+attempt: 2
 date: 2026-12-13
-reviewer: harnessclaude-reviewer subagent (independent)
+reviewer: harnessclaude-reviewer (subagent)
 iteration: 1
 ---
 
 # Review: dashboard-audit — Task 14: dashboard-formulas-ui
 
 ## Summary
-Code range: squash `2c7767fc` (PR #517). Judged on `main` at `06bf8e0f`. No later commit touches
-`frontend/src/features/knowledge-dashboard`. Only the Task 14 files were reviewed: `features/knowledge-dashboard/**`,
-including the formula catalog and messages in `catalog.ts`.
+Fix range: `dfa6dd17..c5f154e5`, on `main` as squash `55f26f17` (PR #539). The full feature folder
+`frontend/src/features/knowledge-dashboard/**` was reviewed on the current checkout. No later commit touches it.
+The range also changes `DashboardRepository.java` and `DashboardReuseGapsIT.java` (BUG-453, BUG-454). These belong
+to Task 12 and are not judged here.
 
-The STORY-008 screen matches the spec contract. Every criterion from AC-008.1 to AC-008.11 has a test named with its
-id. PR #517 CI run 48960339891 passed. The verdict is **fail** for one reason. The change deleted the only tests of
-AC-005.11 and added no replacement: two page tests and one `GapsSection` test. The code still has the behaviour.
-`sdd.ts trace` now reports AC-005.11 with no test: 21/22. Under the evaluate rules, a criterion with no test is a
-fail.
+Both attempt-1 issues are resolved:
+- Issue 1 (AC-005.11 had no test): **resolved.** Three page tests were added. `sdd.ts trace` now reports 22/22.
+- Issue 2 (formula placement): **resolved by the spec change.** AC-008.2, Requirement 10 and DA11 were reworded on
+  13/12 and re-approved (`approvals.json`, `approvedAt 2026-12-13T08:07:46Z`). The code already matches the new
+  wording, and the AC-008.2 test now checks it.
 
-There is also one spec-versus-design conflict that needs a PO decision (Issue 2). AC-008.2 says the formula text is
-"beside every rate". The code puts the formula texts in a closed `Collapse` under each card. This follows the
-user's choice of variant C on 2026-12-11, but the spec was not reworded to match.
+PR #539 CI run 49086123406 passed every check. The verdict is **pass**.
 
 ## Criteria
 
 | Criterion | Result | Detail |
 |-----------|--------|--------|
-| Functionality | pass | AC-008.1–008.11 checked against the code. Issue Assist card: the four outcomes are one stacked bar with `n ÷ d` per legend item, plus accuracy, coverage, Resolver use and the threshold table with its changes. Time saved card: hours saved is the headline, with baseline and current MTTR bars and their Issue counts. A negative reduction reads "N% increase" (AC-008.9). NOT_ENOUGH_DATA shows MSG_NEW_DASHBOARD_1 and the "No baseline" Project list (AC-008.4). `lastSuccessAt` null shows MSG_NEW_DASHBOARD_4 in Time saved and Chatbot (AC-008.7). `lastRunFailed` shows a warning `Alert` with MSG_NEW_DASHBOARD_3 and keeps the figures (AC-008.6). A null rate or a null `openTopics` shows MSG04, with no parts and no formula (AC-008.8, AC-008.11). The AC-005.11 scope note is still rendered (`DashboardFigures.tsx:36,57,86`; the page computes it at `KnowledgeDashboardPage.tsx:45-47`). |
-| Completeness | fail | AC-005.11 has no test (Issue 1). The formula placement differs from the wording of AC-008.2 and Requirement 10 (Issue 2, PO decision). |
-| Correctness | pass | CI passed: frontend-checks (format, lint, typecheck, build, generate:api) and frontend-tests 1-4/4. The tests assert real values, for example `8 ÷ 20`, `30% faster`, `25% increase`, the formatted times and the absence of `0 ÷ 0`. The catalog texts match the spec's "Formulas" table and "Messages" table word for word. |
-| Integration | pass | The page uses the generated `KnowledgeDashboard` types (`issueAssist`, `chatbot`, `knowledgeGaps`, `freshness`, `outcomes.needsUpdate`) from the regenerated client. The MSW handler answers all the new groups. It covers NOT_ENOUGH_DATA (ITNET Project), a failed run (IT Department) and no run (HR Department) (AC-008.10). The old `gaps` and `suggestions` sections are removed together with the contract groups they read. |
+| Functionality | pass | AC-008.2 (new wording): `n ÷ d` is always visible inside each rate's `role="group"` (`RateFigure.tsx:8-17`, `IssueAssistSection.tsx:89-104`). The Issue counts sit beside MTTR and baseline MTTR (`TimeSavedSection.tsx:144`) and beside the MTTR reduction (`TimeSavedSection.tsx:100-103`). Each card has exactly one `FormulaList`, a closed antd `Collapse` with a `<dl>` of catalog texts (`FormulaList.tsx:5-27`). It is used in Issue Assist (`IssueAssistSection.tsx:119`), Time saved (`TimeSavedSection.tsx:120`) and Chatbot (`DashboardFigures.tsx:76`). A figure shown as MSG04 is left out of the list, which matches AC-008.8 and AC-008.11 ("no formula parts"). AC-005.11: the page passes `projectScope` only when a Project is chosen. The value is `Department` when a Department is chosen, otherwise `Workspace` (`KnowledgeDashboardPage.tsx:45-47`). The note is rendered in Chatbot (`DashboardFigures.tsx:57`) and in Knowledge gaps (`DashboardFigures.tsx:86`). |
+| Completeness | pass | All 22 criteria of STORY-005 and STORY-008 have a test that names them. The spec now matches the chosen layout (variant C). |
+| Correctness | pass | CI run 49086123406 passed. The new AC-008.2 test checks each rate's parts inside its named group. For each of the 3 cards it checks: the toggle is `aria-expanded=false`, then `true` after a click; there is exactly one `<dl>`; its `<dd>` count equals the expected keys; and the texts come from `dashboardFormulas` (`DashboardFigures.test.tsx:115-167`). The AC-005.11 tests assert the Department note, the Workspace note and no note, each inside both `region` "Knowledge gaps" and `region` "Chatbot" (`KnowledgeDashboardPage.test.tsx:251-281`). |
+| Integration | pass | No change to the contract or the generated client in this range. The page still reads the generated `KnowledgeDashboard` groups. |
 
 ## Traceability
-`bun harnessclaude/hooks/sdd.ts trace dashboard-audit STORY-005 STORY-008`:
+`bun harnessclaude/hooks/sdd.ts trace dashboard-audit STORY-005 STORY-008` (paths under
+`frontend/src/features/knowledge-dashboard/`):
 
 ```
   ✓ AC-005.1  pages/KnowledgeDashboardPage.test.tsx
@@ -49,70 +49,31 @@ user's choice of variant C on 2026-12-11, but the spec was not reworded to match
   ✓ AC-005.8  components/CoverageSection.test.tsx, DashboardFigures.test.tsx, FeedbackSection.test.tsx, OutcomesSection.test.tsx
   ✓ AC-005.9  pages/KnowledgeDashboardPage.test.tsx, components/FeedbackSection.test.tsx
   ✓ AC-005.10  mocks/handlers.test.ts
-  ✗ AC-005.11  no test under this module's paths
+  ✓ AC-005.11  pages/KnowledgeDashboardPage.test.tsx
   ✓ AC-008.1 … AC-008.9, AC-008.11  components/DashboardFigures.test.tsx
   ✓ AC-008.10  mocks/handlers.test.ts
-trace dashboard-audit (STORY-005, STORY-008): 21/22 acceptance criteria have a test
+trace dashboard-audit (STORY-005, STORY-008): 22/22 acceptance criteria have a test
 ```
 
-(All paths are under `frontend/src/features/knowledge-dashboard/`.)
-
 ## Issues
+None blocking. Notes, with no fix required:
 
-1. **AC-005.11 tests deleted with no replacement (MISSING, blocking).**
-   - The change deleted `pages/KnowledgeDashboardPage.test.tsx` "AC-005.11 explains the Department scope of gaps
-     when a Project is selected" and "…the Workspace scope… when an Admin chooses only a Project".
-   - It also deleted `components/GapsSection.test.tsx` "AC-005.11 keeps the scope note when the section is empty".
-   - The fixture `components/DashboardFigures.test.tsx:57` passes `projectScope: 'Department'`, but no test asserts
-     the note.
-   - The reworded AC-005.11 asks for the note in both the Knowledge gaps section and the Chatbot section. No test
-     checks either section.
-   - Expected: at least one test named `AC-005.11` asserts "Figures count the whole Department." inside
-     `region "Knowledge gaps"` and `region "Chatbot"` when a Project is chosen in a Department. A second test
-     asserts "Figures count the whole Workspace." when only a Project is chosen. A third asserts that the note is
-     absent when no Project is chosen.
-   - Actual: no test.
-   - Fix: restore the two page tests at the end of `pages/KnowledgeDashboardPage.test.tsx`, scoped with
-     `within(screen.getByRole('region', { name }))` for both sections. Optionally add a `DashboardFigures` unit
-     test for the empty-section case. The behaviour already exists in `DashboardFigures.tsx:57` and
-     `DashboardFigures.tsx:86`.
-
-2. **The formula text is not beside its rate (spec gap; PO decision before attempt 2).**
-   - `components/FormulaList.tsx:7-27` renders every formula of a card in one closed antd `Collapse`.
-   - It is used at `components/IssueAssistSection.tsx:119` (7 rates in one list), at
-     `components/TimeSavedSection.tsx:120` and at `components/DashboardFigures.tsx:76`.
-   - Expected, per AC-008.2 and Requirement 10: the formula text is shown "beside every rate", next to its
-     numerator ÷ denominator.
-   - Actual: `n ÷ d` is always shown beside each rate, which meets that part of AC-008.2. The formula text is
-     hidden until the user opens the card's "Formulas" panel, and it is listed away from its number.
-   - The test (`DashboardFigures.test.tsx:124,138`) has to click open the panels before it can find the texts.
-   - This layout is the user's choice of variant C on 2026-12-11, recorded in Task 14 and in
-     `assets/dashboard-audit/issue-assist-figures-variants.html`. The spec (06/12) was not changed to match.
-   - Fix, one of the following:
-     - (a) Recommended: reword AC-008.2 and Requirement 10 through plan Change Mode. Suggested text: "the formula
-       texts in a collapsible list under each card, with numerator ÷ denominator always beside the rate". The
-       code stays as it is.
-     - (b) Keep the spec and show each formula inline with its figure, for example as secondary text or a
-       tooltip/popover on each `RateFigure` and legend item.
+1. `DashboardFigures.test.tsx:163-165` compares the formula texts with `expect.arrayContaining`. Together with the
+   length check at line 162, this rules out extra or missing items. It does not check their order, and the spec
+   gives no order.
+2. The fix range also changes the backend for Task 12 (BUG-453, BUG-454). Those changes are judged in the Task 12
+   review, not here.
 
 ## Assumptions made
-- Formula placement (Issue 2). I could not ask the user. I counted the always-visible numerator ÷ denominator as
-  meeting the "parts" half of AC-008.2. I counted the collapsed list as not meeting "formula text beside every
-  rate". This is open for the PO. On its own it would not decide the verdict. Issue 1 decides it.
-- The heading "What Issue Assist did" counts as the "Issue Assist" section of AC-005.1.
-- AC-008.2 asks for "the number of Issues they count" beside hours saved and MTTR reduction. The code shows the
-  counts only when every Project of the scope has a baseline (`TimeSavedSection.tsx:42,61,103`). With a partial
-  baseline, the response has no field for the pooled Issue counts behind those two figures (DA8). Hiding the count
-  is safer than showing the whole-scope count. I accept this as a gap in the contract, not a code bug. Spec gap: if
-  the PO wants those counts, the contract needs, for example, `baselineScopeResolvedIssues` and
-  `baselineScopeSolvedAutomatically`.
-- The global freshness `Alert` and the per-card note both show MSG_NEW_DASHBOARD_2. I treat that as meeting
-  AC-008.5 ("beside MTTR and the Chatbot deflection").
-- Tests were not run locally (user rule). PR #517 CI counts as test evidence.
-- `progress.json` lists `dashboard-formulas-ui` as `in-progress`, not `evaluating`. The dispatcher told me not to
-  change `progress.json`, so I did not set `fixing`. The main session owns that change.
+- "Every rate and figure the card shows" (AC-008.2) is read as the figures that have a value. A figure shown as
+  MSG04 has no formula in the list (AC-008.8, AC-008.11). The threshold table is a setting, not a computed figure,
+  so it has no formula. Open for the PO if they want every formula listed always.
+- The partial-baseline case is carried over from attempt 1. The Issue counts behind hours saved and pooled MTTR are
+  hidden there (`TimeSavedSection.tsx:42,61,103`) because the contract has no pooled counts. This is a contract gap,
+  not a code bug.
+- Tests were not run locally (user rule). PR #539 CI is the test evidence.
+- `progress.json` and the feature status were not changed (dispatcher rule). The main session sets `passing`.
 
 ## Test Report
-See `task-14-dashboard-formulas-ui-test-report.md`. PR #517 CI run 48960339891 passed every check
-(frontend-checks, frontend-tests 1-4/4, backend, gitleaks, pr-title; infra skipped). Trace: 21/22, AC-005.11
-missing.
+See `task-14-dashboard-formulas-ui-test-report.md`. PR #539 CI run 49086123406 passed every check: frontend-checks,
+frontend-tests 1-4, and the backend jobs. Trace: 22/22.

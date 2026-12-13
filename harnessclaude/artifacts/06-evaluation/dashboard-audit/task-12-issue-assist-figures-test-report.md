@@ -1,8 +1,9 @@
-# Test Report: dashboard-audit — Task 12: issue-assist-figures
+# Test Report: dashboard-audit — Task 12: issue-assist-figures (attempt 2)
 
 **Date:** 2026-12-13
-**Range:** `2c7767fc^..2c7767fc` (squash commit of PR #517, KAN-549). No later commit on `main` touches
-`backend/src/{main,test}/java/vn/tsolve/analytics`.
+**Attempt:** 2
+**Range:** `dfa6dd17..c5f154e5` (fix commits; on `main` as squash `55f26f17`, PR #539). `git diff c5f154e5 HEAD` is
+empty for `backend/src/{main,test}/java/vn/tsolve/analytics`, so the checked code is what runs on `main`.
 **Reviewer:** harnessclaude-reviewer subagent (independent; inputs: spec, design, commit range)
 **Local runs:** none. The dispatcher said not to run tests, `mvn` or `npm` locally. The evidence is CI, the trace and
 code reading.
@@ -11,46 +12,17 @@ code reading.
 
 | Check | Result | Evidence |
 |-------|--------|----------|
-| `gh pr checks 517` (run 48960339891) | PASS | `backend`, `backend-tests (unit)` 3m51s, `(it-other-a)` 3m46s, `(it-other-b)` 6m47s, `(it-keycloak-a)` 3m21s, `(it-keycloak-b)` 4m4s, `changes`, `frontend`, `frontend-checks` 1m10s, `frontend-tests (1/4..4/4)`, `gitleaks`, `pr-title` pass; `infra` skipping. |
+| PR #539 CI, run 49086123406 | PASS | Conclusion `success`. `backend-tests (unit)`, `(it-other-a)`, `(it-other-b)`, `(it-keycloak-a)`, `(it-keycloak-b)`, `frontend-checks`, `frontend-tests (1/4..4/4)`, `changes`, `backend`, `frontend` succeeded; `infra` skipped. |
 | `sdd.ts trace dashboard-audit STORY-006` | PASS | 21/21 acceptance criteria have a test. |
-| Unit: `DashboardIssueAssistTest` (AC-006.1–006.21) | PASS in CI (unit shard) | Mocked repository, `StaticListableBeanFactory` ports, fixed clock. |
-| Unit: `DashboardControllerTest.rendersSourceFailureAsMsg06_AC_006_19` | PASS in CI | 500, `code` MSG06, no `issueAssist` in the body. |
-| IT: `DashboardReuseGapsIT` AC-006.2–006.5 (real PostgreSQL) | PASS in CI | Seeds `suggestion_result` with `commented_at` only. `countdown_from` is never set, so the branch that tracker-written rows take is not exercised (review Issue 1). |
-| IT: `DashboardOutcomesIT` AC-006.14 | PASS in CI | Needs update counted from current ticket status. |
-| IT: `DashboardReadModelIT` dashboard reads | PASS in CI | `findDeflection` against real `dashboard_chatbot_day` for one Department, another Department and the whole Workspace (lines 148, 164-170). Also checked: `findFreshness`, `findCountedThrough`, and `findResolvedIssues` (projectId only, lines 189, 202). |
 
-## Trace output
+## New tests in the range (read, run by CI in `it-other-*`)
 
-```
-  ✓ AC-006.1  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.2  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java, backend/src/test/java/vn/tsolve/analytics/DashboardReuseGapsIT.java
-  ✓ AC-006.3  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java, backend/src/test/java/vn/tsolve/analytics/DashboardReuseGapsIT.java
-  ✓ AC-006.4  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java, backend/src/test/java/vn/tsolve/analytics/DashboardReuseGapsIT.java
-  ✓ AC-006.5  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java, backend/src/test/java/vn/tsolve/analytics/DashboardReuseGapsIT.java
-  ✓ AC-006.6  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.7  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.8  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.9  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.10  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.11  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.12  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.13  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.14  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.15  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.16  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.17  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.18  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.19  backend/src/test/java/vn/tsolve/analytics/DashboardControllerTest.java, backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.20  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-  ✓ AC-006.21  backend/src/test/java/vn/tsolve/analytics/DashboardIssueAssistTest.java
-trace dashboard-audit (STORY-006): 21/21 acceptance criteria have a test
-```
+| Test | Covers | Fails on the old code? |
+|------|--------|------------------------|
+| `DashboardReuseGapsIT.countsFirstCommentInItsOriginalPeriodAfterCountdownResumes_AC_006_2_BUG_453` | AC-006.2, BUG-453: row with `countdown_from` shifted to the next period and two COMMENTED events (in-period `LAST`, then `END`); counts 1 in 1–3 Nov, 0 in 4–6 Nov. | Yes: the old `coalesce(countdown_from, commented_at)` gives `END`, outside 1–3 Nov. |
+| `DashboardReuseGapsIT.excludesNoSuggestionFromAutomaticCommentRates_AC_006_3_BUG_454` | AC-006.3, BUG-454: a `NO_SUGGESTION` row with a comment time is left out; total 1, four rates over 1. | Yes: the old CTE counted it in `total` (2). |
 
-## Coverage notes
+## Coverage
 
-- No coverage figure: there was no local run, and CI publishes no coverage for this module.
-- Gaps found by reading the tests:
-  - `countdown_from` is never set in any real-DB test (review Issue 1).
-  - The `findResolvedIssues` join fields `outcome` and `best_ticket_id` are never checked against PostgreSQL
-    (review Issue 3).
-  - Deflection is checked only over single-day ranges, never a multi-day sum.
+No coverage tool was run (no local runs). By reading: every AC of STORY-006 has a named unit test; AC-006.2–AC-006.5
+also have real-PostgreSQL tests in `DashboardReuseGapsIT`.

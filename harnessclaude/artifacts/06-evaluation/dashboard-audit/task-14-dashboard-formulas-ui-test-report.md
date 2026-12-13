@@ -1,32 +1,31 @@
 # Test Report: dashboard-audit — Task 14: dashboard-formulas-ui
 
+**Attempt:** 2
 **Date:** 2026-12-13
-**Code:** squash `2c7767fc` (PR #517), judged on `main` at `06bf8e0f`. No later commit touches the feature folder.
-**Reviewer:** harnessclaude-reviewer subagent (independent)
+**Code:** fix range `dfa6dd17..c5f154e5`, squash `55f26f17` (PR #539). The full feature folder was judged on the
+current checkout.
+**Reviewer:** harnessclaude-reviewer (subagent)
 
 ## Results
 
 | Check | Result | Evidence |
 |-------|--------|----------|
 | Tests run locally | NOT RUN | User rule: no npm or mvn locally. Tests were verified on CI. |
-| PR #517 CI (run 48960339891) | PASS | `gh pr checks 517`: changes, frontend, frontend-checks (format:check, lint, typecheck, build, generate:api diff), frontend-tests 1/4–4/4, backend, backend-tests (unit, it-keycloak-a/b, it-other-a/b), gitleaks and pr-title all pass. infra was skipped. |
-| `sdd.ts trace dashboard-audit STORY-005 STORY-008` | FAIL | 21/22. AC-005.11 has no test under the module's paths. |
+| PR #539 CI (run 49086123406) | PASS | All checks passed: frontend-checks (format:check, lint, typecheck, build), frontend-tests 1/4–4/4 and the backend jobs. |
+| `sdd.ts trace dashboard-audit STORY-005 STORY-008` | PASS | 22/22 acceptance criteria have a test. |
 
 ## Tests in the range (Task 14 files)
 
-- `components/DashboardFigures.test.tsx` (new) has one test each for AC-005.8, AC-008.1, AC-008.2, AC-008.3,
-  AC-008.4, AC-008.5, AC-008.6, AC-008.7, AC-008.8, AC-008.9 and AC-008.11. I checked the assertions against
-  `DashboardFigures.tsx`, `IssueAssistSection.tsx`, `TimeSavedSection.tsx`, `RateFigure.tsx`, `FormulaList.tsx`
-  and `catalog.ts`, and they match. The formula texts are found only after the test opens the `Collapse` panels.
-- `mocks/handlers.test.ts`: the new AC-008.10 test covers every group, NOT_ENOUGH_DATA (ITNET), a failed run (IT)
-  and no run (HR). The AC-005.10 tests were updated to `knowledgeGaps` and `chatbot`.
-- `pages/KnowledgeDashboardPage.test.tsx`: AC-005.1 now checks the section heading order of variant C from one
-  request. The two AC-005.11 tests were **removed**.
-- `components/OutcomesSection.test.tsx`: fixture gains `needsUpdate`; the "Pending review" assertion moved out
-  (now in `SolutionStatusSection`, covered by AC-008.3).
-- Deleted: `components/GapsSection.test.tsx` (AC-005.6, AC-005.8, AC-005.11) and
-  `components/SuggestionsSection.test.tsx` (AC-005.6, AC-005.8). The sections they tested are gone. The tests of
-  AC-005.6 and AC-005.8 remain in other files. **AC-005.11 is left with no test.**
+- `pages/KnowledgeDashboardPage.test.tsx`: 3 new AC-005.11 tests.
+  - A Department and a Project are chosen: "Figures count the whole Department." appears in both the `region`
+    "Knowledge gaps" and the `region` "Chatbot".
+  - Only a Project is chosen (Admin): "Figures count the whole Workspace." appears in both sections.
+  - No Project is chosen: no scope note appears in either section.
+- `components/DashboardFigures.test.tsx`: the AC-008.2 test was rewritten for the reworded criterion.
+  - It checks each rate's `n ÷ d` inside the rate's named group.
+  - It checks the Issue counts in the "Time saved" card.
+  - For each of the 3 cards, it checks one closed `Formulas` toggle, which opens on click.
+  - It checks that each card has one `<dl>` with exactly the catalog texts of the card's figures.
 
 ## Coverage
-CI did not publish a coverage number. Every AC-008 criterion has a test. Missing: AC-005.11.
+CI did not publish a coverage number. Every criterion of STORY-005 and STORY-008 has a test.
