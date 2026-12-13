@@ -33,7 +33,19 @@ class WorkspaceSuspensionImplTest {
 
     @SuppressWarnings("unchecked")
     private WorkspaceSuspensionImpl suspension() {
-        return new WorkspaceSuspensionImpl(new BoundWorkspace(scope, mock(ObjectProvider.class)), catalog);
+        ObjectProvider<WorkspaceCatalog> catalogs = mock(ObjectProvider.class);
+        when(catalogs.getIfAvailable()).thenReturn(catalog);
+        return new WorkspaceSuspensionImpl(new BoundWorkspace(scope, mock(ObjectProvider.class)), catalogs);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("AC-018.11 no platform catalog bean counts as suspended")
+    void absentCatalogIsSuspended_AC_018_11() {
+        when(scope.currentWorkspaceId()).thenReturn(WORKSPACE);
+        WorkspaceSuspensionImpl suspension = new WorkspaceSuspensionImpl(
+                new BoundWorkspace(scope, mock(ObjectProvider.class)), mock(ObjectProvider.class));
+        assertThat(suspension.isSuspended()).isTrue();
     }
 
     @ParameterizedTest

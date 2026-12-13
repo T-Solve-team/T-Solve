@@ -3,6 +3,7 @@ package vn.tsolve.workspace.hours;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import vn.tsolve.common.workspace.WorkspaceSuspension;
 import vn.tsolve.platform.dto.WorkspaceStatus;
@@ -19,16 +20,22 @@ public class WorkspaceSuspensionImpl implements WorkspaceSuspension {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceSuspensionImpl.class);
 
     private final BoundWorkspace bound;
-    private final WorkspaceCatalog catalog;
+    private final ObjectProvider<WorkspaceCatalog> catalogs;
 
-    public WorkspaceSuspensionImpl(BoundWorkspace bound, WorkspaceCatalog catalog) {
+    // The catalog bean exists only with the platform registry; without it the state cannot be read (AC-018.11).
+    public WorkspaceSuspensionImpl(BoundWorkspace bound, ObjectProvider<WorkspaceCatalog> catalogs) {
         this.bound = bound;
-        this.catalog = catalog;
+        this.catalogs = catalogs;
     }
 
     @Override
     public boolean isSuspended() {
         UUID workspaceId = bound.id();
+        WorkspaceCatalog catalog = catalogs.getIfAvailable();
+        if (catalog == null) {
+            log.error("No platform catalog; counted as suspended for workspace {}", workspaceId);
+            return true;
+        }
         try {
             return catalog.findById(workspaceId)
                     .map(workspace -> workspace.status() != WorkspaceStatus.ACTIVE)
