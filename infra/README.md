@@ -475,8 +475,13 @@ project name than `tsolve-staging`, use that one after `-p`):
 
 ```bash
 dc rm -sf garage                        # the new container only; the volumes stay
-docker compose -p tsolve-staging -f /srv/tsolve/staging/garage/compose.garage.yml up -d
+# The old file is an override, not a whole project: the piped lines give it the `backend` image and the network it expects
+printf 'services:\n  backend:\n    image: tsolve-backend:staging\nnetworks:\n  tsolve:\n' |
+  docker compose -p tsolve-staging -f - -f /srv/tsolve/staging/garage/compose.garage.yml up -d --no-deps garage
 ```
+
+Do not add `compose.staging.yml` to that command: it would mix the new `garage` settings into the old container.
+Compose may warn about orphan containers (the other services): leave them.
 
 Rights that `garage-init` already removed do not come back with this: restore them by hand from
 `/srv/tsolve/staging/garage/before-switch.txt`.
