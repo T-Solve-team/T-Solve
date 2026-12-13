@@ -2,46 +2,44 @@
 module: ticket-review
 feature: review-needs-update-api
 task: 28
-attempt: 1
+attempt: 2
 date: 2026-12-13
 reviewer: tsolve-code-reviewer
 iteration: 1
 ---
 
-# Test report: ticket-review — Task 28: review-needs-update-api
+# Test report: ticket-review — Task 28: review-needs-update-api (attempt 2)
 
-Worktree `kan-547-eval`, branch `docs/KAN-547-ticket-review-evaluate`, `main` `f6fcd12c`. Backend only (the tab is Task 29).
+Worktree `kan-548-audit`, branch `fix/KAN-548-ticket-review-update-assigned-audit`, HEAD `0cf61f41` (fix commit `9eb33fb9`). Backend only.
 
 ## Backend (from `backend/`)
 
 | Command | Result |
 |---------|--------|
-| `D:/apache-maven-3.9.9/bin/mvn.cmd -q verify -Dtest='StrictBooleanDeserializerTest,NeedsUpdateSignalServiceImplTest,NeedsUpdateDefaultsTest' -Dit.test='ReviewUpdateVersionIT,ReviewWholeCompanyIT,NeedsUpdateSignalIT,NeedsUpdateApiIT,ReviewHistoryApiIT' -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false` | exit 0; spotless:check passed; failsafe summary 65 completed, 0 errors, 0 failures |
+| `D:/apache-maven-3.9.9/bin/mvn.cmd -q verify -Dtest='NoSuchUnit' -Dit.test='NeedsUpdateApiIT,AuditActionRenameMigrationIT' -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false` | exit 0; spotless:check (bound to `verify`) passed |
+
+Failsafe also ran the integration classes that depend on the audit constraint and the changelog (picked up by the build in this worktree); all passed.
 
 | Class | Run | Fail | Error | Skip |
 |-------|-----|------|-------|------|
-| `vn.tsolve.review.NeedsUpdateApiIT` (failsafe) | 25 | 0 | 0 | 0 |
-| `vn.tsolve.review.ReviewHistoryApiIT` (failsafe) | 21 | 0 | 0 | 0 |
-| **Total (this task)** | **46** | **0** | **0** | **0** |
+| `vn.tsolve.review.NeedsUpdateApiIT` | 25 | 0 | 0 | 0 |
+| `vn.tsolve.ticket.assist.AuditActionRenameMigrationIT` | 6 | 0 | 0 | 0 |
+| `AuditLogEntryIT` 10, `AuditLogIT` 5, `AuditRecordingIT` 7, `TenantAuditLogIT` 7, `ConventionGuardIT` 9, `RegistryChangelogIT` 14, `UpdateSolutionAuditIT` 1 | 53 | 0 | 0 | 0 |
+| **Total** | **84** | **0** | **0** | **0** |
 
-`ReviewHistoryApiIT` also holds 20 tests of STORY-010, 011 and 013 that run with it; only `returnsNeedsUpdateAndStillRightIncludingSystemActorAndImportedTicket_AC_018_6_E20` belongs to this task.
-
-Not run: the full backend suite; `npm run generate:api` was run for Task 25 and left no diff (the OpenAPI is unchanged by this evaluation).
+The total equals the 84 integration tests the developer reported. Not run: the 915 unit tests (the code change is a rename), `ReviewHistoryApiIT`, the full suite, and the frontend (only a comment in the generated client changed; no code).
 
 ## Traceability
-`bun harnessclaude/hooks/sdd.ts trace ticket-review STORY-018` → 10/10 acceptance criteria have a test (AC-018.1 to AC-018.7 here, AC-018.8 to AC-018.10 in Task 29).
+`bun harnessclaude/hooks/sdd.ts trace ticket-review STORY-018` → 10/10 acceptance criteria have a test (no test file added or removed for the other criteria; AC-018.2 now asserts `UPDATE_ASSIGNED`).
 
 ## Coverage
 No coverage tool was run (no threshold in the spec).
-- AC-018.1: signals, assignee name, open-version status, Department filter, empty page, 8 sort and paging cases, 6 invalid-parameter cases.
-- AC-018.2: eligible assignees, assignment replaces the earlier assignee, detail shows it. **The audit assertion uses `ASSIGN_UPDATE`; the spec says `UPDATE_ASSIGNED`.**
-- AC-018.3: every refused assignee, the 404, 403, 409, 400 order, assign racing Still right, Project-scope and Company-scope Tickets (BUG-436).
-- AC-018.4, AC-018.5: Still right is atomic, stores one decision per Ticket, refuses the whole batch for a non-Needs-update Ticket or an open new version, reason limits.
-- AC-018.6: NEEDS_UPDATE and STILL_RIGHT in History, actor "T-Solve", filter values.
-- AC-018.7: anonymous 401, non-Project-Manager 403, other Workspace or unmanaged Project refused, no Ticket exposed.
+- AC-018.2: audit entry with action `UPDATE_ASSIGNED` on the first assignment, on a replacement and on the detail read-back.
+- Migration 083: `relabelsAssignUpdateRows_BUG_461` (old rows relabelled, other rows unchanged), `rollsBackUpdateAssignedToAssignUpdate_BUG_461`; the earlier tests of the same class for changeset 079 still pass, including that the log stays append-only.
+- AC-018.1, .3 to .7: the 25 `NeedsUpdateApiIT` tests are unchanged and pass.
 
 ## Failures
-No test fails. One criterion is not met although its test passes: AC-018.2 (audit action name). See the review, Issue 1, and BUG-461.
+None.
 
 ## Notes
-`NeedsUpdateApiIT` took 51.6 s for 25 tests (about 2 s each; it seeds a tenant per class). `ReviewHistoryApiIT` took 7.4 s. No skipped or flaky test; no re-run was needed.
+`NeedsUpdateApiIT` took 60.9 s, `AuditLogEntryIT` 28.2 s, `AuditRecordingIT` 21.4 s (container start-up dominates). No skipped or flaky test.

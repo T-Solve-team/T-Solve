@@ -229,7 +229,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         Instant assignedAt = clock.instant();
         ticket.assignUpdate(assigneeId, assignedAt);
         events.publishEvent(new UpdateAssignedEvent(ticket.getId(), assigneeId, assignedAt));
-        audit.record(AuditAction.ASSIGN_UPDATE, "TICKET", ticket.getId(), Map.of("assigneeId", assigneeId));
+        audit.record(AuditAction.UPDATE_ASSIGNED, "TICKET", ticket.getId(), Map.of("assigneeId", assigneeId));
     }
 
     @Override
