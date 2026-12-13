@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -189,7 +190,8 @@ class CountdownJobHandlerTest {
         try {
             realHandler.run(new CountdownJobRequest(workspace));
 
-            verify(suggestionRepo).releaseClaim(SUGGESTION_1);
+            verify(suggestionRepo).recordAttemptAndRelease(SUGGESTION_1);
+            verify(suggestionRepo, never()).releaseClaim(SUGGESTION_1);
             verify(reminderStep).run(row2, OPEN_ISSUE, JIRA_ACCOUNT, autoClose, workingHours, NOW);
             assertThat(tenants.currentWorkspaceId()).isEmpty();
             assertThat(events.list).singleElement().satisfies(event -> {

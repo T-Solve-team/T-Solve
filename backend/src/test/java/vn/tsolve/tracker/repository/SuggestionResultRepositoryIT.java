@@ -752,6 +752,47 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void findsTheNextDuePageAfterTheLastRow_BUG_457() {
+        Instant sameDue = Instant.parse("2026-12-14T02:00:00Z");
+        Instant laterDue = Instant.parse("2026-12-14T02:05:00Z");
+        Instant now = Instant.parse("2026-12-14T02:10:00Z");
+        UUID id1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID id2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        UUID id3 = UUID.fromString("00000000-0000-0000-0000-000000000003");
+
+        jdbc.update("""
+                INSERT INTO suggestion_result (
+                    suggestion_id, project_id, jira_issue_key, outcome, countdown_state, countdown_from,
+                    countdown_due_at
+                ) VALUES (?, ?, 'ITSUP-DUE-LATER', 'WAITING_FOR_REPORTER', 'CLOSE_DUE', ?, ?)
+                """, id3, projectId, Timestamp.from(sameDue), Timestamp.from(laterDue));
+        jdbc.update("""
+                INSERT INTO suggestion_result (
+                    suggestion_id, project_id, jira_issue_key, outcome, countdown_state, countdown_from,
+                    countdown_due_at
+                ) VALUES (?, ?, 'ITSUP-DUE-SAME-2', 'WAITING_FOR_REPORTER', 'REMINDER_DUE', ?, ?)
+                """, id2, projectId, Timestamp.from(sameDue), Timestamp.from(sameDue));
+        jdbc.update("""
+                INSERT INTO suggestion_result (
+                    suggestion_id, project_id, jira_issue_key, outcome, countdown_state, countdown_from,
+                    countdown_due_at
+                ) VALUES (?, ?, 'ITSUP-DUE-SAME-1', 'WAITING_FOR_REPORTER', 'REMINDER_DUE', ?, ?)
+                """, id1, projectId, Timestamp.from(sameDue), Timestamp.from(sameDue));
+
+        assertThat(repository.findDueCountdowns(now, PageRequest.of(0, 1)))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(id1);
+        assertThat(repository.findDueCountdownsAfter(now, sameDue, id1, PageRequest.of(0, 10)))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(id2, id3);
+        assertThat(repository.findDueCountdownsAfter(now, sameDue, id2, PageRequest.of(0, 10)))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(id3);
+        assertThat(repository.findDueCountdownsAfter(now, laterDue, id3, PageRequest.of(0, 10)))
+                .isEmpty();
+    }
+
+    @Test
     void marksClosedNoResponseOnceAndNeverOverwritesReporterAnswer_AC_018_2_row_93() {
         Instant claimedUntil = Instant.parse("2026-12-16T02:12:00Z");
         Instant closedAt = Instant.parse("2026-12-16T02:00:00Z");

@@ -547,7 +547,7 @@ class CountdownReminderTest {
     }
 
     @Test
-    void postsNothingAndReleasesClaimWhenAutoCloseOffAtDueTime_AC_018_3() {
+    void postsNothingAndSkipsClaimWhenAutoCloseOffAtDueTime_AC_018_3() {
         SuggestionResult row = reminderDueRow();
         CountdownPauseRepository pauseRepository = mock(CountdownPauseRepository.class);
         JiraServiceAccount serviceAccount = mock(JiraServiceAccount.class);
@@ -564,9 +564,6 @@ class CountdownReminderTest {
                 .willReturn(List.of());
         given(suggestionResultRepository.findDueCountdowns(NOW, PageRequest.of(0, 50)))
                 .willReturn(List.of(row));
-        given(suggestionResultRepository.claimCountdown(
-                        SUGGESTION_ID, "REMINDER_DUE", NOW, NOW.plus(Duration.ofMinutes(12))))
-                .willReturn(1);
 
         CountdownServiceImpl countdown = new CountdownServiceImpl(
                 suggestionResultRepository,
@@ -582,7 +579,8 @@ class CountdownReminderTest {
 
         countdown.tick(NOW);
 
-        verify(suggestionResultRepository).releaseClaim(SUGGESTION_ID);
+        verify(suggestionResultRepository, never()).claimCountdown(any(), any(), any(), any());
+        verify(suggestionResultRepository, never()).releaseClaim(any());
         verify(suggestionResultRepository, never()).markReminded(any(), any(), any(), any());
         verifyNoInteractions(jira, stopCheck, recorder, closeStep);
     }

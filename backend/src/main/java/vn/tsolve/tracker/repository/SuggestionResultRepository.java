@@ -204,6 +204,24 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     List<SuggestionResult> findDueCountdowns(@Param("now") Instant now, Pageable pageable);
 
     /**
+     * Next page of due unclaimed rows ordered by {@code (countdownDueAt, id)}, so skipped rows never starve later
+     * Projects (AC-018.1, edge row 86, BUG-457).
+     */
+    @Query("""
+            select r from SuggestionResult r
+             where r.countdownState in ('REMINDER_DUE', 'CLOSE_DUE')
+               and r.countdownDueAt <= :now
+               and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
+               and (r.countdownDueAt > :afterDueAt or (r.countdownDueAt = :afterDueAt and r.id > :afterId))
+             order by r.countdownDueAt asc, r.id asc
+            """)
+    List<SuggestionResult> findDueCountdownsAfter(
+            @Param("now") Instant now,
+            @Param("afterDueAt") Instant afterDueAt,
+            @Param("afterId") UUID afterId,
+            Pageable pageable);
+
+    /**
      * Conditionally claims a due row for one tick step so overlapping ticks never handle the same row and rows answered
      * or shifted since selection are skipped (edge row 86).
      */
