@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { server } from '@/mocks/server';
@@ -246,5 +246,37 @@ describe('KnowledgeDashboardPage', () => {
     expect(screen.getByText('Last 7 days')).toBeInTheDocument();
     expect(requests[0]?.searchParams.get('from')).toBe(presetRange('7d').from);
     expect(requests[0]?.searchParams.get('to')).toBe(presetRange('7d').to);
+  });
+
+  it('AC-005.11 shows the Department scope in both sections when a Project is selected', async () => {
+    renderApp(`${paths.knowledgeDashboard}?departmentId=${IT}&projectId=${ITSUP}`, {
+      role: 'ADMIN',
+    });
+    await ready();
+
+    for (const name of ['Knowledge gaps', 'Chatbot']) {
+      const section = within(screen.getByRole('region', { name }));
+      expect(section.getByText('Figures count the whole Department.')).toBeVisible();
+    }
+  });
+
+  it('AC-005.11 shows the Workspace scope in both sections when an Admin selects only a Project', async () => {
+    renderApp(`${paths.knowledgeDashboard}?projectId=${ITSUP}`, { role: 'ADMIN' });
+    await ready();
+
+    for (const name of ['Knowledge gaps', 'Chatbot']) {
+      const section = within(screen.getByRole('region', { name }));
+      expect(section.getByText('Figures count the whole Workspace.')).toBeVisible();
+    }
+  });
+
+  it('AC-005.11 omits the scope note in both sections when no Project is selected', async () => {
+    renderApp(`${paths.knowledgeDashboard}?departmentId=${IT}`, { role: 'ADMIN' });
+    await ready();
+
+    for (const name of ['Knowledge gaps', 'Chatbot']) {
+      const section = within(screen.getByRole('region', { name }));
+      expect(section.queryByText(/^Figures count the whole /)).not.toBeInTheDocument();
+    }
   });
 });

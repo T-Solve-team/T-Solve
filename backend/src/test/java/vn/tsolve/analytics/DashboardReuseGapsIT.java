@@ -203,6 +203,24 @@ class DashboardReuseGapsIT {
     }
 
     @Test
+    void countsFirstCommentInItsOriginalPeriodAfterCountdownResumes_AC_006_2_BUG_453() {
+        UUID suggestion = insertSuggestion(project, null, null, OLD, "WAITING_FOR_REPORTER", null, null);
+        jdbc.update(
+                "update suggestion_result set countdown_from = ? where suggestion_id = ?", timestamp(END), suggestion);
+        jdbc.update("""
+                insert into issue_assist_event (suggestion_id, event_type, occurred_at, actor_type)
+                values (?, 'COMMENTED', ?, 'SYSTEM'), (?, 'COMMENTED', ?, 'SYSTEM')
+                """, suggestion, timestamp(LAST), suggestion, timestamp(END));
+
+        assertThat(dashboard(Role.ADMIN, null, project).issueAssist().withAutomaticComment())
+                .isEqualTo(1);
+        assertThat(service.dashboard(user(Role.ADMIN), "2026-11-04", "2026-11-06", null, project.toString())
+                        .issueAssist()
+                        .withAutomaticComment())
+                .isZero();
+    }
+
+    @Test
     void groupsCurrentOutcomesIncludingReopenedAndWaiting_AC_006_3() {
         insertSuggestion(project, "YES", START, OLD, "REOPENED", null, null);
         insertSuggestion(project, null, START, OLD, "CLOSED_NO_RESPONSE", null, null);
@@ -214,6 +232,19 @@ class DashboardReuseGapsIT {
         assertThat(result.closedNoResponse()).isEqualTo(Rate.of(1, 5));
         assertThat(result.handedToPerson()).isEqualTo(Rate.of(2, 5));
         assertThat(result.waiting()).isEqualTo(Rate.of(1, 5));
+    }
+
+    @Test
+    void excludesNoSuggestionFromAutomaticCommentRates_AC_006_3_BUG_454() {
+        insertSuggestion(project, "YES", START, OLD, "SOLVED_AUTOMATICALLY", null, null);
+        insertSuggestion(project, null, START, OLD, "NO_SUGGESTION", null, null);
+
+        var result = dashboard(Role.ADMIN, null, project).issueAssist();
+        assertThat(result.withAutomaticComment()).isEqualTo(1);
+        assertThat(result.solvedAutomatically()).isEqualTo(Rate.of(1, 1));
+        assertThat(result.closedNoResponse()).isEqualTo(Rate.of(0, 1));
+        assertThat(result.handedToPerson()).isEqualTo(Rate.of(0, 1));
+        assertThat(result.waiting()).isEqualTo(Rate.of(0, 1));
     }
 
     @Test
@@ -337,7 +368,7 @@ class DashboardReuseGapsIT {
         insertSuggestion(owningProject, answer, commentedAt, createdAt, null, null, null);
     }
 
-    private void insertSuggestion(
+    private UUID insertSuggestion(
             UUID owningProject,
             String answer,
             String commentedAt,
@@ -361,6 +392,7 @@ class DashboardReuseGapsIT {
                 outcome,
                 classification,
                 reason);
+        return id;
     }
 
     private Timestamp timestamp(String instant) {

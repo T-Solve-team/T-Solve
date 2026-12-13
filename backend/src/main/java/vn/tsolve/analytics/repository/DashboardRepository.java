@@ -263,15 +263,21 @@ public class DashboardRepository {
         return jdbc.query(
                 """
                 with automatic_comment as (
-                    select project_id, reporter_answer,
-                        coalesce(outcome, case reporter_answer
+                    select s.project_id, s.reporter_answer,
+                        coalesce(s.outcome, case s.reporter_answer
                             when 'YES' then 'SOLVED_AUTOMATICALLY'
                             when 'NO' then 'HANDED_TO_PERSON'
                             else 'WAITING_FOR_REPORTER' end) as outcome
-                    from suggestion_result
-                    where project_id in (:projects)
-                      and coalesce(countdown_from, commented_at) >= :start
-                      and coalesce(countdown_from, commented_at) < :end
+                    from suggestion_result s
+                    cross join lateral (
+                        select min(e.occurred_at) as first_commented_at
+                        from issue_assist_event e
+                        where e.suggestion_id = s.suggestion_id and e.event_type = 'COMMENTED'
+                    ) comment_event
+                    where s.project_id in (:projects)
+                      and s.outcome is distinct from 'NO_SUGGESTION'
+                      and coalesce(comment_event.first_commented_at, s.commented_at) >= :start
+                      and coalesce(comment_event.first_commented_at, s.commented_at) < :end
                 )
                 select project_id, count(*) as total,
                     count(*) filter (where outcome = 'SOLVED_AUTOMATICALLY') as solved,
