@@ -18,11 +18,11 @@
 #   S1  AC-001.30            seed-first-admin creates the ADMIN account, and a rerun changes nothing
 #   S2  AC-001.30            seed-first-admin with another Workspace id is refused by the row guard
 # A new server (KAN-255): DB_NAME made by the real init script, owned by the owner role, not yet migrated:
-#   A13 BUG-434 AC-001.28    adopt bootstraps the fresh database (TenantBootstrapCli) and writes the Registry row
+#   A13 BUG-465 AC-001.28    adopt bootstraps the fresh database (TenantBootstrapCli) and writes the Registry row
 #   A14 edge 77              a rerun says already adopted and changes nothing
 #   A15 edge 122             a bootstrap that stopped before the identity row finishes on a rerun
 #   A16 edge 123             another tenant_identity is refused, no Registry row
-#   A17 BUG-434              DB_USER owns an unmigrated database: refused, pointing to the hand-over
+#   A17 BUG-465              DB_USER owns an unmigrated database: refused, pointing to the hand-over
 #   A18 edge 14              a fresh database without DB_MIGRATION_USER is refused, the variable named
 #   A19 edge 14              no secret on argv or in output; the CLI gets its values as -e NAME only
 #   A20 edge 14              an unfinished DB_NAME of a third owner is refused, nothing written
@@ -872,7 +872,7 @@ workspace_env legacy.env 88888888-8888-4888-8888-888888888888 legacyfin aaaaaaaa
   tsolve_legacy tsolve_legacy_app
 FRESH_ENV="$WORK_M/fresh.env"
 
-# ---- A13 BUG-434 AC-001.28 -------------------------------------------------------------------------------------------
+# ---- A13 BUG-465 AC-001.28 -------------------------------------------------------------------------------------------
 a13_ok=1
 calls_before="$(cli_calls)"
 out="$(run_script "$FRESH_ENV")"
@@ -909,9 +909,9 @@ if ! grep -q "tenant workspace table is empty, so no Jira site was set" <<<"$(ta
   note "A13 last line or TenantBootstrapCli calls ($(($(cli_calls) - calls_before))) wrong"
 fi
 if [[ $a13_ok -eq 1 ]]; then
-  pass "A13 BUG-434 AC-001.28 adopt bootstraps the fresh database and writes the Registry row"
+  pass "A13 BUG-465 AC-001.28 adopt bootstraps the fresh database and writes the Registry row"
 else
-  bad "A13 BUG-434 AC-001.28 adopt bootstraps the fresh database and writes the Registry row"
+  bad "A13 BUG-465 AC-001.28 adopt bootstraps the fresh database and writes the Registry row"
 fi
 
 # ---- A14 edge 77 -----------------------------------------------------------------------------------------------------
@@ -958,7 +958,7 @@ else
 fi
 sql_su "$FRESH_DB" "UPDATE tenant_identity SET tenant_id = '$FRESH_WS_ID';" >/dev/null
 
-# ---- A17 BUG-434 -----------------------------------------------------------------------------------------------------
+# ---- A17 BUG-465 -----------------------------------------------------------------------------------------------------
 calls_before="$(cli_calls)"
 out="$(run_script "$WORK_M/legacy.env")"
 rc=$?
@@ -966,9 +966,9 @@ if [[ $rc -eq 1 ]] && grep -q "hand-over" <<<"$out" && grep -q "infra/README.md"
    [[ "$(cli_calls)" == "$calls_before" && "$(has_changelog tsolve_legacy)" == "f" ]] &&
    [[ "$(sql_reg "SELECT count(*) FROM tenant_workspace WHERE db_name = 'tsolve_legacy';")" == "0" ]] &&
    no_secrets_in "$out"; then
-  pass "A17 BUG-434 an unmigrated database that DB_USER owns is refused, pointing to the hand-over"
+  pass "A17 BUG-465 an unmigrated database that DB_USER owns is refused, pointing to the hand-over"
 else
-  bad "A17 BUG-434 an unmigrated database that DB_USER owns is refused, pointing to the hand-over"
+  bad "A17 BUG-465 an unmigrated database that DB_USER owns is refused, pointing to the hand-over"
   note "A17 rc=$rc, last line: $(safe_tail "$out")"
 fi
 

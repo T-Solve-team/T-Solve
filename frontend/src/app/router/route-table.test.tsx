@@ -45,6 +45,13 @@ const SCREENS: readonly Row[] = [
     ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
   ],
   ['9.2', 'Audit Log', '/audit-log', ['ADMIN']],
+  ['-', 'Issue Assist', '/issue-assist', ['EMPLOYEE', 'TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  [
+    '-',
+    'Issue Assist',
+    '/issue-assist/:issueKey',
+    ['EMPLOYEE', 'TICKET_RESOLVER', 'PROJECT_MANAGER'],
+  ],
   ['11.1', 'Wiki Home', '/wiki', ['EMPLOYEE']],
   ['11.2', 'Wiki Document', '/wiki/documents/:documentId', ['EMPLOYEE']],
   ['11.4', 'Upload Documents', '/wiki/upload', ['KNOWLEDGE_MANAGER']],

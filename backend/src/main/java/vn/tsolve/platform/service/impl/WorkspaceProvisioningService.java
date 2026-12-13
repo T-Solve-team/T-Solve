@@ -161,7 +161,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         return summary;
     }
 
-    /** Registry rows first, so the Workspace is invisible at once; every step is tried (BUG-439). */
+    /** Registry rows first, so the Workspace is invisible at once; every step is tried (BUG-462). */
     private List<RuntimeException> compensate(UUID workspaceId, int failedStep) {
         var failures = new ArrayList<RuntimeException>();
         undo(failures, () -> transactions.executeWithoutResult(status -> registry.deleteWorkspace(workspaceId)));

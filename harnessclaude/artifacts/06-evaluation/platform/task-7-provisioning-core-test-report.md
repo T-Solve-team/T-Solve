@@ -11,7 +11,7 @@ commit is pushed and is the PR head)
 
 ## Results
 - Unit: TenantBootstrapCliTest 16 run, 0 failures.
-- ITs: WorkspaceProvisioningIT 20 (18 + 2 new BUG-439), TenantBootstrapCliIT 7 (6 + 1 new BUG-440), IssueAssistContextIT 2,
+- ITs: WorkspaceProvisioningIT 20 (18 + 2 new BUG-462), TenantBootstrapCliIT 7 (6 + 1 new BUG-463), IssueAssistContextIT 2,
   GapSignalStoreIT 4, DataPlaneRolesIT 8. Total 41 run, 0 failures, BUILD SUCCESS.
 - Re-run: KeycloakFailurePlacementIT 6, KeycloakThemeIT 3, OpsRealmImportIT 23. Total 32 run, 0 failures, BUILD SUCCESS.
 - **PR #508 CI (run 48584996656, on 5d1d99ab):** `backend-tests (unit)` pass, `it-other-a` pass (436 run), `it-other-b` pass
@@ -27,7 +27,7 @@ Not measured (targeted runs only). The spec gives no coverage threshold.
 `trace platform (STORY-001, STORY-013): 41/52 acceptance criteria have a test`. This is unchanged from attempt 1:
 ✗ AC-001.34 (a later task) and AC-013.7–.10, .12, .27–.31 (Tasks 9 and 28) are outside this PR. Warning: `AC-005.11`
 (WorkspaceCatalogImplTest, not this PR). The new tests name AC-013.6, .16, .23 and AC-001.28 / edge 123 with the bug ids
-BUG-439 and BUG-440.
+BUG-462 and BUG-463.
 
 ## Failures
 

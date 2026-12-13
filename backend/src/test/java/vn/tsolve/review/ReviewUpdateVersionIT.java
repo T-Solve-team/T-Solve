@@ -164,6 +164,11 @@ class ReviewUpdateVersionIT {
                 values (?, 'upd-pm@example.test', 'Update Manager', 'ACTIVE', now())
                 on conflict (id) do nothing
                 """, MANAGER);
+        // Ticket Detail needs the global role too, not only the membership row (BUG-442)
+        db.update("""
+                insert into user_role(user_id, role, assigned_at) values (?, 'PROJECT_MANAGER', now())
+                on conflict do nothing
+                """, MANAGER);
         db.update("""
                 insert into app_user (id, email, full_name, status, created_at)
                 values (?, 'upd-writer@example.test', 'Update Writer', 'ACTIVE', now())
@@ -176,6 +181,11 @@ class ReviewUpdateVersionIT {
         db.update(
                 "insert into project (department_id, jira_project_key, public_id, review_range) values (?, 'UPD', ?, 4)",
                 departmentId,
+                PROJECT);
+        // Ticket Detail reads a non-Published ticket's Project Manager from project_membership (AC-008.2)
+        db.update(
+                "insert into project_membership(user_id, project_id, role_in_project) values (?, ?, 'PROJECT_MANAGER')",
+                MANAGER,
                 PROJECT);
     }
 

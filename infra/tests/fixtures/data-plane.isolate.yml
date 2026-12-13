@@ -1,0 +1,6 @@
+# Test only (KAN-249 Q5): lets infra/tests/data-plane.test.sh start the real local services in a throwaway project next
+# to the developer's stack: no fixed container name and no published port. Needs Docker Compose >= 2.24 (!reset).
+services:
+  redis:
+    container_name: !reset null
+    ports: !reset []

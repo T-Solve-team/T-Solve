@@ -13,8 +13,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.http.Fault;
+import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -26,13 +30,17 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import vn.tsolve.ai.client.OllamaHttp.Operation;
 import vn.tsolve.ai.exception.AiUnavailableException;
+import vn.tsolve.common.tenant.TenantMetrics;
+import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 
 @ExtendWith(OutputCaptureExtension.class)
 class OllamaHttpTest {
 
     private static final Map<String, Object> BODY = Map.of("model", "m", "prompt", "SECRET-PROMPT-TEXT");
+    private static final String AI_CALLS = "tsolve_ai_calls";
 
     private final WireMockServer ollama = new WireMockServer(options().dynamicPort());
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     @BeforeEach
     void start() {
@@ -41,12 +49,14 @@ class OllamaHttpTest {
 
     @AfterEach
     void stop() {
+        TenantMetrics.reset();
+        meters.close();
         ollama.stop();
     }
 
     private OllamaHttp http(Duration chatTimeout, Duration embedTimeout, int maxConcurrent, Duration permitWait) {
         return new OllamaHttp(
-                ollama.baseUrl(), Duration.ofSeconds(2), chatTimeout, embedTimeout, maxConcurrent, permitWait);
+                ollama.baseUrl(), Duration.ofSeconds(2), chatTimeout, embedTimeout, maxConcurrent, permitWait, meters);
     }
 
     private OllamaHttp http() {
@@ -57,6 +67,65 @@ class OllamaHttpTest {
         return ollama.countRequestsMatching(
                         postRequestedFor(urlEqualTo("/api/chat")).build())
                 .getCount();
+    }
+
+    private void assertOneCall(String workspace, String status) {
+        assertThat(meters.find(AI_CALLS).counters()).singleElement().satisfies(counter -> {
+            assertThat(counter.getId().getTag("workspace")).isEqualTo(workspace);
+            assertThat(counter.getId().getTag("status")).isEqualTo(status);
+            assertThat(counter.count()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void AC_003_9_countsSuccessWithoutBoundWorkspace() {
+        TenantMetrics.install(new ThreadLocalTenantContext(id -> true), id -> Optional.of("bluefin"));
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{}")));
+
+        http().post(Operation.CHAT, "m", BODY);
+
+        assertOneCall("_none", "success");
+    }
+
+    @Test
+    void AC_003_9_countsRefusedSlotAsOneFailure() {
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{}")));
+        OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 1, Duration.ZERO);
+
+        // The outer call still holds the only slot while parsing its answer.
+        http.post(Operation.CHAT, "m", BODY, answer -> {
+            assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
+            return answer;
+        });
+
+        assertThat(chatRequests()).isEqualTo(1);
+        assertThat(meters.find(AI_CALLS).counters()).hasSize(2);
+        assertThat(meters.get(AI_CALLS)
+                        .tags("workspace", "_none", "status", "failure")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(meters.get(AI_CALLS)
+                        .tags("workspace", "_none", "status", "success")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void AC_003_10_usesOnlyWorkspaceAndStatusTags() {
+        UUID workspaceId = UUID.randomUUID();
+        ThreadLocalTenantContext context = new ThreadLocalTenantContext(workspaceId::equals);
+        TenantMetrics.install(context, id -> Optional.of("bluefin"));
+        ollama.stubFor(post("/api/embed").willReturn(okJson("{}")));
+
+        context.runIn(workspaceId, () -> http().post(Operation.EMBED, "m", BODY));
+
+        assertThat(meters.find(AI_CALLS).counters()).singleElement().satisfies(counter -> {
+            assertThat(counter.getId().getTags())
+                    .containsExactlyInAnyOrder(Tag.of("workspace", "bluefin"), Tag.of("status", "success"));
+            assertThat(counter.count()).isEqualTo(1);
+        });
     }
 
     @Test
@@ -101,7 +170,8 @@ class OllamaHttpTest {
                 Duration.ofSeconds(5),
                 Duration.ofSeconds(5),
                 2,
-                Duration.ofSeconds(1));
+                Duration.ofSeconds(1),
+                meters);
 
         long started = System.nanoTime();
         assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
@@ -109,8 +179,8 @@ class OllamaHttpTest {
     }
 
     @Test
-    @DisplayName("AC-003.3 / edge 5 a 5xx is sent once more and the second answer is returned")
-    void serverErrorIsRetriedOnce() {
+    @DisplayName("AC-003.9 / AC-003.3 a 5xx followed by a successful retry counts as one success")
+    void AC_003_9_countsRetrySuccessOnce() {
         ollama.stubFor(post("/api/chat")
                 .inScenario("retry")
                 .whenScenarioStateIs(STARTED)
@@ -124,6 +194,7 @@ class OllamaHttpTest {
         assertThat(http().post(Operation.CHAT, "m", BODY).path("ok").asBoolean())
                 .isTrue();
         assertThat(chatRequests()).isEqualTo(2);
+        assertOneCall("_none", "success");
     }
 
     @Test
@@ -145,12 +216,13 @@ class OllamaHttpTest {
     }
 
     @Test
-    @DisplayName("AC-003.3 two 5xx in a row fail after exactly two requests")
-    void twoServerErrorsFail() {
+    @DisplayName("AC-003.9 / AC-003.3 two 5xx in a row count as one failure after exactly two requests")
+    void AC_003_9_countsExhaustedRetryAsOneFailure() {
         ollama.stubFor(post("/api/chat").willReturn(serverError()));
 
         assertThatThrownBy(() -> http().post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
         assertThat(chatRequests()).isEqualTo(2);
+        assertOneCall("_none", "failure");
     }
 
     @Test

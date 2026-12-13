@@ -72,7 +72,7 @@ export const getGetReviewTicketDetailUrl = (ticketId: string) => {
 };
 
 /**
- * @summary Read Ticket Detail within the caller's Department or writer and Project Manager access.
+ * @summary Read Ticket Detail the caller may open by its Solution scope, or as writer or Project Manager.
  */
 export const getReviewTicketDetail = async (
   ticketId: string,
@@ -182,7 +182,7 @@ export function useGetReviewTicketDetail<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Read Ticket Detail within the caller's Department or writer and Project Manager access.
+ * @summary Read Ticket Detail the caller may open by its Solution scope, or as writer or Project Manager.
  */
 
 export function useGetReviewTicketDetail<
@@ -1055,7 +1055,7 @@ export const getAssignUpdateUrl = () => {
 };
 
 /**
- * Sets update_assignee_id on the Ticket (replacing any earlier assignee) and records one ASSIGN_UPDATE audit
+ * Sets update_assignee_id on the Ticket (replacing any earlier assignee) and records one UPDATE_ASSIGNED audit
  * entry. Checked in order: 401 unauthenticated, 404 MSG04 missing in this Workspace, 403 MSG08 unmanaged Project
  * or non-Project Manager, 409 MSG06 Ticket not in NEEDS_UPDATE, 400 MSG06 invalid input or assignee not allowed
  * by D-R6. On any refusal nothing is stored.

@@ -51,6 +51,7 @@ export function createInitialMockTicketDetails(): ReviewTicketDetail[] {
       },
       evidence: [],
       lastReviewComment: null,
+      useCount: 0,
       canDecide: false,
       reports: [
         {
@@ -87,6 +88,7 @@ export function createInitialMockTicketDetails(): ReviewTicketDetail[] {
       },
       evidence: [],
       lastReviewComment: null,
+      useCount: 0,
       canDecide: false,
       reports: [],
       version: 2,
@@ -117,6 +119,7 @@ export function createInitialMockTicketDetails(): ReviewTicketDetail[] {
       },
       evidence: [],
       lastReviewComment: null,
+      useCount: 0,
       canDecide: false,
       reports: [
         {
@@ -153,6 +156,7 @@ export function createInitialMockTicketDetails(): ReviewTicketDetail[] {
       },
       evidence: [],
       lastReviewComment: null,
+      useCount: 0,
       canDecide: false,
       reports: [],
       version: 2,
@@ -184,6 +188,7 @@ export function createInitialMockTicketDetails(): ReviewTicketDetail[] {
       },
       evidence: [],
       lastReviewComment: null,
+      useCount: 0,
       canDecide: false,
       reports: [
         {

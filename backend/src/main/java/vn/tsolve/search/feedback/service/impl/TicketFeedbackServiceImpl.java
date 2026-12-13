@@ -38,6 +38,7 @@ public class TicketFeedbackServiceImpl implements TicketFeedbackService {
     public void give(TSolveUser user, UUID ticketId, TicketFeedbackRequest request) {
         VisibleScope.Scope scope = visibleScope.of(user);
         var ticket = tickets.findByPublicId(ticketId)
+                .or(() -> tickets.findById(ticketId))
                 .filter(value -> "PUBLISHED".equals(value.getStatus()))
                 .filter(value -> "ACTIVE".equals(value.getDepartmentStatus()))
                 .filter(value -> isUsable(value, scope))

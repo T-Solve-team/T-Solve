@@ -16,7 +16,6 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.InvalidFieldsException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.exception.ProblemDetails;
-import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketReport;
@@ -24,6 +23,7 @@ import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.TicketOpenAccess;
 import vn.tsolve.ticket.service.TicketReportService;
 
 @Service
@@ -35,7 +35,7 @@ public class TicketReportServiceImpl implements TicketReportService {
     private final TicketRepository tickets;
     private final TicketReportRepository reports;
     private final TicketDecisionRepository decisions;
-    private final ScopeAccessService scopeAccess;
+    private final TicketOpenAccess openAccess;
     private final TicketTransitions transitions;
     private final Clock clock;
 
@@ -43,20 +43,20 @@ public class TicketReportServiceImpl implements TicketReportService {
             TicketRepository tickets,
             TicketReportRepository reports,
             TicketDecisionRepository decisions,
-            ScopeAccessService scopeAccess,
+            TicketOpenAccess openAccess,
             TicketTransitions transitions,
             Clock clock) {
         this.tickets = tickets;
         this.reports = reports;
         this.decisions = decisions;
-        this.scopeAccess = scopeAccess;
+        this.openAccess = openAccess;
         this.transitions = transitions;
         this.clock = clock;
     }
 
     @Override
     @Transactional
-    public void report(UUID accountId, boolean manager, UUID ticketId, String reason) {
+    public void report(UUID accountId, UUID ticketId, String reason) {
         Objects.requireNonNull(accountId, "Verified Account is required");
         String trimmedReason = validatedReason(reason);
 
@@ -67,16 +67,7 @@ public class TicketReportServiceImpl implements TicketReportService {
         Ticket ticket = locked.getFirst();
 
         // Check Ticket Detail access before status so an unauthorised caller learns nothing about the Ticket's status.
-        var placement = tickets.findPlacement(ticket.getProjectId())
-                .filter(TicketRepository.Placement::getDepartmentActive)
-                .orElseThrow(() -> new AccessDeniedException("Active ticket Department required"));
-        boolean departmentVisible =
-                ticket.getStatus() == TicketStatus.PUBLISHED || ticket.getStatus() == TicketStatus.NEEDS_UPDATE;
-        boolean canRead = departmentVisible
-                ? scopeAccess.canAccessDepartment(accountId, placement.getDepartmentId())
-                : Objects.equals(ticket.getWriterId(), accountId)
-                        || (manager && tickets.isProjectManager(placement.getProjectPublicId(), accountId));
-        if (!canRead) {
+        if (!openAccess.mayOpen(accountId, ticket)) {
             throw new AccessDeniedException("Ticket access required");
         }
         if (ticket.getStatus() != TicketStatus.PUBLISHED) {

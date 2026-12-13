@@ -365,6 +365,19 @@ class KnowledgeGapRenameTest {
         assertThat(topic.getTitle()).isEqualTo("Updated title");
     }
 
+    @Test
+    void entityRenameCountsUnicodeCodePointsOutsideTheBmp_AC_007_1_AC_007_2_BUG_446() {
+        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "Original title", null, null);
+        String emoji120 = "\uD83D\uDE80".repeat(120);
+        String emoji121 = "\uD83D\uDE80".repeat(121);
+
+        assertThatThrownBy(() -> topic.rename(emoji121)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(topic.getTitle()).isEqualTo("Original title");
+
+        topic.rename("  " + emoji120 + "  ");
+        assertThat(topic.getTitle()).isEqualTo(emoji120);
+    }
+
     private KnowledgeGapCommandServiceImpl commandService() {
         return new KnowledgeGapCommandServiceImpl(
                 topics,

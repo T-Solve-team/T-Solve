@@ -519,3 +519,97 @@ root_cause, resolution_steps`; an empty `symptoms`, `workaround` or `scope` is n
 - Test: `CsvTicketParserTest`, `CsvRowValidatorTest`, `ImportConfirmServiceImplTest`
 **Dependencies:** ticket-repository Task 32 (nullable columns)
 **Estimated size:** small
+
+## Task 34: Contract for AI fill
+
+**Story:** STORY-018, STORY-019
+**Feature:** ai-fill-contract
+**Description:** Spec Interface Contracts (Change 2026-12-07) and design "Change 2026-12-12". In `frontend/openapi/tsolve-api.yaml`:
+`POST /imports/previews/{previewId}/ai-fill` and `.../ai-fill/stop` (202 `ImportPreviewResponse`; 403, 404, 409 ProblemDetail);
+`ImportPreviewResponse` gains `aiFill` (`AiFillState` nullable: status, done, total), `aiDraftedNotOpenedCount`, `aiFillEligibleCount`;
+row summary gains `aiFillStatus`, `aiDrafted`, `opened`, `findingCount`; row detail gains those plus `findings` and `aiChecked`.
+Run `npm run generate:api`; add MSW handlers in `mocks/`.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/**`, `frontend/src/features/ticket-import/mocks/**`
+**Dependencies:** none
+**Estimated size:** small
+
+## Task 35: AI fill schema and entity rules
+
+**Story:** STORY-018
+**Feature:** ai-fill-schema
+**Description:** Changeset `080-ticket-import-ai-fill.sql` (preview: status, done, total, run id, updated at; row: status, `ai_drafted`,
+`opened`, `ai_checked`, `ai_findings` jsonb). Entity methods of the design. The existing Solution save clears the AI marks (AC-018.12);
+`markOpened` only on an AI-drafted row (AC-018.13); deleting a preview deletes the marks and findings (AC-018.16).
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/080-ticket-import-ai-fill.sql`, `ticket/dto/AiFinding.java`
+- Modify: `db.changelog-master.xml`, `ticket/entity/ImportPreview.java`, `ticket/entity/ImportPreviewRow.java`
+- Test: `ImportPreviewRowTest` (AC-018.5 rule, AC-018.12, AC-018.13), `AiFillIT` (AC-018.16, changeset applies on existing rows)
+**Dependencies:** none
+**Estimated size:** small
+
+## Task 36: Start and stop AI fill; preview response fields
+
+**Story:** STORY-018
+**Feature:** ai-fill-start-stop
+**Description:** `AiFillService` / `AiFillServiceImpl` start and stop (AC-018.1 to AC-018.3, AC-018.8), the two endpoints in
+`ImportController`, `AiFillJobQueue` (worker or `WebJobQueue`, as `GapJobQueue`) queued after commit, the response fields of
+AC-018.14 and `aiFillEligibleCount`, and the row detail marking the row opened (AC-018.13).
+**Files:**
+- Create: `ticket/service/AiFillService.java`, `ticket/service/impl/AiFillServiceImpl.java`, `ticket/service/impl/AiFillJobQueue.java`, `ticket/dto/AiFillState.java`
+- Modify: `ticket/controller/ImportController.java`, `ticket/service/impl/ImportPreviewServiceImpl.java`, `ticket/dto/ImportPreview*.java`, `ticket/repository/ImportPreview*Repository.java`
+- Test: `AiFillServiceImplTest`, `ImportControllerTest`
+**Dependencies:** Task 34, Task 35
+**Estimated size:** medium
+
+## Task 37: AI fill background job
+
+**Story:** STORY-018
+**Feature:** ai-fill-job
+**Description:** `AiFillJobHandler` (`ticket-import.ai-fill`): pick-up and redelivery check, `IssueContent` per Drafting row with
+Jira comments oldest first (AC-018.4), per-row `REQUIRES_NEW` store or discard (AC-018.5 to AC-018.7), stop on a stopped, replaced
+or deleted preview (AC-018.8, AC-018.9), `DONE` / `STOPPED` and the caught error with its WARN line (AC-018.10), no row text in any
+log line (AC-018.11, captured-logger test). `PreviewCleanupJob` sweeps runs idle for more than 1 hour. Tests for AC-018.15 on
+Confirm, Finish and publish of an AI-drafted row. `SolutionAiService` is stubbed; no test calls Ollama.
+**Files:**
+- Create: `ticket/service/impl/AiFillJobHandler.java`
+- Modify: `ticket/service/impl/PreviewCleanupJob.java`
+- Test: `AiFillJobHandlerTest`, `AiFillIT`, `PreviewCleanupJobTest`, `ImportConfirmServiceImplTest`
+**Dependencies:** Task 36
+**Estimated size:** medium
+
+## Task 38: AI fill bar on the Import Preview
+
+**Story:** STORY-019
+**Feature:** ai-fill-bar
+**Description:** `AiFillBar` (button rule of AC-019.1 from `aiFillEligibleCount`, progress "AI drafting <done> / <total>", Stop),
+`useAiFill`, 5-second refresh while `RUNNING` and one refresh at the end (AC-019.2, AC-019.3), backend message on a rejected start or
+stop (AC-019.4), the not-opened count in the Summary (AC-019.8). On the CSV and Jira preview pages, hidden for a file with Solutions.
+**Files:**
+- Create: `frontend/src/features/ticket-import/components/AiFillBar.tsx`, `AiFillBar.test.tsx`, `hooks/useAiFill.ts`
+- Modify: `hooks/useImportPreview.ts`, `pages/ImportPreviewPage.tsx`, `pages/JiraImportPreviewPage.tsx` (ticket-repository), their tests
+**Dependencies:** Task 34
+**Estimated size:** medium
+
+## Task 39: AI tags and findings
+
+**Story:** STORY-019
+**Feature:** ai-fill-tags
+**Description:** `AiFillTags` in the rows list and the popup (AC-019.5); the findings "Possible <kind> in <section>: <masked excerpt>"
+and the "AI could not check this text" line in the popup of an AI-drafted row, with the draft in editable fields (AC-019.6).
+**Files:**
+- Create: `frontend/src/features/ticket-import/components/AiFillTags.tsx`, `AiFillTags.test.tsx`
+- Modify: `components/ImportPreviewTable.tsx`, `components/ImportTicketPreviewModal.tsx`, `components/SolutionFormModal.tsx`
+**Dependencies:** Task 34
+**Estimated size:** small
+
+## Task 40: Warn before publishing unopened AI drafts
+
+**Story:** STORY-019
+**Feature:** ai-fill-unopened-warning
+**Description:** Confirm and Finish ask `MSG_NEW_5` with `aiDraftedNotOpenedCount` when it is above 0; refusal sends nothing (AC-019.7).
+`MSG_NEW_5` in the message catalog.
+**Files:**
+- Modify: `pages/ImportPreviewPage.tsx`, `pages/JiraImportPreviewPage.tsx` (ticket-repository), `frontend/src/shared/messages/catalog.ts`, their tests
+**Dependencies:** Task 38
+**Estimated size:** small

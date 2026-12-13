@@ -237,8 +237,8 @@ class WorkspaceProvisioningIT extends AbstractWorkspaceProvisioningIT {
     }
 
     @Test
-    @DisplayName("BUG-439 AC-013.6 an undo failure is attached as suppressed to the failure of the step")
-    void undoFailureIsSuppressedOnTheStepFailure_AC_013_6_BUG_439() {
+    @DisplayName("BUG-462 AC-013.6 an undo failure is attached as suppressed to the failure of the step")
+    void undoFailureIsSuppressedOnTheStepFailure_AC_013_6_BUG_462() {
         doAnswer(inv -> {
                     inv.callRealMethod();
                     throw new RuntimeException("step2-boom");
@@ -257,8 +257,8 @@ class WorkspaceProvisioningIT extends AbstractWorkspaceProvisioningIT {
 
     @Test
     @DisplayName(
-            "BUG-439 AC-013.6 AC-013.16 AC-013.23 when remove fails too, no Workspace, email claim or database is left")
-    void failingSignInRemovalLeavesNothingBehind_AC_013_6_AC_013_16_AC_013_23_BUG_439() {
+            "BUG-462 AC-013.6 AC-013.16 AC-013.23 when remove fails too, no Workspace, email claim or database is left")
+    void failingSignInRemovalLeavesNothingBehind_AC_013_6_AC_013_16_AC_013_23_BUG_462() {
         AtomicReference<UUID> capturedId = new AtomicReference<>();
         when(signInProvisioner.provision(any(), any(), any())).thenAnswer(inv -> {
             capturedId.set(inv.getArgument(0));
@@ -300,8 +300,8 @@ class WorkspaceProvisioningIT extends AbstractWorkspaceProvisioningIT {
     }
 
     @Test
-    @DisplayName("BUG-439 AC-013.6 AC-013.23 every undo step is tried and every undo failure is kept")
-    void everyUndoStepIsTriedWhenEarlierOnesFail_AC_013_6_AC_013_23_BUG_439() {
+    @DisplayName("BUG-462 AC-013.6 AC-013.23 every undo step is tried and every undo failure is kept")
+    void everyUndoStepIsTriedWhenEarlierOnesFail_AC_013_6_AC_013_23_BUG_462() {
         AtomicReference<UUID> capturedId = new AtomicReference<>();
         when(signInProvisioner.provision(any(), any(), any())).thenReturn(Optional.of("org-undo-all"));
         when(firstAdminCreator.createFirstAdmin(any(), any())).thenAnswer(inv -> {

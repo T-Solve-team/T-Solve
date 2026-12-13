@@ -18,6 +18,24 @@ const detailPath = (id = firstId) => `/tickets/${id}`;
 const detailEndpoint = '*/api/v1/tickets/:ticketId';
 
 describe('Ticket Detail review', () => {
+  it.each([0, 3])('AC-014.5 shows the Solution use count of %i', async (useCount) => {
+    const record = reviewStore.tickets.find((ticket) => ticket.ticketId === firstId);
+    server.use(http.get(detailEndpoint, () => HttpResponse.json({ ...record, useCount })));
+    renderApp(detailPath());
+
+    expect(
+      await screen.findByText(`Used ${useCount} times`, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('AC-014.5 shows "Used 1 time" for a single use (BUG-440)', async () => {
+    const record = reviewStore.tickets.find((ticket) => ticket.ticketId === firstId);
+    server.use(http.get(detailEndpoint, () => HttpResponse.json({ ...record, useCount: 1 })));
+    renderApp(detailPath());
+
+    expect(await screen.findByText('Used 1 time', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
   it('AC-009.2 respects the backend decision permission (BUG-137)', async () => {
     const record = reviewStore.tickets.find((ticket) => ticket.ticketId === firstId);
     server.use(http.get(detailEndpoint, () => HttpResponse.json({ ...record, canDecide: false })));

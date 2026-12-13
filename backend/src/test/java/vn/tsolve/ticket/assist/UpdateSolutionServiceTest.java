@@ -48,7 +48,7 @@ class UpdateSolutionServiceTest {
 
         assertThat(old.getStatus()).isEqualTo(TicketStatus.NEEDS_UPDATE);
         assertThat(rejected.getStatus()).isEqualTo(TicketStatus.REJECTED);
-        verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(old.getId())));
+        verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(old.getId()), NOW));
     }
 
     @Test

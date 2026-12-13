@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -804,6 +805,11 @@ class KnowledgeGapControllerTest {
     @WithTSolveUser(roles = Role.PROJECT_MANAGER)
     void rejectsTitleLongerThan120CharactersAfterTrimWith400Msg02AndMaxLength120_Edge29_AC_007_2() throws Exception {
         String over120 = "a".repeat(121);
+        doThrow(new FieldMessageCodeException(
+                        HttpStatus.BAD_REQUEST, "MSG02", Map.of("field_name", "title", "max_length", 120), "title"))
+                .when(commandService)
+                .rename(any(), eq(GAP_ID.toString()), eq(new RenameKnowledgeGapRequest(over120)));
+
         for (String body : List.of("{\"title\":\"" + over120 + "\"}", "{\"title\":\"   " + over120 + "   \"}")) {
             mvc.perform(put(TITLE_PATH)
                             .with(csrf())
@@ -820,7 +826,44 @@ class KnowledgeGapControllerTest {
                     .andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(120));
         }
 
-        verifyNoInteractions(commandService);
+        verify(commandService, times(2))
+                .rename(any(), eq(GAP_ID.toString()), eq(new RenameKnowledgeGapRequest(over120)));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void forwards120CharacterTitleOutsideTheBmpToCommandService_AC_007_1_BUG_446() throws Exception {
+        String emoji120 = "\uD83D\uDE80".repeat(120);
+        KnowledgeGapDetailResponse renamed = new KnowledgeGapDetailResponse(
+                GAP_ID,
+                emoji120,
+                new GapDepartmentResponse(DEPARTMENT_ID, "IT"),
+                GapStatus.OPEN,
+                false,
+                5,
+                3,
+                Instant.parse("2026-12-09T08:00:00Z"),
+                null,
+                null,
+                false,
+                Instant.parse("2026-11-01T08:00:00Z"),
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                null);
+        when(commandService.rename(any(), eq(GAP_ID.toString()), eq(new RenameKnowledgeGapRequest(emoji120))))
+                .thenReturn(renamed);
+
+        mvc.perform(put(TITLE_PATH)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"" + emoji120 + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value(emoji120));
+
+        verify(commandService).rename(any(), eq(GAP_ID.toString()), eq(new RenameKnowledgeGapRequest(emoji120)));
     }
 
     @Test

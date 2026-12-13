@@ -149,7 +149,7 @@ class UpdateSolutionApiIT {
                 .containsExactly("UNPUBLISH:" + WRITER_ID);
         assertThat(db.queryForList("select count(*) from ticket_decision where ticket_id = ?", Integer.class, draft))
                 .containsExactly(0);
-        assertAudit("START", draft, old);
+        assertAudit("CREATE", draft, old);
     }
 
     @Test
@@ -283,7 +283,7 @@ class UpdateSolutionApiIT {
 
         assertThat(statusOf(draft)).isEqualTo("DRAFT");
         assertThat(count(
-                        "select count(*) from audit_log_entry where target_id = ? and details->>'operation' = 'SUBMIT'",
+                        "select count(*) from audit_log_entry where target_id = ? and details->>'step' = 'SUBMIT'",
                         draft))
                 .isZero();
     }
@@ -425,7 +425,7 @@ class UpdateSolutionApiIT {
                 .andExpect(status().isNoContent());
 
         List<String> details = db.queryForList(
-                "select details::text from audit_log_entry where action = 'SOLUTION_UPDATE' and target_id = ?",
+                "select details::text from audit_log_entry where action = 'SOLUTION_VERSION_CHANGE' and target_id = ?",
                 String.class,
                 draft);
         assertThat(details).hasSize(2);
@@ -464,12 +464,12 @@ class UpdateSolutionApiIT {
         });
     }
 
-    private void assertAudit(String operation, UUID ticket, UUID replaces) {
+    private void assertAudit(String step, UUID ticket, UUID replaces) {
         List<Map<String, Object>> rows = db.queryForList(
-                "select actor_id, details::text as details from audit_log_entry where action = 'SOLUTION_UPDATE'"
-                        + " and target_type = 'TICKET' and target_id = ? and details->>'operation' = ?",
+                "select actor_id, details::text as details from audit_log_entry where action = 'SOLUTION_VERSION_CHANGE'"
+                        + " and target_type = 'TICKET' and target_id = ? and details->>'step' = ?",
                 ticket,
-                operation);
+                step);
         assertThat(rows).hasSize(1);
         assertThat(rows.getFirst().get("actor_id")).isNotNull();
         assertThat((String) rows.getFirst().get("details"))

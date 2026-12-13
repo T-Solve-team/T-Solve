@@ -38,7 +38,7 @@ side effects", gives the reasons.
 AC-001.26, .28, .32, .33 are ✓ (DataPlaneRolesIT, WorkspaceProvisioningIT, TenantBootstrapCliIT). The ✗ entries are outside this PR.
 
 ## Issues
-None blocking. Informational: BUG-441 has no test named with its id. The existing ITs that were red in CI serve as its
+None blocking. Informational: BUG-464 has no test named with its id. The existing ITs that were red in CI serve as its
 regression check (user's call). `SharedDatabaseOwnerInitializer` switches any future Spring IT on `APP_DB` to the owner role.
 
 ## Test Report

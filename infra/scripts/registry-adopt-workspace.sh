@@ -172,7 +172,7 @@ if [[ -n "$existing_row" ]]; then
     exit 0
 fi
 
-# New server (BUG-434): nothing has migrated DB_NAME yet, or a bootstrap stopped before the tenant_identity row.
+# New server (BUG-465): nothing has migrated DB_NAME yet, or a bootstrap stopped before the tenant_identity row.
 db_state() {
     local state
     state="$(PGPASSWORD="$db_password" "${compose[@]}" exec -T -e PGPASSWORD db \

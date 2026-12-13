@@ -4,8 +4,15 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import vn.tsolve.common.workspace.WorkingHoursSettings;
 
 @Entity
 @Table(name = "workspace")
@@ -31,19 +38,59 @@ public class WorkspaceInfo {
     @Column(name = "token_expiry_date")
     private LocalDate tokenExpiryDate;
 
+    // AC-016.11: Working hours (KAN-507), one window for every working weekday.
+    @Column(name = "work_start", nullable = false)
+    private LocalTime workStart;
+
+    @Column(name = "work_end", nullable = false)
+    private LocalTime workEnd;
+
+    // WH2: DayOfWeek names joined by commas, Monday first.
+    @Column(name = "work_weekdays", nullable = false, length = 62)
+    private String workWeekdays;
+
+    @Column(name = "work_time_zone", nullable = false, length = 64)
+    private String workTimeZone;
+
     protected WorkspaceInfo() {}
 
     // KAN-349: no Jira credential is stored; changeset 043 cleared the old service account columns.
     public WorkspaceInfo(UUID id, String companyName, String jiraSiteAddress, String jiraCloudId) {
+        this(id, companyName, jiraSiteAddress, jiraCloudId, WorkingHoursSettings.DEFAULT);
+    }
+
+    public WorkspaceInfo(
+            UUID id,
+            String companyName,
+            String jiraSiteAddress,
+            String jiraCloudId,
+            WorkingHoursSettings workingHours) {
         this.id = id;
         this.companyName = companyName;
         this.jiraSiteAddress = jiraSiteAddress;
         this.jiraCloudId = jiraCloudId;
+        changeWorkingHours(workingHours);
     }
 
     /** Settings (UC-11): only the company name changes; the site and its cloud id stay (GBR-24). */
     public void rename(String companyName) {
         this.companyName = companyName;
+    }
+
+    /** AC-007.1, AC-016.9: the update stores new Working hours; the caller has validated them. */
+    public void changeWorkingHours(WorkingHoursSettings workingHours) {
+        this.workStart = workingHours.start();
+        this.workEnd = workingHours.end();
+        // The settings hold an EnumSet copy, so the names come Monday first (AC-016.10).
+        this.workWeekdays =
+                workingHours.weekdays().stream().map(DayOfWeek::name).collect(Collectors.joining(","));
+        this.workTimeZone = workingHours.timeZone().getId();
+    }
+
+    public WorkingHoursSettings workingHours() {
+        EnumSet<DayOfWeek> weekdays = EnumSet.noneOf(DayOfWeek.class);
+        Arrays.stream(workWeekdays.split(",")).map(DayOfWeek::valueOf).forEach(weekdays::add);
+        return new WorkingHoursSettings(workStart, workEnd, weekdays, ZoneId.of(workTimeZone));
     }
 
     public UUID getId() {

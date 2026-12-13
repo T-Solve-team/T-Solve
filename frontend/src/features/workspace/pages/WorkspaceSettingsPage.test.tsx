@@ -83,6 +83,14 @@ describe('WorkspaceSettingsPage', () => {
         HttpResponse.json({
           companyName: 'Example Company',
           jiraSiteUrl: 'https://company.atlassian.net',
+          jiraAppConnected: false,
+          jiraAppTokenReceivedAt: null,
+          workingHours: {
+            start: '08:00',
+            end: '17:00',
+            weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+            timeZone: 'Asia/Ho_Chi_Minh',
+          },
         }),
       ),
     );

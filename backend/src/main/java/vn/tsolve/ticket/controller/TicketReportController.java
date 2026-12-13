@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.ticket.dto.TicketReportRequest;
@@ -48,7 +47,7 @@ public class TicketReportController {
         if (actor == null) {
             throw new AccessDeniedException("Workspace Account required");
         }
-        reports.report(actor.id(), actor.roles().contains(Role.PROJECT_MANAGER), ticketId, request.reason());
+        reports.report(actor.id(), ticketId, request.reason());
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 }

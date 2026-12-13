@@ -17,6 +17,12 @@ describe('Workspace mock contracts', () => {
       jiraSiteUrl: SETUP.jiraSiteUrl,
       jiraAppConnected: false,
       jiraAppTokenReceivedAt: null,
+      workingHours: {
+        start: '08:00',
+        end: '17:00',
+        weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+        timeZone: 'Asia/Ho_Chi_Minh',
+      },
     });
     expect(await getWorkspace()).toEqual(info);
     const changed = await updateWorkspace({

@@ -754,3 +754,39 @@ Decisions with their options: `iteration-4/decisions.md`. Paths: `…/` is `back
 - Empty Workspace (no embeddings): every line has `rank` null and `noSourceRate` is 1, a valid report, not a failure.
 - `RAG_EVAL_K` below `CHATBOT_SOURCE_LIMIT`: the run cannot start (AC-015.5), so recall stays computable. Decided in
   planning (builder check).
+
+## Knowledge gap signal (change of 2026-12-11, STORY-018, KAN-550)
+
+`ChatbotKnowledgeGapEvent` (`vn.tsolve.chatbot.answer.event`) is on main and `knowledge-gap`'s `ChatbotGapListener`
+(AFTER_COMMIT) consumes it; nothing in `chatbot` publishes it yet (audit 10/12 F-1). This change adds the publisher.
+
+### Flow
+- `ChatbotAnswerServiceImpl.answer(...)` already holds the retrieval vector and both `NO_SOURCE` paths (no source
+  kept; the model declined or did not cite). Both go through `save(...)`, which runs one `TransactionTemplate`.
+- `save(...)` gets the event's inputs (vector, source, project, asker) only for a `NO_SOURCE` outcome. After
+  `answers.flush()` and `turn.record(...)`, still inside the transaction, it calls
+  `ApplicationEventPublisher.publishEvent(new ChatbotKnowledgeGapEvent(saved.getId(), saved.getQuestion(), vector,
+  departmentIds, projectId, source, saved.getCreatedAt()))`. A rolled-back row (deadline passed in `save`) commits
+  nothing, so the AFTER_COMMIT listener never runs (AC-018.1, AC-018.4).
+- `GREETING`, `OFF_TOPIC`, `INJECTION`, `ANSWERED`, an ask that fails before `save` (MSG06, timeout, 400) and a rating
+  publish nothing (AC-018.4).
+- `departmentIds` (AC-018.3, decision 11/12: Department `public_id`): web — the asker's Department public id,
+  read through an existing `identity` service interface (add a narrow read-only method there only if none exists);
+  Jira App — the Project's Department public id through the existing project/identity service the Chatbot already
+  calls for `isActive` / `nearestInProjectDepartment`. No Department → `List.of()`. Never the numeric `department.id`.
+- `projectId`: the Project public id on the Jira App path, null on the web; `source` `WEB` / `JIRA_APP`.
+
+### Key Decisions
+- Publish in the storing transaction, not after it: the listener's AFTER_COMMIT phase gives "only when stored" for
+  free, and no outbox table is added.
+- AC-018.5: a listener failure after commit must not change the stored row or the response. The IT registers a
+  throwing AFTER_COMMIT listener and asserts the ask still answers `NO_SOURCE` and the row stays; if Spring rethrows
+  from `afterCommit`, the Chatbot catches it around the publish's commit, without logging the event.
+- AC-018.6: no log line with the question or the vector; the event's `toString` is never logged.
+
+### Tests
+- `ChatbotAnswerServiceImplTest`: `publishesOneEventForNoSource_AC_018_1` (both NO_SOURCE paths, web and Jira App),
+  `eventCarriesStoredFields_AC_018_2`, `departmentIdsArePublicIds_AC_018_3` (web, Jira App, none → empty),
+  `publishesNoEventForOtherOutcomes_AC_018_4` (each outcome, a failed ask, a rating), `noQuestionOrVectorInLog_AC_018_6`.
+- One IT (shared container, existing chatbot IT base): ask → `NO_SOURCE` → a `knowledge_gap_signal` row is stored by
+  the real listener (AC-018.1), and a throwing listener leaves the answer and response unchanged (AC-018.5).

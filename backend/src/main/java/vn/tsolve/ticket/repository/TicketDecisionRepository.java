@@ -2,6 +2,7 @@ package vn.tsolve.ticket.repository;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -66,6 +67,26 @@ public interface TicketDecisionRepository extends JpaRepository<TicketDecision, 
                                    or (n.decided_at = d.decided_at and n.ticket_decision_id > d.ticket_decision_id)))
             """, nativeQuery = true)
     Optional<String> findNewestNeedsUpdateReason(@Param("ticketId") UUID ticketId);
+
+    interface NeedsUpdateReasonRow {
+        UUID getTicketId();
+
+        String getFeedback();
+    }
+
+    /**
+     * The feedback of each given Ticket's newest decision when that decision is NEEDS_UPDATE, so a move that stored no
+     * decision of its own never shows an older move's reason; Tickets without one are omitted.
+     */
+    @Query(value = """
+            select d.ticket_id as "ticketId", d.feedback as "feedback"
+            from ticket_decision d
+            where d.ticket_id in (:ticketIds) and d.decision = 'NEEDS_UPDATE'
+              and not exists (select 1 from ticket_decision n where n.ticket_id = d.ticket_id
+                              and (n.decided_at > d.decided_at
+                                   or (n.decided_at = d.decided_at and n.ticket_decision_id > d.ticket_decision_id)))
+            """, nativeQuery = true)
+    List<NeedsUpdateReasonRow> findNewestNeedsUpdateReasons(@Param("ticketIds") Collection<UUID> ticketIds);
 
     interface HistoryRow {
         UUID getDecisionId();

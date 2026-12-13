@@ -858,7 +858,9 @@ class GapReopenIT {
             };
         }
 
+        // Primary over ticket-repository's SolutionUseServiceImpl, the production port (Task 40).
         @Bean
+        @Primary
         GapSolutionLinks knowledgeGapReopenSolutionLinks() {
             return (accountId, solutionId) ->
                     SOLUTION_LINK_1.equals(solutionId) ? Optional.of("VPN Reconnect Solution") : Optional.empty();

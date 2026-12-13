@@ -174,7 +174,7 @@ class ProjectConnectionSecrecyTest {
                 .willReturn(json(statusesStatus, statusesStatus == 200 ? STATUSES_BODY : ERROR_BODY)));
         when(links.findLink("LEGACY"))
                 .thenReturn(Optional.of(
-                        new Link(new UUID(127, 10), 2, "Canonical", "LEGACY", "ACTIVE", null, null, CALLER, false)));
+                        new Link(new UUID(127, 10), 2L, "Canonical", "LEGACY", "ACTIVE", null, null, CALLER, false)));
 
         MvcResult result = mvc.perform(post("/api/v1/projects/connection-test")
                         .contentType(MediaType.APPLICATION_JSON)

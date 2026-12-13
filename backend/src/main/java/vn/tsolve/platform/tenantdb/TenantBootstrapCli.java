@@ -17,7 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Plain CLI (no Spring context) that {@code infra/scripts/registry-adopt-workspace.sh} runs on a new server (BUG-434):
+ * Plain CLI (no Spring context) that {@code infra/scripts/registry-adopt-workspace.sh} runs on a new server (BUG-465):
  * as the owner user it applies the tenant changelog to {@code DB_NAME}, writes {@code tenant_identity} and revokes the
  * runtime user's writes on it (AC-001.28). Safe to repeat. Prints only the last changeset id to stdout.
  */
@@ -79,7 +79,7 @@ public final class TenantBootstrapCli {
         String url = "jdbc:postgresql://" + host + ":" + port + "/" + database;
         String otherId = "tenant_identity in DB_NAME holds another Workspace id; nothing changed";
         try {
-            // Checked before the migration, so a refused database stays as it was (BUG-440).
+            // Checked before the migration, so a refused database stays as it was (BUG-463).
             try (Connection connection = DriverManager.getConnection(url, owner, password)) {
                 if (holdsAnotherId(connection, workspaceId)) {
                     return refuse(err, otherId);

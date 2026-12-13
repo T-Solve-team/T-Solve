@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -290,7 +291,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     private void refuseIfLinked(Link link, CallerDepartment department, UUID caller) {
         if (!"REMOVED".equals(link.status())
-                || link.departmentId() != department.departmentId()
+                || !Objects.equals(link.departmentId(), department.departmentId())
                 || (link.managerProtected() && !caller.equals(link.managerId()))) {
             throw conflict(link.departmentName());
         }
@@ -298,7 +299,9 @@ public class ProjectServiceImpl implements ProjectService {
 
     private BusinessRuleException conflict(String departmentName) {
         return new BusinessRuleException(
-                "MSG49", Map.of("tracker_name", TRACKER_NAME, "department_name", departmentName), "jiraProjectKey");
+                "MSG49",
+                Map.of("tracker_name", TRACKER_NAME, "department_name", departmentName == null ? "" : departmentName),
+                "jiraProjectKey");
     }
 
     // No transaction: the Jira read must not hold a connection (AC-005.18), and the link read is one statement.
@@ -329,7 +332,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (link == null) {
             return JiraProjectLink.AVAILABLE;
         }
-        boolean ownDepartment = link.departmentId() == department.departmentId();
+        boolean ownDepartment = Objects.equals(link.departmentId(), department.departmentId());
         if (ownDepartment && "ACTIVE".equals(link.status())) {
             return JiraProjectLink.THIS_DEPARTMENT;
         }
@@ -354,5 +357,11 @@ public class ProjectServiceImpl implements ProjectService {
         return projectRepository
                 .findByJiraProjectKeyAndStatus(jiraProjectKey, ProjectStatus.ACTIVE)
                 .map(Project::getPublicId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> findDepartmentPublicId(UUID projectId) {
+        return links.readProject(projectId).map(ProjectResponse::departmentId);
     }
 }

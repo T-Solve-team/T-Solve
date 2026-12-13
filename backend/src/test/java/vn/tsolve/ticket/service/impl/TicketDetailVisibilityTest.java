@@ -24,6 +24,7 @@ import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.ticket.dto.TicketReviewView.Project;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
@@ -31,6 +32,7 @@ import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.mapper.TicketReviewMapper;
+import vn.tsolve.ticket.repository.SolutionUseRepository;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
 import vn.tsolve.ticket.repository.TicketReportRepository;
@@ -57,14 +59,36 @@ class TicketDetailVisibilityTest {
     private TicketReportRepository reports;
 
     @Mock
+    private SolutionUseRepository uses;
+
+    @Mock
     private ScopeAccessService scopeAccess;
+
+    @Mock
+    private ProjectRoles projectRoles;
 
     private TicketReviewReadServiceImpl reads;
 
     @BeforeEach
     void service() {
         reads = new TicketReviewReadServiceImpl(
-                tickets, evidence, decisions, reports, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
+                tickets,
+                evidence,
+                decisions,
+                reports,
+                uses,
+                Mappers.getMapper(TicketReviewMapper.class),
+                new TicketOpenAccessImpl(tickets, scopeAccess, projectRoles));
+    }
+
+    @Test
+    void includesTheCountForTheStoredTicketId_AC_014_5() {
+        UUID publicId = UUID.randomUUID();
+        ticket(TicketStatus.PUBLISHED, null, publicId);
+        when(scopeAccess.canAccessDepartment(CALLER, DEPARTMENT)).thenReturn(true);
+        when(uses.countByTicketId(ID)).thenReturn(3L);
+
+        assertThat(reads.detail(Map.of(), CALLER, false, publicId).useCount()).isEqualTo(3L);
     }
 
     @ParameterizedTest(name = "AC-008.1 allows Department scope without Project access, manager = {0}")
@@ -81,6 +105,7 @@ class TicketDetailVisibilityTest {
         ticket(TicketStatus.PUBLISHED, CALLER);
         assertThatThrownBy(() -> reads.detail(projects(true), CALLER, manager, ID))
                 .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(uses);
     }
 
     @ParameterizedTest(name = "AC-008.2 lets the writer read {0} without Project access")
@@ -103,6 +128,7 @@ class TicketDetailVisibilityTest {
             mode = EnumSource.Mode.EXCLUDE)
     void nonPublishedProjectManager(TicketStatus status) {
         ticket(status, null);
+        when(tickets.isProjectManager(PROJECT, CALLER)).thenReturn(true);
         assertThat(reads.detail(projects(true), CALLER, true, ID).canDecide())
                 .isEqualTo(status == TicketStatus.PENDING_REVIEW);
         verifyNoInteractions(scopeAccess);
@@ -131,6 +157,25 @@ class TicketDetailVisibilityTest {
         var detail = reads.detail(Map.of(), CALLER, true, ID);
         assertThat(detail.ticketId()).isEqualTo(ID);
         assertThat(detail.canDecide()).isFalse();
+    }
+
+    @Test
+    void theWriterOfTheOpenNewVersionReadsTheOldTicket_AC_008_2_BUG_435() {
+        ticket(TicketStatus.UNPUBLISHED, null);
+        when(tickets.isOpenVersionWriter(ID, CALLER)).thenReturn(true);
+
+        var detail = reads.detail(Map.of(), CALLER, false, ID);
+
+        assertThat(detail.ticketId()).isEqualTo(ID);
+        assertThat(detail.canDecide()).isFalse();
+    }
+
+    @Test
+    void theWriterOfAClosedNewVersionIsDenied_AC_008_2() {
+        ticket(TicketStatus.UNPUBLISHED, null);
+        when(tickets.isOpenVersionWriter(ID, CALLER)).thenReturn(false);
+
+        assertThatThrownBy(() -> reads.detail(Map.of(), CALLER, false, ID)).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
@@ -171,6 +216,10 @@ class TicketDetailVisibilityTest {
     }
 
     private void ticket(TicketStatus status, UUID writerId) {
+        ticket(status, writerId, ID);
+    }
+
+    private void ticket(TicketStatus status, UUID writerId, UUID lookupId) {
         Ticket ticket = Ticket.imported(
                 "DETAIL-135",
                 PROJECT,
@@ -184,7 +233,7 @@ class TicketDetailVisibilityTest {
         ReflectionTestUtils.setField(ticket, "id", ID);
         ReflectionTestUtils.setField(ticket, "status", status);
         ReflectionTestUtils.setField(ticket, "writerId", writerId);
-        when(tickets.findForReviewDetail(ID)).thenReturn(Optional.of(ticket));
+        when(tickets.findForReviewDetail(lookupId)).thenReturn(Optional.of(ticket));
         var placement = new SpelAwareProxyProjectionFactory()
                 .createProjection(
                         Placement.class,

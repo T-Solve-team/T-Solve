@@ -54,8 +54,8 @@ class TenantBootstrapCliIT {
     }
 
     @Test
-    @DisplayName("BUG-434 AC-001.28 migrates an empty database, writes the identity and prints the last changeset id")
-    void migratesWritesIdentityAndPrintsChangesetId_BUG_434_AC_001_28() throws Exception {
+    @DisplayName("BUG-465 AC-001.28 migrates an empty database, writes the identity and prints the last changeset id")
+    void migratesWritesIdentityAndPrintsChangesetId_BUG_465_AC_001_28() throws Exception {
         Run run = bootstrap(WS_ID);
 
         assertThat(run.exit()).as(run.err()).isZero();
@@ -69,8 +69,8 @@ class TenantBootstrapCliIT {
 
     @Test
     @DisplayName(
-            "BUG-434 AC-001.28 edge 121 after the bootstrap DB_USER reads tenant_identity but gets 42501 on writes")
-    void runtimeUserCannotWriteIdentityAfterBootstrap_BUG_434_AC_001_28() throws Exception {
+            "BUG-465 AC-001.28 edge 121 after the bootstrap DB_USER reads tenant_identity but gets 42501 on writes")
+    void runtimeUserCannotWriteIdentityAfterBootstrap_BUG_465_AC_001_28() throws Exception {
         assertBootstraps(WS_ID);
 
         try (Connection app = appConnection()) {
@@ -171,8 +171,8 @@ class TenantBootstrapCliIT {
     }
 
     @Test
-    @DisplayName("BUG-440 AC-001.28 edge 123 another id in tenant_identity is refused before any migration runs")
-    void anotherIdentityIsRefusedBeforeAnyMigration_AC_001_28_edge_123_BUG_440() throws Exception {
+    @DisplayName("BUG-463 AC-001.28 edge 123 another id in tenant_identity is refused before any migration runs")
+    void anotherIdentityIsRefusedBeforeAnyMigration_AC_001_28_edge_123_BUG_463() throws Exception {
         assertBootstraps(OTHER_ID);
         // The runAlways changeset rewrites its row on every Liquibase run, so any migration changes this snapshot.
         List<String> before = changelogRuns();

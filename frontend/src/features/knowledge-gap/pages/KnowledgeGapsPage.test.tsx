@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -15,6 +15,8 @@ const EMPTY_PAGE: KnowledgeGapPage = {
   content: [],
   page: { size: 20, number: 0, totalElements: 0, totalPages: 0 },
 };
+
+const UNKNOWN_DEPARTMENT_ID = '00000000-0000-4000-8000-0000000000ff';
 
 function findSeededGap(id: string): KnowledgeGapDetail {
   const gap = knowledgeGapStore.gaps.find((item) => item.id === id);
@@ -313,6 +315,120 @@ describe('KnowledgeGapsPage', () => {
 
     expect(listRequests.length).toBeGreaterThan(0);
     expect(listRequests.some((url) => url.searchParams.has('departmentId'))).toBe(false);
+  });
+
+  it('drops an unknown departmentId from the URL and the request (BUG-447)', async () => {
+    const listRequests: URL[] = [];
+    let releaseDepartments: (() => void) | undefined;
+    const departmentsPending = new Promise<void>((resolve) => {
+      releaseDepartments = resolve;
+    });
+    const onRequest = ({ request }: { request: Request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
+    };
+    server.use(
+      http.get('*/api/v1/knowledge-gaps/departments', async () => {
+        await departmentsPending;
+        return undefined;
+      }),
+    );
+    server.events.on('request:start', onRequest);
+
+    try {
+      const unknownUrl = `/knowledge-gaps?departmentId=${UNKNOWN_DEPARTMENT_ID}&page=2`;
+      const { router, queryClient } = renderApp(unknownUrl, { role: 'KNOWLEDGE_MANAGER' });
+      const search = () => new URLSearchParams(router.state.location.search);
+
+      // While Departments are still loading, keep the URL param and do not drop it yet.
+      await waitFor(() => expect(listRequests.length).toBeGreaterThan(0), { timeout: 5000 });
+      expect(search().get('departmentId')).toBe(UNKNOWN_DEPARTMENT_ID);
+      expect(listRequests[0]?.searchParams.get('departmentId')).toBe(UNKNOWN_DEPARTMENT_ID);
+
+      releaseDepartments?.();
+
+      await waitFor(() => expect(search().has('departmentId')).toBe(false));
+      expect(search().has('page')).toBe(false);
+      expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(listRequests.at(-1)?.searchParams.has('departmentId')).toBe(false);
+      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
+
+      // Replacing the stale URL adds no history entry, so Back returns to the previous entry.
+      await act(() => router.navigate('/knowledge-gaps?status=CLOSED'));
+      await act(() => router.navigate(unknownUrl));
+      await waitFor(() => expect(search().has('departmentId')).toBe(false));
+      await act(() => router.navigate(-1));
+      expect(router.state.location.search).toBe('?status=CLOSED');
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    } finally {
+      releaseDepartments?.();
+      server.events.removeListener('request:start', onRequest);
+    }
+  });
+
+  it('drops departmentId when the Departments lookup fails (BUG-447)', async () => {
+    const listRequests: URL[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
+    };
+    server.use(http.get('*/api/v1/knowledge-gaps/departments', () => problem(500, 'MSG06')));
+    server.events.on('request:start', onRequest);
+
+    try {
+      const itUrl = `/knowledge-gaps?departmentId=${DEPARTMENT_IDS.it}&page=2`;
+      const { router, queryClient } = renderApp(itUrl, { role: 'KNOWLEDGE_MANAGER' });
+      const search = () => new URLSearchParams(router.state.location.search);
+
+      const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
+      expect(alert).toHaveTextContent(msg('MSG06'));
+      expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled();
+
+      await waitFor(() => expect(search().has('departmentId')).toBe(false));
+      expect(search().has('page')).toBe(false);
+      expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(listRequests.at(-1)?.searchParams.has('departmentId')).toBe(false);
+      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
+    } finally {
+      server.events.removeListener('request:start', onRequest);
+    }
+  });
+
+  it('keeps a known departmentId (BUG-447)', async () => {
+    const listRequests: URL[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
+    };
+    server.events.on('request:start', onRequest);
+
+    try {
+      const itUrl = `/knowledge-gaps?departmentId=${DEPARTMENT_IDS.it}`;
+      const { router, queryClient } = renderApp(itUrl, { role: 'KNOWLEDGE_MANAGER' });
+
+      await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
+      const departmentSelect = screen.getByRole('combobox', { name: 'Department' });
+      await waitFor(() => expect(departmentSelect).toBeEnabled());
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      expect(router.state.location.search).toBe(`?departmentId=${DEPARTMENT_IDS.it}`);
+      expect(screen.getByText('Total 2 items')).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'How to reset a shared mailbox' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'Configure SSO on Linux workstations' }),
+      ).toBeInTheDocument();
+      expect(listRequests.length).toBeGreaterThan(0);
+      expect(
+        listRequests.every((url) => url.searchParams.get('departmentId') === DEPARTMENT_IDS.it),
+      ).toBe(true);
+    } finally {
+      server.events.removeListener('request:start', onRequest);
+    }
   });
 
   it('AC-010.8 shows loading state then MSG_NEW_KG_4 when the list is empty (Edge 35)', async () => {

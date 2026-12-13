@@ -39,10 +39,10 @@ re-run the failed CI job so the `backend` check is green.
 | Id | State | Evidence |
 |----|-------|----------|
 | C1 CI red from the owner-role config | **closed** | `application-dev.yml:5-6` falls back to `DB_USER`. `UnsetLiquibaseUser` is an `ApplicationContextInitializer` in main `META-INF/spring.factories`. `SharedDatabaseOwnerInitializer` (test `spring.factories`) gives contexts on `APP_DB` the owner role. CI run 48584996656: TwoInstanceCallbackIT 22, IssueAssistContextIT 2, GapGroupingIT 10, GapSignalListenersIT 5, GapSignalStoreIT 4, KnowledgeGapSchemaIT 5, NeedsUpdateSignalIT 5, KeycloakSignInEndToEndIT 7, all with 0 errors |
-| C2 compensation stops at the first failing undo | **closed** | `WorkspaceProvisioningService.java:165-182` matches the card decision (Registry, pool, `remove` if step ≥ 5, drop; every step tried). `:136-148`: undo failures are suppressed on the step exception, and also on the lost-race refusal. Tests: `failingSignInRemovalLeavesNothingBehind_…_BUG_439` (no row, no email claim, no DB, no role, pool evicted; order recorded at `remove`: row gone, pool gone, DB still there), `everyUndoStepIsTriedWhenEarlierOnesFail_…_BUG_439`, `undoFailureIsSuppressedOnTheStepFailure_…_BUG_439` |
+| C2 compensation stops at the first failing undo | **closed** | `WorkspaceProvisioningService.java:165-182` matches the card decision (Registry, pool, `remove` if step ≥ 5, drop; every step tried). `:136-148`: undo failures are suppressed on the step exception, and also on the lost-race refusal. Tests: `failingSignInRemovalLeavesNothingBehind_…_BUG_462` (no row, no email claim, no DB, no role, pool evicted; order recorded at `remove`: row gone, pool gone, DB still there), `everyUndoStepIsTriedWhenEarlierOnesFail_…_BUG_462`, `undoFailureIsSuppressedOnTheStepFailure_…_BUG_462` |
 | I1 third `DB_NAME` owner refusal untested | **closed** (one point open) | `registry-adopt.test.sh` A20: exit 1, message, no CLI call, no changelog, no Registry row (developer: all checks passed; I did not re-run it). Still open: when `db_state`'s psql fails, `state` is empty and the script still prints "is not owned by DB_MIGRATION_USER" (`registry-adopt-workspace.sh:195-214`). Informational |
-| I2 CLI migrates before checking identity | **closed** | `TenantBootstrapCli.java:127-132` reads `tenant_identity` first; without the table, it still migrates (card decision). `anotherIdentityIsRefusedBeforeAnyMigration_…_BUG_440` compares the whole `databasechangelog`, which the runAlways changeset rewrites on every run, so the check is a real one |
-| I3 bug-log "Fixed in" empty | **closed** | BUG-414 and BUG-434 show `#508`. BUG-439/440/441 were added with `#508` |
+| I2 CLI migrates before checking identity | **closed** | `TenantBootstrapCli.java:127-132` reads `tenant_identity` first; without the table, it still migrates (card decision). `anotherIdentityIsRefusedBeforeAnyMigration_…_BUG_463` compares the whole `databasechangelog`, which the runAlways changeset rewrites on every run, so the check is a real one |
+| I3 bug-log "Fixed in" empty | **closed** | BUG-414 and BUG-465 show `#508`. BUG-462/463/464 were added with `#508` |
 | I4, I5, I6 | unchanged, informational | See attempt 1. I6: all four features are still `pending` |
 
 ## The two side effects of the C1 fix (card question)
@@ -98,7 +98,7 @@ None.
    C1 named KeycloakThemeIT and KeycloakFailurePlacementIT, so their green CI result is still pending.
 2. **`infra/scripts/registry-adopt-workspace.sh:195-214`**: an empty `state` (psql failed) still gives "is not owned by
    DB_MIGRATION_USER". Fix: check `[[ -n "$db_owner" ]]` first and say "could not read the state of DB_NAME" (I1 rest).
-3. **`docs/bug-log.md` BUG-441**: the test column lists existing ITs and no test named with `BUG_441`. The CLAUDE.md
+3. **`docs/bug-log.md` BUG-464**: the test column lists existing ITs and no test named with `BUG_464`. The CLAUDE.md
    rule asks for one. The ITs that were red in CI run 48571924734 do act as its regression check. Fix: accept this as an
    exception, or rename or add one small test. User's call.
 4. **`backend/src/test/java/vn/tsolve/support/SharedDatabaseOwnerInitializer.java:18`**: a Spring IT on `APP_DB` is moved

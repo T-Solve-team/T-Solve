@@ -42,6 +42,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.identity.dto.DirectoryAccount;
+import vn.tsolve.identity.service.AccountDirectory;
+import vn.tsolve.knowledgegap.service.AssigneeOption;
+import vn.tsolve.knowledgegap.service.KnowledgeGapAssignees;
 import vn.tsolve.notification.dto.NotificationStored;
 import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationTargetType;
@@ -532,6 +536,28 @@ class NotificationEmailOutboxIT {
         @Bean
         SwitchableOutbox switchableOutbox(EmailOutboxRepository repository, FixedWorkerTenantService tenants) {
             return new SwitchableOutbox(new EmailOutboxServiceImpl(repository, tenants, Clock.systemUTC()));
+        }
+
+        // Primary: stays the one used here once identity ships its adapter (knowledge-gap Task 22).
+        @Bean
+        @Primary
+        KnowledgeGapAssignees notificationSenderKnowledgeGapAssignees(AccountDirectory accounts) {
+            return new KnowledgeGapAssignees() {
+                @Override
+                public List<AssigneeOption> search(String q, int limit) {
+                    return List.of();
+                }
+
+                @Override
+                public boolean isEligible(UUID accountId) {
+                    if (accountId == null) {
+                        return false;
+                    }
+                    return accounts.findById(accountId)
+                            .map(DirectoryAccount::active)
+                            .orElse(false);
+                }
+            };
         }
     }
 }

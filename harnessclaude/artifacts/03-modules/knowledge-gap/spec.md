@@ -93,8 +93,8 @@ owner: BA
     all its signals (KG4).
   - AC-002.3: WHEN no topic reaches `KNOWLEDGE_GAP_JOIN_SIMILARITY`, THE backend SHALL create an open topic of the
     signal's Department (or "No Department") with the signal as its only signal, its vector as the centre, a signal
-    count of 1, no assignee, and as title the signal's text trimmed and cut to 120 characters with "…" added when
-    cut (KG4).
+    count of 1, no assignee, and as title the signal's text trimmed and, when longer than 120 characters, cut to
+    its first 119 characters followed by "…" (120 characters in all) (KG4).
   - AC-002.4: WHEN two topics reach the same highest similarity, THE backend SHALL add the signal to the topic
     created first.
   - AC-002.5: IF the job runs for a signal that is already grouped or no longer exists, THEN THE backend SHALL change
@@ -248,15 +248,18 @@ owner: BA
   - AC-010.2: WHEN `/knowledge-gaps` opens, THE web app SHALL list the topics of AC-003.1 in the server's order
     with title, Department (or "No Department"), status with a "Reopened" mark, signals of the last 30 days, total
     signals, last signal time, assignee and due date, an overdue due date shown as overdue.
+    Labels (agreed 11/12): the Department filter's empty choice "All Departments"; columns "Last 30 days",
+    "Total signals" and "Last signal"; the overdue mark "Overdue".
   - AC-010.3: WHEN the user changes the status filter (Open, Closed, All), "Assigned to me" or the Department filter, THE web app SHALL reload the list from page 0 with those filters and keep them in the URL.
   - AC-010.4: WHEN the user opens a topic, THE web app SHALL show its detail (AC-003.5): the examples with their
     kind and time, an Issue example's key as a link to its Issue Assist detail, and the link or previous link as a
-    link to the Solution (`/tickets/<id>`) or Wiki page.
+    link to the Solution (`/tickets/<id>`) or Wiki page. The detail offers a "Back to Knowledge gaps" link (label agreed 11/12).
   - AC-010.5: WHERE the user may assign the topic (AC-004.1), THE web app SHALL offer "Assign" with an assignee
     search (AC-004.4) and a required due date no earlier than today, and WHERE the user may rename it (AC-007.1),
     "Rename" with a 120-character limit.
   - AC-010.6: WHERE the user may close the open topic (AC-005.1), THE web app SHALL offer "Close" asking for a
-    Published Solution or a Wiki page to link, with no way to close without one.
+    Published Solution or a Wiki page to link, with no way to close without one. The dialog's tabs are "Solution", "Wiki page"
+    and "Paste a link" (OD4 C, labels agreed 11/12).
   - AC-010.7: IF an action answers an error, THEN THE web app SHALL show the error's message from the catalog
     (MSG01, MSG02, MSG04, MSG06, MSG08, `MSG_NEW_KG_1` to `MSG_NEW_KG_3`) and keep the dialog's input.
   - AC-010.8: IF the list or the detail fails to load, THEN THE web app SHALL show MSG06 with a retry, and IF the

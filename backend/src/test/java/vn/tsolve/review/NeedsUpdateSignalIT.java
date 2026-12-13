@@ -40,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.review.config.NeedsUpdateDefaults;
@@ -52,6 +53,7 @@ import vn.tsolve.review.service.SuggestionWrongMarks;
 import vn.tsolve.review.service.impl.NeedsUpdateSignalListener;
 import vn.tsolve.review.service.impl.NeedsUpdateSignalServiceImpl;
 import vn.tsolve.ticket.event.TicketsNeedUpdateEvent;
+import vn.tsolve.ticket.service.impl.TicketOpenAccessImpl;
 import vn.tsolve.ticket.service.impl.TicketReportServiceImpl;
 import vn.tsolve.ticket.service.impl.TicketTransitions;
 
@@ -64,6 +66,7 @@ import vn.tsolve.ticket.service.impl.TicketTransitions;
     NeedsUpdateSignalServiceImpl.class,
     NeedsUpdateSignalListener.class,
     TicketReportServiceImpl.class,
+    TicketOpenAccessImpl.class,
     TicketTransitions.class,
     NeedsUpdateSignalIT.TestConfig.class
 })
@@ -361,6 +364,11 @@ class NeedsUpdateSignalIT {
         @Bean
         ScopeAccessService scopeAccessService() {
             return mock(ScopeAccessService.class);
+        }
+
+        @Bean
+        ProjectRoles projectRoles() {
+            return mock(ProjectRoles.class);
         }
 
         @Bean

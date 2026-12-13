@@ -16,7 +16,7 @@ This is the per-feature record for `sdd.ts audit`. The full review of PR #508 (T
 
 ## Summary
 `TenantBootstrapCli` migrates a new `DB_NAME`, writes `tenant_identity` and revokes the runtime user's writes. The adopt
-script then adds the Registry row (BUG-434). Two attempt-1 findings are closed:
+script then adds the Registry row (BUG-465). Two attempt-1 findings are closed:
 - I2: the CLI now reads `tenant_identity` before it migrates (`TenantBootstrapCli.java:127-132`). A database that holds
   another id is refused without any change. A database without the table still migrates (card decision).
 - I1: `registry-adopt.test.sh` A20 covers the third-owner refusal.
@@ -25,8 +25,8 @@ script then adds the Registry row (BUG-434). Two attempt-1 findings are closed:
 
 | Criterion | Result | Detail |
 |-----------|--------|--------|
-| Functionality | pass | AC-001.28 (row written, then writes revoked; edge 123 refusal before migration), AC-001.32; BUG-434 |
-| Completeness | pass | Every criterion in the Covers list has a test; the new one is `anotherIdentityIsRefusedBeforeAnyMigration_AC_001_28_edge_123_BUG_440` |
+| Functionality | pass | AC-001.28 (row written, then writes revoked; edge 123 refusal before migration), AC-001.32; BUG-465 |
+| Completeness | pass | Every criterion in the Covers list has a test; the new one is `anotherIdentityIsRefusedBeforeAnyMigration_AC_001_28_edge_123_BUG_463` |
 | Correctness | pass | TenantBootstrapCliIT 7/7 and TenantBootstrapCliTest 16/16 (local, 5d1d99ab). Developer: `registry-adopt.test.sh` all checks passed |
 | Integration | pass | The CLI prints only the changeset id to stdout. The script passes secrets as `-e NAME` only (A19, now run last) |
 

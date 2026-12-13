@@ -11,6 +11,7 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
+import { DayOfWeek } from '../model';
 import type { WorkspaceInfo, WorkspaceSetupRequest, WorkspaceUpdateRequest } from '../model';
 
 export const getSetupWorkspaceResponseMock = (
@@ -18,6 +19,12 @@ export const getSetupWorkspaceResponseMock = (
 ): WorkspaceInfo => ({
   companyName: faker.string.alpha({ length: { min: 10, max: 20 } }),
   jiraSiteUrl: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  workingHours: {
+    start: faker.helpers.fromRegExp('^[0-9]{2}:[0-9]{2}$'),
+    end: faker.helpers.fromRegExp('^[0-9]{2}:[0-9]{2}$'),
+    weekdays: faker.helpers.arrayElements(Object.values(DayOfWeek)),
+    timeZone: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
   jiraAppConnected: faker.datatype.boolean(),
   jiraAppTokenReceivedAt: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -31,6 +38,12 @@ export const getGetWorkspaceResponseMock = (
 ): WorkspaceInfo => ({
   companyName: faker.string.alpha({ length: { min: 10, max: 20 } }),
   jiraSiteUrl: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  workingHours: {
+    start: faker.helpers.fromRegExp('^[0-9]{2}:[0-9]{2}$'),
+    end: faker.helpers.fromRegExp('^[0-9]{2}:[0-9]{2}$'),
+    weekdays: faker.helpers.arrayElements(Object.values(DayOfWeek)),
+    timeZone: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
   jiraAppConnected: faker.datatype.boolean(),
   jiraAppTokenReceivedAt: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -44,6 +57,12 @@ export const getUpdateWorkspaceResponseMock = (
 ): WorkspaceInfo => ({
   companyName: faker.string.alpha({ length: { min: 10, max: 20 } }),
   jiraSiteUrl: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  workingHours: {
+    start: faker.helpers.fromRegExp('^[0-9]{2}:[0-9]{2}$'),
+    end: faker.helpers.fromRegExp('^[0-9]{2}:[0-9]{2}$'),
+    weekdays: faker.helpers.arrayElements(Object.values(DayOfWeek)),
+    timeZone: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
   jiraAppConnected: faker.datatype.boolean(),
   jiraAppTokenReceivedAt: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + 'Z',

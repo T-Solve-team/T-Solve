@@ -13,11 +13,11 @@ import vn.tsolve.workspace.dto.WorkspaceUpdateRequest;
 
 class WorkspaceOpenApiTest {
     @Test
-    @DisplayName("AC-007.1 OpenAPI describes updateWorkspace with the company name only")
+    @DisplayName("AC-007.1 OpenAPI describes updateWorkspace with the company name and the optional Working hours")
     void describesUpdate() throws Exception {
         Schema<?> schema =
                 ModelConverters.getInstance().read(WorkspaceUpdateRequest.class).get("WorkspaceUpdateRequest");
-        assertThat(schema.getProperties()).containsOnlyKeys("companyName");
+        assertThat(schema.getProperties()).containsOnlyKeys("companyName", "workingHours");
         assertThat(schema.getRequired()).containsExactlyInAnyOrder("companyName");
         assertThat(schema.getProperties().get("companyName").getMaxLength()).isEqualTo(100);
         assertThat(WorkspaceController.class
@@ -28,11 +28,11 @@ class WorkspaceOpenApiTest {
     }
 
     @Test
-    @DisplayName("AC-005.1 OpenAPI describes the two required setup fields and no service account field")
+    @DisplayName("AC-005.1 OpenAPI describes the two required setup fields, optional Working hours, no service account")
     void describesSetup() throws Exception {
         Schema<?> schema =
                 ModelConverters.getInstance().read(WorkspaceSetupRequest.class).get("WorkspaceSetupRequest");
-        assertThat(schema.getProperties()).containsOnlyKeys("companyName", "jiraSiteUrl");
+        assertThat(schema.getProperties()).containsOnlyKeys("companyName", "jiraSiteUrl", "workingHours");
         assertThat(schema.getRequired()).containsExactlyInAnyOrder("companyName", "jiraSiteUrl");
         assertThat(schema.getProperties().get("companyName").getMaxLength()).isEqualTo(100);
         assertThat(schema.getProperties().get("jiraSiteUrl").getMaxLength()).isEqualTo(200);
@@ -44,14 +44,16 @@ class WorkspaceOpenApiTest {
     }
 
     @Test
-    @DisplayName("AC-006.2 AC-006.6 OpenAPI exposes the company, the site and the Jira App status, and getWorkspace")
+    @DisplayName("AC-006.2 AC-006.6 AC-016.1 OpenAPI exposes the company, the site, the Jira App status and the hours")
     void describesWorkspaceInfo() throws Exception {
         Schema<?> schema =
                 ModelConverters.getInstance().read(WorkspaceInfoResponse.class).get("WorkspaceInfo");
         assertThat(schema.getProperties())
-                .containsOnlyKeys("companyName", "jiraSiteUrl", "jiraAppConnected", "jiraAppTokenReceivedAt");
+                .containsOnlyKeys(
+                        "companyName", "jiraSiteUrl", "jiraAppConnected", "jiraAppTokenReceivedAt", "workingHours");
         assertThat(schema.getRequired())
-                .containsExactlyInAnyOrder("companyName", "jiraSiteUrl", "jiraAppConnected", "jiraAppTokenReceivedAt");
+                .containsExactlyInAnyOrder(
+                        "companyName", "jiraSiteUrl", "jiraAppConnected", "jiraAppTokenReceivedAt", "workingHours");
         assertThat(WorkspaceController.class
                         .getMethod("get")
                         .getAnnotation(Operation.class)
