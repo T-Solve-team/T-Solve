@@ -3265,3 +3265,6 @@
 {"ts":"2026-12-13T15:22:40.902Z","type":"feature-status","module":"project-integration","feature":"project-people-and-state","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T15:22:40.958Z","type":"feature-status","module":"project-integration","feature":"project-sync-listener","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T15:22:41.031Z","type":"feature-status","module":"project-integration","feature":"project-assist-ports","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:43:04.558Z","type":"feature-status","module":"workspace","feature":"working-hours-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:43:04.634Z","type":"feature-status","module":"workspace","feature":"working-hours-ports","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:43:04.708Z","type":"feature-status","module":"workspace","feature":"working-hours-screen","from":"evaluating","to":"passing"}
