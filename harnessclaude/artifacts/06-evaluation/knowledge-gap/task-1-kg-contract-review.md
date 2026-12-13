@@ -2,74 +2,45 @@
 module: knowledge-gap
 feature: kg-contract
 task: 1
-verdict: fail
-attempt: 1
-date: 2026-12-09
-reviewer: tsolve-reviewer
+verdict: pass
+attempt: 2
+date: 2026-12-13
+reviewer: harnessclaude-reviewer
 iteration: 1
 ---
 
 # Review: knowledge-gap — Task 1: OpenAPI contract for the Knowledge gap endpoints
 
-PR 478, `frontend/openapi/tsolve-api.yaml` (range `origin/main...HEAD`, 3 commits).
+Final module evaluation (KAN-552) on current `origin/main` (69b25102), worktree `kan-552-eval`. Judged against
+`harnessclaude/artifacts/03-modules/knowledge-gap/spec.md` only; earlier verdicts were not copied.
 
 ## Summary
-The contract matches the spec and the plan in names, fields, nullability and status codes. One description in the
-list endpoint states the wrong ordering (it contradicts AC-003.4) and would mislead the backend task that implements
-it. Three smaller points are low or informational. Verdict CHANGES: fix the description, then merge.
+Re-check of the contract on current main. The seven paths, operationIds, request/response schemas and status codes match Interface Contracts. Both findings of attempt 1 are fixed: the list description now states the AC-003.4 order (`frontend/openapi/tsolve-api.yaml:3972-3973`, "signal count of the last 30 days (highest first), then last signal time (newest first), then id") and says a `size` above 100 is read as 100, not refused. The generated client is in sync (`generate:api` no diff). A contract task owns no acceptance criterion of its own; the criteria it serves (STORY-003/004/005/007) are covered by the backend and screen tests below.
+
+Verdict: **pass** — every in-scope criterion has a passing test, and there is no Critical or High finding.
 
 ## Criteria
 
 | Criterion | Result | Detail |
 |-----------|--------|--------|
-| Functionality | pass | 7 paths, methods and operationIds as the spec's REST list; request and response fields as Interface Contracts. |
-| Completeness | fail | All Task 1 names present; list ordering text wrong (Issue 1). |
-| Correctness | pass | `generate:api` leaves no diff; `format:check`, `typecheck`, `lint` exit 0. `test` and `build` not re-run locally (YAML + generated types only); PR CI pending. |
-| Integration | pass | Reuses `Page`/`Size` parameters, `PageMetadata`, the `Problem` response; same shape as `ReviewQueuePage`. |
-
-### Checks against the spec and plan
-- operationIds: `listKnowledgeGaps`, `getKnowledgeGap`, `listKnowledgeGapDepartments`, `searchKnowledgeGapAssignees`,
-  `assignKnowledgeGap`, `renameKnowledgeGap`, `closeKnowledgeGap` all present, exact. Tag `knowledge-gap` added.
-- Schemas: `KnowledgeGap`, `KnowledgeGapPage`, `KnowledgeGapDetail`, `KnowledgeGapExample`, `KnowledgeGapLink`,
-  `KnowledgeGapDepartment`, `KnowledgeGapAssignee`, `AssignKnowledgeGapRequest`, `RenameKnowledgeGapRequest`,
-  `CloseKnowledgeGapRequest` present; extras `KnowledgeGapStatus`, `KnowledgeGapPerson` are reasonable.
-- Fields: KnowledgeGap, Detail (createdAt, examples, closedAt, closedBy, link, reopenedAt, previousLink), Example
-  (text, kind, occurredAt, issueKey), requests (assigneeId + dueDate date; title max 120; linkType enum + linkId uuid)
-  match. Nullable fields are `required` and nullable (generated TS: `KnowledgeGapDepartment | null`,
-  `id: string | null`). Detail repeats the KnowledgeGap fields instead of `allOf` (drift risk only).
-- Department `id` nullable: yes (`type: [string, 'null']`); the schema serves both the filter option and the topic's
-  department, as the spec.
-- List parameters: `status` enum OPEN|CLOSED|ALL default OPEN, `assignedToMe` boolean, `departmentId` string
-  (uuid or `none`), `page`, `size` via the shared parameters (min 0; 1..100, default 20). `PagedModel` shape as other pages.
-- Status codes: list 400/401/403; departments 401/403; assignees 401/403; get 401/403/404; assignment
-  400/401/403/404/409; title 400/401/403/404 (no 409, AC-007 has none); close 400/401/403/404/409. They match
-  AC-003.8/.9/.10, 004.5-.8, 005.3-.5, 007.2-.3. All use `#/components/responses/Problem`.
-- Security: no per-operation `security` block, as every non-Forge path in the file.
+| Functionality | pass | Paths, methods, operationIds, fields and nullability as Interface Contracts. |
+| Completeness | pass | Attempt-1 Issue 1 (ordering text) and Issue 2 (size cap text) fixed. |
+| Correctness | pass | generate:api no diff; typecheck, lint, format pass. |
+| Integration | pass | Generated client used by the screen tests (83 passing). |
 
 ## Traceability
-`bun harnessclaude/hooks/sdd.ts trace knowledge-gap STORY-003 STORY-004 STORY-005 STORY-007 STORY-010` →
-**0/40 acceptance criteria have a test**. Expected for this task: Task 1 lists no test files (a contract only); the
-backend tasks 7 to 14 and the MSW task add the tests. Not a finding for this task, but the criteria stay uncovered
-until those land.
+`bun harnessclaude/hooks/sdd.ts trace knowledge-gap STORY-001 … STORY-010` → 73/74 (the 74th, AC-010.1, has tests outside the trace paths, see Task 16). Lines for this task:
+
+```
+No acceptance criterion belongs to this task (a contract task); see the traceability of Tasks 7 to 20.
+```
 
 ## Issues
-1. **Medium** — `frontend/openapi/tsolve-api.yaml:3813` (list `description`): "Ordered by last signal time, newest
-   first." AC-003.4 and design.md say: signal count of the last 30 days, highest first, then last signal time newest
-   first, then id. Fix: "Ordered by signal count of the last 30 days (highest first), then last signal time (newest
-   first), then id." Then `npm run generate:api` (the text is copied into `knowledge-gap.ts`).
-2. **Low** — `frontend/openapi/tsolve-api.yaml:3834` (`size` via shared `Size`, `maximum: 100`) vs the description
-   "`size` above 100 is capped" (AC-003.4 reads 101 as 100; only an invalid value is a 400, AC-003.10). A validator or
-   mock built from `maximum: 100` would reject 101. Fix: say in the description that `size` above 100 is read as 100,
-   and make sure the MSW handler (Task 16 to 20) does not reject it.
-3. **Low** — `frontend/openapi/tsolve-api.yaml:3828` (`departmentId`): free `string`, the UUID-or-`none` rule only in
-   the description. Fix (optional): add a `pattern`, or leave it, since the backend answers 400 MSG06 (AC-003.10).
-4. **Informational** — `RenameKnowledgeGapRequest.title` has no `minLength`: correct, AC-007.2 trims first and answers
-   MSG01 server side. `KnowledgeGapAssignee.fullName` is nullable and `email` has `format: email`: the spec says only
-   `{id, fullName, email}`; confirm with the identity data when the assignee search (Task 11) is built.
+1. Low (carried, optional) — `frontend/openapi/tsolve-api.yaml` `departmentId` stays a free string; the backend enforces UUID-or-`none` with 400 MSG06 (`GapListQuery.java:50-56`, `KnowledgeGapController.java:42-43` documents the pattern for springdoc). No action required.
+
+## Assumptions made
+- Tasks 21, 22 and 24 (kg-web-live, kg-adapter-identity, kg-adapter-wiki-links) are blocked on identity / wiki and out of scope. Their effects (assignee search and eligibility use the fail-closed stand-ins, Wiki-page closes answer `MSG_NEW_KG_3`, Department names fall back to the PM's membership names) are deferred and do not fail this task.
+- A criterion whose test is outside the module's trace paths but names the AC and passes counts as tested (AC-010.1).
 
 ## Test Report
-Ran in `frontend/` (the card gave no verify result; the code is the PR head, working tree clean):
-- `npm run generate:api` exit 0, no diff in `src/shared/api/generated`.
-- `npm run format:check` exit 0 · `npm run typecheck` exit 0 · `npm run lint` exit 0.
-- `npm run test` and `npm run build` not run locally; PR CI (`frontend-checks`, `frontend-tests`) pending at review time.
-- Assumption made: the generated client was only sanity-read (KnowledgeGap, KnowledgeGapDepartment, list params).
+See `task-1-kg-contract-test-report.md`. Task tests: `npm run generate:api` (no diff), `npm run typecheck`, `npm run lint`, `npm run format:check` — all passed.
