@@ -3244,3 +3244,5 @@
 {"ts":"2026-12-13T12:30:15.545Z","type":"feature-status","module":"tracker","feature":"countdown-reminder","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T12:30:15.621Z","type":"feature-status","module":"tracker","feature":"countdown-close","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T12:30:15.719Z","type":"feature-status","module":"tracker","feature":"countdown-job","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T14:38:47.071Z","type":"feature-status","module":"project-integration","feature":"project-settings-schema","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T14:38:47.143Z","type":"feature-status","module":"project-integration","feature":"project-settings-schema","from":"in-progress","to":"evaluating"}
