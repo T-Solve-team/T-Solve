@@ -43,10 +43,12 @@ import vn.tsolve.tracker.service.IssueAssistNotifier;
 import vn.tsolve.tracker.service.IssueHandover;
 import vn.tsolve.tracker.service.ProjectResolvers;
 import vn.tsolve.tracker.service.ResolverJiraAccounts;
+import vn.tsolve.workspace.hours.WorkspaceSuspensionImpl;
+import vn.tsolve.workspace.hours.WorkspaceWorkingHours;
 
 /**
- * Verifies the full application context wires project-integration's Issue Assist ports while starting without the
- * remaining optional identity-adapter, workspace or KAN-543 port beans (edge row 106, AC-022.7).
+ * Verifies the full application context wires project-integration's Issue Assist ports and the workspace ports
+ * while starting without the remaining optional identity-adapter or KAN-543 port beans (edge row 106, AC-022.7).
  */
 @SpringBootTest
 @TestPropertySource(
@@ -107,8 +109,13 @@ class IssueAssistContextIT {
                 .isInstanceOf(ProjectNeedsUpdateThresholds.class);
         assertThat(context.getBeansOfType(ResolverJiraAccounts.class)).isEmpty();
         assertThat(context.getBeansOfType(AutomaticCommentPoster.class)).isEmpty();
-        assertThat(context.getBeansOfType(WorkingHours.class)).isEmpty();
-        assertThat(context.getBeansOfType(WorkspaceSuspension.class)).isEmpty();
+        // workspace (KAN-542) now provides the Working hours and Suspended-state ports.
+        assertThat(context.getBeansOfType(WorkingHours.class).values())
+                .singleElement()
+                .isInstanceOf(WorkspaceWorkingHours.class);
+        assertThat(context.getBeansOfType(WorkspaceSuspension.class).values())
+                .singleElement()
+                .isInstanceOf(WorkspaceSuspensionImpl.class);
         assertThat(context.getBeansOfType(IssueAssistNotifier.class).values())
                 .singleElement()
                 .isInstanceOf(IssueAssistNotificationBridge.class);
@@ -175,8 +182,11 @@ class IssueAssistContextIT {
 
             assertThat(invoke(ports, "jiraAccountId", new Class<?>[] {UUID.class}, seededResolverId))
                     .isEqualTo(Optional.empty());
-            assertThat(invoke(ports, "workingHours", new Class<?>[] {})).isEqualTo(Optional.empty());
-            assertThat(invoke(ports, "isWorkspaceSuspended", new Class<?>[] {})).isEqualTo(false);
+            assertThat(invoke(ports, "workingHours", new Class<?>[] {}))
+                    .isEqualTo(Optional.of(context.getBean(WorkingHours.class)));
+            // The real WorkspaceSuspension refuses a thread with no Workspace bound (workspace AC-018.3).
+            assertThatCode(() -> invoke(ports, "isWorkspaceSuspended", new Class<?>[] {}))
+                    .hasRootCauseInstanceOf(NoTenantException.class);
             assertThatCode(() -> invoke(
                             ports,
                             "postAutomaticComment",

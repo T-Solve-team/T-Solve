@@ -3181,6 +3181,15 @@
 {"ts":"2026-12-11T15:20:43.446Z","type":"feature-status","module":"tracker","feature":"countdown-reminder","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T15:13:32.449Z","type":"feature-status","module":"tracker","feature":"countdown-job","from":"pending","to":"in-progress"}
 {"ts":"2026-12-11T15:06:38.659Z","type":"feature-status","module":"tracker","feature":"countdown-schedule","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T16:14:59.105Z","type":"feature-status","module":"workspace","feature":"working-hours-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-11T16:14:59.986Z","type":"feature-status","module":"workspace","feature":"working-hours-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T16:17:34.916Z","type":"commit-recorded","module":"workspace","repo":"default","sha":"002558d503aeb8ece120c40a85361e57f460656a"}
+{"ts":"2026-12-11T16:26:43.900Z","type":"feature-status","module":"workspace","feature":"working-hours-ports","from":"pending","to":"in-progress"}
+{"ts":"2026-12-11T16:26:44.796Z","type":"feature-status","module":"workspace","feature":"working-hours-ports","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T16:27:10.658Z","type":"commit-recorded","module":"workspace","repo":"default","sha":"3c02dc0951a96422b2b7cfb4b705489fff0cb8c8"}
+{"ts":"2026-12-12T18:41:17.509Z","type":"feature-status","module":"workspace","feature":"working-hours-screen","from":"pending","to":"in-progress"}
+{"ts":"2026-12-12T19:03:00.580Z","type":"feature-status","module":"workspace","feature":"working-hours-screen","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-12T19:03:01.150Z","type":"commit-recorded","module":"workspace","repo":"default","sha":"64af9f5e68759cf32281326307f95cd8daa9f6b0"}
 {"ts":"2026-12-11T19:12:42.097Z","type":"feature-status","module":"chatbot","feature":"knowledge-gap-signal","from":"evaluating","to":"passing"}
 {"ts":"2026-12-11T19:12:43.541Z","type":"feature-status","module":"dashboard-audit","feature":"tenant-audit-log","from":"evaluating","to":"passing"}
 {"ts":"2026-12-11T19:12:45.670Z","type":"feature-status","module":"be-foundation","feature":"audit-writer","from":"pending","to":"in-progress"}
@@ -3256,3 +3265,6 @@
 {"ts":"2026-12-13T15:22:40.902Z","type":"feature-status","module":"project-integration","feature":"project-people-and-state","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T15:22:40.958Z","type":"feature-status","module":"project-integration","feature":"project-sync-listener","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T15:22:41.031Z","type":"feature-status","module":"project-integration","feature":"project-assist-ports","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:43:04.558Z","type":"feature-status","module":"workspace","feature":"working-hours-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:43:04.634Z","type":"feature-status","module":"workspace","feature":"working-hours-ports","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:43:04.708Z","type":"feature-status","module":"workspace","feature":"working-hours-screen","from":"evaluating","to":"passing"}
