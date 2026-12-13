@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +41,8 @@ class OllamaLlmClientTest {
                 Duration.ofSeconds(5),
                 Duration.ofSeconds(5),
                 2,
-                Duration.ofSeconds(1));
+                Duration.ofSeconds(1),
+                new SimpleMeterRegistry());
         client = new OllamaLlmClient(http, "qwen-test", new ObjectMapper());
     }
 
@@ -71,11 +73,7 @@ class OllamaLlmClientTest {
                 List.of(new ChatMessage(Role.SYSTEM, "Be short"), new ChatMessage(Role.USER, "Hello")), null);
 
         assertThat(text).isEqualTo("Xin chào");
-        ollama.verify(
-                postRequestedFor(urlEqualTo("/api/chat"))
-                        .withRequestBody(
-                                equalToJson(
-                                        """
+        ollama.verify(postRequestedFor(urlEqualTo("/api/chat")).withRequestBody(equalToJson("""
                         {"model":"qwen-test","stream":false,
                          "messages":[{"role":"system","content":"Be short"},{"role":"user","content":"Hello"}]}
                         """)));
@@ -91,13 +89,9 @@ class OllamaLlmClientTest {
         String text = client.chat(List.of(new ChatMessage(Role.USER, "Draft")), schema);
 
         assertThat(text).isEqualTo("{\"symptoms\":\"Login fails\"}");
-        ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
-                .withRequestBody(equalToJson(
-                        """
+        ollama.verify(postRequestedFor(urlEqualTo("/api/chat")).withRequestBody(equalToJson("""
                         {"format":{"type":"object","properties":{"symptoms":{"type":"string"}}}}
-                        """,
-                        true,
-                        true)));
+                        """, true, true)));
     }
 
     @Test

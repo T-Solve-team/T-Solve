@@ -7,6 +7,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import vn.tsolve.common.workspace.WorkingHours;
+import vn.tsolve.common.workspace.WorkspaceSuspension;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.tracker.dto.AutoClose;
 import vn.tsolve.tracker.service.AutoCloseSettings;
@@ -30,6 +32,8 @@ class IssueAssistPorts {
     private final ObjectProvider<ProjectResolvers> projectResolvers;
     private final ObjectProvider<ResolverJiraAccounts> resolverJiraAccounts;
     private final ObjectProvider<AutomaticCommentPoster> automaticCommentPoster;
+    private final ObjectProvider<WorkingHours> workingHours;
+    private final ObjectProvider<WorkspaceSuspension> workspaceSuspension;
     private final ProjectRoles projectRoles;
 
     IssueAssistPorts(
@@ -37,11 +41,15 @@ class IssueAssistPorts {
             ObjectProvider<ProjectResolvers> projectResolvers,
             ObjectProvider<ResolverJiraAccounts> resolverJiraAccounts,
             ObjectProvider<AutomaticCommentPoster> automaticCommentPoster,
+            ObjectProvider<WorkingHours> workingHours,
+            ObjectProvider<WorkspaceSuspension> workspaceSuspension,
             ProjectRoles projectRoles) {
         this.autoCloseSettings = autoCloseSettings;
         this.projectResolvers = projectResolvers;
         this.resolverJiraAccounts = resolverJiraAccounts;
         this.automaticCommentPoster = automaticCommentPoster;
+        this.workingHours = workingHours;
+        this.workspaceSuspension = workspaceSuspension;
         this.projectRoles = projectRoles;
     }
 
@@ -77,5 +85,14 @@ class IssueAssistPorts {
             return;
         }
         log.info("Automatic comment not available yet for {}", issueKey != null ? issueKey : suggestionId);
+    }
+
+    Optional<WorkingHours> workingHours() {
+        return Optional.ofNullable(workingHours.getIfAvailable());
+    }
+
+    boolean isWorkspaceSuspended() {
+        WorkspaceSuspension suspension = workspaceSuspension.getIfAvailable();
+        return suspension != null && suspension.isSuspended();
     }
 }

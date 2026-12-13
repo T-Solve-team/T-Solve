@@ -96,6 +96,7 @@ export const getGetReviewTicketDetailResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
+  useCount: faker.number.int({ min: 0 }),
   canDecide: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   reports: faker.helpers.arrayElement([
     Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({

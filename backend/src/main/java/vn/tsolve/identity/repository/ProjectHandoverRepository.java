@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
@@ -38,7 +39,7 @@ public class ProjectHandoverRepository {
                        p.jira_project_key, d.name
                 FROM project_handover_pending h
                 JOIN project p ON p.public_id = h.project_id
-                JOIN department d ON d.department_id = p.department_id
+                LEFT JOIN department d ON d.department_id = p.department_id
                 WHERE h.event_at IS NULL
                 """,
                 Map.of(),
@@ -58,13 +59,13 @@ public class ProjectHandoverRepository {
                     project_key = :projectKey, department_name = :departmentName
                 WHERE project_handover_pending_id = :id
                 """,
-                Map.of(
-                        "recipients", new SqlArrayValue("uuid", recipients.toArray()),
-                        "message", message,
-                        "time", time.atOffset(ZoneOffset.UTC),
-                        "projectKey", waiting.projectKey(),
-                        "departmentName", waiting.departmentName(),
-                        "id", waiting.id()));
+                new MapSqlParameterSource()
+                        .addValue("recipients", new SqlArrayValue("uuid", recipients.toArray()))
+                        .addValue("message", message)
+                        .addValue("time", time.atOffset(ZoneOffset.UTC))
+                        .addValue("projectKey", waiting.projectKey())
+                        .addValue("departmentName", waiting.departmentName())
+                        .addValue("id", waiting.id()));
     }
 
     public List<UUID> readyIds() {

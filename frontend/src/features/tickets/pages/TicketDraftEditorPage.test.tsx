@@ -39,6 +39,7 @@ function makeOldTicket(): ReviewTicketDetail {
     },
     evidence: [],
     lastReviewComment: null,
+    useCount: 0,
     canDecide: false,
     reports: [
       {
@@ -84,6 +85,7 @@ function makeDraftTicket(overrides: Partial<ReviewTicketDetail> = {}): ReviewTic
     },
     evidence: [],
     lastReviewComment: null,
+    useCount: 0,
     canDecide: false,
     reports: [],
     version: 2,

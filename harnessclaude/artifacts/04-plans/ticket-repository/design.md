@@ -637,8 +637,8 @@ only the tasks named.
   (Finish) saves PROJECT for such a row, DEPARTMENT otherwise; CSV and manual entry keep the default. A request
   changing a PROJECT scope (ticket-review's approval) is refused by `Ticket.widenScope()` throwing MSG06 (AC-011.4).
 - **Report (STORY-012)** — `TicketReportController` `POST /api/v1/tickets/{ticketId}/reports` → `TicketReportService.report`:
-  validates the reason (400), loads the Ticket `FOR UPDATE` (404), checks Ticket Detail access with the same rule as
-  `reads.detail` (403), status Published (409), then inserts the report, moves it through `TicketTransitions`, stores a
+  validates the reason (400), loads the Ticket `FOR UPDATE` (404), checks Ticket Detail access with `TicketOpenAccess.mayOpen` (U1), the rule
+  `reads.detail` uses (403), status Published (409), then inserts the report, moves it through `TicketTransitions`, stores a
   NEEDS_UPDATE decision with the caller and the reason — one `@Transactional` method (AC-012.1–012.3). Access check
   before status, so a Resolver who may not open it learns nothing about its status.
 - **Update Solution (STORY-013)** — `UpdateSolutionController` (`POST /tickets/{id}/versions`, `PUT /tickets/{id}/draft`,
@@ -710,7 +710,7 @@ tasks named. AC-008.1 now settles T9 of the Change of 2026-12-07 as its option (
 | jira-app (AC-004.14) | calls `SolutionUseRecorder.recordResolverUse` and maps the exceptions to 409 MSG06 / 403 MSG08 |
 | dashboard-audit (DA13), knowledge-gap (AC-005.1) | read `SolutionUses` and `GapSolutionLinks`; their stand-ins give way to the beans of Task 40 |
 
-### Data model (one forward-only changeset `074-ticket-solution-use.sql`, author `ticket`, next free number at merge)
+### Data model (one forward-only changeset `078-ticket-solution-use.sql`, author `ticket`, next free number at merge)
 
 ```sql
 CREATE TABLE solution_use (
@@ -732,8 +732,12 @@ CHECK with `SOLUTION_UPDATE`; it fails if a row holds `SOLUTION_VERSION_CHANGE` 
 - **Access (AC-008.1, U1)** — `TicketOpenAccess.mayOpen(accountId, ticket)`: Published or Needs update → by
   `ticket.solutionScope`: DEPARTMENT → `ScopeAccessService.canAccessDepartment(accountId, project.departmentId)` (D54,
   read at every call); COMPANY → true for a caller with the Ticket Resolver or Project Manager role; PROJECT →
-  `ProjectRoles.isResolver || isProjectManager` on the Ticket's Project. Other statuses keep the writer / PM rule.
-  A Project with no Department keeps AC-008.3.
+  `ProjectRoles.isResolver || isProjectManager` on the Ticket's Project. Other statuses keep the writer / PM rule,
+  plus the writer of the Ticket's open new version (D49, AC-008.2 of 09/12), found with the same `replaces` lookup as
+  `versions` — so the update assignee (D47) reads the old Ticket's reports from the Draft editor (AC-013.13).
+  A Project with no Department keeps AC-008.3. Callers: `TicketReviewReadServiceImpl.detail` and `visibleVersions`,
+  `TicketReportServiceImpl.report` (replacing its own Department-only copy), `SolutionUseRecorder`, `GapSolutionLinks`.
+  Decided 09/12 after the Task 35 and Task 38 reviews.
 - **Uses (STORY-014)** — `SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses, GapSolutionLinks`:
   - `recordResolverUse`: find the Ticket (U2; unknown → `SolutionNotUsableException`), status Published or Needs
     update else `SolutionNotUsableException`, `mayOpen` else `ScopeAccessDeniedException`, then the upsert of U3

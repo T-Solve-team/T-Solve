@@ -161,7 +161,7 @@ describe('WorkspaceSetupPage', () => {
     },
   );
 
-  it('AC-009.5 sends the form, shows MSG05, refetches /me and opens User List', async () => {
+  it('AC-009.5 AC-017.2 sends the form with the default Working hours, shows MSG05 and opens User List', async () => {
     let body: unknown;
     server.use(
       http.post('*/api/v1/workspace/setup', async ({ request }) => {
@@ -176,7 +176,15 @@ describe('WorkspaceSetupPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe(paths.userList));
-    expect(body).toEqual(VALUES);
+    expect(body).toEqual({
+      ...VALUES,
+      workingHours: {
+        start: '08:00',
+        end: '17:00',
+        weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+        timeZone: 'Asia/Ho_Chi_Minh',
+      },
+    });
     expect(meCalls).toBe(2);
     expect(queryClient.getQueryData<Session>(SESSION_QUERY_KEY)?.workspaceReady).toBe(true);
     expect(await screen.findByRole('menu', { name: 'Main menu' })).toBeInTheDocument();
@@ -224,7 +232,7 @@ describe('WorkspaceSetupPage', () => {
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
   });
 
-  it('AC-009.7 disables Save while pending and sends once on a double click', async () => {
+  it('AC-009.7 AC-017.7 disables Save and the Working hours while pending and sends once on a double click', async () => {
     let finish: (() => void) | undefined;
     let calls = 0;
     const pending = new Promise<void>((resolve) => {
@@ -246,11 +254,106 @@ describe('WorkspaceSetupPage', () => {
       await user.dblClick(save);
       await waitFor(() => expect(save).toBeDisabled());
       expect(save).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByLabelText('From')).toBeDisabled();
+      expect(screen.getByRole('checkbox', { name: 'Monday' })).toBeDisabled();
       expect(calls).toBe(1);
     } finally {
       finish?.();
       await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     }
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+  });
+
+  // --- Working hours (STORY-017, KAN-507) ---
+
+  async function openSetup(user: ReturnType<typeof userEvent.setup>) {
+    renderApp(paths.workspaceSetup, { role: 'ADMIN' });
+    await fillForm(user);
+  }
+
+  it('AC-017.1 AC-009.2 shows the Working hours group, its help text, seven days in order and the zone select', async () => {
+    renderApp(paths.workspaceSetup, { role: 'ADMIN' });
+    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    expect(screen.getByRole('heading', { name: 'Working hours' })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'T-Solve counts waiting times, such as automatic closing, only in these hours.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toBeInTheDocument();
+    expect(screen.getByLabelText('To')).toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual(
+      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    );
+    expect(screen.getByRole('combobox', { name: 'Time zone' })).toBeInTheDocument();
+  });
+
+  it('AC-017.3 refuses To not later than From with MSG_NEW_WS_2 under To, without sending', async () => {
+    let calls = 0;
+    server.use(
+      http.post('*/api/v1/workspace/setup', () => {
+        calls++;
+        return HttpResponse.json(INFO);
+      }),
+    );
+    const user = userEvent.setup();
+    await openSetup(user);
+    // To 04:00 is earlier than From 08:00 (jsdom draws only the first options of the list).
+    await user.click(screen.getByLabelText('To'));
+    const [toOption] = (await screen.findAllByTitle('04:00')).reverse();
+    if (!toOption) throw new Error('The To list has no 04:00');
+    await user.click(toOption);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('To')).toHaveAccessibleDescription(
+        expect.stringContaining(msg('MSG_NEW_WS_2')),
+      ),
+    );
+    expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(VALUES.companyName);
+    expect(calls).toBe(0);
+  });
+
+  it('AC-017.4 refuses no working day with MSG_NEW_WS_3 under Working days, without sending', async () => {
+    let calls = 0;
+    server.use(
+      http.post('*/api/v1/workspace/setup', () => {
+        calls++;
+        return HttpResponse.json(INFO);
+      }),
+    );
+    const user = userEvent.setup();
+    await openSetup(user);
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
+      await user.click(screen.getByRole('checkbox', { name: day }));
+    }
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG_NEW_WS_3'))).toBeInTheDocument();
+    expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(VALUES.companyName);
+    expect(calls).toBe(0);
+  });
+
+  it('AC-017.5 shows a server MSG_NEW_WS_4 on workingHours.timeZone under Time zone and keeps the values', async () => {
+    server.use(
+      http.post('*/api/v1/workspace/setup', () =>
+        HttpResponse.json(
+          {
+            status: 400,
+            code: 'MSG_NEW_WS_4',
+            fieldErrors: [{ field: 'workingHours.timeZone', code: 'MSG_NEW_WS_4' }],
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await openSetup(user);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Time zone' })).toHaveAccessibleDescription(
+        expect.stringContaining(msg('MSG_NEW_WS_4')),
+      ),
+    );
+    expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(VALUES.companyName);
+    expect(screen.getByRole('checkbox', { name: 'Monday' })).toBeChecked();
   });
 });

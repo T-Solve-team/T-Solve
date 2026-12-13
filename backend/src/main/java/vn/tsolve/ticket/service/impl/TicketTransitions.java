@@ -35,7 +35,7 @@ public class TicketTransitions {
         } else if (!ids.isEmpty() && to == TicketStatus.UNPUBLISHED) {
             events.publishEvent(new TicketsUnpublishedEvent(ids));
         } else if (!ids.isEmpty() && to == TicketStatus.NEEDS_UPDATE) {
-            events.publishEvent(new TicketsNeedUpdateEvent(ids));
+            events.publishEvent(new TicketsNeedUpdateEvent(ids, at));
         }
         return ids;
     }

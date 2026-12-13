@@ -262,6 +262,7 @@ export function seedReviewTickets(): MockReviewTicket[] {
     workspaceId: REVIEW_WORKSPACE_ID,
     jiraStatus: 'Resolved',
     lastReviewComment: null,
+    useCount: 0,
     solution: {
       symptoms: ticket.title,
       rootCause: 'The client configuration was out of date.',

@@ -47,7 +47,7 @@ public class NeedsUpdateNotifier {
     public void onTicketsNeedUpdate(TicketsNeedUpdateEvent event) {
         try {
             newTransaction.executeWithoutResult(
-                    status -> notices.of(event.ticketIds()).forEach(this::send));
+                    status -> notices.of(event.ticketIds(), event.movedAt()).forEach(this::send));
         } catch (RuntimeException failure) {
             LOG.warn(
                     "Needs update notification failed for {} tickets ({})",

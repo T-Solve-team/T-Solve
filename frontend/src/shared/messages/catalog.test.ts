@@ -290,6 +290,13 @@ describe('message catalog', () => {
       'MSG_NEW_KG_2',
       'MSG_NEW_KG_3',
       'MSG_NEW_KG_4',
+      'MSG_NEW_TRIAGE_1',
+      'MSG_NEW_TRIAGE_2',
+      // workspace STORY-016, STORY-017 (KAN-507): Working hours, provisional until System_Messages numbers them.
+      'MSG_NEW_WS_1',
+      'MSG_NEW_WS_2',
+      'MSG_NEW_WS_3',
+      'MSG_NEW_WS_4',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();

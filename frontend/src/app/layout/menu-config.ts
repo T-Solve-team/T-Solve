@@ -55,6 +55,7 @@ const TRIAGE_HISTORY = {
   path: paths.triageHistory,
   icon: BranchesOutlined,
 };
+const ISSUE_ASSIST = { label: 'Issue Assist', path: paths.issueAssist, icon: BranchesOutlined };
 const WIKI = { label: 'Wiki', path: paths.wikiHome, icon: ReadOutlined };
 const KNOWLEDGE_CHATBOT = {
   label: 'Knowledge Chatbot',
@@ -67,14 +68,15 @@ const KNOWLEDGE_CHATBOT = {
  * Pre-filled; changes need a UI-decision change first (guideline 07 §5).
  */
 export const MENUS: Record<Role, readonly MenuEntry[]> = {
-  EMPLOYEE: [KNOWLEDGE_CHATBOT, WIKI],
-  TICKET_RESOLVER: [SOLUTIONS, KNOWLEDGE_GAPS],
+  EMPLOYEE: [KNOWLEDGE_CHATBOT, WIKI, ISSUE_ASSIST],
+  TICKET_RESOLVER: [SOLUTIONS, KNOWLEDGE_GAPS, ISSUE_ASSIST],
   PROJECT_MANAGER: [
     REVIEW,
     SOLUTIONS,
     KNOWLEDGE_GAPS,
     IMPORT_TICKETS,
     IMPORT_HISTORY,
+    ISSUE_ASSIST,
     // AC-004.5: no Triage History item while it is hidden (KAN-491)
     ...(TRIAGE_HISTORY_ENABLED ? [TRIAGE_HISTORY] : []),
     DASHBOARD,

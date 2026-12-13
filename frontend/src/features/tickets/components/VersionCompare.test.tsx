@@ -58,6 +58,7 @@ function detailFor(
     solution,
     evidence: [],
     lastReviewComment: null,
+    useCount: 0,
     canDecide: false,
     version,
     replacesTicketId: version > 1 ? (versions[version - 2]?.ticketId ?? null) : null,

@@ -17,10 +17,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.integration.KnowledgeGapSolutionLinksAdapter;
 import vn.tsolve.knowledgegap.service.GapDepartmentNames;
 import vn.tsolve.knowledgegap.service.GapSolutionLinks;
 import vn.tsolve.knowledgegap.service.GapWikiLinks;
@@ -81,14 +83,16 @@ class GapPortsBootIT {
         @Test
         void startsWithoutPortBeansAndUsesFailClosedDefaults_AC_005_3() {
             assertThat(context.getBeansOfType(KnowledgeGapAssignees.class)).isEmpty();
-            assertThat(context.getBeansOfType(GapSolutionLinks.class)).isEmpty();
+            // KnowledgeGapSolutionLinksAdapter bridges GapSolutionLinks to ticket-repository (Task 23, BUG-444).
+            assertThat(context.getBeansOfType(GapSolutionLinks.class).values())
+                    .singleElement()
+                    .isInstanceOf(KnowledgeGapSolutionLinksAdapter.class);
             assertThat(context.getBeansOfType(GapWikiLinks.class)).isEmpty();
             assertThat(context.getBeansOfType(GapWorkspaceZone.class)).isEmpty();
             assertThat(context.getBeansOfType(GapDepartmentNames.class)).isEmpty();
 
             assertThat(ports.searchAssignees("a", 20)).isEmpty();
             assertThat(ports.isEligibleAssignee(UUID.randomUUID())).isFalse();
-            assertThat(ports.solution(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
             assertThat(ports.wikiPage(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
             assertThat(ports.workspaceZone()).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
         }
@@ -133,9 +137,7 @@ class GapPortsBootIT {
 
         @Test
         void usesComponentScannedPortImplementationWhenPresent_AC_005_1() {
-            assertThat(context.getBeansOfType(GapSolutionLinks.class).values())
-                    .singleElement()
-                    .isInstanceOf(ComponentScannedGapSolutionLinks.class);
+            assertThat(context.getBean(GapSolutionLinks.class)).isInstanceOf(ComponentScannedGapSolutionLinks.class);
 
             assertThat(ports.solution(UUID.randomUUID(), UUID.randomUUID()))
                     .contains(ComponentScannedGapSolutionLinks.STUB_TITLE);
@@ -146,7 +148,9 @@ class GapPortsBootIT {
     }
 }
 
+/** Primary over the production adapter, so GapPorts picks this one. */
 @Component
+@Primary
 @ConditionalOnProperty(name = "tsolve.test.knowledge-gap.stub-solution-links", havingValue = "true")
 class ComponentScannedGapSolutionLinks implements GapSolutionLinks {
     static final String STUB_TITLE = "Published Solution from component scan";

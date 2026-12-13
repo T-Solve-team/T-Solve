@@ -256,12 +256,17 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
 
         try {
             ports.postAutomaticComment(row.getId(), issueKey);
-        } catch (RuntimeException e) {
+        } catch (JiraRejectedException e) {
+            String reason = jiraRefusedReason(e.getStatus());
+            log.warn("Dismiss duplicate comment failed for {}: {} (status {})", issueKey, reason, e.getStatus());
+            recordDuplicateActionFailed(issueKey, reason);
+            throw new IssueAssistActionException(Failure.JIRA_REFUSED, issueKey);
+        } catch (JiraUnavailableException e) {
             log.warn(
-                    "Dismiss duplicate automatic comment failed for {}: {} ({})",
+                    "Dismiss duplicate automatic comment unavailable for {}: {} (status {})",
                     issueKey,
                     REASON_JIRA_UNAVAILABLE,
-                    e.getClass().getSimpleName());
+                    e.getStatus() == 0 ? "none" : e.getStatus());
             recordDuplicateActionFailed(issueKey, REASON_JIRA_UNAVAILABLE);
             throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
         }
@@ -282,7 +287,15 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
         Instant now = clock.instant();
         TimelineEvent actionFailed = new TimelineEvent(
                 TimelineEventType.ACTION_FAILED, now, ActorType.SYSTEM, null, null, null, reason, null, null);
-        recorder.record(issueKey, null, null, List.of(actionFailed));
+        try {
+            recorder.record(issueKey, null, null, List.of(actionFailed));
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Failed to record {} for {} ({})",
+                    reason,
+                    issueKey,
+                    e.getClass().getSimpleName());
+        }
     }
 
     private static void requireValidIssueKey(String key, String label) {

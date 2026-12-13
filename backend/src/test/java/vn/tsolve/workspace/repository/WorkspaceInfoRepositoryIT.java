@@ -133,7 +133,12 @@ class WorkspaceInfoRepositoryIT {
                         "token_expiry_date:date:YES:-",
                         "singleton:boolean:NO:-",
                         // KAN-344, changeset 042 (AC-005.1, AC-011.8)
-                        "jira_cloud_id:character varying:YES:36");
+                        "jira_cloud_id:character varying:YES:36",
+                        // KAN-507, changeset 081 (AC-016.11)
+                        "work_start:time without time zone:NO:-",
+                        "work_end:time without time zone:NO:-",
+                        "work_weekdays:character varying:NO:62",
+                        "work_time_zone:character varying:NO:64");
         assertThat(db.queryForObject(
                         "SELECT conname FROM pg_constraint WHERE conrelid = 'workspace'::regclass AND contype = 'p'",
                         String.class))

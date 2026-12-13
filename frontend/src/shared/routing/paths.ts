@@ -34,6 +34,7 @@ export const paths = {
   knowledgeDashboard: '/dashboard', // 9.1
   auditLog: '/audit-log', // 9.2
   triageHistory: '/triage-history', // 10.1
+  issueAssist: '/issue-assist',
   wikiHome: '/wiki', // 11.1 (?space=&folder=)
   wikiDocument: (documentId: Id = ':documentId') => `/wiki/documents/${documentId}`, // 11.2
   wikiUpload: '/wiki/upload', // 11.4

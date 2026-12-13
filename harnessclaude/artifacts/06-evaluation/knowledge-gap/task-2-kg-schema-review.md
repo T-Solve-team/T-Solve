@@ -3,44 +3,47 @@ module: knowledge-gap
 feature: kg-schema
 task: 2
 verdict: pass
-attempt: 2
-date: 2026-12-09
+attempt: 3
+date: 2026-12-13
 reviewer: harnessclaude-reviewer
 iteration: 1
 ---
 
 # Review: knowledge-gap — Task 2: Schema, entities, repositories and settings
 
+Final module evaluation (KAN-552) on current `origin/main` (69b25102), worktree `kan-552-eval`. Judged against
+`harnessclaude/artifacts/03-modules/knowledge-gap/spec.md` only; earlier verdicts were not copied.
+
 ## Summary
-Attempt 2, commit `24f1845f` on top of `59f0a9a4` (PR 479). The changeset matches the master design Data Model, is
-included after `073` and before the `053` installer, and has a single-line `--rollback` (no `$$`, no `-- Rollback`
-comment). The guard policy comes from the installer; the IT checks RLS plus one PERMISSIVE ALL `tenant_guard` policy on
-both tables in both tenant databases. Properties, yml and `.env.example` keys match the design. No logger and no
-question text in any main class. All five attempt-1 findings are fixed; no new finding.
+Tables `knowledge_gap_topic` and `knowledge_gap_signal` exist in both tenant databases with the columns, checks and the `(source_group, source_ref)` unique key of Interface Contracts; no asker column. Settings bind with the defaults 0.8 / 3 / 14 and refuse invalid values at start-up.
+
+Verdict: **pass** — every in-scope criterion has a passing test, and there is no Critical or High finding.
 
 ## Criteria
 
 | Criterion | Result | Detail |
 |-----------|--------|--------|
-| Functionality | pass | Columns, CHECKs, FK, UNIQUE (source_group, source_ref), generated `source_group`, 2 indexes as designed; `centre`, `vector`, `source_group` unmapped; entity has intention methods, no setters, no dead constructor. |
-| Completeness | pass | Task 2's ACs (AC-001.5, 001.6, 001.9, 002.8, 006.6) each have a test; the lock is proven by `findByIdForUpdateLocksTopicRowUntilCommit`. |
-| Correctness | pass | My run (`mvn verify`, selected classes, exit 0): KnowledgeGapPropertiesTest 16, GapVectorsTest 3, KnowledgeGapSchemaIT 5, 0 failures. |
-| Integration | pass | Properties are picked up by `@ConfigurationPropertiesScan`; no other module touched. |
+| Functionality | pass | Schema and settings as Interface Contracts, AC-002.8, AC-006.6. |
+| Completeness | pass | All four criteria tested. |
+| Correctness | pass | All tests pass. |
+| Integration | pass | Liquibase tenant changelog runs in every IT context (69 ITs). |
 
 ## Traceability
-`sdd.ts trace knowledge-gap STORY-001 STORY-002 STORY-006` after the rename: the false marks on AC-002.2 and AC-006.1 are
-gone (they belong to Tasks 6 and 12). Task 2's own ACs are covered; the other uncovered criteria belong to Tasks 4–15.
+`bun harnessclaude/hooks/sdd.ts trace knowledge-gap STORY-001 … STORY-010` → 73/74 (the 74th, AC-010.1, has tests outside the trace paths, see Task 16). Lines for this task:
+
+```
+✓ AC-001.5  backend/src/test/java/vn/tsolve/knowledgegap/service/impl/GapSignalServiceImplTest.java, backend/src/test/java/vn/tsolve/knowledgegap/GapSignalListenersIT.java, backend/src/test/java/vn/tsolve/knowledgegap/GapSignalStoreIT.java, backend/src/test/java/vn/tsolve/knowledgegap/repository/KnowledgeGapSchemaIT.java
+✓ AC-001.9  backend/src/test/java/vn/tsolve/knowledgegap/service/impl/GapListenersTest.java, backend/src/test/java/vn/tsolve/knowledgegap/service/impl/GapSignalServiceImplTest.java, backend/src/test/java/vn/tsolve/knowledgegap/repository/KnowledgeGapSchemaIT.java
+✓ AC-002.8  backend/src/test/java/vn/tsolve/knowledgegap/config/KnowledgeGapPropertiesTest.java
+✓ AC-006.6  backend/src/test/java/vn/tsolve/knowledgegap/config/KnowledgeGapPropertiesTest.java
+```
 
 ## Issues
-Attempt 1, all fixed in `24f1845f`:
-1. IT renamed to `mapsEntitiesAndTenantIsolation`, no AC-002.2 / AC-006.1 id.
-2. Public constructor of `KnowledgeGapTopic` removed.
-3. Extra finders and counters removed; the signal repository is now empty, the topic repository keeps `findByIdForUpdate`.
-4. Lock test uses a second connection with `FOR UPDATE NOWAIT` (SQLState 55P03), then succeeds after commit.
-5. AC id last in every test name.
+None. No Critical, High or Medium finding.
 
-Noted, not findings: no test that the yml keys and env names bind (only record defaults and `withPropertyValues`).
+## Assumptions made
+- Tasks 21, 22 and 24 (kg-web-live, kg-adapter-identity, kg-adapter-wiki-links) are blocked on identity / wiki and out of scope. Their effects (assignee search and eligibility use the fail-closed stand-ins, Wiki-page closes answer `MSG_NEW_KG_3`, Department names fall back to the PM's membership names) are deferred and do not fail this task.
+- A criterion whose test is outside the module's trace paths but names the AC and passes counts as tested (AC-010.1).
 
 ## Test Report
-Run by me at 23:21 with `D:\apache-maven-3.9.9\bin\mvn.cmd -B -q verify -Dtest=KnowledgeGapPropertiesTest,GapVectorsTest
--Dit.test=KnowledgeGapSchemaIT`: exit 0, reports show 16 + 3 unit and 5 IT, 0 failures, 0 skipped.
+See `task-2-kg-schema-test-report.md`. Task tests: KnowledgeGapSchemaIT (5), KnowledgeGapPropertiesTest (16), GapVectorsTest (3) — all passed.

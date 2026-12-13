@@ -92,7 +92,7 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         }
         transitions.move(List.of(old), TicketStatus.UNPUBLISHED, now);
         decisions.save(new TicketDecision(old.getId(), accountId, "UNPUBLISH", null, now));
-        audit(Operation.START, draft.getId(), old.getId());
+        audit(Step.CREATE, draft.getId(), old.getId());
         return new TicketVersionCreated(draft.getId());
     }
 
@@ -120,7 +120,7 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
                         request.resolutionSteps(),
                         request.workaround(),
                         request.scope()));
-        audit(Operation.SAVE, draft.getId(), draft.getReplacesTicketId());
+        audit(Step.SAVE, draft.getId(), draft.getReplacesTicketId());
     }
 
     @Override
@@ -150,7 +150,7 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         Instant now = clock.instant();
         transitions.move(List.of(draft), TicketStatus.PENDING_REVIEW, now);
         tickets.setReviewDueDate(draft.getId(), LocalDate.ofInstant(now, BUSINESS_ZONE));
-        audit(Operation.SUBMIT, draft.getId(), draft.getReplacesTicketId());
+        audit(Step.SUBMIT, draft.getId(), draft.getReplacesTicketId());
     }
 
     @Override
@@ -170,7 +170,7 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         tickets.delete(draft);
         tickets.flush();
         transitions.move(old, TicketStatus.NEEDS_UPDATE, clock.instant());
-        audit(Operation.ABANDON, draftStoredId, oldId);
+        audit(Step.ABANDON, draftStoredId, oldId);
     }
 
     @Override
@@ -222,20 +222,20 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
                 .orElse(false);
     }
 
-    private enum Operation {
-        START,
+    private enum Step {
+        CREATE,
         SAVE,
         SUBMIT,
         ABANDON
     }
 
-    /** One entry per operation with both Ticket ids and no Solution text (AC-013.17, T5). */
-    private void audit(Operation operation, UUID ticketId, UUID replacesTicketId) {
+    /** One entry per step with both Ticket ids and no Solution text (AC-013.17, U6). */
+    private void audit(Step step, UUID ticketId, UUID replacesTicketId) {
         Map<String, Object> details = new LinkedHashMap<>();
-        details.put("operation", operation.name());
+        details.put("step", step.name());
         details.put("ticketId", ticketId.toString());
         details.put("replacesTicketId", replacesTicketId == null ? null : replacesTicketId.toString());
-        audit.record(AuditAction.SOLUTION_UPDATE, TARGET_TYPE, ticketId, details);
+        audit.record(AuditAction.SOLUTION_VERSION_CHANGE, TARGET_TYPE, ticketId, details);
     }
 
     private static boolean isOpenVersionRace(Throwable error) {

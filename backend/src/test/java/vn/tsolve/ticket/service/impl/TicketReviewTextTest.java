@@ -2,6 +2,7 @@ package vn.tsolve.ticket.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -26,10 +27,12 @@ import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.mapper.TicketReviewMapper;
+import vn.tsolve.ticket.repository.SolutionUseRepository;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketEvidenceRepository;
 import vn.tsolve.ticket.repository.TicketReportRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.TicketOpenAccess;
 
 /** The text AI check reads, behind the same scope as the decisions (AC-015.7, AC-009.3). */
 @ExtendWith(MockitoExtension.class)
@@ -57,7 +60,13 @@ class TicketReviewTextTest {
     @BeforeEach
     void service() {
         reads = new TicketReviewReadServiceImpl(
-                tickets, evidence, decisions, reports, Mappers.getMapper(TicketReviewMapper.class), scopeAccess);
+                tickets,
+                evidence,
+                decisions,
+                reports,
+                mock(SolutionUseRepository.class),
+                Mappers.getMapper(TicketReviewMapper.class),
+                mock(TicketOpenAccess.class));
     }
 
     @Test
