@@ -8,6 +8,8 @@ import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 import vn.tsolve.identity.signin.port.ProvisioningWiring;
@@ -30,6 +32,16 @@ public class ProvisioningLock {
     private static final String LOCK_TIMEOUT = "120s";
 
     private final DataSource dataSource;
+
+    @Autowired
+    ProvisioningLock(BeanFactory beanFactory) {
+        // registryDataSource is not an autowire candidate (RegistryDataSourceConfig); look it up by name when present
+        // so the lock runs unbound on the Registry pool when tenant routing is on.
+        this(
+                beanFactory.containsBean("registryDataSource")
+                        ? beanFactory.getBean("registryDataSource", DataSource.class)
+                        : beanFactory.getBean(DataSource.class));
+    }
 
     public ProvisioningLock(DataSource dataSource) {
         this.dataSource = dataSource;

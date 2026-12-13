@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +20,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import vn.tsolve.common.tenant.NoTenantException;
 
 /**
  * The provisioning lock without a database (AC-001.59, review S3). The DataSource and Connection are mocks that record
@@ -133,6 +136,33 @@ class ProvisioningLockTest {
                 .isInstanceOf(IllegalStateException.class);
 
         verify(connection).rollback();
+    }
+
+    @Test
+    @DisplayName("AC-001.59 the lock runs unbound with routing on, on the Registry pool")
+    void runsUnboundOnRegistryPoolWhenRoutingIsOn_AC_001_59() throws SQLException {
+        DataSource primary = mock(DataSource.class);
+        when(primary.getConnection()).thenThrow(new NoTenantException("no workspace bound"));
+        DataSource registry = mock(DataSource.class);
+        when(registry.getConnection()).thenReturn(connection);
+
+        new ApplicationContextRunner()
+                .withPropertyValues(
+                        "spring.profiles.active=ops",
+                        "tsolve.keycloak-provisioning.admin-client-secret=fake-secret",
+                        "tsolve.keycloak-provisioning.google-client-id=fake-id",
+                        "tsolve.keycloak-provisioning.google-client-secret=fake-google-secret")
+                .withBean("dataSource", DataSource.class, () -> primary, bd -> bd.setPrimary(true))
+                .withBean("registryDataSource", DataSource.class, () -> registry)
+                .withUserConfiguration(ProvisioningLock.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(ProvisioningLock.class);
+                    String result = context.getBean(ProvisioningLock.class).runLocked(() -> "ok");
+                    assertThat(result).isEqualTo("ok");
+                });
+
+        verify(registry).getConnection();
+        verify(primary, never()).getConnection();
     }
 
     private int indexOf(String fragment) {
