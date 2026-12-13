@@ -324,6 +324,11 @@ export const MESSAGES = {
     type: 'inline',
     text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
   },
+  /** Provisional key (import-ticket-list STORY-019) until System_Messages numbers it: AI drafts nobody opened. */
+  MSG_NEW_IMPORT_1: {
+    type: 'confirm',
+    text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+  },
   /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
   MSG144: {
     type: 'inline',

@@ -49,6 +49,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
   >([]);
   const selectedRowNos = selectedRows.map((row) => row.rowNo);
   const [isFillOpen, setIsFillOpen] = useState(false);
+  const [isAskingUnopened, setIsAskingUnopened] = useState(false);
   const [previewRow, setPreviewRow] = useState<ImportPreviewRowSummary | null>(null);
 
   // A double click reaches the handler twice before `isPending` renders: one Confirm only (AC-009.8).
@@ -243,7 +244,10 @@ function ImportPreview({ previewId }: { previewId: number }) {
                 validCount === 0 || isConfirmBlocked || remove.isPending || saveDraft.isPending
               }
               loading={confirm.isPending}
-              onClick={handleConfirm}
+              // Drafts nobody opened are published only after a question (AC-019.7).
+              onClick={() =>
+                aiDraftedNotOpenedCount > 0 ? setIsAskingUnopened(true) : handleConfirm()
+              }
             >
               {isJira ? 'Finish' : 'Confirm'}
             </Button>
@@ -280,6 +284,16 @@ function ImportPreview({ previewId }: { previewId: number }) {
           setPreviewRow(null);
           setIsFillOpen(false);
         }}
+      />
+      <ConfirmDialog
+        isOpen={isAskingUnopened}
+        code="MSG_NEW_IMPORT_1"
+        params={{ count: aiDraftedNotOpenedCount }}
+        onConfirm={() => {
+          setIsAskingUnopened(false);
+          handleConfirm();
+        }}
+        onCancel={() => setIsAskingUnopened(false)}
       />
       <ConfirmDialog
         isOpen={blocker.state === 'blocked'}

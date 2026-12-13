@@ -190,6 +190,13 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-019.7 holds MSG_NEW_IMPORT_1 with the spec text as a confirm message', () => {
+    expect(entry('MSG_NEW_IMPORT_1')).toEqual({
+      type: 'confirm',
+      text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+    });
+  });
+
   it('AC-015.5 AC-015.6 holds the AI check messages MSG_NEW_AI_REVIEW_1 and _2 until System_Messages numbers them', () => {
     expect(entry('MSG_NEW_AI_REVIEW_1')).toEqual({ type: 'inline', text: 'AI check unavailable' });
     expect(entry('MSG_NEW_AI_REVIEW_2')).toEqual({ type: 'inline', text: 'No issues found' });
@@ -268,6 +275,8 @@ describe('message catalog', () => {
       'MSG_NEW_5',
       'MSG_NEW_6',
       'MSG_NEW_7',
+      // import-ticket-list STORY-019: before Confirm or Finish with AI drafts not opened.
+      'MSG_NEW_IMPORT_1',
       'MSG_NEW_IDENTITY_1',
       'MSG_NEW_IDENTITY_2',
       // ticket-review STORY-015: AI check.

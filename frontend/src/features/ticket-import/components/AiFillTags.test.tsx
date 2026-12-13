@@ -5,12 +5,16 @@ import { server } from '@/mocks/server';
 import {
   createQueryClient,
   getImportPreview,
+  getImportPreviewRow,
+  getImportPreviewRows,
+  removeImportPreviewRows,
   startImportPreviewAiFill,
   type ImportPreviewRowResponse,
 } from '@/shared/api';
+import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { useImportPreviewRow } from '../hooks/useImportPreview';
-import { seedJiraPreview } from '../mocks/handlers';
+import { seedFileWithoutSolutions, seedJiraPreview } from '../mocks/handlers';
 import { AiFillTags, AiFindings } from './AiFillTags';
 
 const NOT_CHECKED = 'AI could not check this text; only the patterns were checked.';
@@ -97,6 +101,10 @@ describe('AI drafts on the Import Preview', () => {
 
   beforeEach(() => seedJiraPreview());
 
+  afterEach(() => {
+    server.events.removeAllListeners();
+  });
+
   async function openPreview() {
     renderApp('/import/preview?previewId=1', { role: 'PROJECT_MANAGER' });
     await screen.findByLabelText('Select row 1', undefined, { timeout: 5000 });
@@ -116,7 +124,9 @@ describe('AI drafts on the Import Preview', () => {
   /** The mock AI drafts one row per read of the Summary. */
   async function draftAllRows() {
     await startImportPreviewAiFill(1);
-    for (let i = 0; i < 3; i += 1) await getImportPreview(1);
+    let preview = await getImportPreview(1);
+    while (preview.aiFill?.status === 'RUNNING') preview = await getImportPreview(1);
+    return preview;
   }
 
   it('AC-019.5 AC-019.6 tags the row, opens its draft in fields and drops Not opened once opened', async () => {
@@ -159,6 +169,66 @@ describe('AI drafts on the Import Preview', () => {
     // The fields start from the first data they get, so it must not be the old row.
     await waitFor(() => expect(result.current.data).toBeDefined());
     expect(result.current.data).toMatchObject({ aiDrafted: true, status: 'VALID' });
+  });
+
+  function countConfirms() {
+    const confirms = { count: 0 };
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith('/previews/1/confirm')) confirms.count += 1;
+    });
+    return confirms;
+  }
+
+  it('AC-019.7 Finish asks about the drafts not opened: Cancel sends nothing, OK publishes', async () => {
+    await draftAllRows();
+    const confirms = countConfirms();
+    await openPreview();
+    const finish = screen.getByRole('button', { name: 'Finish' });
+
+    fireEvent.click(finish);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(
+      '3 AI-drafted row(s) have not been opened. Publish them anyway?',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(confirms.count).toBe(0);
+    expect(finish).toBeEnabled();
+    expect(rowOf(1)).toHaveTextContent('Valid');
+
+    fireEvent.click(finish);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    expect(await screen.findByText(msg('MSG32', { created: 3, skipped: 0 }))).toBeInTheDocument();
+    expect(confirms.count).toBe(1);
+  });
+
+  it('AC-019.7 Confirm of a file without Solutions asks the same', async () => {
+    seedFileWithoutSolutions();
+    const { content } = await getImportPreviewRows(1, { size: 100 });
+    const errorRows = content.filter((row) => row.status === 'ERROR').map((row) => row.rowNo);
+    await removeImportPreviewRows(1, { rowNumbers: errorRows });
+    const { aiDraftedNotOpenedCount = 0 } = await draftAllRows();
+    const confirms = countConfirms();
+    await openPreview();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(aiDraftedNotOpenedCount).toBeGreaterThan(0);
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      msg('MSG_NEW_IMPORT_1', { count: aiDraftedNotOpenedCount }),
+    );
+    expect(confirms.count).toBe(0);
+  });
+
+  it('AC-019.7 Finish does not ask once every draft was opened', async () => {
+    await draftAllRows();
+    for (const rowNo of [1, 2, 3]) await getImportPreviewRow(1, rowNo);
+    const confirms = countConfirms();
+    await openPreview();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+
+    await waitFor(() => expect(confirms.count).toBe(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('AC-019.5 AC-019.6 shows the tags and findings of a Removed row in the read-only popup', async () => {
