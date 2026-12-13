@@ -42,7 +42,7 @@ public class ProjectMemberRepository {
                         """
                         SELECT p.public_id, p.jira_project_key, d.name AS department_name, u.full_name, p.status
                         FROM project p
-                        JOIN department d ON d.department_id = p.department_id
+                        LEFT JOIN department d ON d.department_id = p.department_id
                         LEFT JOIN project_membership m
                             ON m.project_id = p.public_id AND m.role_in_project = 'PROJECT_MANAGER'
                         LEFT JOIN app_user u ON u.id = m.user_id

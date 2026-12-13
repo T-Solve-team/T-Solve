@@ -11,8 +11,11 @@ import type { ProjectStatus } from './projectStatus';
 export interface Project {
   /** Public id retained on reconnect. */
   projectId: string;
-  /** Caller's own Department public id. */
-  departmentId: string;
+  /**
+   * Caller's own Department public id; null while the Project has no Department (AC-015.2).
+   * @nullable
+   */
+  departmentId: string | null;
   /** Stored canonical Jira key. */
   jiraProjectKey: string;
   /** Saved unique selected status ids. */

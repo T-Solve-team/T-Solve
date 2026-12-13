@@ -21,7 +21,7 @@ public class ActiveJiraProjectsRepository implements ActiveJiraProjects {
                 """
                 SELECT p.public_id, p.jira_project_key, d.name AS department_name
                 FROM project p
-                JOIN department d ON d.department_id = p.department_id
+                LEFT JOIN department d ON d.department_id = p.department_id
                 WHERE p.status = 'ACTIVE'
                 ORDER BY p.jira_project_key
                 """,
