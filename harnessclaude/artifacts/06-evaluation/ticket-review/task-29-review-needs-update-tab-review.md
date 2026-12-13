@@ -4,72 +4,55 @@ feature: review-needs-update-tab
 task: 29
 verdict: pass
 attempt: 1
-date: 2026-12-08
-reviewer: harnessclaude-reviewer
+date: 2026-12-13
+reviewer: tsolve-code-reviewer
+iteration: 1
 ---
 
-# Review: ticket-review — Task 29: The Needs update tab in the web app (PR #447, KAN-548)
+# Review: ticket-review — Task 29: review-needs-update-tab
 
 ## Summary
-
-Pass (MERGE). The tab, table, Assign update and Still right dialogs, Withdraw, hooks, MSW handlers and the OpenAPI contract of Task 28 match AC-018.8–AC-018.10. Scope is the frontend on mocks: AC-018.2–AC-018.7 are backend criteria (Task 28) and are not claimed by this PR. No blocking finding. The contract is a sound base for Task 28, with the non-blocking notes below.
+Independent review of AC-018.8 to AC-018.10 at `main` `f6fcd12c` (PR #447, KAN-548). `NeedsUpdateTab` shows the Department filter, `NeedsUpdateTable` (the AC-018.1 fields, a link to Ticket Detail, MSG04 when empty, multi-select) and three actions: Assign update (`AssignUpdateModal`, one row, picker from `/assignees`), Still right (`StillRightModal`, required reason up to 1,000 characters) and Withdraw (generated `unpublishTickets` after MSG21). Success shows MSG_NEW_REVIEW_3, MSG_NEW_REVIEW_4 or MSG22, then the tab refreshes; a refusal shows its message (MSG06 when none) and refreshes. All three criteria are implemented and have tests that check them. Targeted tests: 16 (11 + 5), 0 failures; typecheck, eslint, prettier and `generate:api` (no diff) pass. No Critical or High finding; one Medium and three Low. **Verdict: pass.** This file replaces the merge-time review of PR #447 (same file name, `reviewer: harnessclaude-reviewer`, written before the backend of Task 28 existed; it stays in git history, `git show f6fcd12c:harnessclaude/artifacts/06-evaluation/ticket-review/task-29-review-needs-update-tab-review.md`). Its notes N1 (selection kept off-page), N2 (stale selection after a refusal) and N4 (no over-limit test) are fixed: see the tests "clears selection when changing pages", "drops a stale selected id after a refused action…" and "shows MSG02 and sends nothing when Still right reason exceeds 1,000 characters". N3 (refusal order) is settled by the backend (`refusesEveryDisallowedAssigneeAndChecksOrder_AC_018_3_E16`). N5 (duplicated UUID pattern and Department select) remains as Low 3.
 
 ## Criteria
 
 | Criterion | Result | Detail |
 |-----------|--------|--------|
-| Functionality | pass | AC-018.8: a row per Ticket with every AC-018.1 field and a Ticket Detail link (`NeedsUpdateTable.tsx`), MSG04 when empty. AC-018.9: Assign update (single row, picker from `/assignees`), Still right (required reason), Withdraw after MSG21, success message then refresh. AC-018.10: refusal shows the Problem message (MSG06 fallback) and refreshes in `onSettled`. |
-| Completeness | pass | All three ACs have named tests. Loading, error with retry, empty and double-submit states exist. Withdraw uses the generated `unpublishTickets`. |
-| Correctness | pass | Vitest of `src/features/review` and `src/shared/messages`: 20 files, 380 tests pass. `tsc --noEmit` 0, eslint 0, prettier check 0, `npm run generate:api` leaves a clean tree. |
-| Integration | pass | Contract matches spec "Interface Contracts" line 317 (routes, bodies, 204, `{count}`, history enum). Feature boundaries respected: `@/shared/*` only, TanStack Query through the generated hooks, `shared/ui` kit, MSG catalog. |
+| Functionality | pass | AC-018.8: `NeedsUpdateTable.tsx:11-83` shows ticket id with version, title (link to `paths.ticketDetail`), Project, writer, entered time, signals (reports, helpful rate with ratings, wrong marks), assignee and open-version status; `emptyCode="MSG04"`. AC-018.9: Assign update is enabled for exactly one selected row (`NeedsUpdateTab.tsx:77,119-124`), Still right and Withdraw for 1 to the selection limit; success handlers show MSG_NEW_REVIEW_3 (`AssignUpdateModal.tsx:58`), MSG_NEW_REVIEW_4 (`useNeedsUpdateActions.ts:44`) and MSG22 (`:61`), and `onSettled` invalidates the list, History and ticket queries. AC-018.10: the modals call `applyApiErrors` or `showMessage(error.code, …)`; Withdraw uses the global error toast; every action refreshes in `onSettled` on success and failure. |
+| Completeness | pass | AC-018.8 to .10, E19 (HTML reason as text), E21 (refused Withdraw) and the double-submit guard map to tests. The MSW handlers (`needs-update-handlers.ts`) run on the review store and the catalog has the two new messages. The tab has no route of its own; Task 30 mounts it. |
+| Correctness | pass | 16/16 tests. Typecheck, eslint and prettier pass. |
+| Integration | pass | Hooks call the generated client (`listNeedsUpdateTickets`, `listNeedsUpdateAssignees`, `assignUpdate`, `markStillRight`, `unpublishTickets`), whose contract matches the backend of Task 28. Sort keys (`enteredAt`, `sourceTicketId`, `title`, `project`) are the ones the backend accepts. Withdraw uses the existing Unpublish endpoint, which accepts Needs update tickets. |
 
-## Stage 1 — Spec compliance (STORY-018, this task)
+### Stage 1 — Spec compliance
 
 | # | Criterion | Status | Evidence |
 |---|-----------|--------|----------|
-| 1 | AC-018.8 | PASS | `NeedsUpdateTab.test.tsx:29` (fields, links, Department), `:55` (MSG04, retry) |
-| 2 | AC-018.9 | PASS | `NeedsUpdateTab.test.tsx:80,121,155,235`; `AssignUpdateModal.test.tsx:12,49,115` |
-| 3 | AC-018.10 | PASS | `NeedsUpdateTab.test.tsx:184,215`; `AssignUpdateModal.test.tsx:67,95` |
-| 4 | AC-018.1–018.7 | OUT OF SCOPE | Backend Task 28. Contract only: see Integration. `sdd.ts trace` shows ✗ for AC-018.2–018.7 until then. |
-
-## Lead decisions
-
-- Assignee fields `id, fullName, email`: accept. Follows `UserSummary`; the spec fixes no shape. Update the design sketch (`{accountId, name}`) so Task 28 does not follow the old one.
-- `helpfulRate` 0–1, nullable when `ratingCount` is 0: accept. Matches `DashboardFeedback`. The D-R3 threshold (0.5) is also a ratio. The UI rounds to a percent.
-- Selection: accept as a mock-level choice, but the code does not do "per page" as the PR body says (see N1).
-- Mock-only `NEEDS_UPDATE` status: accept. `MockTicketStatus` widens only the mock type; Ticket Detail maps it to `PUBLISHED` so the real `TicketStatus` enum is unchanged (`handlers.ts:227`). Revisit when ticket-repository adds the status (KAN-537).
-
-## Contract notes for Task 28
-
-- Sound: 204 for assign, `ReviewDecisionResult` for still-right, error order for assign, shared `Page`, `Size`, `Sort` parameters, validated sort fields, signals "since the last STILL_RIGHT" stated.
-- `department` is required in `NeedsUpdateTicketItem` but is not in AC-018.1 and the UI does not use it. Keep (cheap) or drop; the backend must fill it either way.
-- The `getReviewHistory` description no longer says UNPUBLISH and REPUBLISH return an empty page, while the spec Out of Scope still does. Restore that sentence or change the spec.
-- `ReviewHistoryItem.actorId` becomes nullable: a breaking change for any other consumer; typecheck passes here.
+| 1 | AC-018.8 | PASS | `NeedsUpdateTab.test.tsx` "lists Needs update tickets with AC-018.1 fields, Ticket Detail links, and Department filter"; "shows MSG04 when empty and recovers from query errors with retry" |
+| 2 | AC-018.9 | PASS | "assigns an update for one row, disables Assign update for multiple rows…"; "confirms Still right with a required reason, renders HTML reason as text (E19)…"; "withdraws selected tickets after MSG21 confirmation, shows MSG22, and refreshes"; "shows MSG02 and sends nothing when Still right reason exceeds 1,000 characters"; `AssignUpdateModal.test.tsx` (loads accounts, requires an assignee) |
+| 3 | AC-018.10 | PASS | "shows the Problem message (or MSG06 when none) and refreshes when Withdraw is refused (E21)" (409 and 403 cases); "shows the error message and refreshes when Still right is refused for a ticket with an open new version"; `AssignUpdateModal.test.tsx` "shows MSG06 when refused without a code, keeps the modal open, and refreshes the tab query" |
 
 ## Traceability
-
 ```
-✓ AC-018.1  NeedsUpdateTab.test.tsx
-✗ AC-018.2–AC-018.7  no test (backend Task 28)
-✓ AC-018.8  NeedsUpdateTab.test.tsx
-✓ AC-018.9  NeedsUpdateTab.test.tsx, AssignUpdateModal.test.tsx
-✓ AC-018.10 NeedsUpdateTab.test.tsx, AssignUpdateModal.test.tsx
-trace ticket-review (STORY-018): 4/10 acceptance criteria have a test
+  ✓ AC-018.8  frontend/src/features/review/pages/NeedsUpdateTab.test.tsx
+  ✓ AC-018.9  frontend/src/features/review/pages/NeedsUpdateTab.test.tsx, frontend/src/features/review/components/AssignUpdateModal.test.tsx
+  ✓ AC-018.10  frontend/src/features/review/pages/NeedsUpdateTab.test.tsx, frontend/src/features/review/components/AssignUpdateModal.test.tsx
+trace ticket-review (STORY-018): 10/10 acceptance criteria have a test
 ```
+AC-018.1 to AC-018.7 are Task 28's criteria (the trace for the story is shown whole).
 
 ## Issues
 
-Blocking: none.
+No Critical or High finding.
 
-Non-blocking:
-1. N1 `components/NeedsUpdateTable.tsx:127` — `preserveSelectedRowKeys: true` keeps off-page selections, contradicting "per page" in the PR body, and the user can submit ids they cannot see. Fix: drop it (and clear selection on page or sort change), or reword the PR.
-2. N2 `pages/NeedsUpdateTab.tsx:62` — after a refused Withdraw or Still right, selection is not reconciled with the refreshed list; the next attempt can hit 404 or 409 on stale ids. Fix: filter `selectedIds` against the new rows.
-3. N3 `mocks/needs-update-handlers.ts:237,285` — still-right and unpublish check 404, 403, 409 ticket by ticket, so the status depends on id order. The contract says the whole batch is validated; settle the order in Task 28.
-4. N4 `StillRightModal.tsx` — the 1,000-character limit (`rules.maxLength`) has no test; the E19 test covers only blank and HTML text. Add an over-limit case (MSG02).
-5. N5 `pages/NeedsUpdateTab.tsx:19` — `UUID_PATTERN` and the Department `Select` duplicate `ReviewQueueToolbar` and the queue page; the page also imports CSS modules of two other components. Extract when Task 30 touches these files.
+1. **MEDIUM (usability, AC-018.10): after a refused Assign update or Still right the dialog stays open, and the refresh may leave it unusable.** `AssignUpdateModal.tsx:68-70` and `StillRightModal.tsx:41-44` show the message and keep the dialog open; the refresh then removes a Ticket that is no longer in Needs update from the selection (`NeedsUpdateTab.tsx:56-60`), so `ticketId` becomes null or `ticketIds` empty and the OK button is disabled. The user must press Cancel, and the form still shows the old Ticket's picker. The spec only asks for the message and the refresh, and the test ("keeps the modal open") documents the choice, so this does not fail the task. Fix: close the dialog on a 404, 409 or 403 refusal (after the message), keep it open for a 400 that applyApiErrors maps to a field.
+2. **LOW (i18n): the labels "Assign update", "Still right", "Withdraw", "Department" and the dialog titles are literal strings in the components.** The spec quotes them and they have no MSG ids; add catalog entries only if the team wants one place.
+3. **LOW (duplication, N5 of the earlier review): `UUID_PATTERN` and the Department `Select` are repeated** in `NeedsUpdateTab.tsx:20-24,111-125`, `ReviewHistoryPage.tsx` and the queue toolbar, and the page imports the CSS modules of two other components. Extract a shared Department filter when one of these files is next changed.
+4. **LOW (UX): the Withdraw error path closes the dialog and relies on the global toast** (`NeedsUpdateTab.tsx:94-95`, `useNeedsUpdateActions.ts:55-65`). It works and has a test; it differs from the two modals, which handle their own errors. Fine; keep in mind when the toast layer changes.
 
-Not covered by a test: the Review History display of a NEEDS_UPDATE decision with a null actor (AC-018.6; backend plus Task 30 or a history test).
+Assumptions made (no user available):
+- "Withdraw (the existing Unpublish)" means the generated `unpublishTickets` call with MSG21 and MSG22; no new endpoint is expected.
+- The request body carries the raw reason; the server strips it (checked in Task 28).
+- Security: the reason and the Ticket titles render as React text nodes (E19 test with an HTML reason); no `dangerouslySetInnerHTML` in the files of this task.
 
 ## Test Report
-
-Run in this review: `npx vitest run src/features/review src/shared/messages` (20 files, 380 passed, 0 failed), `npx tsc --noEmit` (0), `npx eslint src/features/review src/shared/messages` (0), `npx prettier --check openapi src/features/review src/shared/messages` (0), `npm run generate:api` (0, no diff). The developer's full-suite result (135 files, 2133 tests) was not re-run, and no code changed after it. `npm run build` is left to CI. See `task-29-review-needs-update-tab-test-report.md`.
+See `task-29-review-needs-update-tab-test-report.md`. Summary: `NeedsUpdateTab.test.tsx` 11/11, `AssignUpdateModal.test.tsx` 5/5; typecheck, eslint, prettier pass; `generate:api` leaves no diff.
