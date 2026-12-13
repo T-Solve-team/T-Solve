@@ -2,7 +2,6 @@
 import { Button, Descriptions, Flex, Form, Input } from 'antd';
 import { useRef, useState } from 'react';
 import {
-  useGetImportPreviewRow,
   type ApiError,
   type FillSolutionRequest,
   type ImportPreviewRowResponse,
@@ -10,8 +9,13 @@ import {
 import { applyApiErrors, rules } from '@/shared/forms';
 import { showMessage } from '@/shared/messages';
 import { ConfirmDialog, ErrorState, FormField, FormModal, LoadingState } from '@/shared/ui';
-import { useFillPreviewSolution, usePublishPreviewRow } from '../hooks/useImportPreview';
+import {
+  useFillPreviewSolution,
+  useImportPreviewRow,
+  usePublishPreviewRow,
+} from '../hooks/useImportPreview';
 import { SECTIONS } from '../lib/import-row';
+import { AiFillTags, AiFindings } from './AiFillTags';
 import { jiraSnapshotItems } from './jira-snapshot';
 
 type SolutionValues = Omit<FillSolutionRequest, 'rowNumbers'>;
@@ -179,13 +183,14 @@ export function SolutionFormModal({
 }
 
 function RowFields({ previewId, rowNo }: { previewId: number; rowNo: number }) {
-  const row = useGetImportPreviewRow(previewId, rowNo);
+  const row = useImportPreviewRow(previewId, rowNo);
   if (row.isPending) return <LoadingState />;
   if (row.isError) return <ErrorState error={row.error} onRetry={() => void row.refetch()} />;
 
   const { data } = row;
   return (
     <Flex vertical gap="middle">
+      <AiFillTags row={data} />
       <Descriptions
         column={1}
         bordered
@@ -199,6 +204,7 @@ function RowFields({ previewId, rowNo }: { previewId: number; rowNo: number }) {
           ...jiraSnapshotItems(data),
         ]}
       />
+      <AiFindings row={data} />
       {/* Mounted once the row is read, so each field starts from the row's saved section (edge case 51). */}
       <SolutionFields values={data} />
     </Flex>

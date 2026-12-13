@@ -5,6 +5,7 @@ import { PAGE_SIZE } from '@/shared/lib';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { useImportPreviewRows } from '../hooks/useImportPreview';
 import { errorText, SECTIONS } from '../lib/import-row';
+import { AiFillTags } from './AiFillTags';
 
 function columns(
   onPreview: (row: ImportPreviewRowSummary) => void,
@@ -43,7 +44,18 @@ function columns(
         </Flex>
       ),
     },
-    { key: 'status', title: 'Result', width: 100, render: (_, row) => cells.tag(row.status) },
+    {
+      key: 'status',
+      title: 'Result',
+      width: 180,
+      ellipsis: false,
+      render: (_, row) => (
+        <Flex vertical align="start" gap="small">
+          {cells.tag(row.status)}
+          <AiFillTags row={row} />
+        </Flex>
+      ),
+    },
     {
       key: 'errors',
       title: 'Error details',
@@ -119,7 +131,7 @@ export function ImportPreviewTable({
           disabled: row.status === 'REMOVED',
         }),
       }}
-      scrollX={1508}
+      scrollX={1588}
     />
   );
 }

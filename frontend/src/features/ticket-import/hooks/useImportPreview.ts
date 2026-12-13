@@ -8,6 +8,7 @@ import {
   useConfirmImport,
   useFillImportPreviewSolution,
   useGetImportPreview,
+  useGetImportPreviewRow,
   useGetImportPreviewRows,
   usePublishImportPreviewRow,
   useRemoveImportPreviewRows,
@@ -47,6 +48,25 @@ export function useImportPreviewRows(previewId: number, page: number, isAiFillRu
     { page: page - 1, size: PAGE_SIZE },
     { query: { refetchInterval: isAiFillRunning ? AI_FILL_POLL_MS : false } },
   );
+}
+
+/**
+ * One row for its popup. Read again each time the popup opens, because AI fill can have drafted the row since, and
+ * never by itself while it is open: the fields keep what they started with. Reading an AI-drafted row marks it opened
+ * (AC-018.13), so the Summary and the rows are then read again.
+ */
+export function useImportPreviewRow(previewId: number, rowNo: number) {
+  const queryClient = useQueryClient();
+  const row = useGetImportPreviewRow(previewId, rowNo, {
+    query: { gcTime: 0, staleTime: Infinity },
+  });
+  const isAiDrafted = row.data?.aiDrafted === true;
+  useEffect(() => {
+    if (!isAiDrafted) return;
+    void queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(previewId) });
+    void queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(previewId) });
+  }, [isAiDrafted, previewId, rowNo, queryClient]);
+  return row;
 }
 
 /** Remove (AC-009.3): refetches the Summary and every page of rows. Errors: global toast. */
