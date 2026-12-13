@@ -1,0 +1,200 @@
+package vn.tsolve.project.service.impl;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
+import vn.tsolve.common.audit.AuditAction;
+import vn.tsolve.common.event.JiraSyncFinished;
+import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.notification.dto.NotificationTarget;
+import vn.tsolve.notification.dto.NotificationTargetType;
+import vn.tsolve.notification.dto.NotificationType;
+import vn.tsolve.notification.service.NotificationService;
+import vn.tsolve.platform.service.TenantAuditLog;
+import vn.tsolve.project.repository.ProjectSettingsRepository;
+import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
+import vn.tsolve.project.service.ProjectPeople;
+import vn.tsolve.tracker.dto.TrackerProjectList;
+import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
+import vn.tsolve.tracker.dto.TrackerProjectRef;
+import vn.tsolve.tracker.service.TrackerProjectService;
+
+/**
+ * Reconciles every {@code ACTIVE} Project's Department and default Resolver after each committed Jira synchronisation
+ * run (AC-015.1, AC-015.3, AC-015.4, AC-015.8, AC-020.3, AC-020.4).
+ */
+@Component
+public class ProjectSyncListener {
+    private static final Logger log = LoggerFactory.getLogger(ProjectSyncListener.class);
+    private static final String ACTOR_JIRA_SYNC = "Jira sync";
+    private static final String OPERATION_DEPARTMENT = "DEPARTMENT";
+    private static final String OPERATION_DEFAULT_RESOLVER_CLEARED = "DEFAULT_RESOLVER_CLEARED";
+    static final String DEFAULT_RESOLVER_CLEARED_TEXT =
+            "The default Resolver was cleared because they are no longer a Resolver of the Project";
+
+    private final TenantContext tenantContext;
+    private final TrackerProjectService trackerProjects;
+    private final ProjectSettingsRepository settings;
+    private final DepartmentDecider departmentDecider;
+    private final ProjectPeople people;
+    private final TenantAuditLog auditLog;
+    private final NotificationService notificationService;
+    private final TransactionTemplate writeTransaction;
+
+    public ProjectSyncListener(
+            TenantContext tenantContext,
+            TrackerProjectService trackerProjects,
+            ProjectSettingsRepository settings,
+            DepartmentDecider departmentDecider,
+            ProjectPeople people,
+            TenantAuditLog auditLog,
+            NotificationService notificationService,
+            PlatformTransactionManager transactionManager) {
+        this.tenantContext = tenantContext;
+        this.trackerProjects = trackerProjects;
+        this.settings = settings;
+        this.departmentDecider = departmentDecider;
+        this.people = people;
+        this.auditLog = auditLog;
+        this.notificationService = notificationService;
+        // REQUIRES_NEW ensures writes commit even when invoked from Spring's AFTER_COMMIT callback of an outer tx.
+        this.writeTransaction = new TransactionTemplate(transactionManager);
+        this.writeTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onJiraSyncFinished(JiraSyncFinished event) {
+        UUID workspaceId = event.workspaceId();
+        tenantContext.runIn(workspaceId, () -> reconcileWorkspace(workspaceId, event.runId()));
+    }
+
+    private void reconcileWorkspace(UUID workspaceId, UUID runId) {
+        TrackerProjectList jiraList = trackerProjects.listProjects();
+        boolean jiraAvailable = jiraList != null && jiraList.outcome() == Outcome.FOUND;
+        List<TrackerProjectRef> jiraProjects = jiraAvailable ? jiraList.projects() : List.of();
+        if (!jiraAvailable) {
+            log.warn("Jira project list unavailable for workspace {}; keeping stored Departments", workspaceId);
+        }
+
+        List<ProjectSettingsRow> activeProjects = settings.findActive();
+        List<DepartmentChange> departmentChanges = new ArrayList<>();
+        List<ResolverClearing> resolverClearings = new ArrayList<>();
+
+        for (ProjectSettingsRow row : activeProjects) {
+            if (jiraAvailable) {
+                String categoryId = categoryIdFor(row, jiraProjects).orElse(null);
+                UUID decidedDepartment =
+                        departmentDecider.decide(row.projectId(), categoryId).orElse(null);
+                if (!Objects.equals(decidedDepartment, row.departmentId())) {
+                    departmentChanges.add(new DepartmentChange(row.projectId(), row.departmentId(), decidedDepartment));
+                }
+            }
+
+            if (row.defaultResolverId() != null
+                    && !people.resolvers(row.projectId()).contains(row.defaultResolverId())) {
+                resolverClearings.add(new ResolverClearing(row.projectId(), row.defaultResolverId()));
+            }
+        }
+
+        int departmentsChanged = 0;
+        List<ClearedNotice> clearedNotices = List.of();
+        if (!departmentChanges.isEmpty() || !resolverClearings.isEmpty()) {
+            ApplySummary summary =
+                    writeTransaction.execute(status -> applyChanges(departmentChanges, resolverClearings));
+            if (summary != null) {
+                departmentsChanged = summary.departmentsChanged();
+                clearedNotices = summary.clearedNotices();
+            }
+        }
+
+        for (ClearedNotice notice : clearedNotices) {
+            notifyClearedDefaultResolver(runId, notice);
+        }
+
+        log.info(
+                "Processed Jira sync for workspace {}: {} Department(s) updated, {} default Resolver(s) cleared",
+                workspaceId,
+                departmentsChanged,
+                clearedNotices.size());
+    }
+
+    private ApplySummary applyChanges(
+            List<DepartmentChange> departmentChanges, List<ResolverClearing> resolverClearings) {
+        int departmentsChanged = 0;
+        for (DepartmentChange change : departmentChanges) {
+            if (settings.updateDepartment(change.projectId(), change.after()) > 0) {
+                departmentsChanged++;
+                Map<String, Object> detail = new LinkedHashMap<>();
+                detail.put("operation", OPERATION_DEPARTMENT);
+                detail.put("projectId", change.projectId());
+                detail.put("before", change.before());
+                detail.put("after", change.after());
+                auditLog.record(AuditAction.TRACKER_CONFIGURATION_CHANGE.name(), ACTOR_JIRA_SYNC, detail);
+            }
+        }
+
+        List<ClearedNotice> clearedNotices = new ArrayList<>();
+        for (ResolverClearing clearing : resolverClearings) {
+            if (settings.clearDefaultResolver(clearing.projectId(), clearing.previousResolverId()) > 0) {
+                Map<String, Object> detail = new LinkedHashMap<>();
+                detail.put("operation", OPERATION_DEFAULT_RESOLVER_CLEARED);
+                detail.put("projectId", clearing.projectId());
+                detail.put("before", clearing.previousResolverId());
+                auditLog.record(AuditAction.TRACKER_CONFIGURATION_CHANGE.name(), ACTOR_JIRA_SYNC, detail);
+                String title = settings.findJiraProjectKey(clearing.projectId())
+                        .filter(key -> !key.isBlank())
+                        .orElse(clearing.projectId().toString());
+                clearedNotices.add(new ClearedNotice(clearing.projectId(), title));
+            }
+        }
+
+        return new ApplySummary(departmentsChanged, List.copyOf(clearedNotices));
+    }
+
+    private void notifyClearedDefaultResolver(UUID runId, ClearedNotice notice) {
+        try {
+            Set<UUID> recipients = people.projectManagers(notice.projectId());
+            if (recipients.isEmpty()) {
+                return;
+            }
+            NotificationTarget target = new NotificationTarget(
+                    NotificationTargetType.PROJECT, notice.projectId().toString(), notice.title(), null, null, null);
+            notificationService.notify(
+                    recipients,
+                    NotificationType.DEFAULT_RESOLVER_CLEARED,
+                    target,
+                    DEFAULT_RESOLVER_CLEARED_TEXT,
+                    runId + ":" + notice.projectId());
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "Failed to notify Project Managers after clearing default Resolver for project {}",
+                    notice.projectId());
+        }
+    }
+
+    private Optional<String> categoryIdFor(ProjectSettingsRow row, List<TrackerProjectRef> jiraProjects) {
+        // category ids arrive with tracker W4
+        return Optional.empty();
+    }
+
+    private record DepartmentChange(UUID projectId, UUID before, UUID after) {}
+
+    private record ResolverClearing(UUID projectId, UUID previousResolverId) {}
+
+    private record ClearedNotice(UUID projectId, String title) {}
+
+    private record ApplySummary(int departmentsChanged, List<ClearedNotice> clearedNotices) {}
+}

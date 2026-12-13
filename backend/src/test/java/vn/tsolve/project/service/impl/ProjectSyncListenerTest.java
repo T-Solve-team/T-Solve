@@ -1,0 +1,384 @@
+package vn.tsolve.project.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.lang.reflect.Method;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import vn.tsolve.common.event.JiraSyncFinished;
+import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.notification.dto.NotificationTarget;
+import vn.tsolve.notification.dto.NotificationTargetType;
+import vn.tsolve.notification.dto.NotificationType;
+import vn.tsolve.notification.service.NotificationService;
+import vn.tsolve.platform.service.TenantAuditLog;
+import vn.tsolve.project.entity.ProjectStatus;
+import vn.tsolve.project.repository.ProjectSettingsRepository;
+import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
+import vn.tsolve.project.service.ProjectPeople;
+import vn.tsolve.tracker.dto.TrackerProjectList;
+import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
+import vn.tsolve.tracker.dto.TrackerProjectRef;
+import vn.tsolve.tracker.service.TrackerProjectService;
+
+@ExtendWith(MockitoExtension.class)
+class ProjectSyncListenerTest {
+    private static final UUID WORKSPACE = new UUID(542, 1);
+    private static final UUID RUN_ID = new UUID(542, 2);
+    private static final UUID PROJECT_A = new UUID(542, 101);
+    private static final UUID PROJECT_B = new UUID(542, 102);
+    private static final UUID DEPT_A = new UUID(542, 201);
+    private static final UUID DEPT_B = new UUID(542, 202);
+    private static final UUID PM_A = new UUID(542, 301);
+    private static final UUID PM_B = new UUID(542, 302);
+    private static final UUID STALE_RESOLVER = new UUID(542, 401);
+    private static final UUID ACTIVE_RESOLVER = new UUID(542, 402);
+    private static final TrackerProjectList FOUND_PROJECTS =
+            TrackerProjectList.found(List.of(new TrackerProjectRef("OPS", "Operations")));
+
+    @Mock
+    private TenantContext tenantContext;
+
+    @Mock
+    private TrackerProjectService trackerProjects;
+
+    @Mock
+    private ProjectSettingsRepository settings;
+
+    @Mock
+    private DepartmentDecider departmentDecider;
+
+    @Mock
+    private ProjectPeople people;
+
+    @Mock
+    private TenantAuditLog auditLog;
+
+    @Mock
+    private NotificationService notificationService;
+
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
+    @Mock
+    private TransactionStatus transactionStatus;
+
+    private Logger listenerLogger;
+    private ListAppender<ILoggingEvent> logAppender;
+    private ProjectSyncListener listener;
+
+    @BeforeEach
+    void setUp() {
+        listenerLogger = (Logger) LoggerFactory.getLogger(ProjectSyncListener.class);
+        logAppender = new ListAppender<>();
+        logAppender.start();
+        listenerLogger.addAppender(logAppender);
+
+        doAnswer(invocation -> {
+                    Runnable action = invocation.getArgument(1);
+                    action.run();
+                    return null;
+                })
+                .when(tenantContext)
+                .runIn(eq(WORKSPACE), any(Runnable.class));
+        lenient().when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
+
+        listener = new ProjectSyncListener(
+                tenantContext,
+                trackerProjects,
+                settings,
+                departmentDecider,
+                people,
+                auditLog,
+                notificationService,
+                transactionManager);
+    }
+
+    @AfterEach
+    void tearDown() {
+        listenerLogger.detachAppender(logAppender);
+    }
+
+    @Test
+    void updatesDepartmentAndRecordsAuditWhenDecidedDepartmentDiffers_AC_015_1_AC_015_3() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, null, null)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(settings.updateDepartment(PROJECT_A, DEPT_A)).willReturn(1);
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        Map<String, Object> expectedDetail = departmentDetail(PROJECT_A, null, DEPT_A);
+        InOrder order = inOrder(trackerProjects, transactionManager, settings, auditLog);
+        order.verify(trackerProjects).listProjects();
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(settings).updateDepartment(PROJECT_A, DEPT_A);
+        order.verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", expectedDetail);
+        order.verify(transactionManager).commit(transactionStatus);
+        verify(transactionManager, times(1)).getTransaction(any());
+        verifyNoInteractions(notificationService);
+        assertThat(logsAt(Level.INFO)).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
+                .contains(WORKSPACE.toString()));
+    }
+
+    @Test
+    void clearsDepartmentWhenDecidedDepartmentBecomesEmpty_AC_015_1_AC_015_3() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.empty());
+        given(settings.updateDepartment(PROJECT_A, null)).willReturn(1);
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        verify(settings).updateDepartment(PROJECT_A, null);
+        verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_A, DEPT_A, null));
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void skipsWriteAndAuditWhenDecidedDepartmentMatchesStored_AC_015_3() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive())
+                .willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null), activeRow(PROJECT_B, null, null)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.empty());
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        verify(settings, never()).updateDepartment(any(), any());
+        verify(settings, never()).clearDefaultResolver(any(), any());
+        verifyNoInteractions(auditLog, notificationService, transactionManager);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Outcome.class,
+            names = {"DENIED", "UNAVAILABLE"})
+    void keepsDepartmentsLogsWorkspaceIdOnlyAndStillClearsDefaultResolverWhenJiraFails_AC_015_4_AC_020_3(
+            Outcome failureOutcome) {
+        given(trackerProjects.listProjects()).willReturn(TrackerProjectList.failed(failureOutcome));
+        given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, STALE_RESOLVER)));
+        given(people.resolvers(PROJECT_A)).willReturn(Set.of(ACTIVE_RESOLVER));
+        given(settings.clearDefaultResolver(PROJECT_A, STALE_RESOLVER)).willReturn(1);
+        given(settings.findJiraProjectKey(PROJECT_A)).willReturn(Optional.of("OPS"));
+        given(people.projectManagers(PROJECT_A)).willReturn(Set.of(PM_A));
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        verifyNoInteractions(departmentDecider);
+        verify(settings, never()).updateDepartment(any(), any());
+        verify(settings).clearDefaultResolver(PROJECT_A, STALE_RESOLVER);
+        verify(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", clearedResolverDetail(PROJECT_A, STALE_RESOLVER));
+        verify(notificationService)
+                .notify(
+                        Set.of(PM_A),
+                        NotificationType.DEFAULT_RESOLVER_CLEARED,
+                        new NotificationTarget(
+                                NotificationTargetType.PROJECT, PROJECT_A.toString(), "OPS", null, null, null),
+                        ProjectSyncListener.DEFAULT_RESOLVER_CLEARED_TEXT,
+                        RUN_ID + ":" + PROJECT_A);
+        assertThat(logsAt(Level.WARN)).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage())
+                    .contains(WORKSPACE.toString())
+                    .doesNotContain(PROJECT_A.toString(), STALE_RESOLVER.toString(), failureOutcome.name());
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
+    void clearsStaleDefaultResolverAuditsAndNotifiesProjectManagersAfterCommit_AC_020_3() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive())
+                .willReturn(List.of(
+                        activeRow(PROJECT_A, DEPT_A, STALE_RESOLVER), activeRow(PROJECT_B, DEPT_B, ACTIVE_RESOLVER)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.of(DEPT_B));
+        given(people.resolvers(PROJECT_A)).willReturn(Set.of(ACTIVE_RESOLVER));
+        given(people.resolvers(PROJECT_B)).willReturn(Set.of(ACTIVE_RESOLVER));
+        given(settings.clearDefaultResolver(PROJECT_A, STALE_RESOLVER)).willReturn(1);
+        given(settings.findJiraProjectKey(PROJECT_A)).willReturn(Optional.of("OPS"));
+        given(people.projectManagers(PROJECT_A)).willReturn(Set.of(PM_A, PM_B));
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        NotificationTarget expectedTarget =
+                new NotificationTarget(NotificationTargetType.PROJECT, PROJECT_A.toString(), "OPS", null, null, null);
+        InOrder order = inOrder(trackerProjects, transactionManager, settings, auditLog, notificationService);
+        order.verify(trackerProjects).listProjects();
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(settings).clearDefaultResolver(PROJECT_A, STALE_RESOLVER);
+        order.verify(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", clearedResolverDetail(PROJECT_A, STALE_RESOLVER));
+        order.verify(transactionManager).commit(transactionStatus);
+        order.verify(notificationService)
+                .notify(
+                        Set.of(PM_A, PM_B),
+                        NotificationType.DEFAULT_RESOLVER_CLEARED,
+                        expectedTarget,
+                        ProjectSyncListener.DEFAULT_RESOLVER_CLEARED_TEXT,
+                        RUN_ID + ":" + PROJECT_A);
+        verify(settings, never()).clearDefaultResolver(eq(PROJECT_B), any());
+    }
+
+    @Test
+    void logsProjectIdOnlyAndContinuesNotifyingOtherProjectsWhenNotifyThrows_AC_020_4() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive())
+                .willReturn(List.of(
+                        activeRow(PROJECT_A, DEPT_A, STALE_RESOLVER), activeRow(PROJECT_B, DEPT_B, STALE_RESOLVER)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.of(DEPT_B));
+        given(people.resolvers(PROJECT_A)).willReturn(Set.of());
+        given(people.resolvers(PROJECT_B)).willReturn(Set.of());
+        given(settings.clearDefaultResolver(PROJECT_A, STALE_RESOLVER)).willReturn(1);
+        given(settings.clearDefaultResolver(PROJECT_B, STALE_RESOLVER)).willReturn(1);
+        given(settings.findJiraProjectKey(PROJECT_A)).willReturn(Optional.of("OPS"));
+        given(settings.findJiraProjectKey(PROJECT_B)).willReturn(Optional.of("SUP"));
+        given(people.projectManagers(PROJECT_A)).willReturn(Set.of(PM_A));
+        given(people.projectManagers(PROJECT_B)).willReturn(Set.of(PM_B));
+        doThrow(new IllegalStateException("notification failed for pm@secret.test"))
+                .when(notificationService)
+                .notify(
+                        eq(Set.of(PM_A)),
+                        eq(NotificationType.DEFAULT_RESOLVER_CLEARED),
+                        any(),
+                        anyString(),
+                        eq(RUN_ID + ":" + PROJECT_A));
+
+        assertThatCode(() -> listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID)))
+                .doesNotThrowAnyException();
+
+        verify(transactionManager, times(1)).getTransaction(any());
+        verify(transactionManager, times(1)).commit(transactionStatus);
+        verify(settings).clearDefaultResolver(PROJECT_A, STALE_RESOLVER);
+        verify(settings).clearDefaultResolver(PROJECT_B, STALE_RESOLVER);
+        verify(notificationService)
+                .notify(
+                        Set.of(PM_B),
+                        NotificationType.DEFAULT_RESOLVER_CLEARED,
+                        new NotificationTarget(
+                                NotificationTargetType.PROJECT, PROJECT_B.toString(), "SUP", null, null, null),
+                        ProjectSyncListener.DEFAULT_RESOLVER_CLEARED_TEXT,
+                        RUN_ID + ":" + PROJECT_B);
+        assertThat(logsAt(Level.WARN)).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage())
+                    .contains(PROJECT_A.toString())
+                    .doesNotContain("pm@secret.test", PROJECT_B.toString(), STALE_RESOLVER.toString());
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
+    void readsOnlyActiveRowsLeavingRemovedProjectsUntouchedAndBindsAfterCommit_AC_015_1_AC_020_3() throws Exception {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive()).willReturn(List.of());
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        verify(settings).findActive();
+        verify(settings, never()).findByProjectId(any());
+        verifyNoInteractions(departmentDecider, people, auditLog, notificationService, transactionManager);
+
+        Method handler = ProjectSyncListener.class.getMethod("onJiraSyncFinished", JiraSyncFinished.class);
+        TransactionalEventListener annotation = handler.getAnnotation(TransactionalEventListener.class);
+        assertThat(annotation).isNotNull();
+        assertThat(annotation.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
+        assertThat(annotation.fallbackExecution()).isTrue();
+    }
+
+    @Test
+    void appliesDepartmentAndResolverChangesAcrossProjectsInOneTransaction_AC_015_1_AC_015_3_AC_020_3() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive())
+                .willReturn(List.of(activeRow(PROJECT_A, null, STALE_RESOLVER), activeRow(PROJECT_B, DEPT_A, null)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.of(DEPT_B));
+        given(people.resolvers(PROJECT_A)).willReturn(Set.of());
+        given(settings.updateDepartment(PROJECT_A, DEPT_A)).willReturn(1);
+        given(settings.updateDepartment(PROJECT_B, DEPT_B)).willReturn(1);
+        given(settings.clearDefaultResolver(PROJECT_A, STALE_RESOLVER)).willReturn(1);
+        given(settings.findJiraProjectKey(PROJECT_A)).willReturn(Optional.of("OPS"));
+        given(people.projectManagers(PROJECT_A)).willReturn(Set.of(PM_A));
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        verify(transactionManager, times(1)).getTransaction(any());
+        verify(transactionManager, times(1)).commit(transactionStatus);
+        verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_A, null, DEPT_A));
+        verify(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_B, DEPT_A, DEPT_B));
+        verify(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", clearedResolverDetail(PROJECT_A, STALE_RESOLVER));
+        verify(notificationService, times(1))
+                .notify(
+                        eq(Set.of(PM_A)),
+                        eq(NotificationType.DEFAULT_RESOLVER_CLEARED),
+                        any(),
+                        eq(ProjectSyncListener.DEFAULT_RESOLVER_CLEARED_TEXT),
+                        eq(RUN_ID + ":" + PROJECT_A));
+    }
+
+    private List<ILoggingEvent> logsAt(Level level) {
+        return logAppender.list.stream()
+                .filter(event -> event.getLevel() == level)
+                .toList();
+    }
+
+    private static ProjectSettingsRow activeRow(UUID id, UUID dept, UUID resolver) {
+        return new ProjectSettingsRow(
+                id, ProjectStatus.ACTIVE, dept, true, null, false, 8, 16, resolver, null, null, null, null);
+    }
+
+    private static Map<String, Object> departmentDetail(UUID projectId, UUID before, UUID after) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("operation", "DEPARTMENT");
+        detail.put("projectId", projectId);
+        detail.put("before", before);
+        detail.put("after", after);
+        return detail;
+    }
+
+    private static Map<String, Object> clearedResolverDetail(UUID projectId, UUID before) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("operation", "DEFAULT_RESOLVER_CLEARED");
+        detail.put("projectId", projectId);
+        detail.put("before", before);
+        return detail;
+    }
+}

@@ -3,6 +3,7 @@ package vn.tsolve.project.repository;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,19 +35,65 @@ public class ProjectSettingsRepository {
             Integer needsUpdateWrongMarks,
             Integer needsUpdateWrongDays) {}
 
+    private static final String SELECT_SETTINGS = """
+            SELECT p.public_id, p.status, d.public_id AS department_public_id,
+                   p.assist_enabled, p.confidence_threshold,
+                   p.auto_close_enabled, p.auto_close_reminder_hours, p.auto_close_close_hours,
+                   p.default_resolver_id,
+                   p.needs_update_helpful_rate, p.needs_update_min_ratings,
+                   p.needs_update_wrong_marks, p.needs_update_wrong_days
+            FROM project p
+            LEFT JOIN department d ON d.department_id = p.department_id
+            """;
+
     public Optional<ProjectSettingsRow> findByProjectId(UUID projectId) {
-        return jdbc.query("""
-                        SELECT p.public_id, p.status, d.public_id AS department_public_id,
-                               p.assist_enabled, p.confidence_threshold,
-                               p.auto_close_enabled, p.auto_close_reminder_hours, p.auto_close_close_hours,
-                               p.default_resolver_id,
-                               p.needs_update_helpful_rate, p.needs_update_min_ratings,
-                               p.needs_update_wrong_marks, p.needs_update_wrong_days
-                        FROM project p
-                        LEFT JOIN department d ON d.department_id = p.department_id
-                        WHERE p.public_id = :projectId
-                        """, Map.of("projectId", projectId), this::row).stream()
+        return jdbc
+                .query(SELECT_SETTINGS + "WHERE p.public_id = :projectId", Map.of("projectId", projectId), this::row)
+                .stream()
                 .findFirst();
+    }
+
+    public List<ProjectSettingsRow> findActive() {
+        return jdbc.query(SELECT_SETTINGS + "WHERE p.status = 'ACTIVE' ORDER BY p.public_id", Map.of(), this::row);
+    }
+
+    public Optional<String> findJiraProjectKey(UUID projectId) {
+        return jdbc
+                .query(
+                        "SELECT jira_project_key FROM project WHERE public_id = :projectId",
+                        Map.of("projectId", projectId),
+                        (rs, rowNum) -> rs.getString("jira_project_key"))
+                .stream()
+                .findFirst();
+    }
+
+    /** Updates the Project's Department from its public UUID, or clears it when {@code null}. */
+    public int updateDepartment(UUID projectId, UUID departmentPublicId) {
+        if (departmentPublicId == null) {
+            return jdbc.update(
+                    "UPDATE project SET department_id = NULL WHERE public_id = :projectId",
+                    Map.of("projectId", projectId));
+        }
+        return jdbc.update("""
+                UPDATE project
+                SET department_id = d.department_id
+                FROM department d
+                WHERE project.public_id = :projectId
+                  AND d.public_id = :departmentPublicId
+                """, Map.of("projectId", projectId, "departmentPublicId", departmentPublicId));
+    }
+
+    /** Clears {@code default_resolver_id} only while it still matches {@code expectedResolverId}. */
+    public int clearDefaultResolver(UUID projectId, UUID expectedResolverId) {
+        if (expectedResolverId == null) {
+            return 0;
+        }
+        return jdbc.update("""
+                UPDATE project
+                SET default_resolver_id = NULL
+                WHERE public_id = :projectId
+                  AND default_resolver_id = :expectedResolverId
+                """, Map.of("projectId", projectId, "expectedResolverId", expectedResolverId));
     }
 
     public int updateSettings(
