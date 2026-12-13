@@ -3166,3 +3166,6 @@
 {"ts":"2026-12-12T16:31:52.542Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-start-stop","from":"pending","to":"in-progress"}
 {"ts":"2026-12-12T16:38:37.655Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"b9033757c1e18f10ee445096211947dc2071e9a2"}
 {"ts":"2026-12-12T21:36:07.422Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-start-stop","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-12T22:15:43.980Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-job","from":"pending","to":"in-progress"}
+{"ts":"2026-12-12T22:54:16.735Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-job","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T12:07:46.436Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"595f7eea2c0b1acfbb0573d1d7192e93907f772a"}

@@ -44,18 +44,18 @@
         "ai-fill-contract": "evaluating",
         "ai-fill-schema": "evaluating",
         "ai-fill-start-stop": "evaluating",
-        "ai-fill-job": "pending",
+        "ai-fill-job": "evaluating",
         "ai-fill-bar": "pending",
         "ai-fill-tags": "pending",
         "ai-fill-unopened-warning": "pending"
       },
-      "lastUpdated": "2026-12-12T21:36:07.418Z",
+      "lastUpdated": "2026-12-13T12:07:46.433Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "b9033757c1e18f10ee445096211947dc2071e9a2"
+        "default": "595f7eea2c0b1acfbb0573d1d7192e93907f772a"
       }
     },
     "be-foundation": {
