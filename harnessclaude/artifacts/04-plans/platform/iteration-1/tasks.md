@@ -82,7 +82,8 @@ Items of one wave run in parallel; "after" names the items that must be on `main
 app, Keycloak, Jobs, Registry and template databases, and see the private bucket in Garage.
 **Covers:** AC-008.10, AC-008.11, AC-008.6 (data-plane part), AC-001.26 and AC-001.33 (each database user connects to
 its own database only), AC-001.32 (the app, Keycloak, Jobs and Registry users are neither superuser nor `BYPASSRLS`),
-AC-007.15 (private bucket).
+AC-007.15 (private bucket), AC-010.11 (the limits and health checks of staging Redis and Garage; Task 13 checks them on
+the server).
 **Design:** Roles and grants; Redis; Infrastructure (`db-init`, Garage, local ports); Configuration; Key Decisions
 (07/12).
 **Two PRs (Hiếu, 07/12; Q10), merged in this order, one feature:** PR 1 PostgreSQL (it unblocks KAN-255), PR 2 Redis and
@@ -93,8 +94,10 @@ Garage. The feature stays open until PR 2 is merged.
 `.env.example` (Q3; Task 11 flips that default).
 **Dependencies:** none (coordinate `docker-compose.yml` / `.env.example` with `identity` Task 10)
 **Estimated size:** medium (each PR)
-**CI (07/12):** CI runs nothing in `infra/tests`. The role, grant and template checks are a backend IT
-(`DataPlaneRolesIT`, run by CI); `data-plane.test.sh` is run by hand and its output goes into the PR.
+**CI (07/12; Q8, 10/12):** the role, grant and template checks are a backend IT (`DataPlaneRolesIT`, run by CI). From
+PR 2, the `infra` job of `.github/workflows/ci.yml` also runs `data-plane.test.sh --static` (compose and file checks
+only, no `.env`), and its filter adds `docker-compose.yml`, `compose.host-dev.yml` and `.env.example`. The runtime
+checks are still run by hand and their output goes into the PR.
 
 ### PR 1: PostgreSQL roles and databases (`db-init`), local and staging
 
@@ -152,10 +155,11 @@ compose files hold no password and `.env.example` no value for a credential (AC-
 **Done when:** `data-plane.test.sh` passes on a new and on an existing volume, CI is green, and a developer can do the
 walkthrough above from `infra/README.md` alone.
 
-### PR 2: Redis volume and Garage (local only; staging Garage is Task 13)
+### PR 2: Redis volume and Garage, local and staging
 
 **After this PR you can:** run `docker compose up -d redis garage garage-init`, see Redis and Garage healthy and
-`garage-init` completed, and see the private bucket `FILE_STORAGE_BUCKET`.
+`garage-init` completed, and see the private bucket `FILE_STORAGE_BUCKET`; and, after the one-time switch below, see
+staging run Garage from `infra/compose.staging.yml` with the files it already holds.
 **Description:**
 - `docker-compose.yml`: `redis` gets a named volume and loses its published port (pinned image, `appendonly yes`,
   `requirepass`, `noeviction` and health check are already there); `garage` (pinned `dxflrs/garage`, single node, data
@@ -165,26 +169,78 @@ walkthrough above from `infra/README.md` alone.
   the layout only if the node has no role; create the private bucket if missing (no anonymous access, no website);
   import the key `FILE_STORAGE_ACCESS_KEY` / `FILE_STORAGE_SECRET_KEY` if missing; allow it read and write on that
   bucket only. It exits non-zero on any failure.
-- `infra/garage/garage.toml`: no secret in the file (`GARAGE_RPC_SECRET` and `GARAGE_ADMIN_TOKEN` come from the
-  environment, Q9); no `root_domain` in `[s3_api]`, so Garage reads the Workspace hosts as path-style (RESEARCH-005,
-  Task 17).
+  - An existing key whose stored secret differs from `FILE_STORAGE_SECRET_KEY` (read with
+    `GetKeyInfo?showSecretKey=true`, compared in the shell, never echoed, no `set -x`) stops it: non-zero exit naming the
+    variable and the key id, nothing changed (Q1).
+  - An existing key ends with exactly read and write on that bucket: owner, rights on any other bucket and
+    `createBucket` are removed, and each removed right is logged (bucket alias and key id, never a secret). The key and
+    its files are kept (Q2).
+  - Website access on an existing `FILE_STORAGE_BUCKET` is turned off and logged (Q3).
+- `infra/garage/garage.toml`: no secret in the file (`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN` and
+  `GARAGE_METRICS_TOKEN`, the `[admin]` `metrics_token`, come from the environment, Q9, G3); no `root_domain` in
+  `[s3_api]`, so Garage reads the Workspace hosts as path-style (RESEARCH-005, Task 17). No port is published for the
+  metrics; KAN-273 PR B reads them.
 - `compose.host-dev.yml`: `127.0.0.1:6379` (Redis) and `127.0.0.1:3900` (Garage S3); never the admin or RPC port.
-  `.env.example`: `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `GARAGE_CAPACITY` (Decided in planning: the name of the
-  layout capacity). `infra/README.md`: the commands that generate the Garage key, secret and tokens, and the new rows.
+  `.env.example`: `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `GARAGE_METRICS_TOKEN`, `GARAGE_CAPACITY` (Decided in
+  planning: the name of the layout capacity). `infra/README.md`: the commands that generate the Garage key, secret and
+  tokens, and the new rows.
+- Staging (G1): `infra/compose.staging.yml` gets `garage` and `garage-init` (the same `infra/garage/garage.toml` and
+  `infra/scripts/garage-init.sh` as locally), no `ports:`, with a health check and restart policy as the other services
+  (`garage-init` is one-shot like `db-init`); backend and worker blank the three Garage secrets with the other
+  unrelated secrets. Limits (Q6): `garage` has `mem_limit: ${GARAGE_MEM_LIMIT:-256m}` (the server's value today) and
+  `cpus: ${GARAGE_CPUS:-1}`; `redis` gets `cpus: ${REDIS_CPUS:-1}` (its data is on `redis-data`, so the recreate loses
+  nothing). `infra/staging.env.example` gets the Garage names (the four above, the `FILE_STORAGE_*` names it lacks,
+  `GARAGE_MEM_LIMIT` and `GARAGE_CPUS`) and `REDIS_CPUS`, next to the `*_MEM_LIMIT` lines for the limits, with no value
+  for a secret.
+- `infra/scripts/deploy.sh`: `MANUAL_RE` adds `infra/garage/` and `infra/scripts/garage-init.sh`, because CD never
+  reruns `garage` or `garage-init` (Q7).
+- Staging data (G2, Q4): the server already runs Garage from the server-only file
+  `/srv/tsolve/staging/garage/compose.garage.yml`. The new service reuses its keys and its volumes, declared
+  `external: true` with the names `tsolve-staging_garage-meta` and `tsolve-staging_garage-data`, so a missing volume
+  stops `up` instead of starting an empty store. The builder keeps the image version and `garage.toml` settings able to
+  read the existing data (fixture `garage.staging-before.toml`).
+- `infra/README.md`, staging: the one-time switch. First the checks: `docker volume ls` (the two names),
+  `garage key info <FILE_STORAGE_ACCESS_KEY>` and `garage bucket info` (was website access on); stop and ask if the key
+  has rights on another bucket, because `garage-init` removes them. Then stop and remove the old container but keep its
+  volumes, start `garage` and `garage-init`, check the bucket and that an existing file opens. Never `down -v`; never
+  `--remove-orphans` before the old container is dealt with; do not run the plain `dc up -d --wait` of section 12
+  before the switch. For a new server: the two `docker volume create` commands.
+**Before the merge (Hiếu):** add to the staging `.env` `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`,
+`GARAGE_METRICS_TOKEN`, `GARAGE_CAPACITY`, `GARAGE_MEM_LIMIT`, `GARAGE_CPUS`, `REDIS_CPUS` and the `FILE_STORAGE_*`
+names it lacks, with the server's current values for the keys and secrets it already has (CD fails on a missing name).
+**After the merge (Hiếu):** run the switch steps of `infra/README.md` once, checks first; CD does not start Garage.
 **Edge rows:** #46 (bucket init fails → `garage-init` exits non-zero; that backend and worker then do not start is
 checked in Task 11).
-**Tests (`infra/tests/data-plane.test.sh`, about 7 more checks):** Redis refuses a client without the password, has
+**Tests (`infra/tests/data-plane.test.sh`, 12 more checks, T13–T24, and the PR 1 checks T9–T11 extended):** the script
+first requires Docker Compose >= 2.24 and fails with a clear message otherwise; the runtime checks use an isolated
+project with `infra/tests/fixtures/data-plane.isolate.yml` (`container_name: !reset null`), and `garage` and
+`garage-init` have no `container_name` (Q5). Redis refuses a client without the password, has
 `noeviction` and keeps a key after the container is recreated (AC-008.10); no `ports:` on `redis` or `garage` in
 `docker-compose.yml`, and `compose.host-dev.yml` binds only `127.0.0.1` and not the Garage admin or RPC port; the bucket
-exists and an unsigned read gets 403 (AC-007.15); the imported key reads and writes that bucket only; a second
-`garage-init` run changes nothing; a failing step (wrong admin token) exits non-zero (#46); `garage.toml` and the
-compose files hold no secret and `.env.example` no value for one (AC-008.6).
+exists and an unsigned read gets 403 (AC-007.15); the imported key has exactly read and write on that bucket, no owner
+and no `createBucket`; a second `garage-init` run changes nothing (key rights and website access included); a failing
+step (wrong admin token) exits non-zero (#46); on a store set up as staging's today
+(`infra/tests/fixtures/garage.staging-before.toml`, a key that also owns the bucket and reads a second one, website
+access on), the extra rights and website access are removed and named in the output, the old object still reads, and a
+different secret in the env stops the run with nothing changed (Q1–Q3); no run prints a secret; `garage.toml` and the
+compose files hold no secret and `.env.example` and `infra/staging.env.example` no value for one (AC-008.6); the
+metrics endpoint refuses a request without `GARAGE_METRICS_TOKEN` and answers with it; in
+`infra/compose.staging.yml`, `garage` and `garage-init` have no `ports:`, `garage` has a memory limit, `cpus`, health
+check and restart policy, `redis` has `cpus`, and the two Garage volumes are `external: true` with the server names;
+`docker compose config` of the staging file passes with an env file holding the new names; the `MANUAL_RE` line of
+`deploy.sh` matches `infra/garage/garage.toml` and `infra/scripts/garage-init.sh` and not `infra/scripts/deploy.sh`
+(checked here, not in `deploy-docker-config.test.sh`; Q7). `--static` runs T14, T20, T21, T22, T23 step 1 (the toml
+against the fixture) and T24, and CI runs it (Q8). The checks on the server itself stay in Task 13.
 **Files:**
 - Create: `infra/garage/garage.toml`, `infra/scripts/garage-init.sh`
-- Modify: `docker-compose.yml`, `compose.host-dev.yml`, `.env.example`, `infra/README.md`
-- Test: `infra/tests/data-plane.test.sh`
-**Done when:** `data-plane.test.sh` passes (both parts) and a developer can do the walkthrough above from
-`infra/README.md` alone.
+- Modify: `docker-compose.yml`, `compose.host-dev.yml`, `.env.example`, `infra/compose.staging.yml`,
+  `infra/staging.env.example`, `infra/scripts/deploy.sh`, `.github/workflows/ci.yml`, `infra/README.md`,
+  `README.md`, `e2e/README.md`, `backend/AGENTS.md`, `docs/runbooks/chatbot-session-check.md`
+- Test: `infra/tests/data-plane.test.sh`, `infra/tests/fixtures/garage.staging-before.toml` (create),
+  `infra/tests/fixtures/data-plane.isolate.yml` (create)
+**Done when:** `data-plane.test.sh` passes (both parts), its static part is green in CI, a developer can do the
+walkthrough above from `infra/README.md` alone, and (after the merge) Hiếu has done the switch and a file stored before
+it still opens.
 
 ---
 
@@ -1457,10 +1513,11 @@ AC-010.12, AC-001.33 and AC-001.26 (users reach only their own database, checked
 (deploy user, key-only SSH, ufw 22/80/443, unattended upgrades, Docker + Compose, swap, log rotation, `/srv/tsolve`
 layout; the `--role ai` variant is Task 22). `infra/compose.edge.yml` (PostgreSQL, private network only, no published
 port; Caddy placeholder until Task 14). `infra/compose.staging.yml` (backend, worker, web by `:staging`, **its own
-`db-init`** of Task 1 with its own `tsolve_<env>_owner`, **its own Redis and its own Garage** with `garage-init` (the
-same `infra/garage/garage.toml` and `infra/scripts/garage-init.sh` as locally, Admin API v2; Task 1 PR 2),
+`db-init`** of Task 1 with its own `tsolve_<env>_owner`, **its own Redis**; Garage, `garage-init` and the Garage
+names of `infra/staging.env.example` are already there from Task 1 PR 2,
 `env_file /srv/tsolve/staging/.env`, memory and CPU limits, health checks, `restart: unless-stopped`, **no `ports:`**,
-no Ollama; `infra/staging.env.example` gets the Garage names). `infra-checks.yml` runs the two tests below.
+no Ollama). The Redis and Garage limits and health checks of AC-010.11 are already written by Task 1 PR 2; this task
+checks them on the server. `infra-checks.yml` runs the two tests below.
 **Edge rows (Critical/High):** #51 (Docker publishing PostgreSQL, Redis or Garage ports around ufw), #45 (staging
 backend not healthy without Redis).
 **Tests (about 12 checks):** `infra/tests/ports.test.sh` from a hosted runner (only 22/80/443 open, Edge #51);
@@ -1603,7 +1660,7 @@ design R11); PUT/POST/DELETE 405; an altered signature and an unsigned request r
 **Files:**
 - Modify: `infra/caddy/Caddyfile.local`, `infra/caddy/Caddyfile`, `docker-compose.yml`, `infra/compose.staging.yml`
 - Test: `infra/tests/caddy-routing.test.sh`
-**Dependencies:** Tasks 1 (Garage locally, no `root_domain`), 11 (local Caddy on port 80), 13 (Garage on staging), 14
+**Dependencies:** Tasks 1 (Garage locally and on staging, no `root_domain`), 11 (local Caddy on port 80), 14
 (staging Caddy, `caddy-routing.test.sh`), 16
 **Estimated size:** small
 **Done when:** the signed-URL download works in a browser on a local Workspace site and `caddy-routing.test.sh` passes.
