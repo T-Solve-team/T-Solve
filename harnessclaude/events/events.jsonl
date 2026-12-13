@@ -3200,3 +3200,5 @@
 {"ts":"2026-12-13T03:59:43.126Z","type":"feature-status","module":"dashboard-audit","feature":"issue-assist-figures","from":"evaluating","to":"fixing"}
 {"ts":"2026-12-13T03:59:43.462Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-formulas-ui","from":"evaluating","to":"fixing"}
 {"ts":"2026-12-13T08:07:46.084Z","type":"spec-approved","module":"dashboard-audit","specHash":"5abec99276ec5acd7d96f7c16740559026723966fdbf0b4c0c36d0ce8c70128e"}
+{"ts":"2026-12-13T08:15:52.427Z","type":"feature-status","module":"dashboard-audit","feature":"issue-assist-figures","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-13T08:15:52.945Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-formulas-ui","from":"fixing","to":"evaluating"}
