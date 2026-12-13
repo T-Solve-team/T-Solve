@@ -176,11 +176,9 @@ class CountdownCloseStep {
 
     private void handleCloseFailure(SuggestionResult row, TrackerIssueState state, String reason, Instant now) {
         String issueKey = row.getJiraIssueKey();
-        // Hand over first: IssueAssistRecorder sets countdown_state = STOPPED when HANDED_TO_PERSON is recorded
-        // (AC-018.8, edge row 105). If handOver throws JiraUnavailableException, nothing is recorded and the next tick
-        // retries.
-        handover.handOver(issueKey, IssueOutcome.HANDED_TO_PERSON, CAUSE_CLOSE_FAILED);
-
+        // Record ACTION_FAILED before handing over (BUG-456): handOver sets countdown_state = STOPPED, so recording
+        // after it would lose the failure event if recording threw. The dedupe key keeps the event idempotent when the
+        // next tick retries after handOver throws JiraUnavailableException (AC-018.8, edge row 105).
         TimelineEvent actionFailed = new TimelineEvent(
                 TimelineEventType.ACTION_FAILED,
                 now,
@@ -192,6 +190,8 @@ class CountdownCloseStep {
                 null,
                 DEDUPE_CLOSE_FAILED_PREFIX + reason);
         recorder.record(issueKey, null, null, List.of(actionFailed));
+
+        handover.handOver(issueKey, IssueOutcome.HANDED_TO_PERSON, CAUSE_CLOSE_FAILED);
 
         Set<UUID> managers = ports.projectManagers(row.getProjectId());
         notifier.actionFailed(

@@ -348,7 +348,8 @@ class CountdownReminderTest {
         // Tick 1: comment posted, property write fails with 503 -> nothing recorded in DB, row retried next tick.
         countdown.tick(tick1);
 
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(tick1.plus(Duration.ofMinutes(15))));
         verify(suggestionResultRepository, never()).markReminded(any(), any(), any(), any());
         verifyNoInteractions(recorder, closeStep);
 
@@ -468,7 +469,8 @@ class CountdownReminderTest {
         verify(jira, never()).findComment(any(), any(), any());
         verify(jira, never()).addComment(any(), any(), anyList(), anyBoolean());
         verify(jira, never()).setIssueProperty(any(), any(), any(), any());
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(NOW.plus(Duration.ofMinutes(15))));
         verify(suggestionResultRepository, never()).markReminded(any(), any(), any(), any());
         verifyNoInteractions(recorder, closeStep);
     }
@@ -510,6 +512,7 @@ class CountdownReminderTest {
         given(ports.autoClose(PROJECT_ID)).willReturn(AUTO_CLOSE_ON);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(pauseRepository.findBySingletonTrue()).willReturn(Optional.empty());
+        given(pauseRepository.findBySingletonTrueForUpdate()).willReturn(Optional.of(CountdownPause.unpaused()));
         given(suggestionResultRepository.findPendingCountdowns(any(Pageable.class)))
                 .willReturn(List.of());
         given(suggestionResultRepository.findDueCountdowns(NOW, PageRequest.of(0, 50)))
@@ -546,7 +549,7 @@ class CountdownReminderTest {
     }
 
     @Test
-    void postsNothingAndReleasesClaimWhenAutoCloseOffAtDueTime_AC_018_3() {
+    void postsNothingAndSkipsClaimWhenAutoCloseOffAtDueTime_AC_018_3() {
         SuggestionResult row = reminderDueRow();
         CountdownPauseRepository pauseRepository = mock(CountdownPauseRepository.class);
         JiraServiceAccount serviceAccount = mock(JiraServiceAccount.class);
@@ -563,9 +566,6 @@ class CountdownReminderTest {
                 .willReturn(List.of());
         given(suggestionResultRepository.findDueCountdowns(NOW, PageRequest.of(0, 50)))
                 .willReturn(List.of(row));
-        given(suggestionResultRepository.claimCountdown(
-                        SUGGESTION_ID, "REMINDER_DUE", NOW, NOW.plus(Duration.ofMinutes(12))))
-                .willReturn(1);
 
         CountdownServiceImpl countdown = new CountdownServiceImpl(
                 suggestionResultRepository,
@@ -581,7 +581,8 @@ class CountdownReminderTest {
 
         countdown.tick(NOW);
 
-        verify(suggestionResultRepository).releaseClaim(SUGGESTION_ID);
+        verify(suggestionResultRepository, never()).claimCountdown(any(), any(), any(), any());
+        verify(suggestionResultRepository, never()).releaseClaim(any());
         verify(suggestionResultRepository, never()).markReminded(any(), any(), any(), any());
         verifyNoInteractions(jira, stopCheck, recorder, closeStep);
     }

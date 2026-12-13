@@ -204,6 +204,24 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     List<SuggestionResult> findDueCountdowns(@Param("now") Instant now, Pageable pageable);
 
     /**
+     * Next page of due unclaimed rows ordered by {@code (countdownDueAt, id)}, so skipped rows never starve later
+     * Projects (AC-018.1, edge row 86, BUG-457).
+     */
+    @Query("""
+            select r from SuggestionResult r
+             where r.countdownState in ('REMINDER_DUE', 'CLOSE_DUE')
+               and r.countdownDueAt <= :now
+               and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
+               and (r.countdownDueAt > :afterDueAt or (r.countdownDueAt = :afterDueAt and r.id > :afterId))
+             order by r.countdownDueAt asc, r.id asc
+            """)
+    List<SuggestionResult> findDueCountdownsAfter(
+            @Param("now") Instant now,
+            @Param("afterDueAt") Instant afterDueAt,
+            @Param("afterId") UUID afterId,
+            Pageable pageable);
+
+    /**
      * Conditionally claims a due row for one tick step so overlapping ticks never handle the same row and rows answered
      * or shifted since selection are skipped (edge row 86).
      */
@@ -230,16 +248,19 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     @Query("update SuggestionResult r set r.countdownClaimedUntil = null where r.id = :id")
     int releaseClaim(@Param("id") UUID id);
 
-    /** Increments the retry attempt count and releases the claim after a transient or read failure. */
+    /**
+     * Increments the retry attempt count and holds the row out of {@link #findDueCountdowns} until {@code retryAt}, so
+     * failing rows cannot starve other Projects' countdowns (AC-018.1, AC-018.8 'after retries', BUG-457).
+     */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update SuggestionResult r
                set r.countdownAttempts = r.countdownAttempts + 1,
-                   r.countdownClaimedUntil = null
+                   r.countdownClaimedUntil = :retryAt
              where r.id = :id
             """)
-    int recordAttemptAndRelease(@Param("id") UUID id);
+    int recordAttemptAndHoldUntil(@Param("id") UUID id, @Param("retryAt") Instant retryAt);
 
     /**
      * Records the reminder and advances a REMINDER_DUE countdown to CLOSE_DUE while the issue is still

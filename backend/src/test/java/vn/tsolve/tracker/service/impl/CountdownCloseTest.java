@@ -318,8 +318,7 @@ class CountdownCloseTest {
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verifyNoInteractions(events);
 
-        InOrder order = inOrder(handover, recorder, notifier);
-        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
+        InOrder order = inOrder(recorder, handover, notifier);
         order.verify(recorder)
                 .record(
                         ISSUE_KEY,
@@ -335,6 +334,7 @@ class CountdownCloseTest {
                                 "NO_DONE_TRANSITION",
                                 null,
                                 "close-failed:NO_DONE_TRANSITION")));
+        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
         order.verify(notifier)
                 .actionFailed(
                         new IssueNotice(ISSUE_KEY, ISSUE_SUMMARY, "ITSUP"),
@@ -358,8 +358,7 @@ class CountdownCloseTest {
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verifyNoInteractions(events);
 
-        InOrder order = inOrder(handover, recorder, notifier);
-        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
+        InOrder order = inOrder(recorder, handover, notifier);
         order.verify(recorder)
                 .record(
                         ISSUE_KEY,
@@ -375,6 +374,7 @@ class CountdownCloseTest {
                                 "CLOSE_REFUSED_403",
                                 null,
                                 "close-failed:CLOSE_REFUSED_403")));
+        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
         order.verify(notifier)
                 .actionFailed(
                         new IssueNotice(ISSUE_KEY, ISSUE_SUMMARY, "ITSUP"),
@@ -443,35 +443,39 @@ class CountdownCloseTest {
         given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
         given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
         doThrow(new JiraUnavailableException(503)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
-        given(suggestionResultRepository.recordAttemptAndRelease(SUGGESTION_ID)).willAnswer(inv -> {
-            attempts.incrementAndGet();
-            return 1;
-        });
+        given(suggestionResultRepository.recordAttemptAndHoldUntil(eq(SUGGESTION_ID), any()))
+                .willAnswer(inv -> {
+                    attempts.incrementAndGet();
+                    return 1;
+                });
 
-        // Tick 1: 1st 503 -> attempt incremented to 1, released, still CLOSE_DUE.
+        // Tick 1: 1st 503 -> attempt incremented to 1, held back, still CLOSE_DUE.
         countdown.tick(tick1);
         assertThat(attempts.get()).isEqualTo(1);
         verifyNoInteractions(handover, recorder, notifier, events);
 
-        // Tick 2: 2nd 503 -> attempt incremented to 2, released, still CLOSE_DUE.
+        // Tick 2: 2nd 503 -> attempt incremented to 2, held back, still CLOSE_DUE.
         countdown.tick(tick2);
         assertThat(attempts.get()).isEqualTo(2);
         verifyNoInteractions(handover, recorder, notifier, events);
 
-        // Tick 3: 3rd 503 -> AC-018.8: hand over first, record ACTION_FAILED CLOSE_UNAVAILABLE, tell PMs.
+        // Tick 3: 3rd 503 -> AC-018.8: record ACTION_FAILED CLOSE_UNAVAILABLE, hand over, tell PMs.
         given(handover.handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED"))
                 .willReturn(new HandoverResult(HandoverResult.Status.ASSIGNED_DEFAULT, RESOLVER_ID, null));
         given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
 
         countdown.tick(tick3);
 
-        verify(suggestionResultRepository, times(2)).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(tick1.plus(Duration.ofMinutes(15))));
+        verify(suggestionResultRepository)
+                .recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(tick2.plus(Duration.ofMinutes(30))));
+        verify(suggestionResultRepository, times(2)).recordAttemptAndHoldUntil(eq(SUGGESTION_ID), any());
         verify(suggestionResultRepository, never()).markClosedNoResponse(any(), any());
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verifyNoInteractions(events);
 
-        InOrder order = inOrder(handover, recorder, notifier);
-        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
+        InOrder order = inOrder(recorder, handover, notifier);
         order.verify(recorder)
                 .record(
                         ISSUE_KEY,
@@ -487,6 +491,7 @@ class CountdownCloseTest {
                                 "CLOSE_UNAVAILABLE",
                                 null,
                                 "close-failed:CLOSE_UNAVAILABLE")));
+        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
         order.verify(notifier)
                 .actionFailed(
                         new IssueNotice(ISSUE_KEY, ISSUE_SUMMARY, "ITSUP"),
@@ -559,10 +564,7 @@ class CountdownCloseTest {
                 events);
         step.run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
 
-        InOrder order = inOrder(handover, suggestionResultRepository, eventRepository, notifier);
-        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
-        order.verify(suggestionResultRepository).updateOutcome(SUGGESTION_ID, IssueOutcome.HANDED_TO_PERSON);
-        order.verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
+        InOrder order = inOrder(eventRepository, handover, suggestionResultRepository, notifier);
         order.verify(eventRepository)
                 .insertIfAbsent(
                         SUGGESTION_ID,
@@ -575,6 +577,9 @@ class CountdownCloseTest {
                         "NO_DONE_TRANSITION",
                         null,
                         "close-failed:NO_DONE_TRANSITION");
+        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
+        order.verify(suggestionResultRepository).updateOutcome(SUGGESTION_ID, IssueOutcome.HANDED_TO_PERSON);
+        order.verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
         order.verify(notifier)
                 .actionFailed(
                         new IssueNotice(ISSUE_KEY, ISSUE_SUMMARY, "ITSUP"),
@@ -610,19 +615,36 @@ class CountdownCloseTest {
         doThrow(new JiraUnavailableException(503))
                 .when(handover)
                 .handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
-        given(suggestionResultRepository.recordAttemptAndRelease(SUGGESTION_ID)).willAnswer(inv -> {
-            attempts.incrementAndGet();
-            return 1;
-        });
+        Instant retryAt = tick1.plus(Duration.ofMinutes(45));
+        given(suggestionResultRepository.recordAttemptAndHoldUntil(SUGGESTION_ID, retryAt))
+                .willAnswer(inv -> {
+                    attempts.incrementAndGet();
+                    return 1;
+                });
 
-        // Tick 1 (3rd attempt): transition 503 -> handOver 503 -> nothing recorded, row released still CLOSE_DUE.
+        // Tick 1 (3rd attempt): transition 503 -> ACTION_FAILED recorded, handOver 503 -> row held still CLOSE_DUE.
         countdown.tick(tick1);
 
+        verify(recorder)
+                .record(
+                        ISSUE_KEY,
+                        null,
+                        null,
+                        List.of(new TimelineEvent(
+                                TimelineEventType.ACTION_FAILED,
+                                tick1,
+                                ActorType.SYSTEM,
+                                null,
+                                null,
+                                null,
+                                "CLOSE_UNAVAILABLE",
+                                null,
+                                "close-failed:CLOSE_UNAVAILABLE")));
         verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
-        verify(suggestionResultRepository).recordAttemptAndRelease(SUGGESTION_ID);
+        verify(suggestionResultRepository).recordAttemptAndHoldUntil(eq(SUGGESTION_ID), eq(retryAt));
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verify(suggestionResultRepository, never()).markClosedNoResponse(any(), any());
-        verifyNoInteractions(recorder, notifier, events);
+        verifyNoInteractions(notifier, events);
 
         // Tick 2: Jira recovers -> transition is tried once more and closes normally.
         doNothing().when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
@@ -649,6 +671,71 @@ class CountdownCloseTest {
                                 "closed-no-response")));
         verify(events).publishEvent(new IssueClosedEvent(ISSUE_KEY, IssueOutcome.CLOSED_NO_RESPONSE, BEST_TICKET_ID));
         verifyNoInteractions(notifier);
+    }
+
+    @Test
+    void recordsActionFailedBeforeHandingOver_BUG_456() {
+        SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.empty());
+        given(handover.handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED"))
+                .willReturn(new HandoverResult(HandoverResult.Status.ASSIGNED_DEFAULT, RESOLVER_ID, null));
+        given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
+
+        closeStep().run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
+
+        InOrder order = inOrder(recorder, handover, notifier);
+        order.verify(recorder)
+                .record(
+                        ISSUE_KEY,
+                        null,
+                        null,
+                        List.of(new TimelineEvent(
+                                TimelineEventType.ACTION_FAILED,
+                                NOW,
+                                ActorType.SYSTEM,
+                                null,
+                                null,
+                                null,
+                                "NO_DONE_TRANSITION",
+                                null,
+                                "close-failed:NO_DONE_TRANSITION")));
+        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
+        order.verify(notifier)
+                .actionFailed(
+                        new IssueNotice(ISSUE_KEY, ISSUE_SUMMARY, "ITSUP"),
+                        Set.of(PM_ID),
+                        "Closing for no response failed: the workflow has no transition to Done.",
+                        "failed:" + SUGGESTION_ID + ":NO_DONE_TRANSITION:CLOSE_FAILED");
+    }
+
+    @Test
+    void keepsActionFailedWhenHandOverIsUnavailable_BUG_456() {
+        SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.empty());
+        doThrow(new JiraUnavailableException(503))
+                .when(handover)
+                .handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
+
+        assertThatThrownBy(() -> closeStep().run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW))
+                .isInstanceOfSatisfying(JiraUnavailableException.class, e -> assertThat(e.getStatus())
+                        .isEqualTo(503));
+
+        verify(recorder)
+                .record(
+                        ISSUE_KEY,
+                        null,
+                        null,
+                        List.of(new TimelineEvent(
+                                TimelineEventType.ACTION_FAILED,
+                                NOW,
+                                ActorType.SYSTEM,
+                                null,
+                                null,
+                                null,
+                                "NO_DONE_TRANSITION",
+                                null,
+                                "close-failed:NO_DONE_TRANSITION")));
+        verifyNoInteractions(notifier, events);
     }
 
     @Test
