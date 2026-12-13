@@ -3088,3 +3088,15 @@
 {"ts":"2026-12-10T13:52:04.659Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-list","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-10T14:00:14.510Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-detail","from":"pending","to":"in-progress"}
 {"ts":"2026-12-10T14:08:11.304Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-detail","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T20:26:52.641Z","type":"feature-status","module":"platform","feature":"provisioning-core","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T20:26:52.949Z","type":"feature-status","module":"platform","feature":"provisioning-core","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T20:26:53.259Z","type":"feature-status","module":"platform","feature":"provisioning-core","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T20:26:53.564Z","type":"feature-status","module":"platform","feature":"provisioning-rules","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T20:26:53.874Z","type":"feature-status","module":"platform","feature":"provisioning-rules","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T20:26:54.174Z","type":"feature-status","module":"platform","feature":"provisioning-rules","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T20:26:54.489Z","type":"feature-status","module":"platform","feature":"new-server-ownership","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T20:26:54.795Z","type":"feature-status","module":"platform","feature":"new-server-ownership","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T20:26:55.098Z","type":"feature-status","module":"platform","feature":"new-server-ownership","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T20:26:55.389Z","type":"feature-status","module":"platform","feature":"new-server-bootstrap","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T20:26:55.671Z","type":"feature-status","module":"platform","feature":"new-server-bootstrap","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T20:26:55.993Z","type":"feature-status","module":"platform","feature":"new-server-bootstrap","from":"evaluating","to":"passing"}

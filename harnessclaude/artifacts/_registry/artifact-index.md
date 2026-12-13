@@ -370,3 +370,9 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | passing | artifacts/05-implementation/platform/quick-bug-431-api-workspace-label.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-25a-monitoring-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-25a-monitoring-test-report.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-7-provisioning-core-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-7-provisioning-core-test-report.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-7b-provisioning-rules-review.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-7c-new-server-ownership-review.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-7d-new-server-bootstrap-review.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-7-provisioning-and-bootstrap.md |

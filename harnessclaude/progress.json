@@ -580,7 +580,7 @@
         "workspace-catalog": "passing",
         "row-guard": "passing",
         "tenant-routing": "passing",
-        "provisioning-core": "pending",
+        "provisioning-core": "passing",
         "invitation-job-queue": "pending",
         "ops-script": "pending",
         "signed-url-route": "pending",
@@ -604,7 +604,7 @@
         "background-work-bound": "passing",
         "web-tenant-isolation": "passing",
         "startup-migrator": "passing",
-        "provisioning-rules": "pending",
+        "provisioning-rules": "passing",
         "catalog-company-name": "passing",
         "resend-invitation": "pending",
         "ops-operator-audit": "pending",
@@ -614,10 +614,10 @@
         "grafana-tenant-dashboard": "pending",
         "tenant-alerts": "pending",
         "workspace-restore": "pending",
-        "new-server-ownership": "pending",
-        "new-server-bootstrap": "pending"
+        "new-server-ownership": "passing",
+        "new-server-bootstrap": "passing"
       },
-      "lastUpdated": "2026-12-08T17:11:31.180Z",
+      "lastUpdated": "2026-12-13T20:26:55.992Z",
       "branch": "feat/platform",
       "repos": [
         "default"
