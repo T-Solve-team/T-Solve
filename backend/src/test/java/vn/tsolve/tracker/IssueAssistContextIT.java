@@ -182,7 +182,8 @@ class IssueAssistContextIT {
 
             assertThat(invoke(ports, "jiraAccountId", new Class<?>[] {UUID.class}, seededResolverId))
                     .isEqualTo(Optional.empty());
-            assertThat(invoke(ports, "workingHours", new Class<?>[] {})).isNotEqualTo(Optional.empty());
+            assertThat(invoke(ports, "workingHours", new Class<?>[] {}))
+                    .isEqualTo(Optional.of(context.getBean(WorkingHours.class)));
             // The real WorkspaceSuspension refuses a thread with no Workspace bound (workspace AC-018.3).
             assertThatCode(() -> invoke(ports, "isWorkspaceSuspended", new Class<?>[] {}))
                     .hasRootCauseInstanceOf(NoTenantException.class);
