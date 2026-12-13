@@ -248,7 +248,7 @@
         "project-settings-schema": "evaluating",
         "project-people-and-state": "evaluating",
         "project-sync-listener": "evaluating",
-        "project-assist-ports": "pending",
+        "project-assist-ports": "evaluating",
         "project-site-list-api": "pending",
         "project-activation-api": "pending",
         "project-detail-api": "pending",
@@ -258,7 +258,7 @@
         "project-settings-tab": "pending",
         "project-retired-code-removal": "pending"
       },
-      "lastUpdated": "2026-12-13T14:56:48.358Z",
+      "lastUpdated": "2026-12-13T15:07:36.880Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"

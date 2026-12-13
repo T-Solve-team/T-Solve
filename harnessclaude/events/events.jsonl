@@ -3250,3 +3250,5 @@
 {"ts":"2026-12-13T14:46:44.132Z","type":"feature-status","module":"project-integration","feature":"project-people-and-state","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-13T14:56:48.314Z","type":"feature-status","module":"project-integration","feature":"project-sync-listener","from":"pending","to":"in-progress"}
 {"ts":"2026-12-13T14:56:48.359Z","type":"feature-status","module":"project-integration","feature":"project-sync-listener","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T15:07:36.840Z","type":"feature-status","module":"project-integration","feature":"project-assist-ports","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T15:07:36.881Z","type":"feature-status","module":"project-integration","feature":"project-assist-ports","from":"in-progress","to":"evaluating"}
