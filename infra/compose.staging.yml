@@ -401,7 +401,13 @@ services:
       GPU_SSH_PORT: ${GPU_SSH_PORT:-22}
       GPU_SSH_USER: ${GPU_SSH_USER:-}
     volumes:
-      - ${GPU_TUNNEL_DIR:-/srv/tsolve/staging/gpu-tunnel}:/root/.ssh:ro
+      # Long syntax: Compose < 2.40 cannot split "${VAR:-/path}:/target" without interpolation (CI's config --no-interpolate).
+      - type: bind
+        source: ${GPU_TUNNEL_DIR:-/srv/tsolve/staging/gpu-tunnel}
+        target: /root/.ssh
+        read_only: true
+        bind:
+          create_host_path: true # as the short syntax did
     entrypoint: ["sh", "-ec"]
     # ponytail: openssh-client is installed on each start (needs the package mirror); bake an image if that bites.
     # StrictHostKeyChecking=yes: the GPU server's key must already be in known_hosts, so a swapped host is refused.
