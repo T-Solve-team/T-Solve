@@ -720,11 +720,11 @@
         "event-cleanup": "pending",
         "suggestion-job": "passing",
         "suggestion-job-worker": "passing",
-        "suggestion-uuid-keys": "evaluating",
+        "suggestion-uuid-keys": "passing",
         "suggestion-comment": "passing",
         "jira-project-read": "passing",
-        "jira-gateway-bearer": "evaluating",
-        "suggestion-web-jobs": "evaluating",
+        "jira-gateway-bearer": "passing",
+        "suggestion-web-jobs": "passing",
         "issue-comments-read": "passing",
         "issue-assist-timeline": "passing",
         "issue-assist-ports": "passing",
@@ -740,7 +740,7 @@
         "countdown-close": "passing",
         "countdown-job": "passing"
       },
-      "lastUpdated": "2026-12-13T12:30:15.718Z",
+      "lastUpdated": "2026-12-13T16:13:44.922Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
