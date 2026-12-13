@@ -6,18 +6,24 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetImportPreviewQueryKey,
   getGetImportPreviewRowsQueryKey,
-  useGetImportPreview,
   type ApiError,
+  type ImportPreviewRowPage,
   type ImportPreviewRowSummary,
 } from '@/shared/api';
 import { formatDate, TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { isMsgCode, msg, showMessage } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { ConfirmDialog, ErrorState, LoadingState, SectionCard, StatCard } from '@/shared/ui';
+import { AiFillBar } from '../components/AiFillBar';
 import { ImportPreviewTable } from '../components/ImportPreviewTable';
 import { ImportTicketPreviewModal } from '../components/ImportTicketPreviewModal';
 import { SolutionFormModal } from '../components/SolutionFormModal';
-import { useConfirmPreview, useRemovePreviewRows, useSaveDraft } from '../hooks/useImportPreview';
+import {
+  useConfirmPreview,
+  useImportPreview,
+  useRemovePreviewRows,
+  useSaveDraft,
+} from '../hooks/useImportPreview';
 
 /** The address keeps the preview id (D11); anything but a positive whole number opens Import Tickets (AC-009.11). */
 export function ImportPreviewPage() {
@@ -30,7 +36,11 @@ export function ImportPreviewPage() {
 function ImportPreview({ previewId }: { previewId: number }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const preview = useGetImportPreview(previewId);
+  const preview = useImportPreview(previewId);
+  // 404 carries MSG04 and 403 MSG08. Neither changes on a retry (AC-009.12). Any other error of a later read keeps
+  // the screen: a failed refresh during AI fill must not close an open popup with a half-written Solution.
+  const isFinalError = preview.error?.status === 404 || preview.error?.status === 403;
+  const isShown = preview.data !== undefined && !isFinalError;
   const remove = useRemovePreviewRows(previewId);
   const confirm = useConfirmPreview();
   const saveDraft = useSaveDraft(previewId);
@@ -50,9 +60,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
   // moves from one previewId to another on this page (Upload always starts from Import Tickets).
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      preview.isSuccess &&
-      !isFinished.current &&
-      currentLocation.pathname !== nextLocation.pathname,
+      isShown && !isFinished.current && currentLocation.pathname !== nextLocation.pathname,
   );
 
   /** To Import Tickets without MSG37. The preview is gone, so browser Back must not show it from the cache. */
@@ -81,13 +89,29 @@ function ImportPreview({ previewId }: { previewId: number }) {
   });
 
   if (preview.isPending) return <LoadingState />;
-  if (preview.isError) {
-    const { error } = preview;
-    // 404 carries MSG04 and 403 MSG08. Neither changes on a retry (AC-009.12).
-    const isFinal = error.status === 404 || error.status === 403;
+  if (!isShown) {
     return (
-      <ErrorState error={error} onRetry={isFinal ? undefined : () => void preview.refetch()} />
+      <ErrorState
+        error={preview.error}
+        onRetry={isFinalError ? undefined : () => void preview.refetch()}
+      />
     );
+  }
+
+  /** AI fill can have made a selected row Valid: replacing its Solution must be asked (AC-015.5). */
+  function openFill() {
+    const statuses = new Map(
+      queryClient
+        .getQueriesData<ImportPreviewRowPage>({
+          queryKey: getGetImportPreviewRowsQueryKey(previewId),
+        })
+        .flatMap(([, page]) => page?.content ?? [])
+        .map((row) => [row.rowNo, row.status]),
+    );
+    setSelectedRows((rows) =>
+      rows.map((row) => ({ ...row, status: statuses.get(row.rowNo) ?? row.status })),
+    );
+    setIsFillOpen(true);
   }
 
   function handleRemove() {
@@ -125,6 +149,8 @@ function ImportPreview({ previewId }: { previewId: number }) {
     errorCount,
     removedCount,
     needsSolutionCount,
+    aiFill,
+    aiDraftedNotOpenedCount = 0,
     message,
   } = preview.data;
   const isWithoutSolution = importType === 'WITHOUT_SOLUTION';
@@ -154,6 +180,9 @@ function ImportPreview({ previewId }: { previewId: number }) {
           )}
           <Flex gap="middle" wrap>
             <StatCard label="Valid" value={validCount} />
+            {aiDraftedNotOpenedCount > 0 && (
+              <StatCard label="Not opened" value={aiDraftedNotOpenedCount} />
+            )}
             {!isJira && <StatCard label="Error" value={errorCount} />}
             <StatCard label="Removed" value={removedCount} />
             {isWithoutSolution && <StatCard label="Needs Solution" value={needsSolutionCount} />}
@@ -168,11 +197,11 @@ function ImportPreview({ previewId }: { previewId: number }) {
       </SectionCard>
       <SectionCard>
         <Flex vertical gap="middle">
-          <Flex gap="small">
+          <Flex gap="small" align="center">
             {isWithoutSolution && (
               <Button
                 disabled={!canFill || remove.isPending || confirm.isPending}
-                onClick={() => setIsFillOpen(true)}
+                onClick={openFill}
               >
                 Fill solution
               </Button>
@@ -184,9 +213,11 @@ function ImportPreview({ previewId }: { previewId: number }) {
             >
               Remove
             </Button>
+            {isWithoutSolution && <AiFillBar previewId={previewId} preview={preview.data} />}
           </Flex>
           <ImportPreviewTable
             previewId={previewId}
+            isAiFillRunning={aiFill?.status === 'RUNNING'}
             selectedRowNos={selectedRowNos}
             onSelectionChange={(rows) =>
               setSelectedRows(rows.map(({ rowNo, status }) => ({ rowNo, status })))

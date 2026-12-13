@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import {
   getGetImportPreviewQueryKey,
   getGetImportPreviewRowQueryKey,
@@ -6,6 +7,7 @@ import {
   getListImportDraftsQueryKey,
   useConfirmImport,
   useFillImportPreviewSolution,
+  useGetImportPreview,
   useGetImportPreviewRows,
   usePublishImportPreviewRow,
   useRemoveImportPreviewRows,
@@ -14,9 +16,37 @@ import {
 import { PAGE_SIZE } from '@/shared/lib';
 import { isMsgCode, showAcknowledgement, showMessage } from '@/shared/messages';
 
+/** How often the Summary and the rows are read again while AI fill runs (AC-019.2). */
+export const AI_FILL_POLL_MS = 5_000;
+
+/** The Summary. It follows a running AI fill; when the run ends, the Summary and the rows are read once more (AC-019.3). */
+export function useImportPreview(previewId: number) {
+  const queryClient = useQueryClient();
+  const preview = useGetImportPreview(previewId, {
+    query: {
+      refetchInterval: ({ state }) =>
+        state.data?.aiFill?.status === 'RUNNING' ? AI_FILL_POLL_MS : false,
+    },
+  });
+  const isAiFillRunning = preview.data?.aiFill?.status === 'RUNNING';
+  const wasAiFillRunning = useRef(false);
+  useEffect(() => {
+    if (wasAiFillRunning.current && !isAiFillRunning) {
+      void queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(previewId) });
+      void queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(previewId) });
+    }
+    wasAiFillRunning.current = isAiFillRunning;
+  }, [isAiFillRunning, previewId, queryClient]);
+  return preview;
+}
+
 /** One page of the preview's rows, 20 per page; `page` counts from 1 like the table. */
-export function useImportPreviewRows(previewId: number, page: number) {
-  return useGetImportPreviewRows(previewId, { page: page - 1, size: PAGE_SIZE });
+export function useImportPreviewRows(previewId: number, page: number, isAiFillRunning: boolean) {
+  return useGetImportPreviewRows(
+    previewId,
+    { page: page - 1, size: PAGE_SIZE },
+    { query: { refetchInterval: isAiFillRunning ? AI_FILL_POLL_MS : false } },
+  );
 }
 
 /** Remove (AC-009.3): refetches the Summary and every page of rows. Errors: global toast. */

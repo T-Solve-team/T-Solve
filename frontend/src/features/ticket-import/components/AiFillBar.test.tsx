@@ -1,0 +1,217 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { server } from '@/mocks/server';
+import { fillImportPreviewSolution, startImportPreviewAiFill } from '@/shared/api';
+import { problem } from '@/shared/api/mocks';
+import { msg } from '@/shared/messages';
+import { renderApp } from '@/test/render';
+import { AI_FILL_POLL_MS } from '../hooks/useImportPreview';
+import { previewResponse, seedJiraImport } from '../mocks/data';
+import { seedFileWithoutSolutions, seedJiraPreview } from '../mocks/handlers';
+
+const PATH = '/import/preview?previewId=1';
+const solution = { symptoms: 'a', rootCause: 'b', resolutionSteps: 'c', scope: 'd' };
+
+async function openPreview() {
+  renderApp(PATH, { role: 'PROJECT_MANAGER' });
+  await screen.findByRole('table', { name: 'Import rows' }, { timeout: 5000 });
+  await screen.findByLabelText('Select row 1');
+}
+
+// While it loads, the icon's label comes first in the name.
+const aiFillButton = () => screen.getByRole('button', { name: /AI fill$/ });
+const progress = () => screen.queryByText(/^AI drafting/);
+
+function rowOf(rowNo: number): HTMLElement {
+  const row = screen.getByLabelText(`Select row ${rowNo}`).closest('tr');
+  if (!row) throw new Error(`no row ${rowNo}`);
+  return row;
+}
+
+/** Counts the reads of the Summary and of the rows. */
+function countReads() {
+  const reads = { summary: 0, rows: 0 };
+  server.events.on('request:start', ({ request }) => {
+    const { pathname } = new URL(request.url);
+    if (request.method !== 'GET') return;
+    if (pathname.endsWith('/previews/1')) reads.summary += 1;
+    if (pathname.endsWith('/previews/1/rows')) reads.rows += 1;
+  });
+  return reads;
+}
+
+/** Only the refresh interval is faked, so requests and Testing Library keep their own time. */
+async function nextRefresh() {
+  await act(() => vi.advanceTimersByTimeAsync(AI_FILL_POLL_MS));
+}
+
+describe('AI fill on the Import Preview', () => {
+  beforeAll(async () => {
+    await import('../pages/ImportPreviewPage');
+  });
+
+  beforeEach(() => {
+    seedJiraPreview();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    server.events.removeAllListeners();
+  });
+
+  it('AC-019.1 enables AI fill while a row needs a draft, for a Jira preview', async () => {
+    await openPreview();
+    expect(aiFillButton()).toBeEnabled();
+    expect(progress()).toBeNull();
+  });
+
+  it('AC-019.1 enables AI fill for a file without Solutions', async () => {
+    seedFileWithoutSolutions();
+    await openPreview();
+    expect(aiFillButton()).toBeEnabled();
+  });
+
+  it('AC-019.1 disables AI fill when no row is left to draft', async () => {
+    await fillImportPreviewSolution(1, { ...solution, rowNumbers: [1, 2, 3] });
+    await openPreview();
+    expect(aiFillButton()).toBeDisabled();
+  });
+
+  it('AC-019.2 AC-019.3 AC-019.8 shows the progress, refreshes every 5 seconds and stops at the end', async () => {
+    const reads = countReads();
+    await openPreview();
+
+    fireEvent.click(aiFillButton());
+
+    // The mock AI drafts one row per read of the Summary.
+    expect(await screen.findByText('AI drafting 1 / 3')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'AI fill progress' })).toHaveAttribute(
+      'aria-valuenow',
+      '33',
+    );
+    expect(aiFillButton()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save as draft' })).toBeEnabled();
+
+    const before = { ...reads };
+    await nextRefresh();
+    expect(await screen.findByText('AI drafting 2 / 3')).toBeInTheDocument();
+    expect(reads.summary).toBe(before.summary + 1);
+    expect(reads.rows).toBe(before.rows + 1);
+
+    await nextRefresh();
+    await waitFor(() => expect(progress()).toBeNull());
+    await waitFor(() => expect(rowOf(3)).toHaveTextContent('Valid'));
+    // Not opened stands next to Valid.
+    const notOpened = screen.getByText('Not opened', { selector: '.ant-typography' });
+    expect(notOpened.closest('.ant-card')).toHaveTextContent('3');
+
+    const atEnd = { ...reads };
+    expect(atEnd.summary).toBe(before.summary + 3); // two refreshes and the one after the end
+    await nextRefresh();
+    await nextRefresh();
+    expect(reads).toEqual(atEnd);
+  });
+
+  it('AC-019.8 shows no Not opened count while it is 0', async () => {
+    await openPreview();
+    expect(screen.queryByText('Not opened')).toBeNull();
+  });
+
+  it('AC-019.2 AC-019.3 Stop ends the run and the rows not drafted can be started again', async () => {
+    await openPreview();
+    fireEvent.click(aiFillButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+
+    await waitFor(() => expect(progress()).toBeNull());
+    expect(aiFillButton()).toBeEnabled();
+    await waitFor(() => expect(rowOf(1)).toHaveTextContent('Valid'));
+    expect(rowOf(3)).toHaveTextContent('Needs Solution');
+  });
+
+  it('AC-019.4 a rejected start shows the message and reads the Summary again', async () => {
+    const reads = countReads();
+    await openPreview();
+    server.use(http.post('*/api/v1/imports/previews/1/ai-fill', () => problem(409, 'MSG06')));
+    const before = reads.summary;
+
+    fireEvent.click(aiFillButton());
+
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(reads.summary).toBe(before + 1));
+    expect(progress()).toBeNull();
+  });
+
+  it('AC-019.4 a rejected stop shows the message and reads the Summary again', async () => {
+    const running = previewResponse({
+      ...seedJiraImport(1, '00000000-0000-4000-8000-000000000101', '2026-10-01', '2026-10-15'),
+      aiFill: { status: 'RUNNING', done: 1, total: 3 },
+    });
+    let current = running;
+    server.use(
+      http.get('*/api/v1/imports/previews/1', () => HttpResponse.json(current)),
+      http.post('*/api/v1/imports/previews/1/ai-fill/stop', () => {
+        // The run ended by itself just before.
+        current = { ...running, aiFill: { status: 'DONE', done: 3, total: 3 } };
+        return problem(409, 'MSG06');
+      }),
+    );
+    await openPreview();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(progress()).toBeNull());
+  });
+
+  it('AC-019.2 a failed refresh keeps the open popup and what was written in it', async () => {
+    await startImportPreviewAiFill(1);
+    await openPreview();
+    await screen.findByText(/^AI drafting/);
+    fireEvent.click(within(rowOf(3)).getByRole('button', { name: 'Preview' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
+    const rootCause = await within(dialog).findByRole('textbox', { name: 'Root cause' });
+    fireEvent.change(rootCause, { target: { value: 'Half written' } });
+    let failures = 0;
+    server.use(
+      http.get('*/api/v1/imports/previews/1', () => {
+        failures += 1;
+        return problem(500);
+      }),
+    );
+
+    await nextRefresh();
+    await waitFor(() => expect(failures).toBeGreaterThan(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(rootCause).toBeInTheDocument();
+    expect(rootCause).toHaveValue('Half written');
+    expect(screen.getByRole('table', { name: 'Import rows' })).toBeInTheDocument();
+  });
+
+  it('AC-019.2 AC-015.5 Fill solution asks before it replaces the draft of a row selected earlier', async () => {
+    await openPreview();
+    fireEvent.click(screen.getByLabelText('Select row 1'));
+    fireEvent.click(aiFillButton());
+    await screen.findByText(/^AI drafting/);
+    await nextRefresh();
+    await waitFor(() => expect(rowOf(1)).toHaveTextContent('Valid'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
+    for (const name of ['Root cause', 'Resolution steps']) {
+      fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value: 'x' } });
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
+  });
+});
+
+describe('AI fill on a file with Solutions', () => {
+  it('AC-019.1 is not shown', async () => {
+    await openPreview();
+    expect(screen.queryByRole('button', { name: 'AI fill' })).toBeNull();
+  });
+});

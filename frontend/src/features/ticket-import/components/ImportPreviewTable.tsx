@@ -74,6 +74,8 @@ function columns(
 
 type ImportPreviewTableProps = {
   previewId: number;
+  /** The rows are read again while AI fill drafts them (AC-019.2). */
+  isAiFillRunning: boolean;
   /** Row numbers of the selected rows, on every page. */
   selectedRowNos: number[];
   onSelectionChange: (rows: ImportPreviewRowSummary[]) => void;
@@ -84,13 +86,14 @@ type ImportPreviewTableProps = {
 /** The rows of 5.2 Import Preview (AC-009.2), 20 per page; Removed rows cannot be selected. */
 export function ImportPreviewTable({
   previewId,
+  isAiFillRunning,
   selectedRowNos,
   onSelectionChange,
   onPreview,
 }: ImportPreviewTableProps) {
   // Local: the page is reached only from Upload and its address carries only the preview id (D11).
   const [page, setPage] = useState(1);
-  const rows = useImportPreviewRows(previewId, page);
+  const rows = useImportPreviewRows(previewId, page, isAiFillRunning);
   // Apply & publish takes a row out of the preview: a last page left empty steps back (BUG-352).
   const total = rows.data?.page.totalElements;
   const lastPage = Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE));
