@@ -5017,7 +5017,9 @@ components:
       properties:
         id: { type: string, format: uuid }
         jiraProjectKey: { type: string }
-        departmentName: { type: string }
+        departmentName:
+          type: [string, 'null']
+          description: 'null while the Project has no Department (AC-015.2).'
         projectManagerName: { type: [string, 'null'] }
         status: { type: string, enum: [ACTIVE, REMOVED] }
     ProjectMemberResponse:
@@ -5242,7 +5244,10 @@ components:
       required: [projectId, departmentId, jiraProjectKey, doneStatusIds, reviewRange, status]
       properties:
         projectId: { type: string, format: uuid, description: Public id retained on reconnect. }
-        departmentId: { type: string, format: uuid, description: Caller's own Department public id. }
+        departmentId:
+          type: [string, 'null']
+          format: uuid
+          description: Caller's own Department public id; null while the Project has no Department (AC-015.2).
         jiraProjectKey: { type: string, description: Stored canonical Jira key. }
         doneStatusIds:
           type: array

@@ -2,6 +2,7 @@ package vn.tsolve.tracker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -28,6 +29,10 @@ import vn.tsolve.common.workspace.WorkingHours;
 import vn.tsolve.common.workspace.WorkspaceSuspension;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.integration.IssueAssistNotificationBridge;
+import vn.tsolve.project.service.impl.ProjectAssistPorts;
+import vn.tsolve.project.service.impl.ProjectNeedsUpdateThresholds;
+import vn.tsolve.review.dto.ProjectThresholds;
+import vn.tsolve.review.service.NeedsUpdateThresholds;
 import vn.tsolve.support.PostgresTestBase;
 import vn.tsolve.tracker.dto.AutoClose;
 import vn.tsolve.tracker.dto.IssueNotice;
@@ -42,8 +47,8 @@ import vn.tsolve.workspace.hours.WorkspaceSuspensionImpl;
 import vn.tsolve.workspace.hours.WorkspaceWorkingHours;
 
 /**
- * Verifies the full application context starts with no project-integration, identity-adapter or KAN-543 port beans (the workspace ports are present) and
- * that {@code IssueAssistPorts} answers every inline default (edge row 106).
+ * Verifies the full application context wires project-integration's Issue Assist ports and the workspace ports
+ * while starting without the remaining optional identity-adapter or KAN-543 port beans (edge row 106, AC-022.7).
  */
 @SpringBootTest
 @TestPropertySource(
@@ -92,9 +97,16 @@ class IssueAssistContextIT {
     private IssueAssistNotifier notifier;
 
     @Test
-    void contextStartsWithoutOptionalPortBeansAndAnswersDefaults_E106_AC_018_3_AC_021_2() {
-        assertThat(context.getBeansOfType(AutoCloseSettings.class)).isEmpty();
-        assertThat(context.getBeansOfType(ProjectResolvers.class)).isEmpty();
+    void contextRegistersProjectAssistPortsAndAnswersDefaults_E106_AC_018_3_AC_021_2_AC_022_7() {
+        assertThat(context.getBeansOfType(AutoCloseSettings.class).values())
+                .singleElement()
+                .isInstanceOf(ProjectAssistPorts.class);
+        assertThat(context.getBeansOfType(ProjectResolvers.class).values())
+                .singleElement()
+                .isInstanceOf(ProjectAssistPorts.class);
+        assertThat(context.getBeansOfType(NeedsUpdateThresholds.class).values())
+                .singleElement()
+                .isInstanceOf(ProjectNeedsUpdateThresholds.class);
         assertThat(context.getBeansOfType(ResolverJiraAccounts.class)).isEmpty();
         assertThat(context.getBeansOfType(AutomaticCommentPoster.class)).isEmpty();
         // workspace (KAN-542) now provides the Working hours and Suspended-state ports.
@@ -118,6 +130,7 @@ class IssueAssistContextIT {
                 .isNotInstanceOf(AutomaticCommentPoster.class)
                 .isNotInstanceOf(WorkingHours.class)
                 .isNotInstanceOf(WorkspaceSuspension.class);
+        NeedsUpdateThresholds thresholds = context.getBean(NeedsUpdateThresholds.class);
 
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         Long departmentId = null;
@@ -160,10 +173,13 @@ class IssueAssistContextIT {
             UUID seededResolverId = resolverId;
             UUID seededPmId = pmId;
 
-            assertThat(invoke(ports, "autoClose", new Class<?>[] {UUID.class}, seededProjectId))
-                    .isEqualTo(new AutoClose(false, 8, 16));
-            assertThat(invoke(ports, "defaultResolver", new Class<?>[] {UUID.class}, seededProjectId))
-                    .isEqualTo(Optional.empty());
+            // Real project-integration ports require a bound Workspace (AC-022.5).
+            assertThatThrownBy(() -> invoke(ports, "autoClose", new Class<?>[] {UUID.class}, seededProjectId))
+                    .isInstanceOf(NoTenantException.class);
+            assertThatThrownBy(() -> invoke(ports, "defaultResolver", new Class<?>[] {UUID.class}, seededProjectId))
+                    .isInstanceOf(NoTenantException.class);
+            assertThatThrownBy(() -> thresholds.of(seededProjectId)).isInstanceOf(NoTenantException.class);
+
             assertThat(invoke(ports, "jiraAccountId", new Class<?>[] {UUID.class}, seededResolverId))
                     .isEqualTo(Optional.empty());
             assertThat(invoke(ports, "workingHours", new Class<?>[] {})).isNotEqualTo(Optional.empty());
@@ -179,10 +195,15 @@ class IssueAssistContextIT {
                     .doesNotThrowAnyException();
 
             tenantContext.runIn(WORKSPACE_ID, () -> {
+                assertThat(invoke(ports, "autoClose", new Class<?>[] {UUID.class}, seededProjectId))
+                        .isEqualTo(new AutoClose(false, 8, 16));
+                assertThat(invoke(ports, "defaultResolver", new Class<?>[] {UUID.class}, seededProjectId))
+                        .isEqualTo(Optional.empty());
                 assertThat(invoke(ports, "resolvers", new Class<?>[] {UUID.class}, seededProjectId))
                         .isEqualTo(Set.of(seededResolverId));
                 assertThat(invoke(ports, "projectManagers", new Class<?>[] {UUID.class}, seededProjectId))
                         .isEqualTo(Set.of(seededPmId));
+                assertThat(thresholds.of(seededProjectId)).isEqualTo(ProjectThresholds.EMPTY);
             });
         } finally {
             if (projectId != null) {

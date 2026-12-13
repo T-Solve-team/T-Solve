@@ -3253,3 +3253,15 @@
 {"ts":"2026-12-13T12:30:15.545Z","type":"feature-status","module":"tracker","feature":"countdown-reminder","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T12:30:15.621Z","type":"feature-status","module":"tracker","feature":"countdown-close","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T12:30:15.719Z","type":"feature-status","module":"tracker","feature":"countdown-job","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T14:38:47.071Z","type":"feature-status","module":"project-integration","feature":"project-settings-schema","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T14:38:47.143Z","type":"feature-status","module":"project-integration","feature":"project-settings-schema","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T14:46:44.080Z","type":"feature-status","module":"project-integration","feature":"project-people-and-state","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T14:46:44.132Z","type":"feature-status","module":"project-integration","feature":"project-people-and-state","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T14:56:48.314Z","type":"feature-status","module":"project-integration","feature":"project-sync-listener","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T14:56:48.359Z","type":"feature-status","module":"project-integration","feature":"project-sync-listener","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T15:07:36.840Z","type":"feature-status","module":"project-integration","feature":"project-assist-ports","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T15:07:36.881Z","type":"feature-status","module":"project-integration","feature":"project-assist-ports","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T15:22:40.841Z","type":"feature-status","module":"project-integration","feature":"project-settings-schema","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:22:40.902Z","type":"feature-status","module":"project-integration","feature":"project-people-and-state","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:22:40.958Z","type":"feature-status","module":"project-integration","feature":"project-sync-listener","from":"evaluating","to":"passing"}
+{"ts":"2026-12-13T15:22:41.031Z","type":"feature-status","module":"project-integration","feature":"project-assist-ports","from":"evaluating","to":"passing"}

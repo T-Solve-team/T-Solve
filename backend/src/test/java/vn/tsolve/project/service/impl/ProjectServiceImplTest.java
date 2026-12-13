@@ -340,7 +340,7 @@ class ProjectServiceImplTest {
         given(tracker.findProject("OPS")).willReturn(TrackerProjectLookup.found("LEGACY", STATUSES));
         given(links.findLink("LEGACY"))
                 .willReturn(Optional.of(
-                        new Link(OTHER, 1, "Canonical Department", "LEGACY", status, List.of(), 3, CALLER, false)));
+                        new Link(OTHER, 1L, "Canonical Department", "LEGACY", status, List.of(), 3, CALLER, false)));
         refusesConflict("OPS", "Canonical Department");
     }
 
@@ -350,7 +350,7 @@ class ProjectServiceImplTest {
         String storedKey = requestedOwnsLink ? "OPS" : "LEGACY";
         given(links.findLink(storedKey))
                 .willReturn(Optional.of(
-                        new Link(PROJECT, 1, "Operations", storedKey, "REMOVED", List.of("10001"), 5, CALLER, true)));
+                        new Link(PROJECT, 1L, "Operations", storedKey, "REMOVED", List.of("10001"), 5, CALLER, true)));
         given(tracker.findProject("OPS")).willReturn(TrackerProjectLookup.found("LEGACY", STATUSES));
         ProjectConnectionTestResponse response = succeeds("OPS");
         assertThat(response.reconnect()).isTrue();
@@ -529,7 +529,7 @@ class ProjectServiceImplTest {
         given(tracker.findProject("OPSALIAS")).willReturn(TrackerProjectLookup.found("OPS", STATUSES));
         given(links.findLink("OPS"))
                 .willReturn(Optional.of(
-                        new Link(OTHER, 1, "Canonical Department", "OPS", status, List.of(), 3, CALLER, false)));
+                        new Link(OTHER, 1L, "Canonical Department", "OPS", status, List.of(), 3, CALLER, false)));
         assertCreateConflict(create("OPSALIAS", List.of("10002"), "3"), "MSG49", "Canonical Department");
         verify(tracker).findProject("OPSALIAS");
         assertBeforeTransactionRefusal();
