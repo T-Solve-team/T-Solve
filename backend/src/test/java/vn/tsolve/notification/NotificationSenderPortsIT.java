@@ -33,6 +33,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.tsolve.common.event.JiraSyncFinished;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
@@ -49,6 +50,7 @@ import vn.tsolve.knowledgegap.service.KnowledgeGapCommandService;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationReadService;
+import vn.tsolve.project.service.impl.ProjectSyncListener;
 import vn.tsolve.review.dto.ReviewExpiryJobRequest;
 import vn.tsolve.review.service.ReviewDeadlineNotifier;
 import vn.tsolve.review.service.ReviewDeadlineService;
@@ -88,6 +90,8 @@ class NotificationSenderPortsIT {
     static final String REVIEWER = "00000000-0557-4000-8000-000000000001";
     private static final UUID REVIEWER_ID = UUID.fromString(REVIEWER);
     private static final ZoneId WORKSPACE_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final String DEFAULT_RESOLVER_CLEARED_TEXT =
+            "The default Resolver was cleared because they are no longer a Resolver of the Project";
 
     private final JdbcTemplate db = TwoTenantDatabases.tenantA();
     private final UUID writer = UUID.randomUUID();
@@ -123,6 +127,9 @@ class NotificationSenderPortsIT {
 
     @Autowired
     private IssueAssistNotifier issueAssist;
+
+    @Autowired
+    private ProjectSyncListener projectSync;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -818,6 +825,100 @@ class NotificationSenderPortsIT {
     }
 
     @Test
+    void AC_001_1_defaultResolverClearingStoresNotificationsForProjectManagers() {
+        var fixture = seedStaleDefaultResolver();
+        UUID runId = UUID.randomUUID();
+        String expectedEventKey = runId + ":" + project;
+        try {
+            projectSync.onJiraSyncFinished(new JiraSyncFinished(ACME, runId));
+
+            assertThat(defaultResolverId()).isNull();
+            var stored = db.queryForList("SELECT * FROM notification WHERE target_id = ?", project.toString());
+            assertThat(stored).hasSize(2).allSatisfy(row -> assertThat(row)
+                    .containsEntry("type", "DEFAULT_RESOLVER_CLEARED")
+                    .containsEntry("target_type", "PROJECT")
+                    .containsEntry("target_id", project.toString())
+                    .containsEntry("target_title", projectKey)
+                    .containsEntry("target_key", null)
+                    .containsEntry("jira_issue_key", null)
+                    .containsEntry("project_name", null)
+                    .containsEntry("text", DEFAULT_RESOLVER_CLEARED_TEXT)
+                    .containsEntry("event_key", expectedEventKey)
+                    .containsEntry("read_at", null));
+            assertThat(stored)
+                    .extracting(row -> row.get("recipient_account_id"))
+                    .containsExactlyInAnyOrder(manager, fixture.secondManager());
+
+            var page = tenant.runIn(ACME, () -> readNotifications.list(manager, false, PageRequest.of(0, 10)));
+            assertThat(page.getContent()).singleElement().satisfies(item -> {
+                assertThat(item.type()).isEqualTo(NotificationType.DEFAULT_RESOLVER_CLEARED);
+                assertThat(item.targetType()).isEqualTo(NotificationTargetType.PROJECT);
+                assertThat(item.targetId()).isEqualTo(project.toString());
+                assertThat(item.targetTitle()).isEqualTo(projectKey);
+                assertThat(item.text()).isEqualTo(DEFAULT_RESOLVER_CLEARED_TEXT);
+                assertThat(item.link()).isEqualTo("/jira-integration/projects/" + project);
+            });
+        } finally {
+            cleanStaleDefaultResolver(fixture);
+        }
+    }
+
+    @Test
+    void AC_001_3_replayedDefaultResolverEventsDoNotDuplicate() {
+        var fixture = seedStaleDefaultResolver();
+        UUID runId = UUID.randomUUID();
+        String expectedEventKey = runId + ":" + project;
+        var event = new JiraSyncFinished(ACME, runId);
+        try {
+            projectSync.onJiraSyncFinished(event);
+
+            assertThat(defaultResolverId()).isNull();
+            assertThat(notifications(project)).isEqualTo(2);
+
+            // Replaying the same run with default_resolver_id already cleared stores nothing new.
+            projectSync.onJiraSyncFinished(event);
+            assertThat(notifications(project)).isEqualTo(2);
+
+            // Even if the stale default Resolver is set again and the same run replays, event_key dedupes it.
+            db.update(
+                    "UPDATE project SET default_resolver_id = ? WHERE public_id = ?", fixture.staleResolver(), project);
+            projectSync.onJiraSyncFinished(event);
+
+            assertThat(defaultResolverId()).isNull();
+            var stored = db.queryForList("SELECT * FROM notification WHERE target_id = ?", project.toString());
+            assertThat(stored).hasSize(2).allSatisfy(row -> assertThat(row)
+                    .containsEntry("type", "DEFAULT_RESOLVER_CLEARED")
+                    .containsEntry("event_key", expectedEventKey));
+            assertThat(stored)
+                    .extracting(row -> row.get("recipient_account_id"))
+                    .containsExactlyInAnyOrder(manager, fixture.secondManager());
+            assertThat(queued()).isEmpty();
+        } finally {
+            cleanStaleDefaultResolver(fixture);
+        }
+    }
+
+    @Test
+    void AC_005_1_defaultResolverClearingStaysInApp() {
+        var fixture = seedStaleDefaultResolver();
+        UUID runId = UUID.randomUUID();
+        try {
+            projectSync.onJiraSyncFinished(new JiraSyncFinished(ACME, runId));
+
+            var stored = db.queryForList("SELECT * FROM notification WHERE target_id = ?", project.toString());
+            assertThat(stored).hasSize(2).allSatisfy(row -> assertThat(row)
+                    .containsEntry("type", "DEFAULT_RESOLVER_CLEARED")
+                    .containsEntry("target_type", "PROJECT"));
+            assertThat(stored)
+                    .extracting(row -> row.get("recipient_account_id"))
+                    .containsExactlyInAnyOrder(manager, fixture.secondManager());
+            assertThat(queued()).isEmpty();
+        } finally {
+            cleanStaleDefaultResolver(fixture);
+        }
+    }
+
+    @Test
     void AC_005_9_issueSenderOmitsOpenInJiraWithoutUsableSiteOrKey() {
         List<String> keys = new ArrayList<>();
         try {
@@ -1176,4 +1277,30 @@ class NotificationSenderPortsIT {
                 ungroupedSignalId);
         db.update("DELETE FROM knowledge_gap_topic WHERE knowledge_gap_topic_id = ?", gapId);
     }
+
+    private StaleDefaultResolverFixture seedStaleDefaultResolver() {
+        UUID secondManager = UUID.randomUUID();
+        UUID staleResolver = UUID.randomUUID();
+        account(secondManager, secondManager + "@example.test", "An");
+        db.update(
+                "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?, 'PROJECT_MANAGER')",
+                secondManager,
+                project);
+        account(staleResolver, staleResolver + "@example.test", "Former Resolver");
+        db.update("UPDATE project SET default_resolver_id = ? WHERE public_id = ?", staleResolver, project);
+        return new StaleDefaultResolverFixture(secondManager, staleResolver);
+    }
+
+    private UUID defaultResolverId() {
+        return db.queryForObject("SELECT default_resolver_id FROM project WHERE public_id = ?", UUID.class, project);
+    }
+
+    private void cleanStaleDefaultResolver(StaleDefaultResolverFixture fixture) {
+        db.update("DELETE FROM notification WHERE target_id = ?", project.toString());
+        db.update("UPDATE project SET default_resolver_id = NULL WHERE public_id = ?", project);
+        db.update("DELETE FROM project_membership WHERE user_id = ?", fixture.secondManager());
+        db.update("DELETE FROM app_user WHERE id IN (?, ?)", fixture.secondManager(), fixture.staleResolver());
+    }
+
+    private record StaleDefaultResolverFixture(UUID secondManager, UUID staleResolver) {}
 }
