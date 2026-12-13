@@ -23,6 +23,7 @@ class AuditActionRenameMigrationIT {
 
     private static final String CHANGELOG = "db/changelog/db.changelog-master.xml";
     private static final String CHANGESET = "079-ticket-audit-solution-version-change";
+    private static final String UPDATE_ASSIGNED_CHANGESET = "083-audit-update-assigned";
 
     private static JdbcTemplate jdbc;
     private static final UUID STARTED = UUID.randomUUID();
@@ -128,10 +129,90 @@ class AuditActionRenameMigrationIT {
                 .containsEntry("step", null);
     }
 
+    @Test
+    void relabelsAssignUpdateRows_BUG_461() throws Exception {
+        DataSource dataSource = TwoTenantDatabases.emptyDatabase("audit_update_assigned_migration");
+        var db = new JdbcTemplate(dataSource);
+        UUID assigned = UUID.randomUUID();
+        UUID assignee = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        try (var connection = dataSource.getConnection();
+                var liquibase =
+                        new Liquibase(CHANGELOG, new ClassLoaderResourceAccessor(), new JdbcConnection(connection))) {
+            int before = changesetsBefore(liquibase, UPDATE_ASSIGNED_CHANGESET);
+            liquibase.update(before, new Contexts(), new LabelExpression());
+            db.update("""
+                    insert into audit_log_entry (actor_email, action, target_type, target_id, details, created_at)
+                    values ('pm@example.test', 'ASSIGN_UPDATE', 'TICKET', ?,
+                            jsonb_build_object('assigneeId', ?::text), now())
+                    """, assigned, assignee.toString());
+            db.update("""
+                    insert into audit_log_entry (actor_email, action, target_type, target_id, created_at)
+                    values ('pm@example.test', 'DEPARTMENT_CHANGE', 'DEPARTMENT', ?, now())
+                    """, other);
+            liquibase.update(new Contexts(), new LabelExpression());
+        }
+
+        assertThat(db.queryForMap(
+                        "select action, details->>'assigneeId' as assignee from audit_log_entry where target_id = ?",
+                        assigned))
+                .containsEntry("action", "UPDATE_ASSIGNED")
+                .containsEntry("assignee", assignee.toString());
+        assertThat(db.queryForObject(
+                        "select count(*) from audit_log_entry where action = 'ASSIGN_UPDATE'", Integer.class))
+                .isZero();
+        assertThat(db.queryForObject("select action from audit_log_entry where target_id = ?", String.class, other))
+                .isEqualTo("DEPARTMENT_CHANGE");
+
+        assertThatThrownBy(() -> db.update("""
+                        insert into audit_log_entry (actor_email, action, target_type, target_id, created_at)
+                        values ('pm@example.test', 'ASSIGN_UPDATE', 'TICKET', ?, now())
+                        """, UUID.randomUUID())).isInstanceOf(DataIntegrityViolationException.class);
+        db.update("""
+                insert into audit_log_entry (actor_email, action, target_type, target_id, created_at)
+                values ('pm@example.test', 'UPDATE_ASSIGNED', 'TICKET', ?, now())
+                """, UUID.randomUUID());
+        assertThatThrownBy(() -> db.update(
+                        "update audit_log_entry set actor_email = 'x@example.test' where target_id = ?", assigned))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("append-only");
+    }
+
+    @Test
+    void rollsBackUpdateAssignedToAssignUpdate_BUG_461() throws Exception {
+        DataSource dataSource = TwoTenantDatabases.emptyDatabase("audit_update_assigned_rollback");
+        var db = new JdbcTemplate(dataSource);
+        UUID assigned = UUID.randomUUID();
+        UUID assignee = UUID.randomUUID();
+        try (var connection = dataSource.getConnection();
+                var liquibase =
+                        new Liquibase(CHANGELOG, new ClassLoaderResourceAccessor(), new JdbcConnection(connection))) {
+            int upTo083 = changesetsBefore(liquibase, UPDATE_ASSIGNED_CHANGESET) + 1;
+            liquibase.update(upTo083, new Contexts(), new LabelExpression());
+            db.update("""
+                    insert into audit_log_entry (actor_email, action, target_type, target_id, details, created_at)
+                    values ('pm@example.test', 'UPDATE_ASSIGNED', 'TICKET', ?,
+                            jsonb_build_object('assigneeId', ?::text), now())
+                    """, assigned, assignee.toString());
+
+            liquibase.rollback(1, null);
+        }
+
+        assertThat(db.queryForMap(
+                        "select action, details->>'assigneeId' as assignee from audit_log_entry where target_id = ?",
+                        assigned))
+                .containsEntry("action", "ASSIGN_UPDATE")
+                .containsEntry("assignee", assignee.toString());
+    }
+
     private static int changesetsBefore(Liquibase liquibase) throws Exception {
+        return changesetsBefore(liquibase, CHANGESET);
+    }
+
+    private static int changesetsBefore(Liquibase liquibase, String changesetId) throws Exception {
         int before = 0;
         for (var change : liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression())) {
-            if (change.getId().equals(CHANGESET)) {
+            if (change.getId().equals(changesetId)) {
                 return before;
             }
             before++;
