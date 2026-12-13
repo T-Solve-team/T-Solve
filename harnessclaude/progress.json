@@ -780,11 +780,11 @@
         "review-update-version": "passing",
         "review-whole-company": "passing",
         "review-needs-update-signals": "passing",
-        "review-needs-update-api": "fixing",
+        "review-needs-update-api": "evaluating",
         "review-needs-update-tab": "passing",
         "review-tabs": "passing"
       },
-      "lastUpdated": "2026-12-13T16:17:36.186Z",
+      "lastUpdated": "2026-12-13T16:30:22.470Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
