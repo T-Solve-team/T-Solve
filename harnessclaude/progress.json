@@ -247,7 +247,7 @@
         "jira-role-suggestions-ui": "evaluating",
         "project-settings-schema": "evaluating",
         "project-people-and-state": "evaluating",
-        "project-sync-listener": "pending",
+        "project-sync-listener": "evaluating",
         "project-assist-ports": "pending",
         "project-site-list-api": "pending",
         "project-activation-api": "pending",
@@ -258,7 +258,7 @@
         "project-settings-tab": "pending",
         "project-retired-code-removal": "pending"
       },
-      "lastUpdated": "2026-12-13T14:46:44.130Z",
+      "lastUpdated": "2026-12-13T14:56:48.358Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
