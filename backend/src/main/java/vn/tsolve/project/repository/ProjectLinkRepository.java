@@ -31,7 +31,7 @@ public class ProjectLinkRepository {
 
     public record Link(
             UUID projectId,
-            long departmentId,
+            Long departmentId,
             String departmentName,
             String jiraProjectKey,
             String status,
@@ -66,7 +66,7 @@ public class ProjectLinkRepository {
                    COALESCE(u.status = 'ACTIVE' AND u.department_id = p.department_id AND EXISTS (
                        SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role = 'PROJECT_MANAGER'
                    ), false) AS manager_protected
-            FROM project p JOIN department d ON d.department_id = p.department_id
+            FROM project p LEFT JOIN department d ON d.department_id = p.department_id
             LEFT JOIN project_membership m ON m.project_id = p.public_id AND m.role_in_project = 'PROJECT_MANAGER'
             LEFT JOIN app_user u ON u.id = m.user_id
             """;
@@ -84,7 +84,7 @@ public class ProjectLinkRepository {
     private Link link(ResultSet rs, int rowNum) throws SQLException {
         return new Link(
                 rs.getObject("public_id", UUID.class),
-                rs.getLong("department_id"),
+                rs.getObject("department_id", Long.class),
                 rs.getString("department_name"),
                 rs.getString("jira_project_key"),
                 rs.getString("status"),
@@ -163,7 +163,7 @@ public class ProjectLinkRepository {
                         """
                         SELECT p.public_id, d.public_id AS department_public_id, p.jira_project_key,
                                p.done_status::text AS done_status, p.review_range, p.status
-                        FROM project p JOIN department d ON d.department_id = p.department_id
+                        FROM project p LEFT JOIN department d ON d.department_id = p.department_id
                         WHERE p.public_id = :id
                         """,
                         Map.of("id", projectId),
