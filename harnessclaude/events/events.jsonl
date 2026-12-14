@@ -3367,3 +3367,10 @@
 {"ts":"2026-12-14T13:19:09.817Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T13:19:09.878Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T13:19:09.939Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"evaluating","to":"passing"}
+{"ts":"2026-12-14T13:43:24.724Z","type":"feature-status","module":"identity","feature":"department-names-read","from":null,"to":"pending"}
+{"ts":"2026-12-14T13:43:37.857Z","type":"spec-approved","module":"identity","specHash":"2d07bee3d06845c38893004d25ee10301e4ae5cacddccdc7ce89ebdbf7d45f62"}
+{"ts":"2026-12-14T13:54:20.736Z","type":"feature-status","module":"identity","feature":"department-names-read","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T13:54:20.777Z","type":"feature-status","module":"identity","feature":"department-names-read","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T13:54:20.811Z","type":"feature-status","module":"identity","feature":"department-names-read","from":"evaluating","to":"passing"}
+{"ts":"2026-12-14T13:54:20.869Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T13:54:20.909Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":"evaluating","to":"passing"}

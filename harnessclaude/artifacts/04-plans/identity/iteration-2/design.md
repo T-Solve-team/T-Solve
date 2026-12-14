@@ -189,7 +189,7 @@ lists AC-015.1–015.10, the Interface Contracts list no Department-names read, 
 covers only `ProjectCategoryDepartments`. The plan rules say a task cannot code behaviour that no approved criterion
 asks for.
 
-[NEEDS CLARIFICATION: Where does the "Department names including Deleted Departments" read that knowledge-gap OD5-A
+[RESOLVED 14/12, answer A — the user chose Change Mode on identity: AC-015.11 added to the spec. Original question: Where does the "Department names including Deleted Departments" read that knowledge-gap OD5-A
 needs come from? A) Change Mode on identity: add AC-015.11, "THE identity module SHALL offer `DepartmentNames.names(Set<UUID>)`
 answering the name of every Department of the bound Workspace with one of those public ids, whatever its status,
 and nothing for an unknown id; read-only as AC-015.6". Then Task 64 is written as planned, after `sdd.ts diff` and the

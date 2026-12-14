@@ -180,9 +180,10 @@
         "ops-grafana-client": "passing",
         "assignable-accounts-read": "passing",
         "jira-sync-request-run": "passing",
-        "jira-sync-finished-event": "passing"
+        "jira-sync-finished-event": "passing",
+        "department-names-read": "passing"
       },
-      "lastUpdated": "2026-12-14T13:19:09.938Z",
+      "lastUpdated": "2026-12-14T13:54:20.810Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -869,11 +870,11 @@
         "kg-web-assign-rename": "passing",
         "kg-web-close": "passing",
         "kg-web-live": "in-progress",
-        "kg-adapter-identity": "in-progress",
+        "kg-adapter-identity": "passing",
         "kg-adapter-solution-links": "passing",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-14T13:18:31.863Z",
+      "lastUpdated": "2026-12-14T13:54:20.908Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"

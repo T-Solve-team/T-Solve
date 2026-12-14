@@ -17,8 +17,7 @@ The numbering continues from iteration 1 (the last task there is Task 60). Each 
 I2-n of the iteration-2 design's Edge Cases table.
 
 Order: Task 61 is independent. Task 62 comes before Task 63, because both change the Jira sync run classes and Task 63's
-IT queues runs through `requestRun()`. Task 64 is **blocked** on the design's NEEDS CLARIFICATION and is not registered
-as a feature until that question is answered.
+IT queues runs through `requestRun()`. Task 64 implements AC-015.11 (answer A of the design's question, decided 14/12).
 
 Knowledge-gap Task 22 (`kg-adapter-identity`, `04-plans/knowledge-gap/iteration-1/tasks.md`) consumes Tasks 61 and
 64. It stays a knowledge-gap task and is not part of this plan. The wiring of project-integration's `JiraSyncRequests`
@@ -140,21 +139,21 @@ that `ProjectSyncListener`, which now runs, does not reach Jira (Edge I2-18).
 
 ---
 
-## Task 64: Department names including Deleted Departments — backend (BLOCKED)
+## Task 64: Department names including Deleted Departments — backend
 
 **Story:** STORY-015
-**Feature:** department-names-read (do not register until the question below is answered)
-**Acceptance criteria:** none yet. See the design: [NEEDS CLARIFICATION: identity AC-015.11 via Change Mode (A, recommended), a workspace-owned read (B), or no read for now (C)]
-**Description:** Only if answer A is chosen and approved (`sdd.ts diff identity`, then the user approves): add
+**Feature:** department-names-read
+**Acceptance criteria:** AC-015.11 (answer A, user decision 14/12)
+**Description:** Add
 `vn.tsolve.identity.service.DepartmentNames` with `Map<UUID, String> names(Set<UUID> departmentIds)`, the exact shape
 of knowledge-gap's `GapDepartmentNames`. It answers the name of every Department of the bound Workspace with one of
 those public ids, whatever its `status`; nothing for an unknown id; an empty map for a null or empty set; read-only;
 the Workspace is bound first. Knowledge-gap Task 22's `integration/KnowledgeGapDepartmentNamesAdapter` delegates to it
-unchanged. With answer B this task moves to the workspace plan; with answer C it is dropped.
-**Files (answer A):**
+unchanged.
+**Files:**
 - Create: `backend/src/main/java/vn/tsolve/identity/service/DepartmentNames.java`, `backend/src/main/java/vn/tsolve/identity/service/impl/DepartmentNamesImpl.java`
 - Modify: `backend/src/main/java/vn/tsolve/identity/repository/UserListRepository.java` (add `namesByPublicIds(Set<UUID>)` next to `departments()`)
 - Test: `backend/src/test/java/vn/tsolve/identity/DepartmentNamesIT.java` (`returnsNamesOfActiveAndDeletedDepartments_AC_015_11`, `omitsUnknownIdsAndAnswersEmptyForEmptySet_AC_015_11`, `readsOnlyTheBoundWorkspace_AC_015_11`)
-**Dependencies:** the user's answer to the design's NEEDS CLARIFICATION, and with answer A, the approved spec change. It unblocks knowledge-gap Task 22's Department names adapter.
+**Dependencies:** the approved spec change adding AC-015.11. It unblocks knowledge-gap Task 22's Department names adapter.
 **Verification:** `cd backend && mvn verify`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-015`.
 **Estimated size:** small
