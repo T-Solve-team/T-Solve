@@ -3351,3 +3351,6 @@
 {"ts":"2026-12-14T12:34:41.568Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":null,"to":"pending"}
 {"ts":"2026-12-14T12:34:41.625Z","type":"feature-status","module":"identity","feature":"jira-sync-request-run","from":null,"to":"pending"}
 {"ts":"2026-12-14T12:34:41.710Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":null,"to":"pending"}
+{"ts":"2026-12-14T12:52:27.119Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T12:52:27.170Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T12:52:27.230Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"evaluating","to":"passing"}

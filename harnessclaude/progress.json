@@ -178,11 +178,11 @@
         "active-users-24h-gauge": "passing",
         "jira-user-sync-gauges": "passing",
         "ops-grafana-client": "passing",
-        "assignable-accounts-read": "pending",
+        "assignable-accounts-read": "passing",
         "jira-sync-request-run": "pending",
         "jira-sync-finished-event": "pending"
       },
-      "lastUpdated": "2026-12-14T12:34:41.708Z",
+      "lastUpdated": "2026-12-14T12:52:27.230Z",
       "branch": "feat/identity",
       "repos": [
         "default"
