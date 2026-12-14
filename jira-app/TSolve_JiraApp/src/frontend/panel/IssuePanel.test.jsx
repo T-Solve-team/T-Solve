@@ -142,12 +142,20 @@ describe('IssuePanel', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('AC-008.10 shows that the Solution is approved and published, with no button', async () => {
-    await show({ ...PANEL, ticketStatus: 'PUBLISHED', mayOpenForm: false, mayResubmit: false });
+  it('AC-008.10 shows that the Solution is published with its scope, with no button', async () => {
+    await show({ ...PANEL, ticketStatus: 'PUBLISHED', mayOpenForm: false, mayResubmit: false, solutionScope: 'COMPANY' });
 
-    expect(await screen.findByText(PANEL_LABELS.published)).toBeInTheDocument();
-    expect(PANEL_LABELS.published).toBe('Solution approved and published.');
+    expect(await screen.findByText('Solution approved and published. Scope: Whole company.')).toBeInTheDocument();
     expect(getReviewFeedback).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('AC-008.12 reads the feedback of a ticket in Needs update and shows its reason, with no button', async () => {
+    getReviewFeedback.mockResolvedValue({ code: 'NEEDS_UPDATE', params: { reason: 'Marked wrong' } });
+    await show({ ...PANEL, ticketStatus: 'NEEDS_UPDATE', mayOpenForm: false, mayResubmit: false });
+
+    expect(await screen.findByText('This Solution may be outdated or wrong: "Marked wrong".')).toBeInTheDocument();
+    expect(getReviewFeedback).toHaveBeenCalledWith('ITSUP-12');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
