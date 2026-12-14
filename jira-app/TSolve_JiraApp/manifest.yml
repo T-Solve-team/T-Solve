@@ -6,14 +6,6 @@ modules:
         endpoint: tsolve-ui-endpoint
       render: native
       title: Ask T-Solve
-  # STORY-014: link the Jira account to T-Solve from the Apps section of Jira's navigation.
-  jira:globalPage:
-    - key: tsolve-account-settings
-      resource: account-settings
-      resolver:
-        endpoint: tsolve-ui-endpoint
-      render: native
-      title: T-Solve account
   jira:issueViewBackgroundScript:
     - key: tsolve-solution-form-watch
       resource: solution-form-watch
@@ -76,6 +68,13 @@ remotes:
     # Placeholder: Forge manifests do not read environment variables for `baseUrl`. Set your own tunnel or the
     # staging URL here, locally only, and never commit it (see README, "Point the app at your backend").
     baseUrl: https://YOUR-TUNNEL.example
+    # The backend stores Jira issue data (storage, in-scope end-user data) and the issue-created function calls it
+    # with invokeRemote, which needs `compute` (KAN-478, BUG-466).
+    operations:
+      - storage
+      - compute
+    storage:
+      inScopeEUD: true
 resources:
   - key: issue-panel
     path: src/frontend/panel/index.jsx
@@ -83,17 +82,14 @@ resources:
     path: src/frontend/askTsolve/index.jsx
   - key: solution-form-watch
     path: src/frontend/background/index.jsx
-  - key: account-settings
-    path: src/frontend/accountSettings/index.jsx
 permissions:
   scopes:
     - read:jira-work
     - write:jira-work
-    # The Jira display name in the account link request (AC-014.6).
+    # Users and groups for identity's Jira synchronisation (AC-013.2).
     - read:jira-user
     # jira-app AC-013.4: the Jira user sync reads users' emails whatever their visibility (RESEARCH-008).
     - read:email-address:jira
-  # KAN-478: the issue-created function calls the backend with invokeRemote.
   external:
     fetch:
       backend:

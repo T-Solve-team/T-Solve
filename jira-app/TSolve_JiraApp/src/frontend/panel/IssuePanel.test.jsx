@@ -1,8 +1,9 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useProductContext } from '@forge/react';
-import { events, requestJira, router } from '@forge/bridge';
+import { events, requestJira } from '@forge/bridge';
 import {
+  getAskLog,
   getIssuePanel,
   getReviewFeedback,
   openSolutionForm,
@@ -18,8 +19,6 @@ jest.mock('@forge/bridge', () => ({
   invokeRemote: jest.fn(),
 }));
 
-const APP = '0e9fd967-781d-473e-9b2c-9388d71eafbf';
-const ENV = 'a1b2c3d4-e5f6-4a1b-8c9d-0e1f2a3b4c5d';
 jest.mock('../api/tsolveClient', () => {
   const actual = jest.requireActual('../api/tsolveClient');
   return {
@@ -27,6 +26,7 @@ jest.mock('../api/tsolveClient', () => {
     getIssuePanel: jest.fn(),
     getReviewFeedback: jest.fn(),
     openSolutionForm: jest.fn(),
+    getAskLog: jest.fn(),
   };
 });
 
@@ -53,19 +53,15 @@ async function show(panel) {
 }
 
 describe('IssuePanel', () => {
-  it('AC-008.1 shows only MSG62 and the link to the T-Solve account settings page when not linked', async () => {
-    useProductContext.mockReturnValue({
-      accountId: 'me',
-      extension: { issue: { key: 'ITSUP-12' } },
-      localId: `ari:cloud:ecosystem::extension/${APP}/${ENV}/static/tsolve-issue-panel`,
-      environmentId: ENV,
-    });
+  it('AC-008.1 tells an unmatched Jira account to ask its T-Solve Admin, with no link or button', async () => {
     await show({ linked: false, ticketStatus: null, hasDraft: false, mayOpenForm: false });
 
-    expect(screen.getByText(message('MSG62'))).toBeInTheDocument();
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: PANEL_LABELS.openAccountSettings }));
-    expect(router.navigate).toHaveBeenCalledWith(`/jira/apps/${APP}/${ENV}`);
+    expect(
+      screen.getByText('Your Jira account is not matched to a T-Solve account. Ask your T-Solve Admin if you need access.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(message('MSG62'))).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
   it('AC-008.2 shows MSG65 while the ticket is in Pending review', async () => {
@@ -148,13 +144,39 @@ describe('IssuePanel', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('AC-008.10 shows that the Solution is approved and published, with no button', async () => {
-    await show({ ...PANEL, ticketStatus: 'PUBLISHED', mayOpenForm: false, mayResubmit: false });
+  it('AC-008.10 shows that the Solution is published with its scope, with no button', async () => {
+    await show({ ...PANEL, ticketStatus: 'PUBLISHED', mayOpenForm: false, mayResubmit: false, solutionScope: 'COMPANY' });
 
-    expect(await screen.findByText(PANEL_LABELS.published)).toBeInTheDocument();
-    expect(PANEL_LABELS.published).toBe('Solution approved and published.');
+    expect(await screen.findByText('Solution approved and published. Scope: Whole company.')).toBeInTheDocument();
     expect(getReviewFeedback).not.toHaveBeenCalled();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('AC-008.12 reads the feedback of a ticket in Needs update and shows its reason, with no button', async () => {
+    getReviewFeedback.mockResolvedValue({ code: 'NEEDS_UPDATE', params: { reason: 'Marked wrong' } });
+    await show({ ...PANEL, ticketStatus: 'NEEDS_UPDATE', mayOpenForm: false, mayResubmit: false });
+
+    expect(await screen.findByText('This Solution may be outdated or wrong: "Marked wrong".')).toBeInTheDocument();
+    expect(getReviewFeedback).toHaveBeenCalledWith('ITSUP-12');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('AC-015.1 shows a member what the AI told the Reporter below the Solution status', async () => {
+    const issueAssist = { unavailable: false, detailUrl: null, reply: null, askedFirst: true, hasAskLog: false };
+    await show({ ...PANEL, issueAssist });
+
+    expect(await screen.findByText('Asked T-Solve first')).toBeInTheDocument();
+  });
+
+  it('AC-015.15 opens and closes the conversation log from the Issue Assist part', async () => {
+    getAskLog.mockResolvedValue([]);
+    const issueAssist = { unavailable: false, detailUrl: null, reply: null, askedFirst: true, hasAskLog: true };
+    await show({ ...PANEL, issueAssist });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'View conversation log' }));
+    expect(await screen.findByText('Conversation log')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByText('Conversation log')).not.toBeInTheDocument();
   });
 
   it('AC-012.3 offers no Edit and resubmit when the viewer may not resubmit', async () => {

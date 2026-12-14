@@ -4,23 +4,28 @@
 // No Published-ticket search in Jira (spec change 2026-11-14): search is on the T-Solve web app.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Inline, SectionMessage, Spinner, Stack, Text, useProductContext } from '@forge/react';
-import { events, requestJira, router, showFlag } from '@forge/bridge';
-import { settingsPagePath } from '../accountSettings/settingsPage';
+import { events, requestJira, showFlag } from '@forge/bridge';
 import { getIssuePanel, getReviewFeedback, openSolutionForm } from '../api/tsolveClient';
 import { DONE, readIssue } from '../background/watchDone';
 import { doneFlag, SolutionFormModal } from '../form/SolutionFormModal';
 import { message } from '../messages';
+import { AskLogModal } from './AskLogModal';
+import { IssueAssistPart } from './IssueAssistPart';
+import { publishedText, statusNotice } from './panelTexts';
 
 export const PANEL_LABELS = {
   writeSolution: 'Write Solution',
   continueDraft: 'Continue draft',
   // A Jira App label, not an SRS message (AC-012.1 — user, 2026-11-14).
   editAndResubmit: 'Edit and resubmit',
-  // A Jira App text, not an SRS message (AC-008.10 — user, 2026-11-15).
-  published: 'Solution approved and published.',
-  // A Jira App label, not an SRS message (AC-008.1 — user, 2026-11-17).
-  openAccountSettings: 'Open T-Solve account settings',
+  // A Jira App text, not an SRS message (AC-008.1 — user, 2026-12-06).
+  notMatched: 'Your Jira account is not matched to a T-Solve account. Ask your T-Solve Admin if you need access.',
 };
+
+// The statuses whose review feedback the panel reads (ticket-review AC-009.13).
+const FEEDBACK_STATUSES = ['CHANGES_REQUESTED', 'REJECTED', 'NEEDS_UPDATE', 'UNPUBLISHED'];
+// The feedback the writer acts on; the other codes are worded by statusNotice.
+const WRITER_FEEDBACK = ['MSG64', 'REJECTED'];
 
 export function IssuePanel() {
   const context = useProductContext();
@@ -30,6 +35,7 @@ export function IssuePanel() {
   const [feedback, setFeedback] = useState(null);
   const [failed, setFailed] = useState(false);
   const [form, setForm] = useState(null);
+  const [askLogOpen, setAskLogOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!issueKey) {
@@ -39,8 +45,9 @@ export function IssuePanel() {
       const [state, issueRead] = await Promise.all([getIssuePanel(issueKey), readIssue(requestJira, issueKey)]);
       setPanel(state);
       setIssue(issueRead);
-      // A change request (MSG64, AC-008.7) or a Reject reason (AC-008.9) on the viewer's ticket.
-      const reviewed = state.ticketStatus === 'CHANGES_REQUESTED' || state.ticketStatus === 'REJECTED';
+      // A change request (MSG64, AC-008.7), a Reject reason (AC-008.9), or why the ticket is no longer usable as it is
+      // (AC-008.12, AC-008.13).
+      const reviewed = FEEDBACK_STATUSES.includes(state.ticketStatus);
       setFeedback(reviewed ? await getReviewFeedback(issueKey).catch(() => null) : null);
       setFailed(false);
     } catch {
@@ -112,23 +119,13 @@ export function IssuePanel() {
     return <Spinner label="loading" />;
   }
   if (!panel.linked) {
-    // MSG62 and the way to the T-Solve account settings page (AC-008.1, STORY-014).
-    const settings = settingsPagePath(context);
-    return (
-      <Stack space="space.100">
-        <Text>{message('MSG62')}</Text>
-        {settings && (
-          <Inline>
-            <Button appearance="link" onClick={() => router.navigate(settings).catch(() => {})}>
-              {PANEL_LABELS.openAccountSettings}
-            </Button>
-          </Inline>
-        )}
-      </Stack>
-    );
+    // Identity's Jira synchronisation links matched accounts; the app offers no linking (AC-008.1, AC-008.16).
+    return <Text>{PANEL_LABELS.notMatched}</Text>;
   }
 
   const done = issue?.category === DONE;
+  const notice = statusNotice(panel.ticketStatus, feedback);
+  const writerFeedback = WRITER_FEEDBACK.includes(feedback?.code) ? feedback : null;
   return (
     <Stack space="space.200">
       {panel.ticketStatus === 'PENDING_REVIEW' && (
@@ -138,13 +135,18 @@ export function IssuePanel() {
       )}
       {panel.ticketStatus === 'PUBLISHED' && (
         <SectionMessage appearance="success">
-          <Text>{PANEL_LABELS.published}</Text>
+          <Text>{publishedText(panel.solutionScope)}</Text>
         </SectionMessage>
       )}
-      {feedback && (
+      {notice && (
+        <SectionMessage appearance="warning">
+          <Text>{notice}</Text>
+        </SectionMessage>
+      )}
+      {writerFeedback && (
         <SectionMessage appearance="warning">
           <Stack space="space.100">
-            <Text>{message(feedback.code, feedback.params)}</Text>
+            <Text>{message(writerFeedback.code, writerFeedback.params)}</Text>
             {panel.mayResubmit && (
               <Inline>
                 <Button appearance="primary" onClick={openResubmission}>
@@ -155,7 +157,7 @@ export function IssuePanel() {
           </Stack>
         </SectionMessage>
       )}
-      {!feedback && panel.mayResubmit && (
+      {!writerFeedback && panel.mayResubmit && (
         <Inline>
           <Button appearance="primary" onClick={openResubmission}>
             {PANEL_LABELS.editAndResubmit}
@@ -180,6 +182,17 @@ export function IssuePanel() {
             {PANEL_LABELS.writeSolution}
           </Button>
         </Inline>
+      )}
+      {panel.issueAssist && (
+        <IssueAssistPart
+          issueKey={issueKey}
+          part={panel.issueAssist}
+          timeZone={context?.timezone}
+          onViewLog={() => setAskLogOpen(true)}
+        />
+      )}
+      {askLogOpen && (
+        <AskLogModal issueKey={issueKey} timeZone={context?.timezone} onClose={() => setAskLogOpen(false)} />
       )}
       {form && (
         <SolutionFormModal

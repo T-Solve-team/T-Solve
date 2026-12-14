@@ -2,9 +2,11 @@ package vn.tsolve.ticket.service;
 
 import java.util.Optional;
 import java.util.UUID;
+import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
 
 /** Solution Form tickets created from the Jira App, for `ticket-review`'s Review Queue (jira-app STORY-004). */
@@ -20,6 +22,12 @@ public interface SolutionFormTicketService {
 
     /** The status of the issue's ticket, or empty when the issue has none (AC-001.2, AC-008.2). */
     Optional<TicketStatus> findStatus(String issueKey);
+
+    /** The Solution scope of the issue's ticket while it is Published (jira-app AC-008.10). */
+    Optional<SolutionScope> findPublishedScope(String issueKey);
+
+    /** A Published or Needs update Ticket the account may open, by its public id (jira-app AC-015.2 to AC-015.4). */
+    Optional<OpenableSolution> findOpenableSolution(UUID accountId, UUID publicId);
 
     /**
      * The Solution of the writer's Solution Form ticket of the issue while it is in Changes requested, or empty when

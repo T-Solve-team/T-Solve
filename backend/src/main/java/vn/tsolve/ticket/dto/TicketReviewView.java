@@ -86,6 +86,12 @@ public final class TicketReviewView {
 
     public record Feedback(UUID reviewerId, String comment) {}
 
+    /**
+     * What any member learns from the status of the issue's ticket (AC-009.13): `NEEDS_UPDATE` with the decision's
+     * text, `NEW_VERSION_OPEN`, or `UNPUBLISHED` with the Unpublish actor and its text (null when none).
+     */
+    public record StatusFeedback(String code, UUID actorId, String text) {}
+
     /** Review History query parameters as received; the service validates them (STORY-011). */
     public record HistoryFilter(
             UUID departmentId,

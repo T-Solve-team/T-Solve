@@ -152,7 +152,7 @@ class JiraAppQuestionServiceImplTest {
 
     @Test
     void schedulesTheCompletionApartFromTheAskPool_AC_010_4_AC_010_17() {
-        when(answers.askForProject(any(), any(), any())).thenReturn(ANSWER);
+        when(answers.askForProject(any(), any(), any(), any())).thenReturn(ANSWER);
         var service = service(Duration.ofSeconds(60));
         var job = service.start(CALLER, new JiraAppQuestionRequest("q", List.of()));
 
@@ -169,7 +169,7 @@ class JiraAppQuestionServiceImplTest {
 
     @Test
     void completionDoesNotWaitForQueuedAskCalls_AC_010_4_AC_010_17() {
-        when(answers.askForProject(any(), any(), any())).thenReturn(ANSWER);
+        when(answers.askForProject(any(), any(), any(), any())).thenReturn(ANSWER);
         var service = service(Duration.ofSeconds(60));
         var first = service.start(CALLER, new JiraAppQuestionRequest("first", List.of()));
         var second = service.start(CALLER, new JiraAppQuestionRequest("second", List.of()));
@@ -224,7 +224,7 @@ class JiraAppQuestionServiceImplTest {
 
     @Test
     void logsTheChatbotFailureInsteadOfCompletionException_AC_010_12_AC_010_17() {
-        when(answers.askForProject(any(), any(), any())).thenThrow(new AiUnavailableException());
+        when(answers.askForProject(any(), any(), any(), any())).thenThrow(new AiUnavailableException());
         var job = service(Duration.ofSeconds(60)).start(CALLER, new JiraAppQuestionRequest("q", List.of()));
 
         runQueuedTasks();
@@ -314,7 +314,7 @@ class JiraAppQuestionServiceImplTest {
 
     @Test
     void keepsTheRefusalCodeOfAFailedJob_AC_010_4() {
-        when(answers.askForProject(any(), any(), any())).thenThrow(new ChatbotProjectNotActiveException());
+        when(answers.askForProject(any(), any(), any(), any())).thenThrow(new ChatbotProjectNotActiveException());
         var service = service(Duration.ofSeconds(60));
         var job = service.start(CALLER, new JiraAppQuestionRequest("q", List.of()));
 
@@ -327,7 +327,7 @@ class JiraAppQuestionServiceImplTest {
     @Test
     void returnsAJobBeforeTheChatbotAnswersThenPendingBecomesDone_AC_010_4_BUG_343() {
         List<ChatbotTurnRequest> history = List.of(new ChatbotTurnRequest("VPN fails", "Check the client [1]"));
-        when(answers.askForProject(any(), any(), any())).thenReturn(ANSWER);
+        when(answers.askForProject(any(), any(), any(), any())).thenReturn(ANSWER);
         var service = service(Duration.ofSeconds(60));
 
         var job = service.start(CALLER, new JiraAppQuestionRequest("Still failing", history));
@@ -340,7 +340,8 @@ class JiraAppQuestionServiceImplTest {
         runQueuedTasks();
         assertThat(service.result(CALLER, job.jobId()))
                 .isEqualTo(new JiraAppQuestionJobResult(JiraAppJobStatus.DONE, ANSWER));
-        verify(answers).askForProject(PROJECT, Optional.empty(), new ChatbotQuestionRequest("Still failing", history));
+        verify(answers)
+                .askForProject(PROJECT, null, Optional.empty(), new ChatbotQuestionRequest("Still failing", history));
     }
 
     @Test
@@ -351,23 +352,25 @@ class JiraAppQuestionServiceImplTest {
             boundAtLookup.set(tenantScope.currentWorkspaceId());
             return Optional.of(linked);
         });
-        when(answers.askForProject(any(), any(), any())).thenReturn(ANSWER);
+        when(answers.askForProject(any(), any(), any(), any())).thenReturn(ANSWER);
 
         service(Duration.ofSeconds(5)).start(CALLER, new JiraAppQuestionRequest("VPN fails", List.of()));
         queued.remove().run();
 
-        verify(answers).askForProject(PROJECT, Optional.of(linked), new ChatbotQuestionRequest("VPN fails", List.of()));
+        verify(answers)
+                .askForProject(PROJECT, null, Optional.of(linked), new ChatbotQuestionRequest("VPN fails", List.of()));
         assertThat(boundAtLookup).hasValue(WORKSPACE);
     }
 
     @Test
     void sendsNoHistoryAsAnEmptyHistory_AC_010_4() {
-        when(answers.askForProject(any(), any(), any())).thenReturn(ANSWER);
+        when(answers.askForProject(any(), any(), any(), any())).thenReturn(ANSWER);
 
         service(Duration.ofSeconds(5)).start(CALLER, new JiraAppQuestionRequest("VPN fails", null));
         queued.remove().run();
 
-        verify(answers).askForProject(PROJECT, Optional.empty(), new ChatbotQuestionRequest("VPN fails", List.of()));
+        verify(answers)
+                .askForProject(PROJECT, null, Optional.empty(), new ChatbotQuestionRequest("VPN fails", List.of()));
     }
 
     @Test
@@ -431,7 +434,7 @@ class JiraAppQuestionServiceImplTest {
 
     @Test
     void recordsFailedWhenTheChatbotThrows_AC_010_4_AC_010_8() {
-        when(answers.askForProject(any(), any(), any())).thenThrow(new AiUnavailableException());
+        when(answers.askForProject(any(), any(), any(), any())).thenThrow(new AiUnavailableException());
         var service = service(Duration.ofSeconds(60));
         var job = service.start(CALLER, new JiraAppQuestionRequest("q", List.of()));
 
@@ -443,7 +446,7 @@ class JiraAppQuestionServiceImplTest {
 
     @Test
     void recordsFailedOnTimeoutAndIgnoresALateAnswer_AC_010_4_AC_010_8() {
-        when(answers.askForProject(any(), any(), any())).thenReturn(ANSWER);
+        when(answers.askForProject(any(), any(), any(), any())).thenReturn(ANSWER);
         var service = service(Duration.ofSeconds(60));
         var job = service.start(CALLER, new JiraAppQuestionRequest("q", List.of()));
 
@@ -488,7 +491,7 @@ class JiraAppQuestionServiceImplTest {
     @Test
     void asksTheChatbotInTheWorkspaceOfTheSite_BUG_318() {
         AtomicReference<UUID> boundAtAnswer = new AtomicReference<>();
-        when(answers.askForProject(any(), any(), any())).thenAnswer(call -> {
+        when(answers.askForProject(any(), any(), any(), any())).thenAnswer(call -> {
             boundAtAnswer.set(tenantScope.currentWorkspaceId());
             return ANSWER;
         });
@@ -568,7 +571,7 @@ class JiraAppQuestionServiceImplTest {
     @Test
     void logsOnlyJobIdAndErrorTypeWhenRedisUpdateFails_AC_010_12_AC_010_17() {
         jobs.failUpdates = true;
-        when(answers.askForProject(any(), any(), any())).thenReturn(ANSWER);
+        when(answers.askForProject(any(), any(), any(), any())).thenReturn(ANSWER);
         var service = service(Duration.ofSeconds(60));
         var job = service.start(CALLER, new JiraAppQuestionRequest("private question", List.of()));
         runQueuedTasks();

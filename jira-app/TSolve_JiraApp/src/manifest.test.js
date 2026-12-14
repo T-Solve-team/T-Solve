@@ -23,22 +23,27 @@ describe('manifest: app token for the backend', () => {
     expect(endpoint.auth.appSystemToken.enabled).toBe(true);
   });
 
-  it('AC-013.2 asks for read and write of Jira work and reading users, and no administration scope', () => {
-    expect([...manifest.permissions.scopes].sort()).toEqual(['read:jira-user', 'read:jira-work', 'write:jira-work']);
+  it('AC-013.2 AC-013.4 asks for Jira work, users and their email, and no administration scope', () => {
+    expect([...manifest.permissions.scopes].sort()).toEqual([
+      'read:email-address:jira',
+      'read:jira-user',
+      'read:jira-work',
+      'write:jira-work',
+    ]);
     expect(manifest.permissions.scopes.some((scope) => scope.startsWith('manage:'))).toBe(false);
   });
 
-  it('AC-014.1 adds the "T-Solve account" page to the Apps section', () => {
-    const [page] = manifest.modules['jira:globalPage'];
+  it('AC-008.1 AC-008.16 has no "T-Solve account" page: the Jira synchronisation links accounts', () => {
+    expect(manifest.modules['jira:globalPage']).toBeUndefined();
     expect(manifest.modules['jira:personalSettingsPage']).toBeUndefined();
-    expect(page).toMatchObject({
-      key: 'tsolve-account-settings',
-      resource: 'account-settings',
-      render: 'native',
-      title: 'T-Solve account',
-      resolver: { endpoint: 'tsolve-ui-endpoint' },
-    });
-    expect(manifest.resources).toContainEqual({ key: 'account-settings', path: 'src/frontend/accountSettings/index.jsx' });
+    expect(manifest.resources.map((r) => r.key)).not.toContain('account-settings');
+    expect(fs.existsSync(path.join(__dirname, 'frontend', 'accountSettings'))).toBe(false);
+  });
+
+  it('declares the backend remote for storage and compute, so the issue-created function can invokeRemote (BUG-466)', () => {
+    const remote = manifest.remotes.find((r) => r.key === 'tsolve-backend');
+    expect([...remote.operations].sort()).toEqual(['compute', 'storage']);
+    expect(remote.storage).toEqual({ inScopeEUD: true });
   });
 
   it('AC-013.1 sends the app token straight to the remote, with no Forge function in between', () => {

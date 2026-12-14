@@ -11,13 +11,15 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import { ChatbotAnswerOutcome, SolutionFormOrigin, TicketStatus } from '../model';
+import { ChatbotAnswerOutcome, SolutionFormOrigin, SolutionScope, TicketStatus } from '../model';
 import type {
-  ChatbotQuestion,
+  AskLogEntry,
   ChatbotRating,
+  ConversationIssues,
   IssueCreatedPayload,
   IssuePanel,
   IssueUpdatedPayload,
+  JiraAppQuestion,
   JiraAppQuestionJob,
   JiraAppQuestionJobResult,
   JiraAskerEligibility,
@@ -220,6 +222,66 @@ export const getGetSolutionRewriteJobResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetIssueAskLogResponseWikiDocumentCitationMock = (
+  overrideResponse: Partial<WikiDocumentCitation> = {},
+): WikiDocumentCitation => ({
+  ...{
+    number: faker.number.int(),
+    type: faker.helpers.arrayElement(['WIKI_DOCUMENT'] as const),
+    wikiDocumentId: faker.string.uuid(),
+    title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
+  ...overrideResponse,
+});
+
+export const getGetIssueAskLogResponseTicketSolutionCitationMock = (
+  overrideResponse: Partial<TicketSolutionCitation> = {},
+): TicketSolutionCitation => ({
+  ...{
+    number: faker.number.int(),
+    type: faker.helpers.arrayElement(['TICKET_SOLUTION'] as const),
+    solution: {
+      symptoms: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      rootCause: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      resolutionSteps: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      workaround: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      scopeOfApplicability: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      status: faker.helpers.arrayElement(['PUBLISHED', 'NEEDS_UPDATE'] as const),
+    },
+  },
+  ...overrideResponse,
+});
+
+export const getGetIssueAskLogResponseMock = (): AskLogEntry[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    question: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    askedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+    outcome: faker.helpers.arrayElement([
+      'ANSWERED',
+      'NO_SOURCE',
+      'GREETING',
+      'OFF_TOPIC',
+      'INJECTION',
+    ] as const),
+    answerText: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    citations: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () =>
+        faker.helpers.arrayElement([
+          { ...getGetIssueAskLogResponseWikiDocumentCitationMock() },
+          { ...getGetIssueAskLogResponseTicketSolutionCitationMock() },
+        ]),
+    ),
+  }));
+
 export const getGetIssuePanelResponseMock = (
   overrideResponse: Partial<Extract<IssuePanel, object>> = {},
 ): IssuePanel => ({
@@ -231,6 +293,42 @@ export const getGetIssuePanelResponseMock = (
   hasDraft: faker.datatype.boolean(),
   mayOpenForm: faker.datatype.boolean(),
   mayResubmit: faker.datatype.boolean(),
+  solutionScope: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(Object.values(SolutionScope)),
+    null,
+  ]),
+  issueAssist: faker.helpers.arrayElement([
+    {
+      unavailable: faker.datatype.boolean(),
+      detailUrl: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      reply: faker.helpers.arrayElement([
+        {
+          commentedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+          commentId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          confidence: faker.number.int({ min: 0, max: 100 }),
+          source: faker.helpers.arrayElement([
+            {
+              id: faker.string.uuid(),
+              title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              ticketUrl: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                null,
+              ]),
+              needsUpdate: faker.datatype.boolean(),
+            },
+            null,
+          ]),
+        },
+        null,
+      ]),
+      askedFirst: faker.datatype.boolean(),
+      hasAskLog: faker.datatype.boolean(),
+    },
+    null,
+  ]),
   ...overrideResponse,
 });
 
@@ -345,13 +443,13 @@ export const getAskJiraAppQuestionMockHandler = (
   overrideResponse?:
     | JiraAppQuestionJob
     | ((
-        info: Parameters<HttpResponseResolver<PathParams, ChatbotQuestion>>[0],
+        info: Parameters<HttpResponseResolver<PathParams, JiraAppQuestion>>[0],
       ) => Promise<JiraAppQuestionJob> | JiraAppQuestionJob),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post<PathParams, ChatbotQuestion>(
+  return http.post<PathParams, JiraAppQuestion>(
     '*/api/v1/jira-app/questions',
-    async (info: Parameters<HttpResponseResolver<PathParams, ChatbotQuestion>>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, JiraAppQuestion>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === 'function'
@@ -531,6 +629,53 @@ export const getGetSolutionRewriteJobMockHandler = (
   );
 };
 
+export const getLinkAskConversationIssuesMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ conversationId: string }, ConversationIssues>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ conversationId: string }, ConversationIssues>(
+    '*/api/v1/jira-app/questions/conversations/:conversationId/issues',
+    async (
+      info: Parameters<HttpResponseResolver<{ conversationId: string }, ConversationIssues>>[0],
+    ) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getGetIssueAskLogMockHandler = (
+  overrideResponse?:
+    | AskLogEntry[]
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }>>[0],
+      ) => Promise<AskLogEntry[]> | AskLogEntry[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ issueKey: string }>(
+    '*/api/v1/jira-app/issues/:issueKey/ask-log',
+    async (info: Parameters<HttpResponseResolver<{ issueKey: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetIssueAskLogResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetIssuePanelMockHandler = (
   overrideResponse?:
     | IssuePanel
@@ -568,5 +713,7 @@ export const getJiraAppMock = () => [
   getSaveSolutionDraftMockHandler(),
   getRewriteSolutionMockHandler(),
   getGetSolutionRewriteJobMockHandler(),
+  getLinkAskConversationIssuesMockHandler(),
+  getGetIssueAskLogMockHandler(),
   getGetIssuePanelMockHandler(),
 ];
