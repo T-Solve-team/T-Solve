@@ -118,7 +118,7 @@ public interface DepartmentNames {
   LIMIT :limit`. The `EXISTS` returns an Account with several Roles once. The pattern escapes `\`, `%` and `_` as
   `UserListQuery.pattern()` does, so `q = "a_b"` matches only the literal text.
 - `isAssignable(id)` uses the same Active-and-Role condition with `u.id = :id`.
-- The read writes no row, records no audit event and logs no Account id or email (the AC-015.6 rule for STORY-015
+- The read writes no row, records no audit event and logs no Account id or email (applied by analogy: AC-015.6 names only AC-015.1, .4 and .5; a design choice for STORY-015
   reads).
 
 Decided in planning (builder check, minor):
@@ -145,7 +145,7 @@ Decided in planning (builder check, minor):
   2. Otherwise `SELECT jira_sync_run_id FROM jira_sync_run WHERE status IN ('QUEUED','RUNNING')`, in a new statement,
      so that a row committed by a concurrent caller is visible under READ COMMITTED.
   3. If step 2 finds nothing, the in-flight run has finished in between, so repeat from step 1. After 3 attempts,
-     throw `IllegalStateException`. That bound is only reached under a pathological race.
+     throw `IllegalStateException`. That bound is a design choice, not a spec requirement; it is only reached under a pathological race.
   The reservation commits in its own transaction before the offer (existing behaviour), and the id is returned even
   when the offer to JobRunr fails. That run stays `QUEUED`, not `enqueued`, and the next recurring tick offers it
   again (existing `catch` in `reserveAndOffer`). This is the same as AC-013.2, which answers 202 in that case.
@@ -158,7 +158,7 @@ Decided in planning (builder check, minor):
 - `JiraSyncJobHandler` gains `ApplicationEventPublisher events`. In `run(runId)`, the success transaction returns
   whether `runs.lockAttempt(...)` held and `runs.succeed(...)` ran. **After** `transactions.execute(...)` has returned
   (the commit is done), and only in that case, the handler calls
-  `events.publishEvent(new JiraSyncFinished(workspaceId, runId))` with no transaction open. `workspaceId` is the value
+  `events.publishEvent(new JiraSyncFinished(workspaceId, runId))` with no transaction open. It still runs inside `runs.withExecutionLock`, so the listeners (`ProjectSyncListener`) run while the session advisory lock is held; accepted, because the lock only serialises sync runs of the same Workspace. `workspaceId` is the value
   of `scope.currentWorkspaceId()` read at the start of `execute`.
 - The event is not published from inside the transaction. A plain `@EventListener` would then see uncommitted data,
   and the spec says "after the commit". `ProjectSyncListener` declares `fallbackExecution = true`, so it runs
