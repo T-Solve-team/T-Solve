@@ -41,7 +41,7 @@ public class SignupSecurityConfig {
                 .build();
     }
 
-    private static HostClassifier hostsOrNull(String siteOriginTemplate) {
+    static HostClassifier hostsOrNull(String siteOriginTemplate) {
         try {
             return HostClassifier.fromTemplate(siteOriginTemplate);
         } catch (IllegalStateException noBaseDomain) {
