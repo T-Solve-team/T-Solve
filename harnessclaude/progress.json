@@ -759,17 +759,17 @@
         "answer-tokens": "evaluating",
         "automatic-comment": "evaluating",
         "answer-open": "evaluating",
-        "answer-reason": "pending",
+        "answer-reason": "evaluating",
         "answer-page": "pending",
         "issue-reopen-recorded": "pending"
       },
-      "lastUpdated": "2026-12-14T11:20:38.370Z",
+      "lastUpdated": "2026-12-14T11:23:26.302Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "5552fe56169505060643f21485798eb2a37779c3"
+        "default": "123a495afa74383df45dc4b3530d4aca9dac4fdb"
       }
     },
     "ticket-review": {
