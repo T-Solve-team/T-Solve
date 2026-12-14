@@ -44,6 +44,7 @@ import vn.tsolve.tracker.event.IssueClosedEvent;
 import vn.tsolve.tracker.exception.IssueAnswerException;
 import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
+import vn.tsolve.tracker.repository.IssueAssistEventRepository;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
 import vn.tsolve.tracker.service.IssueAssistNotifier;
 import vn.tsolve.tracker.service.IssueAssistRecorder;
@@ -92,6 +93,9 @@ class IssueAnswerServiceImplTest {
 
     @Mock
     private AnswerFollowUpQueue followUps;
+
+    @Mock
+    private IssueAssistEventRepository eventRepository;
 
     private SuggestionResult row;
 
@@ -333,6 +337,7 @@ class IssueAnswerServiceImplTest {
                 ports,
                 new CountdownTransactions(),
                 events,
-                followUps);
+                followUps,
+                eventRepository);
     }
 }

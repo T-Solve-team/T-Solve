@@ -14,7 +14,12 @@ import type {
   UseMutationResult,
 } from '@tanstack/react-query';
 
-import type { IssueAnswerView, ProblemResponse, ReassignRequest } from '../model';
+import type {
+  IssueAnswerReason,
+  IssueAnswerView,
+  ProblemResponse,
+  ReassignRequest,
+} from '../model';
 
 import { http } from '../../http';
 import type { ErrorType } from '../../http';
@@ -103,6 +108,113 @@ export const useAnswerIssue = <TError = ErrorType<ProblemResponse>, TContext = u
   TContext
 > => {
   return useMutation(getAnswerIssueMutationOptions(options), queryClient);
+};
+export const getAddIssueAnswerReasonUrl = (token: string) => {
+  return `/api/v1/issue-answers/${token}/reason`;
+};
+
+/**
+ * Public like answerIssue. The text is stripped and joined into one line, kept as plain text on the timeline and posted on the Issue, customer-visible on a service project. 400 MSG01 (empty) or MSG02 (over 500 characters); 404 MSG06 (unknown token); 409 MSG06 (a Solved or unopened token, or a reason already sent).
+ * @summary Adds the Reporter's optional one-line reason after Not solved (tracker AC-017.3).
+ */
+export const addIssueAnswerReason = async (
+  token: string,
+  issueAnswerReason: IssueAnswerReason,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getAddIssueAnswerReasonUrl(token), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(issueAnswerReason),
+  });
+};
+
+export const getAddIssueAnswerReasonMutationKey = () => ['addIssueAnswerReason'] as const;
+
+export const getAddIssueAnswerReasonMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof addIssueAnswerReason>>,
+    TError,
+    AddIssueAnswerReasonMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof addIssueAnswerReason>>,
+  TError,
+  AddIssueAnswerReasonMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAddIssueAnswerReasonMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof addIssueAnswerReason>>,
+    AddIssueAnswerReasonMutationVariables
+  > = (props) => {
+    const { token, data } = props ?? {};
+
+    return addIssueAnswerReason(token, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AddIssueAnswerReasonMutationResult = NonNullable<
+  Awaited<ReturnType<typeof addIssueAnswerReason>>
+>;
+export type AddIssueAnswerReasonMutationBody = IssueAnswerReason;
+export type AddIssueAnswerReasonMutationError = ErrorType<ProblemResponse>;
+export type AddIssueAnswerReasonMutationVariables = { token: string; data: IssueAnswerReason };
+
+/**
+ * @summary Adds the Reporter's optional one-line reason after Not solved (tracker AC-017.3).
+ */
+export const useAddIssueAnswerReason = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof addIssueAnswerReason>>,
+      TError,
+      AddIssueAnswerReasonMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof addIssueAnswerReason>>,
+  TError,
+  AddIssueAnswerReasonMutationVariables,
+  TContext
+> => {
+  return useMutation(getAddIssueAnswerReasonMutationOptions(options), queryClient);
 };
 export const getReassignIssueResolverUrl = (issueKey: string) => {
   return `/api/v1/issue-assist/${issueKey}/resolver`;

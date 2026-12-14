@@ -1,6 +1,8 @@
 package vn.tsolve.tracker.controller;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,6 +16,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.SecurityConfig;
@@ -78,6 +81,38 @@ class IssueAnswerControllerTest {
         mvc.perform(post("/api/v1/issue-answers/{token}", TOKEN))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("MSG06"));
+    }
+
+    @Test
+    void storesTheReasonWithNoSessionAndNoCsrfToken_AC_017_3() throws Exception {
+        mvc.perform(post("/api/v1/issue-answers/{token}/reason", TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"Still drops after the update.\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(answers).reason(TOKEN, "Still drops after the update.");
+    }
+
+    @Test
+    void answers409ForASolvedTokenOrASecondReason_E116() throws Exception {
+        willThrow(IssueAnswerException.conflict()).given(answers).reason(TOKEN, "Again.");
+
+        mvc.perform(post("/api/v1/issue-answers/{token}/reason", TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"Again.\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+    }
+
+    @Test
+    void answers400ForAnEmptyOrTooLongReason_AC_017_3() throws Exception {
+        willThrow(IssueAnswerException.invalidReason("MSG02")).given(answers).reason(TOKEN, "x");
+
+        mvc.perform(post("/api/v1/issue-answers/{token}/reason", TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"x\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG02"));
     }
 
     @Test

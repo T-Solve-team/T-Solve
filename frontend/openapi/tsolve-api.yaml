@@ -4013,6 +4013,35 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+  /api/v1/issue-answers/{token}/reason:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        description: The Not solved token already opened (43 base64url characters). Never logged.
+        schema: { type: string, maxLength: 64 }
+    post:
+      tags: [issue-assist]
+      operationId: addIssueAnswerReason
+      summary: Adds the Reporter's optional one-line reason after Not solved (tracker AC-017.3).
+      description: >
+        Public like answerIssue. The text is stripped and joined into one line, kept as plain text on the timeline and
+        posted on the Issue, customer-visible on a service project. 400 MSG01 (empty) or MSG02 (over 500 characters);
+        404 MSG06 (unknown token); 409 MSG06 (a Solved or unopened token, or a reason already sent).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueAnswerReason' }
+      responses:
+        '204':
+          description: The reason is stored.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/feedback:
     parameters:
       - name: ticketId
@@ -7497,6 +7526,14 @@ components:
         reasonAllowed:
           type: boolean
           description: True while a Not solved reason may still be sent (AC-017.3).
+    IssueAnswerReason:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 500
+          description: One line; newlines become spaces. Never logged.
     ProblemDetail:
       type: object
       description: RFC 9457 Problem Details (Spring ProblemDetail) plus the SRS message code.

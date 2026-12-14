@@ -22,11 +22,13 @@ import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.entity.IssueAnswerToken;
+import vn.tsolve.tracker.entity.IssueAssistEvent;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.event.IssueClosedEvent;
 import vn.tsolve.tracker.exception.IssueAnswerException;
 import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
+import vn.tsolve.tracker.repository.IssueAssistEventRepository;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
 import vn.tsolve.tracker.service.IssueAnswerService;
 import vn.tsolve.tracker.service.IssueAssistNotifier;
@@ -60,6 +62,13 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     static final String REASON_NO_DONE_TRANSITION = "SOLVED_NO_DONE_TRANSITION";
     static final String REASON_CLOSE_REFUSED = "SOLVED_CLOSE_REFUSED";
     static final String REASON_NOT_CONNECTED = "JIRA_NOT_CONNECTED";
+    static final String REASON_REPORTER_REASON = "REPORTER_REASON";
+    static final String REASON_COMMENT_PREFIX = "Reporter's reason (via T-Solve):";
+    static final String DEDUPE_REASON = "reporter-reason";
+    static final int MAX_REASON_LENGTH = 500;
+    private static final String MSG_REQUIRED = "MSG01";
+    private static final String MSG_TOO_LONG = "MSG02";
+    private static final String PROJECT_TYPE_SERVICE_DESK = "service_desk";
     private static final String DONE_CATEGORY = "done";
 
     private static final Logger log = LoggerFactory.getLogger(IssueAnswerServiceImpl.class);
@@ -75,6 +84,7 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     private final CountdownTransactions transactions;
     private final ApplicationEventPublisher events;
     private final AnswerFollowUpQueue followUps;
+    private final IssueAssistEventRepository eventRepository;
     private final Clock clock = Clock.systemUTC();
 
     IssueAnswerServiceImpl(
@@ -88,7 +98,8 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
             IssueAssistPorts ports,
             CountdownTransactions transactions,
             ApplicationEventPublisher events,
-            AnswerFollowUpQueue followUps) {
+            AnswerFollowUpQueue followUps,
+            IssueAssistEventRepository eventRepository) {
         this.tokens = tokens;
         this.repository = repository;
         this.serviceAccount = serviceAccount;
@@ -100,6 +111,7 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
         this.transactions = transactions;
         this.events = events;
         this.followUps = followUps;
+        this.eventRepository = eventRepository;
     }
 
     @Override
@@ -149,6 +161,9 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
             return;
         }
         SuggestionResult row = found.get();
+        if (row.getReasonAt() != null) {
+            postReason(row);
+        }
         Optional<AnswerKind> answer = AnswerKind.fromStoredAnswer(row.getReporterAnswer());
         if (row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER || answer.isEmpty()) {
             return;
@@ -158,6 +173,88 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
             return;
         }
         close(row);
+    }
+
+    @Override
+    public void reason(String rawToken, String text) {
+        IssueAnswerToken token = tokens.find(rawToken).orElseThrow(IssueAnswerException::notFound);
+        if (token.getKind() != AnswerKind.NOT_SOLVED || token.getUsedAt() == null) {
+            throw IssueAnswerException.conflict();
+        }
+        SuggestionResult row =
+                repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
+        if (row.getReasonAt() != null) {
+            throw IssueAnswerException.conflict();
+        }
+        String line = oneLine(text);
+        String issueKey = row.getJiraIssueKey();
+        Instant now = clock.instant();
+        TimelineEvent reason = new TimelineEvent(
+                TimelineEventType.ANSWERED,
+                now,
+                ActorType.REPORTER,
+                null,
+                null,
+                null,
+                REASON_REPORTER_REASON,
+                line,
+                DEDUPE_REASON);
+        transactions.run(() -> {
+            if (repository.markReasonGiven(row.getId(), now) == 0) {
+                throw IssueAnswerException.conflict();
+            }
+            recorder.record(issueKey, null, null, List.of(reason));
+        });
+        log.info("Reporter's reason stored for {}", issueKey);
+        try {
+            postReason(row, line);
+        } catch (JiraUnavailableException e) {
+            log.warn("Reporter's reason of {} stored, Jira unavailable: follow-up queued", issueKey);
+            followUps.enqueue(row.getId(), issueKey);
+        } catch (JiraRejectedException e) {
+            log.warn("Reporter's reason of {} not posted: Jira answered {}", issueKey, e.getStatus());
+        }
+    }
+
+    // The reason stored on the timeline, posted once: a comment with the prefix is never posted again.
+    private void postReason(SuggestionResult row) {
+        events(row.getId()).stream()
+                .filter(event -> REASON_REPORTER_REASON.equals(event.getReason()) && event.getText() != null)
+                .findFirst()
+                .ifPresent(event -> postReason(row, event.getText()));
+    }
+
+    private void postReason(SuggestionResult row, String line) {
+        String issueKey = row.getJiraIssueKey();
+        Optional<JiraAccount> account = serviceAccount.current();
+        if (account.isEmpty()) {
+            log.warn("Reporter's reason of {} not posted: no Jira service account", issueKey);
+            return;
+        }
+        if (jira.findComment(account.get(), issueKey, REASON_COMMENT_PREFIX).isPresent()) {
+            return;
+        }
+        boolean customerVisible = PROJECT_TYPE_SERVICE_DESK.equalsIgnoreCase(
+                jira.issueState(account.get(), issueKey).projectTypeKey());
+        jira.addComment(
+                account.get(), issueKey, List.of(REASON_COMMENT_PREFIX + " \"" + line + "\""), customerVisible);
+        log.info("Reporter's reason posted on {}", issueKey);
+    }
+
+    private List<IssueAssistEvent> events(UUID suggestionId) {
+        return eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(suggestionId);
+    }
+
+    // AC-017.3: one line of at most 500 characters; kept as plain text (never markup) on the timeline and in Jira.
+    static String oneLine(String text) {
+        String line = text == null ? "" : text.strip().replaceAll("\\s*\\R\\s*", " ");
+        if (line.isEmpty()) {
+            throw IssueAnswerException.invalidReason(MSG_REQUIRED);
+        }
+        if (line.length() > MAX_REASON_LENGTH) {
+            throw IssueAnswerException.invalidReason(MSG_TOO_LONG);
+        }
+        return line;
     }
 
     // Claim, sibling expired, answer stored and the ANSWERED event, in one transaction.

@@ -12,7 +12,7 @@ import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
 import { AnswerKind } from '../model';
-import type { IssueAnswerView, ReassignRequest } from '../model';
+import type { IssueAnswerReason, IssueAnswerView, ReassignRequest } from '../model';
 
 export const getAnswerIssueResponseMock = (
   overrideResponse: Partial<Extract<IssueAnswerView, object>> = {},
@@ -49,6 +49,27 @@ export const getAnswerIssueMockHandler = (
   );
 };
 
+export const getAddIssueAnswerReasonMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ token: string }, IssueAnswerReason>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ token: string }, IssueAnswerReason>(
+    '*/api/v1/issue-answers/:token/reason',
+    async (info: Parameters<HttpResponseResolver<{ token: string }, IssueAnswerReason>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
 export const getReassignIssueResolverMockHandler = (
   overrideResponse?:
     | void
@@ -71,5 +92,6 @@ export const getReassignIssueResolverMockHandler = (
 };
 export const getIssueAssistMock = () => [
   getAnswerIssueMockHandler(),
+  getAddIssueAnswerReasonMockHandler(),
   getReassignIssueResolverMockHandler(),
 ];

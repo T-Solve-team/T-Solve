@@ -112,6 +112,7 @@ export * from './importPreviewRowSummary';
 export * from './importResultResponse';
 export * from './importSource';
 export * from './importType';
+export * from './issueAnswerReason';
 export * from './issueAnswerView';
 export * from './issueAssistClassification';
 export * from './issueAssistDecision';
