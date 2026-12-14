@@ -21,6 +21,9 @@ export interface Notification {
   createdAt: string;
   /** @nullable */
   readAt: string | null;
-  /** In-app path on the Workspace site (spec table "Targets and links"). */
-  link: string;
+  /**
+   * In-app path on the Workspace site (spec table "Targets and links"); null for an Issue stored without an issue key (AC-005.11).
+   * @nullable
+   */
+  link: string | null;
 }

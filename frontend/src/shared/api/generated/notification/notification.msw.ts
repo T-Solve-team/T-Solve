@@ -33,7 +33,10 @@ export const getListNotificationsResponseMock = (
         faker.date.past().toISOString().slice(0, 19) + 'Z',
         null,
       ]),
-      link: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      link: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
     }),
   ),
   page: {
