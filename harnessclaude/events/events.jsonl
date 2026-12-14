@@ -3354,3 +3354,4 @@
 {"ts":"2026-12-14T12:52:27.119Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T12:52:27.170Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T12:52:27.230Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"evaluating","to":"passing"}
+{"ts":"2026-12-14T13:18:31.873Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":"pending","to":"in-progress"}
