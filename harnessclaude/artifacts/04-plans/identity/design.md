@@ -14,6 +14,11 @@ the current design for STORY-012–016 and the KAN-529 platform handoff. Where t
 manually assigned Project roles, a single Project Manager, manual Project handovers or manual Jira linking, follow
 that extension and the current spec for the new slices.
 
+**Iteration 2 (KAN-552, 2026-12-14):** [iteration-2/design.md](iteration-2/design.md) plans the STORY-015 ports that
+were still missing: AC-015.8 (`AssignableAccounts`, consumed by knowledge-gap Task 22 under its OD8-A),
+AC-015.9 (`JiraSync.requestRun()`) and AC-015.10 (`JiraSyncFinished` after a `SUCCEEDED` run). The Department names
+read of knowledge-gap OD5-A is held there as an open question.
+
 ## Architecture Overview
 
 Implement only the frontend delivery of KAN-107–110. Keep the existing Admin routes and shell. Pages use feature hooks wrapping generated API hooks; TanStack Query owns server data. MSW implements the proposed contract with synthetic data while the real identity backend remains outside this delivery.
