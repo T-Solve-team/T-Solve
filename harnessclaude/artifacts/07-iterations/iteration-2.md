@@ -33,6 +33,15 @@ they plan this iteration.
 | 2 · AI draft of a Solution (KAN-142) | Trần Hải Anh | pending |
 | 3 · AI rewrite of a Solution (KAN-143) | Trần Hải Anh | pending |
 
+### identity
+
+| Task | Assignee | Status |
+|------|----------|--------|
+| 61 · Assignable Accounts read for knowledge-gap, AC-015.8 (KAN-552) | — | pending |
+| 62 · `JiraSync.requestRun()`, AC-015.9 (KAN-552) | — | pending |
+| 63 · Publish `JiraSyncFinished` after a succeeded run, AC-015.10 (KAN-552) | — | pending |
+| 64 · Department names including Deleted (blocked on an open question) | — | blocked |
+
 ## Demo Script
 
 ### platform
@@ -52,6 +61,14 @@ they plan this iteration.
 2. `SolutionAiService.draft` on a sample issue returns the five sections; with Ollama stopped, it returns the fallback
    draft (description in Symptoms, last comment in Resolution steps) flagged for MSG67.
 3. `SolutionAiService.rewrite` returns a clearer Solution with the same empty sections; with Ollama stopped → MSG68.
+
+### identity
+1. In a backend IT: knowledge-gap's assignee search (once KG Task 22 is wired) returns only the Active Project
+   Managers, Resolvers and Knowledge Managers that match the text, at most 20, by name.
+2. `JiraSync.requestRun()` twice in a row returns the same run id; "Sync now" afterwards still answers 202 with no
+   second run.
+3. A succeeded run makes project-integration's `ProjectSyncListener` run (its outcome time advances); a run with
+   Jira stopped ends `FAILED` and the listener does not run.
 
 ## Actual Outcomes
 <!-- filled at end of iteration, split by module -->
