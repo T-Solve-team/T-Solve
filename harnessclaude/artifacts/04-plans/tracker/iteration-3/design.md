@@ -72,9 +72,8 @@ ALTER TABLE suggestion_result
     ADD COLUMN best_ticket_scope  VARCHAR(20),                      -- TP1 bestTicketScope
     ADD COLUMN answered_at        TIMESTAMPTZ,                      -- AC-017.1/017.2
     ADD COLUMN reason_at          TIMESTAMPTZ;                      -- AC-017.3: one reason only
-ALTER TABLE suggestion_result DROP CONSTRAINT ck_suggestion_answer;
-ALTER TABLE suggestion_result ADD CONSTRAINT ck_suggestion_answer
-    CHECK (reporter_answer IN ('YES', 'NO', 'SOLVED', 'NOT_SOLVED'));   -- YES/NO: rows of the old panel answer
+-- reporter_answer keeps its values: SOLVED is stored as 'YES', NOT_SOLVED as 'NO' (ck_suggestion_answer unchanged),
+-- because dashboard-audit (DashboardRepository, DA4) and triage (SuggestionResultRecord) already read YES / NO.
 CREATE INDEX idx_suggestion_reporter_email ON suggestion_result (lower(reporter_email))
     WHERE reporter_email IS NOT NULL;
 
@@ -249,6 +248,8 @@ status, with the Workspace bound, only for a status change (one line there; jira
 | Reporter email | Jira `/user` `emailAddress` | `/user/email` (needs Atlassian approval) | Works with the scope alone; hidden emails are the accepted null case |
 
 Decided in planning (builder check, inline):
+- The stored `reporter_answer` stays `YES` (Solved) / `NO` (Not solved): dashboard-audit's suggestion accuracy and
+  triage already read those two values; `AnswerKind` maps to them in one place.
 - Null classification with a suggestion = SIMPLE (keeps today's behaviour until triage's Task 7).
 - The reason is an ANSWERED event with reason code `REPORTER_REASON` and `text` (the CHECK allows text on ANSWERED only).
 - Raw tokens: 32 random bytes from `SecureRandom`, base64url without padding (43 chars).

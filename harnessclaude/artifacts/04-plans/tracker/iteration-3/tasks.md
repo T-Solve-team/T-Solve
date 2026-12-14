@@ -32,7 +32,8 @@ unused of a suggestion). `SuggestionResultRepository` gains the conditional upda
 - Create: `backend/src/main/resources/db/changelog/changes/084-tracker-issue-answers.sql`, `tracker/entity/IssueAnswerToken.java`, `tracker/repository/IssueAnswerTokenRepository.java`, `tracker/dto/AnswerKind.java`
 - Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`, `tracker/entity/SuggestionResult.java`, `tracker/repository/SuggestionResultRepository.java`
 - Test: `test/tracker/repository/IssueAnswerTokenRepositoryIT.java`, `test/tracker/repository/SuggestionResultRepositoryIT.java`
-**Tests:** the changeset runs on a database holding YES/NO answers (kept, CHECK widened); token hash unique and one
+**Tests:** the changeset runs on a database holding YES/NO answers (kept; the CHECK is unchanged, Solved is stored
+as YES and Not solved as NO, which dashboard-audit DA4 and triage read); token hash unique and one
 pair per suggestion; claim succeeds once and expires the sibling (E109); cascade on suggestion delete; the answer,
 reason and email updates change a row once.
 **Dependencies:** none
