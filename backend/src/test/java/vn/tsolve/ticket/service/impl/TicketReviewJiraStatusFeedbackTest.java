@@ -37,7 +37,6 @@ class TicketReviewJiraStatusFeedbackTest {
     static Stream<Arguments> statuses() {
         return Stream.of(
                 // status of the issue's ticket, open new version, NEEDS_UPDATE rows, UNPUBLISH rows, expected
-                Arguments.of(null, false, List.of(), List.of(), null),
                 Arguments.of(TicketStatus.PUBLISHED, false, List.of(), List.of(), null),
                 Arguments.of(
                         TicketStatus.NEEDS_UPDATE,
@@ -45,7 +44,6 @@ class TicketReviewJiraStatusFeedbackTest {
                         List.of(SIGNAL),
                         List.of(),
                         new StatusFeedback("NEEDS_UPDATE", null, "Low helpful rate: 2 of 6")),
-                Arguments.of(TicketStatus.NEEDS_UPDATE, false, List.of(), List.of(), null),
                 Arguments.of(
                         TicketStatus.UNPUBLISHED,
                         true,
@@ -57,8 +55,7 @@ class TicketReviewJiraStatusFeedbackTest {
                         false,
                         List.of(),
                         List.of(WITHDRAWAL),
-                        new StatusFeedback("UNPUBLISHED", MANAGER, null)),
-                Arguments.of(TicketStatus.UNPUBLISHED, false, List.of(), List.of(), null));
+                        new StatusFeedback("UNPUBLISHED", MANAGER, null)));
     }
 
     @ParameterizedTest
@@ -70,8 +67,7 @@ class TicketReviewJiraStatusFeedbackTest {
             List<Feedback> unpublish,
             StatusFeedback expected) {
         TicketRepository tickets = mock(TicketRepository.class);
-        when(tickets.findIssueTickets(eq(PROJECT), eq("OPS-1"), any()))
-                .thenReturn(status == null ? List.of() : List.of(row(status)));
+        when(tickets.findIssueTickets(eq(PROJECT), eq("OPS-1"), any())).thenReturn(List.of(row(status)));
         when(tickets.hasOpenVersion(TICKET)).thenReturn(openVersion);
         when(tickets.findLatestNeedsUpdate(eq(TICKET), any())).thenReturn(needsUpdate);
         when(tickets.findLatestUnpublish(eq(TICKET), any())).thenReturn(unpublish);

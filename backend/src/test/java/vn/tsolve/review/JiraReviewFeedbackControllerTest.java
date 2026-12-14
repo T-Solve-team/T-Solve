@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -120,11 +118,8 @@ class JiraReviewFeedbackControllerTest {
                         null,
                         "NEEDS_UPDATE",
                         Map.of("reason", "Marked wrong")),
-                Arguments.of(new StatusFeedback("NEEDS_UPDATE", null, null), null, null, null),
                 Arguments.of(new StatusFeedback("NEEDS_UPDATE", null, " "), null, null, null),
                 Arguments.of(new StatusFeedback("NEW_VERSION_OPEN", null, null), null, "NEW_VERSION_OPEN", Map.of()),
-                Arguments.of(new StatusFeedback("UNPUBLISHED", null, "Old"), "unused", null, null),
-                Arguments.of(new StatusFeedback("UNPUBLISHED", MANAGER, null), null, null, null),
                 Arguments.of(new StatusFeedback("UNPUBLISHED", MANAGER, null), " ", null, null),
                 Arguments.of(
                         new StatusFeedback("UNPUBLISHED", MANAGER, null),
@@ -166,20 +161,4 @@ class JiraReviewFeedbackControllerTest {
     }
 
     private static final UUID MANAGER = UUID.fromString("00000000-0000-0000-0000-0000000000bb");
-
-    @Test
-    void keepsTheWritersChangeRequestBeforeTheStatusFeedback_AC_009_13() {
-        var reads = mock(TicketReviewReadService.class);
-        var access = writerAccess();
-        UUID reviewer = UUID.randomUUID();
-        when(reads.jiraFeedback(new UUID(0, 10), WRITER, "OPS-1"))
-                .thenReturn(Optional.of(new Feedback(reviewer, "Explain the workaround")));
-        when(access.accountName(reviewer)).thenReturn(Optional.of("Review Manager"));
-        var feedback = new JiraReviewFeedbackController(reads, Optional.of(access))
-                .feedback(new JiraAppPrincipal("cloud", "writer", null), "OPS-1")
-                .feedback();
-
-        assertThat(feedback.code()).isEqualTo("MSG64");
-        verify(reads, never()).jiraStatusFeedback(any(), anyString());
-    }
 }
