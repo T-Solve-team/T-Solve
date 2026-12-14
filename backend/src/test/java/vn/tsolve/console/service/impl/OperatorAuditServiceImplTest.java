@@ -97,13 +97,11 @@ class OperatorAuditServiceImplTest {
                         NOW.minusSeconds(60),
                         NOW));
         assertThat(page.getTotalElements()).isEqualTo(51);
-        assertThat(page.getContent())
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.actor()).isEqualTo("ops-script:deploy");
-                    assertThat(row.action()).isEqualTo("suspend");
-                    assertThat(row.targetType()).isEqualTo("WORKSPACE");
-                });
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.actor()).isEqualTo("ops-script:deploy");
+            assertThat(row.action()).isEqualTo("suspend");
+            assertThat(row.targetType()).isEqualTo("WORKSPACE");
+        });
     }
 
     @Test
@@ -135,11 +133,11 @@ class OperatorAuditServiceImplTest {
         UUID id = UUID.randomUUID();
 
         assertThatThrownBy(() -> service.list(null, null, null, null, null, null, -1, 50))
-                .isInstanceOfSatisfying(
-                        MessageCodeException.class, e -> assertThat(e.getField()).isEqualTo("page"));
+                .isInstanceOfSatisfying(MessageCodeException.class, e -> assertThat(e.getField())
+                        .isEqualTo("page"));
         assertThatThrownBy(() -> service.list(null, null, id, id, null, null, 0, 50))
-                .isInstanceOfSatisfying(
-                        MessageCodeException.class, e -> assertThat(e.getField()).isEqualTo("signupId"));
+                .isInstanceOfSatisfying(MessageCodeException.class, e -> assertThat(e.getField())
+                        .isEqualTo("signupId"));
         verifyNoInteractions(repository);
     }
 

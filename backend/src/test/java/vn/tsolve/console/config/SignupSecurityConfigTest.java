@@ -45,7 +45,8 @@ class SignupSecurityConfigTest {
     @Test
     void namesNoBaseDomainWithoutTheSiteTemplate_AC_011_2() {
         assertThat(SignupSecurityConfig.hostsOrNull("")).isNull();
-        assertThat(SignupSecurityConfig.hostsOrNull("https://{slug}.tsolve.test")).isNotNull();
+        assertThat(SignupSecurityConfig.hostsOrNull("https://{slug}.tsolve.test"))
+                .isNotNull();
     }
 
     /** Stands in for the sign-up endpoints of Tasks 9 to 13. */

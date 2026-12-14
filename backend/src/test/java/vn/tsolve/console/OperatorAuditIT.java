@@ -2,6 +2,7 @@ package vn.tsolve.console;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -21,10 +22,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
-import vn.tsolve.common.tenant.ThreadLocalTenantContext;
+import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.console.config.ConsoleCatalogConfig;
 import vn.tsolve.console.config.ConsoleConfig;
 import vn.tsolve.console.dto.AuditEntryResponse;
@@ -47,6 +49,8 @@ class OperatorAuditIT {
     @BeforeAll
     static void createCatalog() {
         registryUrl = PostgresTestBase.emptyDatabase("console_audit");
+        // applies the catalog changelog before a test writes a Workspace row of its own
+        withConsole(context -> {});
     }
 
     @Test
@@ -76,8 +80,7 @@ class OperatorAuditIT {
         withConsole(context -> {
             context.getBean(OperatorAuditTrail.class).record(actor, "suspend", site, "REFUSED: already suspended");
 
-            var page = context.getBean(OperatorAuditService.class)
-                    .list(null, actor, null, null, null, null, 0, 50);
+            var page = context.getBean(OperatorAuditService.class).list(null, actor, null, null, null, null, 0, 50);
             assertThat(page.getContent()).singleElement().satisfies(row -> {
                 assertThat(row.actor()).isEqualTo(actor);
                 assertThat(row.action()).isEqualTo("suspend");
@@ -100,8 +103,8 @@ class OperatorAuditIT {
     void storesNothingWhenTheEntryCannotBeWritten_AC_010_9() {
         String actor = actor();
         withConsole(context -> {
-            assertThatThrownBy(() -> context.getBean(OperatorAuditTrail.class)
-                            .record(actor, "a".repeat(41), "nosuch", "DONE"))
+            assertThatThrownBy(() ->
+                            context.getBean(OperatorAuditTrail.class).record(actor, "a".repeat(41), "nosuch", "DONE"))
                     .isInstanceOf(RuntimeException.class);
             assertThat(count(actor)).isZero();
         });
@@ -177,10 +180,19 @@ class OperatorAuditIT {
                 })
                 .withUserConfiguration(
                         RegistryDataSourceConfig.class,
-                        ThreadLocalTenantContext.class,
+                        NoTenantContext.class,
                         ConsoleConfig.class,
                         ConsoleCatalogConfig.class,
                         OperatorAuditMapperImpl.class);
+    }
+
+    /** Not annotated: a component scan in another test must not pick this class up; the runner registers it. */
+    static class NoTenantContext {
+        @Bean
+        TenantContext tenantContext() {
+            // the catalog reads by site name bind no Workspace
+            return mock(TenantContext.class);
+        }
     }
 
     private static UUID insertWorkspace(String site, String companyName) {

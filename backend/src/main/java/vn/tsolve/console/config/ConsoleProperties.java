@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties(prefix = "tsolve.console")
 public record ConsoleProperties(
         @DefaultValue({"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "live.com", "icloud.com"})
-                List<String> signupFreeEmailDomains,
+        List<String> signupFreeEmailDomains,
+
         @DefaultValue("10") int signupCodeTtlMinutes,
         @DefaultValue("5") int signupCodeMaxAttempts,
         @DefaultValue("60") int signupCodeResendSeconds,

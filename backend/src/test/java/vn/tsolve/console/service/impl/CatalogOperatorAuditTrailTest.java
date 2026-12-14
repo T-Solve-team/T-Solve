@@ -87,7 +87,9 @@ class CatalogOperatorAuditTrailTest {
     @Test
     void throwsWhenTheEntryCannotBeWritten_AC_010_9() {
         when(catalog.findBySiteName("bluefin")).thenReturn(Optional.empty());
-        doThrow(new DataIntegrityViolationException("too long")).when(repository).append(any());
+        doThrow(new DataIntegrityViolationException("too long"))
+                .when(repository)
+                .append(any());
 
         assertThatThrownBy(() -> trail.record("ops-script:deploy", "suspend", "bluefin", "DONE"))
                 .isInstanceOf(DataIntegrityViolationException.class);
