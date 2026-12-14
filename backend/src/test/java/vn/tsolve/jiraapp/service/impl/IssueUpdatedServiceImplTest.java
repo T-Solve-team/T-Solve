@@ -1,6 +1,7 @@
 package vn.tsolve.jiraapp.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -46,6 +47,7 @@ import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.tracker.service.IssueStatusChanges;
 import vn.tsolve.tracker.service.TrackerIssueService;
 
 class IssueUpdatedServiceImplTest {
@@ -72,6 +74,7 @@ class IssueUpdatedServiceImplTest {
     private final JiraStatusClient statuses = mock(JiraStatusClient.class);
     private final TrackerIssueService issues = mock(TrackerIssueService.class);
     private final SolutionFormAi formAi = mock(SolutionFormAi.class);
+    private final IssueStatusChanges statusChanges = mock(IssueStatusChanges.class);
     private final TenantScope tenantScope = new TenantScope() {
         @Override
         public UUID currentWorkspaceId() {
@@ -85,7 +88,18 @@ class IssueUpdatedServiceImplTest {
         }
     };
     private final IssueUpdatedServiceImpl service = new IssueUpdatedServiceImpl(
-            workspaces, tenantScope, projects, users, scopes, tickets, drafts, jiraAccounts, statuses, issues, formAi);
+            workspaces,
+            tenantScope,
+            projects,
+            users,
+            scopes,
+            tickets,
+            drafts,
+            jiraAccounts,
+            statuses,
+            issues,
+            formAi,
+            statusChanges);
 
     @BeforeEach
     void aConnectedSiteAndProject() {
@@ -239,6 +253,41 @@ class IssueUpdatedServiceImplTest {
 
         assertThatThrownBy(() -> service.receive(SITE, event("done", "jira-assignee")))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void tellsTheTrackerOfAMoveIntoDone_TR3() throws Exception {
+        service.receive(SITE, event("done", "jira-assignee"));
+
+        verify(statusChanges).movedIntoDone(eq(ISSUE), any());
+        verify(statusChanges, never()).movedOutOfDone(any(), any());
+    }
+
+    @Test
+    void tellsTheTrackerOfAMoveOutOfDone_AC_019_2() throws Exception {
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.of(true));
+
+        service.receive(SITE, event("indeterminate", "jira-assignee"));
+
+        verify(statusChanges).movedOutOfDone(eq(ISSUE), any());
+        verify(statusChanges, never()).movedIntoDone(any(), any());
+    }
+
+    @Test
+    void tellsTheTrackerNothingForAMoveBetweenOpenStatuses_AC_019_6() throws Exception {
+        service.receive(SITE, event("indeterminate", "jira-assignee"));
+
+        verifyNoInteractions(statusChanges);
+    }
+
+    @Test
+    void stillAnswersTheWebhookWhenTheTrackerFails_E125() throws Exception {
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.of(true));
+        willThrow(new IllegalStateException("boom")).given(statusChanges).movedOutOfDone(any(), any());
+
+        assertThatCode(() -> service.receive(SITE, event("indeterminate", "jira-assignee")))
+                .doesNotThrowAnyException();
+        verify(drafts).recordIssueStatus(any());
     }
 
     private IssueStatusChange recorded() {

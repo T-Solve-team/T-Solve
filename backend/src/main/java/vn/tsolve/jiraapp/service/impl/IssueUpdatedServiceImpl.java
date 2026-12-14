@@ -1,5 +1,6 @@
 package vn.tsolve.jiraapp.service.impl;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
@@ -24,6 +25,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.tracker.service.IssueStatusChanges;
 import vn.tsolve.tracker.service.TrackerIssueService;
 
 /**
@@ -50,6 +52,7 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
     private final JiraStatusClient statuses;
     private final TrackerIssueService issues;
     private final SolutionFormAi formAi;
+    private final IssueStatusChanges statusChanges;
 
     public IssueUpdatedServiceImpl(
             JiraWorkspaceLookup workspaces,
@@ -62,7 +65,8 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
             JiraServiceAccount jiraAccounts,
             JiraStatusClient statuses,
             TrackerIssueService issues,
-            SolutionFormAi formAi) {
+            SolutionFormAi formAi,
+            IssueStatusChanges statusChanges) {
         this.workspaces = workspaces;
         this.tenantScope = tenantScope;
         this.projects = projects;
@@ -74,6 +78,7 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
         this.statuses = statuses;
         this.issues = issues;
         this.formAi = formAi;
+        this.statusChanges = statusChanges;
     }
 
     @Override
@@ -112,8 +117,30 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
             return isCreated ? owner : Optional.<UUID>empty();
         });
         log.info("Issue status recorded: {} done={} draftOffered={}", issueKey, done, movedIntoDone);
+        boolean movedOutOfDone = !done && before.get().recorded().orElse(false);
+        tellTracker(workspace.get(), issueKey, movedIntoDone, movedOutOfDone);
         created.ifPresent(
                 owner -> startAiDraft(workspace.get(), project, issueKey, owner, event.summary(), description));
+    }
+
+    // Tracker TR3 and AC-019.2: one call after the status is recorded; it never fails the webhook.
+    private void tellTracker(UUID workspace, String issueKey, boolean movedIntoDone, boolean movedOutOfDone) {
+        if (!movedIntoDone && !movedOutOfDone) {
+            return;
+        }
+        Instant now = Instant.now();
+        try {
+            tenantScope.runIn(workspace, () -> {
+                if (movedIntoDone) {
+                    statusChanges.movedIntoDone(issueKey, now);
+                } else {
+                    statusChanges.movedOutOfDone(issueKey, now);
+                }
+                return null;
+            });
+        } catch (RuntimeException e) {
+            log.warn("Tracker not told of the status change of {}: {}", issueKey, e.getClass().getSimpleName());
+        }
     }
 
     // AC-005.11: in the background, so the event is still answered at once; any failure keeps the Draft (AC-005.12).
