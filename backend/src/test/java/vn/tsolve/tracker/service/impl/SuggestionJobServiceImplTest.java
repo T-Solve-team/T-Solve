@@ -37,7 +37,6 @@ import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.exception.SuggestionJobFailedException;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
-import vn.tsolve.tracker.service.SuggestionCommentService;
 import vn.tsolve.tracker.service.SuggestionSearch;
 
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
@@ -59,7 +58,7 @@ class SuggestionJobServiceImplTest {
     private SuggestionSearch search;
 
     @Mock
-    private SuggestionCommentService comments;
+    private IssueAssistRouting routing;
 
     @Mock
     private ReporterEmailReader reporterEmail;
@@ -119,7 +118,8 @@ class SuggestionJobServiceImplTest {
     @Test
     void storesNothingWhenSearchHasNoSuggestion_AC_011_5() {
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
-        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean())).willReturn(Optional.empty());
+        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
+                .willReturn(Optional.empty());
 
         service().run(SUGGESTION_ID);
 
@@ -196,14 +196,13 @@ class SuggestionJobServiceImplTest {
         SuggestionResult filled = mock(SuggestionResult.class);
         given(filled.getJiraIssueKey()).willReturn("ITSUP-1");
         given(filled.hasSuggestion()).willReturn(true);
-        given(filled.getSuggestedSolution()).willReturn("Restart the VPN service.");
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(filled));
 
         service().run(SUGGESTION_ID);
 
         verifyNoInteractions(search);
         verifyNeverFilled();
-        verify(comments).post(SUGGESTION_ID, "ITSUP-1", "Restart the VPN service.");
+        verify(routing).route(SUGGESTION_ID);
     }
 
     @Test
@@ -215,7 +214,7 @@ class SuggestionJobServiceImplTest {
 
         service().run(SUGGESTION_ID);
 
-        verifyNoInteractions(search, comments);
+        verifyNoInteractions(search, routing);
         verifyNeverFilled();
     }
 
@@ -228,17 +227,18 @@ class SuggestionJobServiceImplTest {
 
         service().run(SUGGESTION_ID);
 
-        verify(comments).post(SUGGESTION_ID, "ITSUP-1", "Restart the VPN service.");
+        verify(routing).route(SUGGESTION_ID);
     }
 
     @Test
     void postsNoCommentWhenThereIsNoSuggestion_AC_012_6() {
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
-        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean())).willReturn(Optional.empty());
+        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
+                .willReturn(Optional.empty());
 
         service().run(SUGGESTION_ID);
 
-        verifyNoInteractions(comments);
+        verifyNoInteractions(routing);
     }
 
     @Test
@@ -250,7 +250,7 @@ class SuggestionJobServiceImplTest {
 
         service().run(SUGGESTION_ID);
 
-        verifyNoInteractions(comments);
+        verifyNoInteractions(routing);
     }
 
     @Test
@@ -259,7 +259,7 @@ class SuggestionJobServiceImplTest {
         given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
                 .willReturn(Optional.of(new IssueSuggestion(List.of(), "Restart the VPN service.")));
         given(fill()).willReturn(1);
-        doThrow(new JiraUnavailableException(503)).when(comments).post(eq(SUGGESTION_ID), eq("ITSUP-1"), anyString());
+        doThrow(new JiraUnavailableException(503)).when(routing).route(SUGGESTION_ID);
 
         assertThatThrownBy(() -> service().run(SUGGESTION_ID))
                 .isInstanceOf(SuggestionJobFailedException.class)
@@ -302,7 +302,7 @@ class SuggestionJobServiceImplTest {
     }
 
     @Test
-    void storesAClassificationWithNoSuggestionAndPostsNothing_AC_011_5() {
+    void storesAClassificationWithNoSuggestionAndRoutesIt_AC_011_5_AC_016_2() {
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
         given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
                 .willReturn(Optional.of(new IssueSuggestion(
@@ -330,7 +330,7 @@ class SuggestionJobServiceImplTest {
                         "BELOW_THRESHOLD",
                         null,
                         null);
-        verifyNoInteractions(comments);
+        verify(routing).route(SUGGESTION_ID);
     }
 
     @Test
@@ -345,7 +345,7 @@ class SuggestionJobServiceImplTest {
         verify(repository)
                 .fillSuggestion(
                         eq("ITSUP-1"), any(), any(), any(), any(), any(), eq("SIMPLE"), any(), any(), any());
-        verify(comments).post(SUGGESTION_ID, "ITSUP-1", "Restart the VPN service.");
+        verify(routing).route(SUGGESTION_ID);
     }
 
     @Test
@@ -365,7 +365,7 @@ class SuggestionJobServiceImplTest {
     }
 
     @Test
-    void storesAnAskedIssueWithNoClassificationAsComplexAskedBeforeAndPostsNothing_AC_011_8() {
+    void storesAnAskedIssueWithNoClassificationAsComplexAskedBefore_AC_011_8() {
         SuggestionResult asked = mock(SuggestionResult.class);
         given(asked.getJiraIssueKey()).willReturn("ITSUP-3");
         given(asked.getProjectId()).willReturn(PROJECT);
@@ -389,11 +389,11 @@ class SuggestionJobServiceImplTest {
                         eq("ASKED_BEFORE"),
                         any(),
                         any());
-        verifyNoInteractions(comments);
+        verify(routing).route(SUGGESTION_ID);
     }
 
     @Test
-    void postsNothingForAComplexSuggestion_AC_016_2() {
+    void routesAComplexSuggestion_AC_016_2() {
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
         given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
                 .willReturn(Optional.of(new IssueSuggestion(
@@ -409,20 +409,16 @@ class SuggestionJobServiceImplTest {
 
         service().run(SUGGESTION_ID);
 
-        verifyNoInteractions(comments);
+        verify(routing).route(SUGGESTION_ID);
     }
 
     @Test
-    void aRerunPostsNothingForAStoredAskedOrComplexIssue_AC_011_8_AC_016_2() {
+    void aRerunRoutesAStoredAskedOrComplexIssueWithoutSearch_AC_011_7() {
         SuggestionResult asked = mock(SuggestionResult.class);
         given(asked.getJiraIssueKey()).willReturn("ITSUP-3");
         given(asked.hasSuggestion()).willReturn(true);
-        given(asked.getSuggestedSolution()).willReturn("Restart the VPN service.");
-        given(asked.isAskedBefore()).willReturn(true);
         SuggestionResult complex = mock(SuggestionResult.class);
         given(complex.getJiraIssueKey()).willReturn("ITSUP-4");
-        given(complex.hasSuggestion()).willReturn(true);
-        given(complex.getSuggestedSolution()).willReturn("Restart the VPN service.");
         given(complex.getClassification()).willReturn("COMPLEX");
         UUID complexId = UUID.fromString("9d2b6f14-7a3e-4c58-b1d0-5e8f2a4c6b93");
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(asked));
@@ -431,7 +427,9 @@ class SuggestionJobServiceImplTest {
         service().run(SUGGESTION_ID);
         service().run(complexId);
 
-        verifyNoInteractions(search, comments);
+        verifyNoInteractions(search);
+        verify(routing).route(SUGGESTION_ID);
+        verify(routing).route(complexId);
     }
 
     @Test
@@ -469,7 +467,8 @@ class SuggestionJobServiceImplTest {
 
         service().run(SUGGESTION_ID);
 
-        verifyNoInteractions(search, comments);
+        verifyNoInteractions(search);
+        verify(routing).route(SUGGESTION_ID);
         verifyNeverFilled();
     }
 
@@ -496,6 +495,6 @@ class SuggestionJobServiceImplTest {
     }
 
     private SuggestionJobServiceImpl service() {
-        return new SuggestionJobServiceImpl(repository, search, comments, reporterEmail, new ObjectMapper());
+        return new SuggestionJobServiceImpl(repository, search, routing, reporterEmail, new ObjectMapper());
     }
 }

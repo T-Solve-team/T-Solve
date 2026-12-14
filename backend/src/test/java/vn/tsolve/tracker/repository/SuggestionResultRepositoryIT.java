@@ -1179,9 +1179,8 @@ class SuggestionResultRepositoryIT {
                     assertThat(r.get("answered_at")).isNull();
                     assertThat(r.get("reason_at")).isNull();
                 });
-                assertThatThrownBy(
-                                () -> upgradeJdbc.update(
-                                        "UPDATE suggestion_result SET reporter_answer = 'SOLVED' WHERE jira_issue_key = 'ITSUP-NO'"))
+                String toSolved = "UPDATE suggestion_result SET reporter_answer = 'SOLVED'";
+                assertThatThrownBy(() -> upgradeJdbc.update(toSolved))
                         .isInstanceOf(DataIntegrityViolationException.class);
             }
         } finally {

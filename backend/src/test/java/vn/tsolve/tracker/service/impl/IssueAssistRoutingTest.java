@@ -1,0 +1,179 @@
+package vn.tsolve.tracker.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.withSettings;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.entity.SuggestionResult;
+import vn.tsolve.tracker.exception.JiraUnavailableException;
+import vn.tsolve.tracker.repository.SuggestionResultRepository;
+import vn.tsolve.tracker.service.IssueAssistRecorder;
+import vn.tsolve.tracker.service.IssueHandover;
+
+@ExtendWith(MockitoExtension.class)
+class IssueAssistRoutingTest {
+
+    private static final UUID SUGGESTION_ID = UUID.fromString("0c9f3e52-6a41-4d7b-8e2f-91b3c5d7a640");
+    private static final String KEY = "ITSUP-1";
+
+    @Mock
+    private SuggestionResultRepository repository;
+
+    @Mock
+    private IssueAssistPorts ports;
+
+    @Mock
+    private IssueHandover handover;
+
+    @Mock
+    private IssueAssistRecorder recorder;
+
+    @Test
+    void postsTheAutomaticCommentForASimpleIssue_AC_016_1() {
+        stored(row("SIMPLE", null, true, false));
+
+        routing().route(SUGGESTION_ID);
+
+        verify(ports).postAutomaticComment(SUGGESTION_ID, KEY);
+        verifyNoInteractions(handover, recorder);
+    }
+
+    @Test
+    void postsTheAutomaticCommentForASuggestionStoredBeforeClassifications_E121() {
+        stored(row(null, null, true, false));
+
+        routing().route(SUGGESTION_ID);
+
+        verify(ports).postAutomaticComment(SUGGESTION_ID, KEY);
+    }
+
+    @Test
+    void recordsNoSuggestionWithoutAHandOverWhenAssistIsOff_AC_016_2() {
+        stored(row("COMPLEX", "ASSIST_OFF", false, false));
+
+        routing().route(SUGGESTION_ID);
+
+        verify(recorder).record(KEY, IssueOutcome.NO_SUGGESTION, null, List.of());
+        verifyNoInteractions(handover);
+        verify(ports, never()).postAutomaticComment(any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "BELOW_THRESHOLD, NO_SUGGESTION, COMPLEX_BELOW_THRESHOLD",
+        "RESTRICTED_SOURCE, HANDED_TO_PERSON, COMPLEX_RESTRICTED_SOURCE",
+        "POSSIBLE_DUPLICATE, HANDED_TO_PERSON, COMPLEX_POSSIBLE_DUPLICATE",
+        "ASKED_BEFORE, HANDED_TO_PERSON, COMPLEX_ASKED_BEFORE"
+    })
+    void handsEveryOtherComplexIssueToAResolverWithItsOutcome_AC_016_2_E120(
+            String reason, IssueOutcome outcome, String cause) {
+        stored(row("COMPLEX", reason, true, false));
+
+        routing().route(SUGGESTION_ID);
+
+        verify(handover).handOver(KEY, outcome, cause);
+        verifyNoInteractions(recorder);
+        verify(ports, never()).postAutomaticComment(any(), any());
+    }
+
+    @Test
+    void neverPostsForAnIssueAskedFirstEvenWhenStoredSimple_AC_011_8() {
+        stored(row("SIMPLE", null, true, true));
+
+        routing().route(SUGGESTION_ID);
+
+        verify(handover).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "COMPLEX_ASKED_BEFORE");
+        verify(ports, never()).postAutomaticComment(any(), any());
+    }
+
+    @Test
+    void keepsAssistOffBeforeAskedFirst_AC_016_2() {
+        stored(row("COMPLEX", "ASSIST_OFF", false, true));
+
+        routing().route(SUGGESTION_ID);
+
+        verify(recorder).record(KEY, IssueOutcome.NO_SUGGESTION, null, List.of());
+        verifyNoInteractions(handover);
+    }
+
+    @Test
+    void handsOverAComplexIssueStoredWithNoReason_AC_016_2() {
+        stored(row("COMPLEX", null, true, false));
+
+        routing().route(SUGGESTION_ID);
+
+        verify(handover).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "COMPLEX");
+    }
+
+    @Test
+    void failsTheJobWhenTheHandOverCannotReachJira_AC_011_6() {
+        stored(row("COMPLEX", "POSSIBLE_DUPLICATE", true, false));
+        given(handover.handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "COMPLEX_POSSIBLE_DUPLICATE"))
+                .willThrow(new JiraUnavailableException(503));
+
+        assertThatThrownBy(() -> routing().route(SUGGESTION_ID)).isInstanceOf(JiraUnavailableException.class);
+    }
+
+    @Test
+    void doesNothingForARowAlreadyRoutedOrCommented_AC_012_4() {
+        SuggestionResult routed = row("COMPLEX", "POSSIBLE_DUPLICATE", true, false);
+        given(routed.getOutcome()).willReturn(IssueOutcome.HANDED_TO_PERSON);
+        stored(routed);
+
+        routing().route(SUGGESTION_ID);
+
+        verifyNoInteractions(handover, recorder, ports);
+    }
+
+    @Test
+    void doesNothingWithoutASuggestionOrAClassification_AC_011_5() {
+        stored(row(null, null, false, false));
+
+        routing().route(SUGGESTION_ID);
+
+        verifyNoInteractions(handover, recorder, ports);
+    }
+
+    @Test
+    void doesNothingWhenTheRowIsGone_AC_011_7() {
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.empty());
+
+        routing().route(SUGGESTION_ID);
+
+        verifyNoInteractions(handover, recorder, ports);
+    }
+
+    private void stored(SuggestionResult row) {
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(row));
+    }
+
+    private static SuggestionResult row(
+            String classification, String complexReason, boolean hasSuggestion, boolean askedBefore) {
+        SuggestionResult row = mock(SuggestionResult.class, withSettings().lenient());
+        given(row.getJiraIssueKey()).willReturn(KEY);
+        given(row.getClassification()).willReturn(classification);
+        given(row.getComplexReason()).willReturn(complexReason);
+        given(row.hasSuggestion()).willReturn(hasSuggestion);
+        given(row.isAskedBefore()).willReturn(askedBefore);
+        return row;
+    }
+
+    private IssueAssistRouting routing() {
+        return new IssueAssistRouting(repository, ports, handover, recorder);
+    }
+}

@@ -16,7 +16,6 @@ import vn.tsolve.tracker.dto.SuggestionClassification;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.exception.SuggestionJobFailedException;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
-import vn.tsolve.tracker.service.SuggestionCommentService;
 import vn.tsolve.tracker.service.SuggestionJobService;
 import vn.tsolve.tracker.service.SuggestionSearch;
 
@@ -29,19 +28,19 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
 
     private final SuggestionResultRepository repository;
     private final SuggestionSearch search;
-    private final SuggestionCommentService comments;
+    private final IssueAssistRouting routing;
     private final ReporterEmailReader reporterEmail;
     private final ObjectMapper json;
 
     public SuggestionJobServiceImpl(
             SuggestionResultRepository repository,
             SuggestionSearch search,
-            SuggestionCommentService comments,
+            IssueAssistRouting routing,
             ReporterEmailReader reporterEmail,
             ObjectMapper json) {
         this.repository = repository;
         this.search = search;
-        this.comments = comments;
+        this.routing = routing;
         this.reporterEmail = reporterEmail;
         this.json = json;
     }
@@ -68,19 +67,12 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
             log.info("Suggestion job skipped, comment already posted: {}", issueKey);
             return;
         }
-        if (!result.hasSuggestion() && result.getClassification() != null) {
-            // A Complex Issue stored with no suggested solution: search is not asked again (AC-011.7).
-            log.info("Suggestion job skipped, classification already stored: {}", issueKey);
-            return;
-        }
         try {
-            // A rerun of a job that stored the suggestion but could not post it only posts it (AC-011.7, AC-012.3),
-            // and only for a Simple issue that was not asked first (AC-011.8, AC-016.2).
-            Optional<String> stored = result.hasSuggestion()
-                    ? Optional.of(result.getSuggestedSolution()).filter(text -> isPostable(result))
-                    : suggest(result);
-            if (stored.isPresent()) {
-                comments.post(suggestionId, issueKey, stored.get());
+            // A rerun of a job that stored the suggestion but could not finish routes it again without asking search
+            // (AC-011.7, AC-012.3); routing posts only for a Simple issue not asked first (AC-016.1, AC-016.2).
+            boolean stored = result.hasSuggestion() || result.getClassification() != null || suggest(result);
+            if (stored) {
+                routing.route(suggestionId);
             }
         } catch (RuntimeException e) {
             throw failed(issueKey, e);
@@ -88,10 +80,10 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
     }
 
     /**
-     * The suggestion this run stored, or empty when there is none or another run stored one meanwhile. A COMPLEX
-     * classification without a suggested solution is stored too and posts nothing (AC-011.5).
+     * Asks search and stores its answer; false when there is none or another run stored one meanwhile. A COMPLEX
+     * classification without a suggested solution is stored too (AC-011.5).
      */
-    private Optional<String> suggest(SuggestionResult result) {
+    private boolean suggest(SuggestionResult result) {
         String issueKey = result.getJiraIssueKey();
         Optional<IssueSuggestion> found = search.suggest(
                 result.getProjectId(),
@@ -101,7 +93,7 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
                 result.isAskedBefore());
         if (found.isEmpty()) {
             log.info("No suggestion for {}", issueKey);
-            return Optional.empty();
+            return false;
         }
         IssueSuggestion suggestion = found.get();
         String suggestedSolution = isBlank(suggestion.suggestedSolution()) ? null : suggestion.suggestedSolution();
@@ -120,7 +112,7 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
         }
         if (suggestedSolution == null && classification == null) {
             log.info("No suggestion for {}", issueKey);
-            return Optional.empty();
+            return false;
         }
         PossibleDuplicate duplicate = suggestion.possibleDuplicate();
         int changed = repository.fillSuggestion(
@@ -136,18 +128,10 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
                 duplicate == null ? null : decimal(duplicate.similarity()));
         if (changed != 1) {
             log.info("Suggestion not stored, result changed meanwhile: {}", issueKey);
-            return Optional.empty();
+            return false;
         }
         log.info("Suggestion stored: {} ({})", issueKey, classification);
-        boolean postable = classification == SuggestionClassification.SIMPLE && !result.isAskedBefore();
-        return postable ? Optional.ofNullable(suggestedSolution) : Optional.empty();
-    }
-
-    // A stored suggestion is posted only for a Simple issue (or one stored before classifications) not asked first.
-    private static boolean isPostable(SuggestionResult result) {
-        String classification = result.getClassification();
-        return !result.isAskedBefore()
-                && (classification == null || SuggestionClassification.SIMPLE.name().equals(classification));
+        return true;
     }
 
     // NUMERIC(4,3) columns: three decimals.
