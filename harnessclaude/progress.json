@@ -865,12 +865,12 @@
         "kg-web-detail": "passing",
         "kg-web-assign-rename": "passing",
         "kg-web-close": "passing",
-        "kg-web-live": "pending",
+        "kg-web-live": "in-progress",
         "kg-adapter-identity": "pending",
         "kg-adapter-solution-links": "passing",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-13T12:31:54.914Z",
+      "lastUpdated": "2026-12-14T11:35:17.582Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
