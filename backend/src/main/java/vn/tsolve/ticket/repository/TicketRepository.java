@@ -18,6 +18,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.TicketReviewView.ExpiredRow;
 import vn.tsolve.ticket.dto.TicketReviewView.Feedback;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueRow;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
 
@@ -278,15 +279,27 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("today") LocalDate today);
 
     /**
-     * The status of the newest version whose Ticket ID is this issue key, whatever its source (jira-app AC-001.2,
-     * AC-008.2; T6).
+     * The status of the issue's ticket: the newest version whose Ticket ID is this issue key and that is not a Draft,
+     * whatever its source (jira-app AC-001.2, AC-008.2; T6; D44, D45; BUG-467).
      */
     @Query("""
             select t.status from Ticket t
             where t.ticketId = :issueKey
-              and t.version = (select max(t2.version) from Ticket t2 where t2.ticketId = :issueKey)
+              and t.version = (select max(t2.version) from Ticket t2
+                               where t2.ticketId = :issueKey
+                                 and t2.status <> vn.tsolve.ticket.entity.TicketStatus.DRAFT)
             """)
     Optional<TicketStatus> findStatusByTicketId(@Param("issueKey") String issueKey);
+
+    /** The Solution scope of the issue's ticket while it is Published (jira-app AC-008.10). */
+    @Query("""
+            select t.solutionScope from Ticket t
+            where t.ticketId = :issueKey and t.status = vn.tsolve.ticket.entity.TicketStatus.PUBLISHED
+              and t.version = (select max(t2.version) from Ticket t2
+                               where t2.ticketId = :issueKey
+                                 and t2.status <> vn.tsolve.ticket.entity.TicketStatus.DRAFT)
+            """)
+    Optional<SolutionScope> findPublishedScopeByTicketId(@Param("issueKey") String issueKey);
 
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$QueueRow(
@@ -344,6 +357,40 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("writerId") UUID writerId,
             @Param("issueKey") String issueKey,
             Pageable page);
+
+    interface IssueTicketRow {
+        UUID getId();
+
+        TicketStatus getStatus();
+    }
+
+    /** The issue's ticket in this Project: its versions that are not Drafts, highest first (D44, D45; AC-009.13). */
+    @Query("""
+            select t.id as id, t.status as status from Ticket t
+            where t.projectId = :projectId and t.ticketId = :issueKey
+                and t.status <> vn.tsolve.ticket.entity.TicketStatus.DRAFT
+            order by t.version desc
+            """)
+    List<IssueTicketRow> findIssueTickets(
+            @Param("projectId") UUID projectId, @Param("issueKey") String issueKey, Pageable page);
+
+    /** The NEEDS_UPDATE decisions of a Ticket, latest first; the actor is null for a signal (AC-009.13, AC-017.3). */
+    @Query("""
+            select new vn.tsolve.ticket.dto.TicketReviewView$Feedback(d.reviewerId, d.feedback)
+            from TicketDecision d
+            where d.ticketId = :ticketId and d.decision = 'NEEDS_UPDATE'
+            order by d.decidedAt desc, d.id desc
+            """)
+    List<Feedback> findLatestNeedsUpdate(@Param("ticketId") UUID ticketId, Pageable page);
+
+    /** The UNPUBLISH decisions of a Ticket, latest first (AC-009.13). */
+    @Query("""
+            select new vn.tsolve.ticket.dto.TicketReviewView$Feedback(d.reviewerId, d.feedback)
+            from TicketDecision d
+            where d.ticketId = :ticketId and d.decision = 'UNPUBLISH'
+            order by d.decidedAt desc, d.id desc
+            """)
+    List<Feedback> findLatestUnpublish(@Param("ticketId") UUID ticketId, Pageable page);
 
     interface RatingCounts {
         long getTotal();

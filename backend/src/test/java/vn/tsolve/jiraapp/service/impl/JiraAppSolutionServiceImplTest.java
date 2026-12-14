@@ -17,6 +17,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.jiraapp.dto.IssueAssistPart;
 import vn.tsolve.jiraapp.dto.IssuePanelResponse;
 import vn.tsolve.jiraapp.dto.JiraIssueContext;
 import vn.tsolve.jiraapp.dto.SolutionFormRequest;
@@ -31,6 +32,7 @@ import vn.tsolve.jiraapp.service.SolutionFormAi;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
@@ -51,8 +53,9 @@ class JiraAppSolutionServiceImplTest {
     private final SolutionFormTicketService tickets = mock(SolutionFormTicketService.class);
     private final SolutionDraftService drafts = mock(SolutionDraftService.class);
     private final SolutionFormAi ai = mock(SolutionFormAi.class);
+    private final IssueAssistPanelReader issueAssist = mock(IssueAssistPanelReader.class);
     private final JiraAppSolutionServiceImpl service =
-            new JiraAppSolutionServiceImpl(access, tickets, drafts, ai, mock(RedisAskJobStore.class));
+            new JiraAppSolutionServiceImpl(access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist);
 
     @Test
     void opensWithTheUsersDraftFirst_AC_005_2() {
@@ -150,6 +153,19 @@ class JiraAppSolutionServiceImplTest {
 
         assertThat(service.panel(CALLER, ISSUE))
                 .isEqualTo(new IssuePanelResponse(true, TicketStatus.PENDING_REVIEW, false, false));
+    }
+
+    @Test
+    void showsTheScopeOfAPublishedTicketAndTheIssueAssistPartToAMember_AC_008_10_AC_015_1() {
+        givenContext(member());
+        IssueAssistPart part = new IssueAssistPart(false, null, null, true, false);
+        given(tickets.findStatus(ISSUE)).willReturn(Optional.of(TicketStatus.PUBLISHED));
+        given(tickets.findPublishedScope(ISSUE)).willReturn(Optional.of(SolutionScope.PROJECT));
+        given(issueAssist.read(USER, ISSUE, CALLER.cloudId())).willReturn(part);
+
+        assertThat(service.panel(CALLER, ISSUE))
+                .isEqualTo(new IssuePanelResponse(
+                        true, TicketStatus.PUBLISHED, false, false, false, SolutionScope.PROJECT, part));
     }
 
     @Test

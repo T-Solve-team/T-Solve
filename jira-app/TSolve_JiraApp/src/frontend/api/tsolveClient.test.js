@@ -1,13 +1,13 @@
 import { invokeRemote } from '@forge/bridge';
 import {
+  getAskLog,
+  linkConversationIssues,
   ASK_DEADLINE_MS,
   ASK_POLL_MS,
   ASK_TIMEOUT_MS,
   askQuestion,
-  getAccountLink,
   getEligibility,
   rateAnswer,
-  startAccountLink,
 } from './tsolveClient';
 
 jest.mock('@forge/bridge', () => ({ invokeRemote: jest.fn() }));
@@ -42,6 +42,16 @@ describe('tsolveClient', () => {
       headers: { 'Content-Type': 'application/json' },
       body: { question: 'Still failing', history: [turn(1)] },
     });
+  });
+
+  it('AC-010.3 sends the page conversation id with the question', async () => {
+    startJob();
+
+    await askQuestion('VPN fails', [], false, { conversationId: 'c-1', sleep: async () => {} }).catch(() => {});
+
+    expect(invokeRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { question: 'VPN fails', history: [], conversationId: 'c-1' } }),
+    );
   });
 
   it('AC-010.3 sends at most the last 10 earlier turns', async () => {
@@ -322,40 +332,33 @@ describe('tsolveClient', () => {
     await expect(answer).resolves.toEqual(ANSWER);
   });
 
-  it('AC-014.2 reads the account link status', async () => {
-    respond(200, { status: 'LINKED', fullName: 'An', email: 'an@acme.example', linkedAt: '2026-11-17T08:00:00Z' });
+  it('AC-010.20 links the conversation to the issues the Create dialog returned', async () => {
+    invokeRemote.mockResolvedValueOnce({ status: 204 });
 
-    await expect(getAccountLink()).resolves.toMatchObject({ status: 'LINKED', fullName: 'An' });
-    expect(invokeRemote).toHaveBeenCalledWith({ path: '/api/v1/jira-app/account-link', method: 'GET' });
-  });
+    await linkConversationIssues('c-1', ['12002', '12003'], false);
 
-  it('AC-014.2 treats an unknown status as not linked', async () => {
-    respond(200, {});
-
-    await expect(getAccountLink()).resolves.toMatchObject({ status: 'NOT_LINKED' });
-  });
-
-  it('AC-014.6 starts a link with no body and gives back its URL', async () => {
-    respond(200, { url: 'https://acme.tsolve.io.vn/jira-link?request=abc' });
-
-    await expect(startAccountLink()).resolves.toBe('https://acme.tsolve.io.vn/jira-link?request=abc');
-    expect(invokeRemote).toHaveBeenCalledWith({ path: '/api/v1/jira-app/account-link', method: 'POST' });
-  });
-
-  it('AC-014.6 refuses an answer that is not a web link', async () => {
-    respond(200, { url: 'javascript:alert(1)' });
-
-    await expect(startAccountLink()).rejects.toMatchObject({ code: 'MSG06' });
+    expect(invokeRemote).toHaveBeenCalledWith({
+      path: '/api/v1/jira-app/questions/conversations/c-1/issues',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { issueIds: ['12002', '12003'] },
+    });
   });
 
   it.each([
-    [403, 'MSG124'],
-    [403, 'MSG08'],
-    [503, 'MSG06'],
-  ])('AC-014.9 gives the %s %s of a refused link', async (status, code) => {
-    respond(status, { status, code, params: {} });
+    [['12002'], true],
+    [[], false],
+  ])('AC-010.20 sends nothing in the demo mode or without an issue (%j)', async (ids, useMock) => {
+    await linkConversationIssues('c-1', ids, useMock);
 
-    await expect(startAccountLink()).rejects.toMatchObject({ code });
+    expect(invokeRemote).not.toHaveBeenCalled();
+  });
+
+  it('AC-015.16 reads the conversation log of the issue', async () => {
+    invokeRemote.mockResolvedValueOnce({ status: 200, body: [{ question: 'VPN?' }] });
+
+    await expect(getAskLog('SAM1-20')).resolves.toEqual([{ question: 'VPN?' }]);
+    expect(invokeRemote).toHaveBeenCalledWith({ path: '/api/v1/jira-app/issues/SAM1-20/ask-log', method: 'GET' });
   });
 
   it('AC-010.12 logs no question or answer text', async () => {

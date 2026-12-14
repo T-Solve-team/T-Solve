@@ -59,6 +59,15 @@ public class ChatbotAnswer {
     @Column(name = "jira_issue_key", length = 255)
     private String jiraIssueKey;
 
+    // jira-app AC-010.3: the Ask T-Solve conversation of a JIRA_APP answer; null for a web answer.
+    @Column(name = "conversation_id", updatable = false)
+    private UUID conversationId;
+
+    // jira-app AC-015.16: the ChatbotCitation[] JSON the Ask T-Solve page showed; null for a web answer.
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private String citations;
+
     // AC-014.1 to AC-014.3: ids and scores of the kept sources, never returned to a client.
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, updatable = false, columnDefinition = "jsonb")
@@ -83,9 +92,28 @@ public class ChatbotAnswer {
         this.answerText = answerText;
     }
 
-    /** A question asked on the Jira App's Ask T-Solve page: no user, the Project it was asked in (AC-012.2). */
-    public static ChatbotAnswer forProject(UUID projectId, String question, String outcome, String answerText) {
-        return new ChatbotAnswer(null, JIRA_APP, projectId, question, outcome, answerText);
+    /**
+     * A question asked on the Jira App's Ask T-Solve page: no user, the Project it was asked in (AC-012.2) and the
+     * page's conversation (jira-app AC-010.3).
+     */
+    public static ChatbotAnswer forProject(
+            UUID projectId, UUID conversationId, String question, String outcome, String answerText) {
+        ChatbotAnswer answer = new ChatbotAnswer(null, JIRA_APP, projectId, question, outcome, answerText);
+        answer.conversationId = conversationId;
+        return answer;
+    }
+
+    /** Keeps the sources the page shows, for the issue's conversation log (jira-app AC-015.16). */
+    public void keepCitations(String citationsJson) {
+        this.citations = citationsJson;
+    }
+
+    public UUID getConversationId() {
+        return conversationId;
+    }
+
+    public String getCitations() {
+        return citations;
     }
 
     public String getSource() {

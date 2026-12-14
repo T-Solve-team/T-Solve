@@ -1,7 +1,7 @@
 ---
 module: triage
 date: 2026-11-02
-total_tasks: 11
+total_tasks: 12
 owner: Dev
 ---
 
@@ -285,3 +285,30 @@ first, else this task adds the `confidence` field.
 **Estimated size:** small
 **Verification:** `sdd.ts trace triage`; in `backend/`, `mvn verify`; `generate:api` with no diff. Report before
 committing.
+
+## Task 12: `IssueAssistPanel` for the Jira App — part 1 (backend; built by jira-app KAN-554)
+
+**Story:** STORY-012
+**Feature:** issue-assist-panel-service
+**Description:** Design: `artifacts/04-plans/jira-app/iteration-3/design.md`, "triage `IssueAssistPanel`" (user
+14/12: written in KAN-554, reviewed by the module owner). Part 1 builds the Spring bean `IssueAssistPanel` with
+`detail(issueKey, accountId)` → `Optional<PanelDetail>` and `detailPath(issueKey)` only; the duplicate and
+wrong-mark methods of AC-012.1 come with KAN-554 parts 2 and 3. `PanelDetail(commentedAt, commentId, confidence,
+bestTicketId, askedFirst)`: `commentedAt` = time of the tracker's COMMENTED event (`IssueOutcomes.timeline`),
+`commentId` = `suggestion_result.jira_comment_id`, `bestTicketId` only when `SourceTicketAccess.openable` lists it,
+`askedFirst` = `asked_before` (tracker KAN-543; false until it is on `main`). The impl loads the active Account
+(`AccountDirectory`) and reuses `IssueAssistServiceImpl`'s visibility through an extracted package-private method;
+empty when the Account may not see the issue (AC-009.5). **Spec note:** these fields go beyond triage AC-012.1 — the
+jira-app spec lists them as a change asked of triage (KAN-554 part 1); agree the AC-012.1 wording with Trần Hải Anh
+before code. The web endpoints behave as before. Test first.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/triage/service/IssueAssistPanel.java`,
+  `…/triage/service/impl/IssueAssistPanelImpl.java`, `…/triage/dto/PanelDetail.java`
+- Modify: `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java` (extract only),
+  `…/triage/repository/SuggestionResultRecordRepository.java` / `SuggestionResultRecord` (map `best_ticket_id`,
+  `jira_comment_id` if missing)
+- Test: `backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java`
+**Covers:** AC-012.1 (`detail`, `detailPath`), AC-012.2 (`detail` check), AC-012.3
+**Dependencies:** none (Tasks 8 and 9 are passing)
+**Estimated size:** small
+**Verification:** tests named AC-012.x; `IssueAssistControllerTest` unchanged and green; `sdd.ts trace triage STORY-012`.

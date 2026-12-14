@@ -24,7 +24,7 @@
 
 ### Verify
 - Ticket unit tests 634/634; `AiFillIT` 10/10.
-- Full `mvn verify`: unit 4639/4639; integration 1462 of 1463. The build fails only on `HttpMetricsLabelIT` (our BUG-466, third
+- Full `mvn verify`: unit 4639/4639; integration 1462 of 1463. The build fails only on `HttpMetricsLabelIT` (our BUG-470, third
   full run in a row). `spotless:check` passes.
 
 ### Commit
