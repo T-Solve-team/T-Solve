@@ -73,6 +73,13 @@ public class SuggestionResultRecord {
     @Column(name = "resolver_id")
     private UUID resolverId;
 
+    // Written by the tracker; read for the Jira App's issue panel (AC-012.1).
+    @Column(name = "best_ticket_id", insertable = false, updatable = false)
+    private UUID bestTicketId;
+
+    @Column(name = "jira_comment_id", insertable = false, updatable = false)
+    private String jiraCommentId;
+
     protected SuggestionResultRecord() {}
 
     public UUID getId() {
@@ -133,5 +140,13 @@ public class SuggestionResultRecord {
 
     public UUID getResolverId() {
         return resolverId;
+    }
+
+    public UUID getBestTicketId() {
+        return bestTicketId;
+    }
+
+    public String getJiraCommentId() {
+        return jiraCommentId;
     }
 }
