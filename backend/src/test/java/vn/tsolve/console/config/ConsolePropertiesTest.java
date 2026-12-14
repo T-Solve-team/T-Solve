@@ -1,0 +1,38 @@
+package vn.tsolve.console.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class ConsolePropertiesTest {
+
+    @Test
+    void replacesTheSiteNameInTheGrafanaDashboardUrl_AC_007_9() {
+        var properties = withGrafana("https://grafana.tsolve.io.vn/d/tenant-load?var-workspace={siteName}");
+
+        assertThat(properties.hasGrafanaLink()).isTrue();
+        assertThat(properties.grafanaDashboardFor("bluefin"))
+                .contains("https://grafana.tsolve.io.vn/d/tenant-load?var-workspace=bluefin");
+        assertThat(ConsoleConfig.warnWithoutGrafanaLink(properties)).isFalse();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  ", "https://grafana.tsolve.io.vn/d/tenant-load?var-workspace=${workspaceId}"})
+    void showsNoLinkAndWarnsOnceWithoutTheSiteNameToken_AC_007_10(String url) {
+        var properties = withGrafana(url);
+
+        assertThat(properties.hasGrafanaLink()).isFalse();
+        assertThat(properties.grafanaDashboardFor("bluefin")).isEmpty();
+        assertThat(ConsoleConfig.warnWithoutGrafanaLink(properties)).isTrue();
+    }
+
+    private static ConsoleProperties withGrafana(String url) {
+        return new ConsoleProperties(
+                List.of("gmail.com"), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, url, null);
+    }
+}
