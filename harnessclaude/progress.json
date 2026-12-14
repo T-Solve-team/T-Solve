@@ -424,9 +424,9 @@
         "issue-assist-api": "passing",
         "issue-assist-screen": "passing",
         "suggestion-accuracy": "evaluating",
-        "issue-assist-panel-service": "pending"
+        "issue-assist-panel-service": "evaluating"
       },
-      "lastUpdated": "2026-12-14T00:36:14.008Z",
+      "lastUpdated": "2026-12-14T05:05:15.800Z",
       "branch": "feat/triage",
       "repos": [
         "default"
