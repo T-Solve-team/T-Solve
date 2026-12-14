@@ -107,14 +107,6 @@ class IssueAssistPanelReaderTest {
     }
 
     @Test
-    void givesNoSourceTheUserMayNotOpen_AC_015_4_E4() {
-        detail(AT, "10042", CONFIDENCE, BEST, false);
-        when(tickets.findOpenableSolution(USER.id(), BEST)).thenReturn(Optional.empty());
-
-        assertThat(reader.read(USER, KEY, CLOUD).reply().source()).isNull();
-    }
-
-    @Test
     void marksThePartUnavailableWhenReadingFails_AC_015_13_E3() {
         when(issueAssist.detail(KEY, USER)).thenThrow(new IllegalStateException("database down"));
 

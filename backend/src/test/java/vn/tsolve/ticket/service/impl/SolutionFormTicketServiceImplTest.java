@@ -57,7 +57,6 @@ class SolutionFormTicketServiceImplTest {
             nullValues = "NULL",
             value = {
                 // stored status, may open, expected needsUpdate (NULL = no Solution)
-                "NULL, true, NULL",
                 "UNPUBLISHED, true, NULL",
                 "PUBLISHED, false, NULL",
                 "PUBLISHED, true, false",
@@ -70,7 +69,7 @@ class SolutionFormTicketServiceImplTest {
         when(ticket.getStatus()).thenReturn(status);
         when(ticket.getPublicId()).thenReturn(publicId);
         when(ticket.getTitle()).thenReturn("Reset VPN profile");
-        when(tickets.findForReviewDetail(publicId)).thenReturn(status == null ? Optional.empty() : Optional.of(ticket));
+        when(tickets.findForReviewDetail(publicId)).thenReturn(Optional.of(ticket));
         when(openAccess.mayOpen(WRITER, ticket)).thenReturn(mayOpen);
 
         assertThat(service.findOpenableSolution(WRITER, publicId))

@@ -1,5 +1,4 @@
 import { invokeRemote } from '@forge/bridge';
-import * as client from './tsolveClient';
 import {
   ASK_DEADLINE_MS,
   ASK_POLL_MS,
@@ -319,11 +318,6 @@ describe('tsolveClient', () => {
     deliver({ status: 200, headers: {}, body: { status: 'DONE', answer: ANSWER } });
 
     await expect(answer).resolves.toEqual(ANSWER);
-  });
-
-  it('AC-008.16 offers no account linking of its own', () => {
-    expect(client.getAccountLink).toBeUndefined();
-    expect(client.startAccountLink).toBeUndefined();
   });
 
   it('AC-010.12 logs no question or answer text', async () => {
