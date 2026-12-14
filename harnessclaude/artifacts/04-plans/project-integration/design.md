@@ -660,9 +660,10 @@ WorkspaceGaugeCollector (platform, every TENANT_METRICS_INTERVAL_MINUTES)
 ```
 
 Changeset `086-project-sync-outcome.sql` (author `project`; 084 is taken by tracker iteration 3, 085 by chatbot):
-table `project_sync_outcome` with one row at most — `id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1)`,
-`last_success_at TIMESTAMPTZ NULL`, `last_failure_at TIMESTAMPTZ NULL`. Written by `INSERT … ON CONFLICT (id) DO UPDATE`
-of the one column of the result, so the other result's time stays (AC-015.10). No Project data, email or Jira body.
+table `project_sync_outcome` with one row at most — `project_sync_outcome_id UUID PRIMARY KEY DEFAULT
+gen_random_uuid()` (tenant-table convention, platform AC-001.20, AC-001.23), `last_success_at TIMESTAMPTZ NULL`,
+`last_failure_at TIMESTAMPTZ NULL`, and the unique index `ux_project_sync_outcome_single_row` on `(true)` that keeps it
+to one row. Written by `INSERT … ON CONFLICT ((true)) DO UPDATE` of the one column of the result, so the other result's time stays (AC-015.10). No Project data, email or Jira body.
 
 | # | Decision | Chosen | Alternatives | Rationale |
 |---|----------|--------|--------------|-----------|

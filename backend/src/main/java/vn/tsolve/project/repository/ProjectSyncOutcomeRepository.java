@@ -19,16 +19,16 @@ public class ProjectSyncOutcomeRepository {
     /** Stores the end time of a pass that decided every Department; the failure time is kept. */
     public void recordSuccess(Instant endedAt) {
         jdbc.update("""
-                INSERT INTO project_sync_outcome (id, last_success_at) VALUES (1, :at)
-                ON CONFLICT (id) DO UPDATE SET last_success_at = EXCLUDED.last_success_at
+                INSERT INTO project_sync_outcome (last_success_at) VALUES (:at)
+                ON CONFLICT ((true)) DO UPDATE SET last_success_at = EXCLUDED.last_success_at
                 """, Map.of("at", Timestamp.from(endedAt)));
     }
 
     /** Stores the end time of a pass that ended as AC-015.4; the success time is kept. */
     public void recordFailure(Instant endedAt) {
         jdbc.update("""
-                INSERT INTO project_sync_outcome (id, last_failure_at) VALUES (1, :at)
-                ON CONFLICT (id) DO UPDATE SET last_failure_at = EXCLUDED.last_failure_at
+                INSERT INTO project_sync_outcome (last_failure_at) VALUES (:at)
+                ON CONFLICT ((true)) DO UPDATE SET last_failure_at = EXCLUDED.last_failure_at
                 """, Map.of("at", Timestamp.from(endedAt)));
     }
 
@@ -36,7 +36,7 @@ public class ProjectSyncOutcomeRepository {
     public ProjectSyncOutcomes find() {
         return jdbc
                 .query(
-                        "SELECT last_success_at, last_failure_at FROM project_sync_outcome WHERE id = 1",
+                        "SELECT last_success_at, last_failure_at FROM project_sync_outcome",
                         Map.of(),
                         (rs, rowNum) -> new ProjectSyncOutcomes(
                                 instant(rs.getTimestamp("last_success_at")),
