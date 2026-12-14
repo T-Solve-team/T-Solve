@@ -6595,6 +6595,74 @@ components:
           description: >
             The issue's ticket is a Solution Form ticket written by the viewer, in Changes requested, and the viewer is
             a member of its Project: the panel shows "Edit and resubmit" (AC-012.1).
+        solutionScope:
+          anyOf:
+            - $ref: '#/components/schemas/SolutionScope'
+            - type: 'null'
+          description: The Solution scope of the issue's ticket while it is Published (AC-008.10); null otherwise.
+        issueAssist:
+          anyOf:
+            - $ref: '#/components/schemas/IssueAssistPart'
+            - type: 'null'
+          description: >
+            What T-Solve's AI told the Reporter, for a member of the issue's Project (STORY-015); null when the viewer is
+            not a member or the issue has neither an AI reply nor was asked first (AC-015.13).
+    IssueAssistPart:
+      type: object
+      required: [unavailable, askedFirst, hasAskLog]
+      properties:
+        unavailable:
+          type: boolean
+          description: Reading the Issue Assist result failed; the panel shows MSG06 in place of this part (AC-015.13).
+        detailUrl:
+          type: [string, 'null']
+          description: The issue's Issue Assist detail on the Workspace site ("Open in T-Solve", AC-015.1).
+        reply:
+          anyOf:
+            - $ref: '#/components/schemas/AiReply'
+            - type: 'null'
+          description: The Automatic comment T-Solve posted on the issue; null when none (AC-015.2).
+        askedFirst:
+          type: boolean
+          description: The Reporter asked Ask T-Solve before creating the issue (AC-015.15).
+        hasAskLog:
+          type: boolean
+          description: The issue has a conversation log ("View conversation log", AC-015.15).
+    AiReply:
+      type: object
+      required: [commentedAt, commentId, confidence]
+      properties:
+        commentedAt:
+          type: string
+          format: date-time
+        commentId:
+          type: string
+          description: The Jira comment id, for "View comment" (focusedCommentId).
+        confidence:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: The Confidence as a whole percentage.
+        source:
+          anyOf:
+            - $ref: '#/components/schemas/SourceSolution'
+            - type: 'null'
+          description: The source Solution; null when the viewer may not open it ("Restricted source", AC-015.4).
+    SourceSolution:
+      type: object
+      required: [id, title, ticketUrl, needsUpdate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        ticketUrl:
+          type: [string, 'null']
+          description: The Ticket Detail on the Workspace site; null when the site address is unknown.
+        needsUpdate:
+          type: boolean
+          description: The Solution is in Needs update ("May be outdated", AC-015.3).
     MessageRef:
       type: object
       description: An SRS message to show, by code; the web app fills the template from params.

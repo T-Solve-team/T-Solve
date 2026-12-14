@@ -1,0 +1,123 @@
+package vn.tsolve.jiraapp.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.jiraapp.dto.AiReply;
+import vn.tsolve.jiraapp.dto.IssueAssistPart;
+import vn.tsolve.jiraapp.dto.SourceSolution;
+import vn.tsolve.ticket.dto.OpenableSolution;
+import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.triage.dto.PanelDetail;
+import vn.tsolve.triage.service.IssueAssistPanel;
+
+/** One case per branch of the Issue Assist part of the panel (jira-app STORY-015). */
+class IssueAssistPanelReaderTest {
+
+    private static final String KEY = "SAM1-11";
+    private static final String CLOUD = "cloud-1";
+    private static final String ORIGIN = "https://acme.tsolve.io.vn";
+    private static final Instant AT = Instant.parse("2026-12-14T02:12:00Z");
+    private static final UUID BEST = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
+    private static final BigDecimal CONFIDENCE = new BigDecimal("0.875");
+    private static final TSolveUser USER = new TSolveUser(UUID.randomUUID(), "an@acme.test", "An", Set.of());
+
+    private final IssueAssistPanel issueAssist = mock(IssueAssistPanel.class);
+    private final SolutionFormTicketService tickets = mock(SolutionFormTicketService.class);
+    private final WorkspaceSiteOrigin origins = mock(WorkspaceSiteOrigin.class);
+    private final IssueAssistPanelReader reader = new IssueAssistPanelReader(issueAssist, tickets, origins);
+
+    @BeforeEach
+    void site() {
+        when(issueAssist.detailPath(KEY)).thenReturn("/issue-assist/SAM1-11");
+        when(origins.of(CLOUD)).thenReturn(Optional.of(ORIGIN));
+    }
+
+    private void detail(Instant at, String commentId, BigDecimal confidence, UUID best, boolean asked) {
+        when(issueAssist.detail(KEY, USER))
+                .thenReturn(Optional.of(new PanelDetail(at, commentId, confidence, best, asked)));
+    }
+
+    @Test
+    void showsNoPartWithoutAResult_AC_015_13() {
+        when(issueAssist.detail(KEY, USER)).thenReturn(Optional.empty());
+
+        assertThat(reader.read(USER, KEY, CLOUD)).isNull();
+    }
+
+    @Test
+    void showsTheReplyItsTimeCommentConfidenceAndOpenableSource_AC_015_1_AC_015_2_AC_015_3() {
+        detail(AT, "10042", CONFIDENCE, BEST, false);
+        when(tickets.findOpenableSolution(USER.id(), BEST))
+                .thenReturn(Optional.of(new OpenableSolution(BEST, "Reset VPN profile", true)));
+
+        assertThat(reader.read(USER, KEY, CLOUD))
+                .isEqualTo(new IssueAssistPart(
+                        false,
+                        ORIGIN + "/issue-assist/SAM1-11",
+                        new AiReply(
+                                AT,
+                                "10042",
+                                88,
+                                new SourceSolution(BEST, "Reset VPN profile", ORIGIN + "/tickets/" + BEST, true)),
+                        false,
+                        false));
+    }
+
+    @Test
+    void showsAskedFirstWithoutAReplyOrALinkWhenNotCommentedAndNoSite_AC_015_15() {
+        detail(null, "10042", CONFIDENCE, BEST, true);
+        when(origins.of(CLOUD)).thenReturn(Optional.empty());
+
+        assertThat(reader.read(USER, KEY, CLOUD)).isEqualTo(new IssueAssistPart(false, null, null, true, false));
+    }
+
+    @Test
+    void showsNoPartWithoutACommentIdAndNotAskedFirst_AC_015_13_E5() {
+        detail(AT, null, CONFIDENCE, BEST, false);
+
+        assertThat(reader.read(USER, KEY, CLOUD)).isNull();
+    }
+
+    @Test
+    void givesASourceWithoutTicketUrlAndZeroPercentWithoutSiteOrConfidence_AC_015_2() {
+        detail(AT, "10042", null, BEST, false);
+        when(origins.of(CLOUD)).thenReturn(Optional.empty());
+        when(tickets.findOpenableSolution(USER.id(), BEST))
+                .thenReturn(Optional.of(new OpenableSolution(BEST, "Reset VPN profile", false)));
+
+        assertThat(reader.read(USER, KEY, CLOUD).reply())
+                .isEqualTo(new AiReply(AT, "10042", 0, new SourceSolution(BEST, "Reset VPN profile", null, false)));
+    }
+
+    @Test
+    void givesNoSourceWithoutABestTicket_AC_015_4() {
+        detail(AT, "10042", CONFIDENCE, null, false);
+
+        assertThat(reader.read(USER, KEY, CLOUD).reply().source()).isNull();
+    }
+
+    @Test
+    void givesNoSourceTheUserMayNotOpen_AC_015_4_E4() {
+        detail(AT, "10042", CONFIDENCE, BEST, false);
+        when(tickets.findOpenableSolution(USER.id(), BEST)).thenReturn(Optional.empty());
+
+        assertThat(reader.read(USER, KEY, CLOUD).reply().source()).isNull();
+    }
+
+    @Test
+    void marksThePartUnavailableWhenReadingFails_AC_015_13_E3() {
+        when(issueAssist.detail(KEY, USER)).thenThrow(new IllegalStateException("database down"));
+
+        assertThat(reader.read(USER, KEY, CLOUD)).isEqualTo(IssueAssistPart.failed());
+    }
+}

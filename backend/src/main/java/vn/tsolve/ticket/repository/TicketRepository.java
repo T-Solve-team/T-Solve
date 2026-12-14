@@ -18,6 +18,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.TicketReviewView.ExpiredRow;
 import vn.tsolve.ticket.dto.TicketReviewView.Feedback;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueRow;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
 
@@ -278,15 +279,27 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("today") LocalDate today);
 
     /**
-     * The status of the newest version whose Ticket ID is this issue key, whatever its source (jira-app AC-001.2,
-     * AC-008.2; T6).
+     * The status of the issue's ticket: the newest version whose Ticket ID is this issue key and that is not a Draft,
+     * whatever its source (jira-app AC-001.2, AC-008.2; T6; D44, D45; BUG-467).
      */
     @Query("""
             select t.status from Ticket t
             where t.ticketId = :issueKey
-              and t.version = (select max(t2.version) from Ticket t2 where t2.ticketId = :issueKey)
+              and t.version = (select max(t2.version) from Ticket t2
+                               where t2.ticketId = :issueKey
+                                 and t2.status <> vn.tsolve.ticket.entity.TicketStatus.DRAFT)
             """)
     Optional<TicketStatus> findStatusByTicketId(@Param("issueKey") String issueKey);
+
+    /** The Solution scope of the issue's ticket while it is Published (jira-app AC-008.10). */
+    @Query("""
+            select t.solutionScope from Ticket t
+            where t.ticketId = :issueKey and t.status = vn.tsolve.ticket.entity.TicketStatus.PUBLISHED
+              and t.version = (select max(t2.version) from Ticket t2
+                               where t2.ticketId = :issueKey
+                                 and t2.status <> vn.tsolve.ticket.entity.TicketStatus.DRAFT)
+            """)
+    Optional<SolutionScope> findPublishedScopeByTicketId(@Param("issueKey") String issueKey);
 
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$QueueRow(

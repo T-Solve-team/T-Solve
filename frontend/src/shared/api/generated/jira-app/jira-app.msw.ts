@@ -11,7 +11,7 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import { ChatbotAnswerOutcome, SolutionFormOrigin, TicketStatus } from '../model';
+import { ChatbotAnswerOutcome, SolutionFormOrigin, SolutionScope, TicketStatus } from '../model';
 import type {
   ChatbotQuestion,
   ChatbotRating,
@@ -231,6 +231,42 @@ export const getGetIssuePanelResponseMock = (
   hasDraft: faker.datatype.boolean(),
   mayOpenForm: faker.datatype.boolean(),
   mayResubmit: faker.datatype.boolean(),
+  solutionScope: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(Object.values(SolutionScope)),
+    null,
+  ]),
+  issueAssist: faker.helpers.arrayElement([
+    {
+      unavailable: faker.datatype.boolean(),
+      detailUrl: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      reply: faker.helpers.arrayElement([
+        {
+          commentedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+          commentId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          confidence: faker.number.int({ min: 0, max: 100 }),
+          source: faker.helpers.arrayElement([
+            {
+              id: faker.string.uuid(),
+              title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              ticketUrl: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                null,
+              ]),
+              needsUpdate: faker.datatype.boolean(),
+            },
+            null,
+          ]),
+        },
+        null,
+      ]),
+      askedFirst: faker.datatype.boolean(),
+      hasAskLog: faker.datatype.boolean(),
+    },
+    null,
+  ]),
   ...overrideResponse,
 });
 

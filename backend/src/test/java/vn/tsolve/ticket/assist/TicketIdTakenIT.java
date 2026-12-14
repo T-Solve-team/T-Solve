@@ -18,6 +18,7 @@ import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.ticket.dto.TicketReviewView.Feedback;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.repository.TicketRepository;
 
@@ -174,6 +175,22 @@ class TicketIdTakenIT {
                         TwoTenantDatabases.ACME, () -> tickets.findIssueTickets(UUID.randomUUID(), "ASSIST-FB", first)))
                 .isEmpty();
         assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findLatestUnpublish(v2, first)))
+                .isEmpty();
+    }
+
+    @Test
+    void readsTheIssuesTicketPastADraftNewVersionAndItsPublishedScope_BUG_467_AC_008_10() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        UUID v1 = insertTicket(db, "ASSIST-DRAFT", "CSV", "UNPUBLISHED", 1, null);
+        insertTicket(db, "ASSIST-DRAFT", "UPDATE", "DRAFT", 2, v1);
+        UUID p1 = insertTicket(db, "ASSIST-SCOPE", "CSV", "PUBLISHED", 1, null);
+        db.update("update ticket set solution_scope = 'COMPANY' where ticket_id = ?", p1);
+
+        assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findStatusByTicketId("ASSIST-DRAFT")))
+                .contains(TicketStatus.UNPUBLISHED);
+        assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findPublishedScopeByTicketId("ASSIST-SCOPE")))
+                .contains(SolutionScope.COMPANY);
+        assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findPublishedScopeByTicketId("ASSIST-DRAFT")))
                 .isEmpty();
     }
 

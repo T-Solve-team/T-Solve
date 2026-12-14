@@ -8,6 +8,7 @@
  */
 
 export * from './addProjectMembersRequest';
+export * from './aiReply';
 export * from './aiReviewFinding';
 export * from './aiReviewFindingField';
 export * from './aiReviewFindingSeverity';
@@ -114,6 +115,7 @@ export * from './issueAssistDetail';
 export * from './issueAssistDuplicate';
 export * from './issueAssistOutcome';
 export * from './issueAssistPage';
+export * from './issueAssistPart';
 export * from './issueAssistPermissions';
 export * from './issueAssistSource';
 export * from './issueAssistSourceType';
@@ -263,6 +265,7 @@ export * from './solutionRewriteJobResultStatus';
 export * from './solutionScope';
 export * from './solutionSections';
 export * from './sortParameter';
+export * from './sourceSolution';
 export * from './spaceHandover';
 export * from './spaceHandoverOption';
 export * from './spaceRef';

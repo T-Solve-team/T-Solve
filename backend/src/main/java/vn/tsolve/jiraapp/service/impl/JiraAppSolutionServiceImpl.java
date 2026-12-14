@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.jiraapp.dto.IssueAssistPart;
 import vn.tsolve.jiraapp.dto.IssuePanelResponse;
 import vn.tsolve.jiraapp.dto.JiraIssueContext.Member;
 import vn.tsolve.jiraapp.dto.SolutionFormRequest;
@@ -27,6 +28,7 @@ import vn.tsolve.jiraapp.service.impl.RedisAskJobStore.Job;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
@@ -44,18 +46,21 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
     private final SolutionDraftService drafts;
     private final SolutionFormAi ai;
     private final RedisAskJobStore jobs;
+    private final IssueAssistPanelReader issueAssist;
 
     public JiraAppSolutionServiceImpl(
             JiraIssueAccess access,
             SolutionFormTicketService tickets,
             SolutionDraftService drafts,
             SolutionFormAi ai,
-            RedisAskJobStore jobs) {
+            RedisAskJobStore jobs,
+            IssueAssistPanelReader issueAssist) {
         this.access = access;
         this.tickets = tickets;
         this.drafts = drafts;
         this.ai = ai;
         this.jobs = jobs;
+        this.issueAssist = issueAssist;
     }
 
     @Override
@@ -183,8 +188,21 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
             boolean mayResubmit = context.member()
                     && status.filter(TicketStatus.CHANGES_REQUESTED::equals).isPresent()
                     && tickets.findResubmittable(issueKey, user).isPresent();
+            SolutionScope scope = status.filter(TicketStatus.PUBLISHED::equals).isPresent()
+                    ? tickets.findPublishedScope(issueKey).orElse(null)
+                    : null;
+            // Only a member of the issue's Project sees what the AI told the Reporter (AC-015.1, AC-015.13).
+            IssueAssistPart part = context.member()
+                    ? issueAssist.read(context.user().orElseThrow(), issueKey, caller.cloudId())
+                    : null;
             return new IssuePanelResponse(
-                    true, status.orElse(null), hasDraft, context.member() && status.isEmpty(), mayResubmit);
+                    true,
+                    status.orElse(null),
+                    hasDraft,
+                    context.member() && status.isEmpty(),
+                    mayResubmit,
+                    scope,
+                    part);
         });
     }
 }

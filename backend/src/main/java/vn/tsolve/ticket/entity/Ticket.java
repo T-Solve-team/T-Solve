@@ -331,6 +331,10 @@ public class Ticket {
         return status;
     }
 
+    public UUID getPublicId() {
+        return publicId;
+    }
+
     public String getTitle() {
         return title;
     }
