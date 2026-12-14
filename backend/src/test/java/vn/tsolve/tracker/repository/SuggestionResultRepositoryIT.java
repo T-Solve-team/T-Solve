@@ -1193,6 +1193,53 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void storesEveryFieldOfTheNewShapeOnce_AC_011_4_AC_011_7() {
+        UUID bestTicket = UUID.fromString("3a7c1e90-5b2d-4f6a-8c13-9e0d2b4f6a71");
+
+        int changed = repository.fillSuggestion(
+                "ITSUP-1",
+                SOURCES,
+                "Update the VPN client to 5.2.",
+                new BigDecimal("0.877"),
+                bestTicket,
+                "DEPARTMENT",
+                "COMPLEX",
+                "POSSIBLE_DUPLICATE",
+                "ITSUP-9",
+                new BigDecimal("0.930"));
+        int again = repository.fillSuggestion("ITSUP-1", "[]", "Something else.");
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getSuggestedSolution()).isEqualTo("Update the VPN client to 5.2.");
+            assertThat(result.getConfidence()).isEqualByComparingTo("0.877");
+            assertThat(result.getBestTicketId()).isEqualTo(bestTicket);
+            assertThat(result.getBestTicketScope()).isEqualTo("DEPARTMENT");
+            assertThat(result.getClassification()).isEqualTo("COMPLEX");
+            assertThat(result.getComplexReason()).isEqualTo("POSSIBLE_DUPLICATE");
+            assertThat(result.getDuplicateIssueKey()).isEqualTo("ITSUP-9");
+            assertThat(result.getDuplicateSimilarity()).isEqualByComparingTo("0.93");
+            assertThat(result.getOutcome()).isNull();
+            assertThat(result.getReporterAnswer()).isNull();
+        });
+    }
+
+    @Test
+    void storesAClassificationWithNoSuggestionAndNeverReplacesIt_AC_011_5() {
+        int changed = repository.fillSuggestion(
+                "ITSUP-1", "[]", null, new BigDecimal("0.310"), null, null, "COMPLEX", "BELOW_THRESHOLD", null, null);
+        int again = repository.fillSuggestion("ITSUP-1", SOURCES, "Update the VPN client to 5.2.");
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(row().get("suggested_solution")).isNull();
+        assertThat(repository.findById(saved.getId()))
+                .map(SuggestionResult::getClassification)
+                .contains("COMPLEX");
+    }
+
+    @Test
     void recordsTheAnswerOnceAsYesOrNo_AC_017_1_AC_017_4() {
         Instant first = Instant.parse("2026-12-14T09:00:00Z");
 

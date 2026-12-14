@@ -2,12 +2,16 @@ package vn.tsolve.tracker.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import vn.tsolve.tracker.dto.IssueSuggestion;
+import vn.tsolve.tracker.dto.PossibleDuplicate;
+import vn.tsolve.tracker.dto.SuggestionClassification;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.exception.SuggestionJobFailedException;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
@@ -56,6 +60,11 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
             log.info("Suggestion job skipped, comment already posted: {}", issueKey);
             return;
         }
+        if (!result.hasSuggestion() && result.getClassification() != null) {
+            // A Complex Issue stored with no suggested solution: search is not asked again (AC-011.7).
+            log.info("Suggestion job skipped, classification already stored: {}", issueKey);
+            return;
+        }
         try {
             // A rerun of a job that stored the suggestion but could not post it only posts it (AC-011.7, AC-012.3).
             Optional<String> stored =
@@ -68,23 +77,57 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
         }
     }
 
-    /** The suggestion this run stored, or empty when there is none or another run stored one meanwhile. */
+    /**
+     * The suggestion this run stored, or empty when there is none or another run stored one meanwhile. A COMPLEX
+     * classification without a suggested solution is stored too and posts nothing (AC-011.5).
+     */
     private Optional<String> suggest(SuggestionResult result) {
         String issueKey = result.getJiraIssueKey();
-        Optional<IssueSuggestion> suggestion = search.suggest(
-                result.getProjectId(), text(result.getIssueSummary()), text(result.getIssueDescription()));
-        if (suggestion.isEmpty() || isBlank(suggestion.get().suggestedSolution())) {
+        Optional<IssueSuggestion> found = search.suggest(
+                result.getProjectId(),
+                issueKey,
+                text(result.getIssueSummary()),
+                text(result.getIssueDescription()),
+                result.isAskedBefore());
+        if (found.isEmpty()) {
             log.info("No suggestion for {}", issueKey);
             return Optional.empty();
         }
-        String suggestedSolution = suggestion.get().suggestedSolution();
-        int changed = repository.fillSuggestion(issueKey, sourcesJson(suggestion.get()), suggestedSolution);
+        IssueSuggestion suggestion = found.get();
+        String suggestedSolution = isBlank(suggestion.suggestedSolution()) ? null : suggestion.suggestedSolution();
+        SuggestionClassification classification = suggestion.classification();
+        if (classification == null && suggestedSolution != null) {
+            // Triage still answers in the shape before TP1: every suggestion is Simple, as before (edge row 121).
+            log.info("Suggestion for {} has no classification, treated as SIMPLE", issueKey);
+            classification = SuggestionClassification.SIMPLE;
+        }
+        if (suggestedSolution == null && classification == null) {
+            log.info("No suggestion for {}", issueKey);
+            return Optional.empty();
+        }
+        PossibleDuplicate duplicate = suggestion.possibleDuplicate();
+        int changed = repository.fillSuggestion(
+                issueKey,
+                sourcesJson(suggestion),
+                suggestedSolution,
+                decimal(suggestion.confidence()),
+                suggestion.bestTicketId(),
+                suggestion.bestTicketScope(),
+                classification == null ? null : classification.name(),
+                suggestion.complexReason() == null ? null : suggestion.complexReason().name(),
+                duplicate == null ? null : duplicate.issueKey(),
+                duplicate == null ? null : decimal(duplicate.similarity()));
         if (changed != 1) {
             log.info("Suggestion not stored, result changed meanwhile: {}", issueKey);
             return Optional.empty();
         }
-        log.info("Suggestion stored: {}", issueKey);
-        return Optional.of(suggestedSolution);
+        log.info("Suggestion stored: {} ({})", issueKey, classification);
+        return Optional.ofNullable(suggestedSolution);
+    }
+
+    // NUMERIC(4,3) columns: three decimals.
+    private static BigDecimal decimal(Double value) {
+        return value == null ? null : BigDecimal.valueOf(value).setScale(3, RoundingMode.HALF_UP);
     }
 
     // Only the error type, logged and carried: the original message may quote the issue text (Non-Functional 4).

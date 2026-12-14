@@ -1,5 +1,6 @@
 package vn.tsolve.tracker.repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -18,20 +19,37 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     Optional<SuggestionResult> findByJiraIssueKey(String jiraIssueKey);
 
     /**
-     * Stores the suggestion only while the issue has none, so a retried or parallel job never overwrites one
-     * (AC-011.7). Returns the number of rows changed: 0 when the row is gone or already filled.
+     * Stores what search returned (AC-011.4): the sources, the suggested solution (null when a COMPLEX classification
+     * came without one, AC-011.5), the Confidence, the best Ticket, the classification and its reason, and the Possible
+     * duplicate. Only while the issue has neither a suggestion nor a classification, so a retried or parallel job never
+     * overwrites one (AC-011.7). Returns the number of rows changed: 0 when the row is gone or already filled.
      */
     @Transactional
     @Modifying
     @Query("""
             update SuggestionResult r
-               set r.sourcesUsed = :sourcesUsed, r.suggestedSolution = :suggestedSolution
-             where r.jiraIssueKey = :jiraIssueKey and r.suggestedSolution is null
+               set r.sourcesUsed = :sourcesUsed, r.suggestedSolution = :suggestedSolution,
+                   r.confidence = :confidence, r.bestTicketId = :bestTicketId, r.bestTicketScope = :bestTicketScope,
+                   r.classification = :classification, r.complexReason = :complexReason,
+                   r.duplicateIssueKey = :duplicateIssueKey, r.duplicateSimilarity = :duplicateSimilarity
+             where r.jiraIssueKey = :jiraIssueKey and r.suggestedSolution is null and r.classification is null
             """)
     int fillSuggestion(
             @Param("jiraIssueKey") String jiraIssueKey,
             @Param("sourcesUsed") String sourcesUsed,
-            @Param("suggestedSolution") String suggestedSolution);
+            @Param("suggestedSolution") String suggestedSolution,
+            @Param("confidence") BigDecimal confidence,
+            @Param("bestTicketId") UUID bestTicketId,
+            @Param("bestTicketScope") String bestTicketScope,
+            @Param("classification") String classification,
+            @Param("complexReason") String complexReason,
+            @Param("duplicateIssueKey") String duplicateIssueKey,
+            @Param("duplicateSimilarity") BigDecimal duplicateSimilarity);
+
+    /** The sources and suggested solution only, with no classification fields (the shape before TP1). */
+    default int fillSuggestion(String jiraIssueKey, String sourcesUsed, String suggestedSolution) {
+        return fillSuggestion(jiraIssueKey, sourcesUsed, suggestedSolution, null, null, null, null, null, null, null);
+    }
 
     /**
      * Records the MSG80 comment only while the result has none, so a rerun never replaces it (AC-012.3, AC-012.4).
