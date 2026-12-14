@@ -1,5 +1,6 @@
 package vn.tsolve.project.service.impl;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +27,7 @@ import vn.tsolve.notification.service.NotificationService;
 import vn.tsolve.platform.service.TenantAuditLog;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
+import vn.tsolve.project.repository.ProjectSyncOutcomeRepository;
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
@@ -33,7 +35,8 @@ import vn.tsolve.tracker.service.TrackerProjectService;
 
 /**
  * Reconciles every {@code ACTIVE} Project's Department and default Resolver after each committed Jira synchronisation
- * run (AC-015.1, AC-015.3, AC-015.4, AC-015.8, AC-020.3, AC-020.4).
+ * run (AC-015.1, AC-015.3, AC-015.4, AC-015.8, AC-020.3, AC-020.4), and stores when the pass ended and how
+ * (AC-015.10).
  */
 @Component
 public class ProjectSyncListener {
@@ -54,6 +57,8 @@ public class ProjectSyncListener {
     private final TenantAuditLog auditLog;
     private final NotificationService notificationService;
     private final TransactionTemplate writeTransaction;
+    private final ProjectSyncOutcomeRepository outcomes;
+    private final Clock clock;
 
     public ProjectSyncListener(
             TenantContext tenantContext,
@@ -63,7 +68,9 @@ public class ProjectSyncListener {
             ProjectPeople people,
             TenantAuditLog auditLog,
             NotificationService notificationService,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            ProjectSyncOutcomeRepository outcomes,
+            Clock clock) {
         this.tenantContext = tenantContext;
         this.trackerProjects = trackerProjects;
         this.settings = settings;
@@ -71,6 +78,8 @@ public class ProjectSyncListener {
         this.people = people;
         this.auditLog = auditLog;
         this.notificationService = notificationService;
+        this.outcomes = outcomes;
+        this.clock = clock;
         // REQUIRES_NEW ensures writes commit even when invoked from Spring's AFTER_COMMIT callback of an outer tx.
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.writeTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -112,6 +121,8 @@ public class ProjectSyncListener {
             notifyClearedDefaultResolver(runId, notice);
         }
 
+        recordOutcome(workspaceId, plan.jiraAvailable());
+
         log.info(
                 "Processed Jira sync for workspace {}: {} Department(s) updated, {} default Resolver(s) cleared",
                 workspaceId,
@@ -146,7 +157,7 @@ public class ProjectSyncListener {
             }
         }
 
-        return new ReconciliationPlan(List.copyOf(departmentChanges), List.copyOf(resolverClearings));
+        return new ReconciliationPlan(jiraAvailable, List.copyOf(departmentChanges), List.copyOf(resolverClearings));
     }
 
     private static boolean shouldUpdateDepartment(UUID currentDepartmentId, UUID decidedDepartmentId) {
@@ -193,6 +204,22 @@ public class ProjectSyncListener {
         return new ApplySummary(departmentsChanged, List.copyOf(audits), List.copyOf(clearedNotices));
     }
 
+    /**
+     * Stores the end of the pass: every Department decided, or ended as AC-015.4 (AC-015.10). A failed write is logged
+     * with the Workspace id only and never fails the pass (design WP-11 M3).
+     */
+    private void recordOutcome(UUID workspaceId, boolean everyDepartmentDecided) {
+        try {
+            if (everyDepartmentDecided) {
+                outcomes.recordSuccess(clock.instant());
+            } else {
+                outcomes.recordFailure(clock.instant());
+            }
+        } catch (RuntimeException failure) {
+            log.warn("Could not store the projects sync result for workspace {}", workspaceId);
+        }
+    }
+
     private void recordAudit(PendingAudit entry) {
         try {
             auditLog.record(AuditAction.TRACKER_CONFIGURATION_CHANGE.name(), ACTOR_JIRA_SYNC, entry.detail());
@@ -228,7 +255,9 @@ public class ProjectSyncListener {
     }
 
     private record ReconciliationPlan(
-            List<DepartmentChange> departmentChanges, List<ResolverClearing> resolverClearings) {}
+            boolean jiraAvailable,
+            List<DepartmentChange> departmentChanges,
+            List<ResolverClearing> resolverClearings) {}
 
     private record DepartmentChange(UUID projectId, UUID before, UUID after) {}
 
