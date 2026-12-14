@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.jiraapp.dto.AiReply;
 import vn.tsolve.jiraapp.dto.IssueAssistPart;
@@ -24,12 +25,17 @@ class IssueAssistPanelReader {
     private final IssueAssistPanel issueAssist;
     private final SolutionFormTicketService tickets;
     private final WorkspaceSiteOrigin origins;
+    private final AskConversationLinks askLogs;
 
     IssueAssistPanelReader(
-            IssueAssistPanel issueAssist, SolutionFormTicketService tickets, WorkspaceSiteOrigin origins) {
+            IssueAssistPanel issueAssist,
+            SolutionFormTicketService tickets,
+            WorkspaceSiteOrigin origins,
+            AskConversationLinks askLogs) {
         this.issueAssist = issueAssist;
         this.tickets = tickets;
         this.origins = origins;
+        this.askLogs = askLogs;
     }
 
     /** Null when AC-015.13 applies; a failed read never breaks the rest of the panel (AC-015.13). */
@@ -49,12 +55,14 @@ class IssueAssistPanelReader {
                             detail.commentId(),
                             percent(detail.confidence()),
                             source(user, detail.bestTicketId(), origin));
-            if (reply == null && !detail.askedFirst()) {
+            boolean hasAskLog = askLogs.hasLog(issueKey);
+            // An issue linked to an Ask T-Solve conversation was asked first, whatever its classification (AC-015.15).
+            boolean askedFirst = detail.askedFirst() || hasAskLog;
+            if (reply == null && !askedFirst) {
                 return null;
             }
             String detailUrl = origin == null ? null : origin + issueAssist.detailPath(issueKey);
-            // hasAskLog comes with the conversation links of Task 36 (AC-015.15).
-            return new IssueAssistPart(false, detailUrl, reply, detail.askedFirst(), false);
+            return new IssueAssistPart(false, detailUrl, reply, askedFirst, hasAskLog);
         } catch (RuntimeException e) {
             log.warn(
                     "Issue Assist part unavailable for {}: {}",

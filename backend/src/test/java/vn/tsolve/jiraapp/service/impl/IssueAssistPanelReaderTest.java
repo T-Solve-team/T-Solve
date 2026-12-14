@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.jiraapp.dto.AiReply;
 import vn.tsolve.jiraapp.dto.IssueAssistPart;
@@ -34,7 +35,8 @@ class IssueAssistPanelReaderTest {
     private final IssueAssistPanel issueAssist = mock(IssueAssistPanel.class);
     private final SolutionFormTicketService tickets = mock(SolutionFormTicketService.class);
     private final WorkspaceSiteOrigin origins = mock(WorkspaceSiteOrigin.class);
-    private final IssueAssistPanelReader reader = new IssueAssistPanelReader(issueAssist, tickets, origins);
+    private final AskConversationLinks askLogs = mock(AskConversationLinks.class);
+    private final IssueAssistPanelReader reader = new IssueAssistPanelReader(issueAssist, tickets, origins, askLogs);
 
     @BeforeEach
     void site() {
@@ -79,6 +81,15 @@ class IssueAssistPanelReaderTest {
         when(origins.of(CLOUD)).thenReturn(Optional.empty());
 
         assertThat(reader.read(USER, KEY, CLOUD)).isEqualTo(new IssueAssistPart(false, null, null, true, false));
+    }
+
+    @Test
+    void showsAskedFirstAndTheLogLinkForAnIssueLinkedToAConversation_AC_015_15() {
+        detail(null, null, CONFIDENCE, null, false);
+        when(askLogs.hasLog(KEY)).thenReturn(true);
+
+        assertThat(reader.read(USER, KEY, CLOUD))
+                .isEqualTo(new IssueAssistPart(false, ORIGIN + "/issue-assist/SAM1-11", null, true, true));
     }
 
     @Test

@@ -856,7 +856,7 @@ class ChatbotAnswerServiceImplTest {
                 .thenReturn(List.of(new WikiPassage(document, "VPN guide", "Reconnect", 0.8)));
         when(llm.chat(any(), isNull())).thenReturn("Restart the client [1] and read [2]");
 
-        var response = service.askForProject(project, Optional.empty(), question());
+        var response = service.askForProject(project, null, Optional.empty(), question());
 
         assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
         assertThat(response.citations()).hasSize(2);
@@ -876,12 +876,13 @@ class ChatbotAnswerServiceImplTest {
         UUID project = UUID.randomUUID();
         var service = projectService(project, true);
 
-        var greeting = service.askForProject(project, Optional.empty(), new ChatbotQuestionRequest("hi", List.of()));
+        var greeting =
+                service.askForProject(project, null, Optional.empty(), new ChatbotQuestionRequest("hi", List.of()));
         assertThat(greeting.outcome()).isEqualTo(Outcome.GREETING);
         verifyNoInteractions(llm, embeddings, solutions, wiki);
 
         when(llm.chat(any(), notNull())).thenReturn("{\"category\":\"INJECTION\",\"query\":\"\"}");
-        var refused = service.askForProject(project, Optional.empty(), question());
+        var refused = service.askForProject(project, null, Optional.empty(), question());
         assertThat(refused.outcome()).isEqualTo(Outcome.INJECTION);
         assertThat(refused.text()).isEmpty();
         verifyNoInteractions(embeddings, solutions, wiki);
@@ -905,7 +906,7 @@ class ChatbotAnswerServiceImplTest {
                 .thenReturn(List.of(new WikiPassage(document, "Department runbook", "Reconnect", 0.8)));
         when(llm.chat(any(), isNull())).thenReturn("Reconnect [1]");
 
-        var response = service.askForProject(project, Optional.of(USER), question());
+        var response = service.askForProject(project, null, Optional.of(USER), question());
 
         assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
         verify(wiki, never()).nearestCompanyWide(any(), anyDouble(), anyInt(), any());
@@ -934,10 +935,10 @@ class ChatbotAnswerServiceImplTest {
         UUID project = UUID.randomUUID();
         var service = projectService(project, false);
 
-        assertThatThrownBy(() -> service.askForProject(project, Optional.empty(), question()))
+        assertThatThrownBy(() -> service.askForProject(project, null, Optional.empty(), question()))
                 .isInstanceOf(ChatbotProjectNotActiveException.class)
                 .hasMessage("MSG08");
-        assertThatThrownBy(() -> service.askForProject(null, Optional.empty(), question()))
+        assertThatThrownBy(() -> service.askForProject(null, null, Optional.empty(), question()))
                 .isInstanceOf(ChatbotProjectNotActiveException.class);
         verifyNoInteractions(embeddings, llm, solutions, wiki, answers);
     }
@@ -956,7 +957,7 @@ class ChatbotAnswerServiceImplTest {
             when(llm.chat(any(), isNull())).thenThrow(new AiUnavailableException());
         }
 
-        assertThatThrownBy(() -> service.askForProject(project, Optional.empty(), question()))
+        assertThatThrownBy(() -> service.askForProject(project, null, Optional.empty(), question()))
                 .hasMessage("MSG06")
                 .isInstanceOfSatisfying(
                         AiUnavailableException.class,
@@ -992,6 +993,7 @@ class ChatbotAnswerServiceImplTest {
 
         var response = service.askForProject(
                 project,
+                null,
                 Optional.empty(),
                 new ChatbotQuestionRequest(
                         "private-question", List.of(new ChatbotTurnRequest("private-history", "private-turn-answer"))));
@@ -1100,7 +1102,8 @@ class ChatbotAnswerServiceImplTest {
         UUID project = UUID.randomUUID();
         var service = projectService(project, true);
 
-        var response = service.askForProject(project, Optional.empty(), new ChatbotQuestionRequest("hi", List.of()));
+        var response =
+                service.askForProject(project, null, Optional.empty(), new ChatbotQuestionRequest("hi", List.of()));
 
         assertThat(response.chatSessionId()).isNull();
         verifyNoInteractions(conversations);
@@ -1219,7 +1222,7 @@ class ChatbotAnswerServiceImplTest {
                         ticket, "vpn drops", "cause", "steps", null, "scope", "DEPARTMENT", 0.9)));
         when(llm.chat(any(), isNull())).thenReturn("Restart the client [1]");
 
-        service.askForProject(project, Optional.empty(), question());
+        service.askForProject(project, null, Optional.empty(), question());
 
         ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
         verify(answers).save(saved.capture());
@@ -1275,7 +1278,7 @@ class ChatbotAnswerServiceImplTest {
 
         var response = source == Source.WEB
                 ? service.ask(USER, newAsk())
-                : projectService(project, true).askForProject(project, Optional.empty(), question());
+                : projectService(project, true).askForProject(project, null, Optional.empty(), question());
 
         assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
         var order = inOrder(answers, conversations, events, transactions);
@@ -1313,7 +1316,7 @@ class ChatbotAnswerServiceImplTest {
         var response = source == Source.WEB
                 ? service.ask(USER, new ChatbotAskRequest(padded, null))
                 : projectService(project, true)
-                        .askForProject(project, Optional.of(USER), new ChatbotQuestionRequest(padded, List.of()));
+                        .askForProject(project, null, Optional.of(USER), new ChatbotQuestionRequest(padded, List.of()));
 
         var event = publishedEvent();
         assertThat(event.answerId()).isEqualTo(response.answerId()).isEqualTo(ANSWER_ID);
@@ -1345,7 +1348,7 @@ class ChatbotAnswerServiceImplTest {
             service.ask(USER, newAsk());
             verifyNoInteractions(projectDetails);
         } else {
-            projectService(project, true).askForProject(project, Optional.of(USER), question());
+            projectService(project, true).askForProject(project, null, Optional.of(USER), question());
             verifyNoInteractions(users);
         }
 
