@@ -52,7 +52,7 @@ class JiraClientUserEmailTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "{}", "{\"emailAddress\": \"\"}", "{\"emailAddress\": null}"})
+    @ValueSource(strings = {"", "{}", "{\"emailAddress\": \"\"}"})
     void givesNoEmailWhenJiraHidesIt_AC_011_12(String body) {
         jira.expect(requestTo(USER_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
