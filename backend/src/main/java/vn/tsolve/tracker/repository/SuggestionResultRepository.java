@@ -47,6 +47,31 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     int markCommented(
             @Param("id") UUID id, @Param("commentId") String commentId, @Param("commentedAt") Instant commentedAt);
 
+    /**
+     * Records the Reporter's answer ({@code YES} or {@code NO}, see {@code AnswerKind}) only while none is stored, so
+     * a second link or tab never replaces it (AC-017.1, AC-017.2, AC-017.4). Returns 1 when recorded, 0 otherwise.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.reporterAnswer = :answer, r.answeredAt = :answeredAt
+             where r.id = :id and r.reporterAnswer is null
+            """)
+    int recordAnswer(@Param("id") UUID id, @Param("answer") String answer, @Param("answeredAt") Instant answeredAt);
+
+    /** Marks the Not solved reason as given once; a second reason changes nothing (AC-017.3, edge row 116). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SuggestionResult r set r.reasonAt = :reasonAt where r.id = :id and r.reasonAt is null")
+    int markReasonGiven(@Param("id") UUID id, @Param("reasonAt") Instant reasonAt);
+
+    /** Stores the Reporter's email once; a rerun of the job never replaces it (AC-011.12). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SuggestionResult r set r.reporterEmail = :email where r.id = :id and r.reporterEmail is null")
+    int storeReporterEmail(@Param("id") UUID id, @Param("email") String email);
+
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update SuggestionResult r set r.outcome = :outcome where r.id = :id")

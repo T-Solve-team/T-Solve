@@ -19,8 +19,8 @@ import vn.tsolve.tracker.dto.IssueOutcome;
  * The AI Solution Suggestion of one Jira issue; the tracker creates the row when the issue is created (AC-003.1)
  * with the issue text; its suggestion job carries only the row's id (AC-011.1); its suggestion job fills sources and suggested solution with a
  * conditional update (AC-011.4,
- * {@code SuggestionResultRepository.fillSuggestion}). {@code reporter_answer} is not mapped yet, so the insert leaves
- * it NULL.
+ * {@code SuggestionResultRepository.fillSuggestion}). {@code reporter_answer} is read-only, so the insert leaves it
+ * NULL; the answer is written by {@code SuggestionResultRepository.recordAnswer} (AC-017.1, AC-017.2).
  */
 @Entity
 @Table(name = "suggestion_result")
@@ -116,6 +116,25 @@ public class SuggestionResult {
 
     @Column(name = "best_ticket_id", insertable = false, updatable = false)
     private UUID bestTicketId;
+
+    // Answer and reporter columns (087-tracker-issue-answers), updated via repository.
+    @Column(name = "reporter_answer", insertable = false, updatable = false)
+    private String reporterAnswer;
+
+    @Column(name = "asked_before", nullable = false, insertable = false, updatable = false)
+    private boolean askedBefore;
+
+    @Column(name = "reporter_email", insertable = false, updatable = false)
+    private String reporterEmail;
+
+    @Column(name = "best_ticket_scope", insertable = false, updatable = false)
+    private String bestTicketScope;
+
+    @Column(name = "answered_at", insertable = false, updatable = false)
+    private Instant answeredAt;
+
+    @Column(name = "reason_at", insertable = false, updatable = false)
+    private Instant reasonAt;
 
     protected SuggestionResult() {}
 
@@ -238,5 +257,30 @@ public class SuggestionResult {
 
     public UUID getBestTicketId() {
         return bestTicketId;
+    }
+
+    /** {@code YES} (Solved) or {@code NO} (Not solved); null until the Reporter answers (see {@code AnswerKind}). */
+    public String getReporterAnswer() {
+        return reporterAnswer;
+    }
+
+    public boolean isAskedBefore() {
+        return askedBefore;
+    }
+
+    public String getReporterEmail() {
+        return reporterEmail;
+    }
+
+    public String getBestTicketScope() {
+        return bestTicketScope;
+    }
+
+    public Instant getAnsweredAt() {
+        return answeredAt;
+    }
+
+    public Instant getReasonAt() {
+        return reasonAt;
     }
 }
