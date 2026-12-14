@@ -60,6 +60,19 @@ export async function getEligibility(useMock = USE_MOCK) {
 }
 
 /** "Solved" rates the last answer HELPFUL, "Not solved, create ticket" NOT_HELPFUL (AC-010.15). */
+/** AC-010.20: links the conversation to the issues Jira's Create dialog returned; nothing without an issue. */
+export async function linkConversationIssues(conversationId, issueIds, useMock = USE_MOCK) {
+  if (useMock || issueIds.length === 0) {
+    return;
+  }
+  await call({
+    path: `${QUESTIONS}/conversations/${encodeURIComponent(conversationId)}/issues`,
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: { issueIds },
+  });
+}
+
 export async function rateAnswer(answerId, rating, useMock = USE_MOCK) {
   if (useMock || !answerId) {
     return;
@@ -76,7 +89,12 @@ export async function rateAnswer(answerId, rating, useMock = USE_MOCK) {
  * The Knowledge Chatbot's answer `{answerId, outcome, text, citations}` to `question`, sent with the last 10 of the
  * earlier `{question, answer}` turns (AC-010.3, AC-010.4). The POST starts a job; only DONE returns its answer.
  */
-export async function askQuestion(question, history = [], useMock = USE_MOCK, { signal, sleep = wait, now = Date.now } = {}) {
+export async function askQuestion(
+  question,
+  history = [],
+  useMock = USE_MOCK,
+  { signal, sleep = wait, now = Date.now, conversationId } = {},
+) {
   if (useMock) {
     await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
     const answer = mockAnswer(question);
@@ -87,7 +105,9 @@ export async function askQuestion(question, history = [], useMock = USE_MOCK, { 
   }
   let job;
   try {
-    job = await pollJob(QUESTIONS, { question, history: history.slice(-MAX_HISTORY) }, { signal, sleep, now });
+    // AC-010.3: the page's conversation id ties its answers to the issues created from it (AC-010.20).
+    const body = { question, history: history.slice(-MAX_HISTORY), ...(conversationId ? { conversationId } : {}) };
+    job = await pollJob(QUESTIONS, body, { signal, sleep, now });
   } catch (failure) {
     // Keep POST validation/eligibility errors. Every GET failure is already MSG06 in pollJob.
     if (failure.status === 404 || failure.status >= 500) {

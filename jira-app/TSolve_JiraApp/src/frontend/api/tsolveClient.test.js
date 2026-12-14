@@ -1,5 +1,6 @@
 import { invokeRemote } from '@forge/bridge';
 import {
+  linkConversationIssues,
   ASK_DEADLINE_MS,
   ASK_POLL_MS,
   ASK_TIMEOUT_MS,
@@ -40,6 +41,16 @@ describe('tsolveClient', () => {
       headers: { 'Content-Type': 'application/json' },
       body: { question: 'Still failing', history: [turn(1)] },
     });
+  });
+
+  it('AC-010.3 sends the page conversation id with the question', async () => {
+    startJob();
+
+    await askQuestion('VPN fails', [], false, { conversationId: 'c-1', sleep: async () => {} }).catch(() => {});
+
+    expect(invokeRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { question: 'VPN fails', history: [], conversationId: 'c-1' } }),
+    );
   });
 
   it('AC-010.3 sends at most the last 10 earlier turns', async () => {
@@ -318,6 +329,28 @@ describe('tsolveClient', () => {
     deliver({ status: 200, headers: {}, body: { status: 'DONE', answer: ANSWER } });
 
     await expect(answer).resolves.toEqual(ANSWER);
+  });
+
+  it('AC-010.20 links the conversation to the issues the Create dialog returned', async () => {
+    invokeRemote.mockResolvedValueOnce({ status: 204 });
+
+    await linkConversationIssues('c-1', ['12002', '12003'], false);
+
+    expect(invokeRemote).toHaveBeenCalledWith({
+      path: '/api/v1/jira-app/questions/conversations/c-1/issues',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { issueIds: ['12002', '12003'] },
+    });
+  });
+
+  it.each([
+    [['12002'], true],
+    [[], false],
+  ])('AC-010.20 sends nothing in the demo mode or without an issue (%j)', async (ids, useMock) => {
+    await linkConversationIssues('c-1', ids, useMock);
+
+    expect(invokeRemote).not.toHaveBeenCalled();
   });
 
   it('AC-010.12 logs no question or answer text', async () => {
