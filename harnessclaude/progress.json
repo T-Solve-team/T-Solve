@@ -533,7 +533,7 @@
         "optional-form-sections": "passing",
         "ai-draft-on-done": "passing",
         "draft-reminder-open-issue": "evaluating",
-        "panel-issue-assist-backend": "pending",
+        "panel-issue-assist-backend": "evaluating",
         "issue-assist-actions-backend": "pending",
         "panel-review-feedback-ui": "pending",
         "panel-issue-assist-ui": "pending",
@@ -542,13 +542,13 @@
         "ask-conversation-link-forge": "pending",
         "ask-log-modal": "pending"
       },
-      "lastUpdated": "2026-12-14T02:50:02.986Z",
+      "lastUpdated": "2026-12-14T05:13:23.698Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "7969a30f895ff49c8197dddba5e85a9f0243239a"
+        "default": "797ff901afaf7b1408b456c2926d572722a19be8"
       }
     },
     "dashboard-audit": {
