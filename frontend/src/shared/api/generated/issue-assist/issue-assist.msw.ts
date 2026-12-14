@@ -6,10 +6,48 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import { faker } from '@faker-js/faker';
+
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
-import type { ReassignRequest } from '../model';
+import { AnswerKind } from '../model';
+import type { IssueAnswerView, ReassignRequest } from '../model';
+
+export const getAnswerIssueResponseMock = (
+  overrideResponse: Partial<Extract<IssueAnswerView, object>> = {},
+): IssueAnswerView => ({
+  issueKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  summary: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+  answer: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(AnswerKind)), null]),
+  recorded: faker.datatype.boolean(),
+  reasonAllowed: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getAnswerIssueMockHandler = (
+  overrideResponse?:
+    | IssueAnswerView
+    | ((
+        info: Parameters<HttpResponseResolver<{ token: string }>>[0],
+      ) => Promise<IssueAnswerView> | IssueAnswerView),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ token: string }>(
+    '*/api/v1/issue-answers/:token',
+    async (info: Parameters<HttpResponseResolver<{ token: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getAnswerIssueResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 
 export const getReassignIssueResolverMockHandler = (
   overrideResponse?:
@@ -31,4 +69,7 @@ export const getReassignIssueResolverMockHandler = (
     options,
   );
 };
-export const getIssueAssistMock = () => [getReassignIssueResolverMockHandler()];
+export const getIssueAssistMock = () => [
+  getAnswerIssueMockHandler(),
+  getReassignIssueResolverMockHandler(),
+];

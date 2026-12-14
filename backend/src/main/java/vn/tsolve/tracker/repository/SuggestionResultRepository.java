@@ -334,6 +334,23 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             @Param("closeDueAt") Instant closeDueAt);
 
     /**
+     * Marks an Issue solved automatically after the Reporter's Solved and the Done transition, only while it is still
+     * {@code WAITING_FOR_REPORTER}, and finishes its countdown (AC-017.1).
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.outcome = vn.tsolve.tracker.dto.IssueOutcome.SOLVED_AUTOMATICALLY,
+                   r.closedAt = :closedAt,
+                   r.countdownState = 'FINISHED',
+                   r.countdownClaimedUntil = null
+             where r.id = :id
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+            """)
+    int markSolvedAutomatically(@Param("id") UUID id, @Param("closedAt") Instant closedAt);
+
+    /**
      * Marks an Issue closed for no response only while its outcome is still {@code WAITING_FOR_REPORTER}, so a
      * concurrent Reporter answer (e.g. {@code SOLVED_AUTOMATICALLY}) is never overwritten (AC-018.2, edge row 93).
      */

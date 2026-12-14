@@ -14,13 +14,96 @@ import type {
   UseMutationResult,
 } from '@tanstack/react-query';
 
-import type { ProblemResponse, ReassignRequest } from '../model';
+import type { IssueAnswerView, ProblemResponse, ReassignRequest } from '../model';
 
 import { http } from '../../http';
 import type { ErrorType } from '../../http';
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+export const getAnswerIssueUrl = (token: string) => {
+  return `/api/v1/issue-answers/${token}`;
+};
+
+/**
+ * Public: no sign-in, no CSRF token; the Workspace comes from the site host. A used or expired token, or an Issue that no longer waits for the Reporter, answers 200 with the earlier answer and `recorded` false (AC-017.4). 404 MSG06 for an unknown or malformed token or one of another Workspace (AC-017.5); 503 MSG06 when Jira cannot be read before recording (nothing recorded, the link can be opened again).
+ * @summary Records the Reporter's Solved or Not solved as the answer page opens (tracker STORY-017).
+ */
+export const answerIssue = async (
+  token: string,
+  options?: Parameters<typeof http>[1],
+): Promise<IssueAnswerView> => {
+  return http<IssueAnswerView>(getAnswerIssueUrl(token), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getAnswerIssueMutationKey = () => ['answerIssue'] as const;
+
+export const getAnswerIssueMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof answerIssue>>,
+    TError,
+    AnswerIssueMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof answerIssue>>,
+  TError,
+  AnswerIssueMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAnswerIssueMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof answerIssue>>,
+    AnswerIssueMutationVariables
+  > = (props) => {
+    const { token } = props ?? {};
+
+    return answerIssue(token, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AnswerIssueMutationResult = NonNullable<Awaited<ReturnType<typeof answerIssue>>>;
+
+export type AnswerIssueMutationError = ErrorType<ProblemResponse>;
+export type AnswerIssueMutationVariables = { token: string };
+
+/**
+ * @summary Records the Reporter's Solved or Not solved as the answer page opens (tracker STORY-017).
+ */
+export const useAnswerIssue = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof answerIssue>>,
+      TError,
+      AnswerIssueMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof answerIssue>>,
+  TError,
+  AnswerIssueMutationVariables,
+  TContext
+> => {
+  return useMutation(getAnswerIssueMutationOptions(options), queryClient);
+};
 export const getReassignIssueResolverUrl = (issueKey: string) => {
   return `/api/v1/issue-assist/${issueKey}/resolver`;
 };
