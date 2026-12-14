@@ -117,8 +117,7 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     @Override
     public IssueAnswerView answer(String rawToken) {
         IssueAnswerToken token = tokens.find(rawToken).orElseThrow(IssueAnswerException::notFound);
-        SuggestionResult row =
-                repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
+        SuggestionResult row = repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
         String issueKey = row.getJiraIssueKey();
         if (!token.isUnused() || row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
             log.info("Answer link opened again for {} ({})", issueKey, token.getKind());
@@ -129,7 +128,10 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
         try {
             state = jira.issueState(account, issueKey);
         } catch (JiraUnavailableException | JiraRejectedException e) {
-            log.warn("Answer not recorded for {}: Jira read failed ({})", issueKey, e.getClass().getSimpleName());
+            log.warn(
+                    "Answer not recorded for {}: Jira read failed ({})",
+                    issueKey,
+                    e.getClass().getSimpleName());
             throw IssueAnswerException.unavailable();
         }
         Instant now = clock.instant();
@@ -181,8 +183,7 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
         if (token.getKind() != AnswerKind.NOT_SOLVED || token.getUsedAt() == null) {
             throw IssueAnswerException.conflict();
         }
-        SuggestionResult row =
-                repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
+        SuggestionResult row = repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
         if (row.getReasonAt() != null) {
             throw IssueAnswerException.conflict();
         }
@@ -236,8 +237,7 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
         }
         boolean customerVisible = PROJECT_TYPE_SERVICE_DESK.equalsIgnoreCase(
                 jira.issueState(account.get(), issueKey).projectTypeKey());
-        jira.addComment(
-                account.get(), issueKey, List.of(REASON_COMMENT_PREFIX + " \"" + line + "\""), customerVisible);
+        jira.addComment(account.get(), issueKey, List.of(REASON_COMMENT_PREFIX + " \"" + line + "\""), customerVisible);
         log.info("Reporter's reason posted on {}", issueKey);
     }
 

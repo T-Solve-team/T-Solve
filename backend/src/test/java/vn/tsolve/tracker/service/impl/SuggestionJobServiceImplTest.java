@@ -171,8 +171,7 @@ class SuggestionJobServiceImplTest {
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
         given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
                 .willReturn(Optional.of(new IssueSuggestion(List.of(), "Restart the VPN service.")));
-        given(fill())
-                .willThrow(new DataAccessResourceFailureException("could not store: Restart the VPN service."));
+        given(fill()).willThrow(new DataAccessResourceFailureException("could not store: Restart the VPN service."));
 
         assertThatThrownBy(() -> service().run(SUGGESTION_ID))
                 .isInstanceOf(SuggestionJobFailedException.class)
@@ -343,8 +342,7 @@ class SuggestionJobServiceImplTest {
         service().run(SUGGESTION_ID);
 
         verify(repository)
-                .fillSuggestion(
-                        eq("ITSUP-1"), any(), any(), any(), any(), any(), eq("SIMPLE"), any(), any(), any());
+                .fillSuggestion(eq("ITSUP-1"), any(), any(), any(), any(), any(), eq("SIMPLE"), any(), any(), any());
         verify(routing).route(SUGGESTION_ID);
     }
 

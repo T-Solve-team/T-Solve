@@ -46,8 +46,8 @@ import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.dto.JiraAccount;
-import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.tracker.service.IssueStatusChanges;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.tracker.service.TrackerIssueService;
 
 class IssueUpdatedServiceImplTest {

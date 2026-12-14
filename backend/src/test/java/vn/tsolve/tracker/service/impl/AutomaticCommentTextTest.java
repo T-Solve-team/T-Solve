@@ -45,7 +45,8 @@ class AutomaticCommentTextTest {
 
     @Test
     void startsWithThePrefixUsedToFindAPostedComment_AC_012_5() {
-        assertThat(AutomaticCommentText.paragraphs("Restart.", SOLVED_URL, NOT_SOLVED_URL).get(0))
+        assertThat(AutomaticCommentText.paragraphs("Restart.", SOLVED_URL, NOT_SOLVED_URL)
+                        .get(0))
                 .containsExactly(CommentRun.text(Msg80.PREFIX));
     }
 }

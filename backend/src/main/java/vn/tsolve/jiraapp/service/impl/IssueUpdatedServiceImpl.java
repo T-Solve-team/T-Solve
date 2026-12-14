@@ -24,8 +24,8 @@ import vn.tsolve.ticket.dto.IssueStatusChange;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
-import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.tracker.service.IssueStatusChanges;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.tracker.service.TrackerIssueService;
 
 /**
@@ -139,7 +139,10 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
                 return null;
             });
         } catch (RuntimeException e) {
-            log.warn("Tracker not told of the status change of {}: {}", issueKey, e.getClass().getSimpleName());
+            log.warn(
+                    "Tracker not told of the status change of {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
         }
     }
 

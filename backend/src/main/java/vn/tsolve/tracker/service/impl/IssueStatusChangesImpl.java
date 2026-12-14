@@ -83,7 +83,10 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
                 }
             });
         } catch (RuntimeException e) {
-            log.warn("Answer links not expired for {}: {}", issueKey, e.getClass().getSimpleName());
+            log.warn(
+                    "Answer links not expired for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
         }
     }
 
@@ -96,15 +99,7 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
             }
             SuggestionResult row = found.get();
             TimelineEvent reopened = new TimelineEvent(
-                    TimelineEventType.REOPENED,
-                    at,
-                    ActorType.SYSTEM,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    reopenKey(row));
+                    TimelineEventType.REOPENED, at, ActorType.SYSTEM, null, null, null, null, null, reopenKey(row));
             recorder.record(issueKey, null, null, List.of(reopened));
             log.info("Reopen in Jira recorded: {}", issueKey);
             finishReopen(row.getId());

@@ -61,8 +61,8 @@ class IssueAnswerServiceImplTest {
     private static final UUID PM = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff");
     private static final String KEY = "ITSUP-1";
     private static final String TOKEN = "t".repeat(43);
-    private static final JiraAccount ACCOUNT = new JiraAccount(
-            "https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
+    private static final JiraAccount ACCOUNT =
+            new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
 
     @Mock
     private AnswerTokens tokens;

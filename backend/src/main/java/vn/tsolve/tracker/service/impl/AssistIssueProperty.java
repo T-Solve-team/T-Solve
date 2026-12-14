@@ -30,8 +30,9 @@ class AssistIssueProperty {
 
     State read(JiraAccount account, String issueKey) {
         Optional<JsonNode> existing = jira.issueProperty(account, issueKey, PROPERTY_KEY);
-        boolean commented =
-                existing.isPresent() && existing.get().isObject() && existing.get().hasNonNull(FIELD_COMMENTED);
+        boolean commented = existing.isPresent()
+                && existing.get().isObject()
+                && existing.get().hasNonNull(FIELD_COMMENTED);
         if (existing.isPresent() && existing.get().isObject() && existing.get().hasNonNull(FIELD_REMINDED)) {
             return new State(existing, true, parseInstant(existing.get().get(FIELD_REMINDED)), commented);
         }

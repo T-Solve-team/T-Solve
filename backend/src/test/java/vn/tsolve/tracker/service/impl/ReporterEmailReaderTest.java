@@ -28,8 +28,8 @@ import vn.tsolve.tracker.service.JiraServiceAccount;
 class ReporterEmailReaderTest {
 
     private static final UUID SUGGESTION_ID = UUID.fromString("0c9f3e52-6a41-4d7b-8e2f-91b3c5d7a640");
-    private static final JiraAccount ACCOUNT = new JiraAccount(
-            "https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
+    private static final JiraAccount ACCOUNT =
+            new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
     private static final String EMAIL = "an.nguyen@example.test";
 
     @Mock

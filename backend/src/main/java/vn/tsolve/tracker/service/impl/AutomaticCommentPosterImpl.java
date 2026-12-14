@@ -126,8 +126,8 @@ public class AutomaticCommentPosterImpl implements AutomaticCommentPoster {
 
     private String postComment(JiraAccount account, SuggestionResult row) {
         String issueKey = row.getJiraIssueKey();
-        boolean customerVisible =
-                PROJECT_TYPE_SERVICE_DESK.equalsIgnoreCase(jira.issueState(account, issueKey).projectTypeKey());
+        boolean customerVisible = PROJECT_TYPE_SERVICE_DESK.equalsIgnoreCase(
+                jira.issueState(account, issueKey).projectTypeKey());
         AnswerTokens.Issued tokens = answerTokens.issue(row.getId());
         return jira.addLinkedComment(
                 account,

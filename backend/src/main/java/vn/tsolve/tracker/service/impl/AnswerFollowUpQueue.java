@@ -40,7 +40,10 @@ class AnswerFollowUpQueue {
             }
             log.warn("Answer follow-up not queued for {}: no job queue", issueKey);
         } catch (RuntimeException e) {
-            log.warn("Answer follow-up not queued for {}: {}", issueKey, e.getClass().getSimpleName());
+            log.warn(
+                    "Answer follow-up not queued for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
         }
     }
 }

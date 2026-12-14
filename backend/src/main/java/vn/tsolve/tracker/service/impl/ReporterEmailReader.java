@@ -53,7 +53,10 @@ class ReporterEmailReader {
             int changed = repository.storeReporterEmail(suggestionId, email.get());
             log.info("Reporter email {} for {}", changed == 1 ? "stored" : "already stored", issueKey);
         } catch (RuntimeException e) {
-            log.info("Reporter email not stored for {}: {}", issueKey, e.getClass().getSimpleName());
+            log.info(
+                    "Reporter email not stored for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
         }
     }
 }

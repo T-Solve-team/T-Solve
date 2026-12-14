@@ -49,8 +49,8 @@ class AutomaticCommentPosterImplTest {
 
     private static final UUID SUGGESTION_ID = UUID.fromString("0c9f3e52-6a41-4d7b-8e2f-91b3c5d7a640");
     private static final String KEY = "ITSUP-1";
-    private static final JiraAccount ACCOUNT = new JiraAccount(
-            "https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
+    private static final JiraAccount ACCOUNT =
+            new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
     private static final String SOLVED_TOKEN = "s".repeat(43);
     private static final String NOT_SOLVED_TOKEN = "n".repeat(43);
     private static final AssistIssueProperty.State EMPTY_PROPERTY =
@@ -165,9 +165,7 @@ class AutomaticCommentPosterImplTest {
 
     @Test
     void failsForARetryWhenThePropertyCannotBeWrittenAndTheRetryPostsNothing_AC_016_5_E118() {
-        willThrow(new JiraUnavailableException(503))
-                .given(assistProperty)
-                .writeCommented(any(), any(), any(), any());
+        willThrow(new JiraUnavailableException(503)).given(assistProperty).writeCommented(any(), any(), any(), any());
 
         assertThatThrownBy(() -> poster().post(SUGGESTION_ID)).isInstanceOf(JiraUnavailableException.class);
         verify(repository, never()).markCommented(any(), anyString(), any());

@@ -54,8 +54,8 @@ class IssueAnswerReasonTest {
     private static final String KEY = "ITSUP-1";
     private static final String TOKEN = "n".repeat(43);
     private static final String REASON = "Still drops after the update.";
-    private static final JiraAccount ACCOUNT = new JiraAccount(
-            "https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
+    private static final JiraAccount ACCOUNT =
+            new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
 
     @Mock
     private AnswerTokens tokens;
@@ -120,9 +120,7 @@ class IssueAnswerReasonTest {
             assertThat(event.reason()).isEqualTo("REPORTER_REASON");
             assertThat(event.text()).isEqualTo(REASON);
         });
-        verify(jira)
-                .addComment(
-                        ACCOUNT, KEY, List.of("Reporter's reason (via T-Solve): \"" + REASON + "\""), true);
+        verify(jira).addComment(ACCOUNT, KEY, List.of("Reporter's reason (via T-Solve): \"" + REASON + "\""), true);
     }
 
     @Test
@@ -152,9 +150,11 @@ class IssueAnswerReasonTest {
     @Test
     void refusesAnEmptyOrTooLongReason_AC_017_3() {
         assertThatThrownBy(() -> service().reason(TOKEN, "  \n "))
-                .isInstanceOfSatisfying(CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG01"));
+                .isInstanceOfSatisfying(
+                        CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG01"));
         assertThatThrownBy(() -> service().reason(TOKEN, "x".repeat(501)))
-                .isInstanceOfSatisfying(CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG02"));
+                .isInstanceOfSatisfying(
+                        CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG02"));
         assertThat(IssueAnswerServiceImpl.oneLine("x".repeat(500))).hasSize(500);
         verifyNoInteractions(recorder);
     }

@@ -55,8 +55,11 @@ class AnswerTokensTest {
         ArgumentCaptor<IssueAnswerToken> saved = ArgumentCaptor.forClass(IssueAnswerToken.class);
         verify(tokens, times(2)).save(saved.capture());
         List<IssueAnswerToken> pair = saved.getAllValues();
-        assertThat(pair).extracting(IssueAnswerToken::getKind).containsExactly(AnswerKind.SOLVED, AnswerKind.NOT_SOLVED);
-        assertThat(pair).extracting(IssueAnswerToken::getTokenHash)
+        assertThat(pair)
+                .extracting(IssueAnswerToken::getKind)
+                .containsExactly(AnswerKind.SOLVED, AnswerKind.NOT_SOLVED);
+        assertThat(pair)
+                .extracting(IssueAnswerToken::getTokenHash)
                 .containsExactly(AnswerTokens.hash(issued.solved()), AnswerTokens.hash(issued.notSolved()))
                 .allSatisfy(hash -> assertThat(hash).hasSize(64).matches("[0-9a-f]+"))
                 .doesNotContain(issued.solved(), issued.notSolved());

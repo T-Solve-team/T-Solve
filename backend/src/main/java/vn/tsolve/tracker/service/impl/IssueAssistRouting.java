@@ -56,7 +56,8 @@ class IssueAssistRouting {
         if (classification == null && !row.hasSuggestion()) {
             return;
         }
-        boolean simple = classification == null || SuggestionClassification.SIMPLE.name().equals(classification);
+        boolean simple =
+                classification == null || SuggestionClassification.SIMPLE.name().equals(classification);
         if (simple && !row.isAskedBefore()) {
             ports.postAutomaticComment(suggestionId, issueKey);
             return;
