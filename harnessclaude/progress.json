@@ -818,7 +818,7 @@
       }
     },
     "notification": {
-      "status": "evaluating",
+      "status": "completed",
       "currentPhase": "evaluate",
       "features": {
         "notification-persistence": "passing",
@@ -832,7 +832,7 @@
         "notification-list-and-actions": "passing",
         "notification-bell-stream": "passing"
       },
-      "lastUpdated": "2026-12-14T11:25:20.533Z",
+      "lastUpdated": "2026-12-14T12:23:49.739Z",
       "branch": "feat/notification",
       "repos": [
         "default"
