@@ -159,6 +159,13 @@ describe('IssuePanel', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('AC-015.1 shows a member what the AI told the Reporter below the Solution status', async () => {
+    const issueAssist = { unavailable: false, detailUrl: null, reply: null, askedFirst: true, hasAskLog: false };
+    await show({ ...PANEL, issueAssist });
+
+    expect(await screen.findByText('Asked T-Solve first')).toBeInTheDocument();
+  });
+
   it('AC-012.3 offers no Edit and resubmit when the viewer may not resubmit', async () => {
     getReviewFeedback.mockResolvedValue(null);
     await show({ ...PANEL, ticketStatus: 'CHANGES_REQUESTED', mayOpenForm: false, mayResubmit: false });

@@ -9,6 +9,7 @@ import { getIssuePanel, getReviewFeedback, openSolutionForm } from '../api/tsolv
 import { DONE, readIssue } from '../background/watchDone';
 import { doneFlag, SolutionFormModal } from '../form/SolutionFormModal';
 import { message } from '../messages';
+import { IssueAssistPart } from './IssueAssistPart';
 import { publishedText, statusNotice } from './panelTexts';
 
 export const PANEL_LABELS = {
@@ -179,6 +180,9 @@ export function IssuePanel() {
             {PANEL_LABELS.writeSolution}
           </Button>
         </Inline>
+      )}
+      {panel.issueAssist && (
+        <IssueAssistPart issueKey={issueKey} part={panel.issueAssist} timeZone={context?.timezone} />
       )}
       {form && (
         <SolutionFormModal

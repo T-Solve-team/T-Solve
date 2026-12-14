@@ -45,3 +45,30 @@ export function statusNotice(status, feedback) {
       return null;
   }
 }
+
+// What the AI told the Reporter (jira-app STORY-015): short Jira App texts (user, 2026-12-14).
+export const ISSUE_ASSIST_TEXTS = {
+  viewComment: 'View comment',
+  source: 'Source',
+  mayBeOutdated: 'May be outdated',
+  askedFirst: 'Asked T-Solve first',
+  viewLog: 'View conversation log',
+  openInTsolve: 'Open in T-Solve',
+};
+
+/** `dd/MM HH:mm` in the user's Jira time zone, or the browser's without one. */
+export function formatTime(iso, timeZone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: timeZone || undefined,
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(new Date(iso))
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
+}
