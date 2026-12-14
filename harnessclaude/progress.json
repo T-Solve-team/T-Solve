@@ -755,25 +755,25 @@
         "countdown-reminder": "passing",
         "countdown-close": "passing",
         "countdown-job": "passing",
-        "issue-answer-storage": "pending",
-        "suggestion-search-shape": "pending",
-        "asked-issue-suggested": "pending",
-        "reporter-email": "pending",
-        "issue-assist-routing": "pending",
-        "answer-tokens": "pending",
-        "automatic-comment": "pending",
-        "answer-open": "pending",
-        "answer-reason": "pending",
+        "issue-answer-storage": "evaluating",
+        "suggestion-search-shape": "evaluating",
+        "asked-issue-suggested": "evaluating",
+        "reporter-email": "evaluating",
+        "issue-assist-routing": "evaluating",
+        "answer-tokens": "evaluating",
+        "automatic-comment": "evaluating",
+        "answer-open": "evaluating",
+        "answer-reason": "evaluating",
         "answer-page": "pending",
-        "issue-reopen-recorded": "pending"
+        "issue-reopen-recorded": "evaluating"
       },
-      "lastUpdated": "2026-12-14T00:14:10.780Z",
+      "lastUpdated": "2026-12-14T11:26:52.602Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "6dc6c2ee6c23dd8aab17d2ac401cac13d1af21f8"
+        "default": "330c36b752020466850b9b82f067dd9d04c9f948"
       }
     },
     "ticket-review": {

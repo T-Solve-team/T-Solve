@@ -43,6 +43,7 @@ import vn.tsolve.common.workspace.WorkingHoursSettings;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
+import vn.tsolve.tracker.dto.AnswerKind;
 import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TimelineEvent;
@@ -1122,6 +1123,175 @@ class SuggestionResultRepositoryIT {
                 stmt.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
             }
         }
+    }
+
+    @Test
+    void changeset087KeepsStoredYesAndNoAnswersAndAddsTheNewColumns_AC_017_1() throws Exception {
+        String dbName = "tracker_087_upgrade_it";
+        try (Connection admin = DriverManager.getConnection(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword());
+                Statement stmt = admin.createStatement()) {
+            stmt.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
+            stmt.execute("CREATE DATABASE " + dbName);
+        }
+        String upgradeUrl = "jdbc:postgresql://" + DB.getHost() + ":" + DB.getMappedPort(5432) + "/" + dbName;
+        try {
+            var upgradeSource = new DriverManagerDataSource(upgradeUrl, DB.getUsername(), DB.getPassword());
+            var upgradeJdbc = new JdbcTemplate(upgradeSource);
+            try (Connection connection = upgradeSource.getConnection();
+                    var liquibase = new Liquibase(
+                            "db/changelog/db.changelog-master.xml",
+                            new ClassLoaderResourceAccessor(),
+                            new JdbcConnection(connection))) {
+                var pending = liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression());
+                int before087 = 0;
+                for (var change : pending) {
+                    if (change.getId().equals("087-tracker-issue-answers")) {
+                        break;
+                    }
+                    before087++;
+                }
+                assertThat(before087).isPositive().isLessThan(pending.size());
+                liquibase.update(before087, new Contexts(), new LabelExpression());
+
+                long dept = upgradeJdbc.queryForObject(
+                        "INSERT INTO department (name) VALUES ('IT') RETURNING department_id", Long.class);
+                UUID proj = upgradeJdbc.queryForObject(
+                        "INSERT INTO project (department_id, jira_project_key) VALUES (?, 'ITSUP') RETURNING public_id",
+                        UUID.class,
+                        dept);
+                upgradeJdbc.update("""
+                        INSERT INTO suggestion_result (project_id, jira_issue_key, suggested_solution, reporter_answer)
+                        VALUES (?, 'ITSUP-YES', 'Restart VPN', 'YES'), (?, 'ITSUP-NO', 'Restart VPN', 'NO')
+                        """, proj, proj);
+
+                liquibase.update(new Contexts(), new LabelExpression());
+
+                List<Map<String, Object>> kept = upgradeJdbc.queryForList("""
+                        SELECT jira_issue_key, reporter_answer, asked_before, reporter_email, best_ticket_scope,
+                               answered_at, reason_at
+                          FROM suggestion_result ORDER BY jira_issue_key
+                        """);
+                assertThat(kept).extracting(r -> r.get("reporter_answer")).containsExactly("NO", "YES");
+                assertThat(kept).allSatisfy(r -> {
+                    assertThat(r.get("asked_before")).isEqualTo(false);
+                    assertThat(r.get("reporter_email")).isNull();
+                    assertThat(r.get("best_ticket_scope")).isNull();
+                    assertThat(r.get("answered_at")).isNull();
+                    assertThat(r.get("reason_at")).isNull();
+                });
+                String toSolved = "UPDATE suggestion_result SET reporter_answer = 'SOLVED'";
+                assertThatThrownBy(() -> upgradeJdbc.update(toSolved))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+            }
+        } finally {
+            try (Connection admin = DriverManager.getConnection(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword());
+                    Statement stmt = admin.createStatement()) {
+                stmt.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
+            }
+        }
+    }
+
+    @Test
+    void storesEveryFieldOfTheNewShapeOnce_AC_011_4_AC_011_7() {
+        UUID bestTicket = UUID.fromString("3a7c1e90-5b2d-4f6a-8c13-9e0d2b4f6a71");
+
+        int changed = repository.fillSuggestion(
+                "ITSUP-1",
+                SOURCES,
+                "Update the VPN client to 5.2.",
+                new BigDecimal("0.877"),
+                bestTicket,
+                "DEPARTMENT",
+                "COMPLEX",
+                "POSSIBLE_DUPLICATE",
+                "ITSUP-9",
+                new BigDecimal("0.930"));
+        int again = repository.fillSuggestion("ITSUP-1", "[]", "Something else.");
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getSuggestedSolution()).isEqualTo("Update the VPN client to 5.2.");
+            assertThat(result.getConfidence()).isEqualByComparingTo("0.877");
+            assertThat(result.getBestTicketId()).isEqualTo(bestTicket);
+            assertThat(result.getBestTicketScope()).isEqualTo("DEPARTMENT");
+            assertThat(result.getClassification()).isEqualTo("COMPLEX");
+            assertThat(result.getComplexReason()).isEqualTo("POSSIBLE_DUPLICATE");
+            assertThat(result.getDuplicateIssueKey()).isEqualTo("ITSUP-9");
+            assertThat(result.getDuplicateSimilarity()).isEqualByComparingTo("0.93");
+            assertThat(result.getOutcome()).isNull();
+            assertThat(result.getReporterAnswer()).isNull();
+        });
+    }
+
+    @Test
+    void storesAClassificationWithNoSuggestionAndNeverReplacesIt_AC_011_5() {
+        int changed = repository.fillSuggestion(
+                "ITSUP-1", "[]", null, new BigDecimal("0.310"), null, null, "COMPLEX", "BELOW_THRESHOLD", null, null);
+        int again = repository.fillSuggestion("ITSUP-1", SOURCES, "Update the VPN client to 5.2.");
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(row().get("suggested_solution")).isNull();
+        assertThat(repository.findById(saved.getId()))
+                .map(SuggestionResult::getClassification)
+                .contains("COMPLEX");
+    }
+
+    @Test
+    void recordsTheAnswerOnceAsYesOrNo_AC_017_1_AC_017_4() {
+        Instant first = Instant.parse("2026-12-14T09:00:00Z");
+
+        int changed = repository.recordAnswer(saved.getId(), AnswerKind.SOLVED.storedAnswer(), first);
+        int again = repository.recordAnswer(
+                saved.getId(), AnswerKind.NOT_SOLVED.storedAnswer(), Instant.parse("2026-12-14T09:05:00Z"));
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(row().get("reporter_answer")).isEqualTo("YES");
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(AnswerKind.fromStoredAnswer(result.getReporterAnswer())).contains(AnswerKind.SOLVED);
+            assertThat(result.getAnsweredAt()).isEqualTo(first);
+        });
+    }
+
+    @Test
+    void marksTheReasonOnce_AC_017_3_E116() {
+        Instant first = Instant.parse("2026-12-14T09:10:00Z");
+
+        assertThat(repository.markReasonGiven(saved.getId(), first)).isEqualTo(1);
+        assertThat(repository.markReasonGiven(saved.getId(), Instant.parse("2026-12-14T09:20:00Z")))
+                .isZero();
+        assertThat(repository.findById(saved.getId()))
+                .map(SuggestionResult::getReasonAt)
+                .contains(first);
+    }
+
+    @Test
+    void storesTheReporterEmailOnceAndDefaultsAskedBeforeToFalse_AC_011_12() {
+        assertThat(repository.storeReporterEmail(saved.getId(), "an@example.test"))
+                .isEqualTo(1);
+        assertThat(repository.storeReporterEmail(saved.getId(), "other@example.test"))
+                .isZero();
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getReporterEmail()).isEqualTo("an@example.test");
+            assertThat(result.isAskedBefore()).isFalse();
+            assertThat(result.getBestTicketScope()).isNull();
+        });
+    }
+
+    @Test
+    void findsTheIssueKeysOfAReporterEmailIgnoringCase_AC_011_12() {
+        SuggestionResult other = repository.saveAndFlush(
+                new SuggestionResult(projectId, "ITSUP-2", "Printer jam", "Tray 2.", Instant.now()));
+        repository.saveAndFlush(new SuggestionResult(projectId, "ITSUP-3", "Wi-Fi", "Slow.", Instant.now()));
+        repository.storeReporterEmail(saved.getId(), "An@Example.test");
+        repository.storeReporterEmail(other.getId(), "an@example.test");
+
+        assertThat(repository.findIssueKeysByReporterEmail("AN@example.TEST"))
+                .containsExactlyInAnyOrder("ITSUP-1", "ITSUP-2");
+        assertThat(repository.findIssueKeysByReporterEmail("someone@example.test"))
+                .isEmpty();
     }
 
     private UUID insertUser(String email, String fullName) {
