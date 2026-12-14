@@ -342,6 +342,25 @@ public class JiraClient implements TicketTrackerClient {
     }
 
     @Override
+    public Optional<String> userEmail(JiraAccount account, String accountId) {
+        if (accountId == null || accountId.isBlank()) {
+            return Optional.empty();
+        }
+        JsonNode user;
+        try {
+            user = call(() -> http(account)
+                    .get()
+                    .uri("/rest/api/3/user?accountId={accountId}", accountId)
+                    .retrieve()
+                    .body(JsonNode.class));
+        } catch (JiraRejectedException e) {
+            // 403 or 404: the email is optional, the caller goes on without it (AC-011.12).
+            return Optional.empty();
+        }
+        return Optional.ofNullable(user == null ? null : optionalText(user.path("emailAddress")));
+    }
+
+    @Override
     public void assign(JiraAccount account, String issueKey, String jiraAccountId) {
         if (jiraAccountId == null || jiraAccountId.isBlank()) {
             throw new IllegalArgumentException("Jira account id is required");

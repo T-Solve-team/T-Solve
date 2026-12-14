@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -58,6 +60,9 @@ class SuggestionJobServiceImplTest {
 
     @Mock
     private SuggestionCommentService comments;
+
+    @Mock
+    private ReporterEmailReader reporterEmail;
 
     @Test
     void asksSearchWithTheProjectAndTheIssueTextStoredInTheRow_AC_011_3() {
@@ -430,6 +435,32 @@ class SuggestionJobServiceImplTest {
     }
 
     @Test
+    void readsTheReporterEmailBeforeSearchWhileNoneIsStored_AC_011_12() {
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
+        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
+                .willReturn(Optional.empty());
+
+        service().run(SUGGESTION_ID);
+
+        InOrder order = inOrder(reporterEmail, search);
+        order.verify(reporterEmail).read(SUGGESTION_ID, "ITSUP-1");
+        order.verify(search).suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
+    void doesNotReadTheReporterEmailAgainOnceStored_AC_011_12() {
+        SuggestionResult withEmail = mock(SuggestionResult.class);
+        given(withEmail.getJiraIssueKey()).willReturn("ITSUP-1");
+        given(withEmail.getReporterEmail()).willReturn("an@example.test");
+        given(withEmail.hasComment()).willReturn(true);
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(withEmail));
+
+        service().run(SUGGESTION_ID);
+
+        verifyNoInteractions(reporterEmail);
+    }
+
+    @Test
     void doesNotAskSearchAgainWhenAClassificationIsStored_AC_011_7() {
         SuggestionResult classified = mock(SuggestionResult.class);
         given(classified.getJiraIssueKey()).willReturn("ITSUP-1");
@@ -465,6 +496,6 @@ class SuggestionJobServiceImplTest {
     }
 
     private SuggestionJobServiceImpl service() {
-        return new SuggestionJobServiceImpl(repository, search, comments, new ObjectMapper());
+        return new SuggestionJobServiceImpl(repository, search, comments, reporterEmail, new ObjectMapper());
     }
 }

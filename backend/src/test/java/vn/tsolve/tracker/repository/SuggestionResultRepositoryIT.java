@@ -1281,6 +1281,20 @@ class SuggestionResultRepositoryIT {
         });
     }
 
+    @Test
+    void findsTheIssueKeysOfAReporterEmailIgnoringCase_AC_011_12() {
+        SuggestionResult other = repository.saveAndFlush(
+                new SuggestionResult(projectId, "ITSUP-2", "Printer jam", "Tray 2.", Instant.now()));
+        repository.saveAndFlush(new SuggestionResult(projectId, "ITSUP-3", "Wi-Fi", "Slow.", Instant.now()));
+        repository.storeReporterEmail(saved.getId(), "An@Example.test");
+        repository.storeReporterEmail(other.getId(), "an@example.test");
+
+        assertThat(repository.findIssueKeysByReporterEmail("AN@example.TEST"))
+                .containsExactlyInAnyOrder("ITSUP-1", "ITSUP-2");
+        assertThat(repository.findIssueKeysByReporterEmail("someone@example.test"))
+                .isEmpty();
+    }
+
     private UUID insertUser(String email, String fullName) {
         return jdbc.queryForObject(
                 "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now()) RETURNING id",

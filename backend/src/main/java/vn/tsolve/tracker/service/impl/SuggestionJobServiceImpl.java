@@ -30,16 +30,19 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
     private final SuggestionResultRepository repository;
     private final SuggestionSearch search;
     private final SuggestionCommentService comments;
+    private final ReporterEmailReader reporterEmail;
     private final ObjectMapper json;
 
     public SuggestionJobServiceImpl(
             SuggestionResultRepository repository,
             SuggestionSearch search,
             SuggestionCommentService comments,
+            ReporterEmailReader reporterEmail,
             ObjectMapper json) {
         this.repository = repository;
         this.search = search;
         this.comments = comments;
+        this.reporterEmail = reporterEmail;
         this.json = json;
     }
 
@@ -57,6 +60,10 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
             throw failed(String.valueOf(suggestionId), e);
         }
         String issueKey = result.getJiraIssueKey();
+        if (result.getReporterEmail() == null) {
+            // Optional and never failing: stored once, before search, for triage's "issues I reported" (AC-011.12).
+            reporterEmail.read(suggestionId, issueKey);
+        }
         if (result.hasComment()) {
             log.info("Suggestion job skipped, comment already posted: {}", issueKey);
             return;

@@ -103,6 +103,13 @@ public interface TicketTrackerClient {
      */
     List<TrackerAssigneeChange> assigneeChangesSince(JiraAccount account, String issueKey, Instant since);
 
+    /**
+     * The email of a Jira user ({@code GET /rest/api/3/user}, {@code emailAddress}), or empty when Jira hides it,
+     * does not know the user (404) or refuses the read (403) (AC-011.12). Throws {@code JiraUnavailableException}
+     * when Jira does not answer.
+     */
+    Optional<String> userEmail(JiraAccount account, String accountId);
+
     /** Reads the JSON value of a Jira issue property, or empty when Jira answers 404 (STORY-018, TR2). */
     Optional<JsonNode> issueProperty(JiraAccount account, String issueKey, String propertyKey);
 

@@ -84,6 +84,10 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     @Query("update SuggestionResult r set r.reasonAt = :reasonAt where r.id = :id and r.reasonAt is null")
     int markReasonGiven(@Param("id") UUID id, @Param("reasonAt") Instant reasonAt);
 
+    /** Issue keys whose stored Reporter email equals {@code email}, ignoring case (AC-011.12; triage T7). */
+    @Query("select r.jiraIssueKey from SuggestionResult r where lower(r.reporterEmail) = lower(:email)")
+    List<String> findIssueKeysByReporterEmail(@Param("email") String email);
+
     /** Stores the Reporter's email once; a rerun of the job never replaces it (AC-011.12). */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
