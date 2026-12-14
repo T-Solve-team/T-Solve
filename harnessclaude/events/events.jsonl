@@ -3368,3 +3368,4 @@
 {"ts":"2026-12-14T13:19:09.878Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T13:19:09.939Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"evaluating","to":"passing"}
 {"ts":"2026-12-14T13:43:24.724Z","type":"feature-status","module":"identity","feature":"department-names-read","from":null,"to":"pending"}
+{"ts":"2026-12-14T13:43:37.857Z","type":"spec-approved","module":"identity","specHash":"2d07bee3d06845c38893004d25ee10301e4ae5cacddccdc7ce89ebdbf7d45f62"}

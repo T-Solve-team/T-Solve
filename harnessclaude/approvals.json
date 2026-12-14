@@ -442,8 +442,8 @@
     }
   },
   "identity": {
-    "specHash": "4d88a7df5ed96771dfa6eaa469e5bbb61cf5f6753fd01813eeab647f0bd41f0e",
-    "approvedAt": "2026-12-08T19:21:21.054Z",
+    "specHash": "2d07bee3d06845c38893004d25ee10301e4ae5cacddccdc7ce89ebdbf7d45f62",
+    "approvedAt": "2026-12-14T13:43:37.855Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -694,6 +694,7 @@
       "AC-015.8": "THE identity module SHALL implement knowledge-gap's port :  SHALL return at most  Active Accounts of the bound Workspace holding PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER whose full name or email contains  (ignoring case), as  ordered by full name, and  SHALL answer whether that Account is such an Account.",
       "AC-015.9": "THE identity module SHALL offer the Spring bean  with , which queues a run of the bound Workspace exactly as AC-013.2 does and returns its run id, or the id of the run already queued or running.",
       "AC-015.10": "WHEN a run of AC-013.1 or AC-013.2 commits with the result , THE backend SHALL publish the Spring application event  after the commit; a  run SHALL publish none.",
+      "AC-015.11": "THE identity module SHALL offer the Spring bean  with , answering the name of every Department of the bound Workspace whose public id is in the set, whatever its status (Deleted Departments included), and nothing for an unknown id; a null or empty set SHALL answer an empty map. It SHALL only read, as AC-015.6, and IF no Workspace is bound, THEN it SHALL throw the exception  throws.",
       "AC-016.1": "WHEN a committed run removes an Account's  row of an  Project, or deactivates an Account that has one, and the Project has at least one Project Manager after the run (AC-015.2), THE backend SHALL publish the Spring application event  (Project public id, previous Project Manager's Account id, recipient Account ids, time), whose recipients are the Project Managers that run added to the Project, else every Project Manager the Project still has.",
       "AC-016.2": "WHEN  is published, THE backend SHALL call  with the previous Project Manager and the recipients, the type , the target  (the Project public id, its Jira project key as title, its Department name as ), the text \"Handed over from <previous full name, else email> to <recipients' full names, else emails, comma-separated>\", and the event key .",
       "AC-016.3": "WHILE a Project whose Project Manager was removed has no Project Manager, THE backend SHALL keep a pending hand-over of that Project and that previous Project Manager, and SHALL publish AC-016.1 and call AC-016.2 at the first later run that gives the Project a Project Manager, with those Project Managers as recipients.",
