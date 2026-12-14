@@ -4,43 +4,53 @@ feature: review-tabs
 task: 30
 verdict: pass
 attempt: 1
-date: 2026-12-09
-reviewer: harnessclaude-reviewer
+date: 2026-12-13
+reviewer: tsolve-code-reviewer
+iteration: 1
 ---
 
-# Review: ticket-review — Task 30: One Review screen with tabs (PR #456, 4226cfe7)
+# Review: ticket-review — Task 30: review-tabs
 
 ## Summary
-MERGE. AC-019.1–019.3 are met by `ReviewPage` (antd Tabs, `?tab=`, only the active tab mounted), three redirect routes that keep the other query parameters, and one "Review" menu entry. No blocking finding. Non-blocking: landing path and the Back link still use the legacy URLs (two redirect hops); some edge paths are untested.
+Independent review of AC-019.1 to AC-019.3 at `main` `f6fcd12c` (PR #456, plus the follow-up PR #457 that moved the landing path and links to `/review?tab=…`). `ReviewPage` shows the antd Tabs Waiting for review, Expired, Needs update and History with the key in `?tab=`; only the active tab mounts; an unknown or missing tab opens the queue; the three old routes redirect to their tab and keep their other parameters; the menu has one "Review" entry. All three criteria are implemented and tested. Targeted tests: 204 (10 in `ReviewPage.test.tsx` and 194 in the route, menu, landing and page tests that PR #456 changed), 0 failures; typecheck, eslint, prettier pass. No Critical or High finding; four Low findings. **Verdict: pass.** This file replaces the merge-time review of PR #456 (same file name, `reviewer: harnessclaude-reviewer`; it stays in git history). Its issues 1, 3 and 4 are fixed: the landing path now uses `paths.reviewTab('queue')` (`shared/auth/landing.ts:7`), `host-routes.test.tsx` waits for the h1 "Review" (`:46,65`), and `ReviewPage.test.tsx` has the "clears the previous tab filters and sort" test. Its issue 2 remains as Low 1.
 
 ## Criteria
 
 | Criterion | Result | Detail |
 |-----------|--------|--------|
-| Functionality | pass | Tabs Waiting for review / Expired / Needs update / History, first by default (ReviewPage.tsx:19-50); unknown or missing tab falls back to queue via `parseReviewTab`; tab change is a push (Back/Forward work); `setSearchParams({tab})` drops the previous tab's filters (no leak between tabs); old routes redirect with `replace`, other params kept, any `tab` param dropped (ReviewPage.tsx:54-63). |
-| Completeness | pass | AC-019.1, .2, .3 each have a named test; E22 and E23 covered. Role: routes keep `roles: ['PROJECT_MANAGER']` (routes.ts) as the spec names; legacy routes keep the same guard, so a non-PM is refused before any redirect. |
-| Correctness | pass | 458 tests in src/features/review, src/app, src/shared/auth pass (38 files); developer reports format, lint, typecheck, 2,231 tests, build pass. SSE: `useReviewQueueEvents` opens in the queue body only; the test shows the stream closes on leaving the queue tab, none opens on Expired or Needs update, a new one opens on Back to queue. |
-| Integration | pass | Inner pages are unchanged; they update the URL with `setSearchParams((current) => ...)` (useListSearchParams, history clearDates), so `tab` survives filter, sort and page changes. Edits in src/app and src/shared are the registration points only (see below). |
+| Functionality | pass | AC-019.1: four tabs in the order of the spec, `queue` first and default (`ReviewPage.tsx:25-56`); each body is the existing page, rendered only when active. AC-019.2: `handleTabChange` calls `setSearchParams({ tab }, { replace: false })`, so Back and Forward move between tabs (`:22-24`); `ReviewTabRedirect` puts `tab` first and appends every other parameter except an old `tab` (`:58-64`); the three legacy routes are lazy redirects (`routes.ts:13-30`). AC-019.3: `parseReviewTab` falls back to `queue` for null or unknown values (`:14-16`). |
+| Completeness | pass | The route table, menu, guard and landing tests name the new entry. Routes keep `roles: ['PROJECT_MANAGER']`, so the legacy routes are guarded before the redirect. E22 and E23 map to tests. The generated client and the OpenAPI do not change in this task. |
+| Correctness | pass | 204/204 targeted tests. Typecheck, eslint and prettier pass. |
+| Integration | pass | The inner pages change the URL through `setSearchParams((current) => …)` (`useListSearchParams`, History `clearDates`), so `tab` survives filter, sort and page changes. The queue stream (`useReviewQueueEvents`) lives in the queue body, so it closes when the tab changes (E23 test). `menu-config.ts` has one `REVIEW` entry shown to the Project Manager. |
 
-### Rule 10 / registration pattern
-- `shared/routing/paths.ts` (+1 line `review`) and `app/layout/menu-config.ts` follow the existing pattern (paths in one file, menu entries read `paths`). Both are named in the task's Files list. Needed.
-- `menu-config.ts` `REVIEW_LEGACY_PATHS` in `selectedMenuPath` is extra: the legacy routes redirect at once, so the highlight is only transient. Harmless, but not the minimum (issue 2).
-- App tests edited (menu-config, guards, host-routes, route-table, routes, global-errors) only for the new landing route; each still asserts what it asserted before (landing sends role to its screen; 401 gives Login with returnTo; role table). Page tests changed their URL to `/review?tab=...` and still check the same filter-reset and selection behaviour. `ReviewHistoryPage.test` now scopes the label lookup to the table because the tab label "History" is a second match; it checks the same thing.
+### Stage 1 — Spec compliance
+
+| # | Criterion | Status | Evidence |
+|---|-----------|--------|----------|
+| 1 | AC-019.1 | PASS | `ReviewPage.test.tsx` "opens Waiting for review by default and switches across Expired, Needs update and History tabs"; "denies /review to a TICKET_RESOLVER, ADMIN, EMPLOYEE without loading queue data" (3 roles); `menu-config.test.ts` |
+| 2 | AC-019.2 | PASS | "clears the previous tab filters and sort when switching tab"; "redirects old route … keeping its query parameters (E22)" (3 routes); "moves between tabs on Back and Forward and keeps the queue SSE open only on the queue tab (E23)" |
+| 3 | AC-019.3 | PASS | "opens Waiting for review when the URL names an unknown tab (E22)" |
 
 ## Traceability
 ```
-✓ AC-019.1  frontend/src/features/review/pages/ReviewPage.test.tsx
-✓ AC-019.2  frontend/src/features/review/pages/ReviewPage.test.tsx
-✓ AC-019.3  frontend/src/features/review/pages/ReviewPage.test.tsx
+  ✓ AC-019.1  frontend/src/features/review/pages/ReviewPage.test.tsx
+  ✓ AC-019.2  frontend/src/features/review/pages/ReviewPage.test.tsx
+  ✓ AC-019.3  frontend/src/features/review/pages/ReviewPage.test.tsx
 trace ticket-review (STORY-019): 3/3 acceptance criteria have a test
 ```
 
-## Issues (non-blocking)
-1. `frontend/src/shared/auth/landing.ts:7` — the Project Manager landing is still `paths.reviewQueue`, so "/" takes two hops (`/` → `/review-queue` → `/review?tab=queue`); the same legacy URL is used at `features/review/components/ReviewTicketDetail.tsx:64` (Back link) and `features/notifications/mocks/data.ts:20`. Works through the redirect; pointing them at `/review` is a small change but outside the task's Files list (landing.test.ts would change too), so decide with the code owner.
-2. `frontend/src/app/layout/menu-config.ts:100-114` — the legacy-path special case in `selectedMenuPath` is not needed once the redirect has run. Drop it, or keep it and accept the extra code.
-3. `frontend/src/app/router/host-routes.test.tsx:45-49` — waits for h1 "Review Queue", the title of the transient redirect route, then asserts the pathname; after the redirect the h1 reads "Review". It passes, but can race and no longer shows the landing screen. Wait for h1 "Review" or the tab instead.
-4. `ReviewPage.test.tsx` — no test that switching tabs clears the old tab's filters (e.g. `/review?tab=queue&departmentId=..` then Expired gives `?tab=expired`); the code does it, but it is unproven. The access test covers only TICKET_RESOLVER (Admin and Employee go through the same guard).
-5. The redirect drops the URL hash; `/review?tab=foo` keeps `tab=foo` in the URL while showing the queue (AC-019.3 only asks to open the queue). Acceptable.
+## Issues
+
+No Critical or High finding.
+
+1. **LOW (dead code, N2 of the earlier review): `selectedMenuPath` still special-cases the legacy paths.** `frontend/src/app/layout/menu-config.ts:105-119`. The legacy routes redirect at once, and nothing links to them now, so the branch (and `REVIEW_LEGACY_PATHS`) only covers a transient render. Fix: remove it, or keep it and say so in a comment.
+2. **LOW (test data): the History redirect case uses `decision=REJECT`, which is not a History decision.** `ReviewPage.test.tsx:138`. The enum value is `REJECTED`; the test only checks that parameters survive, but the History tab behind it receives an invalid filter. Fix: use `REJECTED`.
+3. **LOW (URL hygiene): an unknown tab stays in the URL and the redirect drops the hash.** `?tab=foo` shows the queue but keeps `tab=foo` (AC-019.3 only asks to open the queue); `ReviewTabRedirect` ignores `location.hash`. Optional: `replace` the URL with `?tab=queue` for an unknown value.
+4. **LOW (i18n): the tab labels are literal strings in `ReviewPage.tsx`.** The spec quotes them and they have no MSG ids; accepted.
+
+Assumptions made (no user available):
+- AC-019.2 asks for "the tab in the URL", not for the other parameters to survive a tab change, so clearing the previous tab's filters when switching is accepted (it is tested).
+- The Needs update tab body is covered in Task 29; here it is only checked that it mounts on `?tab=needs-update`.
 
 ## Test Report
-See `task-30-review-tabs-test-report.md`. `sdd.ts trace`: 3/3.
+See `task-30-review-tabs-test-report.md`. Summary: `ReviewPage.test.tsx` 10/10; `menu-config.test.ts` 11/11; `src/app/router` 127/127; `global-errors.test.tsx` 10/10; `landing.test.ts` 8/8; Expired, History, Queue and Queue recovery page tests 38/38; typecheck, eslint, prettier pass.

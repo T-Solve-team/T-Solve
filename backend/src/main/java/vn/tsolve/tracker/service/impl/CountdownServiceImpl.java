@@ -49,9 +49,12 @@ public class CountdownServiceImpl implements CountdownService {
     static final int PENDING_PAGE_SIZE = 200;
     static final Duration TICK_BUDGET = Duration.ofMinutes(10);
     static final Duration CLAIM_DURATION = Duration.ofMinutes(12);
+    static final Duration RETRY_STEP = Duration.ofMinutes(15);
+    static final int MAX_RETRY_STEPS = 16;
 
     private static final Logger log = LoggerFactory.getLogger(CountdownServiceImpl.class);
     private static final int HTTP_UNAUTHORIZED = 401;
+    private static final AutoClose AUTO_CLOSE_DISABLED = new AutoClose(false, 0, 0);
     private static final String STATE_PENDING = "PENDING";
     private static final String STATE_REMINDER_DUE = "REMINDER_DUE";
     private static final String STATE_CLOSE_DUE = "CLOSE_DUE";
@@ -173,7 +176,12 @@ public class CountdownServiceImpl implements CountdownService {
 
     private void recordSuspended(Instant now) {
         transactions.run(() -> {
-            CountdownPause pause = pauseRepository.findBySingletonTrue().orElseGet(CountdownPause::unpaused);
+            pauseRepository.insertSingletonIfMissing();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
+            if (current.isEmpty()) {
+                return;
+            }
+            CountdownPause pause = current.get();
             if (pause.markSuspended(now)) {
                 pauseRepository.save(pause);
             }
@@ -182,7 +190,12 @@ public class CountdownServiceImpl implements CountdownService {
 
     private void recordJiraLostAndClearSuspended(Instant now) {
         transactions.run(() -> {
-            CountdownPause pause = pauseRepository.findBySingletonTrue().orElseGet(CountdownPause::unpaused);
+            pauseRepository.insertSingletonIfMissing();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
+            if (current.isEmpty()) {
+                return;
+            }
+            CountdownPause pause = current.get();
             // Set jira_lost_at before clearing suspended_at so paused_since stays anchored at the first cause.
             boolean changed = pause.markJiraLost(now);
             if (pause.clearSuspended()) {
@@ -196,9 +209,14 @@ public class CountdownServiceImpl implements CountdownService {
 
     private void clearSuspendedWhileJiraLost() {
         transactions.run(() -> {
-            Optional<CountdownPause> current = pauseRepository.findBySingletonTrue();
-            if (current.isPresent() && current.get().clearSuspended()) {
-                pauseRepository.save(current.get());
+            pauseRepository.insertSingletonIfMissing();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
+            if (current.isEmpty()) {
+                return;
+            }
+            CountdownPause pause = current.get();
+            if (pause.clearSuspended()) {
+                pauseRepository.save(pause);
             }
         });
     }
@@ -294,109 +312,142 @@ public class CountdownServiceImpl implements CountdownService {
             Map<UUID, AutoClose> autoCloseCache,
             Instant startedAt,
             Instant now) {
-        List<SuggestionResult> dueRows =
-                suggestionResultRepository.findDueCountdowns(now, PageRequest.of(0, MAX_DUE_ROWS_PER_TICK));
+        PageRequest pageRequest = PageRequest.of(0, MAX_DUE_ROWS_PER_TICK);
+        List<SuggestionResult> page = suggestionResultRepository.findDueCountdowns(now, pageRequest);
         Instant claimedUntil = now.plus(CLAIM_DURATION);
         int handled = 0;
 
-        for (SuggestionResult row : dueRows) {
+        while (!page.isEmpty()) {
+            for (SuggestionResult row : page) {
+                if (handled >= MAX_DUE_ROWS_PER_TICK) {
+                    return;
+                }
+                if (Duration.between(startedAt, clock.instant()).compareTo(TICK_BUDGET) >= 0) {
+                    log.info("Countdown tick reached time budget after {} rows", handled);
+                    return;
+                }
+                if (row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
+                    try {
+                        suggestionResultRepository.stopRunningCountdown(row.getId());
+                    } catch (RuntimeException e) {
+                        log.warn(
+                                "Failed to stop answered countdown for {} ({})",
+                                row.getJiraIssueKey(),
+                                e.getClass().getSimpleName());
+                    }
+                    continue;
+                }
+
+                String issueKey = row.getJiraIssueKey();
+                AutoClose autoClose;
+                try {
+                    autoClose = autoCloseCache.computeIfAbsent(row.getProjectId(), ports::autoClose);
+                } catch (RuntimeException e) {
+                    autoCloseCache.put(row.getProjectId(), AUTO_CLOSE_DISABLED);
+                    log.warn(
+                            "Failed to read AutoClose setting for {} ({})",
+                            issueKey,
+                            e.getClass().getSimpleName());
+                    continue;
+                }
+                if (!autoClose.enabled()) {
+                    continue;
+                }
+
+                if (suggestionResultRepository.claimCountdown(row.getId(), row.getCountdownState(), now, claimedUntil)
+                        == 0) {
+                    continue;
+                }
+                handled++;
+
+                try {
+                    TrackerIssueState state = jira.issueState(account, issueKey);
+                    boolean stopped;
+                    try {
+                        stopped = stopCheck.check(row, state, account, now);
+                    } catch (JiraUnavailableException e) {
+                        // Design (STORY-018): stop-check outage only releases the claim;
+                        // attempts stay for reminder/close.
+                        safeReleaseClaim(row.getId(), issueKey);
+                        log.warn(
+                                "Countdown stop check deferred for {} (state {}, status {})",
+                                issueKey,
+                                row.getCountdownState(),
+                                e.getStatus() == 0 ? "none" : e.getStatus());
+                        continue;
+                    }
+                    if (stopped) {
+                        continue;
+                    }
+                    if (STATE_REMINDER_DUE.equals(row.getCountdownState())) {
+                        reminderStep.run(row, state, account, autoClose, workingHours, now);
+                    } else if (STATE_CLOSE_DUE.equals(row.getCountdownState())) {
+                        closeStep.run(row, state, account, now);
+                    }
+                } catch (JiraRejectedException e) {
+                    if (e.getStatus() == HTTP_UNAUTHORIZED) {
+                        pauseForJira401(row.getId(), now);
+                        log.warn("Countdown paused: Jira rejected {} with status 401", issueKey);
+                        return;
+                    }
+                    safeRecordAttemptAndBackOff(row, now);
+                    log.warn(
+                            "Countdown step rejected for {} (state {}, status {})",
+                            issueKey,
+                            row.getCountdownState(),
+                            e.getStatus());
+                } catch (JiraUnavailableException e) {
+                    safeRecordAttemptAndBackOff(row, now);
+                    log.warn(
+                            "Countdown step deferred for {} (state {}, status {})",
+                            issueKey,
+                            row.getCountdownState(),
+                            e.getStatus() == 0 ? "none" : e.getStatus());
+                } catch (RuntimeException e) {
+                    safeRecordAttemptAndBackOff(row, now);
+                    log.warn(
+                            "Countdown step failed for {} ({})",
+                            issueKey,
+                            e.getClass().getSimpleName());
+                }
+            }
+            if (page.size() < MAX_DUE_ROWS_PER_TICK || handled >= MAX_DUE_ROWS_PER_TICK) {
+                break;
+            }
             if (Duration.between(startedAt, clock.instant()).compareTo(TICK_BUDGET) >= 0) {
                 log.info("Countdown tick reached time budget after {} rows", handled);
                 break;
             }
-            if (row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
-                try {
-                    suggestionResultRepository.stopRunningCountdown(row.getId());
-                } catch (RuntimeException e) {
-                    log.warn(
-                            "Failed to stop answered countdown for {} ({})",
-                            row.getJiraIssueKey(),
-                            e.getClass().getSimpleName());
-                }
-                continue;
-            }
-            if (suggestionResultRepository.claimCountdown(row.getId(), row.getCountdownState(), now, claimedUntil)
-                    == 0) {
-                continue;
-            }
-            handled++;
-
-            String issueKey = row.getJiraIssueKey();
-            try {
-                AutoClose autoClose = autoCloseCache.computeIfAbsent(row.getProjectId(), ports::autoClose);
-                if (!autoClose.enabled()) {
-                    suggestionResultRepository.releaseClaim(row.getId());
-                    continue;
-                }
-
-                TrackerIssueState state = jira.issueState(account, issueKey);
-                boolean stopped;
-                try {
-                    stopped = stopCheck.check(row, state, account, now);
-                } catch (JiraUnavailableException e) {
-                    // Design (STORY-018): stop-check outage only releases the claim; attempts stay for reminder/close.
-                    safeReleaseClaim(row.getId(), issueKey);
-                    log.warn(
-                            "Countdown stop check deferred for {} (state {}, status {})",
-                            issueKey,
-                            row.getCountdownState(),
-                            e.getStatus() == 0 ? "none" : e.getStatus());
-                    continue;
-                }
-                if (stopped) {
-                    continue;
-                }
-                if (STATE_REMINDER_DUE.equals(row.getCountdownState())) {
-                    reminderStep.run(row, state, account, autoClose, workingHours, now);
-                } else if (STATE_CLOSE_DUE.equals(row.getCountdownState())) {
-                    closeStep.run(row, state, account, now);
-                }
-            } catch (JiraRejectedException e) {
-                if (e.getStatus() == HTTP_UNAUTHORIZED) {
-                    pauseForJira401(row.getId(), now);
-                    log.warn("Countdown paused: Jira rejected {} with status 401", issueKey);
-                    break;
-                }
-                safeRecordAttemptAndRelease(row.getId(), issueKey);
-                log.warn(
-                        "Countdown step rejected for {} (state {}, status {})",
-                        issueKey,
-                        row.getCountdownState(),
-                        e.getStatus());
-            } catch (JiraUnavailableException e) {
-                safeRecordAttemptAndRelease(row.getId(), issueKey);
-                log.warn(
-                        "Countdown step deferred for {} (state {}, status {})",
-                        issueKey,
-                        row.getCountdownState(),
-                        e.getStatus() == 0 ? "none" : e.getStatus());
-            } catch (RuntimeException e) {
-                safeReleaseClaim(row.getId(), issueKey);
-                log.warn(
-                        "Countdown step failed for {} ({})",
-                        issueKey,
-                        e.getClass().getSimpleName());
-            }
+            SuggestionResult last = page.get(page.size() - 1);
+            page = suggestionResultRepository.findDueCountdownsAfter(
+                    now, last.getCountdownDueAt(), last.getId(), pageRequest);
         }
     }
 
     private void pauseForJira401(UUID suggestionId, Instant now) {
         transactions.run(() -> {
-            suggestionResultRepository.releaseClaim(suggestionId);
-            CountdownPause pause = pauseRepository.findBySingletonTrue().orElseGet(CountdownPause::unpaused);
-            if (pause.markJiraLost(now)) {
-                pauseRepository.save(pause);
+            // Pause row is always locked before suggestion_result rows (same order as resumeAndShift).
+            pauseRepository.insertSingletonIfMissing();
+            Optional<CountdownPause> current = pauseRepository.findBySingletonTrueForUpdate();
+            if (current.isPresent()) {
+                CountdownPause pause = current.get();
+                if (pause.markJiraLost(now)) {
+                    pauseRepository.save(pause);
+                }
             }
+            suggestionResultRepository.releaseClaim(suggestionId);
         });
     }
 
-    private void safeRecordAttemptAndRelease(UUID suggestionId, String issueKey) {
+    private void safeRecordAttemptAndBackOff(SuggestionResult row, Instant now) {
+        int steps = Math.min(row.getCountdownAttempts() + 1, MAX_RETRY_STEPS);
+        Instant retryAt = now.plus(RETRY_STEP.multipliedBy(steps));
         try {
-            suggestionResultRepository.recordAttemptAndRelease(suggestionId);
+            suggestionResultRepository.recordAttemptAndHoldUntil(row.getId(), retryAt);
         } catch (RuntimeException e) {
             log.warn(
                     "Failed to record countdown attempt for {} ({})",
-                    issueKey,
+                    row.getJiraIssueKey(),
                     e.getClass().getSimpleName());
         }
     }

@@ -1,7 +1,7 @@
 # Staging deploy (one VPS, Docker Compose)
 
-One Compose project runs everything: Caddy (HTTPS), Postgres (pgvector), Redis, Keycloak, the backend (web), the
-worker and the web app. Ollama and Docling run on a separate GPU server, reached through the `gpu-tunnel` service
+One Compose project runs everything: Caddy (HTTPS), Postgres (pgvector), Redis, Garage (file storage), Keycloak, the
+backend (web), the worker and the web app. Ollama and Docling run on a separate GPU server, reached through the `gpu-tunnel` service
 (SSH). Only Caddy faces the internet (80, 443). Files:
 
 | File | What |
@@ -11,15 +11,17 @@ worker and the web app. Ollama and Docling run on a separate GPU server, reached
 | `caddy/Caddyfile` | hosts and routing |
 | `keycloak/staging/` | realm files and the Google redirect URIs (`README.md`) |
 | `postgres/init/10-tsolve-dbs.sh` | idempotently creates the roles, databases, `tsolve_template` and `CONNECT` revokes (initdb and `db-init`) |
+| `garage/garage.toml` | Garage settings, local and staging (no secret in it) |
+| `scripts/garage-init.sh` | idempotently makes the node layout, the private bucket and its read/write key (`garage-init`) |
 | `scripts/registry-adopt-workspace.sh` | adopts the existing Workspace into the Tenant Registry |
 | `scripts/seed-first-admin.sh` | creates the first admin Account |
 
 Hosts (all under `TSOLVE_DOMAIN`): `<slug>.<domain>` (company site and `/api`), `admin.<domain>` (Platform Console and
 `/api`), `login.<domain>` (Keycloak, `/admin` blocked), `api.<domain>` (Jira app and health only).
 
-Sizing: the memory limits add up to about 6.5 GB (db 2g, keycloak 1.5g, backend 1.5g, worker 1g, redis 192m,
-caddy 128m, web 64m, gpu-tunnel 64m); with the `local-ai` profile Ollama adds 6g, meant for a 16 GB box. Change them
-in the env file (`*_MEM_LIMIT`).
+Sizing: the memory limits add up to about 6.7 GB (db 2g, keycloak 1.5g, backend 1.5g, worker 1g, garage 256m, redis
+192m, caddy 128m, web 64m, gpu-tunnel 64m); with the `local-ai` profile Ollama adds 6g, meant for a 16 GB box. Change
+them in the env file (`*_MEM_LIMIT`; Redis and Garage also have `REDIS_CPUS` and `GARAGE_CPUS`).
 
 ## 1. Prerequisites
 
@@ -61,12 +63,20 @@ dc() { docker compose -f infra/compose.staging.yml --env-file "${TSOLVE_ENV_FILE
 
 ## 4. Start
 
+On a new server, first create Garage's two volumes (`compose.staging.yml` does not create them, so a missing one stops
+`up` instead of starting an empty store). A server that already runs Garage follows section 14 instead.
+
+```bash
+docker volume create tsolve-staging_garage-meta
+docker volume create tsolve-staging_garage-data
+```
+
 ```bash
 dc up -d --build --wait
 ```
 
 The first run builds the backend and the web image (several minutes) and starts the services in order: db, redis,
-keycloak (imports both realms), backend (runs Liquibase), worker. `--wait` returns when every service is healthy.
+garage (then `garage-init`), keycloak (imports both realms), backend (runs Liquibase), worker. `--wait` returns when every service is healthy.
 `dc ps` shows the state.
 
 The databases, roles, `tsolve_template` (with `pgvector`) and `CONNECT` revokes are created by
@@ -90,6 +100,17 @@ and `TSOLVE_DEMO_WORKSPACE_ID` is set in `/srv/tsolve/staging/.env`, adopt the e
 when present (never typed by hand). Locally, `docker-compose.yml` has no `backend` container yet, so point the same
 script at a compose file with `db` and `backend` services and an env file holding `CATALOG_SECRET_KEY` and the other
 required variables: `TSOLVE_COMPOSE_FILE=<compose-file> TSOLVE_ENV_FILE=<env-file> infra/scripts/registry-adopt-workspace.sh`.
+
+### New server (an empty volume)
+
+With tenant routing on, nothing migrates `DB_NAME` before it has a Registry row, so go in this order:
+
+1. `dc up -d --wait db`, then `dc up db-init` (creates `DB_NAME`, owned by `DB_MIGRATION_USER`).
+2. `dc up -d --build --wait backend` (creates `tenant_workspace` in the Registry database).
+3. `infra/scripts/registry-adopt-workspace.sh`: it migrates `DB_NAME`, writes `tenant_identity`, takes `DB_USER`'s writes
+   on it away and adds the Registry row. It needs `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`. If it stops part-way,
+   run it again. No restart is needed.
+4. Create the first admin (section 6), then start the rest with `dc up -d --build --wait`.
 
 ### Tenant routing: once, before and after the deploy that turns it on (KAN-254)
 
@@ -141,6 +162,151 @@ dc exec worker wget -qO- http://127.0.0.1:8080/actuator/health
 
 To roll back, redeploy the previous version: the SHA in the `previous:` line of `/srv/tsolve/staging/deploy.log` (section
 12, "Redeploy or roll back").
+
+### Workspace database ownership: once, before the deploy that migrates as the owner role (KAN-255)
+
+The new backend migrates every Workspace database as `DB_MIGRATION_USER`. bluefin's database (`DB_NAME`) is owned by
+`DB_USER`, so without this step the backend does not start. The step makes the owner role own the database and its
+objects and leaves `DB_USER` with read and write access.
+
+**It also turns the row guard on for bluefin.** A table's owner skips the row policies; `DB_USER` no longer will. So the
+step writes bluefin's Registry id into `tenant_identity`, without which the app would see no row.
+
+Run it **just before the merge** (CD deploys every merge), at a quiet time. From the step until the new backend is up,
+**do not restart or recreate `backend`** (no `dc up`, no reboot): the old version migrates as `DB_USER`, which can no
+longer do that, so it would not start. If the merge is put off, undo the step.
+
+It needs `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD` in the env file and in the `db` container (section 4), and the
+`dc` shorthand of section 3. The commands read every name and password inside the `db` container.
+
+1. Back up the database (the dump holds personal data; delete it once the deploy is accepted):
+
+   ```bash
+   (umask 077; dc exec -T db sh -c 'pg_dump -Fc "$DB_NAME"' > /srv/tsolve/staging/before-kan255.dump)
+   ```
+
+2. Check, changing nothing:
+
+   ```bash
+   dc exec -T db sh -s <<'EOF'
+   set -eu
+   q() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
+   echo "databases owned by DB_USER:"
+   q -d postgres -c "SELECT datname FROM pg_database WHERE pg_get_userbyid(datdba) = '$DB_USER'"
+   echo "Registry rows (id|db_name|db_user):"
+   q -d "$REGISTRY_DB_NAME" -c "SELECT workspace_id, db_name, db_user FROM tenant_workspace"
+   echo "tenant_identity:"
+   q -d "$DB_NAME" -c "SELECT tenant_id FROM tenant_identity"
+   echo "accounts:"
+   q -d "$DB_NAME" -c "SELECT count(*) FROM app_user"
+   echo "owner login:"
+   PGPASSWORD="$DB_MIGRATION_PASSWORD" q -h db -U "$DB_MIGRATION_USER" -d postgres -c "SELECT current_user"
+   EOF
+   ```
+
+   Go on only if: the first list is `DB_NAME` alone; there is one Registry row, with `db_name` = `DB_NAME` and
+   `db_user` = `DB_USER`; `tenant_identity` is empty or equals that row's id; and the owner login prints the owner role
+   (if it fails, the password in the env file is not the role's: section 4). Note the number of accounts.
+
+3. Hand over. It is one transaction: on any error nothing changes, and it is safe to run again.
+
+   ```bash
+   dc exec -T db sh -s <<'EOF'
+   set -eu
+   ws="$(psql -X -v ON_ERROR_STOP=1 -Atq -d "$REGISTRY_DB_NAME" -v db="$DB_NAME" <<'SQL'
+   SELECT workspace_id FROM tenant_workspace WHERE db_name = :'db';
+   SQL
+   )"
+   psql -X -v ON_ERROR_STOP=1 -1 -d "$DB_NAME" \
+     -v db="$DB_NAME" -v run="$DB_USER" -v own="$DB_MIGRATION_USER" -v ws="$ws" <<'SQL'
+   SET lock_timeout = '10s';
+   ALTER DATABASE :"db" OWNER TO :"own";
+   -- Tables, views and sequences (a column's own sequence follows its table), then routines and types
+   SELECT format('ALTER TABLE %s OWNER TO %I', c.oid::regclass, :'own') FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = :'run'::regrole
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+      AND NOT (c.relkind = 'S' AND EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass
+               AND d.objid = c.oid AND d.deptype IN ('a', 'i')))
+   \gexec
+   SELECT format('ALTER ROUTINE %s OWNER TO %I', p.oid::regprocedure, :'own') FROM pg_proc p
+    WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = :'run'::regrole
+   \gexec
+   SELECT format('ALTER TYPE %s OWNER TO %I', t.oid::regtype, :'own') FROM pg_type t
+    WHERE t.typnamespace = 'public'::regnamespace AND t.typowner = :'run'::regrole AND t.typtype IN ('e', 'd')
+   \gexec
+   -- What a provisioned Workspace's runtime user has
+   GRANT CONNECT ON DATABASE :"db" TO :"run";
+   GRANT USAGE ON SCHEMA public TO :"run";
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"run";
+   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"run";
+   ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"run";
+   ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO :"run";
+   INSERT INTO tenant_identity (tenant_id) VALUES (:'ws'::uuid) ON CONFLICT (singleton) DO NOTHING;
+   REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON tenant_identity FROM :"run";
+   -- Stops with "division by zero" (and changes nothing) when tenant_identity holds another id
+   SELECT 1 / count(*) AS identity_ok FROM tenant_identity WHERE tenant_id = :'ws'::uuid;
+   SQL
+   EOF
+   ```
+
+4. Verify:
+
+   ```bash
+   dc exec -T db sh -s <<'EOF'
+   set -eu
+   q() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
+   ws="$(q -d "$DB_NAME" -c "SELECT tenant_id FROM tenant_identity")"
+   echo "database owner:"
+   q -d postgres -c "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$DB_NAME'"
+   echo "objects still owned by DB_USER:"
+   q -d "$DB_NAME" -c "SELECT (SELECT count(*) FROM pg_class WHERE pg_get_userbyid(relowner) = '$DB_USER')
+     + (SELECT count(*) FROM pg_proc WHERE pg_get_userbyid(proowner) = '$DB_USER')"
+   echo "owner connects:"
+   PGPASSWORD="$DB_MIGRATION_PASSWORD" q -h db -U "$DB_MIGRATION_USER" -d "$DB_NAME" -c "SELECT current_user"
+   echo "accounts DB_USER sees without, then with, the Workspace id:"
+   PGPASSWORD="$DB_PASSWORD" q -h db -U "$DB_USER" -d "$DB_NAME" -c "SELECT count(*) FROM app_user"
+   PGOPTIONS="-c app.tenant_id=$ws" PGPASSWORD="$DB_PASSWORD" \
+     q -h db -U "$DB_USER" -d "$DB_NAME" -c "SELECT count(*) FROM app_user"
+   EOF
+   ```
+
+   Expected: the owner role; `0`; the owner role; `0`; then the number of accounts from step 2. Then sign in on bluefin
+   and open a list that has data. After the merge, check the backend and the worker as in the KAN-254 block above.
+
+**Undo** (also before rolling back to a version older than this change, which migrates as `DB_USER`): give everything in
+this database back, then redeploy the previous version if the new one is already deployed. The `tenant_identity` row
+stays; `DB_USER` owns the tables again, so the row guard no longer applies to it. Do not use `REASSIGN OWNED BY` the
+owner role: it would also take away every other Workspace's database.
+
+```bash
+dc exec -T db sh -s <<'EOF'
+set -eu
+psql -X -v ON_ERROR_STOP=1 -1 -d "$DB_NAME" -v db="$DB_NAME" -v run="$DB_USER" -v own="$DB_MIGRATION_USER" <<'SQL'
+SET lock_timeout = '10s';
+ALTER DATABASE :"db" OWNER TO :"run";
+SELECT format('ALTER TABLE %s OWNER TO %I', c.oid::regclass, :'run') FROM pg_class c
+ WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = :'own'::regrole
+   AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+   AND NOT (c.relkind = 'S' AND EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass
+            AND d.objid = c.oid AND d.deptype IN ('a', 'i')))
+\gexec
+SELECT format('ALTER ROUTINE %s OWNER TO %I', p.oid::regprocedure, :'run') FROM pg_proc p
+ WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = :'own'::regrole
+\gexec
+SELECT format('ALTER TYPE %s OWNER TO %I', t.oid::regtype, :'run') FROM pg_type t
+ WHERE t.typnamespace = 'public'::regnamespace AND t.typowner = :'own'::regrole AND t.typtype IN ('e', 'd')
+\gexec
+GRANT CONNECT ON DATABASE :"db" TO :"run";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM :"run";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public REVOKE USAGE, SELECT ON SEQUENCES FROM :"run";
+SQL
+EOF
+```
+
+`scripts/seed-first-admin.sh` and `scripts/registry-adopt-workspace.sh` work before and after the hand-over: they
+connect as `DB_USER` and name the Workspace (`TSOLVE_DEMO_WORKSPACE_ID`) for the row guard. Use the versions of this
+change; the older ones are refused or copy no Jira site after the hand-over. This step does not cover a new server (an
+empty volume): see "New server" above.
 
 ## 5. AI: the GPU server
 
@@ -195,7 +361,8 @@ dc --profile models run --rm ollama-pull
 
 ## 6. Create the first admin
 
-Accounts are never created by sign-in. Set `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_NAME` in the env file, then:
+Accounts are never created by sign-in. Set `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_NAME` in the env file (the script also
+reads `TSOLVE_DEMO_WORKSPACE_ID` there), then:
 
 ```bash
 infra/scripts/seed-first-admin.sh
@@ -218,6 +385,8 @@ dc ps                                                                      # eve
 Then open `https://<slug>.<domain>` and sign in with the first admin's Google account.
 
 ## 8. Update
+
+**A server that ran Garage before KAN-249: do the one-time switch of section 14 first.** Until then, run no plain `dc up`.
 
 ```bash
 git pull
@@ -375,9 +544,13 @@ Rollout of the BUG-207 change (the own `DOCKER_CONFIG` and the `docker config` s
 ### "Manual step needed" warning
 
 Backend, worker and web are deployed (the new compose file applies to them), but `compose.staging.yml` (for the other
-services), a `keycloak/(staging/)realm-*.json` file, `keycloak/themes/` or `postgres/init/` changed and CD did not apply
-it. With no valid `DEPLOYED` file the warning lists every such file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`) and apply
-it by hand as in sections 4, 8 and 10 (for the compose file, `dc up -d --wait`; a realm file needs a realm reset).
+services), a `keycloak/(staging/)realm-*.json` file, `keycloak/themes/`, `postgres/init/`, `garage/` or
+`scripts/garage-init.sh` changed and CD did not apply it. With no valid `DEPLOYED` file the warning lists every such
+file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`) and apply it by hand as in sections 4,
+8 and 10 (for the compose file, `dc up -d --wait`; a realm file needs a realm reset; after a change to `garage/` or
+`garage-init.sh`, `dc up -d --force-recreate --wait garage` and `dc run --rm garage-init`). Until the one-time switch of
+section 14 is done, run no `dc up` that can reach `garage` (also `dc up -d backend worker`, which starts it as a
+dependency).
 
 ## 13. Monitoring (Prometheus, Alloy, Grafana)
 
@@ -407,12 +580,76 @@ published).
    # Wait for the resolved message in the alert channel, then check `dc ps` shows redis healthy.
    ```
 
+## 14. Garage: the one-time switch to `compose.staging.yml` (KAN-249)
+
+**Until this switch is done, run no plain `dc up`** (section 8's update and section 5's `dc up -d backend worker`
+included): it reaches `garage` and would skip the checks below.
+
+For the server that runs Garage from `/srv/tsolve/staging/garage/compose.garage.yml`. The new `garage` service reuses
+its two volumes, its key and its bucket. **Never `down -v`, never `docker rm -v`, never `docker volume rm`, and no
+`--remove-orphans` before the old container is gone.**
+
+**Before the merge**, add to `/srv/tsolve/staging/.env` (CD fails on a missing name or an empty required value):
+`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `GARAGE_METRICS_TOKEN`, `GARAGE_CAPACITY`, `GARAGE_MEM_LIMIT`,
+`GARAGE_CPUS`, `REDIS_CPUS` and the `FILE_STORAGE_*` names of `staging.env.example` that are not there yet. Copy the
+server's current rpc secret (`rpc_secret`), access key, secret and bucket; never generate new ones for these. The old
+setup has no admin API, so generate `GARAGE_ADMIN_TOKEN` and `GARAGE_METRICS_TOKEN` (`openssl rand -hex 32` each).
+`FILE_STORAGE_ENDPOINT` is `http://garage:3900`, the name of the new service.
+
+**After the merge**, checks first (they change nothing in Docker or the store):
+
+```bash
+cd /srv/tsolve/src
+docker volume ls | grep garage          # tsolve-staging_garage-meta and tsolve-staging_garage-data
+docker ps --format '{{.Names}}  {{.Image}}' | grep garage                      # <old> = the old container's name
+docker inspect -f '{{range .Mounts}}{{.Name}} {{.Destination}}{{println}}{{end}}' <old>
+docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' <old>   # tsolve-staging
+# Keep the rights as they are now (mode 600; the secret key is not printed without --show-secret)
+(umask 077; { docker exec <old> /garage key info <FILE_STORAGE_ACCESS_KEY>
+  docker exec <old> /garage bucket info <FILE_STORAGE_BUCKET>; } > /srv/tsolve/staging/garage/before-switch.txt)
+cat /srv/tsolve/staging/garage/before-switch.txt                              # note whether website access is on
+```
+
+Stop and ask when: a volume name differs or is not mounted at `/var/lib/garage/meta` / `data`; the old image is newer
+than the one in `compose.staging.yml`; or the key has rights on **another** bucket (`garage-init` removes them, and
+something else may use them). Owner on `FILE_STORAGE_BUCKET`, `createBucket` and website access are removed on purpose.
+
+Switch (file access is down for about a minute):
+
+```bash
+docker stop <old> && docker rm <old>    # the container only; its volumes stay
+dc up -d --wait garage
+dc run --rm garage-init                 # prints what it changed; it must end with "done"
+dc up -d --wait --no-deps redis         # applies REDIS_CPUS; sessions stay on redis-data
+dc up -d --wait --no-deps backend worker
+```
+
+Check: `dc ps` shows `garage`, `redis`, `backend` and `worker` healthy, `dc exec garage /garage bucket info
+<FILE_STORAGE_BUCKET>` shows the old objects, and a file stored before the switch still opens in the web app. Then
+reinstall the deploy script (section 12, "When the script changes"). If `garage-init` fails, nothing in the store was
+deleted: fix the env value it names and run it again, or go back to the old Garage (if the checks printed another
+project name than `tsolve-staging`, use that one after `-p`):
+
+```bash
+dc rm -sf garage                        # the new container only; the volumes stay
+# The old file is an override, not a whole project: the piped lines give it the `backend` image and the network it expects
+printf 'services:\n  backend:\n    image: tsolve-backend:staging\nnetworks:\n  tsolve:\n' |
+  docker compose -p tsolve-staging -f - -f /srv/tsolve/staging/garage/compose.garage.yml up -d --no-deps garage
+```
+
+Do not add `compose.staging.yml` to that command: it would mix the new `garage` settings into the old container.
+Compose may warn about orphan containers (the other services): leave them.
+
+Rights that `garage-init` already removed do not come back with this: restore them by hand from
+`/srv/tsolve/staging/garage/before-switch.txt`.
+
 ---
 
 ## Local development (data plane)
 
-The local PostgreSQL stack lives in `docker-compose.yml` (no published port on `db`) plus `compose.host-dev.yml` (publishes
-`127.0.0.1:5432` for a backend running on the host). `.env.example` turns `compose.host-dev.yml` on by default through
+The local data plane (PostgreSQL, Redis, Garage) lives in `docker-compose.yml` (no published port on `db`, `redis` or
+`garage`) plus `compose.host-dev.yml` (publishes `127.0.0.1:5432`, `:6379` and the Garage S3 port `:3900` for a backend
+running on the host; never the Garage admin or RPC port). `.env.example` turns `compose.host-dev.yml` on by default through
 `COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml` and `COMPOSE_PATH_SEPARATOR=:` (the same two lines work on Windows
 and elsewhere). Remove `compose.host-dev.yml` from `COMPOSE_FILE` when every service runs inside Docker.
 
@@ -421,18 +658,28 @@ and elsewhere). Remove `compose.host-dev.yml` from `COMPOSE_FILE` when every ser
 ```bash
 cp .env.example .env                    # fill in the variables below (never commit .env)
 docker compose up -d db db-init         # PostgreSQL + roles, databases, tsolve_template (pgvector) and CONNECT revokes
+docker compose up -d redis garage garage-init    # sessions and file storage
 ```
 
-To also start Redis and local Keycloak (with fake Google):
+Compose reads the whole file, so every required variable below must be set even to start `db` alone. The commands that
+generate the Garage and file storage values are in the root [README step 0](../README.md#run-locally).
+
+For a backend on the host set `FILE_STORAGE_ENDPOINT=http://localhost:3900` and `FILE_STORAGE_PUBLIC_URL_PATTERN` (see
+`.env.example`).
+
+To also start local Keycloak (with fake Google):
 
 ```bash
 docker compose up -d db db-init redis keycloak fake-google
 ```
 
-Check the result in `psql`:
+Check the result: the databases in `psql`, `redis` and `garage` healthy and `garage-init` exited 0, and the bucket:
 
 ```bash
 docker compose exec db psql -U postgres -c '\l' -c '\du'
+docker compose ps -a redis garage garage-init
+docker compose logs garage-init
+docker compose exec garage /garage bucket info tsolve-files      # your FILE_STORAGE_BUCKET
 ```
 
 ### One-time reset for an existing local volume
@@ -447,17 +694,35 @@ docker compose up -d db db-init
 
 Local data is lost and Keycloak imports both realms again. **A server volume is never reset.**
 
+The same one-time reset is needed for a volume from before KAN-255, where `DB_USER` still owns `DB_NAME`: `db-init`
+never changes the owner of an existing database, and the backend now migrates (and with `dev` also connects) as
+`DB_MIGRATION_USER`, which cannot connect to that database.
+
+### Which database user the backend uses
+
+- With the `dev` profile it connects as the owner role (`DB_MIGRATION_*`), which owns the tables and so skips the row
+  guard.
+- Without `dev` it connects as `DB_USER` and only Liquibase uses the owner role. Without tenant routing `DB_USER` sees
+  no row, so use `dev` or turn routing on.
+
 **Rule:** any realm change goes into `infra/keycloak/realm-*.json`, never only into the local database, so recreating the
 volume always reproduces the same Keycloak setup.
 
-### Local PostgreSQL variables (`.env`)
+### Local data plane variables (`.env`)
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | Enables `compose.host-dev.yml` (`127.0.0.1:5432`) by default | `docker-compose.yml:compose.host-dev.yml` · `:` |
+| `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | Enables `compose.host-dev.yml` (`127.0.0.1:5432`, `6379`, `3900`) by default | `docker-compose.yml:compose.host-dev.yml` · `:` |
+| `REDIS_PASSWORD` | Redis password (no spaces, no `$`) | required |
+| `GARAGE_RPC_SECRET` | Garage's internal secret (`garage` only) | required |
+| `GARAGE_ADMIN_TOKEN` | Garage Admin API (`garage` and `garage-init`; never the backend) | required |
+| `GARAGE_METRICS_TOKEN` | Protects Garage's `/metrics` (no published port) | required |
+| `GARAGE_CAPACITY` | Size of the node layout, read only while the node has none | `1G` |
+| `FILE_STORAGE_ACCESS_KEY`, `FILE_STORAGE_SECRET_KEY` | The key `garage-init` imports; read and write on the bucket only | required |
+| `FILE_STORAGE_BUCKET` | The private bucket `garage-init` creates | required |
 | `POSTGRES_PASSWORD` | Superuser `postgres` password (used by `db` and `db-init` only) | required |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | Owner role (`LOGIN`, `CREATEDB`, `CREATEROLE`, no superuser/`BYPASSRLS`) | required |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | App database and its non-privileged owner user | required |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | App database (owned by the owner role) and its non-privileged runtime user | required |
 | `KEYCLOAK_DB_NAME`, `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD` | Keycloak database and user | `keycloak` · `keycloak` · required |
 | `JOBS_DB_NAME`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | JobRunr database and user | `tsolve_local_jobs` · required · required |
 | `REGISTRY_DB_NAME`, `REGISTRY_DB_USER`, `REGISTRY_DB_PASSWORD` | Tenant Registry database and its owner user | `tsolve_local_registry` · required · required |

@@ -71,13 +71,47 @@ services:
     command: redis-server --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env} --appendonly yes --maxmemory-policy noeviction
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD}
-    ports:
-      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # S3-compatible file storage, one node. The S3 port is published only by compose.host-dev.yml.
+  garage:
+    image: dxflrs/garage:v2.5.0
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?set GARAGE_RPC_SECRET in .env}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN in .env}
+      GARAGE_METRICS_TOKEN: ${GARAGE_METRICS_TOKEN:?set GARAGE_METRICS_TOKEN in .env}
+    volumes:
+      - ./infra/garage/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      # The image holds only the /garage binary
+      test: ["CMD", "/garage", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # One-shot on every `up`: node layout, private bucket and the bucket-limited access key; changes only what differs.
+  garage-init:
+    image: curlimages/curl:8.11.1
+    depends_on:
+      garage:
+        condition: service_healthy
+    environment:
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN in .env}
+      GARAGE_CAPACITY: ${GARAGE_CAPACITY:-1G}
+      FILE_STORAGE_ACCESS_KEY: ${FILE_STORAGE_ACCESS_KEY:?set FILE_STORAGE_ACCESS_KEY in .env}
+      FILE_STORAGE_SECRET_KEY: ${FILE_STORAGE_SECRET_KEY:?set FILE_STORAGE_SECRET_KEY in .env}
+      FILE_STORAGE_BUCKET: ${FILE_STORAGE_BUCKET:?set FILE_STORAGE_BUCKET in .env}
+    volumes:
+      - ./infra/scripts/garage-init.sh:/garage-init.sh:ro
+    entrypoint: ["sh", "/garage-init.sh"]
 
   # Local Keycloak (dev mode, http). The realm is imported at start; the issuer is ${TSOLVE_LOGIN_ORIGIN}/realms/tsolve.
   keycloak:
@@ -130,3 +164,6 @@ services:
 
 volumes:
   tsolve-db-data:
+  redis-data:
+  garage-meta:
+  garage-data:

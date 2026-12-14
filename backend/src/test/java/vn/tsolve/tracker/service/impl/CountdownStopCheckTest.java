@@ -252,7 +252,7 @@ class CountdownStopCheckTest {
         countdown.tick(tick1);
 
         verify(suggestionResultRepository).releaseClaim(SUGGESTION_ID);
-        verify(suggestionResultRepository, never()).recordAttemptAndRelease(any());
+        verify(suggestionResultRepository, never()).recordAttemptAndHoldUntil(any(), any());
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verifyNoInteractions(recorder, reminderStep, closeStep);
 

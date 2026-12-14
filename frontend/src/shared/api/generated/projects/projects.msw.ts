@@ -72,7 +72,7 @@ export const getCreateProjectResponseMock = (
   faker.helpers.arrayElement([
     {
       projectId: faker.string.uuid(),
-      departmentId: faker.string.uuid(),
+      departmentId: faker.helpers.arrayElement([faker.string.uuid(), null]),
       jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
       doneStatusIds: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -84,7 +84,7 @@ export const getCreateProjectResponseMock = (
     },
     {
       projectId: faker.string.uuid(),
-      departmentId: faker.string.uuid(),
+      departmentId: faker.helpers.arrayElement([faker.string.uuid(), null]),
       jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
       doneStatusIds: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -133,7 +133,10 @@ export const getGetProjectResponseMock = (
 ): ProjectSummaryResponse => ({
   id: faker.string.uuid(),
   jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  departmentName: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  departmentName: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
   projectManagerName: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,

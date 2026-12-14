@@ -1055,7 +1055,7 @@ export const getAssignUpdateUrl = () => {
 };
 
 /**
- * Sets update_assignee_id on the Ticket (replacing any earlier assignee) and records one ASSIGN_UPDATE audit
+ * Sets update_assignee_id on the Ticket (replacing any earlier assignee) and records one UPDATE_ASSIGNED audit
  * entry. Checked in order: 401 unauthenticated, 404 MSG04 missing in this Workspace, 403 MSG08 unmanaged Project
  * or non-Project Manager, 409 MSG06 Ticket not in NEEDS_UPDATE, 400 MSG06 invalid input or assignee not allowed
  * by D-R6. On any refusal nothing is stored.

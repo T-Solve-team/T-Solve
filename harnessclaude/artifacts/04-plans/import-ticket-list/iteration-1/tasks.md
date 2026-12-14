@@ -538,11 +538,11 @@ Run `npm run generate:api`; add MSW handlers in `mocks/`.
 
 **Story:** STORY-018
 **Feature:** ai-fill-schema
-**Description:** Changeset `080-ticket-import-ai-fill.sql` (preview: status, done, total, run id, updated at; row: status, `ai_drafted`,
+**Description:** Changeset `084-ticket-import-ai-fill.sql` (preview: status, done, total, run id, updated at; row: status, `ai_drafted`,
 `opened`, `ai_checked`, `ai_findings` jsonb). Entity methods of the design. The existing Solution save clears the AI marks (AC-018.12);
 `markOpened` only on an AI-drafted row (AC-018.13); deleting a preview deletes the marks and findings (AC-018.16).
 **Files:**
-- Create: `backend/src/main/resources/db/changelog/changes/080-ticket-import-ai-fill.sql`, `ticket/dto/AiFinding.java`
+- Create: `backend/src/main/resources/db/changelog/changes/084-ticket-import-ai-fill.sql`, `ticket/dto/AiFinding.java`
 - Modify: `db.changelog-master.xml`, `ticket/entity/ImportPreview.java`, `ticket/entity/ImportPreviewRow.java`
 - Test: `ImportPreviewRowTest` (AC-018.5 rule, AC-018.12, AC-018.13), `AiFillIT` (AC-018.16, changeset applies on existing rows)
 **Dependencies:** none

@@ -416,7 +416,7 @@ class NeedsUpdateApiIT {
     }
 
     @Test
-    void listsEligibleAssigneesAssignsReplacesAuditsAndExposesOnDetail_AC_018_2() throws Exception {
+    void listsEligibleAssigneesAssignsReplacesAuditsAndExposesOnDetail_AC_018_2_BUG_461() throws Exception {
         JdbcTemplate acme = TwoTenantDatabases.tenantA();
         UUID ticketId = ticket(acme, OPS, "NU-201", "VPN fix", "NEEDS_UPDATE", "SOLUTION_FORM", 1, null);
         decision(acme, ticketId, null, "NEEDS_UPDATE", "Reported", NOW.minus(Duration.ofHours(2)));
@@ -442,7 +442,7 @@ class NeedsUpdateApiIT {
         assertThat(assigneeOf(acme, ticketId)).isEqualTo(RESOLVER_OPS);
         verify(audit)
                 .record(
-                        eq(AuditAction.ASSIGN_UPDATE),
+                        eq(AuditAction.UPDATE_ASSIGNED),
                         eq("TICKET"),
                         eq(ticketId),
                         eq(Map.of("assigneeId", RESOLVER_OPS)));
@@ -457,7 +457,7 @@ class NeedsUpdateApiIT {
         assertThat(assigneeOf(acme, ticketId)).isEqualTo(NAMELESS_RESOLVER);
         verify(audit)
                 .record(
-                        eq(AuditAction.ASSIGN_UPDATE),
+                        eq(AuditAction.UPDATE_ASSIGNED),
                         eq("TICKET"),
                         eq(ticketId),
                         eq(Map.of("assigneeId", NAMELESS_RESOLVER)));
@@ -507,7 +507,7 @@ class NeedsUpdateApiIT {
         assertThat(assigneeOf(acme, ticketId)).isEqualTo(OTHER_DEPT_RESOLVER);
         verify(audit)
                 .record(
-                        eq(AuditAction.ASSIGN_UPDATE),
+                        eq(AuditAction.UPDATE_ASSIGNED),
                         eq("TICKET"),
                         eq(ticketId),
                         eq(Map.of("assigneeId", OTHER_DEPT_RESOLVER)));

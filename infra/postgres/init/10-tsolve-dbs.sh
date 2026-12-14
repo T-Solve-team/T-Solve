@@ -87,15 +87,16 @@ SQL
     unset TSOLVE_ROLE_PW
 }
 
-ensure_db() { # db_name owner_role
+ensure_db() { # db_name owner_role connect_user; an existing database keeps its owner
     db_name="$1"
     owner_role="$2"
+    connect_user="$3"
     if ! exists_db "$db_name"; then
-        psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbname="$db_name" -v dbuser="$owner_role" <<'SQL' >/dev/null
-CREATE DATABASE :"dbname" OWNER :"dbuser";
+        psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbname="$db_name" -v dbowner="$owner_role" <<'SQL' >/dev/null
+CREATE DATABASE :"dbname" OWNER :"dbowner";
 SQL
     fi
-    psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbname="$db_name" -v dbuser="$owner_role" <<'SQL' >/dev/null
+    psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbname="$db_name" -v dbuser="$connect_user" <<'SQL' >/dev/null
 REVOKE CONNECT ON DATABASE :"dbname" FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"dbname" TO :"dbuser";
 SQL
@@ -113,11 +114,12 @@ psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbuser="$REGISTRY_DB_USER" <<'SQ
 GRANT pg_read_all_stats TO :"dbuser";
 SQL
 
-# 2. Service databases (each owned by its own user, CONNECT isolated from PUBLIC)
-ensure_db "$DB_NAME" "$DB_USER"
-ensure_db "$KEYCLOAK_DB_NAME" "$KEYCLOAK_DB_USER"
-ensure_db "$JOBS_DB_NAME" "$JOBS_DB_USER"
-ensure_db "$REGISTRY_DB_NAME" "$REGISTRY_DB_USER"
+# 2. Service databases (CONNECT isolated from PUBLIC). The app database is owned by the owner role, so the row
+# policies apply to its runtime user DB_USER; the others are owned by their own users.
+ensure_db "$DB_NAME" "$DB_MIGRATION_USER" "$DB_USER"
+ensure_db "$KEYCLOAK_DB_NAME" "$KEYCLOAK_DB_USER" "$KEYCLOAK_DB_USER"
+ensure_db "$JOBS_DB_NAME" "$JOBS_DB_USER" "$JOBS_DB_USER"
+ensure_db "$REGISTRY_DB_NAME" "$REGISTRY_DB_USER" "$REGISTRY_DB_USER"
 
 # 3. Template database for Workspace provisioning (with pgvector installed by superuser)
 if ! exists_db "$TEMPLATE_DB"; then
@@ -143,4 +145,14 @@ CREATE EXTENSION IF NOT EXISTS vector;
 SQL
 psql -X -v ON_ERROR_STOP=1 --dbname "$TEMPLATE_DB" <<'SQL' >/dev/null
 CREATE EXTENSION IF NOT EXISTS vector;
+SQL
+
+# 6. DB_USER's rights in the app database: what the owner creates is readable and writable, never TRUNCATE (it ignores
+# row policies). tenant_identity is read only for it (AC-001.28), unless it still owns the table (before the hand-over).
+psql -X -v ON_ERROR_STOP=1 --dbname "$DB_NAME" -v own="$DB_MIGRATION_USER" -v run="$DB_USER" <<'SQL' >/dev/null
+GRANT USAGE ON SCHEMA public TO :"run";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"run";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"own" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO :"run";
+SELECT format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.tenant_identity FROM %I', :'run')
+FROM pg_tables WHERE schemaname = 'public' AND tablename = 'tenant_identity' AND tableowner <> :'run' \gexec
 SQL

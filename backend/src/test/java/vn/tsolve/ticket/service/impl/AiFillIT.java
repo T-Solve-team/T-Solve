@@ -48,7 +48,7 @@ import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
 import vn.tsolve.ticket.service.AiFillService;
 import vn.tsolve.ticket.service.ImportPreviewService;
 
-/** AI fill state as the database stores it (changeset 080, STORY-018). Same configuration as the other ticket ITs. */
+/** AI fill state as the database stores it (changeset 084, STORY-018). Same configuration as the other ticket ITs. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ImportTestcontainers(TicketTestDatabase.class)
@@ -348,7 +348,7 @@ class AiFillIT {
     }
 
     @Test
-    void saveAsDraftDoesNotUndoAConcurrentAiFillStep_BUG_453() {
+    void saveAsDraftDoesNotUndoAConcurrentAiFillStep_BUG_468() {
         ImportPreview saved = savedRun(UUID.randomUUID());
         TransactionTemplate outer = new TransactionTemplate(transactions);
         TransactionTemplate job = new TransactionTemplate(transactions);

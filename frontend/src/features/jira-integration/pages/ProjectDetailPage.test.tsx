@@ -93,6 +93,26 @@ describe('ProjectDetailPage', () => {
     expect(within(manager).getByText('Project Manager')).toBeInTheDocument();
   });
 
+  it('AC-015.2 renders an empty Department when departmentName is null', async () => {
+    server.use(
+      http.get('*/api/v1/projects/:projectId', () =>
+        HttpResponse.json({
+          id: ITSUP_ID,
+          jiraProjectKey: 'ITSUP',
+          departmentName: null,
+          projectManagerName: 'Đỗ Minh Quân',
+          status: 'ACTIVE',
+        }),
+      ),
+    );
+    await openMembers();
+    expect(screen.getByText('ITSUP')).toBeInTheDocument();
+    const departmentLabel = screen.getByText('Department', {
+      selector: '.ant-descriptions-item-label',
+    });
+    expect(departmentLabel.closest('.ant-descriptions-item')).toHaveTextContent(/^Department$/);
+  });
+
   it('AC-001.6 shows MSG08 in place of the screen when the backend answers 403', async () => {
     server.use(http.get('*/api/v1/projects/:projectId', () => problem(403, 'MSG08')));
     renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });

@@ -942,6 +942,73 @@ class ChatbotAnswerServiceImplTest {
         verifyNoInteractions(embeddings, llm, solutions, wiki, answers);
     }
 
+    // The question limits of AC-012.6 are enforced by JiraAppQuestionController and covered by its tests.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void answers503AndStoresNothingForAProject_AC_012_6(boolean embeddingFails) {
+        UUID project = UUID.randomUUID();
+        var service = projectService(project, true);
+        if (embeddingFails) {
+            when(embeddings.embed(any())).thenThrow(new AiUnavailableException());
+        } else {
+            when(wiki.nearestCompanyWide(vector, 0.7, 5, Set.of()))
+                    .thenReturn(List.of(new WikiPassage(UUID.randomUUID(), "VPN guide", "Reconnect", 0.8)));
+            when(llm.chat(any(), isNull())).thenThrow(new AiUnavailableException());
+        }
+
+        assertThatThrownBy(() -> service.askForProject(project, Optional.empty(), question()))
+                .hasMessage("MSG06")
+                .isInstanceOfSatisfying(
+                        AiUnavailableException.class,
+                        failure -> assertThat(failure.getStatus().value()).isEqualTo(503));
+        verifyNoInteractions(answers);
+        verify(embeddings).embed(any());
+        if (embeddingFails) {
+            verifyNoInteractions(solutions, wiki);
+            verify(llm, never()).chat(any(), isNull());
+        } else {
+            verify(llm).chat(any(), isNull());
+        }
+    }
+
+    @Test
+    void logsNoContentForAProject_AC_012_6(CapturedOutput output) {
+        UUID project = UUID.randomUUID();
+        var service = projectService(project, true);
+        when(solutions.nearestInProjectDepartment(project, vector, 0.7, 15))
+                .thenReturn(List.of(new RetrievedTicketSolution(
+                        UUID.randomUUID(),
+                        "private-ticket-symptoms",
+                        "cause",
+                        "steps",
+                        null,
+                        "scope",
+                        "DEPARTMENT",
+                        0.9)));
+        when(wiki.nearestCompanyWide(vector, 0.7, 5, Set.of()))
+                .thenReturn(
+                        List.of(new WikiPassage(UUID.randomUUID(), "private-wiki-title", "private-wiki-passage", 0.8)));
+        when(llm.chat(any(), isNull())).thenReturn("private-answer [1] [2]");
+
+        var response = service.askForProject(
+                project,
+                Optional.empty(),
+                new ChatbotQuestionRequest(
+                        "private-question", List.of(new ChatbotTurnRequest("private-history", "private-turn-answer"))));
+
+        assertThat(response.text()).isEqualTo("private-answer [1] [2]");
+        assertThat(response.citations()).hasSize(2);
+        assertThat(output.getAll())
+                .doesNotContain(
+                        "private-question",
+                        "private-history",
+                        "private-turn-answer",
+                        "private-answer",
+                        "private-ticket-symptoms",
+                        "private-wiki-title",
+                        "private-wiki-passage");
+    }
+
     @Test
     void ratesOnlyAJiraQuestionOfThatProjectWithoutPublishing_AC_012_7_AC_018_4() {
         UUID project = UUID.randomUUID();

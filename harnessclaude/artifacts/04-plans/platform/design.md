@@ -283,11 +283,13 @@ Decided in planning (KAN-253, Q4): a malformed `app.tenant_id` (not a UUID, not 
 
 - `infra/postgres/init/10-tsolve-dbs.sh` is one **idempotent** script (07/12, KAN-249): it creates a role, database,
   extension, grant or revoke only when missing and never changes an existing password. It creates the owner role
-  `DB_MIGRATION_USER` (`tsolve_<env>_owner`; LOGIN, `CREATEDB`, `CREATEROLE`, not superuser; it owns every database it
-  creates and runs Liquibase); the app database and user (`DB_*`, while they stay); the Keycloak database and user; the
-  Registry DB with its one owner user (`REGISTRY_DB_USER`, no runtime split yet) and the Jobs DB with its user
-  (`JOBS_DB_USER`). None of these users is a superuser or `BYPASSRLS`; `CONNECT` is revoked from `PUBLIC` on each
-  database and granted to its own user only (AC-001.26, AC-001.33). It also creates the **template database**
+  `DB_MIGRATION_USER` (`tsolve_<env>_owner`; LOGIN, `CREATEDB`, `CREATEROLE`, not superuser; it owns the Workspace
+  databases and runs Liquibase); the app database `DB_NAME` (owned by the owner role, see "Who owns `DB_NAME`" below)
+  and its runtime user `DB_USER` (`DB_*`, while they stay); the Keycloak database and user; the Registry DB with its one
+  owner user (`REGISTRY_DB_USER`, no runtime split yet) and the Jobs DB with its user (`JOBS_DB_USER`). None of these
+  users is a superuser or `BYPASSRLS`; `CONNECT` is revoked from `PUBLIC` on each database and granted to one user only,
+  `DB_USER` on `DB_NAME` and its own user on the others (AC-001.26, AC-001.33); the owner role reaches `DB_NAME` as its
+  owner. It also creates the **template database**
   `tsolve_template` (owned by the owner role or marked `IS_TEMPLATE`) with `CREATE EXTENSION vector` already done (only
   the superuser can, so a Workspace database is created `TEMPLATE tsolve_template` and the owner never needs superuser).
   It also runs `REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC` and `GRANT CONNECT ON DATABASE postgres` to
@@ -309,14 +311,60 @@ Decided in planning (KAN-253, Q4): a malformed `app.tenant_id` (not a UUID, not 
   AC-001.32 does not apply to ownership there; `worker` leaves table creation to JobRunr — this replaces the old
   "who creates the JobRunr tables" item).
 - Per Workspace, `TenantDatabaseProvisioner` (as the owner user) runs the SQL of provisioning, in order: `CREATE ROLE
-  <db_user> LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`; `CREATE DATABASE <db_name> OWNER <owner> TEMPLATE
-  tsolve_template`; `REVOKE ALL ON DATABASE … FROM PUBLIC; GRANT CONNECT ON DATABASE … TO <db_user>` (AC-001.26);
+  <db_user> LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`; `GRANT <db_user> TO <owner>` (Hiếu, 08/12: so that
+  compensation's `DROP DATABASE … WITH (FORCE)` can end an open runtime-user connection; without membership in that role
+  it fails with SQLState 42501. The grant goes one way: the runtime user gets nothing from the owner); `CREATE DATABASE
+  <db_name> OWNER <owner> TEMPLATE tsolve_template`; `REVOKE ALL ON DATABASE … FROM PUBLIC; GRANT CONNECT ON DATABASE … TO <db_user>` (AC-001.26);
   inside the new database `GRANT USAGE ON SCHEMA public`, `ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES` and `GRANT USAGE, SELECT ON SEQUENCES` to `<db_user>` (so every
   future table is reachable without a GRANT in a changeset; the runtime user is never granted TRUNCATE, which ignores row
   policies); then the tenant changelog; then `INSERT INTO
   tenant_identity` and `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON tenant_identity FROM <db_user>` (AC-001.28).
 - `db_name = db_user = tsolve_<env>_ws_<32 hex of the Workspace id>` (50 characters, within PostgreSQL's 63).
+
+#### Who owns `DB_NAME`: fresh volume, new server, local development (Hiếu, 09/12, KAN-255; Tasks 7c, 7d)
+
+- **Ownership.** A new `DB_NAME` is created owned by `DB_MIGRATION_USER`, with `CONNECT` for `DB_USER`
+  (`ensure_db` takes the user that gets `CONNECT` as a third argument; the three service databases stay owner = connect
+  user). An existing `DB_NAME` keeps its owner: the script never runs `ALTER DATABASE … OWNER`, and staging's database
+  is handed over only by the runbook (`infra/README.md` section 4).
+- **Init grants, every run, grant only.** As the superuser inside `DB_NAME`: `GRANT USAGE ON SCHEMA public TO DB_USER`;
+  `ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES` and
+  `GRANT USAGE, SELECT ON SEQUENCES` to `DB_USER`. The same grants as provisioning; never TRUNCATE. `CREATE EXTENSION
+  vector` in `DB_NAME` stays. No password, role attribute or compose change.
+- **Safety net (Q4 = A).** On every run, when `public.tenant_identity` exists in `DB_NAME` and `DB_USER` does not own
+  it: `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON tenant_identity FROM DB_USER`. It only removes rights, so the
+  "only when missing" rule holds (AC-001.28).
+- **`dev` runs as the owner (Q1 = A).** `application-dev.yml` (new) sets `spring.datasource.username/password` to
+  `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD`. As the table owner, `dev` skips the row guard as it does today, so
+  both dev Workspaces (acme, beta) keep working on one `DB_NAME`. The policies and the guard do not change.
+- **No routing and no `dev` (Q2 = A).** `application.yml` sets `spring.liquibase.user/password` to the owner values;
+  the datasource stays `DB_USER`. The process migrates and starts, and `DB_USER` sees no row; the README says to use
+  `dev` or routing. Only the no-routing path has Boot Liquibase (routing removes the bean). Decided in planning: a
+  context without `DB_MIGRATION_*` set (a test, for example) starts as it does today (builder check).
+- **Existing local volume (Q5 = A).** One-time `docker compose down -v`, documented like the KAN-249 reset. A server
+  volume is never reset.
+- **New server (Q3 = A): migrate first, write the Registry row last**, the order provisioning uses.
+  1. `up -d db db-init`, then start `backend`: the Registry changelog creates `tenant_workspace`, and
+     `TenantStartupMigrator` finds no row and starts.
+  2. `infra/scripts/registry-adopt-workspace.sh` has a fresh-database branch: when `DB_NAME` has no
+     `databasechangelog` and the owner role owns it, it runs `vn.tsolve.platform.tenantdb.TenantBootstrapCli` in the
+     backend container (the `RegistryPasswordCli` pattern: values by environment, none on argv). Connected as
+     `DB_MIGRATION_USER`, the CLI applies the tenant changelog (`TenantMigrator.apply`), writes `tenant_identity` =
+     `TSOLVE_DEMO_WORKSPACE_ID` (`ON CONFLICT DO NOTHING`), refuses when the table holds another id, revokes
+     `INSERT, UPDATE, DELETE, TRUNCATE` on it from `DB_USER` and prints the last changeset id (`schema_version`).
+     When the changelog is missing and `DB_USER` owns the database, the script refuses and points to the hand-over.
+     Decided in planning (builder check): the script also takes this branch when the owner owns `DB_NAME`, there is no
+     Registry row and `tenant_identity` is missing or empty, so a bootstrap that stopped part-way finishes on a rerun;
+     the CLI is safe to repeat, and it writes the identity and revokes in one transaction.
+  3. The script goes on as today: identity check, Jira site none on the empty tenant table, Registry row with that
+     `schema_version`. Pools open lazily, so no restart; `seed-first-admin.sh` is unchanged. A rerun takes the
+     existing-row path ("already adopted; nothing changed"), as staging always does.
+- Between the migration and the revoke, `DB_USER` holds writes on `tenant_identity` through the default privileges. No
+  process connects to `DB_NAME` as `DB_USER` then: there is no Registry row, so nothing routes there, and the CLI runs
+  both steps one after the other.
+- `TenantDatabaseProvisioner` is unchanged. Not chosen: a switch that keeps `DB_USER` as the local owner (local would
+  differ from servers); writing the Registry row first; repairing the identity at every start (a spec change).
 
 ### Convention guard test data
 
@@ -480,6 +528,17 @@ another's; no such use exists yet (see Out of Scope of the spec).
   moves to `compose.edge.yml` (Task 13). On staging it arrives with Task 1 PR 1. CD starts only backend, worker and web
   (`--no-deps`) and lists `compose.staging.yml` and `postgres/init/` as "Manual step needed", so a person runs
   `dc up -d --wait` after a deploy that changes either; no hand-written script is needed.
+- Staging Garage arrives with Task 1 PR 2 (G1). Until then the server runs it from a server-only file,
+  `/srv/tsolve/staging/garage/compose.garage.yml`; the service in `compose.staging.yml` reuses its keys and its
+  volumes, declared `external: true` with the names `tsolve-staging_garage-meta` and `tsolve-staging_garage-data`, so a
+  missing volume stops `up` instead of starting an empty store (a new server runs `docker volume create` for the two
+  first). Hiếu switches once after the merge with the steps of `infra/README.md` (first `docker volume ls`,
+  `garage key info`, `garage bucket info`), before any plain `dc up -d --wait`; CD does not start Garage, and
+  `deploy.sh` lists a change to `infra/garage/` or `garage-init.sh` as "Manual step needed". Never `down -v`, and no
+  `--remove-orphans` before the old container is dealt with (G2).
+- Staging limits (AC-010.11): `garage` has `mem_limit: ${GARAGE_MEM_LIMIT:-256m}` and `cpus: ${GARAGE_CPUS:-1}`,
+  `redis` has `cpus: ${REDIS_CPUS:-1}`, in the same way as the `*_MEM_LIMIT` names, so a bigger server changes only
+  `.env`.
 - Local ports (07/12, Q3): `docker-compose.yml` publishes no port for `db`, `redis` or `garage`. The committed
   `compose.host-dev.yml` publishes `db` 5432, `redis` 6379 and the Garage S3 port 3900 on `127.0.0.1` only (never the
   Garage admin or RPC port), so the backend can run on the developer's host. `.env.example` turns it on
@@ -497,7 +556,12 @@ another's; no such use exists yet (see Out of Scope of the spec).
   only if the node has no role (`GARAGE_CAPACITY`), creates `FILE_STORAGE_BUCKET` if absent (private, no anonymous
   access, no website), imports the key of `FILE_STORAGE_ACCESS_KEY` / `FILE_STORAGE_SECRET_KEY` (the developer
   generates them into `.env`) if absent and allows it read/write on that bucket only; it exits non-zero on any failure.
-  `garage.toml` and the script take every secret from the environment (`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`); the
+  An existing key or bucket is brought to the same state: a stored secret that differs from `FILE_STORAGE_SECRET_KEY`
+  stops the run with nothing changed, naming the variable and the key id; owner, rights on other buckets and
+  `createBucket` are removed from the key and website access is turned off on the bucket, each change logged without a
+  secret.
+  `garage.toml` and the script take every secret from the environment (`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`,
+  `GARAGE_METRICS_TOKEN` for `[admin]` `metrics_token`; no port is published for the metrics); the
   backend never uses the admin token. Backend and worker `depends_on` `garage-init` completed. The S3 client uses
   path-style addressing and a fixed region name.
 - DNS: the `tsolve.io.vn` zone moves to Cloudflare (free plan). Records `tsolve.io.vn`, `*.tsolve.io.vn`,
@@ -623,6 +687,9 @@ sense of `backend/AGENTS.md`.
 | Q8 | `garage-init` | A curl one-shot on the Admin API v2 | A built image with the `/garage` binary; a host script | Documented automation interface, no parsing of CLI output, no `rpc_secret` in the init container |
 | Q9 | Garage key and secrets | Generated by the developer into `.env`; init imports them | Init creates and prints the key | Repeatable, and no secret in logs |
 | Q10 | PR split | Two: PostgreSQL, then Redis and Garage | One PR | KAN-255 needs only the first |
+| G1 | Staging Garage (10/12) | In Task 1 PR 2 (KAN-249), deployed like the other services | With the rest of the server setup in Task 13 (KAN-261) | Staging is not behind local |
+| G2 | Garage already on the server (10/12) | Reuse its volumes and keys; Hiếu switches once by hand after the merge | A new empty store; CD starts it | The stored files are kept |
+| G3 | Garage metrics (10/12) | `GARAGE_METRICS_TOKEN` in PR 2, no published port | Add it with the monitoring work | Ready for KAN-273 PR B |
 
 ## File Structure
 
@@ -720,7 +787,9 @@ compose.host-dev.yml                    loopback ports for a backend run on the 
 | `JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | web, `ops` and `seed` processes (JobRunr enqueue, Task 8); `worker` (job server) | none |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | tenant Liquibase, provisioning, ops (the Workspace owner role; the Registry uses `REGISTRY_DB_*`); `db` and `db-init` create it | none |
 | `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN` | `garage`; the token also `garage-init` (never the backend) | none |
+| `GARAGE_METRICS_TOKEN` | `garage` (token of its metrics endpoint; the collector of KAN-273 PR B sends it) | none |
 | `GARAGE_CAPACITY` | `garage-init` (layout capacity of the node) | `1G` |
+| `GARAGE_MEM_LIMIT`, `GARAGE_CPUS`, `REDIS_CPUS` | staging compose only, limits of `garage` and `redis` (in `infra/staging.env.example`, not secret) | `256m` · 1 · 1 |
 | `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | local Docker Compose only (turns on `compose.host-dev.yml`) | the values of `.env.example` |
 | `CATALOG_SECRET_KEY` | backend, ops (encrypts Workspace database passwords) | none |
 | `POSTGRES_PASSWORD` and the passwords of the roles | `db`, `db-init` (`infra/postgres/init`) | none |
@@ -799,7 +868,7 @@ High row into a task.
 | 43 | STORY-008 | Environment | `.env` missing a required variable (for example `DB_MIGRATION_PASSWORD`, `REDIS_PASSWORD`) | Medium | Backend refuses to start naming it | start-up test |
 | 44 | STORY-008 | Error cascades | Tenant changelog fails on one Workspace at startup | High | Stops, names that site name, leaves the others untouched | TenantStartupMigratorTest (Task 11a) |
 | 45 | STORY-008 | Error cascades | Redis down at start; Redis full under `noeviction` | High | Backend is not healthy without Redis; a full Redis fails writes loudly and the memory alert fires | `infra/tests` health check, monitoring rule |
-| 46 | STORY-008 | State transitions | Bucket init fails or the bucket is missing | Medium | `garage-init` exits non-zero; backend and worker do not start | `infra/tests` |
+| 46 | STORY-008 | State transitions | Bucket init fails, the bucket is missing, or the stored secret of an existing key differs from `.env` | Medium | `garage-init` exits non-zero (on a secret mismatch nothing is changed); backend and worker do not start | `infra/tests` |
 | 47 | STORY-009 | Integration | Cloudflare token expired at renewal time | High | Existing certificates keep serving (renewal starts 30 days early); Caddy logs it; runbook rotates the token | `caddy-routing.test.sh` |
 | 48 | STORY-009 | Authorization | `www.staging.…`, `staging.…`, `a.b.staging.…`; `POST` to `/<bucket>/…` on a Workspace site | Medium | 404 from Caddy for the first two; third has no certificate; `POST` gets 405 | `caddy-routing.test.sh` |
 | 49 | STORY-010 | Authorization | A pull request from a fork tries to run on the self-hosted runner | Critical | Deploy job only on `push`/`workflow_run` of `main`; runner group restricted to `cd-staging.yml` | `infra-checks.yml` |
@@ -873,6 +942,10 @@ High row into a task.
 | 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | RestoreOpsIT (T35) |
 | 118 | STORY-013 | Timing | Two creations race for one Google domain | High | One created; the other refused with `MSG138` at step 4, before step 5, undone | WorkspaceProvisioningRulesIT (T7b) |
 | 119 | STORY-013 | Input extremes | Company name of 200 characters after trimming; 201 | Low | 200 accepted (stored trimmed); 201 refused on `companyName` | WorkspaceRulesTest (T7b) |
+| 120 | STORY-001 | State transitions | `db-init` runs on a volume where `DB_USER` still owns `DB_NAME` (staging before the hand-over, an old local volume) | Critical | The owner is not changed; the script exits 0 | DataPlaneRolesIT (T7c) |
+| 121 | STORY-001 | Authorization | `tenant_identity` in `DB_NAME` is writable by `DB_USER` through the default privileges | Critical | Revoked by the bootstrap, and again by every `db-init` run; an INSERT as `DB_USER` gets 42501 (AC-001.28) | DataPlaneRolesIT (T7c), TenantBootstrapCliIT (T7d) |
+| 122 | STORY-001 | State transitions | The bootstrap stops part-way (changelog partly or fully applied, no `tenant_identity` row) | High | No Registry row, so nothing routes to `DB_NAME`; a rerun takes the fresh branch again and finishes | TenantBootstrapCliIT, registry-adopt.test.sh (T7d) |
+| 123 | STORY-001 | Data integrity | `tenant_identity` already holds another id | Critical | Refused; no Registry row is written | TenantBootstrapCliIT (T7d) |
 
 Open questions for the spec owner: none (the spec settles the Redis cache as out of scope and defines `schema_version` in AC-001.15).
 

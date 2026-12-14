@@ -32,6 +32,7 @@ import vn.tsolve.analytics.repository.DashboardRepository.Project;
 import vn.tsolve.analytics.service.impl.DashboardPeriod;
 import vn.tsolve.analytics.service.impl.DashboardScope;
 import vn.tsolve.analytics.service.impl.DashboardServiceImpl;
+import vn.tsolve.common.config.TriageProperties;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
@@ -49,7 +50,16 @@ class DashboardServiceImplTest {
     void setUp() {
         var beans = new StaticListableBeanFactory();
         beans.addBean("clock", CLOCK);
-        service = new DashboardServiceImpl(repository, beans.getBeanProvider(Clock.class));
+        when(repository.findFreshness()).thenReturn(new KnowledgeDashboardResponse.Freshness(null, false));
+        service = serviceWith(beans);
+    }
+
+    private DashboardServiceImpl serviceWith(StaticListableBeanFactory beans) {
+        return new DashboardServiceImpl(
+                repository,
+                beans.getBeanProvider(Clock.class),
+                DashboardTestPorts.from(beans),
+                new TriageProperties(0.7));
     }
 
     @Test
@@ -67,8 +77,7 @@ class DashboardServiceImplTest {
 
     @Test
     void usesUtcClockWhenNoBeanExists_AC_004_2() {
-        var withoutClock =
-                new DashboardServiceImpl(repository, new StaticListableBeanFactory().getBeanProvider(Clock.class));
+        var withoutClock = serviceWith(new StaticListableBeanFactory());
         var before = LocalDate.now(Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
         var result = withoutClock.dashboard(ADMIN, null, null, null, null);
         var after = LocalDate.now(Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
@@ -132,10 +141,6 @@ class DashboardServiceImplTest {
 
     @Test
     void returnsZeroFiguresAndNullRates_AC_004_1() {
-        var start = Instant.parse("2026-11-06T17:00:00Z");
-        var end = Instant.parse("2026-11-07T17:00:00Z");
-        when(repository.findGaps(null, start, end))
-                .thenReturn(new KnowledgeDashboardResponse.Gaps(List.of(), 0, List.of()));
         var result = service.dashboard(ADMIN, "2026-11-07", "2026-11-07", null, null);
         assertThat(result.outcomes())
                 .isEqualTo(new KnowledgeDashboardResponse.Outcomes(
@@ -145,13 +150,14 @@ class DashboardServiceImplTest {
                         null,
                         0,
                         0,
+                        0,
                         List.of(new KnowledgeDashboardResponse.DayOutcome(LocalDate.of(2026, 11, 7), 0, 0, 0)),
                         List.of()));
         assertThat(result.coverage()).isEqualTo(new KnowledgeDashboardResponse.Coverage(0, 0, null, List.of()));
         assertThat(result.feedback())
                 .isEqualTo(new KnowledgeDashboardResponse.Feedback(0, 0, null, List.of(), List.of()));
-        assertThat(result.gaps()).isEqualTo(new KnowledgeDashboardResponse.Gaps(List.of(), 0, List.of()));
-        assertThat(result.suggestions()).isEqualTo(new KnowledgeDashboardResponse.Suggestions(0, 0, null));
+        assertThat(result.knowledgeGaps().openTopics()).isNull();
+        assertThat(result.issueAssist().withAutomaticComment()).isZero();
     }
 
     @Test

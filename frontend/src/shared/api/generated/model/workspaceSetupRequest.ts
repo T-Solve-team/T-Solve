@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { WorkingHours } from './workingHours';
 
 export interface WorkspaceSetupRequest {
   /**
@@ -19,4 +20,6 @@ export interface WorkspaceSetupRequest {
    * @maxLength 200
    */
   jiraSiteUrl: string;
+  /** Absent → 08:00–17:00, Monday–Friday, Asia/Ho_Chi_Minh (KAN-507). */
+  workingHours?: WorkingHours;
 }

@@ -13,6 +13,12 @@ const INFO: WorkspaceInfo = {
   jiraSiteUrl: 'https://company.atlassian.net',
   jiraAppConnected: true,
   jiraAppTokenReceivedAt: '2026-11-17T03:00:00Z',
+  workingHours: {
+    start: '08:00',
+    end: '17:00',
+    weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+    timeZone: 'Asia/Ho_Chi_Minh',
+  },
 };
 const LABELS = {
   companyName: 'Company name',
@@ -88,14 +94,14 @@ describe('WorkspaceSettingsPage company information', () => {
     },
   );
 
-  it('AC-010.3 sends only the company name, shows MSG05 and refreshes the Workspace', async () => {
+  it('AC-010.3 sends the company name and the Working hours in one PUT, shows MSG05 and refreshes', async () => {
     const user = userEvent.setup();
     renderApp(paths.workspaceSettings, { role: 'ADMIN' });
     await findSave();
     await replace(user, LABELS.companyName, 'New Company');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect(putBodies).toEqual([{ companyName: 'New Company' }]);
+    expect(putBodies).toEqual([{ companyName: 'New Company', workingHours: INFO.workingHours }]);
     await waitFor(() => expect(getCalls).toBe(2));
   });
 
@@ -153,5 +159,19 @@ describe('WorkspaceSettingsPage company information', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await findSave();
     expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(INFO.companyName);
+  });
+
+  it('AC-010.1 AC-017.6 AC-010.5 shows the stored Working hours and Cancel restores them', async () => {
+    const user = userEvent.setup();
+    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+    await findSave();
+    const friday = screen.getByRole('checkbox', { name: 'Friday' });
+    expect(friday).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Saturday' })).not.toBeChecked();
+    await user.click(friday);
+    expect(friday).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('checkbox', { name: 'Friday' })).toBeChecked();
+    expect(putBodies).toEqual([]);
   });
 });

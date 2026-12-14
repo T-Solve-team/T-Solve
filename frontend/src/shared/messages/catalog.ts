@@ -358,6 +358,14 @@ export const MESSAGES = {
     text: 'Choose a Published Solution or a Wiki page you can open.',
   },
   MSG_NEW_KG_4: { type: 'inline', text: 'No Knowledge gaps here.' },
+  /** Provisional keys (workspace STORY-016, STORY-017, KAN-507) until System_Messages numbers them. */
+  MSG_NEW_WS_1: { type: 'field', text: 'Choose a time on the hour or the half hour.' },
+  MSG_NEW_WS_2: {
+    type: 'field',
+    text: 'The end of the working hours must be later than the start.',
+  },
+  MSG_NEW_WS_3: { type: 'field', text: 'Choose at least one working day.' },
+  MSG_NEW_WS_4: { type: 'field', text: 'Choose a time zone from the list.' },
   MSG_NEW_TRIAGE_1: {
     type: 'confirm',
     text: 'Confirm that {issue_key} is a duplicate of {candidate_key}?',

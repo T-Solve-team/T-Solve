@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { WorkingHours } from './workingHours';
 
 export interface WorkspaceUpdateRequest {
   /**
@@ -13,4 +14,6 @@ export interface WorkspaceUpdateRequest {
    * @maxLength 100
    */
   companyName: string;
+  /** Absent → the stored Working hours are kept (KAN-507). */
+  workingHours?: WorkingHours;
 }

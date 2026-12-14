@@ -467,7 +467,7 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 
 ### Backend
 
-- **Data (changeset `080-ticket-import-ai-fill.sql`, renumbered at merge if `main` took 080):**
+- **Data (changeset `084-ticket-import-ai-fill.sql`, renumbered from 080 when `main` was merged):**
   - `import_preview`: `ai_fill_status` (text, null, `RUNNING` | `DONE` | `STOPPED`), `ai_fill_done` int, `ai_fill_total` int,
     `ai_fill_run_id` uuid (null), `ai_fill_updated_at` timestamptz (null).
   - `import_preview_row`: `ai_fill_status` (text, null, `DRAFTING` | `FAILED`), `ai_drafted` bool not null default false,
@@ -502,7 +502,7 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 - **Stuck run sweep:** `PreviewCleanupJob` (daily) also sets `STOPPED` and clears Drafting on previews `RUNNING` with
   `ai_fill_updated_at` older than 1 hour — a job lost without redelivery cannot keep the button disabled for ever (Drafts live past 24 h).
   It also covers runs no job picked up (`ai_fill_updated_at` null), through `AiFillService.stopStuckRuns()` (Task 37).
-- **Save as draft during a run:** it writes the preview without the lock, so `ImportPreview` is `@DynamicUpdate` (BUG-453).
+- **Save as draft during a run:** it writes the preview without the lock, so `ImportPreview` is `@DynamicUpdate` (BUG-468).
 - **Queue:** `AiFillJobQueue` like `GapJobQueue`: `TenantJobService.enqueueFromRequest` when the worker is active, else `WebJobQueue`.
 - **Opened** (AC-018.13): `GET /imports/previews/{previewId}/rows/{rowNo}` becomes a write transaction that calls `markOpened()`;
   it serves CSV and Jira rows (ticket-repository AC-002.2 uses the same endpoint).
@@ -561,7 +561,7 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 
 ### File structure (change)
 
-- Create: `backend/src/main/resources/db/changelog/changes/080-ticket-import-ai-fill.sql`
+- Create: `backend/src/main/resources/db/changelog/changes/084-ticket-import-ai-fill.sql`
 - Create: `backend/src/main/java/vn/tsolve/ticket/service/AiFillService.java`, `service/impl/AiFillServiceImpl.java`,
   `service/impl/AiFillJobHandler.java`, `service/impl/AiFillJobQueue.java`, `dto/AiFillState.java`, `dto/AiFinding.java`
 - Modify: `entity/ImportPreview.java`, `entity/ImportPreviewRow.java`, `dto/ImportPreviewResponse.java`, `dto/ImportPreviewRowSummary.java`,

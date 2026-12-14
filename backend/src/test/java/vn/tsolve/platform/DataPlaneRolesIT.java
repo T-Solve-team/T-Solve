@@ -9,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,13 +82,15 @@ class DataPlaneRolesIT {
 
     @Test
     @DisplayName(
-            "AC-001.26 AC-001.33 the four databases exist, each owned by its own user, and each user connects to its own database only")
-    void ac001_26_ac001_33_fourDatabasesOwnedByOwnUserAndConnectIsolated() throws SQLException {
+            "AC-001.26 AC-001.33 DB_NAME is owned by the owner role, the other three by their own users, and each user connects to its own database only")
+    void ac001_26_ac001_33_appDatabaseOwnedByOwnerRoleOthersByOwnUserAndConnectIsolated() throws SQLException {
         try (Connection conn = PostgresTestBase.superuserConnection("postgres")) {
             for (RoleUser user : SERVICE_USERS) {
+                String expectedOwner =
+                        PostgresTestBase.APP_DB.equals(user.ownDatabase()) ? PostgresTestBase.OWNER_USER : user.name();
                 assertThat(readDatabaseOwner(conn, user.ownDatabase()))
                         .as("owner of %s", user.ownDatabase())
-                        .isEqualTo(user.name());
+                        .isEqualTo(expectedOwner);
             }
         }
 
@@ -113,24 +116,133 @@ class DataPlaneRolesIT {
             }
         }
 
-        for (RoleUser user : SERVICE_USERS) {
+        for (String db : List.of(
+                PostgresTestBase.KEYCLOAK_DB, PostgresTestBase.JOBS_DB, PostgresTestBase.REGISTRY_DB, "template1")) {
             assertThatThrownBy(() -> DriverManager.getConnection(
-                            PostgresTestBase.url(user.ownDatabase()),
-                            PostgresTestBase.OWNER_USER,
-                            PostgresTestBase.OWNER_PASSWORD))
-                    .as("owner refused on %s", user.ownDatabase())
+                            PostgresTestBase.url(db), PostgresTestBase.OWNER_USER, PostgresTestBase.OWNER_PASSWORD))
+                    .as("owner refused on %s", db)
                     .isInstanceOf(SQLException.class)
                     .satisfies(
                             ex -> assertThat(((SQLException) ex).getSQLState()).isEqualTo("42501"));
         }
 
-        assertThatThrownBy(() -> DriverManager.getConnection(
-                        PostgresTestBase.url("template1"),
-                        PostgresTestBase.OWNER_USER,
-                        PostgresTestBase.OWNER_PASSWORD))
-                .as("owner refused on template1")
-                .isInstanceOf(SQLException.class)
-                .satisfies(ex -> assertThat(((SQLException) ex).getSQLState()).isEqualTo("42501"));
+        assertConnects(PostgresTestBase.APP_DB, PostgresTestBase.OWNER_USER, PostgresTestBase.OWNER_PASSWORD);
+    }
+
+    @Test
+    @DisplayName(
+            "AC-001.32 a table the owner creates in DB_NAME is readable and writable by DB_USER, which cannot create a table, truncate or drop")
+    void ac001_32_runtimeUserUsesOwnerTablesButCannotCreateTruncateOrDrop() throws SQLException {
+        try {
+            try (Connection owner = ownerConnection(PostgresTestBase.APP_DB);
+                    Statement st = owner.createStatement()) {
+                st.execute("CREATE TABLE public.t7c_probe (t7c_probe_id bigserial PRIMARY KEY, note text)");
+                assertThat(readTableOwner(owner, "t7c_probe")).isEqualTo(PostgresTestBase.OWNER_USER);
+            }
+
+            try (Connection app = appConnection(PostgresTestBase.APP_DB);
+                    Statement st = app.createStatement()) {
+                assertThat(st.executeUpdate("INSERT INTO public.t7c_probe (note) VALUES ('a')"))
+                        .isOne();
+                try (ResultSet rs = st.executeQuery("SELECT note FROM public.t7c_probe")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString(1)).isEqualTo("a");
+                }
+                assertThat(st.executeUpdate("UPDATE public.t7c_probe SET note = 'b'"))
+                        .isOne();
+                assertThat(st.executeUpdate("DELETE FROM public.t7c_probe")).isOne();
+
+                assertRefused(app, "CREATE TABLE public.t7c_forbidden (x int)");
+                assertRefused(app, "TRUNCATE public.t7c_probe");
+                assertRefused(app, "DROP TABLE public.t7c_probe");
+            }
+        } finally {
+            try (Connection superConn = PostgresTestBase.superuserConnection(PostgresTestBase.APP_DB);
+                    Statement st = superConn.createStatement()) {
+                st.execute("DROP TABLE IF EXISTS public.t7c_probe, public.t7c_forbidden");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "edge 120 a second db-init run exits 0 and keeps the owner, and a DB_NAME still owned by DB_USER keeps its owner")
+    void edge120_rerunKeepsTheOwnerAndAnExistingOwnerIsNotReplaced() throws Exception {
+        runInit();
+        try (Connection superConn = PostgresTestBase.superuserConnection("postgres")) {
+            assertThat(readDatabaseOwner(superConn, PostgresTestBase.APP_DB)).isEqualTo(PostgresTestBase.OWNER_USER);
+        }
+        assertConnects(PostgresTestBase.APP_DB, PostgresTestBase.APP_USER, PostgresTestBase.APP_PASSWORD);
+        assertConnects(PostgresTestBase.APP_DB, PostgresTestBase.OWNER_USER, PostgresTestBase.OWNER_PASSWORD);
+
+        String probe = "tsolve_t7c_legacy_probe";
+        try {
+            try (Connection superConn = PostgresTestBase.superuserConnection("postgres");
+                    Statement st = superConn.createStatement()) {
+                st.execute("CREATE DATABASE \"" + probe + "\" OWNER \"" + PostgresTestBase.APP_USER + "\"");
+            }
+            try (Connection app = appConnection(probe);
+                    Statement st = app.createStatement()) {
+                st.execute("CREATE TABLE public.tenant_identity (tenant_id uuid PRIMARY KEY)");
+            }
+
+            runInit("DB_NAME=" + probe);
+
+            try (Connection superConn = PostgresTestBase.superuserConnection(probe)) {
+                assertThat(readDatabaseOwner(superConn, probe)).isEqualTo(PostgresTestBase.APP_USER);
+                assertThat(readTableOwner(superConn, "tenant_identity")).isEqualTo(PostgresTestBase.APP_USER);
+            }
+            assertConnects(probe, PostgresTestBase.APP_USER, PostgresTestBase.APP_PASSWORD);
+        } finally {
+            dropDatabase(probe);
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "AC-001.28 edge 121 after the owner creates tenant_identity and db-init runs, DB_USER can read it but gets 42501 on every write")
+    void ac001_28_edge121_initRevokesRuntimeWritesOnTenantIdentity() throws Exception {
+        String probe = "tsolve_t7c_identity_probe";
+        String insert = "INSERT INTO public.tenant_identity (tenant_id) VALUES (gen_random_uuid())";
+        try {
+            runInit("DB_NAME=" + probe);
+            try (Connection superConn = PostgresTestBase.superuserConnection("postgres")) {
+                assertThat(readDatabaseOwner(superConn, probe)).isEqualTo(PostgresTestBase.OWNER_USER);
+            }
+            try (Connection owner = ownerConnection(probe);
+                    Statement st = owner.createStatement()) {
+                st.execute("CREATE TABLE public.tenant_identity (tenant_id uuid PRIMARY KEY)");
+                // The risk of edge 121: the default privileges reach this table too.
+                try (ResultSet rs = st.executeQuery("SELECT has_table_privilege('" + PostgresTestBase.APP_USER
+                        + "', 'public.tenant_identity', 'INSERT')")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getBoolean(1))
+                            .as("INSERT granted by default privileges")
+                            .isTrue();
+                }
+            }
+
+            runInit("DB_NAME=" + probe);
+
+            try (Connection app = appConnection(probe)) {
+                assertRefused(app, insert);
+                assertRefused(app, "UPDATE public.tenant_identity SET tenant_id = gen_random_uuid()");
+                assertRefused(app, "DELETE FROM public.tenant_identity");
+                assertRefused(app, "TRUNCATE public.tenant_identity");
+                try (Statement st = app.createStatement();
+                        ResultSet rs = st.executeQuery("SELECT count(*) FROM public.tenant_identity")) {
+                    assertThat(rs.next()).isTrue();
+                }
+            }
+
+            runInit("DB_NAME=" + probe);
+
+            try (Connection app = appConnection(probe)) {
+                assertRefused(app, insert);
+            }
+        } finally {
+            dropDatabase(probe);
+        }
     }
 
     @Test
@@ -235,18 +347,70 @@ class DataPlaneRolesIT {
                     .isNotZero();
             assertThat(output).contains(roleName);
             assertThat(output).containsIgnoringCase(grantAttr);
-            assertThat(output)
-                    .doesNotContain(
-                            PostgresTestBase.SUPERUSER_PASSWORD,
-                            PostgresTestBase.OWNER_PASSWORD,
-                            PostgresTestBase.APP_PASSWORD,
-                            PostgresTestBase.KEYCLOAK_PASSWORD,
-                            PostgresTestBase.JOBS_PASSWORD,
-                            PostgresTestBase.REGISTRY_PASSWORD);
+            assertNoPasswords(output);
         } finally {
             try (Connection superConn = PostgresTestBase.superuserConnection("postgres");
                     Statement st = superConn.createStatement()) {
                 st.execute("ALTER ROLE \"" + roleName + "\" " + revokeAttr);
+            }
+        }
+    }
+
+    private static void assertNoPasswords(String output) {
+        assertThat(output)
+                .doesNotContain(
+                        PostgresTestBase.SUPERUSER_PASSWORD,
+                        PostgresTestBase.OWNER_PASSWORD,
+                        PostgresTestBase.APP_PASSWORD,
+                        PostgresTestBase.KEYCLOAK_PASSWORD,
+                        PostgresTestBase.JOBS_PASSWORD,
+                        PostgresTestBase.REGISTRY_PASSWORD);
+    }
+
+    /** Runs the init script in the container; {@code overrides} are {@code NAME=value} environment entries. */
+    private static void runInit(String... overrides) throws Exception {
+        List<String> command = new ArrayList<>();
+        command.add("env");
+        command.addAll(List.of(overrides));
+        command.add("sh");
+        command.add("/docker-entrypoint-initdb.d/10-tsolve-dbs.sh");
+        ExecResult result = PostgresTestBase.instance().execInContainer(command.toArray(String[]::new));
+        String output = result.getStdout() + "\n" + result.getStderr();
+        assertThat(result.getExitCode()).as("init script output: %s", output).isZero();
+        assertNoPasswords(output);
+    }
+
+    private static Connection ownerConnection(String database) throws SQLException {
+        return DriverManager.getConnection(
+                PostgresTestBase.url(database), PostgresTestBase.OWNER_USER, PostgresTestBase.OWNER_PASSWORD);
+    }
+
+    private static Connection appConnection(String database) throws SQLException {
+        return DriverManager.getConnection(
+                PostgresTestBase.url(database), PostgresTestBase.APP_USER, PostgresTestBase.APP_PASSWORD);
+    }
+
+    private static void assertConnects(String database, String user, String password) throws SQLException {
+        try (Connection conn = DriverManager.getConnection(PostgresTestBase.url(database), user, password);
+                Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("SELECT 1")) {
+            assertThat(rs.next()).as("%s connects to %s", user, database).isTrue();
+        }
+    }
+
+    private static void dropDatabase(String name) throws SQLException {
+        try (Connection superConn = PostgresTestBase.superuserConnection("postgres");
+                Statement st = superConn.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS \"" + name + "\" WITH (FORCE)");
+        }
+    }
+
+    private static String readTableOwner(Connection conn, String table) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = ?")) {
+            ps.setString(1, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
             }
         }
     }

@@ -10,8 +10,9 @@ export async function seedDevData(): Promise<void> {
     host: required('DB_HOST'),
     port: Number(required('DB_PORT')),
     database: required('DB_NAME'),
-    user: required('DB_USER'),
-    password: required('DB_PASSWORD'),
+    // The owner, like the dev backend: the row guard shows DB_USER no row.
+    user: required('DB_MIGRATION_USER'),
+    password: required('DB_MIGRATION_PASSWORD'),
     connectionTimeoutMillis: 3_000,
   });
   await client.connect();

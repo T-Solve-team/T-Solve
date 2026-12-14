@@ -17,6 +17,7 @@ import type {
   IssueAssistDetail,
   IssueAssistDuplicate,
   IssueAssistPage,
+  SuggestionAccuracy,
   SuggestionResultDetail,
   SuggestionResultPage,
   WrongMarkRequest,
@@ -84,6 +85,23 @@ export const getGetSuggestionResultResponseMock = (
       documentId: faker.string.uuid(),
       title: faker.string.alpha({ length: { min: 10, max: 20 } }),
       isAvailable: faker.datatype.boolean(),
+    }),
+  ),
+  ...overrideResponse,
+});
+
+export const getGetSuggestionAccuracyResponseMock = (
+  overrideResponse: Partial<Extract<SuggestionAccuracy, object>> = {},
+): SuggestionAccuracy => ({
+  enoughData: faker.datatype.boolean(),
+  points: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      threshold: faker.number.float({ min: 0.5, max: 0.95, multipleOf: 0.05 }),
+      answered: faker.number.int({ min: 0 }),
+      solvedShare: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
     }),
   ),
   ...overrideResponse,
@@ -305,6 +323,30 @@ export const getGetSuggestionResultMockHandler = (
   );
 };
 
+export const getGetSuggestionAccuracyMockHandler = (
+  overrideResponse?:
+    | SuggestionAccuracy
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string }>>[0],
+      ) => Promise<SuggestionAccuracy> | SuggestionAccuracy),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/suggestion-accuracy',
+    async (info: Parameters<HttpResponseResolver<{ projectId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSuggestionAccuracyResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListIssueAssistMockHandler = (
   overrideResponse?:
     | IssueAssistPage
@@ -397,6 +439,7 @@ export const getMarkSuggestionWrongMockHandler = (
 export const getTriageMock = () => [
   getGetSuggestionResultsMockHandler(),
   getGetSuggestionResultMockHandler(),
+  getGetSuggestionAccuracyMockHandler(),
   getListIssueAssistMockHandler(),
   getGetIssueAssistMockHandler(),
   getDecideDuplicateMockHandler(),

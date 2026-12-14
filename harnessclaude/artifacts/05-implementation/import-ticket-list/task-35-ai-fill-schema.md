@@ -8,7 +8,7 @@
 ## Session 2026-12-12
 
 ### Working on: ai-fill-schema (STORY-018)
-- Changeset `080-ticket-import-ai-fill.sql`: `import_preview` gains `ai_fill_status` (check RUNNING/DONE/STOPPED),
+- Changeset `084-ticket-import-ai-fill.sql`: `import_preview` gains `ai_fill_status` (check RUNNING/DONE/STOPPED),
   `ai_fill_done`, `ai_fill_total` (not null, default 0), `ai_fill_run_id` (unique index), `ai_fill_updated_at`;
   `import_preview_row` gains `ai_fill_status` (check DRAFTING/FAILED), `ai_drafted`, `opened` (not null, default false),
   `ai_checked`, `ai_findings` (jsonb, default `[]`). Existing rows get no AI mark. Rows already cascade with their preview
@@ -34,10 +34,10 @@
 - `mvn test -Dtest=ImportPreviewRowTest` + `AiFillIT` through `verify`: 17 + 3 passed.
 - Full `FILE_STORAGE_ENDPOINT= mvn -Dapi.version=1.44 verify`: unit 4599/4599; IT 1455/1456. The one failure is
   `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (platform, not touched here); the class
-  alone passes 5/5 twice. Logged as BUG-448 (order-dependent flake), not fixed here. Spotless passes.
+  alone passes 5/5 twice. Logged as BUG-466 (order-dependent flake), not fixed here. Spotless passes.
 
 ### Commit
-- default@26f44399 (code); BUG-448 in its own docs commit
+- default@26f44399 (code); BUG-466 in its own docs commit
 
 ### Next up
 Task 36 — ai-fill-start-stop
