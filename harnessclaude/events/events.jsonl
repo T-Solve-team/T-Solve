@@ -3354,3 +3354,15 @@
 {"ts":"2026-12-14T13:18:53.792Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T13:18:53.855Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T13:18:53.922Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"evaluating","to":"passing"}
+{"ts":"2026-12-14T12:52:27.496Z","type":"feature-status","module":"identity","feature":"jira-sync-request-run","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T12:52:27.551Z","type":"feature-status","module":"identity","feature":"jira-sync-request-run","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T12:52:27.604Z","type":"feature-status","module":"identity","feature":"jira-sync-request-run","from":"evaluating","to":"passing"}
+{"ts":"2026-12-14T12:52:27.119Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T12:52:27.170Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T12:52:27.230Z","type":"feature-status","module":"identity","feature":"assignable-accounts-read","from":"evaluating","to":"passing"}
+{"ts":"2026-12-14T13:10:03.930Z","type":"feature-status","module":"identity","feature":"jira-sync-request-run","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T13:10:03.961Z","type":"feature-status","module":"identity","feature":"jira-sync-request-run","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T13:10:03.993Z","type":"feature-status","module":"identity","feature":"jira-sync-request-run","from":"evaluating","to":"passing"}
+{"ts":"2026-12-14T13:19:09.817Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T13:19:09.878Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T13:19:09.939Z","type":"feature-status","module":"identity","feature":"jira-sync-finished-event","from":"evaluating","to":"passing"}
