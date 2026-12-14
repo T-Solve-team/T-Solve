@@ -3295,3 +3295,10 @@
 {"ts":"2026-12-13T16:13:44.923Z","type":"feature-status","module":"tracker","feature":"suggestion-web-jobs","from":"evaluating","to":"passing"}
 {"ts":"2026-12-13T16:30:22.473Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":"fixing","to":"evaluating"}
 {"ts":"2026-12-13T16:33:26.322Z","type":"feature-status","module":"ticket-review","feature":"review-needs-update-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-14T00:36:12.204Z","type":"feature-status","module":"jira-app","feature":"panel-issue-assist-backend","from":null,"to":"pending"}
+{"ts":"2026-12-14T00:36:12.592Z","type":"feature-status","module":"jira-app","feature":"issue-assist-actions-backend","from":null,"to":"pending"}
+{"ts":"2026-12-14T00:36:12.929Z","type":"feature-status","module":"jira-app","feature":"panel-review-feedback-ui","from":null,"to":"pending"}
+{"ts":"2026-12-14T00:36:13.249Z","type":"feature-status","module":"jira-app","feature":"panel-issue-assist-ui","from":null,"to":"pending"}
+{"ts":"2026-12-14T00:36:13.609Z","type":"feature-status","module":"jira-app","feature":"retire-account-page","from":null,"to":"pending"}
+{"ts":"2026-12-14T00:36:14.009Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":null,"to":"pending"}
+{"ts":"2026-12-14T00:36:14.433Z","type":"feature-status","module":"ticket-review","feature":"jira-feedback-member-codes","from":null,"to":"pending"}

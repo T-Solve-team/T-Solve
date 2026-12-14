@@ -423,9 +423,10 @@
         "suggestion-wrong-mark": "passing",
         "issue-assist-api": "passing",
         "issue-assist-screen": "passing",
-        "suggestion-accuracy": "evaluating"
+        "suggestion-accuracy": "evaluating",
+        "issue-assist-panel-service": "pending"
       },
-      "lastUpdated": "2026-12-11T14:56:51.450Z",
+      "lastUpdated": "2026-12-14T00:36:14.008Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -531,9 +532,14 @@
         "draft-reminder-done-only": "evaluating",
         "optional-form-sections": "passing",
         "ai-draft-on-done": "passing",
-        "draft-reminder-open-issue": "evaluating"
+        "draft-reminder-open-issue": "evaluating",
+        "panel-issue-assist-backend": "pending",
+        "issue-assist-actions-backend": "pending",
+        "panel-review-feedback-ui": "pending",
+        "panel-issue-assist-ui": "pending",
+        "retire-account-page": "pending"
       },
-      "lastUpdated": "2026-11-30T13:44:05.264Z",
+      "lastUpdated": "2026-12-14T00:36:13.608Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
@@ -784,9 +790,10 @@
         "review-needs-update-signals": "passing",
         "review-needs-update-api": "passing",
         "review-needs-update-tab": "passing",
-        "review-tabs": "passing"
+        "review-tabs": "passing",
+        "jira-feedback-member-codes": "pending"
       },
-      "lastUpdated": "2026-12-13T16:33:26.319Z",
+      "lastUpdated": "2026-12-14T00:36:14.431Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"

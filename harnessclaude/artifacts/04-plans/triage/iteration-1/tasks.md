@@ -1,7 +1,7 @@
 ---
 module: triage
 date: 2026-11-02
-total_tasks: 11
+total_tasks: 12
 owner: Dev
 ---
 
@@ -285,3 +285,30 @@ first, else this task adds the `confidence` field.
 **Estimated size:** small
 **Verification:** `sdd.ts trace triage`; in `backend/`, `mvn verify`; `generate:api` with no diff. Report before
 committing.
+
+## Task 12: `IssueAssistPanel` for the Jira App (backend; built by jira-app KAN-554)
+
+**Story:** STORY-012
+**Feature:** issue-assist-panel-service
+**Description:** Design: `artifacts/04-plans/jira-app/iteration-3/design.md`, "triage `IssueAssistPanel`" (user
+14/12: written in KAN-554, reviewed by the module owner). New Spring bean `IssueAssistPanel` with `detail(issueKey,
+accountId)` → `Optional<PanelDetail>` (outcome, Resolver name, Confidence, the best Ticket id only when
+`SourceTicketAccess.openable` lists it, duplicate key, `duplicateOpen`, `markedWrong`, `resolver`),
+`confirmDuplicate`, `dismissDuplicate`, `markWrong`, `wrongReasons()` and `detailPath(issueKey)`. The impl loads the
+active Account (`AccountDirectory`) and reuses `IssueAssistServiceImpl`'s visibility and summary code through an
+extracted package-private method, `IssueAssistServiceImpl.decideDuplicate`'s checks plus "already decided → 409
+MSG06", and `WrongMarkService.mark`. Every refusal → `IssueAssistRefusedException(HttpStatus, code)`; a tracker
+`IssueAssistActionException` → 502 MSG06. The web endpoints behave as before. Test first.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/triage/service/IssueAssistPanel.java`,
+  `…/triage/service/impl/IssueAssistPanelImpl.java`, `…/triage/dto/PanelDetail.java`,
+  `…/triage/exception/IssueAssistRefusedException.java`
+- Modify: `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java` (extract only),
+  `…/triage/repository/SuggestionResultRecordRepository.java` / `SuggestionResultRecord` if `best_ticket_id` is not
+  mapped yet
+- Test: `backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java`
+**Covers:** AC-012.1, AC-012.2, AC-012.3 (and the jira-app edge rows E2, E4, E6, E8)
+**Dependencies:** none (Tasks 8 and 9 are passing)
+**Estimated size:** medium
+**Verification:** tests named AC-012.1–AC-012.3; `IssueAssistControllerTest` and `WrongMarkServiceImplTest` unchanged
+and green; `sdd.ts trace triage STORY-012`. Report before committing.
