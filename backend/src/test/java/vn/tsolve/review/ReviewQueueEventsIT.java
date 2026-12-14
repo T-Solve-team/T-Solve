@@ -89,6 +89,8 @@ class ReviewQueueEventsIT {
     private static final UUID UNMANAGED = new UUID(0, 712);
     private static final Pattern DATA = Pattern.compile("(?m)^data:([^\n]*)\n");
     private static final long WAIT_MS = 5_000;
+    // Heartbeat is PT1S; give loaded CI runners headroom for scheduler delay (BUG-441).
+    private static final long HEARTBEAT_WAIT_MS = 15_000;
 
     @Autowired
     private MockMvc mvc;
@@ -171,7 +173,7 @@ class ReviewQueueEventsIT {
         }
 
         void awaitHeartbeat() throws Exception {
-            awaitUntil(() -> body().contains(":hb"));
+            awaitUntil(() -> body().contains(":hb"), HEARTBEAT_WAIT_MS);
         }
 
         void awaitOpen() throws InterruptedException {
@@ -300,13 +302,13 @@ class ReviewQueueEventsIT {
     }
 
     @Test
-    void streamOpensAsEventStreamAndSendsHeartbeats_AC_012_1_BUG_241() throws Exception {
+    void streamOpensAsEventStreamAndSendsHeartbeats_AC_012_1_BUG_241_BUG_441() throws Exception {
         Stream stream = open();
         // asyncStarted is true before the first write commits the headers, so the type is read after the heartbeat.
         stream.awaitHeartbeat();
         assertThat(stream.result.getResponse().getContentType()).startsWith("text/event-stream");
         int first = countOf(stream.body(), ":hb");
-        awaitUntil(() -> countOf(stream.body(), ":hb") > first);
+        awaitUntil(() -> countOf(stream.body(), ":hb") > first, HEARTBEAT_WAIT_MS);
         assertThat(stream.eventNames()).isZero();
     }
 
