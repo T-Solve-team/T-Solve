@@ -2,72 +2,70 @@
 module: jira-app
 date: 2026-12-14
 iteration: 3
-total_tasks: 5
+total_tasks: 7
 owner: Dev
 ---
 
-# Tasks: jira-app — iteration 3 (KAN-554)
+# Tasks: jira-app — iteration 3 (KAN-554 part 1)
 
-Spec: `artifacts/03-modules/jira-app/spec.md` · Design: `artifacts/04-plans/jira-app/iteration-3/design.md`
-(master: `artifacts/04-plans/jira-app/design.md`). Backend package `backend/src/main/java/vn/tsolve/jiraapp/` (below:
-`jiraapp/`), tests in `backend/src/test/java/vn/tsolve/jiraapp/` (below: `test/jiraapp/`); Forge in
-`jira-app/TSolve_JiraApp/` (below: `forge/`). Test first: each task starts with failing tests whose names cite the AC
-id (`…_AC_015_7`) or the edge row (`…_E7`). Backend tasks end with `mvn spotless:apply` and the targeted tests green
-(`mvn verify` runs on the PR's CI); Forge tasks with `npm test` and `forge lint` in `forge/`; a contract change with
-`npm run generate:api` in `frontend/` leaving no diff. One feature per commit, branch
-`feat/KAN-554-jira-app-issue-panel` (team rule `<type>/KAN-<n>-<module>-<desc>`).
+Spec: `artifacts/03-modules/jira-app/spec.md` (approved 14/12, 54d1e889) · Design:
+`artifacts/04-plans/jira-app/iteration-3/design.md` (master: `artifacts/04-plans/jira-app/design.md`). Backend package
+`backend/src/main/java/vn/tsolve/jiraapp/` (below: `jiraapp/`), tests in `backend/src/test/java/vn/tsolve/jiraapp/`
+(below: `test/jiraapp/`); Forge in `jira-app/TSolve_JiraApp/` (below: `forge/`). Test first: each task starts with
+failing tests whose names cite the AC id (`…_AC_015_2`) or the edge row (`…_E7`). Backend tasks end with
+`mvn spotless:apply` and the targeted tests green (`mvn verify` runs on the PR's CI); Forge tasks with `npm test` and
+`forge lint` in `forge/`; a contract change with `npm run generate:api` in `frontend/` leaving no diff. One feature per
+commit, branch `feat/KAN-554-jira-app-issue-panel`.
 
-Order: the two pieces of other modules first — ticket-review Task 31 (`jira-feedback-member-codes`) and triage
-Task 12 (`issue-assist-panel-service`), in their modules' task files — then 35 → 36 → 37 → 38 → 39. Task 37 needs
-only ticket-review Task 31 and Task 35; Task 39 needs nothing and may go first.
+Order: triage Task 12 and ticket-review Task 31 (their modules' task files) → 35 → 36 → 37 → 38 → 39 → 40; Task 41 has
+no dependency and may go first. Dependency outside KAN-554: `asked_before` on `suggestion_result` comes with tracker
+KAN-543 Task 37; until it is on `main`, `askedFirst` is false and Task 35 tests it with a stubbed port.
 
-## Task 35: Panel contract and the Issue Assist part on the server
+## Task 35: Panel contract and the AI reply part on the server
 
 **Story:** STORY-015, STORY-008
 **Feature:** panel-issue-assist-backend
-**Description:** OpenAPI first: `IssuePanel` gains `solutionScope` and `issueAssist` (`IssueAssistPart`,
-`SuggestedSolution`; design "Interfaces"). `SolutionFormTicketService.findPanelTicket(issueKey)` returns the status
-and Solution scope of the issue's ticket; the panel uses it (AC-008.10). New port `SuggestedSolutionReader` and its
-ticket-backed impl (the `ticket` row by public id, `TicketOpenAccess.mayOpen`, PUBLISHED or NEEDS_UPDATE only).
-New `IssueAssistPanelReader` (jiraapp) builds `IssueAssistPart` for a member from triage `IssueAssistPanel.detail`,
-the reader and the Workspace origin + `detailPath`; Confidence as a whole percentage; any exception → `unavailable`.
-`JiraAppSolutionServiceImpl.panel` calls it only for members.
+**Description:** OpenAPI first: `IssuePanel` gains `solutionScope` and `issueAssist` (`IssueAssistPart`, `AiReply`,
+`SourceSolution`; design "Interfaces"). `SolutionFormTicketService.findPanelTicket(issueKey)` gives status and Solution
+scope (AC-008.10). New port `SuggestedSolutionReader` + ticket-backed impl (`TicketOpenAccess.mayOpen`, PUBLISHED or
+NEEDS_UPDATE). New `IssueAssistPanelReader` builds `IssueAssistPart` for a member from triage `IssueAssistPanel.detail`,
+the reader, `AskConversationLinks.exists` (Task 36's port; a stub until then) and the Workspace origin + `detailPath`;
+any exception → `unavailable`.
 **Files:**
-- Modify: `frontend/openapi/tsolve-api.yaml`, `jiraapp/dto/IssuePanelResponse.java`, `jiraapp/service/impl/JiraAppSolutionServiceImpl.java`, `backend/src/main/java/vn/tsolve/ticket/service/SolutionFormTicketService.java` (+ its impl)
-- Create: `jiraapp/dto/IssueAssistPart.java`, `jiraapp/dto/SuggestedSolution.java`, `jiraapp/service/SuggestedSolutionReader.java`, `jiraapp/service/impl/TicketSuggestedSolutionReader.java`, `jiraapp/service/impl/IssueAssistPanelReader.java`
+- Modify: `frontend/openapi/tsolve-api.yaml`, `jiraapp/dto/IssuePanelResponse.java`, `jiraapp/service/impl/JiraAppSolutionServiceImpl.java`, `backend/src/main/java/vn/tsolve/ticket/service/SolutionFormTicketService.java` (+ impl)
+- Create: `jiraapp/dto/IssueAssistPart.java`, `jiraapp/dto/AiReply.java`, `jiraapp/dto/SourceSolution.java`, `jiraapp/service/SuggestedSolutionReader.java`, `jiraapp/service/impl/TicketSuggestedSolutionReader.java`, `jiraapp/service/impl/IssueAssistPanelReader.java`
 - Generated: `frontend/src/shared/api/generated/**`
 - Test: `test/jiraapp/service/impl/JiraAppSolutionServiceImplTest.java`, `test/jiraapp/service/impl/IssueAssistPanelReaderTest.java`, `test/jiraapp/service/impl/TicketSuggestedSolutionReaderTest.java`, `test/jiraapp/controller/JiraAppSolutionControllerTest.java`
-**Tests:** AC-008.10 scope with PUBLISHED only; AC-015.1 outcome, Resolver name, `detailUrl` (E15 null origin);
-AC-015.2 title, `confidence` 0.876 → 88, sections; AC-015.3 status NEEDS_UPDATE passed; AC-015.4 / E4 no id, title or
-sections when not openable; AC-015.5 `duplicateKey` only while open; AC-015.6 / AC-015.10 `resolverMember`,
-`markedWrong`; AC-015.13 null for a non-member (E1) and without a result (E2), `unavailable` when triage throws (E3);
-AC-008.16 an unmatched account still gets `linked` false; AC-015.14 the log line carries no Solution text.
+**Tests:** AC-008.10 scope with PUBLISHED only; AC-015.1 `detailUrl` (null origin → none); AC-015.2 reply with time,
+comment id, 0.876 → 88, source title and URL; E5 time or id missing → no reply; AC-015.3 `needsUpdate`; AC-015.4 / E4 no
+id or title when not openable; AC-015.15 `askedFirst`, `hasAskLog`; AC-015.13 null for a non-member (E1), without a
+result (E2), `unavailable` when triage throws (E3); AC-008.16 unmatched account → `linked` false; AC-015.14 logs.
 **Dependencies:** triage Task 12
 **Estimated size:** medium
 
 ---
 
-## Task 36: Duplicate and wrong-mark endpoints
+## Task 36: Conversation id, issue links and the conversation log (backend)
 
-**Story:** STORY-015
-**Feature:** issue-assist-actions-backend
-**Description:** OpenAPI first: `POST /api/v1/jira-app/issues/{issueKey}/duplicate/confirm`, `…/duplicate/dismiss`
-(no body → 204) and `…/suggestion/wrong-marks` (`{reason, text}` → 201). New `JiraAppIssueAssistController`
-(role `JIRA_APP`, key pattern `ISSUE_KEY`) and service methods that go through `JiraIssueAccess.inIssue` (403 MSG08
-for a key of no Project, unlinked or non-member) and then call triage `IssueAssistPanel` with the linked Account. The
-jira-app exception handler answers `IssueAssistRefusedException` with its status and `{code}`; a 404 refusal as 409
-MSG06.
+**Story:** STORY-010, STORY-015
+**Feature:** ask-conversation-link-backend
+**Description:** Changeset (chatbot, change asked): `chatbot_answer.conversation_id UUID NULL` + index, table
+`ask_conversation_issue (conversation_id, jira_issue_key, linked_at, PK both)`. Chatbot port `AskConversationLinks`
+(`link`, `exists`, `answersOf`) + impl. `JiraAppQuestionRequest` gains required `conversationId`; the Ask job stores it
+with the answer (AC-010.3). New `POST /api/v1/jira-app/questions/conversations/{conversationId}/issues` (`{issueIds}`,
+1–20 numeric) — per id read `project,reporter` with the Workspace's connected account, link only when project = FIT
+project, reporter = FIT principal and the conversation has answers of that site and project; 204 (AC-010.21). New
+`GET /api/v1/jira-app/issues/{issueKey}/ask-log` for members (AC-015.16–015.18).
 **Files:**
-- Modify: `frontend/openapi/tsolve-api.yaml`, `jiraapp/service/JiraAppSolutionService.java` (or a new `JiraAppIssueAssistService`), the jira-app exception handler
-- Create: `jiraapp/controller/JiraAppIssueAssistController.java`, `jiraapp/dto/WrongMarkBody.java`
+- Create: `backend/src/main/resources/db/changelog/changes/0xx-chatbot-ask-conversation-links.sql` (renumber at merge), `backend/src/main/java/vn/tsolve/chatbot/service/AskConversationLinks.java` (+ impl, repository), `jiraapp/controller/JiraAppAskLogController.java`, `jiraapp/dto/ConversationIssuesRequest.java`, `jiraapp/dto/AskLogEntry.java`
+- Modify: `db.changelog-master.xml`, `jiraapp/dto/JiraAppQuestionRequest.java`, `jiraapp/service/impl/JiraAppQuestionServiceImpl.java`, `jiraapp/controller/JiraAppQuestionController.java`, `frontend/openapi/tsolve-api.yaml`
 - Generated: `frontend/src/shared/api/generated/**`
-- Test: `test/jiraapp/controller/JiraAppIssueAssistControllerTest.java`, `test/jiraapp/service/impl/JiraAppIssueAssistServiceTest.java`
-**Tests:** AC-015.7 confirm → 204, triage called with the FIT's linked Account and the path key; AC-015.8 dismiss →
-204; AC-015.9 403 MSG08 (not a Resolver), 409 MSG06 (no open duplicate, E6, E7), 502 MSG06 (tracker, E8);
-AC-015.11 wrong mark → 201; AC-015.12 400 MSG01 / MSG02, 403 MSG08, 409 MSG06 (E10); AC-015.14 / E13 key of no
-Project → 403 before triage, E14 bad key → 400, the key from the path only (a body key is ignored), no reason text in
-logs.
-**Dependencies:** Task 35 (contract file), triage Task 12
+- Test: `test/jiraapp/controller/JiraAppAskLogControllerTest.java`, `test/jiraapp/service/impl/JiraAppQuestionServiceImplTest.java`, `backend/src/test/java/vn/tsolve/chatbot/repository/AskConversationLinksIT.java`
+**Tests:** AC-010.3 the id is required and stored; AC-010.21 links a matching issue, skips another project or another
+reporter (E7), an unknown or foreign conversation (E8), Jira unreachable (E14); twice → once (E9); two ids → both (E10);
+21 ids or `12a` → 400 (E11); AC-010.22 no asker account stored; AC-015.16 oldest first with outcome and sources;
+AC-015.18 non-member 403 (E12), no log 404 MSG04; AC-015.14 no text in logs.
+**Dependencies:** none (Task 35 uses its port)
 **Estimated size:** medium
 
 ---
@@ -76,57 +74,92 @@ logs.
 
 **Story:** STORY-008
 **Feature:** panel-review-feedback-ui
-**Description:** `IssuePanel.jsx`: the AC-008.1 text with no link or button; Published + `Scope: …` worded
-"Department" / "Whole company" / "This Project only"; the feedback is read for CHANGES_REQUESTED, REJECTED,
-NEEDS_UPDATE and UNPUBLISHED; the texts of NEEDS_UPDATE, NEW_VERSION_OPEN, UNPUBLISHED (reason optional); the
-fallback texts when the feedback is missing or fails; the Expired text; no form button for any of these. Texts in the
-new `panelTexts.js`, message codes in `messages.js`.
+**Description:** `IssuePanel.jsx`: the AC-008.1 text, no link or button; Published + `Scope: …`; feedback read for
+CHANGES_REQUESTED, REJECTED, NEEDS_UPDATE, UNPUBLISHED; texts of NEEDS_UPDATE, NEW_VERSION_OPEN, UNPUBLISHED; fallbacks;
+Expired; no form button for these. Texts in `panelTexts.js`, codes in `messages.js`.
 **Files:**
 - Modify: `forge/src/frontend/panel/IssuePanel.jsx`, `forge/src/frontend/messages.js`
 - Create: `forge/src/frontend/panel/panelTexts.js`
 - Test: `forge/src/frontend/panel/IssuePanel.test.jsx`, `forge/src/frontend/messages.test.js`
-**Tests:** AC-008.1 text only, no button; AC-008.10 each scope; AC-008.12 reason quoted; AC-008.13 new version, and
-withdrawn with and without reason; AC-008.14 Expired; AC-008.15 / E11 feedback fails or is null → fallback, no error;
-AC-008.7 and AC-008.9 still shown (regression); no form button in Needs update, Unpublished, Expired.
+**Tests:** AC-008.1, AC-008.10 each scope, AC-008.12, AC-008.13 both forms, AC-008.14, AC-008.15 fallback; AC-008.7 and
+AC-008.9 still shown.
 **Dependencies:** Task 35, ticket-review Task 31
 **Estimated size:** small
 
 ---
 
-## Task 38: The Issue Assist part in the panel (Forge)
+## Task 38: The AI reply part in the panel (Forge)
 
 **Story:** STORY-015
 **Feature:** panel-issue-assist-ui
-**Description:** New `IssueAssistPart.jsx` under the status part (design "Forge"): outcome words, Resolver, "Open in
-T-Solve"; the suggested Solution with `{n}%`, its non-empty sections in order and the Needs update warning; the open
-duplicate with its key opening the issue, "Confirm duplicate" / "Not a duplicate" for a Resolver member; "Mark as
-wrong" with the reasons and a text box for OTHER. `tsolveClient.js` gains `confirmDuplicate`, `dismissDuplicate`,
-`markSuggestionWrong`, and an error answer exposes `status` and `code`. After an action the part updates in place
-(AC-015.7, 015.8, 015.11) and shows the server's message on a refusal, keeping the controls (AC-015.9, 015.12).
+**Description:** `IssueAssistPart.jsx` below the status part: `AI replied · {time}` with "View comment"
+(`router.open('/browse/{key}?focusedCommentId={id}')`); `Source {title} · {n}%` (title opens `ticketUrl`) with
+"May be outdated", or `Restricted source · {n}%`; `Asked T-Solve first` with "View conversation log" when `hasAskLog`;
+"Open in T-Solve"; MSG06 when `unavailable`. Times `dd/MM HH:mm` in the user's Jira time zone.
 **Files:**
 - Create: `forge/src/frontend/panel/IssueAssistPart.jsx`, `forge/src/frontend/panel/IssueAssistPart.test.jsx`
-- Modify: `forge/src/frontend/panel/IssuePanel.jsx`, `forge/src/frontend/panel/panelTexts.js`, `forge/src/frontend/api/tsolveClient.js`, `forge/src/frontend/api/tsolveClient.test.js`
-**Tests:** AC-015.1 to AC-015.13 one test each in `IssueAssistPart.test.jsx` (E3 MSG06 in place of the part, E5
-warning, E7 409 keeps buttons, E9 501 code points → MSG02 and no call); client tests for the three calls' paths,
-methods and bodies; AC-015.13 no part when `issueAssist` is null.
-**Dependencies:** Task 35, Task 36
-**Estimated size:** medium
+- Modify: `forge/src/frontend/panel/IssuePanel.jsx`, `forge/src/frontend/panel/panelTexts.js`
+**Tests:** AC-015.1, 015.2, 015.3, 015.4, 015.13 (no part; MSG06), 015.15 (with and without log), 015.19 (a `<b>` in a
+title shows as text).
+**Dependencies:** Task 35
+**Estimated size:** small
 
 ---
 
-## Task 39: Retire the T-Solve account page (Forge)
+## Task 39: Send the conversation id and link the created issues (Forge)
 
-**Story:** STORY-008
+**Story:** STORY-010
+**Feature:** ask-conversation-link-forge
+**Description:** `AskTsolvePage.jsx`: `conversationId` from `crypto.randomUUID()` once per page open; `askQuestion`
+sends it (AC-010.3); `CreateIssueModal` `onClose` reads `payload[].issueId` and, when connected and not empty, calls
+`linkConversationIssues` and ignores its failure (AC-010.20, AC-010.22). Update the "nothing comes back" comment.
+**Files:**
+- Modify: `forge/src/frontend/askTsolve/AskTsolvePage.jsx`, `forge/src/frontend/api/tsolveClient.js`
+- Test: `forge/src/frontend/askTsolve/AskTsolvePage.test.jsx`, `forge/src/frontend/api/tsolveClient.test.js`
+**Tests:** AC-010.3 the same id on every question of one page, a new one on remount; AC-010.20 one id, two ids (E10),
+empty payload → no call; not connected → no call (E13); AC-010.22 / E6 a rejected call shows nothing.
+**Dependencies:** Task 36
+**Estimated size:** small
+
+---
+
+## Task 40: The conversation log modal (Forge)
+
+**Story:** STORY-015
+**Feature:** ask-log-modal
+**Description:** `AskLogModal.jsx` opened by "View conversation log": `getAskLog(issueKey)`, a list oldest first —
+question and time, then the answer text with sources labelled as on the Ask page, or MSG109 / MSG_NEW_5–7 for the other
+outcomes; MSG06 when the call fails (AC-015.17).
+**Files:**
+- Create: `forge/src/frontend/panel/AskLogModal.jsx`, `forge/src/frontend/panel/AskLogModal.test.jsx`
+- Modify: `forge/src/frontend/panel/IssueAssistPart.jsx`, `forge/src/frontend/api/tsolveClient.js`
+**Tests:** AC-015.16 order, outcomes and sources; AC-015.17 failure; AC-015.19 plain text.
+**Dependencies:** Task 36, Task 38
+**Estimated size:** small
+
+---
+
+## Task 41: Remote operations and retiring the T-Solve account page (Forge)
+
+**Story:** STORY-008, STORY-013
 **Feature:** retire-account-page
-**Description:** Remove `jira:globalPage` `tsolve-account-settings` and the resource `account-settings` from
-`manifest.yml`, the folder `src/frontend/accountSettings/`, `getAccountLink` / `linkAccount` from the client and the
-panel's import of `settingsPagePath` (AC-008.1, AC-008.16; the account-link story was retired by KAN-500). Stage only these hunks of
-`manifest.yml` (E16: the developer's local `baseUrl` and doubled scope line stay uncommitted). `forge deploy` to the
-development environment and check the Apps menu no longer lists "T-Solve account" (E17).
+**Description:** `manifest.yml`: remote `tsolve-backend` gains `operations: [storage, compute]` and
+`storage.inScopeEUD: true` (BUG-466: without `compute`, `invokeRemote` from the issue-created function fails with
+`INVALID_REMOTE_ERR`); remove `jira:globalPage` `tsolve-account-settings` and resource `account-settings`; delete
+`src/frontend/accountSettings/`; remove `getAccountLink` / `linkAccount` and the panel's `settingsPagePath` import.
+Stage only these hunks (E15). `forge deploy` + `forge install --upgrade` on the development site; the production site's
+admin re-consents (E16).
 **Files:**
 - Modify: `forge/manifest.yml`, `forge/src/manifest.test.js`, `forge/src/frontend/api/tsolveClient.js`, `forge/src/frontend/api/tsolveClient.test.js`, `forge/src/frontend/panel/IssuePanel.jsx`
 - Delete: `forge/src/frontend/accountSettings/**`
-**Tests:** `manifest.test.js`: no `jira:globalPage`, no `account-settings` resource, the scopes of AC-013.2 unchanged;
-the client has no `account-link` call; AC-008.1 panel test (Task 37) has no link.
+**Tests:** `manifest.test.js`: the remote has `compute` and `storage` with `inScopeEUD`; no `jira:globalPage`; scopes of
+AC-013.2 unchanged; no `account-link` call in the client.
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Later parts of KAN-554 (not in this iteration)
+
+Part 2 (Possible duplicate: "Link as duplicate" / "Not a duplicate") keeps the feature `issue-assist-actions-backend`
+pending; part 3 (Reporter's answer, Mark as wrong, status label) gets its tasks when its spec is written.

@@ -3302,3 +3302,7 @@
 {"ts":"2026-12-14T00:36:13.609Z","type":"feature-status","module":"jira-app","feature":"retire-account-page","from":null,"to":"pending"}
 {"ts":"2026-12-14T00:36:14.009Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":null,"to":"pending"}
 {"ts":"2026-12-14T00:36:14.433Z","type":"feature-status","module":"ticket-review","feature":"jira-feedback-member-codes","from":null,"to":"pending"}
+{"ts":"2026-12-14T02:42:20.865Z","type":"spec-approved","module":"jira-app","specHash":"54d1e889f8fa5e2f65f1674316722f066e5d524f61aa0fa023f5fdd91d53cab3"}
+{"ts":"2026-12-14T02:44:05.609Z","type":"feature-status","module":"jira-app","feature":"ask-conversation-link-backend","from":null,"to":"pending"}
+{"ts":"2026-12-14T02:44:06.016Z","type":"feature-status","module":"jira-app","feature":"ask-conversation-link-forge","from":null,"to":"pending"}
+{"ts":"2026-12-14T02:44:06.420Z","type":"feature-status","module":"jira-app","feature":"ask-log-modal","from":null,"to":"pending"}
