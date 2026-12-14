@@ -180,9 +180,10 @@
         "ops-grafana-client": "passing",
         "assignable-accounts-read": "passing",
         "jira-sync-request-run": "passing",
-        "jira-sync-finished-event": "passing"
+        "jira-sync-finished-event": "passing",
+        "department-names-read": "pending"
       },
-      "lastUpdated": "2026-12-14T13:19:09.938Z",
+      "lastUpdated": "2026-12-14T13:43:24.723Z",
       "branch": "feat/identity",
       "repos": [
         "default"
