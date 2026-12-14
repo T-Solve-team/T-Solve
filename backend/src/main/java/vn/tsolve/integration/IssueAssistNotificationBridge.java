@@ -16,8 +16,9 @@ import vn.tsolve.tracker.service.IssueAssistNotifier;
 /**
  * Bridges tracker's Issue Assist hand-over and action-failure notices (AC-021.1, AC-021.2, AC-021.5, AC-017.6,
  * AC-018.8, AC-019.5) to {@link NotificationService} with the N2 catalogue types {@code ISSUE_HANDED_OVER} and
- * {@code ISSUE_ACTION_FAILED}. Empty recipient sets make no call; any failure is contained and logged with only the
- * type, issue key and recipient count (notification N9, tracker AC-021.7).
+ * {@code ISSUE_ACTION_FAILED}. Empty recipient sets make no call; a notice without an issue key is keyed by its event
+ * key (notification AC-005.11); any failure is contained and logged with only the type, issue key (or "no key") and
+ * recipient count (notification N9, tracker AC-021.7).
  */
 @Component
 public class IssueAssistNotificationBridge implements IssueAssistNotifier {
@@ -46,11 +47,8 @@ public class IssueAssistNotificationBridge implements IssueAssistNotifier {
         }
         String issueKey = notice == null ? null : notice.issueKey();
         int recipientCount = recipients.size();
-        if (notice == null || issueKey == null || issueKey.isBlank()) {
-            LOG.warn(
-                    "Issue assist notification skipped for type {}, missing issue key, recipient count {}",
-                    type,
-                    recipientCount);
+        if (issueKey == null || issueKey.isBlank()) {
+            sendWithoutIssueKey(type, notice, recipients, text, eventKey);
             return;
         }
         try {
@@ -64,6 +62,32 @@ public class IssueAssistNotificationBridge implements IssueAssistNotifier {
                     type,
                     issueKey,
                     recipientCount);
+        }
+    }
+
+    /**
+     * A notice without an issue key is still stored, keyed by its event key, with no target key and so no link
+     * (notification AC-005.11); without an event key as well, nothing is stored.
+     */
+    private void sendWithoutIssueKey(
+            NotificationType type, IssueNotice notice, Set<UUID> recipients, String text, String eventKey) {
+        int recipientCount = recipients.size();
+        if (eventKey == null || eventKey.isBlank()) {
+            LOG.warn(
+                    "Issue assist notification skipped for type {}, missing issue key, recipient count {}",
+                    type,
+                    recipientCount);
+            return;
+        }
+        try {
+            String noticeTitle = notice == null ? null : notice.title();
+            String title = noticeTitle == null || noticeTitle.isBlank() ? "Jira issue" : noticeTitle;
+            String projectKey = notice == null ? null : notice.projectKey();
+            NotificationTarget target =
+                    new NotificationTarget(NotificationTargetType.ISSUE, eventKey, title, null, null, projectKey);
+            notifications.notify(Set.copyOf(recipients), type, target, NotificationTexts.fit(text), eventKey);
+        } catch (RuntimeException failure) {
+            LOG.warn("Issue assist notification failed for type {}, no key, recipient count {}", type, recipientCount);
         }
     }
 }

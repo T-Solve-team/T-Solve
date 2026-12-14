@@ -19,6 +19,7 @@ function recordPosts(): string[] {
 
 const PROJECT = '00000000-0000-4000-8000-000000000101';
 const TICKET = '00000000-0000-4000-8000-0000000d0001';
+const GAP = '00000000-0000-4000-8000-0000000e0001';
 
 const TARGETS = [
   {
@@ -136,20 +137,38 @@ describe('opening a notification', () => {
     ).toBeInTheDocument();
   });
 
-  it('AC-004.4 shows an unlinked Knowledge gap item before the detail screen ships', async () => {
+  it('AC-004.1 opens a Knowledge gap notification at /knowledge-gaps/<uuid> and marks it read (BUG-468)', async () => {
+    const row = makeNotification({
+      type: NotificationType.KNOWLEDGE_GAP_ASSIGNED,
+      targetType: NotificationTargetType.KNOWLEDGE_GAP,
+      targetId: GAP,
+      targetTitle: 'Gap target',
+    });
+    setNotifications([row]);
+    const posts = recordPosts();
+    const user = userEvent.setup();
+    const { router } = asPm('/notifications');
+    await user.click(await screen.findByRole('button', { name: opener('Gap target') }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/knowledge-gaps/${GAP}`));
+    await waitFor(() => expect(posts).toEqual([`/api/v1/notifications/${row.id}/read`]));
+  });
+
+  it('AC-004.4 shows a notification whose link is null without a link and does not mark it read', async () => {
     setNotifications([
       makeNotification({
-        type: NotificationType.KNOWLEDGE_GAP_ASSIGNED,
-        targetType: NotificationTargetType.KNOWLEDGE_GAP,
-        targetTitle: 'Gap target',
+        type: NotificationType.ISSUE_HANDED_OVER,
+        targetType: NotificationTargetType.ISSUE,
+        targetId: 'handover:s1:blank',
+        targetTitle: 'Keyless issue',
+        link: null,
       }),
     ]);
     const posts = recordPosts();
     const user = userEvent.setup();
     const { router } = asPm('/notifications');
-    const text = await screen.findByText('Knowledge gap assigned to you: Gap target');
-    expect(screen.queryByRole('button', { name: opener('Gap target') })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: opener('Gap target') })).not.toBeInTheDocument();
+    const text = await screen.findByText('Issue handed to you: Keyless issue');
+    expect(screen.queryByRole('button', { name: opener('Keyless issue') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: opener('Keyless issue') })).not.toBeInTheDocument();
     await user.click(text);
     expect(router.state.location.pathname).toBe('/notifications');
     expect(posts).toEqual([]);

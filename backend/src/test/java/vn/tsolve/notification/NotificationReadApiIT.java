@@ -273,15 +273,16 @@ class NotificationReadApiIT {
             Instant at) {
         return db.queryForObject(
                 """
-                INSERT INTO notification (recipient_account_id, type, target_type, target_id, target_title, text,
-                                          created_at, read_at)
-                VALUES (?, ?, ?, ?, 'Target title', 'Some reason', ?, ?) RETURNING notification_id::text
+                INSERT INTO notification (recipient_account_id, type, target_type, target_id, target_title, target_key,
+                                          text, created_at, read_at)
+                VALUES (?, ?, ?, ?, 'Target title', ?, 'Some reason', ?, ?) RETURNING notification_id::text
                 """,
                 String.class,
                 recipient,
                 type,
                 targetType,
                 targetId,
+                "ISSUE".equals(targetType) ? targetId : null,
                 java.sql.Timestamp.from(at),
                 readAt == null ? null : java.sql.Timestamp.from(readAt));
     }
