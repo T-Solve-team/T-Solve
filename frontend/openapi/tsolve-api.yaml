@@ -5782,7 +5782,8 @@ components:
           nullable: true
         link:
           type: string
-          description: In-app path on the Workspace site (spec table "Targets and links").
+          nullable: true
+          description: In-app path on the Workspace site (spec table "Targets and links"); null for an Issue stored without an issue key (AC-005.11).
     NotificationPage:
       type: object
       required: [content, page]

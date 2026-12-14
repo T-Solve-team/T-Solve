@@ -5,6 +5,7 @@ import { PAGE_SIZE, type TableSort } from '@/shared/lib';
 import type { MsgCode, MsgParams } from '@/shared/messages';
 import { EmptyState, ErrorState } from '../States';
 import styles from './DataTable.module.css';
+import { formatTotal } from './formatTotal';
 
 /** An antd column with a required `key`; `sortable` columns sort on the server by that key. */
 export type DataTableColumn<T> = Omit<TableColumnType<T>, 'key' | 'sorter' | 'sortOrder'> & {
@@ -99,7 +100,7 @@ export function DataTable<T extends object>({
               total: pagination.total,
               onChange: pagination.onChange,
               showSizeChanger: false,
-              showTotal: (total) => `Total ${total} items`,
+              showTotal: formatTotal,
             }
           : false
       }

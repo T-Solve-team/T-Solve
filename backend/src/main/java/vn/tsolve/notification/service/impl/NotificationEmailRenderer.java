@@ -173,15 +173,16 @@ public final class NotificationEmailRenderer {
                     "Update in Jira", browse(jiraSite, content.target().jiraIssueKey())));
         }
         String origin = hasText(content.siteOrigin()) ? stripSlashes(content.siteOrigin()) : null;
-        if (origin != null) {
-            buttons.add(
-                    new Button("Open in T-Solve", origin + NotificationLinks.path(content.type(), content.target())));
+        String path = NotificationLinks.path(content.type(), content.target());
+        if (origin != null && path != null) {
+            buttons.add(new Button("Open in T-Solve", origin + path));
         }
+        // A keyless Issue's target id is its event key, so Jira opens the target key only (AC-005.9, AC-005.11).
         if (content.target().targetType() == NotificationTargetType.ISSUE
                 && jiraSite != null
-                && hasText(content.target().targetId())) {
+                && hasText(content.target().key())) {
             buttons.add(
-                    new Button("Open in Jira", browse(jiraSite, content.target().targetId())));
+                    new Button("Open in Jira", browse(jiraSite, content.target().key())));
         }
         return buttons;
     }
@@ -199,11 +200,10 @@ public final class NotificationEmailRenderer {
         return site + "/browse/" + UriUtils.encodePathSegment(issueKey.strip(), StandardCharsets.UTF_8);
     }
 
-    /** The Jira issue key of an Issue, the source ticket key of a Solution. */
+    /** The Jira issue key of an Issue (null without one, AC-005.11), the source ticket key of a Solution. */
     private static String targetKey(NotificationEmailContent content) {
         return switch (content.target().targetType()) {
-            case ISSUE -> content.target().targetId();
-            case SOLUTION -> content.target().key();
+            case ISSUE, SOLUTION -> content.target().key();
             default -> null;
         };
     }

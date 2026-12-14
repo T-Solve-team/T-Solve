@@ -177,9 +177,13 @@
         "first-admin-has-signed-in": "passing",
         "active-users-24h-gauge": "passing",
         "jira-user-sync-gauges": "passing",
-        "ops-grafana-client": "passing"
+        "ops-grafana-client": "passing",
+        "assignable-accounts-read": "passing",
+        "jira-sync-request-run": "passing",
+        "jira-sync-finished-event": "passing",
+        "department-names-read": "passing"
       },
-      "lastUpdated": "2026-12-07T22:01:51.782Z",
+      "lastUpdated": "2026-12-14T13:54:20.810Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -818,7 +822,7 @@
       }
     },
     "notification": {
-      "status": "evaluating",
+      "status": "completed",
       "currentPhase": "evaluate",
       "features": {
         "notification-persistence": "passing",
@@ -832,7 +836,7 @@
         "notification-list-and-actions": "passing",
         "notification-bell-stream": "passing"
       },
-      "lastUpdated": "2026-12-14T11:25:20.533Z",
+      "lastUpdated": "2026-12-14T12:23:49.739Z",
       "branch": "feat/notification",
       "repos": [
         "default"
@@ -866,11 +870,11 @@
         "kg-web-assign-rename": "passing",
         "kg-web-close": "passing",
         "kg-web-live": "in-progress",
-        "kg-adapter-identity": "pending",
+        "kg-adapter-identity": "passing",
         "kg-adapter-solution-links": "passing",
         "kg-adapter-wiki-links": "pending"
       },
-      "lastUpdated": "2026-12-14T11:35:17.582Z",
+      "lastUpdated": "2026-12-14T13:54:20.908Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"

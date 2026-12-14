@@ -442,8 +442,8 @@
     }
   },
   "identity": {
-    "specHash": "4d88a7df5ed96771dfa6eaa469e5bbb61cf5f6753fd01813eeab647f0bd41f0e",
-    "approvedAt": "2026-12-08T19:21:21.054Z",
+    "specHash": "2d07bee3d06845c38893004d25ee10301e4ae5cacddccdc7ce89ebdbf7d45f62",
+    "approvedAt": "2026-12-14T13:43:37.855Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -694,6 +694,7 @@
       "AC-015.8": "THE identity module SHALL implement knowledge-gap's port :  SHALL return at most  Active Accounts of the bound Workspace holding PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER whose full name or email contains  (ignoring case), as  ordered by full name, and  SHALL answer whether that Account is such an Account.",
       "AC-015.9": "THE identity module SHALL offer the Spring bean  with , which queues a run of the bound Workspace exactly as AC-013.2 does and returns its run id, or the id of the run already queued or running.",
       "AC-015.10": "WHEN a run of AC-013.1 or AC-013.2 commits with the result , THE backend SHALL publish the Spring application event  after the commit; a  run SHALL publish none.",
+      "AC-015.11": "THE identity module SHALL offer the Spring bean  with , answering the name of every Department of the bound Workspace whose public id is in the set, whatever its status (Deleted Departments included), and nothing for an unknown id; a null or empty set SHALL answer an empty map. It SHALL only read, as AC-015.6, and IF no Workspace is bound, THEN it SHALL throw the exception  throws.",
       "AC-016.1": "WHEN a committed run removes an Account's  row of an  Project, or deactivates an Account that has one, and the Project has at least one Project Manager after the run (AC-015.2), THE backend SHALL publish the Spring application event  (Project public id, previous Project Manager's Account id, recipient Account ids, time), whose recipients are the Project Managers that run added to the Project, else every Project Manager the Project still has.",
       "AC-016.2": "WHEN  is published, THE backend SHALL call  with the previous Project Manager and the recipients, the type , the target  (the Project public id, its Jira project key as title, its Department name as ), the text \"Handed over from <previous full name, else email> to <recipients' full names, else emails, comma-separated>\", and the event key .",
       "AC-016.3": "WHILE a Project whose Project Manager was removed has no Project Manager, THE backend SHALL keep a pending hand-over of that Project and that previous Project Manager, and SHALL publish AC-016.1 and call AC-016.2 at the first later run that gives the Project a Project Manager, with those Project Managers as recipients.",
@@ -2335,8 +2336,8 @@
     }
   },
   "knowledge-gap": {
-    "specHash": "251eae89a8354f8764c5a4c4b8a38ab1ec625f99ce40104cc6cc714a0efa1ccf",
-    "approvedAt": "2026-12-07T19:18:57.254Z",
+    "specHash": "1a0f99d55a328cd445f6f952bc2f406643445210acbd97fdb7d1922e55d9b081",
+    "approvedAt": "2026-12-14T11:26:14.517Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",
@@ -2505,8 +2506,8 @@
     }
   },
   "notification": {
-    "specHash": "756bbdfb0bcdaa4bd6022b9160e7e144d94d868f0b14631af0d539dbc27692d3",
-    "approvedAt": "2026-12-09T11:53:52.457Z",
+    "specHash": "77d25f805e8028d3cdf32eb670ceb2ba683bf03cc9b3a6d72342b3f43d819861",
+    "approvedAt": "2026-12-14T11:41:03.920Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a sender calls  with recipient Account UUIDs and a type of the catalogue (N2) and a target and an optional text, THE backend SHALL store in the bound Workspace one unread notification per distinct recipient with the type, the target type, the target id, the target title, the text, the creation time and no read time.",
@@ -2528,7 +2529,7 @@
       "AC-002.9": "IF the stream closes or fails, THEN THE frontend SHALL open it again after 3 seconds, then after doubling waits up to 60 seconds, without an error message, and SHALL show the count the new stream sends first.",
       "AC-002.10": "WHEN the web app opens or reopens the stream, THE frontend SHALL use a fetch-based SSE transport and send . IF the request has no valid session, THEN THE backend SHALL return 401 (MSG07). IF the stream request itself returns 401, THEN THE frontend SHALL stop reconnecting immediately and follow the app's signed-out handling. WHEN the session of an open stream ends, THE backend SHALL close that stream.",
       "AC-003.1": "WHEN a signed-in user calls  with optional  (boolean) and  and , THE backend SHALL return only their notifications of the signed-in Workspace, newest first with the notification UUID as tie-breaker, paged with page 0 and size 20 by default and size at most 100, and only the unread ones when  is true.",
-      "AC-003.2": "WHEN the backend returns a notification, THE backend SHALL include its UUID, type, target type, target id, target title, text, creation time, read time (null when unread) and its in-app link (table \"Targets and links\"), using  for an Issue.",
+      "AC-003.2": "WHEN the backend returns a notification, THE backend SHALL include its UUID, type, target type, target id, target title, text, creation time, read time (null when unread) and its in-app link (table \"Targets and links\"), using  for an Issue; the link SHALL be null for an Issue stored without an issue key (AC-005.11).",
       "AC-003.3": "WHEN the user opens Notifications (), THE frontend SHALL show the list with the filter Unread / All (All by default) kept in the URL, unread rows marked, and \"Mark all as read\".",
       "AC-003.4": "WHEN the frontend shows a notification, THE frontend SHALL show the sentence of its type with the target title (for example \"Changes requested: <title>\"), the sender's text when there is one, and the age, all as plain text.",
       "AC-003.5": "WHEN the user marks one notification as read, THE frontend SHALL call  and THE backend SHALL set its read time when it has none and return 204; marking a read notification again SHALL return 204 and keep the first read time.",
@@ -2539,13 +2540,14 @@
       "AC-004.1": "WHEN the user opens a notification in the bell or the list, THE frontend SHALL mark it as read (AC-003.5) and navigate to its in-app link (table \"Targets and links\"), opening  for an Issue.",
       "AC-004.2": "IF marking it as read fails, THEN THE frontend SHALL still navigate to its link.",
       "AC-004.3": "WHEN the target screen opens, THE target's own module SHALL check the user's access; THE notification module SHALL not decide access to the target (N8).",
-      "AC-004.4": "IF a notification's target type has no in-app screen yet (a Knowledge gap before the knowledge-gap module is built) THEN THE frontend SHALL show the notification without a link.",
+      "AC-004.4": "IF a notification has no in-app link (its  is null, AC-005.11), THEN THE frontend SHALL show it without a link and SHALL not mark it as read when it is clicked. A Knowledge gap notification has a link () and follows AC-004.1.",
       "AC-005.1": "WHEN  stores a notification of a type marked \"Email: yes\" in the catalogue (N2), THE backend SHALL queue after those notifications commit one email per stored notification in the  email outbox (worker STORY-004), addressed to the recipient Account's email; a type marked \"no\" SHALL queue no email.",
       "AC-005.2": "WHEN the backend composes an email, THE backend SHALL write it in English with an HTML body and a plain-text body holding the same facts, and the subject \"[<target key or title>] <sentence of the type>\", where the target key is the Jira issue key of an Issue or the source ticket key of a Solution. For SOLUTION_REJECTED and SOLUTION_CHANGES_REQUESTED, THE backend SHALL use \"[<source ticket key or target title>] Your ticket was rejected\" and \"[<source ticket key or target title>] Changes requested for your ticket\", respectively. IF the source ticket key is missing from either review email, THEN THE backend SHALL put the target title in the brackets.",
       "AC-005.3": "THE HTML part SHALL use the layout of ticket-review AC-010.7 for every type: the T-Solve header, a status badge naming the type, a greeting with the recipient's full name (\"Hi there\" when none is stored), a card with the target key or title, the Project name when the sender passes one and the event time in the Workspace's time zone, the sender's text under a label of the type (\"Rejection reason\", \"Review comment\", \"Reason\"), the buttons of the table \"Targets and links\", and a footer naming the Workspace and saying the message is automated; table layout, inline styles, no images or external resources. WHEN the email is for SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED, THE HTML part SHALL carry \"Open in T-Solve\" (subject to AC-005.5) and \"Update in Jira\" as AC-005.10 states.",
       "AC-005.4": "THE backend SHALL HTML-escape every stored value placed in the HTML part, keep the line breaks of the sender's text, and replace any line break in the subject with a space.",
       "AC-005.5": "WHEN the backend includes \"Open in T-Solve\" in an Issue email, THE link SHALL be the Workspace site origin followed by . IF the Workspace site origin cannot be built ( unset or without ), THEN THE backend SHALL compose the email without \"Open in T-Solve\".",
       "AC-005.9": "IF the Workspace has no usable Jira service account or its site URL is not https or the issue key is blank, THEN THE backend SHALL compose the email without \"Open in Jira\" (as ticket-review AC-010.8).",
+      "AC-005.11": "IF an Issue Assist hand-over or action-failure notice (ISSUE_HANDED_OVER, ISSUE_ACTION_FAILED) arrives with a blank issue key, THEN THE backend SHALL still store the notification for each recipient, with the Issue's title as target title (\"Jira issue\" when the title is blank too), the notice's event key as target id, no target key and a null in-app link, and SHALL compose its email without \"Open in Jira\" (AC-005.9) and without \"Open in T-Solve\"; WHEN the event key is blank as well, THE backend SHALL store nothing and log the type and the recipient count only.",
       "AC-005.10": "WHEN the email of SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED is composed for a target with a  and the Workspace's Jira site URL is https, THE backend SHALL add the button \"Update in Jira\" to  before \"Open in T-Solve\"; IF the target has no , or AC-005.9's conditions hold, THEN THE email SHALL carry only \"Open in T-Solve\" (as ticket-review AC-010.8, KAN-464).",
       "AC-005.6": "IF queueing an email fails or job queueing is disabled in the process, THEN THE stored notification SHALL stay and THE backend SHALL log the failure with the type and the notification UUID only.",
       "AC-005.7": "IF SMTP delivery of a queued email fails, THEN THE  outbox SHALL retry it under worker AC-004.7, and the stored notification SHALL be unaffected.",

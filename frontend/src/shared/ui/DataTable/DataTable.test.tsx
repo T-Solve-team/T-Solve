@@ -25,6 +25,19 @@ describe('DataTable', () => {
     expect(screen.getByText('Total 58 items')).toBeInTheDocument();
   });
 
+  it("shows 'Total 1 item' for one row (BUG-469)", () => {
+    renderWithProviders(
+      <DataTable<Row>
+        label="Things"
+        columns={COLUMNS}
+        rows={[{ id: 1, name: 'First' }]}
+        rowKey={(r) => r.id}
+        pagination={{ page: 1, total: 1, onChange: () => undefined }}
+      />,
+    );
+    expect(screen.getByText('Total 1 item')).toBeInTheDocument();
+  });
+
   it("shows the screen's empty message", () => {
     renderWithProviders(
       <DataTable<Row>

@@ -31,7 +31,7 @@ class NotificationEmailRendererTest {
     private final NotificationEmailRenderer renderer = new NotificationEmailRenderer();
 
     private static NotificationTarget issue() {
-        return new NotificationTarget(NotificationTargetType.ISSUE, "OPS-251", "Deploy fails", null, null, "Ops");
+        return new NotificationTarget(NotificationTargetType.ISSUE, "OPS-251", "Deploy fails", "OPS-251", null, "Ops");
     }
 
     /** Distinct source ticket key and Jira issue key, as the review fixtures require. */
@@ -130,7 +130,7 @@ class NotificationEmailRendererTest {
         // No stored name, project, text or Workspace name: the optional pieces disappear, nothing dangles.
         var bare = renderer.render(new NotificationEmailContent(
                 NotificationType.ISSUE_ACTION_FAILED,
-                new NotificationTarget(NotificationTargetType.ISSUE, "OPS-251", "Deploy fails", null, null, null),
+                new NotificationTarget(NotificationTargetType.ISSUE, "OPS-251", "Deploy fails", "OPS-251", null, null),
                 null,
                 "linh@example.test",
                 "  ",
@@ -274,6 +274,31 @@ class NotificationEmailRendererTest {
         var email = render(NotificationType.ISSUE_HANDED_OVER, blankKey, null, ORIGIN, JIRA);
         assertThat(email.bodyHtml()).doesNotContain("Open in Jira", "/browse/");
         assertThat(email.bodyText()).doesNotContain("Open in Jira", "/browse/");
+    }
+
+    @Test
+    void keylessIssueHasNoLink_AC_005_11_BUG_459() {
+        // Stored without an issue key: its target id is the event key, kept out of every link and the subject.
+        var keyless = new NotificationTarget(
+                NotificationTargetType.ISSUE, "handover:s1:blank", "Deploy fails", null, null, "Ops");
+        for (var type : List.of(NotificationType.ISSUE_HANDED_OVER, NotificationType.ISSUE_ACTION_FAILED)) {
+            var email = render(type, keyless, "Reason", ORIGIN, JIRA);
+
+            assertThat(buttons(email.bodyHtml())).isEmpty();
+            assertThat(email.subject()).isEqualTo("[Deploy fails] " + type.sentence());
+            for (String part : List.of(email.bodyHtml(), email.bodyText())) {
+                assertThat(part)
+                        .contains("Deploy fails", "Ops")
+                        .doesNotContain("Open in T-Solve", "Open in Jira", "/browse/", "handover:s1:blank");
+            }
+        }
+
+        // A keyed Issue keeps both buttons.
+        assertThat(buttons(render(NotificationType.ISSUE_HANDED_OVER, issue(), null, ORIGIN, JIRA)
+                        .bodyHtml()))
+                .containsExactly(
+                        "Open in T-Solve -> " + ORIGIN + "/issue-assist/OPS-251",
+                        "Open in Jira -> " + JIRA + "/browse/OPS-251");
     }
 
     @ParameterizedTest

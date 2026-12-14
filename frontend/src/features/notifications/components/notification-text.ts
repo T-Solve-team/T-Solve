@@ -1,4 +1,4 @@
-import { NotificationTargetType, type Notification, type NotificationType } from '@/shared/api';
+import type { Notification, NotificationType } from '@/shared/api';
 
 /** The sentence of each type (spec table "Notification types", AC-003.4). */
 export const NOTIFICATION_SENTENCES: Record<NotificationType, string> = {
@@ -23,15 +23,13 @@ export function notificationHeadline(notification: Notification): string {
 }
 
 /**
- * Target types whose in-app screen does not exist yet: such a notification is shown without a link (AC-004.4).
- * Remove the Knowledge gap when its detail screen ships (`/knowledge-gaps/<uuid>`).
+ * Whether this notification has an in-app screen to open (AC-004.1); a null link is shown without
+ * a link (AC-004.4).
  */
-const TARGETS_WITHOUT_SCREEN: readonly NotificationTargetType[] = [
-  NotificationTargetType.KNOWLEDGE_GAP,
-];
-
-export function hasInAppScreen(notification: Notification): boolean {
-  return !TARGETS_WITHOUT_SCREEN.includes(notification.targetType);
+export function hasInAppScreen(
+  notification: Notification,
+): notification is Notification & { link: string } {
+  return notification.link !== null && notification.link !== '';
 }
 
 const MINUTE = 60_000;

@@ -6,15 +6,20 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
@@ -107,6 +112,29 @@ public class UserListRepository {
                 "SELECT public_id, name FROM department WHERE status = 'ACTIVE' ORDER BY lower(name), department_id",
                 Map.of(),
                 (rs, row) -> new DepartmentRefResponse(rs.getObject("public_id", UUID.class), rs.getString("name")));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> namesByPublicIds(Set<UUID> publicIds) {
+        if (publicIds == null || publicIds.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> ids = publicIds.stream().filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> names = new LinkedHashMap<>();
+        jdbc.query(
+                "SELECT public_id, name FROM department WHERE public_id IN (:ids)",
+                new MapSqlParameterSource("ids", ids),
+                (RowCallbackHandler) rs -> {
+                    UUID id = rs.getObject("public_id", UUID.class);
+                    String name = rs.getString("name");
+                    if (id != null && name != null) {
+                        names.put(id, name);
+                    }
+                });
+        return Map.copyOf(names);
     }
 
     public UserAccountResponse findById(UUID id) {
