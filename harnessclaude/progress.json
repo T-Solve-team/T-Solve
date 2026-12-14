@@ -537,18 +537,18 @@
         "issue-assist-actions-backend": "pending",
         "panel-review-feedback-ui": "pending",
         "panel-issue-assist-ui": "pending",
-        "retire-account-page": "pending",
+        "retire-account-page": "evaluating",
         "ask-conversation-link-backend": "pending",
         "ask-conversation-link-forge": "pending",
         "ask-log-modal": "pending"
       },
-      "lastUpdated": "2026-12-14T02:44:06.418Z",
+      "lastUpdated": "2026-12-14T02:50:02.986Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "61c8fa22a4d0c25b59add924631f137b17b2f15e"
+        "default": "7969a30f895ff49c8197dddba5e85a9f0243239a"
       }
     },
     "dashboard-audit": {
