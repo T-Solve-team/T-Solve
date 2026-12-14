@@ -3,7 +3,7 @@ export { AppForm, FormField } from './AppForm';
 export { SectionCard, StatCard } from './Cards';
 export { ConfirmDialog } from './ConfirmDialog';
 export { CsvUpload } from './CsvUpload';
-export { cells, DataTable, type DataTableColumn } from './DataTable';
+export { cells, DataTable, formatTotal, type DataTableColumn } from './DataTable';
 export { DetailModal } from './DetailModal';
 export { EvidenceUpload, type EvidenceUploadValue } from './EvidenceUpload';
 export { FileDropzone } from './FileDropzone';

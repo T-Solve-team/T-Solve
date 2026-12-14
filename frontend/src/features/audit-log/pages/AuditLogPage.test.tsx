@@ -192,7 +192,7 @@ describe('AuditLogPage', () => {
     await screen.findByText('former.user@company.example', {}, { timeout: 5000 });
     expect(screen.getByPlaceholderText('From date')).toHaveValue('01/10/2026');
     expect(screen.getByPlaceholderText('To date')).toHaveValue('01/10/2026');
-    expect(screen.getByText('Total 1 items')).toBeInTheDocument();
+    expect(screen.getByText('Total 1 item')).toBeInTheDocument();
   });
 
   it('AC-001.16 shows MSG39 for invalid URL dates without any audit request and can clear both dates', async () => {
