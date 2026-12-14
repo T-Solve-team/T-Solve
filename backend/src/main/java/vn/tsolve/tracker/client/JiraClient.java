@@ -23,6 +23,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import vn.tsolve.tracker.dto.CommentRun;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerAssigneeChange;
 import vn.tsolve.tracker.dto.TrackerComment;
@@ -106,21 +107,35 @@ public class JiraClient implements TicketTrackerClient {
 
     @Override
     public String addComment(JiraAccount account, String issueKey, List<String> paragraphs, boolean customerVisible) {
-        if (issueKey == null || issueKey.isBlank()) {
-            throw new IllegalArgumentException("Issue key is required");
-        }
         if (paragraphs == null) {
             throw new IllegalArgumentException("Comment paragraphs are required");
+        }
+        return postComment(account, issueKey, adf(paragraphs), customerVisible);
+    }
+
+    @Override
+    public String addLinkedComment(
+            JiraAccount account, String issueKey, List<List<CommentRun>> paragraphs, boolean customerVisible) {
+        if (paragraphs == null) {
+            throw new IllegalArgumentException("Comment paragraphs are required");
+        }
+        return postComment(account, issueKey, linkedAdf(paragraphs), customerVisible);
+    }
+
+    private String postComment(
+            JiraAccount account, String issueKey, Map<String, Object> document, boolean customerVisible) {
+        if (issueKey == null || issueKey.isBlank()) {
+            throw new IllegalArgumentException("Issue key is required");
         }
         Map<String, Object> body;
         if (customerVisible) {
             body = Map.of(
                     "body",
-                    adf(paragraphs),
+                    document,
                     "properties",
                     List.of(Map.of("key", "sd.public.comment", "value", Map.of("internal", false))));
         } else {
-            body = Map.of("body", adf(paragraphs));
+            body = Map.of("body", document);
         }
         JsonNode created = call(() -> http(account)
                 .post()
@@ -706,6 +721,31 @@ public class JiraClient implements TicketTrackerClient {
             // A malformed credential or response header leaves no usable answer.
             throw new JiraUnavailableException(0);
         }
+    }
+
+    // Text runs, the links as ADF link marks (AC-016.1).
+    private static Map<String, Object> linkedAdf(List<List<CommentRun>> paragraphs) {
+        List<Map<String, Object>> content = paragraphs.stream()
+                .map(runs -> Map.<String, Object>of(
+                        "type",
+                        "paragraph",
+                        "content",
+                        runs.stream().map(JiraClient::textNode).toList()))
+                .toList();
+        return Map.of("type", "doc", "version", 1, "content", content);
+    }
+
+    private static Map<String, Object> textNode(CommentRun run) {
+        if (run.href() == null) {
+            return Map.of("type", "text", "text", run.text());
+        }
+        return Map.of(
+                "type",
+                "text",
+                "text",
+                run.text(),
+                "marks",
+                List.of(Map.of("type", "link", "attrs", Map.of("href", run.href()))));
     }
 
     private static Map<String, Object> adf(List<String> paragraphs) {
