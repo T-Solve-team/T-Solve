@@ -3319,3 +3319,6 @@
 {"ts":"2026-12-14T05:36:08.725Z","type":"feature-status","module":"jira-app","feature":"ask-conversation-link-backend","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T05:36:09.139Z","type":"feature-status","module":"jira-app","feature":"ask-conversation-link-backend","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T05:36:09.641Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"e5301d60e03c12ee6695a96ced98bee9125674eb"}
+{"ts":"2026-12-14T05:41:30.886Z","type":"feature-status","module":"jira-app","feature":"panel-review-feedback-ui","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T05:41:36.955Z","type":"feature-status","module":"jira-app","feature":"panel-review-feedback-ui","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T05:41:37.774Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"ab842e4cf3ac44b88f86e289d0548de5b76520e4"}

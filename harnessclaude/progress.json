@@ -535,20 +535,20 @@
         "draft-reminder-open-issue": "evaluating",
         "panel-issue-assist-backend": "evaluating",
         "issue-assist-actions-backend": "pending",
-        "panel-review-feedback-ui": "pending",
+        "panel-review-feedback-ui": "evaluating",
         "panel-issue-assist-ui": "pending",
         "retire-account-page": "evaluating",
         "ask-conversation-link-backend": "evaluating",
         "ask-conversation-link-forge": "pending",
         "ask-log-modal": "pending"
       },
-      "lastUpdated": "2026-12-14T05:36:09.640Z",
+      "lastUpdated": "2026-12-14T05:41:37.772Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "e5301d60e03c12ee6695a96ced98bee9125674eb"
+        "default": "ab842e4cf3ac44b88f86e289d0548de5b76520e4"
       }
     },
     "dashboard-audit": {
