@@ -44,7 +44,7 @@ class AnswerTokensTest {
     private SuggestionResultRepository suggestions;
 
     @Test
-    void issuesTwoTokensOf43CharactersAndStoresOnlyTheirHashes_AC_017_5_E113() {
+    void issuesTwoTokensOf43CharactersReplacingALeftoverPairAndStoresOnlyHashes_AC_017_5_E113() {
         given(suggestions.findById(SUGGESTION_ID)).willReturn(Optional.of(mock(SuggestionResult.class)));
 
         AnswerTokens.Issued issued = answerTokens().issue(SUGGESTION_ID);
@@ -63,27 +63,22 @@ class AnswerTokensTest {
                 .containsExactly(AnswerTokens.hash(issued.solved()), AnswerTokens.hash(issued.notSolved()))
                 .allSatisfy(hash -> assertThat(hash).hasSize(64).matches("[0-9a-f]+"))
                 .doesNotContain(issued.solved(), issued.notSolved());
+        InOrder order = inOrder(tokens);
+        order.verify(tokens).deleteBySuggestion(SUGGESTION_ID);
+        order.verify(tokens, times(2)).save(any());
         assertThat(pair).allSatisfy(token -> assertThat(token.getSuggestionId()).isEqualTo(SUGGESTION_ID));
     }
 
     @Test
-    void replacesAPairLeftByACrashedRunBeforeSaving_AC_016_3() {
-        given(suggestions.findById(SUGGESTION_ID)).willReturn(Optional.of(mock(SuggestionResult.class)));
-
-        answerTokens().issue(SUGGESTION_ID);
-
-        InOrder order = inOrder(tokens);
-        order.verify(tokens).deleteBySuggestion(SUGGESTION_ID);
-        order.verify(tokens, times(2)).save(any());
-    }
-
-    @Test
-    void neverReplacesTheTokensOfAPostedComment_AC_016_3() {
+    void neverReplacesTheTokensOfAPostedCommentOrAGoneResult_AC_016_3() {
         SuggestionResult commented = mock(SuggestionResult.class);
         given(commented.hasComment()).willReturn(true);
-        given(suggestions.findById(SUGGESTION_ID)).willReturn(Optional.of(commented));
+        given(suggestions.findById(SUGGESTION_ID)).willReturn(Optional.of(commented), Optional.empty());
 
         assertThatThrownBy(() -> answerTokens().issue(SUGGESTION_ID)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> answerTokens().issue(SUGGESTION_ID))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(SUGGESTION_ID.toString());
         verifyNoInteractions(tokens);
     }
 
@@ -112,7 +107,7 @@ class AnswerTokensTest {
     }
 
     @Test
-    void claimsOnceAndExpiresTheSibling_E109() {
+    void claimsOnceAndExpiresTheSiblingOrAllUnused_E109_TR3() {
         IssueAnswerToken token = mock(IssueAnswerToken.class);
         UUID tokenId = UUID.randomUUID();
         given(token.getId()).willReturn(tokenId);
@@ -123,12 +118,7 @@ class AnswerTokensTest {
         assertThat(answerTokens().claim(token, NOW)).isFalse();
 
         verify(tokens, times(1)).expireSiblings(SUGGESTION_ID, tokenId, NOW);
-    }
-
-    @Test
-    void expiresEveryUnusedTokenOfASuggestion_TR3() {
         given(tokens.expireAllUnused(SUGGESTION_ID, NOW)).willReturn(2);
-
         assertThat(answerTokens().expireAll(SUGGESTION_ID, NOW)).isEqualTo(2);
     }
 

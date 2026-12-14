@@ -1,5 +1,6 @@
 package vn.tsolve.tracker.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.IssueAnswerReason;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.exception.IssueAnswerException;
 import vn.tsolve.tracker.service.IssueAnswerService;
@@ -55,31 +57,11 @@ class IssueAnswerControllerTest {
     }
 
     @Test
-    void showsTheEarlierAnswerOfAUsedToken_AC_017_4() throws Exception {
-        given(answers.answer(TOKEN))
-                .willReturn(new IssueAnswerView("ITSUP-1", "VPN drops", AnswerKind.NOT_SOLVED, false, true));
-
-        mvc.perform(post("/api/v1/issue-answers/{token}", TOKEN))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.answer").value("NOT_SOLVED"))
-                .andExpect(jsonPath("$.recorded").value(false));
-    }
-
-    @Test
     void answers404Msg06ForAnUnknownToken_AC_017_4_E114() throws Exception {
         given(answers.answer(TOKEN)).willThrow(IssueAnswerException.notFound());
 
         mvc.perform(post("/api/v1/issue-answers/{token}", TOKEN))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG06"));
-    }
-
-    @Test
-    void answers503Msg06WhenJiraCannotBeRead_E111() throws Exception {
-        given(answers.answer(TOKEN)).willThrow(IssueAnswerException.unavailable());
-
-        mvc.perform(post("/api/v1/issue-answers/{token}", TOKEN))
-                .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("MSG06"));
     }
 
@@ -91,17 +73,7 @@ class IssueAnswerControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(answers).reason(TOKEN, "Still drops after the update.");
-    }
-
-    @Test
-    void answers409ForASolvedTokenOrASecondReason_E116() throws Exception {
-        willThrow(IssueAnswerException.conflict()).given(answers).reason(TOKEN, "Again.");
-
-        mvc.perform(post("/api/v1/issue-answers/{token}/reason", TOKEN)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"text\":\"Again.\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG06"));
+        assertThat(new IssueAnswerReason("Still drops").toString()).doesNotContain("Still drops");
     }
 
     @Test

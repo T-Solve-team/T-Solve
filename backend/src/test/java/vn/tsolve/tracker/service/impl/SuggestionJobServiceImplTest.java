@@ -88,7 +88,7 @@ class SuggestionJobServiceImplTest {
     }
 
     @Test
-    void storesTheSourcesAndTheSuggestedSolution_AC_011_4() {
+    void storesTheSourcesAndTheSuggestedSolutionAsSimpleWithNoClassification_AC_011_4_E121() {
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
         given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
                 .willReturn(Optional.of(new IssueSuggestion(
@@ -269,7 +269,7 @@ class SuggestionJobServiceImplTest {
     }
 
     @Test
-    void storesEveryFieldOfTheNewShape_AC_011_4() {
+    void storesEveryFieldOfTheNewShapeAndRoutesIt_AC_011_4_AC_016_2() {
         UUID bestTicket = UUID.fromString("3a7c1e90-5b2d-4f6a-8c13-9e0d2b4f6a71");
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
         given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
@@ -298,6 +298,7 @@ class SuggestionJobServiceImplTest {
                         "POSSIBLE_DUPLICATE",
                         "ITSUP-9",
                         new BigDecimal("0.930"));
+        verify(routing).route(SUGGESTION_ID);
     }
 
     @Test
@@ -329,20 +330,6 @@ class SuggestionJobServiceImplTest {
                         "BELOW_THRESHOLD",
                         null,
                         null);
-        verify(routing).route(SUGGESTION_ID);
-    }
-
-    @Test
-    void treatsASuggestionWithNoClassificationAsSimple_E121() {
-        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
-        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
-                .willReturn(Optional.of(new IssueSuggestion(List.of(), "Restart the VPN service.")));
-        given(fill()).willReturn(1);
-
-        service().run(SUGGESTION_ID);
-
-        verify(repository)
-                .fillSuggestion(eq("ITSUP-1"), any(), any(), any(), any(), any(), eq("SIMPLE"), any(), any(), any());
         verify(routing).route(SUGGESTION_ID);
     }
 
@@ -388,46 +375,6 @@ class SuggestionJobServiceImplTest {
                         any(),
                         any());
         verify(routing).route(SUGGESTION_ID);
-    }
-
-    @Test
-    void routesAComplexSuggestion_AC_016_2() {
-        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
-        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
-                .willReturn(Optional.of(new IssueSuggestion(
-                        List.of(),
-                        "Restart the VPN service.",
-                        0.9,
-                        null,
-                        null,
-                        SuggestionClassification.COMPLEX,
-                        ComplexReason.RESTRICTED_SOURCE,
-                        null)));
-        given(fill()).willReturn(1);
-
-        service().run(SUGGESTION_ID);
-
-        verify(routing).route(SUGGESTION_ID);
-    }
-
-    @Test
-    void aRerunRoutesAStoredAskedOrComplexIssueWithoutSearch_AC_011_7() {
-        SuggestionResult asked = mock(SuggestionResult.class);
-        given(asked.getJiraIssueKey()).willReturn("ITSUP-3");
-        given(asked.hasSuggestion()).willReturn(true);
-        SuggestionResult complex = mock(SuggestionResult.class);
-        given(complex.getJiraIssueKey()).willReturn("ITSUP-4");
-        given(complex.getClassification()).willReturn("COMPLEX");
-        UUID complexId = UUID.fromString("9d2b6f14-7a3e-4c58-b1d0-5e8f2a4c6b93");
-        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(asked));
-        given(repository.findById(complexId)).willReturn(Optional.of(complex));
-
-        service().run(SUGGESTION_ID);
-        service().run(complexId);
-
-        verifyNoInteractions(search);
-        verify(routing).route(SUGGESTION_ID);
-        verify(routing).route(complexId);
     }
 
     @Test

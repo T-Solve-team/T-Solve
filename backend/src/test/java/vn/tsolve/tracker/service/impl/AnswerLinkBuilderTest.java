@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,13 +54,29 @@ class AnswerLinkBuilderTest {
     }
 
     @Test
-    void failsWithoutTheTokenInTheMessageWhenTheWorkspaceHasNoSite_E113() {
+    void failsWithoutTheTokenInTheMessageWithNoSiteOrNoCatalog_E113() {
         given(tenants.requireWorkspaceId()).willReturn(WORKSPACE);
-        given(catalog.findById(WORKSPACE)).willReturn(Optional.empty());
+        given(catalog.findById(WORKSPACE))
+                .willReturn(
+                        Optional.empty(),
+                        Optional.of(new WorkspaceSummary(
+                                WORKSPACE,
+                                " ",
+                                "Acme",
+                                null,
+                                null,
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())));
+        AnswerLinkBuilder noCatalog = new AnswerLinkBuilder(
+                new StaticListableBeanFactory().getBeanProvider(WorkspaceCatalog.class), tenants, "https://{slug}.t");
 
-        assertThatThrownBy(() -> builder("https://{slug}.tsolve.io.vn").link(TOKEN))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageNotContaining(TOKEN);
+        for (AnswerLinkBuilder builder :
+                List.of(builder("https://{slug}.tsolve.io.vn"), builder("https://{slug}.t"), noCatalog)) {
+            assertThatThrownBy(() -> builder.link(TOKEN))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageNotContaining(TOKEN);
+        }
     }
 
     private void bound(String siteName) {

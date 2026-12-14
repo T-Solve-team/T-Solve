@@ -8,16 +8,9 @@ import org.junit.jupiter.api.Test;
 class Msg80Test {
 
     @Test
-    void wrapsTheSuggestionInMsg80WithoutRelatedDocuments_AC_012_1() {
+    void wrapsTheSuggestionInMsg80WithNoSourceAndNoPanelQuestion_AC_012_1_AC_012_2() {
         assertThat(Msg80.paragraphs("Update the VPN client to 5.2.", 0))
                 .containsExactly("T-Solve suggestion:", "Update the VPN client to 5.2.");
-    }
-
-    @Test
-    void namesNoSourceAndNoPanelQuestion_AC_012_2_AC_016_1() {
-        assertThat(String.join("\n", Msg80.paragraphs("Restart the VPN service.", 0)))
-                .doesNotContain("Related documents")
-                .doesNotContain("T-Solve panel");
     }
 
     @Test
@@ -33,10 +26,5 @@ class Msg80Test {
         int total = paragraphs.stream().mapToInt(String::length).sum();
         assertThat(total).isLessThanOrEqualTo(Msg80.MAX_LENGTH - 200);
         assertThat(paragraphs.get(1)).endsWith("…");
-    }
-
-    @Test
-    void startsWithThePrefixUsedToFindAPostedComment_AC_012_5() {
-        assertThat(String.join("\n", Msg80.paragraphs("Restart.", 0))).startsWith(Msg80.PREFIX);
     }
 }

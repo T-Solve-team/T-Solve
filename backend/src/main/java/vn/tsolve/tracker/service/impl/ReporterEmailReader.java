@@ -44,14 +44,14 @@ class ReporterEmailReader {
                 log.info("Reporter email not stored for {}: no reporter", issueKey);
                 return;
             }
-            Optional<String> email =
-                    jira.userEmail(account.get(), reporter).map(String::strip).filter(value -> !value.isEmpty());
+            // The client answers no email for a blank one.
+            Optional<String> email = jira.userEmail(account.get(), reporter).map(String::strip);
             if (email.isEmpty()) {
                 log.info("Reporter email not stored for {}: hidden", issueKey);
                 return;
             }
-            int changed = repository.storeReporterEmail(suggestionId, email.get());
-            log.info("Reporter email {} for {}", changed == 1 ? "stored" : "already stored", issueKey);
+            repository.storeReporterEmail(suggestionId, email.get());
+            log.info("Reporter email recorded for {}", issueKey);
         } catch (RuntimeException e) {
             log.info(
                     "Reporter email not stored for {}: {}",

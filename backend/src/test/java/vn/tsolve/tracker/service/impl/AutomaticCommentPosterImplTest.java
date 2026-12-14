@@ -99,7 +99,8 @@ class AutomaticCommentPosterImplTest {
     }
 
     @Test
-    void postsTheCommentWithTheTwoAnswerLinksAndMarksTheProperty_AC_016_1() {
+    void postsTheCommentWithTheTwoAnswerLinksThenRecordsWaitingForReporter_AC_016_1_AC_016_6_E113(
+            CapturedOutput output) {
         poster().post(SUGGESTION_ID);
 
         @SuppressWarnings("unchecked")
@@ -115,12 +116,6 @@ class AutomaticCommentPosterImplTest {
         order.verify(jira).addLinkedComment(any(), any(), any(), anyBoolean());
         order.verify(assistProperty).writeCommented(eq(ACCOUNT), eq(KEY), eq(Optional.empty()), any());
         order.verify(repository).markCommented(eq(SUGGESTION_ID), eq("10042"), any());
-    }
-
-    @Test
-    void recordsWaitingForReporterAndTheCommentedEvent_AC_016_6() {
-        poster().post(SUGGESTION_ID);
-
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<TimelineEvent>> events = ArgumentCaptor.forClass(List.class);
         verify(recorder).record(eq(KEY), eq(IssueOutcome.WAITING_FOR_REPORTER), eq(null), events.capture());
@@ -128,6 +123,10 @@ class AutomaticCommentPosterImplTest {
             assertThat(event.type()).isEqualTo(TimelineEventType.COMMENTED);
             assertThat(event.dedupeKey()).isEqualTo(AutomaticCommentPosterImpl.DEDUPE_COMMENTED);
         });
+        assertThat(output)
+                .doesNotContain(SOLVED_TOKEN)
+                .doesNotContain(NOT_SOLVED_TOKEN)
+                .doesNotContain("Restart the VPN service.");
     }
 
     @Test
@@ -184,12 +183,27 @@ class AutomaticCommentPosterImplTest {
     }
 
     @Test
-    void doesNothingForARowWithItsComment_AC_012_4() {
-        given(row.hasComment()).willReturn(true);
+    void doesNothingForARowGoneWithItsCommentOrWithoutASuggestion_AC_012_4() {
+        SuggestionResult commented = mock(SuggestionResult.class);
+        given(commented.hasComment()).willReturn(true);
+        SuggestionResult empty = mock(SuggestionResult.class);
+        given(repository.findById(SUGGESTION_ID))
+                .willReturn(Optional.empty(), Optional.of(commented), Optional.of(empty));
+
+        for (int run = 0; run < 3; run++) {
+            poster().post(SUGGESTION_ID);
+        }
+
+        verifyNoInteractions(jira, assistProperty, answerTokens, recorder);
+    }
+
+    @Test
+    void recordsNothingWhenAnotherRunRecordedTheCommentMeanwhile_AC_012_4() {
+        given(repository.markCommented(eq(SUGGESTION_ID), eq("10042"), any())).willReturn(0);
 
         poster().post(SUGGESTION_ID);
 
-        verifyNoInteractions(jira, assistProperty, answerTokens, recorder);
+        verifyNoInteractions(recorder);
     }
 
     @Test
@@ -209,16 +223,6 @@ class AutomaticCommentPosterImplTest {
         assertThatThrownBy(() -> poster().post(SUGGESTION_ID)).isInstanceOf(IllegalStateException.class);
         verify(jira, never()).addLinkedComment(any(), any(), any(), anyBoolean());
         verifyNoInteractions(recorder);
-    }
-
-    @Test
-    void logsNoTokenAndNoSuggestion_E113(CapturedOutput output) {
-        poster().post(SUGGESTION_ID);
-
-        assertThat(output)
-                .doesNotContain(SOLVED_TOKEN)
-                .doesNotContain(NOT_SOLVED_TOKEN)
-                .doesNotContain("Restart the VPN service.");
     }
 
     private AutomaticCommentPosterImpl poster() {

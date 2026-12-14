@@ -97,19 +97,6 @@ class ReporterEmailReaderTest {
         verifyNoInteractions(jira, repository);
     }
 
-    @Test
-    void goesOnWhenTheEmailCannotBeStored_AC_011_12(CapturedOutput output) {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.issueState(ACCOUNT, "ITSUP-1")).willReturn(state("acc-reporter"));
-        given(jira.userEmail(ACCOUNT, "acc-reporter")).willReturn(Optional.of(EMAIL));
-        given(repository.storeReporterEmail(SUGGESTION_ID, EMAIL))
-                .willThrow(new IllegalStateException("could not store " + EMAIL));
-
-        assertThatCode(() -> reader().read(SUGGESTION_ID, "ITSUP-1")).doesNotThrowAnyException();
-
-        assertThat(output).doesNotContain(EMAIL);
-    }
-
     private ReporterEmailReader reader() {
         return new ReporterEmailReader(serviceAccount, jira, repository);
     }

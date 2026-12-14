@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import vn.tsolve.tracker.dto.IssueOutcome;
@@ -101,19 +103,11 @@ class IssueAssistRoutingTest {
         verify(ports, never()).postAutomaticComment(any(), any());
     }
 
-    @Test
-    void keepsAssistOffBeforeAskedFirst_AC_016_2() {
-        stored(row("COMPLEX", "ASSIST_OFF", false, true));
-
-        routing().route(SUGGESTION_ID);
-
-        verify(recorder).record(KEY, IssueOutcome.NO_SUGGESTION, null, List.of());
-        verifyNoInteractions(handover);
-    }
-
-    @Test
-    void handsOverAComplexIssueStoredWithNoReason_AC_016_2() {
-        stored(row("COMPLEX", null, true, false));
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "NOT_A_REASON")
+    void handsOverAComplexIssueStoredWithNoKnownReason_AC_016_2(String reason) {
+        stored(row("COMPLEX", reason, true, false));
 
         routing().route(SUGGESTION_ID);
 
@@ -133,8 +127,11 @@ class IssueAssistRoutingTest {
     void doesNothingForARowAlreadyRoutedOrCommented_AC_012_4() {
         SuggestionResult routed = row("COMPLEX", "POSSIBLE_DUPLICATE", true, false);
         given(routed.getOutcome()).willReturn(IssueOutcome.HANDED_TO_PERSON);
-        stored(routed);
+        SuggestionResult commented = row("SIMPLE", null, true, false);
+        given(commented.hasComment()).willReturn(true);
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(routed), Optional.of(commented));
 
+        routing().route(SUGGESTION_ID);
         routing().route(SUGGESTION_ID);
 
         verifyNoInteractions(handover, recorder, ports);

@@ -78,9 +78,7 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
         try {
             repository.findByJiraIssueKey(issueKey).ifPresent(row -> {
                 int expired = tokens.expireAll(row.getId(), at);
-                if (expired > 0) {
-                    log.info("Answer links expired, {} moved into Done", issueKey);
-                }
+                log.info("{} moved into Done: {} answer links expired", issueKey, expired);
             });
         } catch (RuntimeException e) {
             log.warn(
@@ -92,12 +90,13 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
 
     @Override
     public void movedOutOfDone(String issueKey, Instant at) {
+        SuggestionResult row = null;
         try {
             Optional<SuggestionResult> found = repository.findByJiraIssueKey(issueKey);
             if (found.isEmpty() || !reopenedInTime(found.get(), at)) {
                 return;
             }
-            SuggestionResult row = found.get();
+            row = found.get();
             TimelineEvent reopened = new TimelineEvent(
                     TimelineEventType.REOPENED, at, ActorType.SYSTEM, null, null, null, null, null, reopenKey(row));
             recorder.record(issueKey, null, null, List.of(reopened));
@@ -105,7 +104,7 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
             finishReopen(row.getId());
         } catch (JiraUnavailableException e) {
             log.warn("Reopen of {} recorded, Jira unavailable: follow-up queued", issueKey);
-            found(issueKey).ifPresent(row -> followUps.enqueue(row.getId(), issueKey));
+            followUps.enqueue(row.getId(), issueKey);
         } catch (RuntimeException e) {
             log.warn("Reopen not recorded for {}: {}", issueKey, e.getClass().getSimpleName());
         }
@@ -137,24 +136,15 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
         log.info("Reopened {} handed over (wrong suggestion: {})", issueKey, wrongSuggestion);
     }
 
-    // AC-019.2, AC-019.6: closed by T-Solve, not already REOPENED, and moved out of Done within Z calendar days.
+    // AC-019.2, AC-019.6: closed by T-Solve (which always sets closed_at), not already REOPENED, and moved out of
+    // Done within Z calendar days.
     private boolean reopenedInTime(SuggestionResult row, Instant at) {
-        if (!CLOSED_BY_TSOLVE.contains(row.getOutcome()) || row.getClosedAt() == null) {
-            return false;
-        }
-        return Duration.between(row.getClosedAt(), at).compareTo(reopenWindow) <= 0;
+        return CLOSED_BY_TSOLVE.contains(row.getOutcome())
+                && Duration.between(row.getClosedAt(), at).compareTo(reopenWindow) <= 0;
     }
 
     // One reopen per close: a second close and reopen gets a new key (edge row 123).
     private static String reopenKey(SuggestionResult row) {
         return "reopened:" + row.getClosedAt();
-    }
-
-    private Optional<SuggestionResult> found(String issueKey) {
-        try {
-            return repository.findByJiraIssueKey(issueKey);
-        } catch (RuntimeException e) {
-            return Optional.empty();
-        }
     }
 }

@@ -122,7 +122,7 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
                 decimal(suggestion.confidence()),
                 suggestion.bestTicketId(),
                 suggestion.bestTicketScope(),
-                classification == null ? null : classification.name(),
+                classification.name(),
                 complexReason == null ? null : complexReason.name(),
                 duplicate == null ? null : duplicate.issueKey(),
                 duplicate == null ? null : decimal(duplicate.similarity()));

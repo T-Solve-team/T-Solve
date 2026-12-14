@@ -10,6 +10,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -21,6 +22,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,6 +36,7 @@ import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AnswerKind;
 import vn.tsolve.tracker.dto.IssueAnswerView;
+import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TimelineEvent;
@@ -112,7 +116,7 @@ class IssueAnswerServiceImplTest {
     }
 
     @Test
-    void solvedClosesTheIssueAndPublishesIssueClosed_AC_017_1() {
+    void solvedClosesTheIssueAndPublishesIssueClosedLoggingNoToken_AC_017_1_AC_017_5(CapturedOutput output) {
         IssueAnswerToken token = token(AnswerKind.SOLVED, null, null);
         answeredAfterClaim(AnswerKind.SOLVED);
 
@@ -129,6 +133,7 @@ class IssueAnswerServiceImplTest {
                 .containsExactly(TimelineEventType.ANSWERED, TimelineEventType.CLOSED);
         assertThat(recordedEvents().get(0).actorType()).isEqualTo(ActorType.REPORTER);
         verifyNoInteractions(handover);
+        assertThat(output).contains(KEY).doesNotContain(TOKEN);
     }
 
     @Test
@@ -155,16 +160,25 @@ class IssueAnswerServiceImplTest {
         verifyNoInteractions(jira, recorder, handover);
     }
 
-    @Test
-    void aUsedTokenShowsTheEarlierAnswerAndRecordsNothing_AC_017_4() {
-        token(AnswerKind.NOT_SOLVED, Instant.parse("2026-12-14T08:00:00Z"), null);
+    @ParameterizedTest
+    @CsvSource({
+        "NOT_SOLVED, true,  , true",
+        "SOLVED,     true,  , false",
+        "NOT_SOLVED, false, , false",
+        "NOT_SOLVED, true, 2026-12-14T08:30:00Z, false"
+    })
+    void aUsedOrExpiredTokenShowsTheEarlierAnswerAndRecordsNothing_AC_017_4(
+            AnswerKind kind, boolean used, Instant reasonAt, boolean reasonAllowed) {
+        Instant at = Instant.parse("2026-12-14T08:00:00Z");
+        token(kind, used ? at : null, used ? null : at);
         SuggestionResult handed = waiting("NO");
         given(handed.getOutcome()).willReturn(IssueOutcome.HANDED_TO_PERSON);
+        given(handed.getReasonAt()).willReturn(reasonAt);
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(handed));
 
         IssueAnswerView view = service().answer(TOKEN);
 
-        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, true));
+        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, reasonAllowed));
         verifyNoInteractions(jira, recorder, handover);
         verify(tokens, never()).claim(any(), any());
     }
@@ -199,9 +213,15 @@ class IssueAnswerServiceImplTest {
     @Test
     void jiraUnreadableBeforeRecordingIs503AndRecordsNothing_E111() {
         token(AnswerKind.SOLVED, null, null);
-        given(jira.issueState(ACCOUNT, KEY)).willThrow(new JiraUnavailableException(503));
+        given(jira.issueState(ACCOUNT, KEY))
+                .willThrow(new JiraUnavailableException(503))
+                .willThrow(new JiraRejectedException(403));
 
         assertThatThrownBy(() -> service().answer(TOKEN)).isInstanceOf(IssueAnswerException.class);
+        assertThatThrownBy(() -> service().answer(TOKEN)).isInstanceOf(IssueAnswerException.class);
+        given(serviceAccount.current()).willReturn(Optional.empty());
+        assertThatThrownBy(() -> service().answer(TOKEN)).isInstanceOf(IssueAnswerException.class);
+
         verify(tokens, never()).claim(any(), any());
         verifyNoInteractions(recorder, handover);
     }
@@ -240,15 +260,24 @@ class IssueAnswerServiceImplTest {
     }
 
     @Test
-    void aRefusedTransitionIsHandledTheSameWay_AC_017_6() {
+    void aRefusedTransitionOrNoJiraConnectionIsHandledTheSameWay_AC_017_6() {
         token(AnswerKind.SOLVED, null, null);
-        answeredAfterClaim(AnswerKind.SOLVED);
+        SuggestionResult answered = waiting("YES");
+        given(answered.getIssueSummary()).willReturn(" ", (String) null);
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(row), Optional.of(answered));
         willThrow(new JiraRejectedException(403)).given(jira).transition(ACCOUNT, KEY, "31");
 
         service().answer(TOKEN);
+        given(serviceAccount.current()).willReturn(Optional.empty());
+        service().finish(SUGGESTION_ID);
 
-        verify(handover).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "SOLVED_CLOSE_FAILED");
-        verify(notifier).actionFailed(any(), eq(Set.of(PM)), anyString(), anyString());
+        verify(handover, times(2)).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "SOLVED_CLOSE_FAILED");
+        ArgumentCaptor<IssueNotice> notice = ArgumentCaptor.forClass(IssueNotice.class);
+        verify(notifier, times(2)).actionFailed(notice.capture(), eq(Set.of(PM)), anyString(), anyString());
+        assertThat(notice.getValue()).isEqualTo(new IssueNotice(KEY, KEY, "ITSUP"));
+        assertThat(recordedEvents())
+                .extracting(TimelineEvent::reason)
+                .contains("SOLVED_CLOSE_REFUSED", "JIRA_NOT_CONNECTED");
     }
 
     @Test
@@ -265,24 +294,22 @@ class IssueAnswerServiceImplTest {
     }
 
     @Test
-    void theFollowUpFinishesOnlyAnIssueStillWaiting_E112() {
+    void theFollowUpFinishesOnlyAnIssueStillWaitingWithAnAnswer_E112() {
         SuggestionResult handed = waiting("NO");
         given(handed.getOutcome()).willReturn(IssueOutcome.HANDED_TO_PERSON);
-        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(handed));
+        SuggestionResult unanswered = waiting(null);
+        SuggestionResult closedMeanwhile = waiting("YES");
+        given(repository.findById(SUGGESTION_ID))
+                .willReturn(
+                        Optional.empty(), Optional.of(handed), Optional.of(unanswered), Optional.of(closedMeanwhile));
+        given(repository.markSolvedAutomatically(eq(SUGGESTION_ID), any())).willReturn(0);
 
-        service().finish(SUGGESTION_ID);
+        for (int run = 0; run < 4; run++) {
+            service().finish(SUGGESTION_ID);
+        }
 
-        verifyNoInteractions(handover, jira);
-    }
-
-    @Test
-    void logsNoToken_AC_017_5(CapturedOutput output) {
-        token(AnswerKind.SOLVED, null, null);
-        answeredAfterClaim(AnswerKind.SOLVED);
-
-        service().answer(TOKEN);
-
-        assertThat(output).contains(KEY).doesNotContain(TOKEN);
+        verify(jira).transition(ACCOUNT, KEY, "31");
+        verifyNoInteractions(handover, recorder, events);
     }
 
     private IssueAnswerToken token(AnswerKind kind, Instant usedAt, Instant expiredAt) {

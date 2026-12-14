@@ -47,6 +47,6 @@ public class IssueAnswerController {
     @ApiResponse(responseCode = "404", description = "MSG06: unknown, malformed or other Workspace's token")
     @ApiResponse(responseCode = "409", description = "MSG06: a Solved or unanswered token, or a second reason")
     public void reason(@PathVariable String token, @RequestBody IssueAnswerReason reason) {
-        answers.reason(token, reason == null ? null : reason.text());
+        answers.reason(token, reason.text());
     }
 }

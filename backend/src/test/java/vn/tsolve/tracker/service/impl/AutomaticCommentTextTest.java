@@ -12,7 +12,7 @@ class AutomaticCommentTextTest {
     private static final String NOT_SOLVED_URL = "https://acme.tsolve.io.vn/answer/" + "n".repeat(43);
 
     @Test
-    void writesTheSuggestionTheQuestionAndTheTwoAnswerLinks_AC_016_1() {
+    void writesTheSuggestionTheQuestionAndTheTwoAnswerLinks_AC_016_1_AC_012_5() {
         List<List<CommentRun>> paragraphs =
                 AutomaticCommentText.paragraphs("Restart the VPN service.", SOLVED_URL, NOT_SOLVED_URL);
 
@@ -26,6 +26,10 @@ class AutomaticCommentTextTest {
                                 CommentRun.link("Solved", SOLVED_URL),
                                 CommentRun.text(" · "),
                                 CommentRun.link("Not solved", NOT_SOLVED_URL)));
+        // The runs never print a link's address, so a logged comment shows no token (edge row 113).
+        assertThat(paragraphs.get(3))
+                .extracting(CommentRun::toString)
+                .containsExactly("CommentRun[link]", "CommentRun[text]", "CommentRun[link]");
     }
 
     @Test
@@ -41,12 +45,5 @@ class AutomaticCommentTextTest {
         assertThat(paragraphs.get(paragraphs.size() - 1))
                 .extracting(CommentRun::href)
                 .containsExactly(SOLVED_URL, null, NOT_SOLVED_URL);
-    }
-
-    @Test
-    void startsWithThePrefixUsedToFindAPostedComment_AC_012_5() {
-        assertThat(AutomaticCommentText.paragraphs("Restart.", SOLVED_URL, NOT_SOLVED_URL)
-                        .get(0))
-                .containsExactly(CommentRun.text(Msg80.PREFIX));
     }
 }

@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -38,6 +38,7 @@ import vn.tsolve.tracker.entity.IssueAnswerToken;
 import vn.tsolve.tracker.entity.IssueAssistEvent;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.exception.IssueAnswerException;
+import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.repository.IssueAssistEventRepository;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
@@ -140,18 +141,23 @@ class IssueAnswerReasonTest {
     }
 
     @Test
-    void refusesASecondReason_E116() {
-        given(row.getReasonAt()).willReturn(Instant.parse("2026-12-14T09:05:00Z"));
+    void refusesASecondReasonAlsoWhenTwoArriveAtOnce_E116() {
+        given(row.getReasonAt()).willReturn(Instant.parse("2026-12-14T09:05:00Z"), (Instant) null);
+        given(repository.markReasonGiven(eq(SUGGESTION_ID), any())).willReturn(0);
 
         assertThatThrownBy(() -> service().reason(TOKEN, REASON)).isInstanceOf(IssueAnswerException.class);
-        verify(repository, never()).markReasonGiven(any(), any());
+        assertThatThrownBy(() -> service().reason(TOKEN, REASON)).isInstanceOf(IssueAnswerException.class);
+
+        verifyNoInteractions(recorder, jira);
     }
 
     @Test
     void refusesAnEmptyOrTooLongReason_AC_017_3() {
-        assertThatThrownBy(() -> service().reason(TOKEN, "  \n "))
-                .isInstanceOfSatisfying(
-                        CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG01"));
+        for (String empty : new String[] {null, "  \n "}) {
+            assertThatThrownBy(() -> service().reason(TOKEN, empty))
+                    .isInstanceOfSatisfying(
+                            CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG01"));
+        }
         assertThatThrownBy(() -> service().reason(TOKEN, "x".repeat(501)))
                 .isInstanceOfSatisfying(
                         CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG02"));
@@ -166,40 +172,38 @@ class IssueAnswerReasonTest {
     }
 
     @Test
-    void keepsTheReasonWhenJiraIsDownAndQueuesTheFollowUp_AC_017_3() {
-        given(jira.issueState(ACCOUNT, KEY)).willThrow(new JiraUnavailableException(503));
+    void keepsTheReasonWhenJiraIsDownOrRefusesAndNeverLogsIt_AC_017_3_AC_021_7(CapturedOutput output) {
+        given(jira.issueState(ACCOUNT, KEY))
+                .willThrow(new JiraUnavailableException(503))
+                .willThrow(new JiraRejectedException(403));
 
         service().reason(TOKEN, REASON);
+        service().reason(TOKEN, REASON);
 
-        verify(recorder).record(eq(KEY), eq(null), eq(null), any());
+        verify(recorder, times(2)).record(eq(KEY), eq(null), eq(null), any());
         verify(followUps).enqueue(SUGGESTION_ID, KEY);
+        assertThat(output).contains(KEY).doesNotContain(REASON).doesNotContain(TOKEN);
     }
 
     @Test
     void theFollowUpPostsAStoredReasonOnlyOnce_AC_017_3() {
         given(row.getReasonAt()).willReturn(Instant.parse("2026-12-14T09:05:00Z"));
+        IssueAssistEvent answered = mock(IssueAssistEvent.class);
         IssueAssistEvent stored = mock(IssueAssistEvent.class);
         given(stored.getReason()).willReturn("REPORTER_REASON");
         given(stored.getText()).willReturn(REASON);
         given(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(SUGGESTION_ID))
-                .willReturn(List.of(stored));
+                .willReturn(List.of(answered, stored));
 
         service().finish(SUGGESTION_ID);
         given(jira.findComment(ACCOUNT, KEY, IssueAnswerServiceImpl.REASON_COMMENT_PREFIX))
                 .willReturn(Optional.of("10050"));
         service().finish(SUGGESTION_ID);
+        given(serviceAccount.current()).willReturn(Optional.empty());
+        service().finish(SUGGESTION_ID);
 
         verify(jira).addComment(eq(ACCOUNT), eq(KEY), any(), anyBoolean());
         verifyNoInteractions(handover);
-    }
-
-    @Test
-    void neverLogsTheReason_AC_021_7(CapturedOutput output) {
-        given(jira.issueState(ACCOUNT, KEY)).willThrow(new JiraUnavailableException(503));
-
-        service().reason(TOKEN, REASON);
-
-        assertThat(output).contains(KEY).doesNotContain(REASON).doesNotContain(TOKEN);
     }
 
     private void token(AnswerKind kind, Instant usedAt) {

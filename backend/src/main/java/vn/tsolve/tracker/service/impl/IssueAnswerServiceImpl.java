@@ -220,7 +220,7 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     // The reason stored on the timeline, posted once: a comment with the prefix is never posted again.
     private void postReason(SuggestionResult row) {
         events(row.getId()).stream()
-                .filter(event -> REASON_REPORTER_REASON.equals(event.getReason()) && event.getText() != null)
+                .filter(event -> REASON_REPORTER_REASON.equals(event.getReason()))
                 .findFirst()
                 .ifPresent(event -> postReason(row, event.getText()));
     }
@@ -350,10 +350,10 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     private static IssueNotice notice(SuggestionResult row) {
         String issueKey = row.getJiraIssueKey();
         String summary = row.getIssueSummary();
-        int dash = issueKey.indexOf('-');
+        // A stored issue key always has the project key before its dash.
         return new IssueNotice(
                 issueKey,
                 summary == null || summary.isBlank() ? issueKey : summary,
-                dash > 0 ? issueKey.substring(0, dash) : null);
+                issueKey.substring(0, issueKey.indexOf('-')));
     }
 }

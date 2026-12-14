@@ -41,10 +41,7 @@ class AssistIssueProperty {
 
     /** Merges {@code commented} into the property, keeping every other key (TR2, AC-016.1). */
     void writeCommented(JiraAccount account, String issueKey, Optional<JsonNode> existing, Instant commentedAt) {
-        if (commentedAt == null) {
-            throw new IllegalArgumentException("Commented instant is required");
-        }
-        JsonNode current = existing == null ? null : existing.orElse(null);
+        JsonNode current = existing.orElse(null);
         ObjectNode target = current != null && current.isObject()
                 ? ((ObjectNode) current).deepCopy()
                 : JsonNodeFactory.instance.objectNode();

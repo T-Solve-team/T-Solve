@@ -91,6 +91,7 @@ class IssueStatusChangesImplTest {
         });
         verify(handover).handOver(KEY, IssueOutcome.REOPENED, "REOPENED_IN_JIRA");
         verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
+        verifyNoInteractions(tokens);
     }
 
     @Test
@@ -119,17 +120,9 @@ class IssueStatusChangesImplTest {
             changes(7).movedOutOfDone(KEY, CLOSED_AT.plusSeconds(60));
         }
 
+        changes(7).movedOutOfDone("ITSUP-404", CLOSED_AT.plusSeconds(60));
+
         verifyNoInteractions(recorder, handover, events);
-    }
-
-    @Test
-    void makesNoJiraTransition_AC_019_2() {
-        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
-
-        changes(7).movedOutOfDone(KEY, CLOSED_AT.plusSeconds(60));
-
-        verify(handover).handOver(any(), eq(IssueOutcome.REOPENED), any());
-        verifyNoInteractions(tokens);
     }
 
     @Test
@@ -145,11 +138,13 @@ class IssueStatusChangesImplTest {
     }
 
     @Test
-    void theFollowUpFinishesOnlyARecordedReopen_E125() {
+    void theFollowUpFinishesOnlyARecordedReopenOfAnIssueStillClosed_E125() {
         stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
         given(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(SUGGESTION_ID))
                 .willReturn(List.of());
-
+        changes(7).finishReopen(SUGGESTION_ID);
+        changes(7).finishReopen(UUID.fromString("7e21a4b8-0d5c-4f39-a6e1-c48b2d9f0e17"));
+        stored(IssueOutcome.REOPENED, "YES");
         changes(7).finishReopen(SUGGESTION_ID);
 
         verifyNoInteractions(handover, events);
