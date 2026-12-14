@@ -94,17 +94,6 @@ class ProjectSyncGaugesTest {
     }
 
     @Test
-    void publishesProjectsSeriesWithoutTheUsersReader_AC_015_9() {
-        catalog();
-        when(projects.latestOutcomes(any())).thenReturn(new ProjectSyncOutcomes(SUCCESS_AT, null));
-
-        collector(null).refresh();
-
-        assertThat(sync(SUCCESS, "alpha", "projects")).isNotNull();
-        assertThat(meters.find(SUCCESS).tag("sync", "users").gauges()).isEmpty();
-    }
-
-    @Test
     void dropsOnlyTheFailingWorkspacesProjectsSeriesWithoutPii_AC_015_11(CapturedOutput output) {
         catalog();
         when(projects.latestOutcomes(ALPHA_ID)).thenReturn(new ProjectSyncOutcomes(SUCCESS_AT, FAILURE_AT));

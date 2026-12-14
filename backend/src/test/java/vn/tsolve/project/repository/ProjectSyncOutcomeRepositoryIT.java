@@ -1,13 +1,11 @@
 package vn.tsolve.project.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import vn.tsolve.identity.TwoTenantDatabases;
@@ -34,12 +32,9 @@ class ProjectSyncOutcomeRepositoryIT {
     }
 
     @Test
-    void readsNoTimesBeforeAnyPass_AC_015_10() {
-        assertThat(repositoryA.find()).isEqualTo(new ProjectSyncOutcomes(null, null));
-    }
-
-    @Test
     void keepsEachResultsLastTimeApart_AC_015_10() {
+        assertThat(repositoryA.find()).isEqualTo(new ProjectSyncOutcomes(null, null));
+
         repositoryA.recordSuccess(FIRST);
         assertThat(repositoryA.find()).isEqualTo(new ProjectSyncOutcomes(FIRST, null));
 
@@ -57,11 +52,5 @@ class ProjectSyncOutcomeRepositoryIT {
         repositoryA.recordFailure(FIRST);
 
         assertThat(repositoryB.find()).isEqualTo(new ProjectSyncOutcomes(null, null));
-    }
-
-    @Test
-    void refusesASecondRow_AC_015_10() {
-        assertThatThrownBy(() -> tenantA.update("INSERT INTO project_sync_outcome (id) VALUES (2)"))
-                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

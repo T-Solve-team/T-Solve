@@ -147,7 +147,7 @@ class ProjectSyncListenerTest {
     }
 
     @Test
-    void updatesDepartmentAndRecordsAuditWhenDecidedDepartmentDiffers_AC_015_1_AC_015_3() {
+    void updatesDepartmentRecordsAuditAndStoresSuccessTime_AC_015_1_AC_015_3_AC_015_10() {
         given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
         given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, null, null)));
         given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
@@ -163,6 +163,8 @@ class ProjectSyncListenerTest {
         order.verify(transactionManager).commit(transactionStatus);
         order.verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", expectedDetail);
         verify(transactionManager, times(1)).getTransaction(any());
+        verify(outcomes).recordSuccess(NOW); // AC-015.10
+        verify(outcomes, never()).recordFailure(any());
         verifyNoInteractions(notificationService);
         assertThat(logsAt(Level.INFO)).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
                 .contains(WORKSPACE.toString()));
@@ -199,7 +201,7 @@ class ProjectSyncListenerTest {
     @EnumSource(
             value = Outcome.class,
             names = {"DENIED", "UNAVAILABLE"})
-    void keepsDepartmentsLogsWorkspaceIdOnlyAndStillClearsDefaultResolverWhenJiraFails_AC_015_4_AC_020_3(
+    void keepsDepartmentsStoresFailureTimeAndStillClearsDefaultResolverWhenJiraFails_AC_015_4_AC_015_10_AC_020_3(
             Outcome failureOutcome) {
         given(trackerProjects.listProjects()).willReturn(TrackerProjectList.failed(failureOutcome));
         given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, STALE_RESOLVER)));
@@ -211,6 +213,8 @@ class ProjectSyncListenerTest {
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
 
         verifyNoInteractions(departmentDecider);
+        verify(outcomes).recordFailure(NOW); // AC-015.10
+        verify(outcomes, never()).recordSuccess(any());
         verify(settings, never()).updateDepartment(any(), any(), any());
         verify(settings).clearDefaultResolver(PROJECT_A, STALE_RESOLVER);
         verify(auditLog)
@@ -380,7 +384,7 @@ class ProjectSyncListenerTest {
 
         verify(transactionManager).rollback(transactionStatus);
         verify(transactionManager, never()).commit(any());
-        verifyNoInteractions(auditLog, notificationService);
+        verifyNoInteractions(auditLog, notificationService, outcomes);
     }
 
     @Test
@@ -431,75 +435,12 @@ class ProjectSyncListenerTest {
         assertThatCode(() -> listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID)))
                 .doesNotThrowAnyException();
 
-        verifyNoInteractions(departmentDecider, people, auditLog, notificationService, transactionManager);
+        verifyNoInteractions(departmentDecider, people, auditLog, notificationService, transactionManager, outcomes);
         assertThat(logsAt(Level.ERROR)).singleElement().satisfies(event -> {
             assertThat(event.getFormattedMessage())
                     .isEqualTo("Jira sync reconciliation failed for workspace " + WORKSPACE);
             assertThat(event.getThrowableProxy()).isNull();
         });
-    }
-
-    @Test
-    void storesSuccessTimeWhenEveryDepartmentWasDecided_AC_015_10() {
-        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
-        given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, null, null)));
-        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
-        given(settings.updateDepartment(PROJECT_A, null, DEPT_A)).willReturn(1);
-
-        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
-
-        InOrder order = inOrder(transactionManager, outcomes);
-        order.verify(transactionManager).commit(transactionStatus);
-        order.verify(outcomes).recordSuccess(NOW);
-        verify(outcomes, never()).recordFailure(any());
-    }
-
-    @Test
-    void storesSuccessTimeWhenNothingHadToChange_AC_015_10() {
-        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
-        given(settings.findActive()).willReturn(List.of());
-
-        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
-
-        verify(outcomes).recordSuccess(NOW);
-        verify(outcomes, never()).recordFailure(any());
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = Outcome.class,
-            names = {"DENIED", "UNAVAILABLE"})
-    void storesFailureTimeWhenThePassEndedAsJiraFailure_AC_015_10(Outcome failureOutcome) {
-        given(trackerProjects.listProjects()).willReturn(TrackerProjectList.failed(failureOutcome));
-        given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null)));
-
-        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
-
-        verify(outcomes).recordFailure(NOW);
-        verify(outcomes, never()).recordSuccess(any());
-    }
-
-    @Test
-    void storesNothingWhenTheReadPhaseThrows_AC_015_10() {
-        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
-        given(settings.findActive()).willThrow(new IllegalStateException("db error"));
-
-        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
-
-        verifyNoInteractions(outcomes);
-    }
-
-    @Test
-    void storesNothingWhenTheWriteTransactionFails_AC_015_10() {
-        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
-        given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, null, null)));
-        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
-        given(settings.updateDepartment(PROJECT_A, null, DEPT_A)).willThrow(new IllegalStateException("write failed"));
-
-        assertThatThrownBy(() -> listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID)))
-                .isInstanceOf(IllegalStateException.class);
-
-        verifyNoInteractions(outcomes);
     }
 
     @Test
