@@ -23,11 +23,13 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
-  ChatbotQuestion,
+  AskLogEntry,
   ChatbotRating,
+  ConversationIssues,
   IssueCreatedPayload,
   IssuePanel,
   IssueUpdatedPayload,
+  JiraAppQuestion,
   JiraAppQuestionJob,
   JiraAppQuestionJobResult,
   JiraAskerEligibility,
@@ -623,7 +625,7 @@ export const getAskJiraAppQuestionUrl = () => {
  * @summary Starts a question job from the "Ask T-Solve" page (STORY-010).
  */
 export const askJiraAppQuestion = async (
-  chatbotQuestion: ChatbotQuestion,
+  jiraAppQuestion: JiraAppQuestion,
   options?: Parameters<typeof http>[1],
 ): Promise<JiraAppQuestionJob> => {
   const getHeaders = (
@@ -649,7 +651,7 @@ export const askJiraAppQuestion = async (
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(chatbotQuestion),
+    body: JSON.stringify(jiraAppQuestion),
   });
 };
 
@@ -694,9 +696,9 @@ export const getAskJiraAppQuestionMutationOptions = <
 export type AskJiraAppQuestionMutationResult = NonNullable<
   Awaited<ReturnType<typeof askJiraAppQuestion>>
 >;
-export type AskJiraAppQuestionMutationBody = ChatbotQuestion;
+export type AskJiraAppQuestionMutationBody = JiraAppQuestion;
 export type AskJiraAppQuestionMutationError = ErrorType<ProblemResponse>;
-export type AskJiraAppQuestionMutationVariables = { data: ChatbotQuestion };
+export type AskJiraAppQuestionMutationVariables = { data: JiraAppQuestion };
 
 /**
  * @summary Starts a question job from the "Ask T-Solve" page (STORY-010).
@@ -1540,6 +1542,248 @@ export function useGetSolutionRewriteJob<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetSolutionRewriteJobQueryOptions(jobId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getLinkAskConversationIssuesUrl = (conversationId: string) => {
+  return `/api/v1/jira-app/questions/conversations/${conversationId}/issues`;
+};
+
+/**
+ * Called with the issue ids Jira's Create dialog returns. Each issue is read from Jira as the app and linked only when it is in the FIT's Jira project, its reporter is the FIT's Jira user and the conversation has answers of that site and project; other ids are skipped. Linking twice changes nothing.
+ * @summary Links an Ask T-Solve conversation to the issues created from it (AC-010.20, AC-010.21).
+ */
+export const linkAskConversationIssues = async (
+  conversationId: string,
+  conversationIssues: ConversationIssues,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getLinkAskConversationIssuesUrl(conversationId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(conversationIssues),
+  });
+};
+
+export const getLinkAskConversationIssuesMutationKey = () => ['linkAskConversationIssues'] as const;
+
+export const getLinkAskConversationIssuesMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof linkAskConversationIssues>>,
+    TError,
+    LinkAskConversationIssuesMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof linkAskConversationIssues>>,
+  TError,
+  LinkAskConversationIssuesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getLinkAskConversationIssuesMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof linkAskConversationIssues>>,
+    LinkAskConversationIssuesMutationVariables
+  > = (props) => {
+    const { conversationId, data } = props ?? {};
+
+    return linkAskConversationIssues(conversationId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LinkAskConversationIssuesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof linkAskConversationIssues>>
+>;
+export type LinkAskConversationIssuesMutationBody = ConversationIssues;
+export type LinkAskConversationIssuesMutationError = ErrorType<ProblemResponse>;
+export type LinkAskConversationIssuesMutationVariables = {
+  conversationId: string;
+  data: ConversationIssues;
+};
+
+/**
+ * @summary Links an Ask T-Solve conversation to the issues created from it (AC-010.20, AC-010.21).
+ */
+export const useLinkAskConversationIssues = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof linkAskConversationIssues>>,
+      TError,
+      LinkAskConversationIssuesMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof linkAskConversationIssues>>,
+  TError,
+  LinkAskConversationIssuesMutationVariables,
+  TContext
+> => {
+  return useMutation(getLinkAskConversationIssuesMutationOptions(options), queryClient);
+};
+export const getGetIssueAskLogUrl = (issueKey: string) => {
+  return `/api/v1/jira-app/issues/${issueKey}/ask-log`;
+};
+
+/**
+ * Only for a member of the issue's Project (403 MSG08); 404 MSG04 when the issue has no log.
+ * @summary The Ask T-Solve conversation the issue was created from, oldest first (AC-015.16 to AC-015.18).
+ */
+export const getIssueAskLog = async (
+  issueKey: string,
+  options?: Parameters<typeof http>[1],
+): Promise<AskLogEntry[]> => {
+  return http<AskLogEntry[]>(getGetIssueAskLogUrl(issueKey), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetIssueAskLogQueryKey = (issueKey: string) => {
+  return [`/api/v1/jira-app/issues/${issueKey}/ask-log`] as const;
+};
+
+export const getGetIssueAskLogQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIssueAskLog>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAskLog>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetIssueAskLogQueryKey(issueKey);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getIssueAskLog>>> = ({ signal }) =>
+    getIssueAskLog(issueKey, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: issueKey !== null && issueKey !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getIssueAskLog>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetIssueAskLogQueryResult = NonNullable<Awaited<ReturnType<typeof getIssueAskLog>>>;
+export type GetIssueAskLogQueryError = ErrorType<ProblemResponse>;
+
+export function useGetIssueAskLog<
+  TData = Awaited<ReturnType<typeof getIssueAskLog>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAskLog>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIssueAskLog>>,
+          TError,
+          Awaited<ReturnType<typeof getIssueAskLog>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetIssueAskLog<
+  TData = Awaited<ReturnType<typeof getIssueAskLog>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAskLog>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIssueAskLog>>,
+          TError,
+          Awaited<ReturnType<typeof getIssueAskLog>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetIssueAskLog<
+  TData = Awaited<ReturnType<typeof getIssueAskLog>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAskLog>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary The Ask T-Solve conversation the issue was created from, oldest first (AC-015.16 to AC-015.18).
+ */
+
+export function useGetIssueAskLog<
+  TData = Awaited<ReturnType<typeof getIssueAskLog>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAskLog>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetIssueAskLogQueryOptions(issueKey, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

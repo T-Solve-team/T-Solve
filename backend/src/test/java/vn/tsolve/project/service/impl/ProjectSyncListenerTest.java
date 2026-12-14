@@ -21,6 +21,9 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.lang.reflect.Method;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +54,7 @@ import vn.tsolve.platform.service.TenantAuditLog;
 import vn.tsolve.project.entity.ProjectStatus;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
+import vn.tsolve.project.repository.ProjectSyncOutcomeRepository;
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
@@ -70,6 +74,7 @@ class ProjectSyncListenerTest {
     private static final UUID PM_B = new UUID(542, 302);
     private static final UUID STALE_RESOLVER = new UUID(542, 401);
     private static final UUID ACTIVE_RESOLVER = new UUID(542, 402);
+    private static final Instant NOW = Instant.parse("2026-12-14T08:30:00Z");
     private static final TrackerProjectList FOUND_PROJECTS =
             TrackerProjectList.found(List.of(new TrackerProjectRef("OPS", "Operations")));
 
@@ -100,6 +105,9 @@ class ProjectSyncListenerTest {
     @Mock
     private TransactionStatus transactionStatus;
 
+    @Mock
+    private ProjectSyncOutcomeRepository outcomes;
+
     private Logger listenerLogger;
     private ListAppender<ILoggingEvent> logAppender;
     private ProjectSyncListener listener;
@@ -128,7 +136,9 @@ class ProjectSyncListenerTest {
                 people,
                 auditLog,
                 notificationService,
-                transactionManager);
+                transactionManager,
+                outcomes,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @AfterEach
@@ -137,7 +147,7 @@ class ProjectSyncListenerTest {
     }
 
     @Test
-    void updatesDepartmentAndRecordsAuditWhenDecidedDepartmentDiffers_AC_015_1_AC_015_3() {
+    void updatesDepartmentRecordsAuditAndStoresSuccessTime_AC_015_1_AC_015_3_AC_015_10() {
         given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
         given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, null, null)));
         given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
@@ -153,6 +163,8 @@ class ProjectSyncListenerTest {
         order.verify(transactionManager).commit(transactionStatus);
         order.verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", expectedDetail);
         verify(transactionManager, times(1)).getTransaction(any());
+        verify(outcomes).recordSuccess(NOW); // AC-015.10
+        verify(outcomes, never()).recordFailure(any());
         verifyNoInteractions(notificationService);
         assertThat(logsAt(Level.INFO)).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
                 .contains(WORKSPACE.toString()));
@@ -189,7 +201,7 @@ class ProjectSyncListenerTest {
     @EnumSource(
             value = Outcome.class,
             names = {"DENIED", "UNAVAILABLE"})
-    void keepsDepartmentsLogsWorkspaceIdOnlyAndStillClearsDefaultResolverWhenJiraFails_AC_015_4_AC_020_3(
+    void keepsDepartmentsStoresFailureTimeAndStillClearsDefaultResolverWhenJiraFails_AC_015_4_AC_015_10_AC_020_3(
             Outcome failureOutcome) {
         given(trackerProjects.listProjects()).willReturn(TrackerProjectList.failed(failureOutcome));
         given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, STALE_RESOLVER)));
@@ -201,6 +213,8 @@ class ProjectSyncListenerTest {
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
 
         verifyNoInteractions(departmentDecider);
+        verify(outcomes).recordFailure(NOW); // AC-015.10
+        verify(outcomes, never()).recordSuccess(any());
         verify(settings, never()).updateDepartment(any(), any(), any());
         verify(settings).clearDefaultResolver(PROJECT_A, STALE_RESOLVER);
         verify(auditLog)
@@ -370,7 +384,7 @@ class ProjectSyncListenerTest {
 
         verify(transactionManager).rollback(transactionStatus);
         verify(transactionManager, never()).commit(any());
-        verifyNoInteractions(auditLog, notificationService);
+        verifyNoInteractions(auditLog, notificationService, outcomes);
     }
 
     @Test
@@ -421,10 +435,33 @@ class ProjectSyncListenerTest {
         assertThatCode(() -> listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID)))
                 .doesNotThrowAnyException();
 
-        verifyNoInteractions(departmentDecider, people, auditLog, notificationService, transactionManager);
+        verifyNoInteractions(departmentDecider, people, auditLog, notificationService, transactionManager, outcomes);
         assertThat(logsAt(Level.ERROR)).singleElement().satisfies(event -> {
             assertThat(event.getFormattedMessage())
                     .isEqualTo("Jira sync reconciliation failed for workspace " + WORKSPACE);
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
+    void logsWorkspaceIdOnlyAndKeepsThePassWhenStoringTheResultFails_AC_015_10() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, null, null)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(settings.updateDepartment(PROJECT_A, null, DEPT_A)).willReturn(1);
+        doThrow(new IllegalStateException("cannot write secret@example.test"))
+                .when(outcomes)
+                .recordSuccess(NOW);
+
+        assertThatCode(() -> listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID)))
+                .doesNotThrowAnyException();
+
+        verify(transactionManager).commit(transactionStatus);
+        verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_A, null, DEPT_A));
+        assertThat(logsAt(Level.WARN)).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage())
+                    .contains(WORKSPACE.toString())
+                    .doesNotContain("secret@example.test", PROJECT_A.toString());
             assertThat(event.getThrowableProxy()).isNull();
         });
     }

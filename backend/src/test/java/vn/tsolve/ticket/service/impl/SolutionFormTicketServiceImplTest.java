@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -17,16 +18,22 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import vn.tsolve.common.exception.CodedException;
+import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
+import vn.tsolve.ticket.entity.SolutionScope;
+import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.ProjectNotActiveException;
 import vn.tsolve.ticket.exception.TicketAlreadyExistsException;
 import vn.tsolve.ticket.exception.TicketNotResubmittableException;
 import vn.tsolve.ticket.repository.SolutionDraftRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.TicketOpenAccess;
 
 class SolutionFormTicketServiceImplTest {
 
@@ -41,8 +48,41 @@ class SolutionFormTicketServiceImplTest {
     private final TicketRepository tickets = mock(TicketRepository.class);
     private final SolutionDraftRepository drafts = mock(SolutionDraftRepository.class);
     private final SolutionNotifier notifier = mock(SolutionNotifier.class);
+    private final TicketOpenAccess openAccess = mock(TicketOpenAccess.class);
     private final SolutionFormTicketServiceImpl service =
-            new SolutionFormTicketServiceImpl(tickets, drafts, CLOCK, notifier);
+            new SolutionFormTicketServiceImpl(tickets, drafts, CLOCK, notifier, openAccess);
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "NULL",
+            value = {
+                // stored status, may open, expected needsUpdate (NULL = no Solution)
+                "UNPUBLISHED, true, NULL",
+                "PUBLISHED, false, NULL",
+                "PUBLISHED, true, false",
+                "NEEDS_UPDATE, true, true"
+            })
+    void givesOnlyAUsableSolutionTheAccountMayOpen_AC_015_2_AC_015_4(
+            TicketStatus status, boolean mayOpen, Boolean needsUpdate) {
+        UUID publicId = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
+        Ticket ticket = mock(Ticket.class);
+        when(ticket.getStatus()).thenReturn(status);
+        when(ticket.getPublicId()).thenReturn(publicId);
+        when(ticket.getTitle()).thenReturn("Reset VPN profile");
+        when(tickets.findForReviewDetail(publicId)).thenReturn(Optional.of(ticket));
+        when(openAccess.mayOpen(WRITER, ticket)).thenReturn(mayOpen);
+
+        assertThat(service.findOpenableSolution(WRITER, publicId))
+                .isEqualTo(Optional.ofNullable(needsUpdate)
+                        .map(flag -> new OpenableSolution(publicId, "Reset VPN profile", flag)));
+    }
+
+    @Test
+    void readsThePublishedScopeOfTheIssuesTicket_AC_008_10() {
+        when(tickets.findPublishedScopeByTicketId(ISSUE)).thenReturn(Optional.of(SolutionScope.COMPANY));
+
+        assertThat(service.findPublishedScope(ISSUE)).contains(SolutionScope.COMPANY);
+    }
 
     @Test
     void AC_001_1_aSubmissionTellsTheProjectManagersTheSolutionIsWaitingForReview() {

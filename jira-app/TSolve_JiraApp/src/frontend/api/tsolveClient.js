@@ -59,29 +59,26 @@ export async function getEligibility(useMock = USE_MOCK) {
   return { status: STATUSES.includes(status) ? status : 'CONNECTED' };
 }
 
-const LINK_STATUSES = ['LINKED', 'NOT_LINKED', 'SITE_NOT_CONNECTED'];
-
-/**
- * Whether the Jira user is linked to a T-Solve Account: `{status, fullName, email, linkedAt}` with `status` `LINKED`,
- * `NOT_LINKED` or `SITE_NOT_CONNECTED` (AC-014.2). An unknown status counts as not linked.
- */
-export async function getAccountLink() {
-  const response = await call({ path: `${JIRA_APP}/account-link`, method: 'GET' });
-  const body = response.body ?? {};
-  return { ...body, status: LINK_STATUSES.includes(body.status) ? body.status : 'NOT_LINKED' };
-}
-
-/** A single-use link to the Workspace's `/jira-link` confirm page (AC-014.6); MSG124, MSG08 or MSG06 otherwise. */
-export async function startAccountLink() {
-  const response = await call({ path: `${JIRA_APP}/account-link`, method: 'POST' });
-  const url = response.body?.url;
-  if (typeof url !== 'string' || !/^https?:\/\//.test(url)) {
-    throw new TsolveError('MSG06', { status: response.status });
-  }
-  return url;
-}
-
 /** "Solved" rates the last answer HELPFUL, "Not solved, create ticket" NOT_HELPFUL (AC-010.15). */
+/** AC-010.20: links the conversation to the issues Jira's Create dialog returned; nothing without an issue. */
+export async function linkConversationIssues(conversationId, issueIds, useMock = USE_MOCK) {
+  if (useMock || issueIds.length === 0) {
+    return;
+  }
+  await call({
+    path: `${QUESTIONS}/conversations/${encodeURIComponent(conversationId)}/issues`,
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: { issueIds },
+  });
+}
+
+/** AC-015.16: the Ask T-Solve conversation the issue was created from, oldest first. */
+export async function getAskLog(issueKey) {
+  const response = await call({ path: `${JIRA_APP}/issues/${encodeURIComponent(issueKey)}/ask-log`, method: 'GET' });
+  return response.body;
+}
+
 export async function rateAnswer(answerId, rating, useMock = USE_MOCK) {
   if (useMock || !answerId) {
     return;
@@ -98,7 +95,12 @@ export async function rateAnswer(answerId, rating, useMock = USE_MOCK) {
  * The Knowledge Chatbot's answer `{answerId, outcome, text, citations}` to `question`, sent with the last 10 of the
  * earlier `{question, answer}` turns (AC-010.3, AC-010.4). The POST starts a job; only DONE returns its answer.
  */
-export async function askQuestion(question, history = [], useMock = USE_MOCK, { signal, sleep = wait, now = Date.now } = {}) {
+export async function askQuestion(
+  question,
+  history = [],
+  useMock = USE_MOCK,
+  { signal, sleep = wait, now = Date.now, conversationId } = {},
+) {
   if (useMock) {
     await new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
     const answer = mockAnswer(question);
@@ -109,7 +111,9 @@ export async function askQuestion(question, history = [], useMock = USE_MOCK, { 
   }
   let job;
   try {
-    job = await pollJob(QUESTIONS, { question, history: history.slice(-MAX_HISTORY) }, { signal, sleep, now });
+    // AC-010.3: the page's conversation id ties its answers to the issues created from it (AC-010.20).
+    const body = { question, history: history.slice(-MAX_HISTORY), ...(conversationId ? { conversationId } : {}) };
+    job = await pollJob(QUESTIONS, body, { signal, sleep, now });
   } catch (failure) {
     // Keep POST validation/eligibility errors. Every GET failure is already MSG06 in pollJob.
     if (failure.status === 404 || failure.status >= 500) {

@@ -256,9 +256,10 @@
         "jira-integration-admin-ui": "pending",
         "project-detail-readonly-ui": "pending",
         "project-settings-tab": "pending",
-        "project-retired-code-removal": "pending"
+        "project-retired-code-removal": "pending",
+        "project-sync-metrics": "pending"
       },
-      "lastUpdated": "2026-12-13T15:22:41.030Z",
+      "lastUpdated": "2026-12-14T09:58:37.378Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -423,9 +424,10 @@
         "suggestion-wrong-mark": "passing",
         "issue-assist-api": "passing",
         "issue-assist-screen": "passing",
-        "suggestion-accuracy": "evaluating"
+        "suggestion-accuracy": "evaluating",
+        "issue-assist-panel-service": "evaluating"
       },
-      "lastUpdated": "2026-12-11T14:56:51.450Z",
+      "lastUpdated": "2026-12-14T05:05:15.800Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -531,15 +533,23 @@
         "draft-reminder-done-only": "evaluating",
         "optional-form-sections": "passing",
         "ai-draft-on-done": "passing",
-        "draft-reminder-open-issue": "evaluating"
+        "draft-reminder-open-issue": "evaluating",
+        "panel-issue-assist-backend": "evaluating",
+        "issue-assist-actions-backend": "pending",
+        "panel-review-feedback-ui": "evaluating",
+        "panel-issue-assist-ui": "evaluating",
+        "retire-account-page": "evaluating",
+        "ask-conversation-link-backend": "evaluating",
+        "ask-conversation-link-forge": "evaluating",
+        "ask-log-modal": "evaluating"
       },
-      "lastUpdated": "2026-11-30T13:44:05.264Z",
+      "lastUpdated": "2026-12-14T06:04:58.740Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "61c8fa22a4d0c25b59add924631f137b17b2f15e"
+        "default": "6c3c379d0d094ec83504be77528e9466b9d44ae6"
       }
     },
     "dashboard-audit": {
@@ -795,9 +805,10 @@
         "review-needs-update-signals": "passing",
         "review-needs-update-api": "passing",
         "review-needs-update-tab": "passing",
-        "review-tabs": "passing"
+        "review-tabs": "passing",
+        "jira-feedback-member-codes": "evaluating"
       },
-      "lastUpdated": "2026-12-13T16:33:26.319Z",
+      "lastUpdated": "2026-12-14T05:02:33.897Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"

@@ -7,9 +7,11 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.ProjectNotActiveException;
@@ -20,6 +22,7 @@ import vn.tsolve.ticket.exception.TicketNotResubmittableException;
 import vn.tsolve.ticket.repository.SolutionDraftRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.ticket.service.TicketOpenAccess;
 
 @Service
 public class SolutionFormTicketServiceImpl implements SolutionFormTicketService {
@@ -36,13 +39,19 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
     private final SolutionDraftRepository drafts;
     private final Clock clock;
     private final SolutionNotifier notifier;
+    private final TicketOpenAccess openAccess;
 
     public SolutionFormTicketServiceImpl(
-            TicketRepository tickets, SolutionDraftRepository drafts, Clock clock, SolutionNotifier notifier) {
+            TicketRepository tickets,
+            SolutionDraftRepository drafts,
+            Clock clock,
+            SolutionNotifier notifier,
+            TicketOpenAccess openAccess) {
         this.tickets = tickets;
         this.drafts = drafts;
         this.clock = clock;
         this.notifier = notifier;
+        this.openAccess = openAccess;
     }
 
     @Override
@@ -75,6 +84,24 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
     @Transactional(readOnly = true)
     public Optional<TicketStatus> findStatus(String issueKey) {
         return tickets.findStatusByTicketId(issueKey);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<SolutionScope> findPublishedScope(String issueKey) {
+        return tickets.findPublishedScopeByTicketId(issueKey);
+    }
+
+    // Only a usable Solution is shown as the source, and only to someone who may open it (jira-app AC-015.4).
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<OpenableSolution> findOpenableSolution(UUID accountId, UUID publicId) {
+        return tickets.findForReviewDetail(publicId)
+                .filter(ticket ->
+                        ticket.getStatus() == TicketStatus.PUBLISHED || ticket.getStatus() == TicketStatus.NEEDS_UPDATE)
+                .filter(ticket -> openAccess.mayOpen(accountId, ticket))
+                .map(ticket -> new OpenableSolution(
+                        ticket.getPublicId(), ticket.getTitle(), ticket.getStatus() == TicketStatus.NEEDS_UPDATE));
     }
 
     @Override

@@ -1,5 +1,7 @@
 package vn.tsolve.chatbot.answer.service.impl;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Duration;
@@ -80,6 +82,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
     private final ApplicationEventPublisher events;
     private final UserDetailService users;
     private final ProjectService projectDetails;
+    private final ObjectMapper json;
 
     @Autowired
     public ChatbotAnswerServiceImpl(
@@ -163,6 +166,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         this.sourceLimit = sourceLimit;
         this.timeoutNanos = timeout.toNanos();
         this.classifier = new QuestionClassifier(json);
+        this.json = json;
         this.projects = projects;
         this.clock = clock;
         this.events = events;
@@ -204,7 +208,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
 
     @Override
     public ChatbotAnswerResponse askForProject(
-            UUID projectId, Optional<TSolveUser> reader, ChatbotQuestionRequest request) {
+            UUID projectId, UUID conversationId, Optional<TSolveUser> reader, ChatbotQuestionRequest request) {
         // AC-012.4: refused before any AI call.
         if (projectId == null || projects == null || !projects.isActive(projectId)) {
             throw new ChatbotProjectNotActiveException();
@@ -222,9 +226,14 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                     remaining(deadline);
                     return retrieval.rankProject(tickets, passages, sourceLimit);
                 },
-                (question, outcome, text) -> ChatbotAnswer.forProject(projectId, question, outcome, text),
-                // AC-013.12: a Jira App question has no conversation.
-                (saved, citations, title) -> null,
+                (question, outcome, text) ->
+                        ChatbotAnswer.forProject(projectId, conversationId, question, outcome, text),
+                // AC-013.12: a Jira App question has no web conversation; its sources are kept on the answer for the
+                // issue's conversation log (jira-app AC-015.16).
+                (saved, citations, title) -> {
+                    saved.keepCitations(citationsJson(citations));
+                    return null;
+                },
                 () -> projectDetails.findDepartmentPublicId(projectId));
     }
 
@@ -251,6 +260,14 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
     /** Stores the turn of a saved answer in the same transaction and returns its conversation id, or null. */
     private interface Turn {
         UUID record(ChatbotAnswer saved, List<ChatbotCitation> citations, String title);
+    }
+
+    private String citationsJson(List<ChatbotCitation> citations) {
+        try {
+            return json.writerFor(new TypeReference<List<ChatbotCitation>>() {}).writeValueAsString(citations);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Citations could not be stored", e);
+        }
     }
 
     private record GapSignal(float[] vector, Supplier<Optional<UUID>> departmentId) {}

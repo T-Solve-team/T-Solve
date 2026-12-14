@@ -7,6 +7,7 @@ import static vn.tsolve.identity.TwoTenantDatabases.BETA;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -37,6 +38,7 @@ import vn.tsolve.platform.service.TenantAuditLog;
 import vn.tsolve.project.repository.PersonDepartmentRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
+import vn.tsolve.project.repository.ProjectSyncOutcomeRepository;
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.dto.ChatbotProjectCheck;
 import vn.tsolve.tracker.dto.TrackerProjectList;
@@ -114,7 +116,9 @@ class ProjectSyncListenerIT {
                 people,
                 auditLog,
                 notificationService,
-                transactionManager);
+                transactionManager,
+                new ProjectSyncOutcomeRepository(routedNamedJdbc),
+                Clock.systemUTC());
 
         seedTenant(tenantA);
         seedTenant(tenantB);
@@ -304,7 +308,9 @@ class ProjectSyncListenerIT {
                     people,
                     auditLog,
                     notificationService,
-                    transactionManager);
+                    transactionManager,
+                    new ProjectSyncOutcomeRepository(routedNamedJdbc),
+                    Clock.systemUTC());
 
             JiraSyncFinished event = new JiraSyncFinished(ACME, UUID.randomUUID());
             assertThatThrownBy(() -> failingListener.onJiraSyncFinished(event))

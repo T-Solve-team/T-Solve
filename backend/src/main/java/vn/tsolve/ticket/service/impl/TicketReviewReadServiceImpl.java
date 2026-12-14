@@ -49,6 +49,7 @@ import vn.tsolve.ticket.dto.TicketReviewView.QueueItem;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueRow;
 import vn.tsolve.ticket.dto.TicketReviewView.Report;
 import vn.tsolve.ticket.dto.TicketReviewView.ReviewText;
+import vn.tsolve.ticket.dto.TicketReviewView.StatusFeedback;
 import vn.tsolve.ticket.dto.TicketReviewView.VersionSummary;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketStatus;
@@ -491,6 +492,29 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
     public Optional<Feedback> jiraRejection(UUID projectId, UUID writerId, String issueKey) {
         return tickets.findJiraRejection(projectId, writerId, issueKey, PageRequest.of(0, 1)).stream()
                 .findFirst();
+    }
+
+    @Override
+    public Optional<StatusFeedback> jiraStatusFeedback(UUID projectId, String issueKey) {
+        PageRequest first = PageRequest.of(0, 1);
+        return tickets.findIssueTickets(projectId, issueKey, first).stream()
+                .findFirst()
+                .flatMap(ticket -> switch (ticket.getStatus()) {
+                    case NEEDS_UPDATE ->
+                        tickets.findLatestNeedsUpdate(ticket.getId(), first).stream()
+                                .findFirst()
+                                .map(decision ->
+                                        new StatusFeedback("NEEDS_UPDATE", decision.reviewerId(), decision.comment()));
+                    // An open new version (D49) says more than the withdrawal it follows.
+                    case UNPUBLISHED ->
+                        tickets.hasOpenVersion(ticket.getId())
+                                ? Optional.of(new StatusFeedback("NEW_VERSION_OPEN", null, null))
+                                : tickets.findLatestUnpublish(ticket.getId(), first).stream()
+                                        .findFirst()
+                                        .map(decision -> new StatusFeedback(
+                                                "UNPUBLISHED", decision.reviewerId(), decision.comment()));
+                    default -> Optional.empty();
+                });
     }
 
     private List<QueueRow> queueRows(Map<UUID, ProjectAccess> projects, UUID departmentId) {

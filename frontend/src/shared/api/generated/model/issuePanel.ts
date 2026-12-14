@@ -6,6 +6,8 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { IssueAssistPart } from './issueAssistPart';
+import type { SolutionScope } from './solutionScope';
 import type { TicketStatus } from './ticketStatus';
 
 export interface IssuePanel {
@@ -19,4 +21,8 @@ export interface IssuePanel {
   mayOpenForm: boolean;
   /** The issue's ticket is a Solution Form ticket written by the viewer, in Changes requested, and the viewer is a member of its Project: the panel shows "Edit and resubmit" (AC-012.1). */
   mayResubmit: boolean;
+  /** The Solution scope of the issue's ticket while it is Published (AC-008.10); null otherwise. */
+  solutionScope?: SolutionScope | null;
+  /** What T-Solve's AI told the Reporter, for a member of the issue's Project (STORY-015); null when the viewer is not a member or the issue has neither an AI reply nor was asked first (AC-015.13). */
+  issueAssist?: IssueAssistPart | null;
 }

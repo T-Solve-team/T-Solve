@@ -3,6 +3,7 @@ package vn.tsolve.review.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.security.access.AccessDeniedException;
@@ -16,6 +17,7 @@ import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.review.service.ReviewJiraAccess;
 import vn.tsolve.ticket.dto.TicketReviewView.Feedback;
+import vn.tsolve.ticket.dto.TicketReviewView.StatusFeedback;
 import vn.tsolve.ticket.service.TicketReviewReadService;
 
 @RestController
@@ -49,6 +51,9 @@ public class JiraReviewFeedbackController {
                         .or(() -> reads.jiraRejection(writer.projectId(), writer.accountId(), issueKey)
                                 // REJECTED is a Jira App text, not an SRS message (AC-009.13).
                                 .flatMap(rejection -> message(access, rejection, "REJECTED", "reason")))
+                        // Any member also learns why the issue's ticket is not usable as it is (AC-009.13).
+                        .or(() -> reads.jiraStatusFeedback(writer.projectId(), issueKey)
+                                .flatMap(status -> statusMessage(access, status)))
                         .orElse(null)));
     }
 
@@ -57,6 +62,31 @@ public class JiraReviewFeedbackController {
         return access.accountName(feedback.reviewerId())
                 .filter(name -> !name.isBlank())
                 .map(name -> new Message(code, Map.of("manager_name", name, textKey, feedback.comment())));
+    }
+
+    // No feedback without the reason of Needs update, or the name of whoever withdrew it; the panel then shows the
+    // status alone (jira-app AC-008.15).
+    private static Optional<Message> statusMessage(ReviewJiraAccess access, StatusFeedback status) {
+        return switch (status.code()) {
+            case "NEEDS_UPDATE" ->
+                Optional.ofNullable(status.text())
+                        .filter(text -> !text.isBlank())
+                        .map(text -> new Message("NEEDS_UPDATE", Map.of("reason", text)));
+            case "NEW_VERSION_OPEN" -> Optional.of(new Message("NEW_VERSION_OPEN", Map.of()));
+            case "UNPUBLISHED" ->
+                Optional.ofNullable(status.actorId())
+                        .flatMap(access::accountName)
+                        .filter(name -> !name.isBlank())
+                        .map(name -> {
+                            Map<String, String> params = new LinkedHashMap<>();
+                            params.put("manager_name", name);
+                            params.put(
+                                    "reason",
+                                    status.text() == null || status.text().isBlank() ? null : status.text());
+                            return new Message("UNPUBLISHED", params);
+                        });
+            default -> Optional.empty();
+        };
     }
 
     public record FeedbackResponse(Message feedback) {}

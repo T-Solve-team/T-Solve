@@ -1,7 +1,7 @@
 ---
 module: ticket-review
 date: 2026-11-01
-total_tasks: 30
+total_tasks: 31
 owner: Dev
 ---
 
@@ -457,3 +457,27 @@ Test first.
 **Estimated size:** small–medium
 **Verification:** tests named AC-019.1–AC-019.3; full frontend checks; existing review page tests still pass unchanged
 apart from their route; `sdd.ts trace ticket-review STORY-019`.
+
+## Task 31: Member codes of the Jira review feedback (built by jira-app KAN-554)
+
+**Story:** STORY-009
+**Feature:** jira-feedback-member-codes
+**Description:** Design: `artifacts/04-plans/jira-app/iteration-3/design.md`, "ticket-review `review-feedback`" (user
+14/12: written in KAN-554, reviewed by the module owner). `ReviewJiraAccess` gains `inMemberIssue(caller, issueKey,
+member -> …)`; the jira-app adapter `JiraIssueAccessReviewAdapter` implements it. `JiraReviewFeedbackController` keeps
+the writer branch (MSG64, REJECTED) first; when it gives nothing, for a member of the issue's Project it returns
+`NEEDS_UPDATE` {reason = the latest NEEDS_UPDATE decision's text}, `NEW_VERSION_OPEN` {} (Unpublished with an open new
+version, ticket-repository D49) or `UNPUBLISHED` {manager_name, reason (null when none)}; a blank reason or name → no
+feedback. The OpenAPI `code` enum gains the three codes. Test first.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/review/controller/JiraReviewFeedbackController.java`,
+  `…/review/service/ReviewJiraAccess.java`, `…/ticket/service/TicketReviewReadService.java` (+ impl, repository query),
+  `backend/src/main/java/vn/tsolve/jiraapp/service/impl/JiraIssueAccessReviewAdapter.java`,
+  `frontend/openapi/tsolve-api.yaml`; generate only: `frontend/src/shared/api/generated/**`
+- Test: `backend/src/test/java/vn/tsolve/review/JiraReviewFeedbackControllerTest.java`,
+  `…/ticket/service/impl/TicketReviewReadServiceImplTest.java` (or the repository IT)
+**Covers:** AC-009.13 (the member part; jira-app E11, E12)
+**Dependencies:** Task 27 (NEEDS_UPDATE decisions) — passing
+**Estimated size:** small
+**Verification:** tests named AC-009.13; the writer's MSG64 and REJECTED tests unchanged; a non-member gets no
+feedback; `generate:api` with no diff; `sdd.ts trace ticket-review STORY-009`.

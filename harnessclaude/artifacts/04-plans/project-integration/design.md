@@ -644,3 +644,37 @@ OpenAPI: the eight operations of the spec in `frontend/openapi/tsolve-api.yaml`;
 | W-E11 | 001 | Admin who is also PM of the Project | Allowed once; no double rows | 21 |
 | W-E12 | — | Readers joining `department` with `JOIN` meet a null Department | Changed to `LEFT JOIN` or explicitly excluded | 15 |
 | W-E13 | 015 | Workspace isolation: event of Workspace A | Listener binds A only; B untouched (AC-015.8) | 17 |
+
+## WP-11: Projects sync metrics (AC-015.9 to AC-015.11, KAN-533)
+
+Platform asks of 06/12 (Hiếu). The Department pass of `ProjectSyncListener` stores when it last ended well and when it
+last ended as AC-015.4; the platform's Workspace gauges publish both times with `sync="projects"`, next to identity's
+`sync="users"`.
+
+```
+JiraSyncFinished ──► ProjectSyncListener ──► (pass) ──► ProjectSyncOutcomeRepository.recordSuccess / recordFailure
+                                                          (table project_sync_outcome, Workspace database)
+WorkspaceGaugeCollector (platform, every TENANT_METRICS_INTERVAL_MINUTES)
+   └► ProjectSyncOutcomeReader.latestOutcomes(workspaceId)  (binds the Workspace, reads the row)
+        └► tsolve_jira_sync_last_{success,failure}_timestamp_seconds{workspace, sync="projects"}
+```
+
+Changeset `086-project-sync-outcome.sql` (author `project`; 084 is taken by tracker iteration 3, 085 by chatbot):
+table `project_sync_outcome` with one row at most — `project_sync_outcome_id UUID PRIMARY KEY DEFAULT
+gen_random_uuid()` (tenant-table convention, platform AC-001.20, AC-001.23), `last_success_at TIMESTAMPTZ NULL`,
+`last_failure_at TIMESTAMPTZ NULL`, and the unique index `ux_project_sync_outcome_single_row` on `(true)` that keeps it
+to one row. Written by `INSERT … ON CONFLICT ((true)) DO UPDATE` of the one column of the result, so the other result's time stays (AC-015.10). No Project data, email or Jira body.
+
+| # | Decision | Chosen | Alternatives | Rationale |
+|---|----------|--------|--------------|-----------|
+| M1 | Where the gauges are published | The platform `WorkspaceGaugeCollector` gets an optional `ProjectSyncOutcomeReader` (port in `vn.tsolve.project.service`, same shape as identity's `JiraSyncOutcomeReader`) and adds `sync="projects"` rows to the two sync gauges it already has | A collector of our own in `project` | One `MultiGauge` per gauge name, one schedule, one Workspace loop; a second collector would register the same names twice |
+| M2 | What counts as a pass's result | Success: `listProjects()` answered FOUND and the writes (if any) committed. Failure: it answered anything else (AC-015.4). An unexpected exception records nothing | Record failure on any exception | The spec names only these two ends; an exception is neither and is already logged |
+| M3 | A failing record write | Logged with the Workspace id; the pass is not undone and the listener does not throw for it | Write it in the pass's transaction | The pass may write nothing at all; the metric must never break the Department pass |
+| M4 | A failing read of one Workspace | The collector drops only that Workspace's `projects` series (its own try, apart from `users`) and logs the site name and the gauge name (AC-015.11) | Drop both syncs | Each sync is its own fact |
+
+| # | Story | Case | Expected | Task |
+|---|-------|------|----------|------|
+| W-E14 | 015 | Storing the pass's time fails | WARN with the Workspace id; Departments as decided; no exception | 27 |
+| W-E15 | 015 | Reading one Workspace's row fails | Only its `projects` series gone; its `users` series and other Workspaces stay; no email or id in the log | 27 |
+| W-E16 | 015 | Success then a failure, then success | Each result keeps its own last time | 27 |
+| W-E17 | 015 | Workspace that never ran a pass | No `projects` series | 27 |

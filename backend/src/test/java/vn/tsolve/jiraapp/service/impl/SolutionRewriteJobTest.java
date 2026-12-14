@@ -271,7 +271,12 @@ class SolutionRewriteJobTest {
                     future.set(pending);
                 });
         return new JiraAppSolutionServiceImpl(
-                access, mock(SolutionFormTicketService.class), mock(SolutionDraftService.class), formAi, jobs);
+                access,
+                mock(SolutionFormTicketService.class),
+                mock(SolutionDraftService.class),
+                formAi,
+                jobs,
+                mock(IssueAssistPanelReader.class));
     }
 
     private void drain() {
