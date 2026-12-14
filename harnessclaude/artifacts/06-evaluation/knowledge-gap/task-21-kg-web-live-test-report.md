@@ -40,7 +40,7 @@ No code change is needed; the YAML was not changed.
 | 3 | Detail with examples (AC-010.4) | Pass | `04-detail.jpg` |
 | 4 | Rename (AC-010.5) | Pass — title saved in the database | `05-rename-dialog.jpg`, `06-renamed.jpg` |
 | 5 | Close with a pasted Solution link (AC-010.6, AC-005.1) | Pass — Closed at / by and the Solution link shown | `07-…`, `08-closed-detail.jpg` |
-| 6 | Close refused while the Solution is not openable | Pass — MSG_NEW_KG_3 (AC-005.1: only a Solution the caller can open) while the Project had no Active Department | No screenshot (the dialog error was read on screen) |
+| 6 | Close refused while the Solution is not openable | Pass — MSG_NEW_KG_3 (AC-005.1: only a Solution the caller can open) while the Project had no Active Department | `07b-close-refused.jpg` |
 | 7 | Closed filter | Pass | `09-list-closed.jpg` |
 | 8 | Assigned to me (AC-010.3) | Pass — gap assigned in the database shows alone (the Department select is greyed only while its lookup loads: `KnowledgeGapFilters` disables it on pending or error) | `11-assigned-to-me.jpg` |
 | 9 | Assign (AC-004.x) | **Blocked** — `GET /knowledge-gaps/assignees` answers `[]` (no `KnowledgeGapAssignees` bean until `kg-adapter-identity`, waiting for identity AC-015.8). Same on staging, which has PM, KM and Resolver accounts. | `10-assign-no-assignees.jpg` |
