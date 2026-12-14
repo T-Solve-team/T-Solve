@@ -761,15 +761,15 @@
         "answer-open": "evaluating",
         "answer-reason": "evaluating",
         "answer-page": "pending",
-        "issue-reopen-recorded": "pending"
+        "issue-reopen-recorded": "evaluating"
       },
-      "lastUpdated": "2026-12-14T11:23:26.302Z",
+      "lastUpdated": "2026-12-14T11:26:52.602Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "123a495afa74383df45dc4b3530d4aca9dac4fdb"
+        "default": "330c36b752020466850b9b82f067dd9d04c9f948"
       }
     },
     "ticket-review": {

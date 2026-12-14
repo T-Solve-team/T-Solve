@@ -3370,3 +3370,6 @@
 {"ts":"2026-12-14T11:23:00.360Z","type":"feature-status","module":"tracker","feature":"answer-reason","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T11:23:25.449Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"123a495afa74383df45dc4b3530d4aca9dac4fdb"}
 {"ts":"2026-12-14T11:23:26.304Z","type":"feature-status","module":"tracker","feature":"answer-reason","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T11:26:30.605Z","type":"feature-status","module":"tracker","feature":"issue-reopen-recorded","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T11:26:52.095Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"330c36b752020466850b9b82f067dd9d04c9f948"}
+{"ts":"2026-12-14T11:26:52.604Z","type":"feature-status","module":"tracker","feature":"issue-reopen-recorded","from":"in-progress","to":"evaluating"}
