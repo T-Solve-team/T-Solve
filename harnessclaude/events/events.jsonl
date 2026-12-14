@@ -3322,3 +3322,6 @@
 {"ts":"2026-12-14T05:41:30.886Z","type":"feature-status","module":"jira-app","feature":"panel-review-feedback-ui","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T05:41:36.955Z","type":"feature-status","module":"jira-app","feature":"panel-review-feedback-ui","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T05:41:37.774Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"ab842e4cf3ac44b88f86e289d0548de5b76520e4"}
+{"ts":"2026-12-14T05:55:57.339Z","type":"feature-status","module":"jira-app","feature":"panel-issue-assist-ui","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T05:55:57.758Z","type":"feature-status","module":"jira-app","feature":"panel-issue-assist-ui","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T05:55:58.679Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"34385d16f4883dac79529697d53eaf71605d91b9"}
