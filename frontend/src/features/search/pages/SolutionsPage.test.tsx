@@ -24,7 +24,7 @@ const ITNET_ID = '00000000-0000-4000-8000-000000000102';
 async function openSolutions(path = '/solutions', options: Options = {}) {
   const user = userEvent.setup();
   const view = renderApp(path, options);
-  await screen.findByText(/^Total \d+ items$/, {}, { timeout: 5000 });
+  await screen.findByText(/^Total \d+ items?$/, {}, { timeout: 5000 });
   return { user, ...view };
 }
 
@@ -541,7 +541,7 @@ async function openSearchResults(path: string, options: Options = {}) {
   const user = userEvent.setup();
   const view = renderApp(path, options);
   await screen.findByRole('region', { name: 'Results' }, { timeout: 5000 });
-  await screen.findByText(/^Total \d+ items$/, {}, { timeout: 5000 });
+  await screen.findByText(/^Total \d+ items?$/, {}, { timeout: 5000 });
   return { user, ...view };
 }
 
