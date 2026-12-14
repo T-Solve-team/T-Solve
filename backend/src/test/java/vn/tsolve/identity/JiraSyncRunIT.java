@@ -3,6 +3,7 @@ package vn.tsolve.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -17,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,8 +27,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import liquibase.integration.spring.SpringLiquibase;
 import org.jobrunr.scheduling.JobRequestScheduler;
@@ -41,6 +45,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -49,12 +54,15 @@ import vn.tsolve.identity.dto.JiraDirectoryCredential;
 import vn.tsolve.identity.dto.JiraSyncRunResponse.Skipped;
 import vn.tsolve.identity.dto.JiraSyncRunResponse.Status;
 import vn.tsolve.identity.dto.JiraUserSnapshot.SkipReason;
+import vn.tsolve.identity.repository.JiraSyncRunRepository;
 import vn.tsolve.identity.service.JiraDirectoryCredentials;
+import vn.tsolve.identity.service.JiraSync;
 import vn.tsolve.identity.service.JiraSyncAuditLog;
 import vn.tsolve.identity.service.JiraSyncService;
 import vn.tsolve.identity.service.impl.JiraDirectoryReaderImpl;
 import vn.tsolve.identity.service.impl.JiraSyncJobHandler;
 import vn.tsolve.identity.service.impl.JiraSyncRegistration;
+import vn.tsolve.identity.service.impl.JiraSyncServiceImpl;
 import vn.tsolve.identity.signin.port.InMemoryWorkspaceLookup;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.identity.signin.port.WorkspaceLookup;
@@ -94,6 +102,9 @@ class JiraSyncRunIT {
 
     @Autowired
     private JiraSyncService service;
+
+    @Autowired
+    private JiraSync jiraSync;
 
     @Autowired
     private JiraSyncJobHandler handler;
@@ -412,6 +423,201 @@ class JiraSyncRunIT {
         assertThat(acme.queryForList("SELECT account_id FROM jira_account_links", UUID.class))
                 .containsExactly(owner);
         assertThat(acme.queryForList("SELECT id FROM app_user", UUID.class)).containsExactly(owner);
+    }
+
+    @Test
+    void requestRunQueuesOneRunAndReturnsItsId_AC_015_9() {
+        UUID runId = scope.runIn(ACME, jiraSync::requestRun);
+
+        assertThat(runId).isNotNull();
+        assertThat(acme.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .containsExactly(runId);
+        assertThat(acme.queryForObject(
+                        "SELECT status FROM jira_sync_run WHERE jira_sync_run_id = ?", String.class, runId))
+                .isEqualTo("QUEUED");
+        assertThat(acme.queryForObject(
+                        "SELECT enqueued FROM jira_sync_run WHERE jira_sync_run_id = ?", Boolean.class, runId))
+                .isTrue();
+        assertThat(enqueued).containsExactly(new TenantJobRequest(ACME, handler.handlerType(), runId));
+        assertThat(beta.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .isEmpty();
+    }
+
+    @Test
+    void requestRunReturnsTheQueuedOrRunningRunId_AC_015_9() {
+        UUID first = scope.runIn(ACME, jiraSync::requestRun);
+        UUID whileQueued = scope.runIn(ACME, jiraSync::requestRun);
+
+        assertThat(whileQueued).isEqualTo(first);
+        assertThat(acme.queryForObject("SELECT count(*) FROM jira_sync_run", Integer.class))
+                .isEqualTo(1);
+        assertThat(enqueued).hasSize(1);
+
+        var whileRunning = new AtomicReference<UUID>();
+        stub((path, request) -> {
+            assertThat(scope.runIn(ACME, service::getLatestRun).status()).isEqualTo(Status.RUNNING);
+            whileRunning.set(scope.runIn(ACME, jiraSync::requestRun));
+            return reply(200, "[]");
+        });
+        execute(enqueued.getFirst());
+
+        assertThat(whileRunning.get()).isEqualTo(first);
+        assertThat(acme.queryForObject("SELECT count(*) FROM jira_sync_run", Integer.class))
+                .isEqualTo(1);
+        assertThat(enqueued).hasSize(1);
+        assertThat(scope.runIn(ACME, service::getLatestRun).status()).isEqualTo(Status.SUCCEEDED);
+    }
+
+    @Test
+    void concurrentRequestRunAndSyncNowShareOneRunId_AC_015_9_AC_013_2() throws Exception {
+        var start = new CountDownLatch(1);
+        UUID firstId;
+        UUID secondId;
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(() -> {
+                start.await();
+                return scope.runIn(ACME, jiraSync::requestRun);
+            });
+            var second = executor.submit(() -> {
+                start.await();
+                return scope.runIn(ACME, jiraSync::requestRun);
+            });
+            var syncNow = executor.submit(() -> {
+                start.await();
+                queue(ACME);
+                return null;
+            });
+            start.countDown();
+            firstId = first.get(10, TimeUnit.SECONDS);
+            secondId = second.get(10, TimeUnit.SECONDS);
+            syncNow.get(10, TimeUnit.SECONDS);
+        }
+
+        List<UUID> stored = acme.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class);
+        assertThat(stored).hasSize(1);
+        UUID runId = stored.getFirst();
+        assertThat(firstId).isEqualTo(runId);
+        assertThat(secondId).isEqualTo(runId);
+        assertThat(enqueued).containsExactly(new TenantJobRequest(ACME, handler.handlerType(), runId));
+    }
+
+    @Test
+    void requestRunInsertsAgainWhenTheInFlightRunFinishes_AC_015_9() {
+        UUID first = scope.runIn(ACME, jiraSync::requestRun);
+        var racingJdbc = new JdbcTemplate(Fixtures.A) {
+            private boolean finishedFirst;
+
+            @Override
+            public <T> List<T> queryForList(String sql, Class<T> elementType) {
+                if (!finishedFirst && sql.contains("SELECT jira_sync_run_id")) {
+                    finishedFirst = true;
+                    finishInNewConnection(first);
+                }
+                return super.queryForList(sql, elementType);
+            }
+        };
+        var racingSync = new JiraSyncServiceImpl(
+                scope,
+                new JiraSyncRunRepository(racingJdbc, Fixtures.A, mapper),
+                Optional.empty(),
+                Optional.of(queue),
+                new DataSourceTransactionManager(Fixtures.A));
+
+        UUID second = scope.runIn(ACME, racingSync::requestRun);
+
+        assertThat(second).isNotNull().isNotEqualTo(first);
+        assertThat(acme.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .containsExactlyInAnyOrder(first, second);
+        assertThat(acme.queryForObject(
+                        "SELECT status FROM jira_sync_run WHERE jira_sync_run_id = ?", String.class, first))
+                .isEqualTo("SUCCEEDED");
+        assertThat(acme.queryForObject(
+                        "SELECT status FROM jira_sync_run WHERE jira_sync_run_id = ?", String.class, second))
+                .isEqualTo("QUEUED");
+        assertThat(enqueued).extracting(TenantJobRequest::recordId).containsExactly(first, second);
+
+        JdbcTemplate alwaysEmpty = mock(JdbcTemplate.class);
+        when(alwaysEmpty.queryForList(anyString(), eq(UUID.class))).thenReturn(List.of());
+        var exhausted = new JiraSyncRunRepository(alwaysEmpty, Fixtures.A, mapper);
+        assertThatThrownBy(exhausted::reserve).isInstanceOf(IllegalStateException.class);
+        verify(alwaysEmpty, times(6)).queryForList(anyString(), eq(UUID.class));
+    }
+
+    @Test
+    void requestRunReturnsTheIdWhenTheOfferFails_AC_015_9() {
+        when(tenants.activeWorkspaceIds()).thenReturn(Set.of(ACME));
+        doThrow(new IllegalStateException("Jobs database interrupted"))
+                .when(queue)
+                .enqueue(eq(handler.handlerType()), any());
+
+        UUID runId = scope.runIn(ACME, jiraSync::requestRun);
+
+        assertThat(runId).isNotNull();
+        assertThat(acme.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .containsExactly(runId);
+        assertThat(acme.queryForObject(
+                        "SELECT status FROM jira_sync_run WHERE jira_sync_run_id = ?", String.class, runId))
+                .isEqualTo("QUEUED");
+        assertThat(acme.queryForObject(
+                        "SELECT enqueued FROM jira_sync_run WHERE jira_sync_run_id = ?", Boolean.class, runId))
+                .isFalse();
+        assertThat(enqueued).isEmpty();
+
+        doAnswer(call -> {
+                    enqueued.add(
+                            new TenantJobRequest(scope.currentWorkspaceId(), call.getArgument(0), call.getArgument(1)));
+                    return UUID.randomUUID();
+                })
+                .when(queue)
+                .enqueue(eq(handler.handlerType()), eq(runId));
+        recur();
+        assertThat(enqueued).containsExactly(new TenantJobRequest(ACME, handler.handlerType(), runId));
+        assertThat(acme.queryForObject(
+                        "SELECT enqueued FROM jira_sync_run WHERE jira_sync_run_id = ?", Boolean.class, runId))
+                .isTrue();
+    }
+
+    @Test
+    void requestRunUsesOnlyTheBoundWorkspace_AC_015_9() {
+        assertThatThrownBy(jiraSync::requestRun).isInstanceOf(IllegalStateException.class);
+        assertThat(acme.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .isEmpty();
+        assertThat(beta.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .isEmpty();
+        assertThat(enqueued).isEmpty();
+
+        UUID acmeRun = scope.runIn(ACME, jiraSync::requestRun);
+        assertThat(acme.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .containsExactly(acmeRun);
+        assertThat(beta.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .isEmpty();
+
+        UUID betaRun = scope.runIn(BETA, jiraSync::requestRun);
+        assertThat(betaRun).isNotNull().isNotEqualTo(acmeRun);
+        assertThat(acme.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .containsExactly(acmeRun);
+        assertThat(beta.queryForList("SELECT jira_sync_run_id FROM jira_sync_run", UUID.class))
+                .containsExactly(betaRun);
+        assertThat(scope.runIn(ACME, jiraSync::requestRun)).isEqualTo(acmeRun);
+        assertThat(scope.runIn(BETA, jiraSync::requestRun)).isEqualTo(betaRun);
+        assertThat(enqueued)
+                .containsExactly(
+                        new TenantJobRequest(ACME, handler.handlerType(), acmeRun),
+                        new TenantJobRequest(BETA, handler.handlerType(), betaRun));
+    }
+
+    private static void finishInNewConnection(UUID runId) {
+        try (var connection = Fixtures.A.getConnection();
+                var statement = connection.prepareStatement("""
+                        UPDATE jira_sync_run
+                        SET status = 'SUCCEEDED', started_at = now(), finished_at = now()
+                        WHERE jira_sync_run_id = ?
+                        """)) {
+            statement.setObject(1, runId);
+            statement.executeUpdate();
+        } catch (SQLException failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     private void queue(UUID workspace) {

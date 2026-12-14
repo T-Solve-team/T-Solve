@@ -23,6 +23,7 @@ import vn.tsolve.identity.service.JiraUserReconciler.Result;
 @Repository
 public class JiraSyncRunRepository {
     private static final int LOCK_NAMESPACE = 539;
+    private static final int RESERVE_ATTEMPTS = 3;
 
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
@@ -34,11 +35,26 @@ public class JiraSyncRunRepository {
         this.mapper = mapper;
     }
 
-    public void reserve() {
-        jdbc.update("""
-                INSERT INTO jira_sync_run DEFAULT VALUES
-                ON CONFLICT ((true)) WHERE status IN ('QUEUED', 'RUNNING') DO NOTHING
-                """);
+    public UUID reserve() {
+        for (int attempt = 0; attempt < RESERVE_ATTEMPTS; attempt++) {
+            List<UUID> inserted = jdbc.queryForList("""
+                    INSERT INTO jira_sync_run DEFAULT VALUES
+                    ON CONFLICT ((true)) WHERE status IN ('QUEUED', 'RUNNING') DO NOTHING
+                    RETURNING jira_sync_run_id
+                    """, UUID.class);
+            if (!inserted.isEmpty()) {
+                return inserted.getFirst();
+            }
+            List<UUID> inFlight = jdbc.queryForList("""
+                    SELECT jira_sync_run_id
+                    FROM jira_sync_run
+                    WHERE status IN ('QUEUED', 'RUNNING')
+                    """, UUID.class);
+            if (!inFlight.isEmpty()) {
+                return inFlight.getFirst();
+            }
+        }
+        throw new IllegalStateException("Could not reserve a Jira sync run");
     }
 
     public Optional<Delivery> lockForDelivery(boolean recoverRunning) {
