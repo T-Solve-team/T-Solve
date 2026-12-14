@@ -756,20 +756,20 @@
         "asked-issue-suggested": "evaluating",
         "reporter-email": "evaluating",
         "issue-assist-routing": "evaluating",
-        "answer-tokens": "pending",
+        "answer-tokens": "evaluating",
         "automatic-comment": "pending",
         "answer-open": "pending",
         "answer-reason": "pending",
         "answer-page": "pending",
         "issue-reopen-recorded": "pending"
       },
-      "lastUpdated": "2026-12-14T11:04:44.947Z",
+      "lastUpdated": "2026-12-14T11:06:54.236Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "47ba215ed823640378208c9f20d2226dc429f7a3"
+        "default": "94550d88faec6fa9455eaac8eba58137c27f7f32"
       }
     },
     "ticket-review": {

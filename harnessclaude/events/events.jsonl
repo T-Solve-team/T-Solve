@@ -3358,3 +3358,6 @@
 {"ts":"2026-12-14T11:04:36.102Z","type":"feature-status","module":"tracker","feature":"issue-assist-routing","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T11:04:44.556Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"47ba215ed823640378208c9f20d2226dc429f7a3"}
 {"ts":"2026-12-14T11:04:44.949Z","type":"feature-status","module":"tracker","feature":"issue-assist-routing","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T11:06:45.493Z","type":"feature-status","module":"tracker","feature":"answer-tokens","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T11:06:53.861Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"94550d88faec6fa9455eaac8eba58137c27f7f32"}
+{"ts":"2026-12-14T11:06:54.237Z","type":"feature-status","module":"tracker","feature":"answer-tokens","from":"in-progress","to":"evaluating"}
