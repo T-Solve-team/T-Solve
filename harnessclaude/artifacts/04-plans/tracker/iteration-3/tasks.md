@@ -1,0 +1,241 @@
+---
+module: tracker
+date: 2026-12-14
+iteration: 3
+total_tasks: 11
+owner: Dev
+---
+
+# Tasks: tracker — iteration 3 (KAN-543; plan WP-18 KAN-517)
+
+Spec: `artifacts/03-modules/tracker/spec.md` · Design: `artifacts/04-plans/tracker/iteration-3/design.md`
+(master: `artifacts/04-plans/tracker/design.md`). Base package `backend/src/main/java/vn/tsolve/tracker/` (below:
+`tracker/`), tests in `backend/src/test/java/vn/tsolve/tracker/` (below: `test/tracker/`). Test first: each task
+starts with failing tests whose names cite the AC id (`…_AC_017_1`) or the edge row (`…_E109`). Each task ends with
+`mvn spotless:apply` and the targeted tests green; `mvn verify` runs on the PR's CI. Frontend task: `npm run
+format:check`, `lint`, `typecheck`, `test`, `build`, and `generate:api` leaves no diff. One feature per commit, branch
+`feat/KAN-543-tracker-issue-answers` (team rule `<type>/KAN-<n>-<module>-<desc>`).
+
+Order: storage (37) → job shape (38–40) → routing and comment (41–43) → answer API (44–45) → page (46) →
+reopen (47). Decisions WP18-1..7 (design, top) were taken by the user on 14/12.
+
+## Task 37: Answer and reporter storage
+
+**Story:** STORY-017, STORY-011
+**Feature:** issue-answer-storage
+**Description:** Changeset `084-tracker-issue-answers.sql` (design "Data Model"; renumber at merge) and its include.
+`SuggestionResult` maps `asked_before`, `reporter_email`, `best_ticket_scope`, `answered_at`, `reason_at` read-only.
+New `IssueAnswerToken` entity and repository (by hash; claim and expire-sibling conditional updates; expire all
+unused of a suggestion). `SuggestionResultRepository` gains the conditional updates for the answer
+(`reporter_answer`, `answered_at` where null), the reason (`reason_at` where null) and the reporter email (where null).
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/084-tracker-issue-answers.sql`, `tracker/entity/IssueAnswerToken.java`, `tracker/repository/IssueAnswerTokenRepository.java`, `tracker/dto/AnswerKind.java`
+- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`, `tracker/entity/SuggestionResult.java`, `tracker/repository/SuggestionResultRepository.java`
+- Test: `test/tracker/repository/IssueAnswerTokenRepositoryIT.java`, `test/tracker/repository/SuggestionResultRepositoryIT.java`
+**Tests:** the changeset runs on a database holding YES/NO answers (kept, CHECK widened); token hash unique and one
+pair per suggestion; claim succeeds once and expires the sibling (E109); cascade on suggestion delete; the answer,
+reason and email updates change a row once.
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 38: The suggestion job stores the new shape
+
+**Story:** STORY-011
+**Feature:** suggestion-search-shape
+**Description:** `IssueSuggestion` gains the TP1 fields (old two-argument constructor kept), enums
+`SuggestionClassification`, `ComplexReason`, record `PossibleDuplicate`. `SuggestionSearch` gains the default
+five-argument `suggest` (design). The job calls it with the issue key and `asked_before`, and `fillSuggestion` stores
+every field, including a classification with no suggested solution. A null classification with a suggestion is
+treated as SIMPLE (E121). `IssueClosedEvent.bestTicketId` is now filled (column written here).
+**Files:**
+- Modify: `tracker/dto/IssueSuggestion.java`, `tracker/service/SuggestionSearch.java`, `tracker/service/impl/SuggestionJobServiceImpl.java`, `tracker/repository/SuggestionResultRepository.java`
+- Create: `tracker/dto/SuggestionClassification.java`, `tracker/dto/ComplexReason.java`, `tracker/dto/PossibleDuplicate.java`
+- Test: `test/tracker/service/impl/SuggestionJobServiceImplTest.java`, `test/tracker/repository/SuggestionResultRepositoryIT.java`
+**Tests:** AC-011.4 every field stored, nothing else changed; AC-011.5 no suggestion but a classification →
+classification stored, no comment; the default method calls the old one (triage unchanged); E121 null classification
+→ SIMPLE; AC-011.6/011.7 unchanged behaviour (existing tests stay green).
+**Dependencies:** Task 37
+**Estimated size:** medium
+
+---
+
+## Task 39: Issues from Ask T-Solve are suggested too
+
+**Story:** STORY-011
+**Feature:** asked-issue-suggested
+**Description:** Remove the early return for `tsolve-asked` in `IssueCreatedServiceImpl`; store the row with
+`asked_before = true` and enqueue the job like any other (AC-011.8, 08/12). The job passes `askedBefore` true;
+routing (Task 41) never posts for it.
+**Files:**
+- Modify: `tracker/service/impl/IssueCreatedServiceImpl.java`, `tracker/entity/SuggestionResult.java` (constructor flag)
+- Test: `test/tracker/service/impl/IssueCreatedServiceImplTest.java`
+**Tests:** AC-011.8 a `tsolve-asked` issue is stored with the flag and one job; `tsolve-chatbot` and other labels
+unchanged; AC-003.x tests stay green.
+**Dependencies:** Task 37
+**Estimated size:** small
+
+---
+
+## Task 40: Store the Reporter's email; ReportedIssues for triage
+
+**Story:** STORY-011
+**Feature:** reporter-email
+**Description:** Client `userEmail(account, accountId)` (`GET /rest/api/3/user?accountId=…`, `emailAddress`; blank,
+403, 404 → empty; 5xx → empty too, the email is optional). `ReporterEmailReader` in the job before `suggest`, only
+while `reporter_email` is null (AC-011.12). `vn.tsolve.integration.ReportedIssuesAdapter implements
+triage.service.ReportedIssues`. Add `read:email-address:jira` to `jira-app/TSolve_JiraApp/manifest.yml` (the
+change already made locally) and note the app upgrade in the PR.
+**Files:**
+- Modify: `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`, `tracker/service/impl/SuggestionJobServiceImpl.java`, `jira-app/TSolve_JiraApp/manifest.yml`
+- Create: `tracker/service/impl/ReporterEmailReader.java`, `backend/src/main/java/vn/tsolve/integration/ReportedIssuesAdapter.java`
+- Test: `test/tracker/client/JiraClientUserEmailTest.java`, `test/tracker/service/impl/ReporterEmailReaderTest.java`, `backend/src/test/java/vn/tsolve/integration/ReportedIssuesAdapterTest.java`
+**Tests:** AC-011.12 email stored once; hidden, no reporter, 403, 503 → null, job continues, no email in any log
+(E122); adapter matches case-insensitively, blank → empty.
+**Dependencies:** Task 37
+**Estimated size:** small
+
+---
+
+## Task 41: Route a stored suggestion: Simple comment or Complex hand-over
+
+**Story:** STORY-016
+**Feature:** issue-assist-routing
+**Description:** `IssueAssistRouting.route(suggestionId)` replaces the job's direct `SuggestionCommentService.post`
+call, with the table of design "STORY-016" (ASSIST_OFF → NO_SUGGESTION only; BELOW_THRESHOLD → NO_SUGGESTION +
+hand-over; other Complex reasons and asked-before → HANDED_TO_PERSON + hand-over; SIMPLE → `AutomaticCommentPoster`
+through `IssueAssistPorts`). A hand-over's `JiraUnavailableException` fails the job.
+**Files:**
+- Create: `tracker/service/impl/IssueAssistRouting.java`
+- Modify: `tracker/service/impl/SuggestionJobServiceImpl.java`
+- Test: `test/tracker/service/impl/IssueAssistRoutingTest.java`
+**Tests:** AC-016.2 each reason's outcome and hand-over (E120), ASSIST_OFF no hand-over; asked-before never posts
+(AC-011.8); SIMPLE calls the poster once; hand-over Jira 503 → job fails, a retry records once (dedupe).
+**Dependencies:** Tasks 38, 39
+**Estimated size:** small
+
+---
+
+## Task 42: Answer tokens and links
+
+**Story:** STORY-016, STORY-017
+**Feature:** answer-tokens
+**Description:** `AnswerTokens`: `issue(suggestionId)` → two raw tokens (32 bytes `SecureRandom`, base64url, no
+padding), SHA-256 hashes stored in one transaction (replaced only while the row has no comment);
+`find(rawToken)` → row by hash (malformed → empty, no DB read); `claim(token)` (used + sibling expired);
+`expireAll(suggestionId)`. `AnswerLinkBuilder` → `<site origin>/answer/<token>` from `TSOLVE_SITE_ORIGIN_TEMPLATE`
+and the bound Workspace's site name.
+**Files:**
+- Create: `tracker/service/impl/AnswerTokens.java`, `tracker/service/impl/AnswerLinkBuilder.java`
+- Test: `test/tracker/service/impl/AnswerTokensTest.java`, `test/tracker/service/impl/AnswerLinkBuilderTest.java`
+**Tests:** AC-017.5 only hashes stored, raw token never in a log or exception (E113); a token is 43 chars;
+malformed/long tokens → empty without a repository call (E115); claim once; missing template → configuration error
+(E119).
+**Dependencies:** Task 37
+**Estimated size:** small
+
+---
+
+## Task 43: Post the Automatic comment
+
+**Story:** STORY-016
+**Feature:** automatic-comment
+**Description:** `AutomaticCommentPosterImpl implements AutomaticCommentPoster` (design steps 1–6) and
+`AutomaticCommentText` (WP18-5 text; linked words via ADF link marks — `JiraClient` gains the linked-paragraph form).
+Customer-visible on a `service_desk` project. Retire `Msg80`'s panel question (the prefix stays for `findComment`).
+**Files:**
+- Create: `tracker/service/impl/AutomaticCommentPosterImpl.java`, `tracker/service/impl/AutomaticCommentText.java`
+- Modify: `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`, `tracker/service/impl/Msg80.java`
+- Test: `test/tracker/service/impl/AutomaticCommentPosterImplTest.java`, `test/tracker/service/impl/AutomaticCommentTextTest.java`, `test/tracker/client/JiraClientLinkedCommentTest.java`
+**Tests:** AC-016.1 two links in the comment, `commented` written; AC-016.3 property says commented → no post, id
+adopted (E117); AC-016.4 customer-visible on JSM; AC-016.5 property read/write fails → exception, retry posts nothing
+twice (E118); AC-016.6 WAITING_FOR_REPORTER + COMMENTED (countdown PENDING through the recorder); triage's dismiss
+path now posts (iteration-2 test E84 end to end).
+**Dependencies:** Tasks 41, 42
+**Estimated size:** medium
+
+---
+
+## Task 44: Answer API: open a link
+
+**Story:** STORY-017
+**Feature:** answer-open
+**Description:** OpenAPI path `POST /api/v1/issue-answers/{token}` → `IssueAnswerView` and `npm run generate:api`;
+`SecurityConfig` permits it (stateless, no CSRF); `IssueAnswerController`; `IssueAnswerServiceImpl.answer` with design
+steps 1–6 (SOLVED close and AC-017.6 failure path; NOT_SOLVED hand-over); `IssueAnswerService` interface;
+`AnswerFollowUpJob` (worker, one-shot, `retries` default) for a hand-over or close that met Jira unavailable after
+the answer was recorded.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml` (+ generated), `backend/src/main/java/vn/tsolve/common/security/SecurityConfig.java`
+- Create: `tracker/controller/IssueAnswerController.java`, `tracker/service/IssueAnswerService.java`, `tracker/service/impl/IssueAnswerServiceImpl.java`, `tracker/service/impl/AnswerFollowUpJob.java`, `tracker/dto/IssueAnswerView.java`
+- Test: `test/tracker/service/impl/IssueAnswerServiceImplTest.java`, `test/tracker/controller/IssueAnswerControllerTest.java`, `test/tracker/IssueAnswerSecurityIT.java`
+**Tests:** AC-017.1 Solved → Done transition, SOLVED_AUTOMATICALLY, ANSWERED + CLOSED, `IssueClosedEvent` with
+`bestTicketId` once after commit; AC-017.2 Not solved → HANDED_TO_PERSON, countdown stopped, hand-over; AC-017.4 used,
+expired, unknown → earlier answer / 404 MSG06, nothing recorded (E110); E109 two tabs; E111 Jira read 503 → 503,
+nothing recorded; AC-017.6 no Done transition / 403 → answer kept, hand-over, PMs told; Jira 503 after the claim →
+follow-up job (E112); AC-017.5 a token of another Workspace → 404 (E114), no session needed, no token in logs.
+**Dependencies:** Tasks 42, 43
+**Estimated size:** large
+
+---
+
+## Task 45: Answer API: the Not solved reason
+
+**Story:** STORY-017
+**Feature:** answer-reason
+**Description:** OpenAPI path `POST /api/v1/issue-answers/{token}/reason` `{text}` → 204; `IssueAnswerServiceImpl.reason`
+(design); Jira comment `Reporter's reason (via T-Solve): "<text>"`, customer-visible on JSM; Jira down → reason kept
+on the timeline, comment by the follow-up job.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml` (+ generated), `tracker/controller/IssueAnswerController.java`, `tracker/service/IssueAnswerService.java`, `tracker/service/impl/IssueAnswerServiceImpl.java`, `tracker/service/impl/AnswerFollowUpJob.java`
+- Create: `tracker/dto/IssueAnswerReason.java`
+- Test: `test/tracker/service/impl/IssueAnswerReasonTest.java`, `test/tracker/controller/IssueAnswerControllerTest.java`
+**Tests:** AC-017.3 reason stored once on the timeline (`text` on ANSWERED, reason `REPORTER_REASON`) and posted;
+Solved token or a second reason → 409 MSG06 (E116); empty / 501 chars → 400; multi-line → one line; HTML stays text
+(E115); AC-021.7 reason text never logged.
+**Dependencies:** Task 44
+**Estimated size:** small
+
+---
+
+## Task 46: The web answer page
+
+**Story:** STORY-017
+**Feature:** answer-page
+**Description:** Frontend feature `frontend/src/features/issue-answer/`: route `/answer/:token` of kind PUBLIC, page
+that posts once on mount and shows the SOLVED, NOT_SOLVED (with the reason box), already-answered, 404 and 503 states
+of design "Web answer page"; MSW handlers and tests. Register `issueAnswerRoutes` in `feature-routes.ts`. Add
+`frontend/src/features/issue-answer/**` to the tracker's `module.md` paths. **Waits for** the fe-foundation PUBLIC
+route kind (proposed shared change in the PR; Change Mode there first).
+**Files:**
+- Create: `frontend/src/features/issue-answer/{index.ts,routes.ts,pages/AnswerPage.tsx,pages/AnswerPage.test.tsx,mocks/handlers.ts}`
+- Modify: `frontend/src/app/router/feature-routes.ts`, `harnessclaude/artifacts/03-modules/tracker/module.md`
+- Test: `frontend/src/features/issue-answer/pages/AnswerPage.test.tsx`
+**Tests:** AC-017.3 Solved shows thanks + reopen line, no input; Not solved shows the input (≤ 500), sends once,
+then the thank-you; `recorded=false` shows the earlier answer; 404 / 503 show MSG06; the POST runs once per mount
+(StrictMode double effect guarded); signed-in user is not redirected (E126).
+**Dependencies:** Tasks 44, 45; fe-foundation PUBLIC route kind
+**Estimated size:** medium
+
+---
+
+## Task 47: Record a reopen from Jira; expire tokens on Done
+
+**Story:** STORY-019
+**Feature:** issue-reopen-recorded
+**Description:** `IssueStatusChanges` + impl (design "STORY-019 and TR3"): `movedIntoDone` expires unused tokens;
+`movedOutOfDone` checks outcome and Z (`tracker.reopen-days`, `TRACKER_REOPEN_DAYS`, default 7; add to
+`application.yml` and `.env.example`), hands over with REOPENED, publishes `IssueReopenedEvent(issueKey,
+wrongSuggestion)` after commit. `jira-app`'s `IssueUpdatedServiceImpl.receive` calls it after recording the status
+(one call, never throws into the webhook). Tell Hải Anh (triage KAN-538) when it lands.
+**Files:**
+- Create: `tracker/service/IssueStatusChanges.java`, `tracker/service/impl/IssueStatusChangesImpl.java`, `tracker/event/IssueReopenedEvent.java`
+- Modify: `backend/src/main/java/vn/tsolve/jiraapp/service/impl/IssueUpdatedServiceImpl.java`, `backend/src/main/resources/application.yml`, `.env.example`
+- Test: `test/tracker/service/impl/IssueStatusChangesImplTest.java`, `backend/src/test/java/vn/tsolve/jiraapp/service/impl/IssueUpdatedServiceImplTest.java`
+**Tests:** AC-019.2 within Z after a T-Solve close → REOPENED, hand-over, no Jira transition; AC-019.3 `wrongSuggestion`
+true only after SOLVED; AC-019.6 after Z, closed by a person, already REOPENED → nothing (E123, E124); a second close
+and reopen → a new reopen; hand-over Jira 503 → webhook still 202, follow-up job (E125); TR3 move into Done expires
+tokens; jira-app's existing AC-005.x tests stay green.
+**Dependencies:** Tasks 37, 44 (follow-up job)
+**Estimated size:** medium
