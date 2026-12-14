@@ -177,9 +177,12 @@
         "first-admin-has-signed-in": "passing",
         "active-users-24h-gauge": "passing",
         "jira-user-sync-gauges": "passing",
-        "ops-grafana-client": "passing"
+        "ops-grafana-client": "passing",
+        "assignable-accounts-read": "pending",
+        "jira-sync-request-run": "pending",
+        "jira-sync-finished-event": "pending"
       },
-      "lastUpdated": "2026-12-07T22:01:51.782Z",
+      "lastUpdated": "2026-12-14T12:34:41.708Z",
       "branch": "feat/identity",
       "repos": [
         "default"
