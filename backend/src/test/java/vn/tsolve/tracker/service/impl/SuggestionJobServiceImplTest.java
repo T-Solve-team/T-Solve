@@ -360,6 +360,76 @@ class SuggestionJobServiceImplTest {
     }
 
     @Test
+    void storesAnAskedIssueWithNoClassificationAsComplexAskedBeforeAndPostsNothing_AC_011_8() {
+        SuggestionResult asked = mock(SuggestionResult.class);
+        given(asked.getJiraIssueKey()).willReturn("ITSUP-3");
+        given(asked.getProjectId()).willReturn(PROJECT);
+        given(asked.isAskedBefore()).willReturn(true);
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(asked));
+        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
+                .willReturn(Optional.of(new IssueSuggestion(List.of(), "Restart the VPN service.")));
+        given(fill()).willReturn(1);
+
+        service().run(SUGGESTION_ID);
+
+        verify(repository)
+                .fillSuggestion(
+                        eq("ITSUP-3"),
+                        any(),
+                        eq("Restart the VPN service."),
+                        any(),
+                        any(),
+                        any(),
+                        eq("COMPLEX"),
+                        eq("ASKED_BEFORE"),
+                        any(),
+                        any());
+        verifyNoInteractions(comments);
+    }
+
+    @Test
+    void postsNothingForAComplexSuggestion_AC_016_2() {
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
+        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
+                .willReturn(Optional.of(new IssueSuggestion(
+                        List.of(),
+                        "Restart the VPN service.",
+                        0.9,
+                        null,
+                        null,
+                        SuggestionClassification.COMPLEX,
+                        ComplexReason.RESTRICTED_SOURCE,
+                        null)));
+        given(fill()).willReturn(1);
+
+        service().run(SUGGESTION_ID);
+
+        verifyNoInteractions(comments);
+    }
+
+    @Test
+    void aRerunPostsNothingForAStoredAskedOrComplexIssue_AC_011_8_AC_016_2() {
+        SuggestionResult asked = mock(SuggestionResult.class);
+        given(asked.getJiraIssueKey()).willReturn("ITSUP-3");
+        given(asked.hasSuggestion()).willReturn(true);
+        given(asked.getSuggestedSolution()).willReturn("Restart the VPN service.");
+        given(asked.isAskedBefore()).willReturn(true);
+        SuggestionResult complex = mock(SuggestionResult.class);
+        given(complex.getJiraIssueKey()).willReturn("ITSUP-4");
+        given(complex.hasSuggestion()).willReturn(true);
+        given(complex.getSuggestedSolution()).willReturn("Restart the VPN service.");
+        given(complex.getClassification()).willReturn("COMPLEX");
+        UUID complexId = UUID.fromString("9d2b6f14-7a3e-4c58-b1d0-5e8f2a4c6b93");
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(asked));
+        given(repository.findById(complexId)).willReturn(Optional.of(complex));
+
+        service().run(SUGGESTION_ID);
+        service().run(complexId);
+
+        verifyNoInteractions(search, comments);
+    }
+
+    @Test
     void doesNotAskSearchAgainWhenAClassificationIsStored_AC_011_7() {
         SuggestionResult classified = mock(SuggestionResult.class);
         given(classified.getJiraIssueKey()).willReturn("ITSUP-1");

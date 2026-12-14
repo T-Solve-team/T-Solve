@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import vn.tsolve.tracker.dto.ComplexReason;
 import vn.tsolve.tracker.dto.IssueSuggestion;
 import vn.tsolve.tracker.dto.PossibleDuplicate;
 import vn.tsolve.tracker.dto.SuggestionClassification;
@@ -66,9 +67,11 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
             return;
         }
         try {
-            // A rerun of a job that stored the suggestion but could not post it only posts it (AC-011.7, AC-012.3).
-            Optional<String> stored =
-                    result.hasSuggestion() ? Optional.of(result.getSuggestedSolution()) : suggest(result);
+            // A rerun of a job that stored the suggestion but could not post it only posts it (AC-011.7, AC-012.3),
+            // and only for a Simple issue that was not asked first (AC-011.8, AC-016.2).
+            Optional<String> stored = result.hasSuggestion()
+                    ? Optional.of(result.getSuggestedSolution()).filter(text -> isPostable(result))
+                    : suggest(result);
             if (stored.isPresent()) {
                 comments.post(suggestionId, issueKey, stored.get());
             }
@@ -96,10 +99,17 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
         IssueSuggestion suggestion = found.get();
         String suggestedSolution = isBlank(suggestion.suggestedSolution()) ? null : suggestion.suggestedSolution();
         SuggestionClassification classification = suggestion.classification();
+        ComplexReason complexReason = suggestion.complexReason();
         if (classification == null && suggestedSolution != null) {
-            // Triage still answers in the shape before TP1: every suggestion is Simple, as before (edge row 121).
-            log.info("Suggestion for {} has no classification, treated as SIMPLE", issueKey);
-            classification = SuggestionClassification.SIMPLE;
+            // Triage still answers in the shape before TP1 (edge row 121): a suggestion is Simple as before, except
+            // for an issue asked first, which triage will classify COMPLEX, ASKED_BEFORE (AC-011.8, triage T4).
+            if (result.isAskedBefore()) {
+                classification = SuggestionClassification.COMPLEX;
+                complexReason = ComplexReason.ASKED_BEFORE;
+            } else {
+                classification = SuggestionClassification.SIMPLE;
+            }
+            log.info("Suggestion for {} has no classification, treated as {}", issueKey, classification);
         }
         if (suggestedSolution == null && classification == null) {
             log.info("No suggestion for {}", issueKey);
@@ -114,7 +124,7 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
                 suggestion.bestTicketId(),
                 suggestion.bestTicketScope(),
                 classification == null ? null : classification.name(),
-                suggestion.complexReason() == null ? null : suggestion.complexReason().name(),
+                complexReason == null ? null : complexReason.name(),
                 duplicate == null ? null : duplicate.issueKey(),
                 duplicate == null ? null : decimal(duplicate.similarity()));
         if (changed != 1) {
@@ -122,7 +132,15 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
             return Optional.empty();
         }
         log.info("Suggestion stored: {} ({})", issueKey, classification);
-        return Optional.ofNullable(suggestedSolution);
+        boolean postable = classification == SuggestionClassification.SIMPLE && !result.isAskedBefore();
+        return postable ? Optional.ofNullable(suggestedSolution) : Optional.empty();
+    }
+
+    // A stored suggestion is posted only for a Simple issue (or one stored before classifications) not asked first.
+    private static boolean isPostable(SuggestionResult result) {
+        String classification = result.getClassification();
+        return !result.isAskedBefore()
+                && (classification == null || SuggestionClassification.SIMPLE.name().equals(classification));
     }
 
     // NUMERIC(4,3) columns: three decimals.

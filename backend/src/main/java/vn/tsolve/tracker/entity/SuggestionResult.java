@@ -121,7 +121,8 @@ public class SuggestionResult {
     @Column(name = "reporter_answer", insertable = false, updatable = false)
     private String reporterAnswer;
 
-    @Column(name = "asked_before", nullable = false, insertable = false, updatable = false)
+    // AC-011.8: the issue has the label tsolve-asked (created from Ask T-Solve).
+    @Column(name = "asked_before", nullable = false, updatable = false)
     private boolean askedBefore;
 
     @Column(name = "reporter_email", insertable = false, updatable = false)
@@ -145,6 +146,18 @@ public class SuggestionResult {
         this.issueSummary = issueSummary;
         this.issueDescription = issueDescription;
         this.createdAt = now;
+    }
+
+    /** A result for an issue created from Ask T-Solve when {@code askedBefore} is true (AC-011.8). */
+    public SuggestionResult(
+            UUID projectId,
+            String jiraIssueKey,
+            String issueSummary,
+            String issueDescription,
+            Instant now,
+            boolean askedBefore) {
+        this(projectId, jiraIssueKey, issueSummary, issueDescription, now);
+        this.askedBefore = askedBefore;
     }
 
     public boolean hasSuggestion() {

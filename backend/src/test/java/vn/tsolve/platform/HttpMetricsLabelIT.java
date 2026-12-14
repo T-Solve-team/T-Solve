@@ -112,7 +112,8 @@ class HttpMetricsLabelIT extends AbstractMetricsIT {
     @DisplayName("BUG-431 AC-016.1 labels a Jira App event on api. with the Workspace its service binds")
     void labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1() throws Exception {
         // issue-created binds through TenantContext, as in production; app-token's TenantScope is replaced by
-        // TwoTenantDatabases here, so it is proved in JiraAppTokenServiceImplTest. The label skips the database.
+        // TwoTenantDatabases here, so it is proved in JiraAppTokenServiceImplTest. KAN is no T-Solve Project, so
+        // nothing is stored (AC-003.8).
         String uri = "/api/v1/jira-app/events/issue-created";
         double beforeA = countFor(uri, "a");
         double beforeNone = countFor(uri, "_none");
