@@ -11,11 +11,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.ticket.dto.TicketReviewView.Feedback;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.repository.TicketRepository;
 
@@ -52,6 +54,8 @@ class TicketIdTakenIT {
     @AfterEach
     void clean() {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
+        db.update("delete from ticket_decision where ticket_id in"
+                + " (select ticket_id from ticket where source_ticket_id like 'ASSIST-%')");
         db.update("update ticket set replaces_ticket_id = null where source_ticket_id like 'ASSIST-%'");
         db.update("delete from ticket where source_ticket_id like 'ASSIST-%'");
         db.update("delete from project where jira_project_key = 'ASST'");
@@ -136,6 +140,50 @@ class TicketIdTakenIT {
                 .contains(TicketStatus.PUBLISHED);
         assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findStatusByTicketId("ASSIST-MISSING")))
                 .isEmpty();
+    }
+
+    @Test
+    void readsTheIssuesTicketAndItsLatestNeedsUpdateAndUnpublishDecisions_AC_009_13() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        UUID v1 = insertTicket(db, "ASSIST-FB", "CSV", "UNPUBLISHED", 1, null);
+        UUID v2 = insertTicket(db, "ASSIST-FB", "UPDATE", "NEEDS_UPDATE", 2, v1);
+        insertTicket(db, "ASSIST-FB", "UPDATE", "DRAFT", 3, v2);
+        decide(db, v2, "NEEDS_UPDATE", "Old signal", "2026-12-01T00:00:00Z");
+        decide(db, v2, "NEEDS_UPDATE", "Marked wrong by 2 Resolvers in 30 days", "2026-12-02T00:00:00Z");
+        decide(db, v2, "STILL_RIGHT", "Newest, another decision", "2026-12-03T00:00:00Z");
+        decide(db, v1, "UNPUBLISH", "First withdrawal", "2026-11-01T00:00:00Z");
+        decide(db, v1, "UNPUBLISH", null, "2026-11-02T00:00:00Z");
+        PageRequest first = PageRequest.of(0, 1);
+
+        var issueTickets =
+                scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findIssueTickets(PROJECT_ID, "ASSIST-FB", first));
+        var needsUpdate = scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findLatestNeedsUpdate(v2, first));
+        var unpublish = scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findLatestUnpublish(v1, first));
+
+        // The Draft v3 is not the issue's ticket (D44, D45); the newest decision of the asked kind wins.
+        assertThat(issueTickets).singleElement().satisfies(row -> {
+            assertThat(row.getId()).isEqualTo(v2);
+            assertThat(row.getStatus()).isEqualTo(TicketStatus.NEEDS_UPDATE);
+        });
+        assertThat(needsUpdate)
+                .singleElement()
+                .extracting(Feedback::comment)
+                .isEqualTo("Marked wrong by 2 Resolvers in 30 days");
+        assertThat(unpublish).singleElement().extracting(Feedback::comment).isNull();
+        assertThat(scope.runIn(
+                        TwoTenantDatabases.ACME, () -> tickets.findIssueTickets(UUID.randomUUID(), "ASSIST-FB", first)))
+                .isEmpty();
+        assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findLatestUnpublish(v2, first)))
+                .isEmpty();
+    }
+
+    private static void decide(JdbcTemplate db, UUID ticketId, String decision, String feedback, String at) {
+        db.update(
+                "insert into ticket_decision (ticket_id, decision, feedback, decided_at) values (?, ?, ?, ?::timestamptz)",
+                ticketId,
+                decision,
+                feedback,
+                at);
     }
 
     private static UUID insertTicket(

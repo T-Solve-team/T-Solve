@@ -20,6 +20,7 @@ import vn.tsolve.ticket.dto.TicketReviewView.NeedsUpdateItem;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueItem;
 import vn.tsolve.ticket.dto.TicketReviewView.ReviewText;
+import vn.tsolve.ticket.dto.TicketReviewView.StatusFeedback;
 
 public interface TicketReviewReadService {
 
@@ -61,4 +62,7 @@ public interface TicketReviewReadService {
 
     /** Latest Reject reason for the verified writer's Rejected ticket of this issue (AC-009.13). */
     Optional<Feedback> jiraRejection(UUID projectId, UUID writerId, String issueKey);
+
+    /** The Needs update, new version or Unpublish feedback of the issue's ticket, for any member (AC-009.13). */
+    Optional<StatusFeedback> jiraStatusFeedback(UUID projectId, String issueKey);
 }

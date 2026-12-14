@@ -345,6 +345,40 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("issueKey") String issueKey,
             Pageable page);
 
+    interface IssueTicketRow {
+        UUID getId();
+
+        TicketStatus getStatus();
+    }
+
+    /** The issue's ticket in this Project: its versions that are not Drafts, highest first (D44, D45; AC-009.13). */
+    @Query("""
+            select t.id as id, t.status as status from Ticket t
+            where t.projectId = :projectId and t.ticketId = :issueKey
+                and t.status <> vn.tsolve.ticket.entity.TicketStatus.DRAFT
+            order by t.version desc
+            """)
+    List<IssueTicketRow> findIssueTickets(
+            @Param("projectId") UUID projectId, @Param("issueKey") String issueKey, Pageable page);
+
+    /** The NEEDS_UPDATE decisions of a Ticket, latest first; the actor is null for a signal (AC-009.13, AC-017.3). */
+    @Query("""
+            select new vn.tsolve.ticket.dto.TicketReviewView$Feedback(d.reviewerId, d.feedback)
+            from TicketDecision d
+            where d.ticketId = :ticketId and d.decision = 'NEEDS_UPDATE'
+            order by d.decidedAt desc, d.id desc
+            """)
+    List<Feedback> findLatestNeedsUpdate(@Param("ticketId") UUID ticketId, Pageable page);
+
+    /** The UNPUBLISH decisions of a Ticket, latest first (AC-009.13). */
+    @Query("""
+            select new vn.tsolve.ticket.dto.TicketReviewView$Feedback(d.reviewerId, d.feedback)
+            from TicketDecision d
+            where d.ticketId = :ticketId and d.decision = 'UNPUBLISH'
+            order by d.decidedAt desc, d.id desc
+            """)
+    List<Feedback> findLatestUnpublish(@Param("ticketId") UUID ticketId, Pageable page);
+
     interface RatingCounts {
         long getTotal();
 
