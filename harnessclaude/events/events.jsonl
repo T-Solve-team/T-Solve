@@ -3373,3 +3373,5 @@
 {"ts":"2026-12-14T11:26:30.605Z","type":"feature-status","module":"tracker","feature":"issue-reopen-recorded","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T11:26:52.095Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"330c36b752020466850b9b82f067dd9d04c9f948"}
 {"ts":"2026-12-14T11:26:52.604Z","type":"feature-status","module":"tracker","feature":"issue-reopen-recorded","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T11:25:20.544Z","type":"module-status","module":"notification","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-14T11:35:17.583Z","type":"feature-status","module":"knowledge-gap","feature":"kg-web-live","from":"pending","to":"in-progress"}
