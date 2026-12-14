@@ -794,9 +794,9 @@
         "review-needs-update-api": "passing",
         "review-needs-update-tab": "passing",
         "review-tabs": "passing",
-        "jira-feedback-member-codes": "in-progress"
+        "jira-feedback-member-codes": "evaluating"
       },
-      "lastUpdated": "2026-12-14T05:01:16.725Z",
+      "lastUpdated": "2026-12-14T05:02:33.897Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
