@@ -751,7 +751,7 @@
         "countdown-reminder": "passing",
         "countdown-close": "passing",
         "countdown-job": "passing",
-        "issue-answer-storage": "pending",
+        "issue-answer-storage": "evaluating",
         "suggestion-search-shape": "pending",
         "asked-issue-suggested": "pending",
         "reporter-email": "pending",
@@ -763,13 +763,13 @@
         "answer-page": "pending",
         "issue-reopen-recorded": "pending"
       },
-      "lastUpdated": "2026-12-14T00:14:10.780Z",
+      "lastUpdated": "2026-12-14T10:42:01.373Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "6dc6c2ee6c23dd8aab17d2ac401cac13d1af21f8"
+        "default": "fa7922999cba79489cbba48b9b9bd0aab0e8a746"
       }
     },
     "ticket-review": {

@@ -3343,3 +3343,6 @@
 {"ts":"2026-12-14T06:04:58.213Z","type":"feature-status","module":"jira-app","feature":"ask-log-modal","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T06:04:58.741Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"6c3c379d0d094ec83504be77528e9466b9d44ae6"}
 {"ts":"2026-12-14T09:58:37.388Z","type":"feature-status","module":"project-integration","feature":"project-sync-metrics","from":null,"to":"pending"}
+{"ts":"2026-12-14T10:37:19.516Z","type":"feature-status","module":"tracker","feature":"issue-answer-storage","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T10:41:44.266Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"fa7922999cba79489cbba48b9b9bd0aab0e8a746"}
+{"ts":"2026-12-14T10:42:01.376Z","type":"feature-status","module":"tracker","feature":"issue-answer-storage","from":"in-progress","to":"evaluating"}
