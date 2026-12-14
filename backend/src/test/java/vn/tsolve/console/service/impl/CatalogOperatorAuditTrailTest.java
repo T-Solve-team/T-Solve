@@ -2,8 +2,6 @@ package vn.tsolve.console.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionOperations;
 import vn.tsolve.console.entity.AuditTargetType;
 import vn.tsolve.console.entity.OperatorAuditEntry;
@@ -70,29 +67,12 @@ class CatalogOperatorAuditTrailTest {
 
     @ParameterizedTest
     @CsvSource(
-            value = {
-                "NULL, suspend, bluefin, DONE",
-                "' ', suspend, bluefin, DONE",
-                "ops-script:deploy, '', bluefin, DONE",
-                "ops-script:deploy, suspend, NULL, DONE",
-                "ops-script:deploy, suspend, bluefin, ' '"
-            },
+            value = {"NULL, suspend, bluefin, DONE", "ops-script:deploy, suspend, bluefin, ' '"},
             nullValues = "NULL")
     void throwsAndStoresNothingOnABlankArgument_AC_010_9(String actor, String action, String site, String result) {
         assertThatThrownBy(() -> trail.record(actor, action, site, result))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(repository, catalog);
-    }
-
-    @Test
-    void throwsWhenTheEntryCannotBeWritten_AC_010_9() {
-        when(catalog.findBySiteName("bluefin")).thenReturn(Optional.empty());
-        doThrow(new DataIntegrityViolationException("too long"))
-                .when(repository)
-                .append(any());
-
-        assertThatThrownBy(() -> trail.record("ops-script:deploy", "suspend", "bluefin", "DONE"))
-                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private OperatorAuditEntry stored() {

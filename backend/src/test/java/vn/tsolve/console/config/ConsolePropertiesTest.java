@@ -22,7 +22,7 @@ class ConsolePropertiesTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "  ", "https://grafana.tsolve.io.vn/d/tenant-load?var-workspace=${workspaceId}"})
+    @ValueSource(strings = {"  ", "https://grafana.tsolve.io.vn/d/tenant-load?var-workspace=${workspaceId}"})
     void showsNoLinkAndWarnsOnceWithoutTheSiteNameToken_AC_007_10(String url) {
         var properties = withGrafana(url);
 

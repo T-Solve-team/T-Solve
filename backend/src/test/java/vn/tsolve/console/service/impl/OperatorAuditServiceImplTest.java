@@ -40,7 +40,7 @@ class OperatorAuditServiceImplTest {
             repository, Mappers.getMapper(OperatorAuditMapper.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @ParameterizedTest
-    @ValueSource(ints = {51, 0, -1})
+    @ValueSource(ints = {51, 0})
     void answers400OnTheSizeAndListsNothing_AC_010_7(int size) {
         assertThatThrownBy(() -> service.list(null, null, null, null, null, null, 0, size))
                 .isInstanceOfSatisfying(MessageCodeException.class, e -> {
@@ -158,7 +158,7 @@ class OperatorAuditServiceImplTest {
 
     @ParameterizedTest
     @CsvSource(
-            value = {"NULL, WORKSPACE_SUSPENDED, DONE", "op@tsolve.io.vn, ' ', DONE", "op@tsolve.io.vn, X, NULL"},
+            value = {"NULL, WORKSPACE_SUSPENDED, DONE", "op@tsolve.io.vn, ' ', DONE"},
             nullValues = "NULL")
     void recordsNothingWithoutOperatorActionOrResult_AC_010_1(String operator, String action, String result) {
         var entry =

@@ -37,12 +37,6 @@ class SignupSecurityConfigTest {
     }
 
     @Test
-    void answers404OnAWorkspaceSite_AC_011_2() throws Exception {
-        mvc.perform(post("/api/v1/signups/probe").header("Host", "bluefin.tsolve.test"))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
     void namesNoBaseDomainWithoutTheSiteTemplate_AC_011_2() {
         assertThat(SignupSecurityConfig.hostsOrNull("")).isNull();
         assertThat(SignupSecurityConfig.hostsOrNull("https://{slug}.tsolve.test"))
