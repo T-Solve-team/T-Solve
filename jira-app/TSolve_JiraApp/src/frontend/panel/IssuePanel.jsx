@@ -9,6 +9,7 @@ import { getIssuePanel, getReviewFeedback, openSolutionForm } from '../api/tsolv
 import { DONE, readIssue } from '../background/watchDone';
 import { doneFlag, SolutionFormModal } from '../form/SolutionFormModal';
 import { message } from '../messages';
+import { AskLogModal } from './AskLogModal';
 import { IssueAssistPart } from './IssueAssistPart';
 import { publishedText, statusNotice } from './panelTexts';
 
@@ -34,6 +35,7 @@ export function IssuePanel() {
   const [feedback, setFeedback] = useState(null);
   const [failed, setFailed] = useState(false);
   const [form, setForm] = useState(null);
+  const [askLogOpen, setAskLogOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!issueKey) {
@@ -182,7 +184,15 @@ export function IssuePanel() {
         </Inline>
       )}
       {panel.issueAssist && (
-        <IssueAssistPart issueKey={issueKey} part={panel.issueAssist} timeZone={context?.timezone} />
+        <IssueAssistPart
+          issueKey={issueKey}
+          part={panel.issueAssist}
+          timeZone={context?.timezone}
+          onViewLog={() => setAskLogOpen(true)}
+        />
+      )}
+      {askLogOpen && (
+        <AskLogModal issueKey={issueKey} timeZone={context?.timezone} onClose={() => setAskLogOpen(false)} />
       )}
       {form && (
         <SolutionFormModal

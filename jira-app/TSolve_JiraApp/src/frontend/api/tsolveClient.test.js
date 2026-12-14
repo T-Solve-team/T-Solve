@@ -1,5 +1,6 @@
 import { invokeRemote } from '@forge/bridge';
 import {
+  getAskLog,
   linkConversationIssues,
   ASK_DEADLINE_MS,
   ASK_POLL_MS,
@@ -351,6 +352,13 @@ describe('tsolveClient', () => {
     await linkConversationIssues('c-1', ids, useMock);
 
     expect(invokeRemote).not.toHaveBeenCalled();
+  });
+
+  it('AC-015.16 reads the conversation log of the issue', async () => {
+    invokeRemote.mockResolvedValueOnce({ status: 200, body: [{ question: 'VPN?' }] });
+
+    await expect(getAskLog('SAM1-20')).resolves.toEqual([{ question: 'VPN?' }]);
+    expect(invokeRemote).toHaveBeenCalledWith({ path: '/api/v1/jira-app/issues/SAM1-20/ask-log', method: 'GET' });
   });
 
   it('AC-010.12 logs no question or answer text', async () => {

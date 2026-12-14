@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useProductContext } from '@forge/react';
 import { events, requestJira } from '@forge/bridge';
 import {
+  getAskLog,
   getIssuePanel,
   getReviewFeedback,
   openSolutionForm,
@@ -25,6 +26,7 @@ jest.mock('../api/tsolveClient', () => {
     getIssuePanel: jest.fn(),
     getReviewFeedback: jest.fn(),
     openSolutionForm: jest.fn(),
+    getAskLog: jest.fn(),
   };
 });
 
@@ -164,6 +166,17 @@ describe('IssuePanel', () => {
     await show({ ...PANEL, issueAssist });
 
     expect(await screen.findByText('Asked T-Solve first')).toBeInTheDocument();
+  });
+
+  it('AC-015.15 opens and closes the conversation log from the Issue Assist part', async () => {
+    getAskLog.mockResolvedValue([]);
+    const issueAssist = { unavailable: false, detailUrl: null, reply: null, askedFirst: true, hasAskLog: true };
+    await show({ ...PANEL, issueAssist });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'View conversation log' }));
+    expect(await screen.findByText('Conversation log')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByText('Conversation log')).not.toBeInTheDocument();
   });
 
   it('AC-012.3 offers no Edit and resubmit when the viewer may not resubmit', async () => {

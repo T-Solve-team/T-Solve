@@ -73,6 +73,12 @@ export async function linkConversationIssues(conversationId, issueIds, useMock =
   });
 }
 
+/** AC-015.16: the Ask T-Solve conversation the issue was created from, oldest first. */
+export async function getAskLog(issueKey) {
+  const response = await call({ path: `${JIRA_APP}/issues/${encodeURIComponent(issueKey)}/ask-log`, method: 'GET' });
+  return response.body;
+}
+
 export async function rateAnswer(answerId, rating, useMock = USE_MOCK) {
   if (useMock || !answerId) {
     return;
