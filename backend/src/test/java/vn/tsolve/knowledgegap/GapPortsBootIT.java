@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.integration.KnowledgeGapAssigneesAdapter;
+import vn.tsolve.integration.KnowledgeGapDepartmentNamesAdapter;
 import vn.tsolve.integration.KnowledgeGapSolutionLinksAdapter;
 import vn.tsolve.knowledgegap.service.AssigneeOption;
 import vn.tsolve.knowledgegap.service.GapDepartmentNames;
@@ -56,7 +57,7 @@ class GapPortsBootIT {
     @Import(TwoTenantDatabases.class)
     class WithoutPortBeans {
         private static final UUID ACTIVE_DEPARTMENT = new UUID(552, 1);
-        private static final UUID INACTIVE_DEPARTMENT = new UUID(552, 2);
+        private static final UUID DELETED_DEPARTMENT = new UUID(552, 2);
         private static final UUID ELIGIBLE_ASSIGNEE = new UUID(552, 3);
         private static final UUID EMPLOYEE_ONLY = new UUID(552, 4);
 
@@ -74,9 +75,9 @@ class GapPortsBootIT {
             cleanFixtures();
             JdbcTemplate db = TwoTenantDatabases.tenantA();
             db.update(
-                    "INSERT INTO department(public_id, name, status) VALUES (?, 'Gap ports active', 'ACTIVE'), (?, 'Gap ports inactive', 'DEACTIVATED')",
+                    "INSERT INTO department(public_id, name, status) VALUES (?, 'Gap ports active', 'ACTIVE'), (?, 'Gap ports deleted', 'DELETED')",
                     ACTIVE_DEPARTMENT,
-                    INACTIVE_DEPARTMENT);
+                    DELETED_DEPARTMENT);
             db.update("""
                     INSERT INTO app_user(id, email, full_name, status, created_at) VALUES
                         (?, 'eligible@kg-ports-boot-it.test', 'Gap Ports Resolver', 'ACTIVE', now()),
@@ -92,7 +93,7 @@ class GapPortsBootIT {
             JdbcTemplate db = TwoTenantDatabases.tenantA();
             db.update("DELETE FROM user_role WHERE user_id IN (?, ?)", ELIGIBLE_ASSIGNEE, EMPLOYEE_ONLY);
             db.update("DELETE FROM app_user WHERE id IN (?, ?)", ELIGIBLE_ASSIGNEE, EMPLOYEE_ONLY);
-            db.update("DELETE FROM department WHERE public_id IN (?, ?)", ACTIVE_DEPARTMENT, INACTIVE_DEPARTMENT);
+            db.update("DELETE FROM department WHERE public_id IN (?, ?)", ACTIVE_DEPARTMENT, DELETED_DEPARTMENT);
         }
 
         @Test
@@ -101,13 +102,16 @@ class GapPortsBootIT {
             assertThat(context.getBeansOfType(KnowledgeGapAssignees.class).values())
                     .singleElement()
                     .isInstanceOf(KnowledgeGapAssigneesAdapter.class);
+            // KnowledgeGapDepartmentNamesAdapter bridges GapDepartmentNames to identity (Task 22, OD5-A, OD8-A).
+            assertThat(context.getBeansOfType(GapDepartmentNames.class).values())
+                    .singleElement()
+                    .isInstanceOf(KnowledgeGapDepartmentNamesAdapter.class);
             // KnowledgeGapSolutionLinksAdapter bridges GapSolutionLinks to ticket-repository (Task 23, BUG-444).
             assertThat(context.getBeansOfType(GapSolutionLinks.class).values())
                     .singleElement()
                     .isInstanceOf(KnowledgeGapSolutionLinksAdapter.class);
             assertThat(context.getBeansOfType(GapWikiLinks.class)).isEmpty();
             assertThat(context.getBeansOfType(GapWorkspaceZone.class)).isEmpty();
-            assertThat(context.getBeansOfType(GapDepartmentNames.class)).isEmpty();
 
             assertThat(ports.wikiPage(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
             assertThat(ports.workspaceZone()).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
@@ -130,12 +134,13 @@ class GapPortsBootIT {
         }
 
         @Test
-        void fallsBackToActiveIdentityDepartmentsWithoutPortBean_AC_003_1() {
-            Map<UUID, String> names = scope.runIn(
-                    TwoTenantDatabases.ACME,
-                    () -> ports.departmentNames(Set.of(ACTIVE_DEPARTMENT, INACTIVE_DEPARTMENT)));
+        void returnsActiveAndDeletedDepartmentNamesThroughIdentityAdapter_AC_003_1() {
+            Set<UUID> requested = Set.of(ACTIVE_DEPARTMENT, DELETED_DEPARTMENT, UUID.randomUUID());
+            Map<UUID, String> names = scope.runIn(TwoTenantDatabases.ACME, () -> ports.departmentNames(requested));
+            Map<UUID, String> expected =
+                    Map.of(ACTIVE_DEPARTMENT, "Gap ports active", DELETED_DEPARTMENT, "Gap ports deleted");
 
-            assertThat(names).containsExactlyEntriesOf(Map.of(ACTIVE_DEPARTMENT, "Gap ports active"));
+            assertThat(names).containsExactlyInAnyOrderEntriesOf(expected);
         }
     }
 
