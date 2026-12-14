@@ -3349,3 +3349,6 @@
 {"ts":"2026-12-14T10:45:05.007Z","type":"feature-status","module":"tracker","feature":"suggestion-search-shape","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T10:45:24.090Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"e3857f0e7c84a36fd8fb8f35f4f101155a1c11be"}
 {"ts":"2026-12-14T10:45:24.684Z","type":"feature-status","module":"tracker","feature":"suggestion-search-shape","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-14T10:58:06.226Z","type":"feature-status","module":"tracker","feature":"asked-issue-suggested","from":"pending","to":"in-progress"}
+{"ts":"2026-12-14T10:58:26.852Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"9759310c19e821a50d32abdf46c7006e9498d0ed"}
+{"ts":"2026-12-14T10:58:27.287Z","type":"feature-status","module":"tracker","feature":"asked-issue-suggested","from":"in-progress","to":"evaluating"}

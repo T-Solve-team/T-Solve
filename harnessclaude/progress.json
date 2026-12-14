@@ -753,7 +753,7 @@
         "countdown-job": "passing",
         "issue-answer-storage": "evaluating",
         "suggestion-search-shape": "evaluating",
-        "asked-issue-suggested": "pending",
+        "asked-issue-suggested": "evaluating",
         "reporter-email": "pending",
         "issue-assist-routing": "pending",
         "answer-tokens": "pending",
@@ -763,13 +763,13 @@
         "answer-page": "pending",
         "issue-reopen-recorded": "pending"
       },
-      "lastUpdated": "2026-12-14T10:45:24.681Z",
+      "lastUpdated": "2026-12-14T10:58:27.285Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "e3857f0e7c84a36fd8fb8f35f4f101155a1c11be"
+        "default": "9759310c19e821a50d32abdf46c7006e9498d0ed"
       }
     },
     "ticket-review": {
