@@ -1365,7 +1365,7 @@ change in `identity`'s files, written in the same PR; it needs the `identity` sp
 **After this task you can:** create a Workspace with first Admin `admin@bluefin-demo.io.vn` on the local stack (with the
 worker running) and see one row in `email_outbox` for that address, with the subject and body of AC-013.17, and the
 mail arrive in the local mail catcher.
-**Covers:** AC-013.17 (the email tells the Admin the address of the Workspace site and to sign in with Google), AC-013.18
+**Covers:** identity AC-010.11 (the email lookup), AC-013.17 (the email tells the Admin the address of the Workspace site and to sign in with Google), AC-013.18
 (a mail that cannot be sent is retried by the worker's outbox and logged without the address; a failed job is retried by
 JobRunr). It does not cover AC-001.33: see "Follow-up" in the hand-off of this plan change (the `email_outbox` table holds
 recipients and bodies in the Jobs database).
