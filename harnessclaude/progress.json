@@ -425,14 +425,14 @@
         "suggestion-generation": "passing",
         "jira-site": "passing",
         "managed-projects": "passing",
-        "issue-classification": "evaluating",
+        "issue-classification": "fixing",
         "suggestion-wrong-mark": "passing",
         "issue-assist-api": "passing",
         "issue-assist-screen": "passing",
-        "suggestion-accuracy": "evaluating",
-        "issue-assist-panel-service": "evaluating"
+        "suggestion-accuracy": "passing",
+        "issue-assist-panel-service": "fixing"
       },
-      "lastUpdated": "2026-12-15T13:07:51.947Z",
+      "lastUpdated": "2026-12-15T13:32:28.860Z",
       "branch": "feat/triage",
       "repos": [
         "default"
