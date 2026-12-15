@@ -908,6 +908,65 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/console/overview:
+    get:
+      tags: [platform-console]
+      operationId: getConsoleOverview
+      summary: Workspace counts by status and Sign-ups waiting (AC-006.1, AC-006.2).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). Active, Suspended and pendingSignups come from the
+        catalog; failing comes from the load flags of AC-007.3 and is null when Prometheus cannot be reached.
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleOverview' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces:
+    get:
+      tags: [platform-console]
+      operationId: listWorkspaceLoad
+      summary: Every Workspace with its load and health (STORY-007).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the filter and
+        search. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3,
+        AC-007.4). Without sort the rows come Failing first, then Heavy, then requests per minute descending
+        (AC-007.5). When Prometheus cannot be reached or a query fails, loadAvailable is false and every load field
+        is null; the catalog columns, status and users are still given (AC-007.8).
+      parameters:
+        - name: filter
+          in: query
+          description: All (default), Has a problem (Failing or Heavy), Active or Suspended (AC-007.6).
+          schema: { type: string, enum: [ALL, PROBLEM, ACTIVE, SUSPENDED], default: ALL }
+        - name: q
+          in: query
+          description: Part of the company name or the site name, case ignored (AC-007.6).
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          description: >
+            One column and order, for example requestsPerMinute,desc (AC-007.5). Columns are the row field names of
+            WorkspaceLoadRow except flags and grafanaUrl; empty values sort last.
+          schema: { type: string, maxLength: 60 }
+      responses:
+        '200':
+          description: The rows.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceLoadList' }
+        '400':
+          description: An unknown filter or sort column (MSG06).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/departments:
     post:
       tags: [departments]
@@ -5027,6 +5086,123 @@ components:
           type: array
           items: { $ref: '#/components/schemas/OperatorAuditEntry' }
         page: { $ref: '#/components/schemas/PageMetadata' }
+    ConsoleOverview:
+      type: object
+      required: [active, suspended, failing, pendingSignups]
+      properties:
+        active: { type: integer, minimum: 0 }
+        suspended: { type: integer, minimum: 0 }
+        failing:
+          type: [integer, 'null']
+          minimum: 0
+          description: Workspaces flagged Failing; null when Prometheus cannot be reached (AC-006.2).
+        pendingSignups: { type: integer, minimum: 0, description: Sign-ups in PENDING_APPROVAL. }
+    WorkspaceLoadList:
+      type: object
+      required: [loadAvailable, updatedAt, refreshSeconds, rows]
+      properties:
+        loadAvailable:
+          type: boolean
+          description: False when Prometheus cannot be reached or a query failed (AC-007.8).
+        updatedAt: { type: string, format: date-time, description: When the backend read the figures. }
+        refreshSeconds:
+          type: integer
+          minimum: 1
+          description: CONSOLE_REFRESH_SECONDS, how often the Console refreshes the table (AC-007.7).
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/WorkspaceLoadRow' }
+    WorkspaceLoadRow:
+      type: object
+      description: >
+        One Workspace (AC-007.1). Load fields are null when loadAvailable is false or the Workspace has no figure
+        yet.
+      required:
+        - workspaceId
+        - companyName
+        - siteName
+        - googleDomain
+        - status
+        - version
+        - users
+        - requestsPerMinute
+        - errorRate
+        - activeUsers24h
+        - jobsWaiting
+        - jobsFailed24h
+        - aiCallsToday
+        - storageBytes
+        - lastSyncAt
+        - lastSyncResult
+        - flags
+        - grafanaUrl
+        - adminSignedIn
+      properties:
+        workspaceId: { type: string, format: uuid }
+        companyName: { type: string }
+        siteName: { type: string }
+        googleDomain: { type: string }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        version:
+          type: integer
+          description: Catalog row version, sent back by suspend and reactivate (AC-008.6).
+        users: { type: [integer, 'null'], minimum: 0, description: Active Accounts of the Workspace. }
+        requestsPerMinute:
+          type: [number, 'null']
+          minimum: 0
+          description: Mean of the last 5 minutes.
+        errorRate:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: Share of 5xx responses in the last 5 minutes, 0 to 1.
+        activeUsers24h: { type: [integer, 'null'], minimum: 0 }
+        jobsWaiting: { type: [integer, 'null'], minimum: 0 }
+        jobsFailed24h: { type: [integer, 'null'], minimum: 0 }
+        aiCallsToday:
+          type: [integer, 'null']
+          minimum: 0
+          description: AI calls since 00:00 Asia/Ho_Chi_Minh.
+        storageBytes:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          description: Database plus object storage.
+        lastSyncAt: { type: [string, 'null'], format: date-time, description: Last Jira synchronisation. }
+        lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null] }
+        flags:
+          type: array
+          description: Empty for a Suspended Workspace (AC-007.3).
+          items: { $ref: '#/components/schemas/WorkspaceFlag' }
+        grafanaUrl:
+          type: [string, 'null']
+          format: uri
+          description: Tenant load dashboard; null when GRAFANA_TENANT_DASHBOARD_URL is unset or has no {siteName}.
+        adminSignedIn:
+          type: boolean
+          description: True once an Admin of the Workspace has signed in; Resend invitation is offered only while false.
+    WorkspaceFlag:
+      type: object
+      required: [kind, reasons]
+      properties:
+        kind: { type: string, enum: [FAILING, HEAVY] }
+        reasons:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/WorkspaceFlagReason' }
+    WorkspaceFlagReason:
+      type: object
+      description: >
+        Why a flag is set, with the value and the configured limit (AC-007.4). ERROR_RATE and the limit are shares
+        0 to 1; SYNC_STALE value and limit are hours; JOB_FAILED value is the failed job count; a limit that does
+        not apply (JOB_FAILED, SYNC_FAILED) and the value of SYNC_FAILED are 0.
+      required: [code, value, limit]
+      properties:
+        code:
+          type: string
+          enum: [ERROR_RATE, JOB_FAILED, SYNC_FAILED, SYNC_STALE, REQUESTS_PER_MINUTE, JOBS_WAITING]
+        value: { type: number }
+        limit: { type: number }
     OperatorAuditEntry:
       type: object
       description: >

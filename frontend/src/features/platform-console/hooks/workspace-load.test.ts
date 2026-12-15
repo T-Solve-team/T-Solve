@@ -1,0 +1,31 @@
+import { figure, percent, reasonText, storage } from './workspace-load';
+
+describe('Workspace load figures', () => {
+  it('AC-007.1 formats shares, storage and missing figures', () => {
+    expect(percent(0.082)).toBe('8.2 %');
+    expect(storage(500)).toBe('500 B');
+    expect(storage(1610612736)).toBe('1.5 GB');
+    expect(figure(3)).toBe('3');
+    expect(figure(null)).toBe('—');
+  });
+
+  it('AC-007.4 writes each flag reason with its value and limit', () => {
+    expect(
+      [
+        { code: 'ERROR_RATE', value: 0.082, limit: 0.05 },
+        { code: 'JOB_FAILED', value: 2, limit: 0 },
+        { code: 'SYNC_FAILED', value: 0, limit: 0 },
+        { code: 'SYNC_STALE', value: 30, limit: 24 },
+        { code: 'REQUESTS_PER_MINUTE', value: 410, limit: 300 },
+        { code: 'JOBS_WAITING', value: 150, limit: 100 },
+      ].map((reason) => reasonText(reason as Parameters<typeof reasonText>[0])),
+    ).toEqual([
+      'Error rate 8.2 % (limit 5 %)',
+      '2 job(s) failed in 24 hours',
+      'Last Jira sync failed',
+      'Last Jira sync 30 hours ago (limit 24 hours)',
+      '410 requests per minute (limit 300)',
+      '150 jobs waiting (limit 100)',
+    ]);
+  });
+});

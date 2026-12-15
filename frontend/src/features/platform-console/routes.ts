@@ -2,23 +2,39 @@ import type { RouteObject } from 'react-router';
 
 /**
  * Routes of the Platform Console host (`admin.<domain>`), owned by the "platform-console" feature. A plain
- * react-router tree: the Console owns its guards and layout. Placeholder until `platform-console` replaces it.
+ * react-router tree inside the Console layout: Overview, Workspaces and Operator Audit.
  */
 export const platformConsoleRoutes: RouteObject[] = [
   {
-    index: true,
-    handle: { title: 'Platform Console' },
     lazy: async () => {
-      const { PlatformConsolePage } = await import('./pages/PlatformConsolePage');
-      return { Component: PlatformConsolePage };
+      const { ConsoleLayout } = await import('./components/ConsoleLayout');
+      return { Component: ConsoleLayout };
     },
-  },
-  {
-    path: 'audit',
-    handle: { title: 'Operator Audit' },
-    lazy: async () => {
-      const { AuditPage } = await import('./pages/AuditPage');
-      return { Component: AuditPage };
-    },
+    children: [
+      {
+        index: true,
+        handle: { title: 'Overview' },
+        lazy: async () => {
+          const { OverviewPage } = await import('./pages/OverviewPage');
+          return { Component: OverviewPage };
+        },
+      },
+      {
+        path: 'workspaces',
+        handle: { title: 'Workspaces' },
+        lazy: async () => {
+          const { WorkspacesPage } = await import('./pages/WorkspacesPage');
+          return { Component: WorkspacesPage };
+        },
+      },
+      {
+        path: 'audit',
+        handle: { title: 'Operator Audit' },
+        lazy: async () => {
+          const { AuditPage } = await import('./pages/AuditPage');
+          return { Component: AuditPage };
+        },
+      },
+    ],
   },
 ];

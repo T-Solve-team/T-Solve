@@ -20,10 +20,13 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ConsoleOverview,
   ListOperatorAuditParams,
+  ListWorkspaceLoadParams,
   OperatorAuditEntryPage,
   ProblemDetail,
   ProblemResponse,
+  WorkspaceLoadList,
 } from '../model';
 
 import { http } from '../../http';
@@ -177,6 +180,264 @@ export function useListOperatorAudit<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getListOperatorAuditQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetConsoleOverviewUrl = () => {
+  return `/api/v1/console/overview`;
+};
+
+/**
+ * Served on admin. to an Operator session only (AC-011.1). Active, Suspended and pendingSignups come from the catalog; failing comes from the load flags of AC-007.3 and is null when Prometheus cannot be reached.
+ * @summary Workspace counts by status and Sign-ups waiting (AC-006.1, AC-006.2).
+ */
+export const getConsoleOverview = async (
+  options?: Parameters<typeof http>[1],
+): Promise<ConsoleOverview> => {
+  return http<ConsoleOverview>(getGetConsoleOverviewUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetConsoleOverviewQueryKey = () => {
+  return [`/api/v1/console/overview`] as const;
+};
+
+export const getGetConsoleOverviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>>;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetConsoleOverviewQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getConsoleOverview>>> = ({ signal }) =>
+    getConsoleOverview({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getConsoleOverview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetConsoleOverviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getConsoleOverview>>
+>;
+export type GetConsoleOverviewQueryError = ErrorType<ProblemResponse>;
+
+export function useGetConsoleOverview<
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConsoleOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getConsoleOverview>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetConsoleOverview<
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConsoleOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getConsoleOverview>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetConsoleOverview<
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Workspace counts by status and Sign-ups waiting (AC-006.1, AC-006.2).
+ */
+
+export function useGetConsoleOverview<
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetConsoleOverviewQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListWorkspaceLoadUrl = (params?: ListWorkspaceLoadParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/console/workspaces?${stringifiedParams}`
+    : `/api/v1/console/workspaces`;
+};
+
+/**
+ * Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the filter and search. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3, AC-007.4). Without sort the rows come Failing first, then Heavy, then requests per minute descending (AC-007.5). When Prometheus cannot be reached or a query fails, loadAvailable is false and every load field is null; the catalog columns, status and users are still given (AC-007.8).
+ * @summary Every Workspace with its load and health (STORY-007).
+ */
+export const listWorkspaceLoad = async (
+  params?: ListWorkspaceLoadParams,
+  options?: Parameters<typeof http>[1],
+): Promise<WorkspaceLoadList> => {
+  return http<WorkspaceLoadList>(getListWorkspaceLoadUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListWorkspaceLoadQueryKey = (params?: ListWorkspaceLoadParams) => {
+  return [`/api/v1/console/workspaces`, ...(params ? [params] : [])] as const;
+};
+
+export const getListWorkspaceLoadQueryOptions = <
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params?: ListWorkspaceLoadParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListWorkspaceLoadQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listWorkspaceLoad>>> = ({ signal }) =>
+    listWorkspaceLoad(params, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listWorkspaceLoad>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListWorkspaceLoadQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listWorkspaceLoad>>
+>;
+export type ListWorkspaceLoadQueryError = ErrorType<ProblemDetail | ProblemResponse>;
+
+export function useListWorkspaceLoad<
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params: undefined | ListWorkspaceLoadParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWorkspaceLoad>>,
+          TError,
+          Awaited<ReturnType<typeof listWorkspaceLoad>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWorkspaceLoad<
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params?: ListWorkspaceLoadParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWorkspaceLoad>>,
+          TError,
+          Awaited<ReturnType<typeof listWorkspaceLoad>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWorkspaceLoad<
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params?: ListWorkspaceLoadParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Every Workspace with its load and health (STORY-007).
+ */
+
+export function useListWorkspaceLoad<
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params?: ListWorkspaceLoadParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListWorkspaceLoadQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

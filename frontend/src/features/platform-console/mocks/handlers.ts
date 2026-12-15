@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse, type HttpHandler } from 'msw';
-import type { OperatorAuditEntryPage } from '@/shared/api';
+import type { ConsoleOverview, OperatorAuditEntryPage, WorkspaceLoadList } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
-import { OPERATOR_AUDIT } from './data';
+import { OPERATOR_AUDIT, WORKSPACE_LOAD } from './data';
 
 function integer(value: string | null, fallback: number): number {
   const number = Number(value);
@@ -13,6 +13,45 @@ function integer(value: string | null, fallback: number): number {
  * filters and refusals (AC-010.4, AC-010.7). Other Console endpoints fall back to orval's generated handlers.
  */
 export const handlers: HttpHandler[] = [
+  http.get('*/api/v1/console/overview', async () => {
+    await delay(MOCK_DELAY_MS);
+    return HttpResponse.json<ConsoleOverview>({
+      active: WORKSPACE_LOAD.filter((row) => row.status === 'ACTIVE').length,
+      suspended: WORKSPACE_LOAD.filter((row) => row.status === 'SUSPENDED').length,
+      failing: WORKSPACE_LOAD.filter((row) => row.flags.some((flag) => flag.kind === 'FAILING'))
+        .length,
+      pendingSignups: 2,
+    });
+  }),
+  // Filter and search like the backend; a sort param orders by that field, nulls last (AC-007.5, AC-007.6).
+  http.get('*/api/v1/console/workspaces', async ({ request }) => {
+    await delay(MOCK_DELAY_MS);
+    const params = new URL(request.url).searchParams;
+    const filter = params.get('filter') ?? 'ALL';
+    const q = params.get('q')?.toLowerCase() ?? '';
+    const [field, order] = (params.get('sort') ?? '').split(',');
+    const rows = WORKSPACE_LOAD.filter(
+      (row) =>
+        (filter === 'ALL' ||
+          (filter === 'PROBLEM' ? row.flags.length > 0 : row.status === filter)) &&
+        (row.companyName.toLowerCase().includes(q) || row.siteName.includes(q)),
+    );
+    if (field) {
+      const value = (row: (typeof rows)[number]) => row[field as keyof typeof row];
+      rows.sort((a, b) => {
+        const [x, y] = [value(a), value(b)];
+        if (x === null) return 1;
+        if (y === null) return -1;
+        return (x < y ? -1 : x > y ? 1 : 0) * (order === 'desc' ? -1 : 1);
+      });
+    }
+    return HttpResponse.json<WorkspaceLoadList>({
+      loadAvailable: true,
+      updatedAt: '2026-12-15T09:30:00Z',
+      refreshSeconds: 30,
+      rows,
+    });
+  }),
   http.get('*/api/v1/console/audit', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
     const params = new URL(request.url).searchParams;

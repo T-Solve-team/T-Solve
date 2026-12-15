@@ -1,4 +1,4 @@
-import type { OperatorAuditEntry } from '@/shared/api';
+import type { OperatorAuditEntry, WorkspaceLoadRow } from '@/shared/api';
 
 export const ACME_WORKSPACE = '3f6c2a10-0d6a-4b5e-9f1e-6b2a8c1d0a01';
 export const GLOBEX_WORKSPACE = '3f6c2a10-0d6a-4b5e-9f1e-6b2a8c1d0a02';
@@ -80,3 +80,92 @@ const OTHERS: OperatorAuditEntry[] = [
 
 /** Newest first, as the backend stores and lists them. */
 export const OPERATOR_AUDIT: readonly OperatorAuditEntry[] = [...ACME, ...OTHERS];
+
+const LOAD_BASE = {
+  users: 40,
+  activeUsers24h: 25,
+  jobsWaiting: 3,
+  jobsFailed24h: 0,
+  aiCallsToday: 120,
+  storageBytes: 1610612736,
+  lastSyncAt: '2026-12-14T09:00:00Z',
+  lastSyncResult: 'SUCCEEDED',
+  grafanaUrl: null,
+  adminSignedIn: true,
+} as const;
+
+/** Workspaces of the load table, in the backend's default order: Failing, Heavy, then requests per minute. */
+export const WORKSPACE_LOAD: readonly WorkspaceLoadRow[] = [
+  {
+    ...LOAD_BASE,
+    workspaceId: ACME_WORKSPACE,
+    companyName: 'Acme Corp',
+    siteName: 'acme',
+    googleDomain: 'acme.com',
+    status: 'ACTIVE',
+    version: 3,
+    requestsPerMinute: 120,
+    errorRate: 0.082,
+    jobsFailed24h: 2,
+    lastSyncResult: 'FAILED',
+    grafanaUrl: 'https://grafana.tsolve.io.vn/d/tenant-load?var-workspace=acme',
+    flags: [
+      {
+        kind: 'FAILING',
+        reasons: [
+          { code: 'ERROR_RATE', value: 0.082, limit: 0.05 },
+          { code: 'JOB_FAILED', value: 2, limit: 0 },
+          { code: 'SYNC_FAILED', value: 0, limit: 0 },
+          { code: 'SYNC_STALE', value: 30, limit: 24 },
+        ],
+      },
+    ],
+  },
+  {
+    ...LOAD_BASE,
+    workspaceId: GLOBEX_WORKSPACE,
+    companyName: 'Globex',
+    siteName: 'globex',
+    googleDomain: 'globex.com',
+    status: 'ACTIVE',
+    version: 1,
+    requestsPerMinute: 410,
+    errorRate: 0.01,
+    jobsWaiting: 150,
+    flags: [
+      {
+        kind: 'HEAVY',
+        reasons: [
+          { code: 'REQUESTS_PER_MINUTE', value: 410, limit: 300 },
+          { code: 'JOBS_WAITING', value: 150, limit: 100 },
+        ],
+      },
+    ],
+  },
+  {
+    ...LOAD_BASE,
+    workspaceId: '3f6c2a10-0d6a-4b5e-9f1e-6b2a8c1d0a03',
+    companyName: 'Initech',
+    siteName: 'initech',
+    googleDomain: 'initech.com',
+    status: 'ACTIVE',
+    version: 1,
+    requestsPerMinute: 60,
+    errorRate: 0,
+    lastSyncAt: null,
+    lastSyncResult: null,
+    flags: [],
+  },
+  {
+    ...LOAD_BASE,
+    workspaceId: '3f6c2a10-0d6a-4b5e-9f1e-6b2a8c1d0a04',
+    companyName: 'Umbrella',
+    siteName: 'umbrella',
+    googleDomain: 'umbrella.com',
+    status: 'SUSPENDED',
+    version: 2,
+    requestsPerMinute: 0,
+    errorRate: 0,
+    flags: [],
+  },
+];
