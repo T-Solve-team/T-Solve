@@ -552,16 +552,21 @@ file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`)
 section 14 is done, run no `dc up` that can reach `garage` (also `dc up -d backend worker`, which starts it as a
 dependency).
 
-## 13. Monitoring (Prometheus, Alloy, Grafana)
+## 13. Monitoring (Prometheus, Alloy, Grafana, Loki)
 
 `infra/compose.monitoring.yml` overlays `infra/compose.staging.yml` on the same `tsolve` network (no host port is
-published).
+published). Grafana shows one provisioned dashboard ("T-Solve platform": backend, worker, PostgreSQL, Redis memory,
+clients and command rate, Garage, Keycloak) and container logs from Loki. Alloy reads the logs through
+`docker-socket-proxy`, the only service that mounts `/var/run/docker.sock` (read-only; it answers GET on containers
+only). The public host `grafana.<base>` is served by Caddy behind basic authentication (user `admin`) until Task 33
+replaces it; it needs a DNS record like the other hosts.
 
 1. **Before merging**, add these names from `infra/staging.env.example` to `/srv/tsolve/staging/.env` (`deploy.sh`
    fails while any name is missing):
    - `GRAFANA_ADMIN_USER`
    - `GRAFANA_ADMIN_PASSWORD` (step 2 fails while it or the user is empty; read on Grafana's first start only)
-   - `GRAFANA_BASIC_AUTH_HASH` (may stay empty until `grafana.<base>` is routed)
+   - `GRAFANA_BASIC_AUTH_HASH` (may stay empty: the host then answers 401 to everyone; for the login `admin` run
+     `docker run --rm caddy:2.11.7-alpine caddy hash-password`, and put the result in single quotes)
    - `GRAFANA_ALERT_WEBHOOK_URL` (your Discord webhook URL, or empty if no channel is configured yet)
    - `PG_MONITOR_USER` and `PG_MONITOR_PASSWORD` (the role of step 4): both empty until step 4 creates the role, then
      both set together. A half-set pair makes `db-init` exit 1, which keeps keycloak, backend and worker from starting
@@ -572,8 +577,11 @@ published).
 
    ```bash
    docker compose -f infra/compose.staging.yml -f infra/compose.monitoring.yml \
-     --env-file "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" up -d --force-recreate --wait prometheus alloy grafana
+     --env-file "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" up -d --force-recreate --wait prometheus loki docker-socket-proxy alloy grafana
    ```
+
+   Caddy reads `GRAFANA_BASIC_AUTH_HASH` when it starts: after setting it, recreate it once
+   (`... up -d --no-deps --force-recreate caddy`).
 
 3. **Fire the "Redis unreachable" alert once and restore** (brief Redis outage on staging):
 
@@ -586,8 +594,8 @@ published).
 
 4. **Create the monitoring role once** (KAN-273, the other alerts). `db-init` creates the role itself on the next plain
    `dc up` (or `dc up db-init`) once both values are in `.env`; to have it sooner, or before step 2 is repeated, run
-   the grant by hand (if `db-init` ran first, `CREATE ROLE` fails with "already exists": skip it). Alloy's PostgreSQL server check uses this read-only role; the
-   jobs check uses `JOBS_DB_USER`. Generate a hex password (`openssl rand -hex 32`), put it in the server `.env` as
+   the grant by hand (if `db-init` ran first, `CREATE ROLE` fails with "already exists": skip it). Alloy's PostgreSQL
+   server check uses this read-only role; the jobs check uses `JOBS_DB_USER`. Generate a hex password (`openssl rand -hex 32`), put it in the server `.env` as
    `PG_MONITOR_PASSWORD`, with `PG_MONITOR_USER=tsolve_monitor` in the same edit (set both together), and type it at
    the `\password` prompt (it stays out of the shell history):
 
@@ -603,7 +611,8 @@ published).
    ```
 
    While `PG_MONITOR_USER` and `PG_MONITOR_PASSWORD` are both empty, Alloy falls back to the `postgres` superuser; once
-   both are set it uses the role. Then repeat step 2. Alloy also needs `GARAGE_METRICS_TOKEN` and `JOBS_DB_USER` / `JOBS_DB_PASSWORD` from the same `.env`.
+   both are set it uses the role. Then repeat step 2. Alloy also needs `GARAGE_METRICS_TOKEN` and
+   `JOBS_DB_USER` / `JOBS_DB_PASSWORD` from the same `.env`.
 
 5. **Fire each other alert once on staging** (each stop is a brief outage; do one at a time and restore):
    - Jobs database: `ALTER DATABASE <JOBS_DB_NAME> WITH ALLOW_CONNECTIONS false;` and terminate its sessions; wait ~2

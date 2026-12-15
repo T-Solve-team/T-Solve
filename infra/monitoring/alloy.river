@@ -101,6 +101,34 @@ prometheus.scrape "garage" {
   forward_to      = [prometheus.remote_write.prometheus.receiver]
 }
 
+// Container logs (decision Q7): only through the read-only Docker socket proxy of compose.monitoring.yml, which allows GET on
+// containers (list and logs) and nothing else. Alloy never mounts the socket; the apps ship no logs themselves.
+discovery.docker "containers" {
+  host = "tcp://docker-socket-proxy:2375"
+}
+
+// compose service name as a label, so a stream is told apart without the generated container name
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "tcp://docker-socket-proxy:2375"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
 prometheus.remote_write "prometheus" {
   endpoint {
     url = "http://prometheus:9090/api/v1/write"
