@@ -642,9 +642,10 @@
         "tenant-alerts": "pending",
         "workspace-restore": "pending",
         "new-server-ownership": "passing",
-        "new-server-bootstrap": "passing"
+        "new-server-bootstrap": "passing",
+        "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-15T10:08:14.287Z",
+      "lastUpdated": "2026-12-15T16:23:52.679Z",
       "branch": "feat/platform",
       "repos": [
         "default"

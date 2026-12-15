@@ -384,3 +384,5 @@ Master registry of all artifacts in this workspace.
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-1-local-data-plane-pr2-test-report.md |
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-8a-invitation-job-queue.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-8a-invitation-job-queue-review.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-8b-invitation-email.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-8b-invitation-email-review.md |
