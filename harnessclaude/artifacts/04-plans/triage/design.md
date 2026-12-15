@@ -474,8 +474,8 @@ CREATE INDEX ix_issue_embedding_open ON issue_embedding (project_id) WHERE is_op
 --rollback DROP TABLE issue_embedding;
 ```
 
-- **Upsert** (native, `@Modifying`, own transaction): `INSERT … ON CONFLICT (jira_issue_key) DO UPDATE SET embedding,
-  project_id, is_open = TRUE, updated_at` (AC-007.9: a retried job replaces, never adds).
+- **Upsert** (native, own transaction) inserts new issues open (AC-007.2). On conflict, update only `embedding`,
+  `project_id` and `updated_at` (AC-007.9). Only `IssueStatusListener` changes `is_open` after insertion (AC-007.5).
 - **Duplicate query**: `SELECT jira_issue_key, 1 - (embedding <=> :v) FROM issue_embedding WHERE project_id = :p AND
   is_open AND jira_issue_key <> :key ORDER BY embedding <=> :v LIMIT 1` (AC-007.4). `ponytail:` exact scan of one
   Project's open issues, no vector index; add HNSW when a Project keeps thousands of open issues.

@@ -1,10 +1,14 @@
 package vn.tsolve.triage.service.impl;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import vn.tsolve.ai.client.ChatMessage;
 import vn.tsolve.ai.client.ChatMessage.Role;
@@ -13,19 +17,26 @@ import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.common.config.TriageProperties;
 import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
+import vn.tsolve.tracker.dto.ComplexReason;
 import vn.tsolve.tracker.dto.IssueSuggestion;
+import vn.tsolve.tracker.dto.PossibleDuplicate;
+import vn.tsolve.tracker.dto.SuggestionClassification;
 import vn.tsolve.tracker.dto.SuggestionSource;
 import vn.tsolve.tracker.service.SuggestionSearch;
+import vn.tsolve.triage.dto.AssistSetting;
 import vn.tsolve.triage.dto.WikiSource;
+import vn.tsolve.triage.repository.IssueEmbeddingRepository;
+import vn.tsolve.triage.service.AssistSettings;
 import vn.tsolve.triage.service.WikiSourceRetrieval;
 
 /**
  * The AI Solution Suggestion for a new issue (STORY-005), called by the tracker's suggestion job, which stores the
  * answer and retries on an exception. Not @Transactional: the model calls must not run inside a transaction (AGENTS
- * §4). Logs nothing: the tracker logs the issue key and the error type (tracker AC-011.6).
+ * §4). The tracker logs the issue key and the error type (tracker AC-011.6).
  */
 @Service
 public class SuggestionGenerator implements SuggestionSearch {
+    private static final Logger log = LoggerFactory.getLogger(SuggestionGenerator.class);
 
     static final int MAX_SOURCES = 5;
     // ponytail: fixed caps; raise them when the chat model's context window is measured.
@@ -44,45 +55,139 @@ public class SuggestionGenerator implements SuggestionSearch {
     private final SolutionRetrieval tickets;
     private final WikiSourceRetrieval wiki;
     private final TriageProperties properties;
+    private final AssistSettings settings;
+    private final IssueEmbeddingRepository issues;
 
     public SuggestionGenerator(
             EmbeddingClient embeddings,
             LlmClient llm,
             SolutionRetrieval tickets,
             WikiSourceRetrieval wiki,
-            TriageProperties properties) {
+            TriageProperties properties,
+            AssistSettings settings,
+            IssueEmbeddingRepository issues) {
         this.embeddings = embeddings;
         this.llm = llm;
         this.tickets = tickets;
         this.wiki = wiki;
         this.properties = properties;
+        this.settings = settings;
+        this.issues = issues;
     }
 
     @Override
     public Optional<IssueSuggestion> suggest(UUID projectId, String summary, String description) {
+        // The legacy caller has no issue key and expects an empty result when no text was generated.
+        return suggest(projectId, null, summary, description, false)
+                .filter(result -> result.suggestedSolution() != null)
+                .map(result -> new IssueSuggestion(result.sources(), result.suggestedSolution()));
+    }
+
+    @Override
+    public Optional<IssueSuggestion> suggest(
+            UUID projectId, String issueKey, String summary, String description, boolean askedBefore) {
         if (summary == null || summary.isBlank()) {
             return Optional.empty(); // AC-005.13: recorded before the issue text was stored
         }
+        AssistSetting setting = readSettings(projectId);
+        double minimum = threshold(projectId, setting.threshold());
         String issue = issueText(summary, description);
         float[] vector = embeddings.embed(List.of(issue)).getFirst();
-        double minimum = properties.minSimilarity();
+        PossibleDuplicate duplicate = issueKey == null ? null : storeAndFindDuplicate(projectId, issueKey, vector);
+
+        // Search owns Published status and Solution scope. Keep the best hit even below the Project threshold.
+        var hits = tickets.nearestInProjectDepartment(projectId, vector, 0, MAX_SOURCES);
+        var best = hits.isEmpty() ? null : hits.getFirst();
+        boolean qualifies = best != null && best.similarity() >= minimum;
+        ComplexReason reason = reason(setting.assistOn(), askedBefore, qualifies, best, duplicate);
+        List<Source> kept = setting.assistOn() && qualifies ? sources(hits, vector, minimum) : List.of();
+        String answer = kept.isEmpty() ? null : answer(issue, kept);
+        return Optional.of(new IssueSuggestion(
+                kept.stream().map(Source::stored).toList(),
+                answer,
+                best == null
+                        ? null
+                        : BigDecimal.valueOf(best.similarity())
+                                .setScale(3, RoundingMode.HALF_UP)
+                                .doubleValue(),
+                best == null ? null : best.ticketId(),
+                best == null ? null : best.solutionScope(),
+                reason == null ? SuggestionClassification.SIMPLE : SuggestionClassification.COMPLEX,
+                reason,
+                duplicate));
+    }
+
+    private AssistSetting readSettings(UUID projectId) {
+        try {
+            return settings.of(projectId);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("Cannot read Assist settings");
+        }
+    }
+
+    private double threshold(UUID projectId, Double threshold) {
+        if (threshold == null) {
+            return properties.minSimilarity();
+        }
+        if (threshold >= 0 && threshold <= 1) {
+            return threshold;
+        }
+        log.warn("Invalid Assist threshold for project {}", projectId);
+        return properties.minSimilarity();
+    }
+
+    private PossibleDuplicate storeAndFindDuplicate(UUID projectId, String key, float[] vector) {
+        try {
+            issues.upsert(key, projectId, vector);
+            return issues.mostSimilarOpen(projectId, key, vector)
+                    .filter(match -> match.similarity() >= properties.duplicateSimilarity())
+                    .orElse(null);
+        } catch (RuntimeException failure) {
+            // Database exception messages can contain the row, including the entire issue vector.
+            throw new IllegalStateException("Cannot index issue or check duplicates");
+        }
+    }
+
+    private static ComplexReason reason(
+            boolean assistOn,
+            boolean askedBefore,
+            boolean qualifies,
+            RetrievedTicketSolution best,
+            PossibleDuplicate duplicate) {
+        if (!assistOn) {
+            return ComplexReason.ASSIST_OFF;
+        }
+        if (askedBefore) {
+            return ComplexReason.ASKED_BEFORE;
+        }
+        if (!qualifies) {
+            return ComplexReason.BELOW_THRESHOLD;
+        }
+        if ("PROJECT".equals(best.solutionScope())) {
+            return ComplexReason.RESTRICTED_SOURCE;
+        }
+        return duplicate == null ? null : ComplexReason.POSSIBLE_DUPLICATE;
+    }
+
+    private List<Source> sources(List<RetrievedTicketSolution> hits, float[] vector, double minimum) {
         // Stream.sorted is stable: on equal similarity tickets stay before Wiki documents.
-        List<Source> kept = Stream.concat(
-                        tickets.nearestInProjectDepartment(projectId, vector, minimum, MAX_SOURCES).stream()
+        return Stream.concat(
+                        hits.stream()
+                                .filter(ticket -> ticket.similarity() >= minimum)
                                 .map(Source::ticket),
                         wiki.nearest(vector, minimum, MAX_SOURCES).stream().map(Source::document))
                 .sorted(Comparator.comparingDouble(Source::similarity).reversed())
                 .limit(MAX_SOURCES)
                 .toList();
-        if (kept.isEmpty()) {
-            return Optional.empty(); // AC-005.7
-        }
+    }
+
+    private String answer(String issue, List<Source> kept) {
         String answer = llm.chat(
                 List.of(new ChatMessage(Role.SYSTEM, SYSTEM), new ChatMessage(Role.USER, prompt(issue, kept))), null);
         if (answer == null || answer.isBlank()) {
             throw new IllegalStateException("Blank suggested solution"); // AC-005.8: no text in the message
         }
-        return Optional.of(new IssueSuggestion(kept.stream().map(Source::stored).toList(), answer.strip()));
+        return answer.strip();
     }
 
     private static String issueText(String summary, String description) {

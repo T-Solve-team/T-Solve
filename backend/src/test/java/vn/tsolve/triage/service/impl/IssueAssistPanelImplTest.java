@@ -7,13 +7,13 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import vn.tsolve.common.exception.NotFoundException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.triage.dto.IssueAssistDetail;
@@ -24,8 +24,7 @@ import vn.tsolve.triage.dto.IssueAssistSummary;
 import vn.tsolve.triage.dto.PanelDetail;
 import vn.tsolve.triage.dto.SuggestionProject;
 import vn.tsolve.triage.entity.SuggestionResultRecord;
-import vn.tsolve.triage.repository.SuggestionResultRecordRepository;
-import vn.tsolve.triage.service.IssueAssistService;
+import vn.tsolve.triage.service.impl.IssueAssistLookup.VisibleDetail;
 
 /** The Issue Assist service for the Jira App, part 1 of KAN-554 (triage AC-012.1 to AC-012.3). */
 class IssueAssistPanelImplTest {
@@ -36,20 +35,20 @@ class IssueAssistPanelImplTest {
     private static final TSolveUser USER =
             new TSolveUser(UUID.randomUUID(), "an@acme.test", "An", Set.of(Role.TICKET_RESOLVER));
 
-    private IssueAssistService issueAssist;
-    private SuggestionResultRecordRepository results;
+    private IssueAssistLookup issueAssist;
+    private SuggestionResultRecord row;
     private IssueAssistPanelImpl panel;
 
     @BeforeEach
     void setUp() {
-        issueAssist = mock(IssueAssistService.class);
-        results = mock(SuggestionResultRecordRepository.class);
-        panel = new IssueAssistPanelImpl(issueAssist, results);
+        issueAssist = mock(IssueAssistLookup.class);
+        row = mock(SuggestionResultRecord.class);
+        panel = new IssueAssistPanelImpl(issueAssist);
     }
 
     @Test
     void givesNothingWhenTheAccountMayNotSeeTheIssue_AC_012_2() {
-        when(issueAssist.detail(USER, KEY)).thenThrow(new NotFoundException("MSG04", Map.of()));
+        when(issueAssist.findVisibleDetail(USER, KEY)).thenReturn(Optional.empty());
 
         assertThat(panel.detail(KEY, USER)).isEmpty();
     }
@@ -63,17 +62,27 @@ class IssueAssistPanelImplTest {
                         new Source("WIKI", BEST.toString(), "A wiki page", null),
                         new Source("TICKET", UUID.randomUUID().toString(), "Other", null),
                         new Source("TICKET", BEST.toString(), "Best", null)));
-        record(BEST, "10042");
+        when(row.getBestTicketId()).thenReturn(BEST);
+        when(row.getJiraCommentId()).thenReturn("10042");
+        when(row.isAskedBefore()).thenReturn(true);
 
         assertThat(panel.detail(KEY, USER))
                 .contains(new PanelDetail(COMMENTED_AT, "10042", new BigDecimal("0.876"), BEST, true));
         assertThat(panel.detailPath("SAM 1/2")).isEqualTo("/issue-assist/SAM%201%2F2");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void AC_012_1_assistOffPreservesStoredAskedFirst_BUG_474(boolean askedBefore) {
+        given("ASSIST_OFF", List.of(), List.of());
+        when(row.isAskedBefore()).thenReturn(askedBefore);
+
+        assertThat(panel.detail(KEY, USER).orElseThrow().askedFirst()).isEqualTo(askedBefore);
+    }
+
     @Test
     void leavesOutTheCommentAndTicketWhenThereAreNone_AC_012_1() {
         given(null, List.of(), List.of());
-        record(null, null);
 
         assertThat(panel.detail(KEY, USER)).contains(new PanelDetail(null, null, new BigDecimal("0.876"), null, false));
     }
@@ -84,7 +93,7 @@ class IssueAssistPanelImplTest {
                 "BELOW_THRESHOLD",
                 List.of(),
                 List.of(new Source("TICKET", UUID.randomUUID().toString(), "Other", null)));
-        record(BEST, "10042");
+        when(row.getBestTicketId()).thenReturn(BEST);
 
         assertThat(panel.detail(KEY, USER))
                 .get()
@@ -104,16 +113,9 @@ class IssueAssistPanelImplTest {
                 null,
                 null,
                 null);
-        when(issueAssist.detail(USER, KEY))
-                .thenReturn(new IssueAssistDetail(
-                        summary, "Reply", sources, 0, null, List.of(), timeline, new Permissions(false, false)));
-    }
-
-    private void record(UUID bestTicketId, String commentId) {
-        SuggestionResultRecord row = mock(SuggestionResultRecord.class);
-        when(row.getBestTicketId()).thenReturn(bestTicketId);
-        when(row.getJiraCommentId()).thenReturn(commentId);
-        when(results.findByJiraIssueKey(KEY)).thenReturn(Optional.of(row));
+        var detail = new IssueAssistDetail(
+                summary, "Reply", sources, 0, null, List.of(), timeline, new Permissions(false, false));
+        when(issueAssist.findVisibleDetail(USER, KEY)).thenReturn(Optional.of(new VisibleDetail(detail, row)));
     }
 
     private static TimelineEntry entry(String type) {
