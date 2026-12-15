@@ -16,6 +16,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,6 +32,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AssignableTypeFilter;
 import vn.tsolve.ai.client.ChatMessage;
@@ -46,12 +50,14 @@ import vn.tsolve.tracker.dto.SuggestionSource;
 import vn.tsolve.tracker.service.SuggestionSearch;
 import vn.tsolve.triage.dto.AssistSetting;
 import vn.tsolve.triage.dto.WikiSource;
+import vn.tsolve.triage.event.TriageKnowledgeGapEvent;
 import vn.tsolve.triage.repository.IssueEmbeddingRepository;
 import vn.tsolve.triage.service.AssistSettings;
 import vn.tsolve.triage.service.WikiSourceRetrieval;
 
 class SuggestionGeneratorTest {
     private static final UUID PROJECT = UUID.randomUUID();
+    private static final Instant NOW = Instant.parse("2026-12-15T12:00:00Z");
     private static final float[] VECTOR = new float[EmbeddingClient.DIMENSIONS];
 
     private final EmbeddingClient embeddings = mock(EmbeddingClient.class);
@@ -60,13 +66,22 @@ class SuggestionGeneratorTest {
     private final WikiSourceRetrieval wiki = mock(WikiSourceRetrieval.class);
     private final AssistSettings settings = mock(AssistSettings.class);
     private final IssueEmbeddingRepository issues = mock(IssueEmbeddingRepository.class);
-    private final SuggestionSearch generator =
-            new SuggestionGenerator(embeddings, llm, tickets, wiki, new TriageProperties(0.7), settings, issues);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final SuggestionSearch generator = new SuggestionGenerator(
+            embeddings,
+            llm,
+            tickets,
+            wiki,
+            new TriageProperties(0.7),
+            settings,
+            issues,
+            new IssueEmbeddingWriter(issues, events, Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @BeforeEach
     void defaults() {
         when(settings.of(PROJECT)).thenReturn(new AssistSetting(true, null));
         when(embeddings.embed(anyList())).thenReturn(List.of(VECTOR));
+        when(issues.upsert("VPN-1", PROJECT, VECTOR)).thenReturn(true);
         when(tickets.nearestInProjectDepartment(any(), any(), anyDouble(), anyInt()))
                 .thenReturn(List.of());
         when(wiki.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of());
@@ -121,15 +136,111 @@ class SuggestionGeneratorTest {
     }
 
     @Test
+    void AC_011_1_AC_011_3_publishesOnlySummaryAndGapMetadataBelowProjectThreshold() {
+        var department = UUID.randomUUID();
+        when(issues.departmentIds(PROJECT)).thenReturn(List.of(department));
+        when(settings.of(PROJECT)).thenReturn(new AssistSetting(true, 0.8));
+        hits(ticket(0.7996));
+
+        generator.suggest(PROJECT, "VPN-1", "VPN drops", "Private description", false);
+
+        var event = onlyGap();
+        assertThat(event.issueKey()).isEqualTo("VPN-1");
+        assertThat(event.projectId()).isEqualTo(PROJECT);
+        assertThat(event.departmentIds()).containsExactly(department);
+        assertThat(event.summary()).isEqualTo("VPN drops");
+        assertThat(event.issueVector()).containsExactly(VECTOR);
+        assertThat(event.occurredAt()).isEqualTo(NOW);
+        assertThat(event.getClass().getRecordComponents())
+                .extracting(java.lang.reflect.RecordComponent::getName)
+                .containsExactlyInAnyOrder(
+                        "issueKey", "projectId", "departmentIds", "summary", "issueVector", "occurredAt");
+    }
+
+    @Test
+    void AC_011_1_publishesWithNoHitAndNoDepartment() {
+        assertThat(suggest(false).confidence()).isNull();
+        assertThat(onlyGap().departmentIds()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {0.6, 0.9})
+    void AC_011_1_skipsGapAtOrAboveProjectThreshold(double score) {
+        when(settings.of(PROJECT)).thenReturn(new AssistSetting(true, 0.6));
+        hits(ticket(score));
+        suggest(false);
+        verify(issues).upsert("VPN-1", PROJECT, VECTOR);
+        verify(issues, never()).departmentIds(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void AC_011_1_publishesBelowThresholdEvenWithAssistOff() {
+        when(settings.of(PROJECT)).thenReturn(new AssistSetting(false, 0.75));
+        hits(ticket(0.72));
+        assertThat(suggest(true).complexReason()).isEqualTo(ComplexReason.ASSIST_OFF);
+        assertThat(onlyGap().issueKey()).isEqualTo("VPN-1");
+    }
+
+    @Test
+    void AC_011_2_retryStillChecksDuplicatesWithoutPublishing() {
+        when(issues.upsert("VPN-1", PROJECT, VECTOR)).thenReturn(false);
+        var duplicate = duplicate(0.9);
+        assertThat(suggest(false).possibleDuplicate()).isEqualTo(duplicate);
+        verify(issues).upsert("VPN-1", PROJECT, VECTOR);
+        verify(issues, never()).departmentIds(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void AC_011_1_legacyCallDoesNotStoreOrPublish() {
+        assertThat(generator.suggest(PROJECT, "VPN drops", null)).isEmpty();
+        verifyNoInteractions(issues, events);
+    }
+
+    @Test
+    void AC_011_1_AC_007_8_publicationFailureHidesIssueAndVector() {
+        doThrow(new IllegalStateException("VPN drops [1.0, 0.0]"))
+                .when(events)
+                .publishEvent(any(TriageKnowledgeGapEvent.class));
+        assertThatThrownBy(() -> suggest(false))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageNotContaining("VPN")
+                .hasMessageNotContaining("1.0")
+                .hasNoCause();
+        verify(issues, never()).mostSimilarOpen(any(), any(), any());
+    }
+
+    @Test
+    void AC_011_1_retrievalFailureHidesVectorAndLeavesNoRowForRetry() {
+        when(tickets.nearestInProjectDepartment(PROJECT, VECTOR, 0, 5))
+                .thenThrow(new IllegalStateException("VPN drops [1.0, 0.0]"));
+        assertThatThrownBy(() -> suggest(false))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageNotContaining("VPN")
+                .hasMessageNotContaining("1.0")
+                .hasNoCause();
+        verifyNoInteractions(issues, events);
+    }
+
+    private TriageKnowledgeGapEvent onlyGap() {
+        var event = ArgumentCaptor.forClass(TriageKnowledgeGapEvent.class);
+        verify(events).publishEvent(event.capture());
+        verifyNoMoreInteractions(events);
+        return event.getValue();
+    }
+
+    @Test
     void AC_007_2_AC_007_3_AC_007_6_returnsDuplicateEvenWithNoEligibleTicket() {
         var duplicate = duplicate(0.85);
         var result = suggest(false);
-        var order = inOrder(settings, embeddings, issues, tickets);
+        var order = inOrder(settings, embeddings, tickets, issues, events);
         order.verify(settings).of(PROJECT);
         order.verify(embeddings).embed(List.of("VPN drops"));
-        order.verify(issues).upsert("VPN-1", PROJECT, VECTOR);
-        order.verify(issues).mostSimilarOpen(PROJECT, "VPN-1", VECTOR);
         order.verify(tickets).nearestInProjectDepartment(PROJECT, VECTOR, 0, 5);
+        order.verify(issues).upsert("VPN-1", PROJECT, VECTOR);
+        order.verify(events).publishEvent(any(TriageKnowledgeGapEvent.class));
+        order.verify(issues).mostSimilarOpen(PROJECT, "VPN-1", VECTOR);
         assertThat(result.possibleDuplicate()).isEqualTo(duplicate);
         assertThat(result.complexReason()).isEqualTo(ComplexReason.BELOW_THRESHOLD);
         assertThat(result.confidence()).isNull();
@@ -141,7 +252,7 @@ class SuggestionGeneratorTest {
     }
 
     @Test
-    void AC_007_8_noRetrievalOrPrivateTextOnStoreFailure() {
+    void AC_007_8_noDuplicateCheckOrPrivateTextOnStoreFailure() {
         doThrow(new IllegalStateException("private SQL")).when(issues).upsert("VPN-1", PROJECT, VECTOR);
         assertThatThrownBy(() -> suggest(false))
                 .isInstanceOf(IllegalStateException.class)
@@ -149,11 +260,12 @@ class SuggestionGeneratorTest {
                 .hasNoCause();
         verify(issues).upsert("VPN-1", PROJECT, VECTOR);
         verifyNoMoreInteractions(issues);
-        verifyNoInteractions(tickets, wiki, llm);
+        verify(tickets).nearestInProjectDepartment(PROJECT, VECTOR, 0, 5);
+        verifyNoInteractions(events, wiki, llm);
     }
 
     @Test
-    void AC_007_1_assistOffWinsButStillStoresAndComputesBothScores() {
+    void AC_007_1_AC_011_1_assistOffWinsButStillStoresAndComputesBothScores() {
         when(settings.of(PROJECT)).thenReturn(new AssistSetting(false, 0.75));
         hits(ticket(0.9));
         var duplicate = duplicate(0.88);
@@ -165,7 +277,7 @@ class SuggestionGeneratorTest {
         assertThat(result.confidence()).isEqualTo(0.9);
         assertThat(result.sources()).isEmpty();
         assertThat(result.suggestedSolution()).isNull();
-        verifyNoInteractions(llm, wiki);
+        verifyNoInteractions(llm, wiki, events);
     }
 
     @Test
@@ -186,6 +298,7 @@ class SuggestionGeneratorTest {
         hits(ticket(0.6));
         var result = suggest(true);
         assertThat(result.complexReason()).isEqualTo(ComplexReason.ASKED_BEFORE);
+        assertThat(onlyGap().issueKey()).isEqualTo("VPN-1");
         assertThat(result.suggestedSolution()).isNull();
         verifyNoInteractions(llm, wiki);
     }

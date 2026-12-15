@@ -14,6 +14,7 @@ import vn.tsolve.ai.client.ChatMessage;
 import vn.tsolve.ai.client.ChatMessage.Role;
 import vn.tsolve.ai.client.EmbeddingClient;
 import vn.tsolve.ai.client.LlmClient;
+import vn.tsolve.ai.exception.AiUnavailableException;
 import vn.tsolve.common.config.TriageProperties;
 import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
@@ -57,6 +58,7 @@ public class SuggestionGenerator implements SuggestionSearch {
     private final TriageProperties properties;
     private final AssistSettings settings;
     private final IssueEmbeddingRepository issues;
+    private final IssueEmbeddingWriter writer;
 
     public SuggestionGenerator(
             EmbeddingClient embeddings,
@@ -65,7 +67,8 @@ public class SuggestionGenerator implements SuggestionSearch {
             WikiSourceRetrieval wiki,
             TriageProperties properties,
             AssistSettings settings,
-            IssueEmbeddingRepository issues) {
+            IssueEmbeddingRepository issues,
+            IssueEmbeddingWriter writer) {
         this.embeddings = embeddings;
         this.llm = llm;
         this.tickets = tickets;
@@ -73,6 +76,7 @@ public class SuggestionGenerator implements SuggestionSearch {
         this.properties = properties;
         this.settings = settings;
         this.issues = issues;
+        this.writer = writer;
     }
 
     @Override
@@ -89,20 +93,38 @@ public class SuggestionGenerator implements SuggestionSearch {
         if (summary == null || summary.isBlank()) {
             return Optional.empty(); // AC-005.13: recorded before the issue text was stored
         }
-        AssistSetting setting = readSettings(projectId);
+        try {
+            return Optional.of(generate(projectId, issueKey, summary, description, askedBefore));
+        } catch (AiUnavailableException unavailable) {
+            throw unavailable;
+        } catch (RuntimeException failure) {
+            // Database and publisher exceptions may include issue text or the entire vector.
+            throw new IllegalStateException("Cannot generate issue suggestion");
+        }
+    }
+
+    private IssueSuggestion generate(
+            UUID projectId, String issueKey, String summary, String description, boolean askedBefore) {
+        AssistSetting setting = settings.of(projectId);
         double minimum = threshold(projectId, setting.threshold());
         String issue = issueText(summary, description);
         float[] vector = embeddings.embed(List.of(issue)).getFirst();
-        PossibleDuplicate duplicate = issueKey == null ? null : storeAndFindDuplicate(projectId, issueKey, vector);
 
         // Search owns Published status and Solution scope. Keep the best hit even below the Project threshold.
         var hits = tickets.nearestInProjectDepartment(projectId, vector, 0, MAX_SOURCES);
         var best = hits.isEmpty() ? null : hits.getFirst();
         boolean qualifies = best != null && best.similarity() >= minimum;
+        PossibleDuplicate duplicate = null;
+        if (issueKey != null) {
+            writer.store(issueKey, projectId, vector, qualifies ? null : summary);
+            duplicate = issues.mostSimilarOpen(projectId, issueKey, vector)
+                    .filter(match -> match.similarity() >= properties.duplicateSimilarity())
+                    .orElse(null);
+        }
         ComplexReason reason = reason(setting.assistOn(), askedBefore, qualifies, best, duplicate);
         List<Source> kept = setting.assistOn() && qualifies ? sources(hits, vector, minimum) : List.of();
         String answer = kept.isEmpty() ? null : answer(issue, kept);
-        return Optional.of(new IssueSuggestion(
+        return new IssueSuggestion(
                 kept.stream().map(Source::stored).toList(),
                 answer,
                 best == null
@@ -114,15 +136,7 @@ public class SuggestionGenerator implements SuggestionSearch {
                 best == null ? null : best.solutionScope(),
                 reason == null ? SuggestionClassification.SIMPLE : SuggestionClassification.COMPLEX,
                 reason,
-                duplicate));
-    }
-
-    private AssistSetting readSettings(UUID projectId) {
-        try {
-            return settings.of(projectId);
-        } catch (RuntimeException failure) {
-            throw new IllegalStateException("Cannot read Assist settings");
-        }
+                duplicate);
     }
 
     private double threshold(UUID projectId, Double threshold) {
@@ -134,18 +148,6 @@ public class SuggestionGenerator implements SuggestionSearch {
         }
         log.warn("Invalid Assist threshold for project {}", projectId);
         return properties.minSimilarity();
-    }
-
-    private PossibleDuplicate storeAndFindDuplicate(UUID projectId, String key, float[] vector) {
-        try {
-            issues.upsert(key, projectId, vector);
-            return issues.mostSimilarOpen(projectId, key, vector)
-                    .filter(match -> match.similarity() >= properties.duplicateSimilarity())
-                    .orElse(null);
-        } catch (RuntimeException failure) {
-            // Database exception messages can contain the row, including the entire issue vector.
-            throw new IllegalStateException("Cannot index issue or check duplicates");
-        }
     }
 
     private static ComplexReason reason(

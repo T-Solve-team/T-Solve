@@ -1,6 +1,7 @@
 package vn.tsolve.triage.repository;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,14 +18,25 @@ public class IssueEmbeddingRepository {
         this.jdbc = jdbc;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void upsert(String issueKey, UUID projectId, float[] vector) {
-        jdbc.update("""
+    /** PostgreSQL returns xmax zero for the inserted row and nonzero for the conflict update. */
+    @Transactional
+    public boolean upsert(String issueKey, UUID projectId, float[] vector) {
+        return jdbc.queryForObject("""
                 INSERT INTO issue_embedding (jira_issue_key, project_id, embedding)
                 VALUES (?, ?, CAST(? AS vector))
                 ON CONFLICT (jira_issue_key) DO UPDATE
                 SET embedding = EXCLUDED.embedding, project_id = EXCLUDED.project_id, updated_at = now()
-                """, issueKey, projectId, Arrays.toString(vector));
+                RETURNING (xmax = 0)
+                """, Boolean.class, issueKey, projectId, Arrays.toString(vector));
+    }
+
+    public List<UUID> departmentIds(UUID projectId) {
+        return jdbc.queryForList("""
+                SELECT d.public_id
+                FROM project p
+                JOIN department d ON d.department_id = p.department_id
+                WHERE p.public_id = ?
+                """, UUID.class, projectId);
     }
 
     @Transactional(readOnly = true)

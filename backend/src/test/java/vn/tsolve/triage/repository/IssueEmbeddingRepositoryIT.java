@@ -2,11 +2,14 @@ package vn.tsolve.triage.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,6 +28,7 @@ import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.common.config.TriageProperties;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.knowledgegap.service.GapSignalService;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 import vn.tsolve.tracker.dto.ComplexReason;
 import vn.tsolve.tracker.dto.IssueOutcome;
@@ -31,6 +36,7 @@ import vn.tsolve.tracker.dto.PossibleDuplicate;
 import vn.tsolve.tracker.event.IssueClosedEvent;
 import vn.tsolve.tracker.event.IssueReopenedEvent;
 import vn.tsolve.triage.service.AssistSettings;
+import vn.tsolve.triage.service.impl.IssueEmbeddingWriter;
 import vn.tsolve.triage.service.impl.SuggestionGenerator;
 
 @SpringBootTest(
@@ -57,6 +63,12 @@ class IssueEmbeddingRepositoryIT {
 
     @Autowired
     private IssueEmbeddingRepository issues;
+
+    @Autowired
+    private IssueEmbeddingWriter writer;
+
+    @MockBean
+    private GapSignalService signals;
 
     @Autowired
     private TenantScope scope;
@@ -104,16 +116,50 @@ class IssueEmbeddingRepositoryIT {
                 project,
                 other);
         db.update("DELETE FROM ticket WHERE project_id IN (?,?)", project, other);
-        db.update("DELETE FROM project WHERE department_id = ?", department);
+        db.update("DELETE FROM project WHERE public_id IN (?,?)", project, other);
         db.update("DELETE FROM department WHERE department_id = ?", department);
     }
 
     @Test
-    void AC_007_2_AC_007_9_E7_retryReplacesVectorInOneOpenRowWithoutSelfMatch() {
+    void AC_011_1_AC_011_2_listenerSeesCommittedEmbeddingOnceAcrossRetries() {
+        var visibleRows = new ArrayList<Integer>();
+        when(signals.record(any())).thenAnswer(invocation -> {
+            // The tenant pool uses a separate connection from the application's routing data source.
+            visibleRows.add(db.queryForObject(
+                    "SELECT count(*) FROM issue_embedding WHERE jira_issue_key = ? AND project_id = ?",
+                    Integer.class,
+                    KEY,
+                    project));
+            return Optional.empty();
+        });
+        var generator = generator();
         scope.runIn(TwoTenantDatabases.ACME, () -> {
-            issues.upsert(KEY, project, vector(0, 1));
+            generator.suggest(project, KEY, "VPN drops", null, false);
+            assertThat(visibleRows).containsExactly(1);
+            generator.suggest(project, KEY, "VPN drops", null, false);
+            return null;
+        });
+        assertThat(visibleRows).containsExactly(1);
+    }
+
+    @Test
+    void AC_011_1_readsDepartmentPublicIdOrAnEmptyList() {
+        UUID publicId =
+                db.queryForObject("SELECT public_id FROM department WHERE department_id = ?", UUID.class, department);
+        db.update("UPDATE project SET department_id = NULL WHERE public_id = ?", other);
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            assertThat(issues.departmentIds(project)).containsExactly(publicId);
+            assertThat(issues.departmentIds(other)).isEmpty();
+            return null;
+        });
+    }
+
+    @Test
+    void AC_011_2_AC_007_2_AC_007_9_E7_retryReplacesVectorInOneOpenRowWithoutSelfMatch() {
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            assertThat(issues.upsert(KEY, project, vector(0, 1))).isTrue();
             assertThat(issues.mostSimilarOpen(project, "EMB-2", QUERY)).contains(new PossibleDuplicate(KEY, 0));
-            issues.upsert(KEY, project, QUERY);
+            assertThat(issues.upsert(KEY, project, QUERY)).isFalse();
             assertThat(issues.mostSimilarOpen(project, "EMB-2", QUERY)).contains(new PossibleDuplicate(KEY, 1));
             assertThat(issues.mostSimilarOpen(project, KEY, QUERY)).isEmpty();
             return null;
@@ -180,19 +226,7 @@ class IssueEmbeddingRepositoryIT {
         ticket(project, "EMB-11", "UNPUBLISHED", QUERY);
         ticket(other, "EMBOTHER-10", "PUBLISHED", QUERY);
         UUID expected = ticket(project, "EMB-12", "PUBLISHED", vector(0.8f, 0.6f));
-        var embeddings = mock(EmbeddingClient.class);
-        when(embeddings.embed(List.of("VPN drops"))).thenReturn(List.of(QUERY));
-        LlmClient chat = mock(LlmClient.class);
-        when(chat.chat(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn("Restart VPN");
-        var generator = new SuggestionGenerator(
-                embeddings,
-                chat,
-                tickets,
-                (vector, minimum, limit) -> List.of(),
-                new TriageProperties(0.7),
-                settings,
-                issues);
+        var generator = generator();
         var result = scope.runIn(
                 TwoTenantDatabases.ACME,
                 () -> generator.suggest(project, KEY, "VPN drops", null, false).orElseThrow());
@@ -201,6 +235,23 @@ class IssueEmbeddingRepositoryIT {
         assertThat(result.complexReason()).isEqualTo(ComplexReason.RESTRICTED_SOURCE);
         assertThat(result.sources()).singleElement().satisfies(source -> assertThat(source.id())
                 .isEqualTo(expected.toString()));
+    }
+
+    private SuggestionGenerator generator() {
+        var embeddings = mock(EmbeddingClient.class);
+        when(embeddings.embed(List.of("VPN drops"))).thenReturn(List.of(QUERY));
+        LlmClient chat = mock(LlmClient.class);
+        when(chat.chat(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn("Restart VPN");
+        return new SuggestionGenerator(
+                embeddings,
+                chat,
+                tickets,
+                (vector, minimum, limit) -> List.of(),
+                new TriageProperties(0.7),
+                settings,
+                issues,
+                writer);
     }
 
     private UUID ticket(UUID projectId, String key, String status, float[] vector) {
