@@ -2417,8 +2417,8 @@
     }
   },
   "platform-console": {
-    "specHash": "38656f3abd9765b08dd29035c8042848adb746119beccac3ba4e26a9907ff175",
-    "approvedAt": "2026-12-07T19:18:58.946Z",
+    "specHash": "e32b034f8916b47b62a77067ab6631f7eb8b310850ccd7dea0f1db82af880b58",
+    "approvedAt": "2026-12-15T13:42:47.226Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2491,7 +2491,7 @@
       "AC-010.1": "THE backend SHALL write one Operator Audit entry for each of , , , , , , with the Operator email, time, target (Sign-up or Workspace id with company and site name; a Sign-up's email only in masked form), reason or note, and result, in the transaction of the action's state change.",
       "AC-010.2": "THE Operator Audit SHALL be append-only: the database user of the application SHALL have no UPDATE or DELETE right on , and entries SHALL never expire.",
       "AC-010.3": "THE backend SHALL write no entry for sign-in, page views, or an action refused by AC-004.4 (C9).",
-      "AC-010.4": "WHEN an Operator opens Operator Audit, THE Console SHALL list entries newest first, 50 per page, filterable by action, Operator, Workspace or Sign-up, and time range; opening it from a Workspace row SHALL prefilter that Workspace.",
+      "AC-010.4": "WHEN an Operator opens Operator Audit, THE Console SHALL list entries newest first, 20 per page like every other list, filterable by action, Operator, Workspace or Sign-up, and time range; opening it from a Workspace row SHALL prefilter that Workspace.",
       "AC-010.7": "IF the time range ends before it starts, or the page size is above 50, THEN THE backend SHALL answer 400 on the field and list nothing.",
       "AC-010.8": "WHEN  calls , THE platform-console module SHALL append one Operator Audit entry with the actor, the action and the result as given, the site name, the Workspace id and company name when the catalog has that site name, and the time, in its own transaction on the catalog database (platform WP-11).",
       "AC-010.9": "IF an argument is blank or the entry cannot be written, THEN  SHALL throw and store nothing (platform AC-013.31) (platform WP-11).",

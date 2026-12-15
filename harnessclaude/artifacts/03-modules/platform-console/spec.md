@@ -22,6 +22,8 @@ owner: BA
 
 | 2026-12-06 | STORY-007, STORY-010 | AC-007.9 reworded (`GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` replaces `CONSOLE_GRAFANA_TENANT_URL` with the Workspace id); new AC-007.10 (no link when the variable is unset); new AC-010.8–AC-010.11 (`OperatorAuditTrail.record(actor, action, siteName, result)` for the ops script, offered in the `ops` profile, listed with the Console's own entries); Configuration and "Required from other modules" updated | Platform design "Ports owed by other modules" (WP-11), Hiếu 06/12 (KAN-518 / KAN-528); answers Q8 = A, Q9 = A |
 
+| 2026-12-15 | STORY-010 | AC-010.4: the Console lists 20 entries per page (was 50), the page size of every list (`PAGE_SIZE`); the backend still accepts up to 50 (AC-010.7 unchanged) | User decision 15/12 (KAN-555): 50 had no reason of its own and would need a change to the shared `DataTable` |
+
 ## Decisions (2026-12-06)
 
 The full question-by-question record is `grilling-decisions.md` in this folder. Guiding rule of the user (06/12):
@@ -197,7 +199,7 @@ security rules.
   - AC-010.1: THE backend SHALL write one Operator Audit entry for each of `SIGNUP_APPROVED`, `SIGNUP_APPROVE_FAILED`, `SIGNUP_REJECTED`, `WORKSPACE_SUSPENDED`, `WORKSPACE_REACTIVATED`, `INVITATION_RESENT`, with the Operator email, time, target (Sign-up or Workspace id with company and site name; a Sign-up's email only in masked form), reason or note, and result, in the transaction of the action's state change.
   - AC-010.2: THE Operator Audit SHALL be append-only: the database user of the application SHALL have no UPDATE or DELETE right on `operator_audit_entry`, and entries SHALL never expire.
   - AC-010.3: THE backend SHALL write no entry for sign-in, page views, or an action refused by AC-004.4 (C9).
-  - AC-010.4: WHEN an Operator opens Operator Audit, THE Console SHALL list entries newest first, 50 per page, filterable by action, Operator, Workspace or Sign-up, and time range; opening it from a Workspace row SHALL prefilter that Workspace.
+  - AC-010.4: WHEN an Operator opens Operator Audit, THE Console SHALL list entries newest first, 20 per page like every other list, filterable by action, Operator, Workspace or Sign-up, and time range; opening it from a Workspace row SHALL prefilter that Workspace.
   - AC-010.7: IF the time range ends before it starts, or the page size is above 50, THEN THE backend SHALL answer 400 on the field and list nothing.
   - AC-010.8: WHEN `platform` calls `OperatorAuditTrail.record(actor, action, siteName, result)`, THE platform-console module SHALL append one Operator Audit entry with the actor, the action and the result as given, the site name, the Workspace id and company name when the catalog has that site name, and the time, in its own transaction on the catalog database (platform WP-11).
   - AC-010.9: IF an argument is blank or the entry cannot be written, THEN `record` SHALL throw and store nothing (platform AC-013.31) (platform WP-11).
