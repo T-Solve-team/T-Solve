@@ -434,7 +434,9 @@ public record OpenableTicket(UUID ticketId, String title) {}          // triage/
      !assistOn -> ASSIST_OFF; confidence null or < threshold -> BELOW_THRESHOLD;
      best.solutionScope == PROJECT -> RESTRICTED_SOURCE; duplicate -> POSSIBLE_DUPLICATE; else SIMPLE
 8  ASSIST_OFF or BELOW_THRESHOLD -> IssueSuggestion(no sources, null text, ...)  AC-005.7, AC-007.6
-9  tickets = hits with similarity >= threshold; wiki = WikiSourceRetrieval.nearest(vector, threshold, 5)
+9  tickets = hits with similarity >= threshold, without the PROJECT-scope ones
+             unless best is PROJECT-scope                                        AC-005.15
+   wiki = WikiSourceRetrieval.nearest(vector, threshold, 5)
    merge, similarity desc, tickets first on ties, keep 5                        AC-005.4, AC-005.12
 10 LlmClient.chat(...); blank -> IllegalStateException                          AC-005.5, AC-005.8
 11 return IssueSuggestion(sources, text, confidence(3 dp), best.id, best.scope, classification, reason, duplicate)
@@ -444,6 +446,14 @@ public record OpenableTicket(UUID ticketId, String title) {}          // triage/
   below the threshold, and the Tickets at or above the threshold are a prefix of the same list, so the kept set is the
   one AC-005.4 asks for. Alternatives: two calls (one at 0, limit 1; one at the threshold); a new search method.
   Rationale: one query, no change to search's contract.
+- **Restricted Tickets leave the sources here, not in search (AC-005.15, BUG-477).** `nearestInProjectDepartment` still
+  returns PROJECT-scope Tickets, because step 7 needs the best one to classify RESTRICTED_SOURCE. The filter runs after
+  the limit of 5, so a dropped Ticket is not replaced by the sixth nearest one.
+- **The text built from a restricted Ticket (AC-009.12, BUG-478).** `buildDetail` returns a null suggested solution when
+  `hasProjectScopeTicket(ticket source ids)` is true and the viewer is neither a Resolver nor a Project Manager of the
+  Project (`ProjectRoles`). The scope is read from `ticket` at request time, so results stored before AC-005.15 are
+  covered without a migration. Alternative: hide it whenever a source is not openable; rejected, an Employee can open
+  no Ticket and would never see an answer.
 - **Raw similarity decides, rounding only on output.** Steps 7–9 compare the unrounded value; only the returned
   Confidence is rounded to 3 decimals (`BigDecimal`, HALF_UP). Otherwise 0.6996 would round to 0.700, classify SIMPLE
   and keep no source.

@@ -334,3 +334,21 @@ time; no description, Reporter or source (AC-011.3). The duplicate check (AC-007
 **Dependencies:** Task 7 (passing)
 **Estimated size:** small
 **Verification:** `bun harnessclaude/hooks/sdd.ts trace triage STORY-011`; CI on the PR.
+
+## Task 14: Keep restricted Solutions out of the answer (BUG-477, BUG-478)
+
+**Story:** STORY-005, STORY-009
+**Feature:** restricted-sources
+**Description:** `SuggestionGenerator` leaves PROJECT-scope Tickets out of the sources unless the best Ticket is of
+scope PROJECT (AC-005.15). The Issue Assist detail returns a null suggested solution to a viewer who is neither a
+Resolver nor a Project Manager of the Project when a source is of scope PROJECT (AC-009.12). The contract and the
+screen do not change: the field is already nullable and shows "—". Test first.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java`,
+  `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java`,
+  `backend/src/main/java/vn/tsolve/triage/repository/SuggestionResultRecordRepository.java`
+- Test: `SuggestionGeneratorTest`, `IssueAssistServiceImplTest`, `IssueAssistQueryIT`
+**Covers:** AC-005.15, AC-009.12
+**Dependencies:** Task 7, Task 9 (passing)
+**Estimated size:** small
+**Verification:** `bun harnessclaude/hooks/sdd.ts trace triage`; in `backend/`, `mvn verify`.

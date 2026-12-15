@@ -431,15 +431,16 @@
         "issue-assist-screen": "passing",
         "suggestion-accuracy": "passing",
         "issue-assist-panel-service": "passing",
-        "knowledge-gap-event": "evaluating"
+        "knowledge-gap-event": "evaluating",
+        "restricted-sources": "evaluating"
       },
-      "lastUpdated": "2026-12-15T14:32:57.127Z",
+      "lastUpdated": "2026-12-15T19:25:37.453Z",
       "branch": "feat/triage",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "55ac18a981b2d10c8feee4a6c0fcfca22dd41aa2"
+        "default": "9e21f2c9f5e6feeb2c72761c24d3cb9d59f0ba94"
       }
     },
     "chatbot": {
