@@ -49,16 +49,16 @@
         "ai-fill-tags": "passing",
         "ai-fill-unopened-warning": "passing",
         "csv-optional-sections-tests": "evaluating",
-        "ai-fill-workspace-limit": "in-progress",
-        "ai-fill-replace-incomplete": "pending"
+        "ai-fill-workspace-limit": "evaluating",
+        "ai-fill-replace-incomplete": "in-progress"
       },
-      "lastUpdated": "2026-12-15T18:52:04.754Z",
+      "lastUpdated": "2026-12-15T19:49:44.514Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "08f6c272a3d3048bdf27db24c657f4ff2fe0b2bd"
+        "default": "9cf30c7bf919a7c37a1c53b4499c6c7dc95f5467"
       }
     },
     "be-foundation": {

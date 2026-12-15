@@ -13,7 +13,7 @@
 
 ### Verify
 - 230 unit tests of `ai` and AI fill pass; `spotless:check` passes. The wait test fails with the old 1-second rule.
-- Not run yet: the full `mvn verify`. It runs once after import-ticket-list Task 42.
+- Full `mvn verify` (run with import-ticket-list Task 42): only the known `HttpMetricsLabelIT` flake fails.
 
 ### Commit
 - default@8b689209

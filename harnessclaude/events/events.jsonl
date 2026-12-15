@@ -3377,3 +3377,6 @@
 {"ts":"2026-12-15T18:52:04.703Z","type":"commit-recorded","module":"ai","repo":"default","sha":"8b689209e46d31fe0aab3f23065cd7df830a1006"}
 {"ts":"2026-12-15T18:52:04.729Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-15T18:52:04.768Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-workspace-limit","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T19:49:44.463Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"9cf30c7bf919a7c37a1c53b4499c6c7dc95f5467"}
+{"ts":"2026-12-15T19:49:44.490Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-workspace-limit","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T19:49:44.515Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-replace-incomplete","from":"pending","to":"in-progress"}
