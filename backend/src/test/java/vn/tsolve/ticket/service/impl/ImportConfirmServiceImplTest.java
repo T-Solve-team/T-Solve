@@ -185,6 +185,23 @@ class ImportConfirmServiceImplTest {
     }
 
     @Test
+    void storesEmptyOptionalSectionsAsNull_AC_002_2() {
+        ImportPreviewRow row = new ImportPreviewRow(
+                PREVIEW,
+                1,
+                new ImportPreviewRow.Values(
+                        "T-1", "Login fails", null, null, null, "", "Bad token", "Restart", "  ", " \t "),
+                List.of(),
+                ImportType.WITH_SOLUTION);
+        when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID)).thenReturn(List.of(row));
+
+        service.confirm(PM, PREVIEW);
+
+        assertThat(savedTickets().get(0).getSolution())
+                .isEqualTo(new Ticket.Solution(null, "Bad token", "Restart", null, null));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void recordsAnApproveDecisionByTheProjectManagerPerTicket_AC_004_2() {
         service.confirm(PM, PREVIEW);
