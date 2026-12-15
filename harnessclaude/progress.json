@@ -45,11 +45,11 @@
         "ai-fill-schema": "passing",
         "ai-fill-start-stop": "passing",
         "ai-fill-job": "passing",
-        "ai-fill-bar": "evaluating",
+        "ai-fill-bar": "passing",
         "ai-fill-tags": "passing",
         "ai-fill-unopened-warning": "passing"
       },
-      "lastUpdated": "2026-12-15T14:43:28.755Z",
+      "lastUpdated": "2026-12-15T14:51:31.465Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
