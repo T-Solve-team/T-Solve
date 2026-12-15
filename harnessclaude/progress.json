@@ -297,9 +297,10 @@
         "wiki-document-type-ui": "pending",
         "wiki-preview-file": "passing",
         "wiki-text-cleaning": "passing",
-        "wiki-passage-cleaning": "passing"
+        "wiki-passage-cleaning": "passing",
+        "wiki-viewable-title": "pending"
       },
-      "lastUpdated": "2026-11-23T08:12:44.152Z",
+      "lastUpdated": "2026-12-15T11:38:12.770Z",
       "branch": "feat/wiki",
       "repos": [
         "default"

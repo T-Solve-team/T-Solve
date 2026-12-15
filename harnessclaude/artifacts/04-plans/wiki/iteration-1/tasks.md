@@ -323,3 +323,26 @@ Also: Delete folder popup disables Delete after a 409 MSG87 answer (AC-003.16 sh
 **Tests:** AC-008.5 to AC-008.9, AC-004.14, AC-007.6, each test name suffixed with its AC id.
 **Estimated size:** medium
 **Verification:** backend `mvn verify`; `sdd.ts trace wiki`.
+
+## Task 23: Title of a viewable Wiki document for knowledge gaps (KAN-552)
+
+**Story:** STORY-001
+**Feature:** wiki-viewable-title
+**Branch:** `feat/KAN-552-wiki-page-links`
+**Dependencies:** Task 1 (the view rule, `AccessSql.VIEWABLE_DOCUMENT`); knowledge-gap Task 3 (the `GapWikiLinks` port)
+**Acceptance criteria:** AC-001.13 (under AC-001.8's rule; AC-009.9 for a document no longer at its source)
+**Description:** Under knowledge-gap's decision OD8-A (`04-plans/knowledge-gap/design.md`, "Dependency direction"), wiki does
+not implement the knowledge-gap port itself: a class in `vn.tsolve.wiki` implementing `knowledgegap.service.GapWikiLinks`
+would make wiki depend on knowledge-gap. Wiki exposes its own read, `WikiDocumentTitles.viewableTitle(UUID accountId,
+UUID documentId)` → `Optional<String>`, and knowledge-gap Task 24's adapter in `vn.tsolve.integration` calls it, which
+meets AC-001.13. The read answers the title only when the document passes exactly the predicate of
+`WikiDocumentAccess.available` (AC-001.8: `AccessSql.VIEWABLE_DOCUMENT`, Published, not at-source-missing, viewer Active,
+Company-wide or a viewable Space); otherwise (unknown id, Trashed, Draft, not viewable, inactive viewer, null argument)
+it answers empty. Read only; logs no ids.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/wiki/service/WikiDocumentTitles.java`, `backend/src/main/java/vn/tsolve/wiki/service/impl/WikiDocumentTitlesImpl.java`
+- Modify: `backend/src/main/java/vn/tsolve/wiki/repository/AccessRepository.java` (`findViewableTitle`, reusing `AccessSql.VIEWABLE_DOCUMENT`)
+- Test: `backend/src/test/java/vn/tsolve/wiki/WikiDocumentTitlesIT.java`, `backend/src/test/java/vn/tsolve/wiki/service/impl/WikiDocumentTitlesImplTest.java`
+**Tests:** AC-001.13 (and AC-009.9 for a not-at-source document), each test name suffixed with its AC id.
+**Estimated size:** small
+**Verification:** backend `mvn verify`; `sdd.ts trace wiki`.
