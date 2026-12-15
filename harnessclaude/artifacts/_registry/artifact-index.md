@@ -38,6 +38,8 @@ Master registry of all artifacts in this workspace.
 | — | design | identity | draft | artifacts/04-plans/identity/design.md |
 | — | design | identity | draft | artifacts/04-plans/identity/iteration-1/design.md |
 | — | tasks | identity | draft | artifacts/04-plans/identity/iteration-1/tasks.md |
+| — | design | identity | draft | artifacts/04-plans/identity/iteration-2/design.md |
+| — | tasks | identity | draft | artifacts/04-plans/identity/iteration-2/tasks.md |
 | — | session-log | identity | in-progress | artifacts/05-implementation/identity/task-1-user-list.md |
 | — | test-report | identity | draft | artifacts/06-evaluation/identity/task-1-user-list-test-report.md |
 | — | review | identity | pass | artifacts/06-evaluation/identity/task-1-user-list-review.md |
@@ -380,3 +382,5 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-7-provisioning-and-bootstrap.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-1-local-data-plane-pr2-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-1-local-data-plane-pr2-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-8a-invitation-job-queue.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-8a-invitation-job-queue-review.md |

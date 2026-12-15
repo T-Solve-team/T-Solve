@@ -1,5 +1,6 @@
 package vn.tsolve.tracker.repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -18,20 +19,37 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     Optional<SuggestionResult> findByJiraIssueKey(String jiraIssueKey);
 
     /**
-     * Stores the suggestion only while the issue has none, so a retried or parallel job never overwrites one
-     * (AC-011.7). Returns the number of rows changed: 0 when the row is gone or already filled.
+     * Stores what search returned (AC-011.4): the sources, the suggested solution (null when a COMPLEX classification
+     * came without one, AC-011.5), the Confidence, the best Ticket, the classification and its reason, and the Possible
+     * duplicate. Only while the issue has neither a suggestion nor a classification, so a retried or parallel job never
+     * overwrites one (AC-011.7). Returns the number of rows changed: 0 when the row is gone or already filled.
      */
     @Transactional
     @Modifying
     @Query("""
             update SuggestionResult r
-               set r.sourcesUsed = :sourcesUsed, r.suggestedSolution = :suggestedSolution
-             where r.jiraIssueKey = :jiraIssueKey and r.suggestedSolution is null
+               set r.sourcesUsed = :sourcesUsed, r.suggestedSolution = :suggestedSolution,
+                   r.confidence = :confidence, r.bestTicketId = :bestTicketId, r.bestTicketScope = :bestTicketScope,
+                   r.classification = :classification, r.complexReason = :complexReason,
+                   r.duplicateIssueKey = :duplicateIssueKey, r.duplicateSimilarity = :duplicateSimilarity
+             where r.jiraIssueKey = :jiraIssueKey and r.suggestedSolution is null and r.classification is null
             """)
     int fillSuggestion(
             @Param("jiraIssueKey") String jiraIssueKey,
             @Param("sourcesUsed") String sourcesUsed,
-            @Param("suggestedSolution") String suggestedSolution);
+            @Param("suggestedSolution") String suggestedSolution,
+            @Param("confidence") BigDecimal confidence,
+            @Param("bestTicketId") UUID bestTicketId,
+            @Param("bestTicketScope") String bestTicketScope,
+            @Param("classification") String classification,
+            @Param("complexReason") String complexReason,
+            @Param("duplicateIssueKey") String duplicateIssueKey,
+            @Param("duplicateSimilarity") BigDecimal duplicateSimilarity);
+
+    /** The sources and suggested solution only, with no classification fields (the shape before TP1). */
+    default int fillSuggestion(String jiraIssueKey, String sourcesUsed, String suggestedSolution) {
+        return fillSuggestion(jiraIssueKey, sourcesUsed, suggestedSolution, null, null, null, null, null, null, null);
+    }
 
     /**
      * Records the MSG80 comment only while the result has none, so a rerun never replaces it (AC-012.3, AC-012.4).
@@ -46,6 +64,35 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             """)
     int markCommented(
             @Param("id") UUID id, @Param("commentId") String commentId, @Param("commentedAt") Instant commentedAt);
+
+    /**
+     * Records the Reporter's answer ({@code YES} or {@code NO}, see {@code AnswerKind}) only while none is stored, so
+     * a second link or tab never replaces it (AC-017.1, AC-017.2, AC-017.4). Returns 1 when recorded, 0 otherwise.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.reporterAnswer = :answer, r.answeredAt = :answeredAt
+             where r.id = :id and r.reporterAnswer is null
+            """)
+    int recordAnswer(@Param("id") UUID id, @Param("answer") String answer, @Param("answeredAt") Instant answeredAt);
+
+    /** Marks the Not solved reason as given once; a second reason changes nothing (AC-017.3, edge row 116). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SuggestionResult r set r.reasonAt = :reasonAt where r.id = :id and r.reasonAt is null")
+    int markReasonGiven(@Param("id") UUID id, @Param("reasonAt") Instant reasonAt);
+
+    /** Issue keys whose stored Reporter email equals {@code email}, ignoring case (AC-011.12; triage T7). */
+    @Query("select r.jiraIssueKey from SuggestionResult r where lower(r.reporterEmail) = lower(:email)")
+    List<String> findIssueKeysByReporterEmail(@Param("email") String email);
+
+    /** Stores the Reporter's email once; a rerun of the job never replaces it (AC-011.12). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SuggestionResult r set r.reporterEmail = :email where r.id = :id and r.reporterEmail is null")
+    int storeReporterEmail(@Param("id") UUID id, @Param("email") String email);
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -285,6 +332,23 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             @Param("remindedAt") Instant remindedAt,
             @Param("reminderCommentId") String reminderCommentId,
             @Param("closeDueAt") Instant closeDueAt);
+
+    /**
+     * Marks an Issue solved automatically after the Reporter's Solved and the Done transition, only while it is still
+     * {@code WAITING_FOR_REPORTER}, and finishes its countdown (AC-017.1).
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.outcome = vn.tsolve.tracker.dto.IssueOutcome.SOLVED_AUTOMATICALLY,
+                   r.closedAt = :closedAt,
+                   r.countdownState = 'FINISHED',
+                   r.countdownClaimedUntil = null
+             where r.id = :id
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+            """)
+    int markSolvedAutomatically(@Param("id") UUID id, @Param("closedAt") Instant closedAt);
 
     /**
      * Marks an Issue closed for no response only while its outcome is still {@code WAITING_FOR_REPORTER}, so a

@@ -46,11 +46,13 @@ queues, which the cap replaces for the MVP.
 - A job of a Suspended Workspace does not run; JOB-02 runs once per Active Workspace (GBR-37, GBR-38).
 - Per-Workspace fairness: a configurable cap of concurrently running jobs per Workspace (D43).
 - Email through SMTP, sent as a job, never to another Workspace's Accounts (KAN-162, GBR-27, GBR-37).
-- In the `worker` profile, set `jobrunr.background-job-server.enabled: true` (`platform` switches it off in the web, `ops` and
-  `seed` processes) and replace the placeholder handler of `platform` with the real one.
-- The handler of the first-Admin invitation job. `platform` declares the `InvitationJobQueue` port and provides a minimal
-  implementation on JobRunr in the Jobs database (decision of 4/11); `worker` takes the job handler over when it is
-  built and sends the email (platform AC-013.17, AC-013.18).
+- In the `worker` profile, set `jobrunr.background-job-server.enabled: true`. The web, `ops` and `seed` processes never run a
+  job server; they only store jobs through `WebJobQueue` (`tsolve.worker.web-jobs-enabled`).
+- The first-Admin invitation job (decision of 14/12, KAN-256): `platform` queues it through `WebJobQueue` with the type
+  `platform.first-admin-invitation` and owns its handler, which runs in the worker like any other `TenantJobHandler`; the
+  handler reads the Admin's email through `platform`'s `AccountEmailLookup` (implemented by `identity`), writes the
+  subject and body, and queues the mail with `EmailOutboxService` (platform AC-013.17, AC-013.18). `worker` writes no
+  invitation content.
 
 ## Interfaces
 

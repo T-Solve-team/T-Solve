@@ -141,6 +141,8 @@ tsolve:
     jira:
       connect-timeout: 5s
       read-timeout: 10s
+    # STORY-019: an Issue T-Solve closed and moved out of Done within this many calendar days is recorded as reopened.
+    reopen-days: ${TRACKER_REOPEN_DAYS:7}
   # Central sign-in (identity). All from the environment with no default: startup fails while one is missing.
   auth:
     login-origin: ${TSOLVE_LOGIN_ORIGIN}
@@ -157,6 +159,7 @@ tsolve:
   triage:
     # Cosine similarity (0 to 1) a Solution or Wiki document needs to be a source of the AI Solution Suggestion.
     min-similarity: ${SUGGESTION_MIN_SIMILARITY:0.7}
+    duplicate-similarity: ${TRIAGE_DUPLICATE_SIMILARITY:0.85}
   knowledge-gap:
     # Topic grouping cosine similarity (0 to 1) and reopen window (STORY-002, STORY-006).
     join-similarity: ${KNOWLEDGE_GAP_JOIN_SIMILARITY:0.8}

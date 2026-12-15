@@ -1,6 +1,7 @@
 package vn.tsolve.identity.service.impl;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -12,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.identity.config.JiraSyncProperties;
 import vn.tsolve.identity.dto.JiraSyncRunResponse;
 import vn.tsolve.identity.repository.JiraSyncRunRepository;
+import vn.tsolve.identity.service.JiraSync;
 import vn.tsolve.identity.service.JiraSyncService;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.worker.service.TenantJobService;
@@ -19,7 +21,7 @@ import vn.tsolve.worker.service.WebJobQueue;
 
 @Service
 @EnableConfigurationProperties(JiraSyncProperties.class)
-public class JiraSyncServiceImpl implements JiraSyncService {
+public class JiraSyncServiceImpl implements JiraSyncService, JiraSync {
     private static final Logger log = LoggerFactory.getLogger(JiraSyncServiceImpl.class);
     private static final JiraSyncRunResponse EMPTY =
             new JiraSyncRunResponse(null, null, null, 0, 0, 0, 0, List.of(), List.of());
@@ -44,8 +46,13 @@ public class JiraSyncServiceImpl implements JiraSyncService {
     }
 
     @Override
+    public UUID requestRun() {
+        return reserveAndOffer(false);
+    }
+
+    @Override
     public void queueRun() {
-        reserveAndOffer(false);
+        requestRun();
     }
 
     @Override
@@ -53,12 +60,12 @@ public class JiraSyncServiceImpl implements JiraSyncService {
         reserveAndOffer(true);
     }
 
-    private void reserveAndOffer(boolean recoverRunning) {
+    private UUID reserveAndOffer(boolean recoverRunning) {
         scope.currentWorkspaceId();
         // Commit the reservation before touching JobRunr's separate database.
-        transactions.executeWithoutResult(ignored -> runs.reserve());
+        UUID runId = Objects.requireNonNull(transactions.execute(ignored -> runs.reserve()));
         if (workerQueue.isEmpty() && webQueue.isEmpty()) {
-            return;
+            return runId;
         }
         try {
             transactions.executeWithoutResult(
@@ -73,6 +80,7 @@ public class JiraSyncServiceImpl implements JiraSyncService {
                     "Jira sync reservation will be offered again ({})",
                     failure.getClass().getSimpleName());
         }
+        return runId;
     }
 
     private void enqueue(UUID runId) {

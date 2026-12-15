@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-14 | STORY-004, STORY-005 | AC-004.4 reworded: only a notification whose `link` is null is shown without a link; the Knowledge gap screen has shipped, so its notifications follow AC-004.1 (BUG-468). New AC-005.11: an Issue Assist notice with a blank issue key is still stored and emailed, keyed by its event key, with no in-app link and neither email button (BUG-459); AC-003.2 and the `Notification.link` field become nullable for that case; table "Targets and links" follows | Notification module evaluation (#553): BUG-459 and BUG-468. User decision 14/12 (Phạm Tùng Dương): send the email without "Open in Jira" for a blank key; link Knowledge gap notifications |
 | 2026-12-09 | — (N4) | N4: the deadline notice covers tickets due after today and at most N working days away, as ticket-review AC-020.4 | Review of PR #464 (ticket-review changelog 2026-12-09); approved by the user |
 | 2026-12-08 | STORY-001 (N2) | Catalogue senders name the ticket-review criteria (AC-010.1, AC-020.1–020.4); the two "Proposed shared changes" for ticket-review are removed, because ticket-review now calls `notify` itself. No criterion changed | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A1, A7, fix F1), applied in ticket-review 08/12 |
 | 2026-12-05 | STORY-001..STORY-007 | Initial spec (WP-14, KAN-513): `NotificationService.notify` and the shared catalogue of ten notification types (N2), the in-app bell, the notification list, opening the target, action emails for seven types through the `worker` outbox, retention, access and privacy. Decisions N1–N10 (N10 from the builder check) | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 35, 43, 57, 61–64, 77, 96 and `module.md`; user decisions 05/12 (N1 no shared event table, N2 catalogue, N3 notification sends the review emails, N4 deadline notice from JOB-02 with N working days, N5 polling, N6 list filter and retention, N7 links and English emails) |
@@ -55,7 +56,7 @@ owner: BA
 
 | Target | Identified by | In-app link (path on the Workspace site) | Email buttons |
 |--------|---------------|-------------------------------------------|---------------|
-| Issue | Jira issue key | Issue Assist detail, `/issue-assist/<issueKey>` (triage AC-009.10) | "Open in T-Solve"; "Open in Jira" (<Jira site URL>/browse/<key>, as ticket-review AC-010.8) |
+| Issue | Jira issue key; without one, the event key (AC-005.11) | Issue Assist detail, `/issue-assist/<issueKey>` (triage AC-009.10); none without an issue key (AC-005.11) | "Open in T-Solve"; "Open in Jira" (<Jira site URL>/browse/<key>, as ticket-review AC-010.8); neither without an issue key (AC-005.11) |
 | Solution | Ticket UUID | Solution Detail, `/tickets/<uuid>` | "Open in T-Solve"; for SOLUTION_REJECTED and SOLUTION_CHANGES_REQUESTED also "Update in Jira" (AC-005.10) |
 | Knowledge gap | Knowledge gap UUID | the Knowledge gap's detail, `/knowledge-gaps/<uuid>` (knowledge-gap AC-010.4) | "Open in T-Solve" |
 | Project | Project UUID | PROJECT_HANDED_OVER: Review, `/review-queue`; DEFAULT_RESOLVER_CLEARED: Project Detail, `/jira-integration/projects/<uuid>` (project-integration AC-013.9) | "Open in T-Solve" |
@@ -126,7 +127,7 @@ Jira link request builds it) followed by the in-app path.
   of what still needs me.
 - Acceptance:
   - AC-003.1: WHEN a signed-in user calls `GET /api/v1/notifications` with optional `unread` (boolean) and `page` and `size`, THE backend SHALL return only their notifications of the signed-in Workspace, newest first with the notification UUID as tie-breaker, paged with page 0 and size 20 by default and size at most 100, and only the unread ones when `unread` is true.
-  - AC-003.2: WHEN the backend returns a notification, THE backend SHALL include its UUID, type, target type, target id, target title, text, creation time, read time (null when unread) and its in-app link (table "Targets and links"), using `/issue-assist/<issueKey>` for an Issue.
+  - AC-003.2: WHEN the backend returns a notification, THE backend SHALL include its UUID, type, target type, target id, target title, text, creation time, read time (null when unread) and its in-app link (table "Targets and links"), using `/issue-assist/<issueKey>` for an Issue; the link SHALL be null for an Issue stored without an issue key (AC-005.11).
   - AC-003.3: WHEN the user opens Notifications (`/notifications`), THE frontend SHALL show the list with the filter Unread / All (All by default) kept in the URL, unread rows marked, and "Mark all as read".
   - AC-003.4: WHEN the frontend shows a notification, THE frontend SHALL show the sentence of its type with the target title (for example "Changes requested: <title>"), the sender's text when there is one, and the age, all as plain text.
   - AC-003.5: WHEN the user marks one notification as read, THE frontend SHALL call `POST /api/v1/notifications/{notificationId}/read` and THE backend SHALL set its read time when it has none and return 204; marking a read notification again SHALL return 204 and keep the first read time.
@@ -142,7 +143,7 @@ Jira link request builds it) followed by the in-app path.
   - AC-004.1: WHEN the user opens a notification in the bell or the list, THE frontend SHALL mark it as read (AC-003.5) and navigate to its in-app link (table "Targets and links"), opening `/issue-assist/<issueKey>` for an Issue.
   - AC-004.2: IF marking it as read fails, THEN THE frontend SHALL still navigate to its link.
   - AC-004.3: WHEN the target screen opens, THE target's own module SHALL check the user's access; THE notification module SHALL not decide access to the target (N8).
-  - AC-004.4: IF a notification's target type has no in-app screen yet (a Knowledge gap before the knowledge-gap module is built) THEN THE frontend SHALL show the notification without a link.
+  - AC-004.4: IF a notification has no in-app link (its `link` is null, AC-005.11), THEN THE frontend SHALL show it without a link and SHALL not mark it as read when it is clicked. A Knowledge gap notification has a link (`/knowledge-gaps/<uuid>`) and follows AC-004.1.
 
 ### STORY-005: Get an email for work that needs action
 - As a Project Manager, a Resolver or an author, I want an email for events that need my action, so that I act
@@ -154,6 +155,7 @@ Jira link request builds it) followed by the in-app path.
   - AC-005.4: THE backend SHALL HTML-escape every stored value placed in the HTML part, keep the line breaks of the sender's text, and replace any line break in the subject with a space.
   - AC-005.5: WHEN the backend includes "Open in T-Solve" in an Issue email, THE link SHALL be the Workspace site origin followed by `/issue-assist/<issueKey>`. IF the Workspace site origin cannot be built (`TSOLVE_SITE_ORIGIN_TEMPLATE` unset or without `{slug}`), THEN THE backend SHALL compose the email without "Open in T-Solve".
   - AC-005.9: IF the Workspace has no usable Jira service account or its site URL is not https or the issue key is blank, THEN THE backend SHALL compose the email without "Open in Jira" (as ticket-review AC-010.8).
+  - AC-005.11: IF an Issue Assist hand-over or action-failure notice (ISSUE_HANDED_OVER, ISSUE_ACTION_FAILED) arrives with a blank issue key, THEN THE backend SHALL still store the notification for each recipient, with the Issue's title as target title ("Jira issue" when the title is blank too), the notice's event key as target id, no target key and a null in-app link, and SHALL compose its email without "Open in Jira" (AC-005.9) and without "Open in T-Solve"; WHEN the event key is blank as well, THE backend SHALL store nothing and log the type and the recipient count only.
   - AC-005.10: WHEN the email of SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED is composed for a target with a `jiraIssueKey` and the Workspace's Jira site URL is https, THE backend SHALL add the button "Update in Jira" to `<Jira site URL>/browse/<jiraIssueKey>` before "Open in T-Solve"; IF the target has no `jiraIssueKey`, or AC-005.9's conditions hold, THEN THE email SHALL carry only "Open in T-Solve" (as ticket-review AC-010.8, KAN-464).
   - AC-005.6: IF queueing an email fails or job queueing is disabled in the process, THEN THE stored notification SHALL stay and THE backend SHALL log the failure with the type and the notification UUID only.
   - AC-005.7: IF SMTP delivery of a queued email fails, THEN THE `worker` outbox SHALL retry it under worker AC-004.7, and the stored notification SHALL be unaffected.
@@ -204,7 +206,7 @@ Jira link request builds it) followed by the in-app path.
   ticket key of a Solution, optional `jiraIssueKey` — the Jira issue of a Solution written from it, for AC-005.10, optional `projectName`). `text` is optional (reason, comment or signal, at most 1,000
   characters). `eventKey` is optional; with it a repeated call is ignored (AC-001.3).
 - `GET /api/v1/notifications?unread=&page=&size=` → `NotificationPage` of `Notification` {`id` UUID, `type`,
-  `targetType`, `targetId`, `targetTitle`, `text` nullable, `createdAt`, `readAt` nullable, `link`} (AC-003.1,
+  `targetType`, `targetId`, `targetTitle`, `text` nullable, `createdAt`, `readAt` nullable, `link` nullable} (AC-003.1,
   AC-003.2).
 - `GET /api/v1/notifications/unread-count` → `{count}` (AC-002.1).
 - `GET /api/v1/notifications/stream` → `text/event-stream`: event `unread-count`, data `{count}`; a comment line every

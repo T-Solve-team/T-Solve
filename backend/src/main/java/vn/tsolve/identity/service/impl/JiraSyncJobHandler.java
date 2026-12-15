@@ -3,9 +3,11 @@ package vn.tsolve.identity.service.impl;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.tsolve.common.event.JiraSyncFinished;
 import vn.tsolve.identity.exception.JiraDirectoryUnavailableException;
 import vn.tsolve.identity.repository.JiraSyncRunRepository;
 import vn.tsolve.identity.service.JiraUserReconciler;
@@ -25,6 +27,7 @@ public class JiraSyncJobHandler implements TenantJobHandler {
     private final JiraUserReconciler reconciler;
     private final IdentityClock clock;
     private final TransactionTemplate transactions;
+    private final ApplicationEventPublisher events;
 
     public JiraSyncJobHandler(
             TenantScope scope,
@@ -32,13 +35,15 @@ public class JiraSyncJobHandler implements TenantJobHandler {
             JiraUserSnapshotReader snapshots,
             JiraUserReconciler reconciler,
             IdentityClock clock,
-            PlatformTransactionManager manager) {
+            PlatformTransactionManager manager,
+            ApplicationEventPublisher events) {
         this.scope = scope;
         this.runs = runs;
         this.snapshots = snapshots;
         this.reconciler = reconciler;
         this.clock = clock;
         this.transactions = new TransactionTemplate(manager);
+        this.events = events;
     }
 
     @Override
@@ -48,28 +53,42 @@ public class JiraSyncJobHandler implements TenantJobHandler {
 
     @Override
     public void execute(UUID runId) {
-        scope.currentWorkspaceId();
-        runs.withExecutionLock(runId, () -> run(runId));
+        UUID workspaceId = scope.currentWorkspaceId();
+        runs.withExecutionLock(runId, () -> run(workspaceId, runId));
     }
 
-    private void run(UUID runId) {
+    private void run(UUID workspaceId, UUID runId) {
         UUID attemptId = UUID.randomUUID();
         if (!Boolean.TRUE.equals(transactions.execute(ignored -> runs.claim(runId, attemptId, clock.now())))) {
             return;
         }
+        boolean succeeded = false;
         try {
             var snapshot = snapshots.readSnapshot();
-            transactions.executeWithoutResult(ignored -> {
+            succeeded = Boolean.TRUE.equals(transactions.execute(ignored -> {
                 if (runs.lockAttempt(runId, attemptId)) {
                     var result = reconciler.reconcile(runId, snapshot);
                     runs.succeed(runId, clock.now(), result);
+                    return true;
                 }
-            });
+                return false;
+            }));
         } catch (JiraDirectoryUnavailableException failure) {
             fail(runId, attemptId, failure.jiraStatusCode());
         } catch (RuntimeException failure) {
             log.warn("Jira sync failed ({})", failure.getClass().getSimpleName());
             fail(runId, attemptId, null);
+        }
+        if (succeeded) {
+            publishFinished(workspaceId, runId);
+        }
+    }
+
+    private void publishFinished(UUID workspaceId, UUID runId) {
+        try {
+            events.publishEvent(new JiraSyncFinished(workspaceId, runId));
+        } catch (RuntimeException failure) {
+            log.warn("Jira sync finished event failed ({})", failure.getClass().getSimpleName());
         }
     }
 

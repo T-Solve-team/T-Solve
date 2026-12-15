@@ -678,7 +678,9 @@ class KnowledgeGapCloseIT {
                     OPEN_SOLUTION_ID.equals(solutionId) ? Optional.of("VPN Reconnect Solution") : Optional.empty();
         }
 
+        // Primary over KnowledgeGapWikiLinksAdapter, the production port (Task 24).
         @Bean
+        @Primary
         GapWikiLinks knowledgeGapCloseWikiLinks() {
             return (accountId, pageId) ->
                     OPEN_WIKI_ID.equals(pageId) ? Optional.of("VPN Troubleshooting Wiki") : Optional.empty();

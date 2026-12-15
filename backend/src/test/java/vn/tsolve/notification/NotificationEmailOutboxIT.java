@@ -374,7 +374,7 @@ class NotificationEmailOutboxIT {
     private NotificationTarget target(NotificationType type) {
         return switch (type) {
             case ISSUE_HANDED_OVER, ISSUE_ACTION_FAILED ->
-                new NotificationTarget(NotificationTargetType.ISSUE, "OPS-251", "Deploy fails", null, null, "Ops");
+                new NotificationTarget(NotificationTargetType.ISSUE, "OPS-251", "Deploy fails", "OPS-251", null, "Ops");
             case KNOWLEDGE_GAP_ASSIGNED, KNOWLEDGE_GAP_REOPENED ->
                 new NotificationTarget(
                         NotificationTargetType.KNOWLEDGE_GAP, UUID.randomUUID().toString(), "Gap", null, null, null);

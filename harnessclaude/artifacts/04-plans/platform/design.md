@@ -25,7 +25,7 @@ the target, not built here — H-Q1):
 |-------|---------------|--------------|
 | Tenant Registry DB `tsolve_<env>_registry` ("the Registry") | `tenant_workspace`, `workspace_email` | the Tenant Resolver, `WorkspaceCatalog`, the router, provisioning, `identity` |
 | One Workspace DB `tsolve_<env>_ws_<id>` per company | all business tables, the one-row `tenant_identity`, the row policies | only through the routing `DataSource` (runtime user) or the owner user (migrations, provisioning) |
-| Jobs DB `tsolve_<env>_jobs` | JobRunr's own tables only | `worker`; the `InvitationJobQueue` implementation of `platform` (enqueue) |
+| Jobs DB `tsolve_<env>_jobs` | JobRunr's own tables only | `worker` (job server, email outbox); the `InvitationJobQueue` of `platform` stores its job through the worker's `WebJobQueue` |
 | Garage bucket `FILE_STORAGE_BUCKET` + Redis | files under `<workspaceId>/` keys; sessions of `identity` | `FileStorage`; `identity` |
 
 ### How a request or job gets its Workspace
@@ -430,9 +430,13 @@ the Registry rows (`workspace_email`, `tenant_workspace`) in one transaction, `D
 the failing step is named in the error. `suspend` / `reactivate` change the Registry `status` in one transaction and
 publish `WorkspaceSuspended` / `WorkspaceReactivated` after the commit (a `TransactionSynchronization`).
 
-`InvitationJobQueue` is a port declared in `platform`. User decision of 4/11: `platform` provides a minimal implementation
-on JobRunr in the Jobs DB (it owns the Jobs DB) and `worker` takes the job handler over later. The
-`ops` and Console profiles refuse to start without a bean for it and for `FirstAdminCreator` (AC-013.15).
+`InvitationJobQueue` is a port declared in `platform`. Decision of 14/12 (KAN-256, replacing the 4/11 version): `platform`
+implements it on the worker's existing job queue (`WebJobQueue`, `JobRunrRuntime`), so `worker` is the only owner of the
+Jobs DB connection and JobRunr's storage; `platform` has no pool of its own there. `worker` stores and runs the job. The
+handler `FirstAdminInvitationJobHandler` (type `platform.first-admin-invitation`) belongs to `platform` (Task 8a, a minimal
+body; Task 8b, the real email): it reads the first Admin's email through the port `AccountEmailLookup` (declared by `platform`,
+implemented by `identity`) and queues the mail in the worker's email outbox. The `ops` and Console profiles refuse to
+start without a bean for `InvitationJobQueue`, `FirstAdminCreator` (AC-013.15) and `AccountEmailLookup`.
 
 ### Storage layout (STORY-007)
 
@@ -630,7 +634,8 @@ another's; no such use exists yet (see Out of Scope of the spec).
 | R7 Names | `tsolve_<env>_ws_<32 hex>` for database and user | Site name in the database name | A site name never changes the database; no reserved-word or length trouble |
 | R8 Password storage | AES-256-GCM, random nonce, Workspace id as associated data, key `CATALOG_SECRET_KEY` | Application-level hash; pgcrypto | The password must be recoverable to connect |
 | R9 Provisioning order | As AC-013.1: database, changelog, `tenant_identity`, Registry rows (the first and only commit that makes the Workspace visible), first Admin, then the invitation after the commit; saga compensation drops everything | Registry row first with a "provisioning" status | The spec's status set is ACTIVE or SUSPENDED only; a failed run leaves no visible Workspace |
-| R10 Invitation | `InvitationJobQueue` port declared in `platform`, with a minimal implementation in `platform` on JobRunr in the Jobs DB; `worker` takes the job handler over later; the job carries the Workspace id and the Account id | Implemented by `worker` only (blocks the ops script until `worker` is built); a table of our own | User decision, 4/11: `platform` owns the Jobs DB, so the first Admin's invitation does not wait for `worker`; the job holds no personal data. Its task is Task 8 of iteration 1 |
+| R10 Invitation (reworded 14/12, KAN-256) | `InvitationJobQueue` port declared in `platform`, implemented in `platform` on the worker's `WebJobQueue` (Task 8a); the job (`TenantJobRequest`: Workspace id, type `platform.first-admin-invitation`, Account id) holds no personal data; `platform` owns the handler, which reads the Admin's email through `AccountEmailLookup` and queues the mail in the worker's email outbox (Task 8b) | A second connection and JobRunr storage of `platform`'s own on the Jobs DB (the first plan of 4/11: two owners of one database); the handler in `worker` or `identity` | Hiếu, 14/12: reuse the worker's queue, one owner of the Jobs connection; the real email is in Task 8 (Q3 = B); `platform` owns the handler (Q5 = B). The job type is the job's kind, not data, so AC-013.17 holds: Decided in planning (Q4 = A) |
+| R10b Account email port | `AccountEmailLookup.emailOf(workspaceId, accountId)`, declared in `platform`, implemented by `identity`, called inside `runIn` | The handler reading `identity`'s tables or classes; the email stored in the job | The same shape as `FirstAdminCreator`; the job carries no email. Decided in planning: name and signature. The `identity` and `platform` specs need one line each for it, in a separate Change Mode before Task 8b is coded |
 | R11 Signed-URL host | Path-style URL on the Workspace's own site: `/<bucket>/<workspaceId>/<uuid>`, signed for `FILE_STORAGE_PUBLIC_URL_PATTERN`; Caddy forwards `GET`/`HEAD` of `/<bucket>/*` to Garage with `Host` unchanged | A dedicated `files.` host (a new reserved site name); streaming every file through the backend; a rewritten path (breaks the signature) | No new host, certificate or reserved name; same origin; Garage stays private; signature remains valid |
 | R12 Object content | Stored as `application/octet-stream`; Caddy adds `nosniff` on that route | Content type from the caller | A stored HTML file is downloaded, never rendered on a Workspace site |
 | R13 In-memory upload | `store` buffers up to 10 MB in memory and writes with one `PutObject` | Multipart upload; spool to disk | Atomic, no partial object, no local file (AC-007.8, AC-007.14) |
@@ -708,25 +713,22 @@ backend/
     │   │   ├── TenantAwareJpaTransactionManager.java  set_config('app.tenant_id') in doBegin
     │   │   └── NoTenantException.java
     │   └── platform/
-    │       ├── config/       ForgeSecurityConfig, TenantFilterConfig, StorageConfig (`tsolve.storage.*`),
-    │       │                 JobsDataSourceConfig (Task 8)
+    │       ├── config/       ForgeSecurityConfig, TenantFilterConfig, StorageConfig (`tsolve.storage.*`)
     │       ├── web/          TenantResolverFilter, HostClassifier, HostKind
     │       ├── forge/        ForgeTokenVerifier (+ NimbusForgeTokenVerifier), ForgeTokenFilter, ForgeCallContext (+ impl),
     │       │                 VerifiedForgeCall, ForgeCallAuthentication
     │       ├── controller/   ForgeLifecycleController
-    │       ├── service/      WorkspaceCatalog, WorkspaceProvisioning, FirstAdminCreator, InvitationJobQueue, FileStorage,
+    │       ├── service/      WorkspaceCatalog, WorkspaceProvisioning, FirstAdminCreator, InvitationJobQueue, AccountEmailLookup (Task 8b), FileStorage,
     │       │                 DemoSeedContributor
     │       │   └── impl/     WorkspaceCatalogImpl, WorkspaceProvisioningService, ObjectFileStorage,
-    │       │                 JobRunrInvitationJobQueue (Task 8)
-    │       ├── job/          FirstAdminInvitationJobHandler (Task 8: no-op placeholder that logs the two ids, in the web
-    │       │                 image; `worker` replaces it)
+    │       │                 JobRunrInvitationJobQueue (Task 8a), FirstAdminInvitationJobHandler (Task 8a minimal;
+    │       │                 Task 8b the real email)
     │       ├── registry/     RegistryRepository (JdbcClient), PasswordCipher (AES-GCM), RegistryDataSourceConfig,
     │       │                 TenantPoolRegistry (lazy Hikari pools), TenantDataSourceConfig (primary DataSource, R15)
     │       ├── tenantdb/     TenantDatabaseProvisioner, TenantMigrator, TenantStartupMigrator (web process only)
     │       ├── client/       TenantInfoClient (+ RestTenantInfoClient)
-    │       ├── dto/          WorkspaceSummary, WorkspaceSuspended, WorkspaceReactivated, StoredFile, SeedWorkspace,
-    │       │                 FirstAdminInvitationJobRequest (Task 8)
-    │       ├── exception/    FileTooLargeException, InvalidFileKeyException, InvitationQueueException,
+    │       ├── dto/          WorkspaceSummary, WorkspaceSuspended, WorkspaceReactivated, StoredFile, SeedWorkspace
+    │       ├── exception/    FileTooLargeException, InvalidFileKeyException,
     │       │                 WorkspaceRuleException (extends BusinessRuleException)
     │       └── seed/         SeedRunner, SeedData, MigrateRunner, OpsRunner (profile ops)
     ├── main/resources/
@@ -769,7 +771,7 @@ compose.host-dev.yml                    loopback ports for a backend run on the 
   the user on 25/10.**
 - Testcontainers (`spring-boot-testcontainers`, `org.testcontainers:postgresql`, Spring Boot BOM): decided by
   `be-foundation` (its Q7). Garage has no Testcontainers module: `GarageTestBase` starts the pinned Garage image as a generic container and runs the same bootstrap (Decided in planning: builder check).
-- `org.jobrunr:jobrunr-spring-boot-3-starter` (JobRunr OSS; named in ADR-0002): the `InvitationJobQueue` implementation of Task 8 stores the invitation job in the Jobs DB. The web, `ops` and `seed` processes set `jobrunr.background-job-server.enabled: false`; `worker` sets it to `true`. **To be confirmed by the user in the plan review** (Task 8). Assumption (JobRunr's documentation was not available while planning): the enqueue call needs the handler class named by `JobRequest#getJobRequestHandler()` on the web classpath, hence the placeholder handler.
+- JobRunr is not added by this module: `org.jobrunr:jobrunr` is already in `pom.xml` for `worker`, which builds JobRunr by hand (`JobRunrRuntime`, `WebJobQueue`, no Spring Boot starter, no background job server in the web, `ops` and `seed` processes). `platform` adds no dependency, no Jobs pool and no JobRunr setting for the invitation (Task 8a; decision of 14/12).
 - S3 client library: AWS SDK v2 `software.amazon.awssdk:s3` (W1, decided).
 - Caddy 2 built with `github.com/caddy-dns/cloudflare` and `github.com/mholt/caddy-ratelimit` (**W2**) via `xcaddy` (pinned versions in
   `infra/caddy/Dockerfile`).
@@ -784,7 +786,7 @@ compose.host-dev.yml                    loopback ports for a backend run on the 
 |----------|---------|---------|
 | `REGISTRY_DB_URL`, `REGISTRY_DB_USER`, `REGISTRY_DB_PASSWORD`, `REGISTRY_DB_NAME` | backend, worker (the Registry owner user; `REGISTRY_DB_NAME` also for the init and staging scripts, default `tsolve_staging_registry`; the beans load only when `REGISTRY_DB_URL` is not blank) | none |
 | `TENANT_DB_HOST`, `TENANT_DB_PORT`, `TENANT_DB_POOL_MAX` | backend, worker (Workspace databases; the host is required where routing is on) | none · 5432 · 5 (staging 10) |
-| `JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | web, `ops` and `seed` processes (JobRunr enqueue, Task 8); `worker` (job server) | none |
+| `JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | web, `ops` and `seed` processes, through the worker's `tsolve.worker.jdbc-url`, `username`, `password` (the `ops` and `seed` profiles also set `tsolve.worker.web-jobs-enabled: true` and `tsolve.worker.enabled: false`, Tasks 8a and 12); `worker` (job server) | none |
 | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | tenant Liquibase, provisioning, ops (the Workspace owner role; the Registry uses `REGISTRY_DB_*`); `db` and `db-init` create it | none |
 | `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN` | `garage`; the token also `garage-init` (never the backend) | none |
 | `GARAGE_METRICS_TOKEN` | `garage` (token of its metrics endpoint; the collector of KAN-273 PR B sends it) | none |
@@ -892,8 +894,10 @@ High row into a task.
 | 67 | STORY-014 | Data integrity | Database dump and its bucket prefix are taken at different moments | Medium | Accepted; documented in `RESTORE.md` | runbook |
 | 68 | STORY-014 | Scale | Many users behind one office address hit `EDGE_RATE_PER_IP` | Medium | Values are generous; the per-site limit is the second guard; 429 carries `Retry-After` | `edge-limits.test.sh` |
 | 69 | STORY-014 | Input extremes | Body over `EDGE_MAX_BODY_BYTES`; file between `FILE_STORAGE_MAX_BYTES` and the edge limit | Medium | 413 at the edge; an allowed file always passes; the backend still refuses a file over its limit | `edge-limits.test.sh` |
-| 70 | STORY-013 | Error cascades | The Jobs database is down when the invitation is enqueued | High | `create` still keeps the Workspace and the Admin; the failure is logged without the email; `worker` retries the send later (AC-013.18) | InvitationJobQueueIT (Jobs database stopped) |
-| 71 | STORY-013 | Timing | A second enqueue for the same Workspace (retry, double call) | Medium | The job id derives from the Workspace id: one waiting job, no second one (AC-013.17) | InvitationJobQueueIT, JobRunrInvitationJobQueueTest (same Workspace twice) |
+| 70 | STORY-013 | Error cascades | The Jobs database is down when the invitation is enqueued | High | `create` still keeps the Workspace and the Admin; the lazy runtime fails within `TSOLVE_WORKER_CONNECTION_TIMEOUT` (3 s); the failure is logged without the email (AC-013.18); the queue is called again by a resend | InvitationJobQueueIT (Jobs URL not reachable, Task 8a) |
+| 71 | STORY-013 | Timing | `create` is called once for a Workspace | Medium | Each `queueFirstAdminInvitation` call stores one job with its own id (`WebJobQueue.enqueue` takes no job id); `create` calls the port once (AC-013.17) | InvitationJobQueueIT (exactly one job after `create`), JobRunrInvitationJobQueueTest |
+| 71b | STORY-013 | Authorization | The caller has already bound another Workspace when the invitation is queued | Medium | `TenantContext.runIn` refuses. On a resend, the service logs the failure without the email and keeps the Workspace (AC-013.18). Through `create`, step 6 refuses first and the Workspace is undone | JobRunrInvitationJobQueueTest (Task 8a) |
+| 71c | STORY-013 | Error cascades | The handler cannot read the Admin's email (Account missing, wrong Workspace bound) or the outbox fails | High | The job fails and JobRunr retries it; logs hold the two ids only, never the address (AC-013.18) | FirstAdminInvitationJobHandlerTest, InvitationEmailIT (Task 8b) |
 | 72 | STORY-001 | Data integrity | The Registry beans (`registryDataSource`, a second `SpringLiquibase`) are defined next to Boot's auto-configuration | Critical | The primary `DataSource` still connects to the business database, not the Registry (JPA never writes to it), and Boot's tenant `liquibase` bean still runs `db/changelog/db.changelog-master.xml` | RegistryChangelogIT (`keepsPrimaryDataSourceAndTenantLiquibase_edge_72`) |
 | 73 | STORY-001 | Environment | `db-init` runs with an empty required variable (a superuser or role variable) | High | Exits non-zero naming the missing variable; nothing is created | `infra/tests/data-plane.test.sh` |
 | 74 | STORY-001 | State transitions | A volume already exists (initdb scripts run only on an empty one), so it lacks the Registry, the owner role or the template | High | `db-init` creates what is missing, with the same end state as on a fresh volume; the Registry user has no superuser, `BYPASSRLS`, `CREATEDB` or `CREATEROLE`; existing data is untouched; the output holds no password | `infra/tests/data-plane.test.sh` |
@@ -1080,8 +1084,8 @@ Provisioning section above.
 
 `resendFirstAdminInvitation(siteName)`: unknown site or no `first_admin_account_id` → refusal on `siteName`;
 `FirstAdminCreator.hasSignedIn(workspaceId, accountId)` inside `runIn` (also for a Suspended Workspace); true →
-`MSG140`; false → one more `queueFirstAdminInvitation`. Task 8 derived the job id from the Workspace id, so a second
-enqueue stored nothing; a resend now gets its own job id (D11). `workspace.sh resend-invitation --site`.
+`MSG140`; false → one more `queueFirstAdminInvitation`. Every enqueue through the worker's `WebJobQueue` gets its
+own job id, so a resend only calls the port again (D11, reworded 14/12). `workspace.sh resend-invitation --site`.
 
 Spec note for the owner (not a gap this plan fills): AC-013.18 still ends "The MVP has no command to send the
 invitation again", which AC-013.27 reverses. The plan follows AC-013.27; the sentence needs a Change Mode edit.
@@ -1196,7 +1200,7 @@ leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says
 | D8 | WP-11 tasks in `iteration-2/tasks.md`, numbered from 27 | A new `iteration-3/` folder | User, 06/12 (8A) |
 | D9 | Lanes, priority and PR split as in `iteration-2/tasks.md` (WP-11 header) | — | User, 06/12 (9A) |
 | D10 | The HTTP label comes from a request attribute set by the resolver, read by a custom observation convention | Read `TenantContext` in the convention (already unbound) | Design (the observation outlives the binding) |
-| D11 | A resend gets its own JobRunr job id | Keep the job id derived from the Workspace id | AC-013.27 needs a second job |
+| D11 (reworded 14/12) | A resend calls the port again; every enqueue through the worker's `WebJobQueue` already gets its own job id, so no rule is needed | A job id derived from the Workspace id (the first plan of Task 8; `WebJobQueue.enqueue` takes no job id) | AC-013.27 needs a second job |
 
 ### File structure (new)
 

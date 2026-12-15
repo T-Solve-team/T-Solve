@@ -970,28 +970,62 @@ class NotificationSenderPortsIT {
                             .doesNotContain("Open in Jira", "Update in Jira", "/browse/");
                 });
             }
-
-            // Without a nonblank issue key the bridge skips notifying, so no broken Jira link can be queued.
-            jobs.update("DELETE FROM email_outbox");
-            jira.site = "https://jira.example.test/";
-            tenant.runIn(ACME, () -> {
-                issueAssist.handedOver(
-                        new IssueNotice("   ", "VPN drops", projectKey),
-                        Set.of(writer),
-                        "Missing key",
-                        "handover:557:blank");
-                issueAssist.actionFailed(
-                        new IssueNotice(null, "VPN drops", projectKey),
-                        Set.of(manager),
-                        "Missing key",
-                        "failed:557:null");
-            });
-            assertThat(queued()).isEmpty();
         } finally {
             for (String key : keys) {
                 db.update("DELETE FROM notification WHERE target_id = ?", key);
             }
         }
+    }
+
+    @Test
+    void blankIssueKeyStoresLinklessNotificationsAndEmailsWithoutButtons_AC_005_11_BUG_459() {
+        // A usable Jira site and Workspace origin: only the missing issue key removes both buttons.
+        jira.site = "https://jira.example.test/";
+        tenant.runIn(ACME, () -> {
+            issueAssist.handedOver(
+                    new IssueNotice("   ", "VPN drops", projectKey),
+                    Set.of(writer, manager),
+                    "Missing key",
+                    "handover:557:blank");
+            issueAssist.actionFailed(
+                    new IssueNotice(null, "VPN drops", projectKey), Set.of(manager), "Missing key", "failed:557:null");
+        });
+
+        var handedOver = db.queryForList("SELECT * FROM notification WHERE target_id = ?", "handover:557:blank");
+        assertThat(handedOver)
+                .extracting(row -> row.get("recipient_account_id"))
+                .containsExactlyInAnyOrder(writer, manager);
+        assertThat(handedOver).allSatisfy(row -> assertThat(row)
+                .containsEntry("type", "ISSUE_HANDED_OVER")
+                .containsEntry("target_type", "ISSUE")
+                .containsEntry("target_title", "VPN drops")
+                .containsEntry("target_key", null)
+                .containsEntry("jira_issue_key", null)
+                .containsEntry("event_key", "handover:557:blank"));
+        assertThat(db.queryForMap("SELECT * FROM notification WHERE target_id = ?", "failed:557:null"))
+                .containsEntry("recipient_account_id", manager)
+                .containsEntry("type", "ISSUE_ACTION_FAILED")
+                .containsEntry("target_key", null);
+
+        var writerPage = tenant.runIn(ACME, () -> readNotifications.list(writer, false, PageRequest.of(0, 10)));
+        assertThat(writerPage.getContent()).singleElement().satisfies(item -> {
+            assertThat(item.targetType()).isEqualTo(NotificationTargetType.ISSUE);
+            assertThat(item.targetId()).isEqualTo("handover:557:blank");
+            assertThat(item.link()).isNull();
+        });
+        var managerPage = tenant.runIn(ACME, () -> readNotifications.list(manager, false, PageRequest.of(0, 10)));
+        assertThat(managerPage.getContent()).hasSize(2).allSatisfy(item -> assertThat(item.link())
+                .isNull());
+
+        assertThat(queued())
+                .extracting(mail -> mail.get("recipient"))
+                .containsExactlyInAnyOrder(writerEmail, managerEmail, managerEmail);
+        assertThat(queued()).allSatisfy(mail -> {
+            assertThat((String) mail.get("subject")).startsWith("[VPN drops] ");
+            for (String part : List.of((String) mail.get("body_text"), (String) mail.get("body_html"))) {
+                assertThat(part).doesNotContain("Open in Jira", "Open in T-Solve", "/browse/", "/issue-assist/");
+            }
+        });
     }
 
     @Test
