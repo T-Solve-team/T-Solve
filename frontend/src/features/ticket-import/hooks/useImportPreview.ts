@@ -17,6 +17,7 @@ import {
 } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
 import { isMsgCode, showAcknowledgement, showMessage } from '@/shared/messages';
+import { SECTIONS } from '../lib/import-row';
 
 /** How often the Summary and the rows are read again while AI fill runs (AC-019.2). */
 export const AI_FILL_POLL_MS = 5_000;
@@ -89,26 +90,26 @@ export function useRemovePreviewRows(previewId: number) {
 const MAX_PAGE_SIZE = 100;
 
 /**
- * How many of the selected rows already have a Solution, for MSG36 (AC-015.5). Read from the backend, not the cache:
- * AI fill can have drafted a row on a page that is not shown (BUG-472). The popup handles its own errors.
+ * How many of the selected rows hold text that Fill solution replaces, for MSG36: a Solution (AC-015.5) or an
+ * incomplete AI draft (AC-019.9). Read from the backend, not the cache: AI fill can have drafted a row on a page that
+ * is not shown (BUG-472). The popup handles its own errors.
  */
 export function useCountSolutions(previewId: number) {
   return useMutation({
     meta: { handlesOwnErrors: true },
     mutationFn: async (rowNumbers: number[]) => {
       const selected = new Set(rowNumbers);
-      let count = 0;
-      for (let page = 0; ; page += 1) {
-        const rows = await getImportPreviewRows(previewId, {
-          status: 'VALID',
-          page,
-          size: MAX_PAGE_SIZE,
-        });
-        count += rows.content.filter(
-          (row) => row.status === 'VALID' && selected.has(row.rowNo),
-        ).length;
-        if (page + 1 >= rows.page.totalPages) return count;
+      const found = new Set<number>();
+      // Rows are ordered by number, so row n is never after position n.
+      const pages = Math.ceil(Math.max(...rowNumbers) / MAX_PAGE_SIZE);
+      for (let page = 0; page < pages; page += 1) {
+        const rows = await getImportPreviewRows(previewId, { page, size: MAX_PAGE_SIZE });
+        for (const row of rows.content) {
+          const hasDraft = row.aiDrafted && SECTIONS.some(([, field]) => row[field]);
+          if (selected.has(row.rowNo) && (row.status === 'VALID' || hasDraft)) found.add(row.rowNo);
+        }
       }
+      return found.size;
     },
   });
 }

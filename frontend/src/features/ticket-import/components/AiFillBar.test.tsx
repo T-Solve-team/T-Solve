@@ -5,12 +5,13 @@ import {
   fillImportPreviewSolution,
   getImportPreview,
   startImportPreviewAiFill,
+  type ImportPreviewRowResponse,
 } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { AI_FILL_POLL_MS } from '../hooks/useImportPreview';
-import { previewResponse, seedJiraImport } from '../mocks/data';
+import { previewResponse, rowPage, seedJiraImport } from '../mocks/data';
 import { seedFileWithoutSolutions, seedJiraPreview } from '../mocks/handlers';
 
 const PATH = '/import/preview?previewId=1';
@@ -266,6 +267,50 @@ describe('AI fill on the Import Preview', () => {
     await startImportPreviewAiFill(1);
     await getImportPreview(1); // the mock AI drafts row 1
 
+    await writeAndApply();
+
+    expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
+    expect(fills).toHaveLength(0);
+  });
+
+  /** The rows of the preview, each Needs Solution with the AI draft given for its row number. */
+  function serveRows(count: number, drafts: Record<number, Partial<ImportPreviewRowResponse>>) {
+    const [row] = seedJiraImport(1, '', '2026-10-01', '2026-10-15').rows;
+    if (!row) throw new Error('no seed row');
+    const rows = Array.from({ length: count }, (_, i) => ({
+      ...row,
+      rowNo: i + 1,
+      ...(drafts[i + 1] && { aiDrafted: true, ...drafts[i + 1] }),
+    }));
+    server.use(
+      http.get('*/api/v1/imports/previews/1/rows', ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        return HttpResponse.json(
+          rowPage(rows, Number(params.get('page')), Number(params.get('size'))),
+        );
+      }),
+    );
+  }
+
+  it('AC-019.9 asks before it replaces an incomplete AI draft, but not an empty one', async () => {
+    serveRows(3, { 1: { symptoms: 'Wi-Fi drops' }, 2: {} });
+    const fills = recordFills();
+    await openPreview();
+    for (const rowNo of [1, 2, 3]) fireEvent.click(screen.getByLabelText(`Select row ${rowNo}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    await writeAndApply();
+
+    expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
+    expect(fills).toHaveLength(0);
+  });
+
+  it('AC-019.9 counts a selected row after the first 100 rows', async () => {
+    serveRows(105, { 101: { rootCause: 'Old firmware' } });
+    const fills = recordFills();
+    await openPreview();
+    fireEvent.click(screen.getByTitle('6'));
+    fireEvent.click(await screen.findByLabelText('Select row 101'));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
     await writeAndApply();
 
     expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
