@@ -298,9 +298,9 @@
         "wiki-preview-file": "passing",
         "wiki-text-cleaning": "passing",
         "wiki-passage-cleaning": "passing",
-        "wiki-viewable-title": "pending"
+        "wiki-viewable-title": "passing"
       },
-      "lastUpdated": "2026-12-15T11:38:12.770Z",
+      "lastUpdated": "2026-12-15T11:55:57.225Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
@@ -873,9 +873,9 @@
         "kg-web-live": "in-progress",
         "kg-adapter-identity": "passing",
         "kg-adapter-solution-links": "passing",
-        "kg-adapter-wiki-links": "pending"
+        "kg-adapter-wiki-links": "passing"
       },
-      "lastUpdated": "2026-12-14T13:54:20.908Z",
+      "lastUpdated": "2026-12-15T11:55:57.560Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
