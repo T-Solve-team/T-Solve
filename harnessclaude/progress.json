@@ -45,17 +45,17 @@
         "ai-fill-schema": "passing",
         "ai-fill-start-stop": "passing",
         "ai-fill-job": "passing",
-        "ai-fill-bar": "fixing",
+        "ai-fill-bar": "evaluating",
         "ai-fill-tags": "passing",
         "ai-fill-unopened-warning": "passing"
       },
-      "lastUpdated": "2026-12-15T07:26:52.008Z",
+      "lastUpdated": "2026-12-15T14:43:28.755Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "bdca6a7bf9fd8da4ca109899be4bde0691a60ff1"
+        "default": "6b183ae04c4342630f9365fdbb598a212f488a09"
       }
     },
     "be-foundation": {
