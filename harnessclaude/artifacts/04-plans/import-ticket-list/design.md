@@ -582,7 +582,7 @@ From the evaluation of Tasks 33, 37 and 38. A busy AI server is handled in `ai` 
 | One start at a time | `pg_advisory_xact_lock` in `AiFillServiceImpl.start`, taken **before** the lock of the caller's preview | A partial unique index on `RUNNING` | Each Workspace has its own database, so the lock is per Workspace. No changeset. Taken after the preview lock, two starts could wait for each other while one ends the stalled run of the other |
 | Stalled run | `start` ends a blocking run whose `ai_fill_updated_at` is older than `STUCK_AFTER` (1 h), with the existing `end(…)` and its WARN line | Wait for the daily sweep | A crashed run would block the Workspace until 01:00 |
 | Run no job picked up | Blocks until Stop or the daily sweep (`ai_fill_updated_at` is null) | A start time column | A failed enqueue already ends the run (`queueJob`) |
-| MSG36 count | `useCountSolutions` also reads the Needs Solution rows and counts those that are `aiDrafted` with a section | A count endpoint | The rows list already returns both |
+| MSG36 count | `useCountSolutions` reads the rows up to the highest selected number, 100 per request, and counts Valid rows and `aiDrafted` rows with a section | A count endpoint; one read per status | Rows are ordered by number, so one pass finds both kinds. Selecting row 5,000 takes 50 requests; a count endpoint if that is too slow |
 
 Order of the checks in `start`: 404 / 403 (AC-018.3), then 409 MSG06 (AC-018.2), then 409 `MSG_NEW_IMPORT_2` (AC-018.17).
 

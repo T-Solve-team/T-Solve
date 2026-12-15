@@ -646,7 +646,7 @@ and the "AI could not check this text" line in the popup of an AI-drafted row, w
 **Description:** AC-019.9: `useCountSolutions` also counts selected Needs Solution rows that are AI drafted with a stored section.
 Row numbers are collected in a `Set`, so a row that moves between two pages is counted once.
 **Files:**
-- Modify: `hooks/useImportPreview.ts`, `mocks/handlers.ts` (honour `status`)
+- Modify: `hooks/useImportPreview.ts`
 - Test: `components/AiFillBar.test.tsx` (incomplete draft, empty draft, more than 100 rows)
 **Dependencies:** Task 38
 **Estimated size:** small
