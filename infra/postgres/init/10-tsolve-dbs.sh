@@ -18,6 +18,17 @@ for v in PGUSER PGPASSWORD DB_MIGRATION_USER DB_MIGRATION_PASSWORD \
     fi
 done
 
+# The monitoring role is both-or-neither (step 4b): a user without a password, or a password without a user, is refused
+# before anything is created.
+if [ -n "${PG_MONITOR_USER:-}" ] && [ -z "${PG_MONITOR_PASSWORD:-}" ]; then
+    echo "10-tsolve-dbs.sh: PG_MONITOR_USER is set but PG_MONITOR_PASSWORD is empty (set both or neither); nothing was created" >&2
+    exit 1
+fi
+if [ -z "${PG_MONITOR_USER:-}" ] && [ -n "${PG_MONITOR_PASSWORD:-}" ]; then
+    echo "10-tsolve-dbs.sh: PG_MONITOR_PASSWORD is set but PG_MONITOR_USER is empty (set both or neither); nothing was created" >&2
+    exit 1
+fi
+
 : "${KEYCLOAK_DB_NAME:=keycloak}"
 : "${KEYCLOAK_DB_USER:=keycloak}"
 : "${JOBS_DB_NAME:=tsolve_staging_jobs}"
@@ -138,6 +149,21 @@ REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
 GRANT CONNECT ON DATABASE postgres TO :"owner";
 REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
 SQL
+
+# 4b. Monitoring role for Alloy's PostgreSQL server check (KAN-273): login, no write rights, the predefined pg_monitor
+# role, and CONNECT on `postgres` (the check connects there, so a jobs database that refuses connections does not look
+# like a server outage). Created only when PG_MONITOR_USER and PG_MONITOR_PASSWORD are both set (both empty: no role, and
+# Alloy uses the superuser; one without the other makes this script exit 1, the same rule as compose.monitoring.yml).
+# db-init reruns on every plain `dc up`, so the role appears then once both values are in .env; infra/README.md
+# section 13 has the same statements to run by hand sooner.
+if [ -n "${PG_MONITOR_USER:-}" ] || [ -n "${PG_MONITOR_PASSWORD:-}" ]; then
+    check_role_not_privileged "$PG_MONITOR_USER"
+    ensure_service_role "$PG_MONITOR_USER" PG_MONITOR_PASSWORD
+    psql -X -v ON_ERROR_STOP=1 --dbname postgres -v dbuser="$PG_MONITOR_USER" <<'SQL' >/dev/null
+GRANT pg_monitor TO :"dbuser";
+GRANT CONNECT ON DATABASE postgres TO :"dbuser";
+SQL
+fi
 
 # 5. pgvector extension (requires superuser): in the app database and in tsolve_template
 psql -X -v ON_ERROR_STOP=1 --dbname "$DB_NAME" <<'SQL' >/dev/null
