@@ -1303,7 +1303,7 @@ fresh database → bootstrap and Registry row (BUG-465); rerun → "already adop
 context on the same database and see the placeholder handler run once inside the new Workspace and log only the two ids.
 **Covers:** AC-013.15 (the `ops` profile has an `InvitationJobQueue` bean when web jobs are on, and refuses to start
 without one); AC-013.17 (after the commit, one job holding the two ids; the email text is Task 8b); AC-013.18 (if the
-enqueue fails, the Workspace is kept and the log line has no email; the worker's JobRunr retries a failed job).
+enqueue fails, the Workspace is kept and the log line has no email; the worker's retry of the job is Task 8b).
 AC-001.32 and AC-001.33 are not covered here: this task opens no Jobs connection of its own (the worker's
 `JobRunrRuntime` does; `DataPlaneRolesIT` of Task 7c already cites both).
 **Design:** Provisioning (step 7); Key Decisions R10 (reworded), H-Q3 (unchanged).
