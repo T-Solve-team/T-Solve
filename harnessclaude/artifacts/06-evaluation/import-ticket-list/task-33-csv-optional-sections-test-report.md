@@ -1,5 +1,25 @@
 # Test Report: import-ticket-list — Task 33: csv-optional-sections
 
+## Attempt 2
+
+**Date:** 2026-12-15 · **Code:** HEAD `f3dbfba5`, with the tests of Task 41 (`08f6c272`)
+
+Attempt 1 failed only because no test checked that an empty section is stored as null.
+
+`mvn verify` with the listed classes (spotless:check included): exit 0, 302/302 unit tests and 28/28 integration tests, BUILD SUCCESS (`rv43-mvn.log`).
+
+| Class | Result |
+|---|---|
+| `ImportConfirmServiceImplTest` · `ImportConfirmIT` | 40/40 · 16/16 |
+| `CsvTicketParserTest` · `CsvRowValidatorTest` | 20/20 · 19/19 |
+| `ImportPreviewServiceImplTest` · `CsvImportServiceImplTest` | 29/29 · 16/16 |
+
+The change that attempt 1 made without any test noticing (Confirm keeps a blank section as `""`) was made again in a copy. Now `storesEmptyOptionalSectionsAsNull_AC_002_2` and `storesMissingOrEmptyOptionalSectionsAsNull_AC_001_5_AC_002_2` both fail.
+
+Read from logs: the full `mvn verify` on `9cf30c7b` exits **1**, with 4940/4940 unit tests and 1548/1549 integration tests passing. The failure is `HttpMetricsLabelIT` (BUG-470). `git diff 9cf30c7b HEAD -- backend` is empty.
+
+## Attempt 1 (kept as written)
+
 **Date:** 2026-12-15, at `64a6e6f9`. `git diff 5c24a6d5 64a6e6f9 -- backend` is empty, so the full backend log of `5c24a6d5` applies.
 
 ## Run for this review
