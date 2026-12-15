@@ -1496,8 +1496,8 @@
     }
   },
   "triage": {
-    "specHash": "2de8e3562920d3d39a3184403c6680b4a35a935358ea22fdbc308f64dc7b5224",
-    "approvedAt": "2026-12-07T19:18:55.495Z",
+    "specHash": "01b61200704fae346ab85d59d0db6b2b0fa8dfc9f8ff7f461d04c37d5defbc20",
+    "approvedAt": "2026-12-15T14:24:24.156Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager opens , THE frontend SHALL show screen 10.1 with columns Issue, Sources, Suggested solution and Reporter's answer, ordered by newest result first.",
@@ -1578,7 +1578,7 @@
       "AC-010.2": "IF the Project has fewer than 30 issues with a Reporter answer, THEN THE backend SHALL return  false and no figures.",
       "AC-010.3": "IF the caller does not manage the Project, THEN THE backend SHALL return 403 (MSG08).",
       "AC-010.4": "WHEN the figures are returned, THE backend SHALL count only issues whose Confidence was recorded (results before this change have none).",
-      "AC-011.1": "WHEN the backend builds the suggestion of a new issue whose Confidence is null or below its Project's threshold, Assist on or off, THE backend SHALL publish one  (issue key, Project , the Project's Department as a list, empty when none, the summary, the issue vector of AC-005.3 and the time) in the transaction that stores the suggestion result (knowledge-gap KG1).",
+      "AC-011.1": "WHEN the backend builds the suggestion of a new issue whose Confidence is null or below its Project's threshold, Assist on or off, THE backend SHALL publish one  (issue key, Project , the Project's Department as a list, empty when none, the summary, the issue vector of AC-005.3 and the time) in the transaction that stores the issue's  row (knowledge-gap KG1).",
       "AC-011.2": "IF the issue key already had an  row (a retried job, AC-007.9), THEN THE backend SHALL publish no second event.",
       "AC-011.3": "THE event SHALL carry no description, no Reporter and no source.",
       "AC-012.1": "THE backend SHALL offer the Spring bean  with  (the AC-009.4 result for that Account, plus  — the Possible duplicate neither confirmed nor dismissed — and  — the Account marked this suggestion wrong), , , ,  and .",
