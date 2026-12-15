@@ -5,18 +5,22 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +34,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
@@ -55,6 +61,7 @@ import vn.tsolve.triage.entity.SuggestionResultRecord;
 import vn.tsolve.triage.repository.SuggestionResultRecordRepository;
 import vn.tsolve.triage.repository.SuggestionResultRecordRepository.ProjectKey;
 import vn.tsolve.triage.repository.SuggestionResultRecordRepository.WrongMarkRow;
+import vn.tsolve.triage.service.IssueAssistPanel;
 import vn.tsolve.triage.service.IssueAssistService;
 import vn.tsolve.triage.service.JiraSite;
 import vn.tsolve.triage.service.ManagedProjects;
@@ -211,6 +218,38 @@ class IssueAssistServiceImplTest {
                 .isThrownBy(() -> service(email -> Set.of(KEY)).detail(EMPLOYEE, KEY))
                 .matches(error -> "MSG04".equals(error.getCode()));
         verifyNoInteractions(outcomes, tickets, wiki);
+    }
+
+    @Test
+    void AC_012_2_panelUsesTheVisibleRowWithoutASecondLookup_BUG_473() {
+        var row = detailRow();
+        when(row.getJiraCommentId()).thenReturn("10042");
+        var panel = new IssueAssistPanelImpl(service(email -> Set.of(KEY)));
+
+        assertThat(panel.detail(KEY, EMPLOYEE).orElseThrow().commentId()).isEqualTo("10042");
+        verify(repository, never()).findByJiraIssueKey(KEY);
+    }
+
+    @EnableTransactionManagement(proxyTargetClass = true)
+    static class Transactions {}
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ITSUP-5", "ITSUP-7"})
+    void AC_012_2_hiddenOrMissingPanelLookupCommits_BUG_473(String key) throws SQLException {
+        var connection = mock(Connection.class);
+        var dataSource = mock(DataSource.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        // Only ITSUP-7 is in the reporter's scope. Neither key yields a visible row.
+        issueAssistContext()
+                .withUserConfiguration(Transactions.class, IssueAssistPanelImpl.class)
+                .withBean(ReportedIssues.class, () -> email -> Set.of("ITSUP-7"))
+                .withBean(DataSourceTransactionManager.class, () -> new DataSourceTransactionManager(dataSource))
+                .run(context -> {
+                    var panel = context.getBean(IssueAssistPanel.class);
+                    assertThat(panel.detail(key, EMPLOYEE)).isEmpty();
+                    verify(connection).commit();
+                    verifyNoInteractions(outcomes, tickets, wiki);
+                });
     }
 
     @Test

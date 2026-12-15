@@ -23,7 +23,7 @@ public class IssueEmbeddingRepository {
                 INSERT INTO issue_embedding (jira_issue_key, project_id, embedding)
                 VALUES (?, ?, CAST(? AS vector))
                 ON CONFLICT (jira_issue_key) DO UPDATE
-                SET embedding = EXCLUDED.embedding, project_id = EXCLUDED.project_id, is_open = TRUE, updated_at = now()
+                SET embedding = EXCLUDED.embedding, project_id = EXCLUDED.project_id, updated_at = now()
                 """, issueKey, projectId, Arrays.toString(vector));
     }
 

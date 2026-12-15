@@ -109,11 +109,10 @@ class IssueEmbeddingRepositoryIT {
     }
 
     @Test
-    void AC_007_2_AC_007_9_E7_retryReplacesVectorAndReopensOneRowWithoutSelfMatch() {
+    void AC_007_2_AC_007_9_E7_retryReplacesVectorInOneOpenRowWithoutSelfMatch() {
         scope.runIn(TwoTenantDatabases.ACME, () -> {
             issues.upsert(KEY, project, vector(0, 1));
             assertThat(issues.mostSimilarOpen(project, "EMB-2", QUERY)).contains(new PossibleDuplicate(KEY, 0));
-            issues.setOpen(KEY, false);
             issues.upsert(KEY, project, QUERY);
             assertThat(issues.mostSimilarOpen(project, "EMB-2", QUERY)).contains(new PossibleDuplicate(KEY, 1));
             assertThat(issues.mostSimilarOpen(project, KEY, QUERY)).isEmpty();
@@ -122,6 +121,24 @@ class IssueEmbeddingRepositoryIT {
         assertThat(db.queryForObject(
                         "SELECT count(*) FROM issue_embedding WHERE jira_issue_key = ?", Integer.class, KEY))
                 .isOne();
+    }
+
+    @Test
+    void AC_007_4_AC_007_5_retryKeepsIssueClosedUntilReopened_BUG_471() {
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            var transaction = new TransactionTemplate(transactions);
+            issues.upsert(KEY, project, vector(0, 1));
+            transaction.executeWithoutResult(
+                    status -> events.publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_NO_RESPONSE, null)));
+            assertThat(issues.mostSimilarOpen(project, "EMB-2", QUERY)).isEmpty();
+
+            issues.upsert(KEY, project, QUERY);
+            assertThat(issues.mostSimilarOpen(project, "EMB-2", QUERY)).isEmpty();
+
+            transaction.executeWithoutResult(status -> events.publishEvent(new IssueReopenedEvent(KEY, true)));
+            assertThat(issues.mostSimilarOpen(project, "EMB-2", QUERY)).contains(new PossibleDuplicate(KEY, 1));
+            return null;
+        });
     }
 
     @Test
