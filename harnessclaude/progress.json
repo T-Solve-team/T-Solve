@@ -48,17 +48,17 @@
         "ai-fill-bar": "passing",
         "ai-fill-tags": "passing",
         "ai-fill-unopened-warning": "passing",
-        "csv-optional-sections-tests": "in-progress",
-        "ai-fill-workspace-limit": "pending",
+        "csv-optional-sections-tests": "evaluating",
+        "ai-fill-workspace-limit": "in-progress",
         "ai-fill-replace-incomplete": "pending"
       },
-      "lastUpdated": "2026-12-15T18:41:33.833Z",
+      "lastUpdated": "2026-12-15T18:52:04.754Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "6b183ae04c4342630f9365fdbb598a212f488a09"
+        "default": "08f6c272a3d3048bdf27db24c657f4ff2fe0b2bd"
       }
     },
     "be-foundation": {
@@ -704,15 +704,15 @@
         "sensitive-data-scan": "passing",
         "batch-ai-fill": "passing",
         "ai-calls-counter": "passing",
-        "batch-permit-wait": "pending"
+        "batch-permit-wait": "evaluating"
       },
-      "lastUpdated": "2026-12-15T18:41:33.806Z",
+      "lastUpdated": "2026-12-15T18:52:04.727Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "0f849acf7a7d4ad2007503a574a853be0bc4800b"
+        "default": "8b689209e46d31fe0aab3f23065cd7df830a1006"
       }
     },
     "tracker": {

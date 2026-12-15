@@ -3371,3 +3371,9 @@
 {"ts":"2026-12-15T18:41:33.782Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-replace-incomplete","from":null,"to":"pending"}
 {"ts":"2026-12-15T18:41:33.807Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":null,"to":"pending"}
 {"ts":"2026-12-15T18:41:33.834Z","type":"feature-status","module":"import-ticket-list","feature":"csv-optional-sections-tests","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T18:44:18.817Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"08f6c272a3d3048bdf27db24c657f4ff2fe0b2bd"}
+{"ts":"2026-12-15T18:44:18.843Z","type":"feature-status","module":"import-ticket-list","feature":"csv-optional-sections-tests","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T18:44:18.868Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T18:52:04.703Z","type":"commit-recorded","module":"ai","repo":"default","sha":"8b689209e46d31fe0aab3f23065cd7df830a1006"}
+{"ts":"2026-12-15T18:52:04.729Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T18:52:04.768Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-workspace-limit","from":"pending","to":"in-progress"}
