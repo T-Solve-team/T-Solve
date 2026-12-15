@@ -1330,7 +1330,8 @@ AC-001.32 and AC-001.33 are not covered here: this task opens no Jobs connection
 **Edge rows:** #62 (the payload holds ids only), #64 (the `ops` profile without web jobs refuses to start), #70 (the Jobs
 database is down: the lazy runtime fails within `TSOLVE_WORKER_CONNECTION_TIMEOUT`, 3 s, and the Workspace is kept),
 #71 (reworded: each call stores one job; `create` calls once), #71b (new: a caller has already bound another Workspace:
-`runIn` refuses, the service logs it and the Workspace is kept).
+`runIn` refuses; on a resend the service logs it and the Workspace is kept, and through `create` step 6 refuses first and
+the Workspace is undone).
 **Tests (about 6):**
 - `JobRunrInvitationJobQueueTest` (unit): enqueues with the type and the Account id while the given Workspace is bound;
   the binding is released afterwards; a `WebJobQueue` failure reaches the caller (AC_013_17, AC_013_18, Edge #71b).
@@ -1404,7 +1405,9 @@ ids only).
 `EmailOutboxService`): one outbox call to the Admin's email, the subject is exactly `Your T-Solve Workspace Bluefin demo
 is ready`, the body is exactly the draft text above with `Bluefin demo` and the built site address filled in (it holds the
 address and the line "Sign in with Google, using this email address."), no log line holds the address (AC_013_17,
-AC_013_18); a lookup failure is thrown so JobRunr retries (Edge #71c);
+AC_013_18); a lookup failure is thrown so JobRunr retries (Edge #71c); the worker retries a failed job: the handler fails when the
+Account's email cannot be read, the job stays failed and JobRunr retries it (AC_013_18); the handler never throws a message
+that holds the email, because JobRunr stores a failed job's exception message in `jobrunr_jobs` (Edge #62);
 `AccountEmailLookupImplIT` (`identity`, one Workspace database): the right email, and a refusal for an unbound or wrong
 Workspace and an unknown Account; `InvitationEmailIT` (`WorkerJobsDatabase`, worker context): `create` with the double
 creator queues the job, the worker runs it, one `email_outbox` row exists for `admin@bluefin-demo.io.vn` with the draft
