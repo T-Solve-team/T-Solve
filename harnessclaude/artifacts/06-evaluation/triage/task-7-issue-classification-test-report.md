@@ -2,21 +2,24 @@
 
 **Date:** 2026-12-15
 
-**Commands:** `mvn -q test -Dtest='SuggestionGeneratorTest,IssueStatusListenerTest'` · `mvn -q test -Dtest='TriagePropertiesTest'` · `mvn -q test` (backend) · `bun harnessclaude/hooks/sdd.ts trace triage STORY-005 STORY-006 STORY-007` (root)
+**Attempt:** 2
+
+**Commands:** `mvn -q test -Dtest='SuggestionGeneratorTest,IssueStatusListenerTest,TriagePropertiesTest'` in `backend/` · `bun harnessclaude/hooks/sdd.ts trace triage STORY-005 STORY-006 STORY-007` at the project root
 
 ## Results
-- Total: 32 · Passed: 32 · Failed: 0 · Errors: 0 · Skipped: 0 · Duration: 69.514 s (sum of targeted Surefire suite times).
-- 32 passed (26 generator, 2 listener, 4 properties). Targeted Maven exit 0.
-- Typecheck: Maven compilation passed. Spotless was omitted because its ratchet uses Git (`pom.xml:239`).
-- The separate `mvn -q test` run exited 1 after 405.46 s. Surefire reported 5,026 tests, 4,875 passed, 0 assertion failures, 151 errors and 0 skipped. All 102 cases in `vn.tsolve.triage` and the four common configuration cases passed. The totals overlap the targeted run.
+- Total: 32 · Passed: 32 · Failed: 0 · Errors: 0 · Skipped: 0 · Duration: 5.896 s (sum of Surefire suite times).
+- Maven exited 0. The selected suites ran 26 generator, 2 listener and 4 configuration cases.
+- Typecheck: Maven compilation passed. Lint: Spotless was outside this run because it reads Git history (`backend/pom.xml:239`).
 
 ## Coverage
 | Metric | Value | Target (from spec) |
 |--------|-------|--------------------|
-| Traced criteria | 26/26 across the stories, 19/19 in scope | Every criterion has a behavior test |
-| Line and branch coverage | Unmeasured. The JaCoCo profile reports at verify and was not run. | No numeric threshold specified |
+| Traced criteria | 26/26 across the three stories, 19/19 assigned | A named behavior test for every assigned criterion |
+| Line and branch coverage | Unmeasured in the targeted test phase | No numeric target specified |
 
-Docker was unavailable. No Failsafe `*IT` classes ran. Only **AC-006.3, AC-007.4 and AC-007.9** trace exclusively to `IssueEmbeddingRepositoryIT` (four tests, not run). Their execution evidence rests on CI. The existing retry expectation cannot establish AC-007.4 after a retry.
+Docker was unavailable. No `*IT` ran locally. **AC-006.3, AC-007.4 and AC-007.9** have only `IssueEmbeddingRepositoryIT` coverage in triage. Their verdict rests on CI (`it-other-b`, `.github/workflows/ci.yml:189–191`). AC-006.4 also needs CI for actual cross-Project exclusion. Its unit test covers classification of a PROJECT hit. AC-007.2, AC-007.3 and AC-007.5 split unit and database evidence.
+
+The five tests in `IssueEmbeddingRepositoryIT.java` cover replacement and self-exclusion (112), BUG-471 (127), nearest eligible issue (145), lifecycle and missing keys (161), and Published status and Project scope (178). Related suites include search’s `SolutionRetrievalRepositoryIT` and Wiki’s `WikiAccessIT`, `WikiIndexIT` and `WikiTrashIT`.
 
 ## Acceptance Criteria → Tests
 `bun harnessclaude/hooks/sdd.ts trace triage STORY-005 STORY-006 STORY-007` exited 0.
@@ -52,24 +55,18 @@ Docker was unavailable. No Failsafe `*IT` classes ran. Only **AC-006.3, AC-007.4
 trace triage (STORY-005, STORY-006, STORY-007): 26/26 acceptance criteria have a test
 ```
 
-Trace found all 26 story IDs, including all 19 assigned here. The other seven STORY-005 criteria belong to suggestion generation. The retry assertion conflicts with T5 even though the ID is present. The AC-004.5 warning comes from a fe-foundation reference in `frontend/src/features/triage/pages/TriageHistoryPage.test.tsx:10`.
+The trace includes seven other STORY-005 criteria. All 19 assigned criteria have behavior tests. No MISSING finding. The AC-004.5 warning refers to fe-foundation in `frontend/src/features/triage/pages/TriageHistoryPage.test.tsx:10` and falls outside this review.
 
-- `SuggestionGeneratorTest` checks the raw 0.6996 boundary, Wiki-only rejection, settings failure before embedding, fallback warnings, source order and cap, T4 priority, duplicate cutoff, write-before-query order and sanitized errors. `TriagePropertiesTest` exercises both thresholds with real Spring binding.
-- `IssueEmbeddingRepositoryIT:112–125` covers AC-007.2 and AC-007.9 (E7), including an incorrect reopen expectation. Lines 128–141 cover AC-007.3 and AC-007.4 (E9). Lines 144–158 cover AC-007.5 after commit and missing keys (E8, E10). Lines 161–187 cover AC-006.3 and AC-006.4 (E5).
-- AC-006.4 has a unit test for the PROJECT reason. Only database tests prove that another Project's Ticket is excluded. The SQL parts of AC-007.2, AC-007.3 and AC-007.5 also await CI. `IssueStatusListenerTest` checks fallback event delivery and failure isolation. Search's `SolutionRetrievalRepositoryIT` separately exercises Published status and scope. The triage ITs are assigned to `it-other-b` by `.github/workflows/ci.yml:189–191`. No CI result was assumed.
+- `SuggestionGeneratorTest.java:76–152,155–265,282–308` covers E1–E4 and E6, the default provider, threshold boundaries, sanitized failures, operation order, T4 priority, duplicate retention and the combined source cap.
+- `IssueStatusListenerTest.java:26–46` checks E8 and E10 for fallback delivery and failure isolation. The committed transition and absent-row cases require the IT. E5, E7 and E9 are database cases.
+- `TriagePropertiesTest.java:11–55` checks both defaults, inclusive bounds and invalid startup values including E11.
 
 ## Failures
-No targeted failures. The wider run reported `Could not find a valid Docker environment` and subsequent Testcontainers initialization or cached Spring context errors. These 13 classes use Docker even though Surefire selects them as `*Test`. Run them in a Docker-enabled CI environment. None of these errors establishes a defect in this feature.
-
-| Affected classes | Setup errors by class |
-|---|---|
-| `SecurityConfigCsrfOrderTest`, `DevSessionWhoAmITest` | 1, 1 |
-| `LogoutControllerTest`, `OperatorSessionTest`, `RoleChangeTest` | 13, 18, 4 |
-| `SessionAsyncDispatchTest`, `SessionEndedEventTest`, `SessionRedisDownTest` | 1, 4, 3 |
-| `WebSessionFilterTest`, `WorkspaceBindingTest` | 36, 9 |
-| `OperatorSignInTest`, `SessionCreationTest`, `SessionReplacedEventTest` | 38, 15, 8 |
+No failures or errors in the selected suites.
 
 ## Notes
-The classpath scan `isTheOnlySuggestionSearch_AC_005_14` took 61.717 s. The bind failures and warning messages were expected by the invalid-setting and listener tests.
+An additional in-memory Node SQLite check used the repository’s upsert, state update and visibility predicate with scalar stand-ins. It confirmed one row, exclusion after close and retry, the replacement value after reopen, and self and other-Project exclusion. This is separate from the 32 tests. Only CI can confirm the actual `AC_007_4_AC_007_5_retryKeepsIssueClosedUntilReopened_BUG_471` flow with pgvector and Spring.
 
-The review uses the checked-out source and the supplied feature scope. No Git operation or independent CI lookup was performed.
+The startup binding warnings, invalid override warnings and listener warning match the negative tests. The JVM also reported standard classpath and agent-loading warnings.
+
+No individual test exceeded five seconds. The local run covered the requested backend classes only. The full suite and JaCoCo verify profile were outside this run. CI results were not inspected.

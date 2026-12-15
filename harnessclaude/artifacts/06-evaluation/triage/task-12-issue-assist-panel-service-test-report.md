@@ -2,52 +2,44 @@
 
 **Date:** 2026-12-15
 
-**Commands:** `mvn -q test -Dtest='IssueAssistPanelImplTest,IssueAssistServiceImplTest'` · `mvn -q test` (backend) · `bun harnessclaude/hooks/sdd.ts trace triage STORY-012` (root)
+**Attempt:** 2
+
+**Commands:** `mvn -q test -Dtest='IssueAssistPanelImplTest,IssueAssistServiceImplTest,IssueAssistControllerTest'` in `backend/` · `bun harnessclaude/hooks/sdd.ts trace triage STORY-012` at the project root
 
 ## Results
-- Total: 21 · Passed: 21 · Failed: 0 · Errors: 0 · Skipped: 0 · Duration: 3.326 s (sum of targeted Surefire suite times).
-- 21 passed (4 panel, 17 shared web service). Targeted Maven exit 0. All 10 `IssueAssistControllerTest` regression cases also passed in the wider run.
-- Typecheck: Maven compilation passed. Spotless was omitted because its ratchet uses Git (`pom.xml:239`).
-- The separate `mvn -q test` run exited 1 after 405.46 s. Surefire reported 5,026 tests, 4,875 passed, 0 assertion failures, 151 errors and 0 skipped. All 102 cases in `vn.tsolve.triage` and the four common configuration cases passed. The totals overlap the targeted run.
+- Total: 36 · Passed: 36 · Failed: 0 · Errors: 0 · Skipped: 0 · Duration: 10.460 s (sum of Surefire suite times).
+- Maven exited 0. The selected suites ran 6 panel, 20 shared service and 10 controller cases.
+- Typecheck: Maven compilation passed. Lint: Spotless was outside this run because it reads Git history (`backend/pom.xml:239`).
 
 ## Coverage
 | Metric | Value | Target (from spec) |
 |--------|-------|--------------------|
-| Traced criteria | 3/3, partial behavior for two | Every criterion has a behavior test |
-| Line and branch coverage | Unmeasured. The JaCoCo profile reports at verify and was not run. | No numeric threshold specified |
+| Traced criteria | 3/3 for the part 1 scope | A named behavior test for every assigned criterion |
+| Line and branch coverage | Unmeasured in the targeted test phase | No numeric target specified |
 
-Docker was unavailable. No Failsafe `*IT` classes ran. No AC is IT-only. There is no panel IT. `IssueAssistQueryIT` covers underlying web visibility and `SuggestionWrongMarkRepositoryIT` covers web mark persistence. Neither exercises the panel transaction or its missing actions.
+Docker was unavailable. No `*IT` ran locally and **no Task 12 part 1 criterion depends exclusively on an IT**. There is no direct panel IT. `IssueAssistQueryIT` covers the shared visibility predicate, including another reporter’s key (AC-009.5). `WorkspaceJiraSiteIT` covers the shared site lookup and `SuggestionWrongMarkRepositoryIT` checks web mark persistence. These suites provide supporting coverage only. Real database mapping and filtering remain CI checks.
 
 ## Acceptance Criteria → Tests
 `bun harnessclaude/hooks/sdd.ts trace triage STORY-012` exited 0.
 
 ```
   ✓ AC-012.1  backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java
-  ✓ AC-012.2  backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java
+  ✓ AC-012.2  backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java, backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistServiceImplTest.java
   ✓ AC-012.3  backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java
   ! ids in tests but not in the spec: AC-004.5
 trace triage (STORY-012): 3/3 acceptance criteria have a test
 ```
 
-All three IDs occur in the panel test. AC-012.1 and AC-012.2 have only partial behavior checks. No test invokes the account-id contract, verifies the full result and both flags, or exercises panel actions and their refusals. The AC-004.5 warning comes from a fe-foundation reference in `frontend/src/features/triage/pages/TriageHistoryPage.test.tsx:10`.
+All three IDs have behavior checks within the agreed part 1 scope. No MISSING finding. BUG-472 is Won’t fix by decision. This result does not certify the later STORY-012 actions or extended response. The AC-004.5 warning refers to fe-foundation in `frontend/src/features/triage/pages/TriageHistoryPage.test.tsx:10` and falls outside this review.
 
-- `IssueAssistPanelImplTest:50–55` stubs a web 404 and checks an empty result. A mock cannot mark a shared transaction rollback-only. The actual boundary needs a Spring integration test.
-- Lines 57–79 check the projected fields, empty comment and Ticket, and `/issue-assist/SAM%201%2F2`. Lines 81–93 check suppression of a restricted Ticket. The tests never supply a stored Ask flag independent of the reason.
-- The 17 `IssueAssistServiceImplTest` cases cover shared visibility, sources, permissions and web duplicate decisions. They cannot exercise missing methods on `IssueAssistPanel`. AC-012.1 and AC-012.2 remain partially MISSING even with a clean trace.
-- The related `IssueAssistQueryIT` and `SuggestionWrongMarkRepositoryIT` require Docker. Neither calls the panel. CI running the existing ITs cannot resolve the missing transaction or contract coverage. `WorkspaceJiraSiteIT` covers the shared site lookup, outside the panel contract.
+- **AC-012.1, AC-012.3** — `IssueAssistPanelImplTest.java:56–88` checks the projected values, absent fields and `/issue-assist/SAM%201%2F2`. Both invocations of `AC_012_1_assistOffPreservesStoredAskedFirst_BUG_474` passed with ASSIST_OFF held constant.
+- **AC-012.2** — `IssueAssistPanelImplTest.java:49–54,90–102` checks absence and suppression of a restricted best Ticket. `IssueAssistServiceImplTest.java:223–253` verifies the visible row is reused and both hidden and missing lookups return empty and commit through Spring proxies. All three BUG-473 cases passed. The repository and JDBC connection were mocked.
+- `IssueAssistServiceImplTest.java:175–221,264–298` covers the web 404, source filtering and absent-provider default. `IssueAssistControllerTest` adds ten regression cases for the existing web endpoints.
 
 ## Failures
-No targeted failures. The wider run reported `Could not find a valid Docker environment` and subsequent Testcontainers initialization or cached Spring context errors. These 13 classes use Docker even though Surefire selects them as `*Test`. Run them in a Docker-enabled CI environment. None of these errors establishes a defect in this feature.
-
-| Affected classes | Setup errors by class |
-|---|---|
-| `SecurityConfigCsrfOrderTest`, `DevSessionWhoAmITest` | 1, 1 |
-| `LogoutControllerTest`, `OperatorSessionTest`, `RoleChangeTest` | 13, 18, 4 |
-| `SessionAsyncDispatchTest`, `SessionEndedEventTest`, `SessionRedisDownTest` | 1, 4, 3 |
-| `WebSessionFilterTest`, `WorkspaceBindingTest` | 36, 9 |
-| `OperatorSignInTest`, `SessionCreationTest`, `SessionReplacedEventTest` | 38, 15, 8 |
+No failures or errors in the selected suites.
 
 ## Notes
-No targeted case took over five seconds. Counts distinguish the four direct panel checks from shared service regression tests. No Jira App test is counted as triage coverage.
+Counts include the shared service and controller suites once. No Jira App tests are counted. Spring started the web test context successfully. Classpath and agent-loading warnings had no effect on the result.
 
-The review uses the checked-out source and the supplied feature scope. No Git operation or independent CI lookup was performed.
+No individual test exceeded five seconds. The local run covered the requested backend classes only. The full suite and JaCoCo verify profile were outside this run. CI results were not inspected.

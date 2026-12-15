@@ -2,44 +2,44 @@
 module: triage
 feature: issue-assist-panel-service
 task: 12
-verdict: fail
-attempt: 1
+verdict: pass
+attempt: 2
 date: 2026-12-15
 reviewer: "OpenAI Codex gpt-6.3-astra"
 iteration: 1
 ---
 
-# Review: triage — Task 12: Issue Assist panel service (triage portion of KAN-554)
+# Review: triage — Task 12: Issue Assist panel service (KAN-554 part 1, triage)
 
 ## Summary
-The triage portion associated with `cc84f99e` (PR #550) supplies the read-only projection for KAN-554 part 1. Task 12 explicitly defers actions to later parts. The approved triage spec still requires the full STORY-012 contract. Even within part 1, a hidden or missing result can surface as a transaction failure, and the prior Ask flag can be lost. The Jira App implementation is outside this verdict.
+BUG-473 and BUG-474 are fixed in `39860991`. A hidden or missing result now returns an empty Optional and the read transaction commits. The panel reads the stored Ask flag even when ASSIST_OFF wins classification.
+
+This verdict covers the triage portion of `cc84f99e` and the fixes to `detail` and `detailPath`. It applies the Task 12 part 1 scope (`iteration-1/tasks.md:289–314`) and the BUG-472 decision accepting the signed-in principal and reduced projection. The remaining STORY-012 contract and Jira App implementation are outside this verdict.
 
 ## Criteria
 
 | Criterion | Result | Detail |
 |-----------|--------|--------|
-| Functionality | fail | **AC-012.1 MISSING in part.** The Spring bean exposes a principal-based lookup and a detail path. The projection includes the first COMMENTED time, comment id, confidence, a Ticket id only if present among visible Ticket sources, and a reason-derived flag. It omits the full AC-009.4 detail, both account-specific flags and the actions. **AC-012.2 MISSING in part.** The lookup delegates to web visibility, but the empty-result path is unsafe across the two transaction proxies. Action checks and refusal mapping are absent. **AC-012.3 passes.** `IssueAssistPanelImpl.java:58–59` encodes one UTF-8 path segment. The test checks both space and slash. |
-| Completeness | fail | The iteration plan at `tasks.md:289–311` scopes the actions to later parts and calls for an account-id lookup. The interface takes a TSolveUser, with no account lookup in the bean. KAN-554 part 1 does not revise triage spec lines 187–189. The reduced contract and its tests cannot close the full story. |
-| Correctness | fail | Four panel and 17 shared service tests passed. `IssueAssistPanelImplTest.java:43–54` constructs the implementation directly with a mock, bypassing transaction advice. Lines 57–93 exercise visible and restricted sources, optional comment data and encoding. There is no disagreement case between the stored Ask flag and classification. |
-| Integration | fail | The web service enforces visibility before the second record read. Only a matching visible TICKET can expose its id, and the absent SourceTicketAccess provider defaults to no openable Tickets. No sensitive logging appears in the panel bean. The outer read transaction and the unchecked web 404 conflict. The current interface also cannot serve a consumer written against the specified account-id contract. |
+| Functionality | pass | **AC-012.1 (part 1)** passes. `IssueAssistPanelImpl.java:17–46,54–56` projects the first COMMENTED timestamp, stored comment id, confidence, a best Ticket id only for a matching visible TICKET, and `askedFirst` from the row. `SuggestionResultRecord.java:76–84,148–158` maps the tracker’s fields read-only. Changeset `087-tracker-issue-answers.sql:9` defines `asked_before`. **AC-012.3** passes. Lines 49–52 of the panel implementation encode the key as one UTF-8 path segment. The test checks space and slash. |
+| Completeness | pass | **AC-012.2 (detail)** passes. `IssueAssistServiceImpl.java:143–157` shares the same visibility predicate and key lookup between web and panel. Only the web method converts absence to 404 MSG04. The panel returns empty for hidden and missing keys. All three part 1 criteria have behavior tests. The account-id overload, extended detail flags, duplicate and wrong-mark operations and refusal mapping remain outside this decision under BUG-472. |
+| Correctness | pass | **BUG-473** passes. `IssueAssistServiceImplTest.java:223–253` verifies no second unscoped lookup and exercises both empty outcomes through Spring transaction proxies. The mocked JDBC connection commits and no source or timeline calls follow. **BUG-474** passes. `IssueAssistPanelImplTest.java:74–81` checks both stored boolean values with the same ASSIST_OFF reason. Lines 49–72 and 83–102 cover the projection, missing data, encoding and restricted Ticket. |
+| Integration | pass | `IssueAssistLookup.java:8–12` carries the checked row and its web detail together. Both services use read-only transactions. No web exception crosses the shared lookup for absence. `SuggestionResultRecordRepository.java:73–79` combines Project and reporter visibility. The panel exposes no restricted Ticket id, performs no write and logs no issue text. `IssueAssistPanelReader.java:44` calls the principal-based method. All ten web controller regression cases passed. |
 
 ## Traceability
 `bun harnessclaude/hooks/sdd.ts trace triage STORY-012` exited 0.
 
 ```
   ✓ AC-012.1  backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java
-  ✓ AC-012.2  backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java
+  ✓ AC-012.2  backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java, backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistServiceImplTest.java
   ✓ AC-012.3  backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistPanelImplTest.java
   ! ids in tests but not in the spec: AC-004.5
 trace triage (STORY-012): 3/3 acceptance criteria have a test
 ```
 
-All three IDs occur in the panel test. AC-012.1 and AC-012.2 have only partial behavior checks. No test invokes the account-id contract, verifies the full result and both flags, or exercises panel actions and their refusals. The AC-004.5 warning comes from a fe-foundation reference in `frontend/src/features/triage/pages/TriageHistoryPage.test.tsx:10`.
+All three IDs have behavior checks within the agreed part 1 scope. No MISSING finding. BUG-472 is Won’t fix by decision. This result does not certify the later STORY-012 actions or extended response. The AC-004.5 warning refers to fe-foundation in `frontend/src/features/triage/pages/TriageHistoryPage.test.tsx:10` and falls outside this review.
 
 ## Issues
-1. **Critical · BUG-473 · AC-012.2.** `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistPanelImpl.java:34–42` catches `NotFoundException` inside a read-only transaction. `IssueAssistServiceImpl.java:143–148` joins it and throws the unchecked exception for a missing or invisible key. The inner Spring interceptor marks the shared transaction rollback-only before the catch. Completion can throw `UnexpectedRollbackException` instead of delivering `Optional.empty()`. The separate `orElseThrow()` also fails if the row disappears between reads. Extract a shared visibility lookup that returns an Optional and builds the projection from the same row. Translate absence to 404 only at the web boundary. Test missing and hidden keys through Spring proxies with no surrounding test transaction.
-2. **Critical · BUG-472 · MISSING AC-012.1 and AC-012.2 behavior.** `backend/src/main/java/vn/tsolve/triage/service/IssueAssistPanel.java:8–14` and `triage/dto/PanelDetail.java:12–13` omit `detail(issueKey, accountId)`, the AC-009.4 result, `duplicateOpen`, `markedWrong`, `confirmDuplicate`, `dismissDuplicate`, `markWrong` and `wrongReasons`. No panel action applies the specified Resolver, duplicate, mark, validation or refusal rules. Load the active account by id (check `DirectoryAccount.active()` explicitly) and implement the lookup and full result, reuse the web checks at `IssueAssistServiceImpl.java:182–211` and `WrongMarkServiceImpl.java:53–89` and preserve status and message code in `IssueAssistRefusedException`. Add panel behavior tests for each operation and refusal. If parts 2 and 3 remain deferred, formally split the triage spec before evaluating part 1 as complete.
-3. **Medium · BUG-474 · part 1 mapping.** `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistPanelImpl.java:54` infers `askedFirst` from the winning reason. T4 gives ASSIST_OFF precedence even when `asked_before` is true. Changeset `087-tracker-issue-answers.sql:9` supplies the flag required by Task 12. Map it read-only and test a true flag with ASSIST_OFF.
+1. **Informational · Ticket visibility dependency.** `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java:298–303` defaults to an empty openable set. No production `SourceTicketAccess` provider was found, so `IssueAssistPanelImpl.java:35–46` currently returns a null best Ticket id even for a viewer who could otherwise open it. This is the planned TP3 fallback. When the ticket-repository provider lands, wire it to the port and exercise one permitted and one restricted Ticket through the panel. Keep the current default for absent providers.
 
 ## Test Report
-`mvn -q test -Dtest='IssueAssistPanelImplTest,IssueAssistServiceImplTest'` in `backend/` exited 0. 21 passed (4 panel, 17 shared web service), 0 failures, 0 errors, 0 skipped. All 10 `IssueAssistControllerTest` regression cases also passed in the wider run. No AC is IT-only. There is no panel IT. `IssueAssistQueryIT` covers underlying web visibility and `SuggestionWrongMarkRepositoryIT` covers web mark persistence. Neither exercises the panel transaction or its missing actions. The broader `mvn -q test` run had 151 Docker setup errors outside triage, with all 102 triage-package cases passing. See the [test report](task-12-issue-assist-panel-service-test-report.md).
+`mvn -q test -Dtest='IssueAssistPanelImplTest,IssueAssistServiceImplTest,IssueAssistControllerTest'` in `backend/` exited 0. 36 passed (6 panel, 20 shared service and 10 controller), 0 failures, 0 errors, 0 skipped. No part 1 AC is IT-only. Docker was unavailable. `IssueAssistQueryIT` covers the underlying visibility query, and there is no dedicated panel IT. See the [test report](task-12-issue-assist-panel-service-test-report.md).

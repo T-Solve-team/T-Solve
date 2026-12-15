@@ -3418,3 +3418,5 @@
 {"ts":"2026-12-15T13:32:28.864Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":"evaluating","to":"fixing"}
 {"ts":"2026-12-15T13:41:57.775Z","type":"feature-status","module":"triage","feature":"issue-classification","from":"fixing","to":"evaluating"}
 {"ts":"2026-12-15T13:41:58.057Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-15T13:48:32.415Z","type":"feature-status","module":"triage","feature":"issue-classification","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T13:48:33.065Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":"evaluating","to":"passing"}
