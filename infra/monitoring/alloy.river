@@ -12,9 +12,10 @@ prometheus.scrape "redis" {
 // PostgreSQL: two checks, told apart by the `instance` label (pg_up{instance="server"|"jobs"}). The password sits in the
 // URL, so it must be URL-safe (hex, as `openssl rand -hex 32` makes it).
 // "server": the monitoring role (PG_MONITOR_USER, with pg_monitor, see infra/README.md section 13) on the `postgres`
-// database, so a jobs database that refuses connections does not look like a server outage.
+// database, so a jobs database that refuses connections does not look like a server outage. compose.monitoring.yml
+// renders an empty PG_MONITOR_USER when no monitoring role is set; it then pairs with POSTGRES_PASSWORD, so the user is `postgres`.
 prometheus.exporter.postgres "server" {
-  data_source_names = ["postgresql://" + sys.env("PG_MONITOR_USER") + ":" + sys.env("PG_MONITOR_PASSWORD") + "@db:5432/postgres?sslmode=disable"]
+  data_source_names = ["postgresql://" + coalesce(sys.env("PG_MONITOR_USER"), "postgres") + ":" + sys.env("PG_MONITOR_PASSWORD") + "@db:5432/postgres?sslmode=disable"]
 }
 
 // "jobs": the jobs user on its own database. Only pg_up is used from it. The cluster-wide series are stored twice (KAN-273

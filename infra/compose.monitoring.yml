@@ -47,11 +47,14 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in the env file}
       # PostgreSQL server check: the monitoring role (infra/README.md section 13). Both PG_MONITOR_USER and
-      # PG_MONITOR_PASSWORD set: used as given. Both empty: the `postgres` superuser, which only a server that has not
-      # created the role yet should rely on. One without the other stops here with an error (a user with the superuser's
-      # password, or the reverse, would only fail to log in and raise a false "Service down: postgresql").
-      PG_MONITOR_USER: ${PG_MONITOR_USER:-${PG_MONITOR_PASSWORD:+${PG_MONITOR_USER:?set PG_MONITOR_USER together with PG_MONITOR_PASSWORD}}postgres}
-      PG_MONITOR_PASSWORD: ${PG_MONITOR_PASSWORD:-${PG_MONITOR_USER:+${PG_MONITOR_PASSWORD:?set PG_MONITOR_PASSWORD together with PG_MONITOR_USER}}${POSTGRES_PASSWORD}}
+      # PG_MONITOR_PASSWORD set: used as given. Both empty: the user renders empty and alloy.river turns it into
+      # `postgres`, paired with POSTGRES_PASSWORD (the superuser, which only a server that has not created the role yet
+      # should rely on). Both values are keyed off the password, so a monitoring user is never paired with the
+      # superuser password. Compose does not reject a half-set pair (a `:?` nested in a default is evaluated eagerly on
+      # Compose 2.38, so it cannot express "only when half-set"): `db-init` and README step 4 do, and on CD
+      # (`--no-deps`) a half-set pair falls back to the superuser pair here.
+      PG_MONITOR_USER: ${PG_MONITOR_PASSWORD:+${PG_MONITOR_USER}}
+      PG_MONITOR_PASSWORD: ${PG_MONITOR_PASSWORD:-${POSTGRES_PASSWORD}}
       # PostgreSQL jobs check: the jobs user on the jobs database.
       JOBS_DB_NAME: ${JOBS_DB_NAME:-tsolve_staging_jobs}
       JOBS_DB_USER: ${JOBS_DB_USER:?set JOBS_DB_USER in the env file}

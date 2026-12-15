@@ -565,8 +565,8 @@ published).
    - `GRAFANA_ALERT_WEBHOOK_URL` (your Discord webhook URL, or empty if no channel is configured yet)
    - `PG_MONITOR_USER` and `PG_MONITOR_PASSWORD` (the role of step 4): both empty until step 4 creates the role, then
      both set together. A half-set pair makes `db-init` exit 1, which keeps keycloak, backend and worker from starting
-     on a plain `dc up` (CD uses `--no-deps`, so it is not affected), and it stops the monitoring `compose up` with an
-     error. Both empty or both set.
+     on a plain `dc up` (CD uses `--no-deps`, so it is not affected). The monitoring `compose up` does not reject it:
+     Alloy then falls back to the superuser pair. Both empty or both set.
 2. **Start the monitoring stack** on the VPS, after the deploy, in `/srv/tsolve/src`. CD does not start or update these
    services: run the same command again after a change to `compose.monitoring.yml` or `monitoring/`.
 

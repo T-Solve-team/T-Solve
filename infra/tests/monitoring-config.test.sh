@@ -240,30 +240,44 @@ STAGING_USER="$(tr -d '\r' <infra/staging.env.example | grep '^PG_MONITOR_USER='
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="review B1 alloy never connects as PG_MONITOR_USER without a PG_MONITOR_PASSWORD; both set are used, both empty fall back"
+NAME="review B1 alloy gets the set pair, falls back to the superuser pair when both are empty, and never pairs another user with the superuser password"
 DETAIL=""
-# Renders the overlay with the given values and prints what Alloy would get: "user|password".
+# Outcome checks only, on the rendered Alloy env (any expression shape passes). The half-set error is NOT raised by
+# compose (a nested `:?` is evaluated eagerly on Compose 2.38.2); the init script and README step 4 reject it.
+# Prints "user|password", or "compose-failed: ..." when `docker compose config` exits non-zero.
 alloy_pg() { # alloy_pg MONITOR_USER MONITOR_PASSWORD
   local rendered
   rendered="$(env PG_MONITOR_USER="$1" PG_MONITOR_PASSWORD="$2" POSTGRES_PASSWORD=super-secret REDIS_PASSWORD=x \
     JOBS_DB_USER=x JOBS_DB_PASSWORD=x GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x \
     docker compose -f "$COMPOSE" config 2>&1)" || {
-    echo "compose config failed: ${rendered:0:300}"
+    echo "compose-failed: ${rendered:0:200}"
     return
   }
   printf '%s\n' "$rendered" | docker run --rm -i "$YQ_IMAGE" \
     '.services.alloy.environment | .PG_MONITOR_USER + "|" + .PG_MONITOR_PASSWORD' | tr -d '\r'
 }
-# a user without a password must not be used: Alloy keeps the superuser pair, or sends no user
-GOT="$(alloy_pg tsolve_monitor "")"
-[[ "${GOT%%|*}" != tsolve_monitor ]] ||
-  DETAIL+=" [PG_MONITOR_USER=tsolve_monitor with an empty PG_MONITOR_PASSWORD: Alloy must not connect as that user, got '$GOT' (user|password)]"
 # both set: Alloy uses them
 GOT="$(alloy_pg tsolve_monitor monitor-secret)"
-[[ "$GOT" == tsolve_monitor\|monitor-secret ]] || DETAIL+=" [both set: expected 'tsolve_monitor|monitor-secret', got user '${GOT%%|*}']"
-# both empty: the superuser fallback
+[[ "$GOT" == tsolve_monitor\|monitor-secret ]] ||
+  DETAIL+=" [both set: expected 'tsolve_monitor|monitor-secret' (user|password), got '$GOT']"
+# both empty: the superuser pair (an empty user is allowed: Alloy/Postgres then default it)
 GOT="$(alloy_pg "" "")"
-[[ "$GOT" == postgres\|super-secret ]] || DETAIL+=" [both empty: expected the superuser pair 'postgres|<POSTGRES_PASSWORD>', got user '${GOT%%|*}']"
+case "$GOT" in
+  postgres\|super-secret | \|super-secret) ;;
+  *) DETAIL+=" [both empty: expected 'postgres|<POSTGRES_PASSWORD>' (or an empty user), got '$GOT']" ;;
+esac
+# half set (user only, password only): a compose error is fine; if it renders, the superuser password must only
+# be paired with the superuser (or an empty user)
+for CASE in "tsolve_monitor||user only" "|monitor-secret|password only"; do
+  IFS='|' read -r U P LABEL <<<"$CASE"
+  GOT="$(alloy_pg "$U" "$P")"
+  [[ "$GOT" == compose-failed:* ]] && continue
+  RUSER="${GOT%%|*}"
+  RPASS="${GOT#*|}"
+  if [[ "$RPASS" == super-secret && "$RUSER" != postgres && -n "$RUSER" ]]; then
+    DETAIL+=" [$LABEL: Alloy pairs user '$RUSER' with the superuser password (got '$GOT')]"
+  fi
+done
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
