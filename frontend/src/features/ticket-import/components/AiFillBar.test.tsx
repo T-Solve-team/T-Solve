@@ -147,6 +147,19 @@ describe('AI fill on the Import Preview', () => {
     expect(progress()).toBeNull();
   });
 
+  it('AC-018.17 AC-019.4 says that another AI fill of the Workspace is running', async () => {
+    await openPreview();
+    server.use(
+      http.post('*/api/v1/imports/previews/1/ai-fill', () => problem(409, 'MSG_NEW_IMPORT_2')),
+    );
+
+    fireEvent.click(aiFillButton());
+
+    expect(await screen.findByText(msg('MSG_NEW_IMPORT_2'))).toBeInTheDocument();
+    expect(progress()).toBeNull();
+    expect(aiFillButton()).toBeEnabled();
+  });
+
   it('AC-019.4 a rejected stop shows the message and reads the Summary again', async () => {
     const running = previewResponse({
       ...seedJiraImport(1, '00000000-0000-4000-8000-000000000101', '2026-10-01', '2026-10-15'),

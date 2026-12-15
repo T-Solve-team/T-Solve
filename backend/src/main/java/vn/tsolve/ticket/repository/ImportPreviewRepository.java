@@ -27,6 +27,19 @@ public interface ImportPreviewRepository extends JpaRepository<ImportPreview, Lo
     Optional<ImportPreview> lockByAiFillRunId(@Param("runId") UUID runId);
 
     /**
+     * Lets one Start of AI fill at a time through in this Workspace's database, until the transaction ends
+     * (AC-018.17). Taken before the lock of a preview: a Start can lock a second one.
+     */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(502, 18)", nativeQuery = true)
+    Integer lockAiFillStart();
+
+    /** The running AI fills of every other preview of the Workspace. */
+    @Query(
+            "select p.aiFillRunId from ImportPreview p where p.aiFillStatus = vn.tsolve.ticket.entity.AiFillStatus.RUNNING"
+                    + " and p.id <> :previewId")
+    List<UUID> findOtherAiFillRuns(@Param("previewId") long previewId);
+
+    /**
      * Runs with no progress since {@code before}, and runs no job picked up: those have no time of their own, so one
      * queued just now is included too.
      */

@@ -1,8 +1,10 @@
 package vn.tsolve.ticket.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +13,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +39,7 @@ import vn.tsolve.ai.dto.SolutionSections;
 import vn.tsolve.ai.service.BatchProgress;
 import vn.tsolve.ai.service.SolutionAiService;
 import vn.tsolve.common.audit.AuditService;
+import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.ticket.TicketTestDatabase;
 import vn.tsolve.ticket.dto.AiFillState;
 import vn.tsolve.ticket.dto.AiFinding;
@@ -89,6 +95,9 @@ class AiFillIT {
 
     @MockBean
     private AuditService audit;
+
+    @MockBean
+    private AiFillJobQueue queue;
 
     @Autowired
     private ImportPreviewRepository previews;
@@ -234,7 +243,7 @@ class AiFillIT {
     void startAnswersRunningAndAJobThatCannotBeQueuedStopsTheRun_AC_018_1_AC_018_10() {
         ImportPreview preview = savedPreviewWithEveryKindOfRow();
 
-        // no worker is configured here, so queueing after the commit fails
+        doThrow(new IllegalStateException("no queue")).when(queue).enqueue(any());
         ImportPreviewResponse started = aiFills.start(MANAGER, preview.getId());
 
         assertThat(started.aiFill()).isEqualTo(new AiFillState(AiFillStatus.RUNNING, 0, 3));
@@ -243,6 +252,52 @@ class AiFillIT {
                 .isEqualTo(AiFillStatus.STOPPED);
         assertThat(rows.findByIdPreviewIdAndAiFillStatus(preview.getId(), AiFillRowStatus.DRAFTING))
                 .isEmpty();
+    }
+
+    private ImportPreview savedDraftWithOneRow() {
+        ImportPreview preview = ImportPreview.jira(MANAGER, PROJECT, null, null, false, Instant.now());
+        preview.saveAsDraft(Instant.now());
+        previews.save(preview);
+        rows.save(row(preview, 1));
+        return preview;
+    }
+
+    @Test
+    void ofTwoStartsAtTheSameTimeOnlyOneIsAccepted_AC_018_17() {
+        ImportPreview first = savedDraftWithOneRow();
+        ImportPreview second = savedDraftWithOneRow();
+        List<CompletableFuture<ImportPreviewResponse>> later = new ArrayList<>();
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            aiFills.start(MANAGER, first.getId());
+            later.add(CompletableFuture.supplyAsync(() -> aiFills.start(MANAGER, second.getId())));
+            // the first start is not committed yet, so the second one cannot decide
+            assertThatThrownBy(() -> later.get(0).get(500, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+        });
+
+        assertThatThrownBy(() -> later.get(0).get(10, TimeUnit.SECONDS))
+                .cause()
+                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG_NEW_IMPORT_2"));
+        assertThat(previews.findById(first.getId()).orElseThrow().isAiFillRunning())
+                .isTrue();
+        assertThat(previews.findById(second.getId()).orElseThrow().getAiFillStatus())
+                .isNull();
+    }
+
+    @Test
+    void aStartEndsAStalledRunOfAnotherPreview_AC_018_18() {
+        savedDraft(UUID.randomUUID(), Instant.now().minusSeconds(7200), null);
+        ImportPreview stalled = previews.findAll().get(0);
+        ImportPreview next = savedDraftWithOneRow();
+
+        aiFills.start(MANAGER, next.getId());
+
+        assertThat(previews.findById(stalled.getId()).orElseThrow().getAiFillStatus())
+                .isEqualTo(AiFillStatus.STOPPED);
+        assertThat(previews.findById(next.getId()).orElseThrow().isAiFillRunning())
+                .isTrue();
     }
 
     /** A started run over rows 1 to 3 of a Jira preview, as Start commits it. */

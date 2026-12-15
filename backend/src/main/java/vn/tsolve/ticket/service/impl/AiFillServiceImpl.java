@@ -74,6 +74,7 @@ public class AiFillServiceImpl implements AiFillService {
     @Override
     @Transactional
     public ImportPreviewResponse start(String user, long previewId) {
+        previews.lockAiFillStart();
         ImportPreview preview = locked(user, previewId);
         if (preview.getImportType() != ImportType.WITHOUT_SOLUTION || preview.isAiFillRunning()) {
             throw new BusinessRuleException("MSG06", Map.of());
@@ -82,6 +83,7 @@ public class AiFillServiceImpl implements AiFillService {
         if (rows.isEmpty()) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
+        endStalledOrReject(previewId);
         rows.forEach(ImportPreviewRow::markDrafting);
         UUID runId = UUID.randomUUID();
         preview.startAiFill(runId, rows.size());
@@ -140,6 +142,25 @@ public class AiFillServiceImpl implements AiFillService {
                         "A stuck AI fill could not be stopped: {}",
                         failure.getClass().getSimpleName());
             }
+        }
+    }
+
+    /** One AI fill per Workspace (AC-018.17); a run whose job died must not keep the others out (AC-018.18). */
+    private void endStalledOrReject(long previewId) {
+        Instant before = Instant.now(clock).minus(STUCK_AFTER);
+        for (UUID runId : previews.findOtherAiFillRuns(previewId)) {
+            ImportPreview other = previews.lockByAiFillRunId(runId)
+                    .filter(ImportPreview::isAiFillRunning)
+                    .orElse(null);
+            if (other == null) {
+                continue;
+            }
+            if (other.getAiFillUpdatedAt() == null
+                    || !other.getAiFillUpdatedAt().isBefore(before)) {
+                throw new BusinessRuleException("MSG_NEW_IMPORT_2", Map.of());
+            }
+            end(other, previewRows, AiFillStatus.STOPPED);
+            log.warn("AI fill ended early for preview {}: no progress", other.getId());
         }
     }
 

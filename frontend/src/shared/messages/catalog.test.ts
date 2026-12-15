@@ -148,6 +148,7 @@ describe('message catalog', () => {
       'MSG06',
       'MSG33',
       'MSG69',
+      'MSG_NEW_IMPORT_2',
     ]);
     expect(levels.filter(([, level]) => level !== 'error' && level !== 'success')).toEqual([]);
   });
@@ -194,6 +195,14 @@ describe('message catalog', () => {
     expect(entry('MSG_NEW_IMPORT_1')).toEqual({
       type: 'confirm',
       text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+    });
+  });
+
+  it('AC-018.17 holds MSG_NEW_IMPORT_2 with the spec text as an error toast', () => {
+    expect(entry('MSG_NEW_IMPORT_2')).toEqual({
+      type: 'toast',
+      level: 'error',
+      text: 'Another AI fill is running in this Workspace. Try again when it has finished.',
     });
   });
 
@@ -277,6 +286,8 @@ describe('message catalog', () => {
       'MSG_NEW_7',
       // import-ticket-list STORY-019: before Confirm or Finish with AI drafts not opened.
       'MSG_NEW_IMPORT_1',
+      // import-ticket-list STORY-018: another AI fill runs in the Workspace.
+      'MSG_NEW_IMPORT_2',
       'MSG_NEW_IDENTITY_1',
       'MSG_NEW_IDENTITY_2',
       // ticket-review STORY-015: AI check.

@@ -329,6 +329,12 @@ export const MESSAGES = {
     type: 'confirm',
     text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
   },
+  /** Provisional key (import-ticket-list STORY-018) until System_Messages numbers it: one AI fill per Workspace. */
+  MSG_NEW_IMPORT_2: {
+    type: 'toast',
+    level: 'error',
+    text: 'Another AI fill is running in this Workspace. Try again when it has finished.',
+  },
   /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
   MSG144: {
     type: 'inline',

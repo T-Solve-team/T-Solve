@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,8 +23,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -182,6 +186,77 @@ class AiFillServiceImplTest {
         assertRejected(() -> service.start(PM, ID), BusinessRuleException.class, "MSG06");
         assertThat(preview.isAiFillRun(run)).isTrue();
         assertThat(eligible.get(0).getAiFillStatus()).isNull();
+    }
+
+    /** The AI fill of another preview of the Workspace, with two Drafting rows. */
+    private ImportPreview otherRun(Instant progressAt) {
+        ImportPreview other = ImportPreview.jira("other@company.vn", PROJECT, null, null, false, Instant.EPOCH);
+        ReflectionTestUtils.setField(other, "id", 7L);
+        UUID run = UUID.randomUUID();
+        other.startAiFill(run, 2);
+        if (progressAt != null) {
+            other.aiFillPickedUp(progressAt);
+        }
+        when(previews.findOtherAiFillRuns(ID)).thenReturn(List.of(run));
+        when(previews.lockByAiFillRunId(run)).thenReturn(Optional.of(other));
+        return other;
+    }
+
+    static List<Instant> progressThatStillBlocks() {
+        // null: queued, no job picked it up yet
+        return Arrays.asList(null, NOW, NOW.minusSeconds(3600));
+    }
+
+    @ParameterizedTest
+    @MethodSource("progressThatStillBlocks")
+    void startRejectsWhileAnotherPreviewOfTheWorkspaceRuns_AC_018_17(Instant progressAt) {
+        ImportPreview other = otherRun(progressAt);
+        List<ImportPreviewRow> eligible = needsSolutionRows(1);
+        eligible(eligible);
+
+        assertRejected(() -> service.start(PM, ID), BusinessRuleException.class, "MSG_NEW_IMPORT_2");
+        assertThat(preview.getAiFillStatus()).isNull();
+        assertThat(eligible.get(0).getAiFillStatus()).isNull();
+        assertThat(other.isAiFillRunning()).isTrue();
+    }
+
+    @Test
+    void startTakesTheWorkspaceLockBeforeThePreviewLock_AC_018_17() {
+        eligible(needsSolutionRows(1));
+
+        service.start(PM, ID);
+
+        // the other way round two starts could wait for each other
+        InOrder order = inOrder(previews);
+        order.verify(previews).lockAiFillStart();
+        order.verify(previews).lockByIdAndOwner(ID, PM);
+        order.verify(previews).findOtherAiFillRuns(ID);
+    }
+
+    @Test
+    void startGoesOnWhenTheOtherRunHasJustEnded_AC_018_17() {
+        otherRun(NOW).finishAiFill(AiFillStatus.DONE);
+        eligible(needsSolutionRows(1));
+
+        service.start(PM, ID);
+
+        assertThat(preview.isAiFillRunning()).isTrue();
+    }
+
+    @Test
+    void startEndsAnotherRunWithoutProgressForAnHour_AC_018_18() {
+        ImportPreview other = otherRun(NOW.minusSeconds(3601));
+        List<ImportPreviewRow> drafting = needsSolutionRows(2);
+        drafting.forEach(ImportPreviewRow::markDrafting);
+        when(rows.findByIdPreviewIdAndAiFillStatus(7L, AiFillRowStatus.DRAFTING))
+                .thenReturn(drafting);
+        eligible(needsSolutionRows(1));
+
+        service.start(PM, ID);
+
+        assertThat(other.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
+        assertThat(drafting).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
+        assertThat(preview.isAiFillRunning()).isTrue();
     }
 
     @Test
