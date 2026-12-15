@@ -48,6 +48,7 @@ class OllamaHttp {
     private final RestClient embedClient;
     private final Semaphore slots;
     private final Duration permitWait;
+    private final Duration batchPermitWait;
     private final MeterRegistry meterRegistry;
 
     @Autowired
@@ -58,6 +59,7 @@ class OllamaHttp {
             @Value("${AI_EMBED_TIMEOUT:10s}") String embedTimeout,
             @Value("${AI_MAX_CONCURRENT:2}") int maxConcurrent,
             @Value("${AI_PERMIT_WAIT:1s}") String permitWait,
+            @Value("${AI_BATCH_PERMIT_WAIT:5m}") String batchPermitWait,
             MeterRegistry meterRegistry) {
         this(
                 baseUrl,
@@ -66,6 +68,7 @@ class OllamaHttp {
                 DurationStyle.detectAndParse(embedTimeout),
                 maxConcurrent,
                 DurationStyle.detectAndParse(permitWait),
+                DurationStyle.detectAndParse(batchPermitWait),
                 meterRegistry);
     }
 
@@ -76,6 +79,7 @@ class OllamaHttp {
             Duration embedTimeout,
             int maxConcurrent,
             Duration permitWait,
+            Duration batchPermitWait,
             MeterRegistry meterRegistry) {
         String url = required("OLLAMA_BASE_URL", baseUrl);
         if (maxConcurrent <= 0) {
@@ -85,6 +89,7 @@ class OllamaHttp {
         this.embedClient = client(url, connectTimeout, embedTimeout);
         this.slots = new Semaphore(maxConcurrent);
         this.permitWait = permitWait;
+        this.batchPermitWait = batchPermitWait;
         this.meterRegistry = meterRegistry;
     }
 
@@ -109,12 +114,21 @@ class OllamaHttp {
     }
 
     <T> T post(Operation operation, String model, Object body, Function<JsonNode, T> parse) {
+        return post(operation, model, body, parse, permitWait);
+    }
+
+    /** {@link #post} that waits up to {@code AI_BATCH_PERMIT_WAIT} for a free slot (AC-009.8). */
+    <T> T postInBatch(Operation operation, String model, Object body, Function<JsonNode, T> parse) {
+        return post(operation, model, body, parse, batchPermitWait);
+    }
+
+    private <T> T post(Operation operation, String model, Object body, Function<JsonNode, T> parse, Duration slotWait) {
         String op = operation.name().toLowerCase(Locale.ROOT);
         long started = System.nanoTime();
         boolean acquired = false;
         boolean succeeded = false;
         try {
-            acquired = slots.tryAcquire(permitWait.toMillis(), TimeUnit.MILLISECONDS);
+            acquired = slots.tryAcquire(slotWait.toMillis(), TimeUnit.MILLISECONDS);
             if (!acquired) {
                 throw new BusyException();
             }

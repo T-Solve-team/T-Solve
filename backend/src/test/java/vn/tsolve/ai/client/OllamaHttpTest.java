@@ -37,6 +37,7 @@ import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 class OllamaHttpTest {
 
     private static final Map<String, Object> BODY = Map.of("model", "m", "prompt", "SECRET-PROMPT-TEXT");
+    private static final Duration BATCH_WAIT = Duration.ofSeconds(5);
     private static final String AI_CALLS = "tsolve_ai_calls";
 
     private final WireMockServer ollama = new WireMockServer(options().dynamicPort());
@@ -56,7 +57,14 @@ class OllamaHttpTest {
 
     private OllamaHttp http(Duration chatTimeout, Duration embedTimeout, int maxConcurrent, Duration permitWait) {
         return new OllamaHttp(
-                ollama.baseUrl(), Duration.ofSeconds(2), chatTimeout, embedTimeout, maxConcurrent, permitWait, meters);
+                ollama.baseUrl(),
+                Duration.ofSeconds(2),
+                chatTimeout,
+                embedTimeout,
+                maxConcurrent,
+                permitWait,
+                BATCH_WAIT,
+                meters);
     }
 
     private OllamaHttp http() {
@@ -171,6 +179,7 @@ class OllamaHttpTest {
                 Duration.ofSeconds(5),
                 2,
                 Duration.ofSeconds(1),
+                BATCH_WAIT,
                 meters);
 
         long started = System.nanoTime();
@@ -252,6 +261,47 @@ class OllamaHttpTest {
                 .isBetween(Duration.ofMillis(150), Duration.ofMillis(1000));
         assertThat(chatRequests()).isEqualTo(2);
         CompletableFuture.allOf(first, second).get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    @DisplayName("AC-009.8 / edge 46 a batch call waits past AI_PERMIT_WAIT for a slot and then succeeds")
+    void batchCallWaitsForASlot() throws Exception {
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}").withFixedDelay(1000)));
+        OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 1, Duration.ofMillis(100));
+        CompletableFuture<?> first = CompletableFuture.runAsync(() -> http.post(Operation.CHAT, "m", BODY));
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (chatRequests() < 1 && System.nanoTime() < deadline) Thread.sleep(20);
+
+        assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
+        assertThat(http.postInBatch(Operation.CHAT, "m", BODY, answer -> answer)
+                        .path("ok")
+                        .asBoolean())
+                .isTrue();
+        first.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    @DisplayName("AC-009.8 / edge 47 a batch call fails when no slot frees within AI_BATCH_PERMIT_WAIT")
+    void batchCallFailsAfterItsWait() {
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{}")));
+        OllamaHttp http = new OllamaHttp(
+                ollama.baseUrl(),
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(5),
+                1,
+                Duration.ZERO,
+                Duration.ofMillis(200),
+                meters);
+
+        // The outer call still holds the only slot while parsing its answer.
+        http.post(Operation.CHAT, "m", BODY, answer -> {
+            assertThatThrownBy(() -> http.postInBatch(Operation.CHAT, "m", BODY, batch -> batch))
+                    .isInstanceOf(AiUnavailableException.class);
+            return answer;
+        });
+
+        assertThat(chatRequests()).isEqualTo(1);
     }
 
     @Test
