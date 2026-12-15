@@ -382,3 +382,5 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-7-provisioning-and-bootstrap.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-1-local-data-plane-pr2-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-1-local-data-plane-pr2-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-8a-invitation-job-queue.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-8a-invitation-job-queue-review.md |
