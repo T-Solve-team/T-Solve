@@ -153,7 +153,8 @@ SQL
 # 4b. Monitoring role for Alloy's PostgreSQL server check (KAN-273): login, no write rights, the predefined pg_monitor
 # role, and CONNECT on `postgres` (the check connects there, so a jobs database that refuses connections does not look
 # like a server outage). Created only when PG_MONITOR_USER and PG_MONITOR_PASSWORD are both set (both empty: no role, and
-# Alloy uses the superuser; one without the other makes this script exit 1, the same rule as compose.monitoring.yml).
+# Alloy uses the superuser; one without the other makes this script exit 1; compose.monitoring.yml does not refuse it,
+# Alloy then falls back to the superuser pair).
 # db-init reruns on every plain `dc up`, so the role appears then once both values are in .env; infra/README.md
 # section 13 has the same statements to run by hand sooner.
 if [ -n "${PG_MONITOR_USER:-}" ] || [ -n "${PG_MONITOR_PASSWORD:-}" ]; then

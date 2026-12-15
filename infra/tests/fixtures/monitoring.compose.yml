@@ -89,6 +89,15 @@ services:
       METRICS_TOKEN: ${GARAGE_METRICS_TOKEN}
   webhook-sink: *stub
 
+  # PR C, edge 137: writes one known line to stdout every 2 s; Alloy must carry it to Loki.
+  log-emitter:
+    image: python:3.13-alpine
+    command:
+      - sh
+      - -c
+      - while true; do echo "edge137-log-line-from-the-emitter $$(date +%s)"; sleep 2; done
+    networks: [tsolve]
+
   redis:
     image: redis:7.4-alpine
     command:

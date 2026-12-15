@@ -33,8 +33,11 @@ NAME_JOBS='AC-014.8 refused jobs database connections and a simulated backup fai
 NAME_MEMORY='edge 45 a full redis fails writes and the memory alert fires'
 NAME_WORKER='AC-016.15 stopping the worker alerts "worker down"'
 NAME_GARAGE='review S1 AC-014.8 stopping Garage alerts "Garage unreachable" (its bearer-token scrape works first)'
+# PR C
+NAME_SOURCES='AC-014.6 every target is up, and the dashboard that shows them is provisioned'
+NAME_LOGS='edge 137 a container log line reaches Loki'
 
-# Run one case only: MONITORING_ONLY=empty|targets|alert|jobs|memory|worker|garage bash infra/tests/monitoring.test.sh
+# Run one case only: MONITORING_ONLY=empty|targets|alert|jobs|memory|worker|garage|sources|logs bash infra/tests/monitoring.test.sh
 # (the stack still starts; every other case is skipped). Unset runs all of them.
 only() { [[ -z "${MONITORING_ONLY:-}" || "${MONITORING_ONLY}" == "$1" ]]; }
 
@@ -45,7 +48,7 @@ bad() {
   FAILURES=$((FAILURES + 1))
 }
 stop_all() { # the stack could not start: no test can run
-  for name in "$NAME_EMPTY" "$NAME_TARGETS" "$NAME_ALERT" "$NAME_JOBS" "$NAME_MEMORY" "$NAME_WORKER" "$NAME_GARAGE"; do bad "$name: $1"; done
+  for name in "$NAME_EMPTY" "$NAME_TARGETS" "$NAME_ALERT" "$NAME_JOBS" "$NAME_MEMORY" "$NAME_WORKER" "$NAME_GARAGE" "$NAME_SOURCES" "$NAME_LOGS"; do bad "$name: $1"; done
   echo "monitoring: $FAILURES check(s) failed"
   exit 1
 }
@@ -423,6 +426,82 @@ elif garage_test; then
 else
   bad "$NAME_GARAGE"
   dc logs --tail 20 grafana
+  dc logs --tail 20 alloy
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# PR C, AC-014.6: every source is up (backend, worker, PostgreSQL server and jobs, Redis; Garage is its own alert), and
+# the one dashboard that shows them is provisioned in Grafana from its file.
+sources_test() {
+  probe <<'PY'
+def all_up():
+    wanted = {
+        "backend": 'up{job="backend"}',
+        "worker": 'up{job="worker"}',
+        "redis": "redis_up",
+        "postgres server": 'pg_up{instance="server"}',
+        "postgres jobs": 'pg_up{instance="jobs"}',
+    }
+    seen = {}
+    for name, expression in wanted.items():
+        result = query(expression)
+        seen[name] = result[0]["value"][1] if result else None
+    return all(value == "1" for value in seen.values()), seen
+
+wait_for("backend, worker, Redis and both PostgreSQL checks up", 150, all_up)
+
+def provisioned_dashboard():
+    found = call(GRAFANA + "/api/search?type=dash-db")
+    if not found:
+        return False, "Grafana lists no dashboard"
+    full = call(GRAFANA + "/api/dashboards/uid/" + found[0]["uid"])
+    panels = full["dashboard"].get("panels", [])
+    return bool(full["meta"].get("provisioned")) and len(panels) >= 5, {
+        "title": found[0]["title"], "provisioned": full["meta"].get("provisioned"), "panels": len(panels)}
+
+wait_for("one provisioned dashboard with panels in Grafana", 120, provisioned_dashboard)
+PY
+}
+
+if ! only sources; then
+  :
+elif sources_test; then
+  pass "$NAME_SOURCES"
+else
+  bad "$NAME_SOURCES"
+  dc logs --tail 20 grafana
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# PR C, edge 137: a line a container writes (the log-emitter stub prints one every 2 s) is found in Loki. Alloy reads it
+# through the Docker socket proxy. The label that names the stream is the developer's choice, so every label Loki
+# knows is tried.
+logs_test() {
+  probe <<'PY'
+MARKER = "edge137-log-line-from-the-emitter"  # what fixtures/monitoring.compose.yml's log-emitter prints
+LOKI = "http://loki:3100"
+
+def found():
+    labels = [l for l in call(LOKI + "/loki/api/v1/labels")["data"] if not l.startswith("__")]
+    start = str(int((time.time() - 900) * 1e9))
+    for label in labels:
+        selector = '{' + label + '=~".+"} |= "' + MARKER + '"'
+        url = LOKI + "/loki/api/v1/query_range?" + urllib.parse.urlencode({"query": selector, "start": start, "limit": "5"})
+        if call(url)["data"]["result"]:
+            return True, label
+    return False, {"labels": labels}
+
+wait_for("the emitter's log line in Loki", 240, found)
+PY
+}
+
+if ! only logs; then
+  :
+elif logs_test; then
+  pass "$NAME_LOGS"
+else
+  bad "$NAME_LOGS"
+  dc logs --tail 20 loki
   dc logs --tail 20 alloy
 fi
 
