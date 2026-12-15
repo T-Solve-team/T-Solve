@@ -41,15 +41,15 @@
         "publish-preview-row": "passing",
         "apply-and-publish-popup": "passing",
         "csv-optional-sections": "passing",
-        "ai-fill-contract": "evaluating",
-        "ai-fill-schema": "evaluating",
-        "ai-fill-start-stop": "evaluating",
-        "ai-fill-job": "evaluating",
-        "ai-fill-bar": "evaluating",
-        "ai-fill-tags": "evaluating",
-        "ai-fill-unopened-warning": "evaluating"
+        "ai-fill-contract": "passing",
+        "ai-fill-schema": "passing",
+        "ai-fill-start-stop": "passing",
+        "ai-fill-job": "passing",
+        "ai-fill-bar": "fixing",
+        "ai-fill-tags": "passing",
+        "ai-fill-unopened-warning": "passing"
       },
-      "lastUpdated": "2026-12-13T20:35:03.198Z",
+      "lastUpdated": "2026-12-15T07:26:52.008Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
