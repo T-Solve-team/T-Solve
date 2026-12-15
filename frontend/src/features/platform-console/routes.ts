@@ -13,4 +13,12 @@ export const platformConsoleRoutes: RouteObject[] = [
       return { Component: PlatformConsolePage };
     },
   },
+  {
+    path: 'audit',
+    handle: { title: 'Operator Audit' },
+    lazy: async () => {
+      const { AuditPage } = await import('./pages/AuditPage');
+      return { Component: AuditPage };
+    },
+  },
 ];
