@@ -7,7 +7,6 @@ import {
   getGetImportPreviewQueryKey,
   getGetImportPreviewRowsQueryKey,
   type ApiError,
-  type ImportPreviewRowPage,
   type ImportPreviewRowSummary,
 } from '@/shared/api';
 import { formatDate, TICKET_SOURCE_LABELS } from '@/shared/lib';
@@ -99,22 +98,6 @@ function ImportPreview({ previewId }: { previewId: number }) {
     );
   }
 
-  /** AI fill can have made a selected row Valid: replacing its Solution must be asked (AC-015.5). */
-  function openFill() {
-    const statuses = new Map(
-      queryClient
-        .getQueriesData<ImportPreviewRowPage>({
-          queryKey: getGetImportPreviewRowsQueryKey(previewId),
-        })
-        .flatMap(([, page]) => page?.content ?? [])
-        .map((row) => [row.rowNo, row.status]),
-    );
-    setSelectedRows((rows) =>
-      rows.map((row) => ({ ...row, status: statuses.get(row.rowNo) ?? row.status })),
-    );
-    setIsFillOpen(true);
-  }
-
   function handleRemove() {
     remove.mutate(
       { previewId, data: { rowNumbers: selectedRowNos } },
@@ -161,7 +144,6 @@ function ImportPreview({ previewId }: { previewId: number }) {
   const canFill =
     selectedRows.length > 0 &&
     selectedRows.every((row) => row.status === 'NEEDS_SOLUTION' || row.status === 'VALID');
-  const replaceCount = selectedRows.filter((row) => row.status === 'VALID').length;
   // A row of a file without Solutions that can take a Solution opens with its sections as fields (AC-015.2).
   const isWritable =
     isWithoutSolution &&
@@ -202,7 +184,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
             {isWithoutSolution && (
               <Button
                 disabled={!canFill || remove.isPending || confirm.isPending}
-                onClick={openFill}
+                onClick={() => setIsFillOpen(true)}
               >
                 Fill solution
               </Button>
@@ -264,16 +246,8 @@ function ImportPreview({ previewId }: { previewId: number }) {
         previewId={previewId}
         rowNo={isWritable ? (previewRow?.rowNo ?? null) : null}
         rowNumbers={isFillOpen ? selectedRowNos : undefined}
-        replaceCount={isFillOpen ? replaceCount : 0}
         onSuccess={() => {
           if (isFillOpen) setSelectedRows([]);
-          else {
-            setSelectedRows((rows) =>
-              rows.map((row) =>
-                row.rowNo === previewRow?.rowNo ? { ...row, status: 'VALID' } : row,
-              ),
-            );
-          }
         }}
         onPublished={(published) =>
           // The row has left the preview, so it can no longer be unchecked in the table (BUG-349).

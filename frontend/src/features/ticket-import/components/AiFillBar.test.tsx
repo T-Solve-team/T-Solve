@@ -1,7 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { fillImportPreviewSolution, startImportPreviewAiFill } from '@/shared/api';
+import {
+  fillImportPreviewSolution,
+  getImportPreview,
+  startImportPreviewAiFill,
+} from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -190,6 +194,24 @@ describe('AI fill on the Import Preview', () => {
     expect(screen.getByRole('table', { name: 'Import rows' })).toBeInTheDocument();
   });
 
+  /** Writes the required sections in the Fill solution popup and clicks Apply. */
+  async function writeAndApply() {
+    const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
+    for (const name of ['Root cause', 'Resolution steps']) {
+      fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value: 'x' } });
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+  }
+
+  /** Records the requests that save a Solution. */
+  function recordFills() {
+    const fills: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith('/fill-solution')) fills.push(request.url);
+    });
+    return fills;
+  }
+
   it('AC-019.2 AC-015.5 Fill solution asks before it replaces the draft of a row selected earlier', async () => {
     await openPreview();
     fireEvent.click(screen.getByLabelText('Select row 1'));
@@ -199,13 +221,57 @@ describe('AI fill on the Import Preview', () => {
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('Valid'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
-    for (const name of ['Root cause', 'Resolution steps']) {
-      fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value: 'x' } });
-    }
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await writeAndApply();
 
     expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
+  });
+
+  it('AC-015.5 asks before it replaces the draft of a selected row on another page (BUG-472)', async () => {
+    seedFileWithoutSolutions();
+    const fills = recordFills();
+    await openPreview();
+    fireEvent.click(screen.getByLabelText('Select row 1'));
+    fireEvent.click(screen.getByTitle('2'));
+    await screen.findByLabelText('Select row 21');
+    fireEvent.click(aiFillButton());
+    await screen.findByText(/^AI drafting/);
+    await nextRefresh();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    await writeAndApply();
+
+    expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
+    expect(fills).toHaveLength(0);
+  });
+
+  it('AC-015.5 asks before it replaces a draft that arrived while the popup was open (BUG-472)', async () => {
+    const fills = recordFills();
+    await openPreview();
+    fireEvent.click(screen.getByLabelText('Select row 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
+    await startImportPreviewAiFill(1);
+    await getImportPreview(1); // the mock AI drafts row 1
+
+    await writeAndApply();
+
+    expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
+    expect(fills).toHaveLength(0);
+  });
+
+  it('AC-015.5 saves nothing and keeps the popup when the rows cannot be checked (BUG-472)', async () => {
+    const fills = recordFills();
+    await openPreview();
+    fireEvent.click(screen.getByLabelText('Select row 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    server.use(http.get('*/api/v1/imports/previews/1/rows', () => problem(500, 'MSG06')));
+
+    await writeAndApply();
+
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(fills).toHaveLength(0);
+    const dialog = screen.getByRole('dialog', { name: 'Import Ticket Preview' });
+    expect(within(dialog).getByRole('textbox', { name: 'Root cause' })).toHaveValue('x');
   });
 });
 

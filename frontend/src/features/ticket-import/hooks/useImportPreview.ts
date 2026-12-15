@@ -1,9 +1,10 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import {
   getGetImportPreviewQueryKey,
   getGetImportPreviewRowQueryKey,
   getGetImportPreviewRowsQueryKey,
+  getImportPreviewRows,
   getListImportDraftsQueryKey,
   useConfirmImport,
   useFillImportPreviewSolution,
@@ -80,6 +81,34 @@ export function useRemovePreviewRows(previewId: number) {
           // Without params the key is the prefix of every page's key.
           queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(previewId) }),
         ]),
+    },
+  });
+}
+
+/** The most rows the backend gives in one page. */
+const MAX_PAGE_SIZE = 100;
+
+/**
+ * How many of the selected rows already have a Solution, for MSG36 (AC-015.5). Read from the backend, not the cache:
+ * AI fill can have drafted a row on a page that is not shown (BUG-472). The popup handles its own errors.
+ */
+export function useCountSolutions(previewId: number) {
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: async (rowNumbers: number[]) => {
+      const selected = new Set(rowNumbers);
+      let count = 0;
+      for (let page = 0; ; page += 1) {
+        const rows = await getImportPreviewRows(previewId, {
+          status: 'VALID',
+          page,
+          size: MAX_PAGE_SIZE,
+        });
+        count += rows.content.filter(
+          (row) => row.status === 'VALID' && selected.has(row.rowNo),
+        ).length;
+        if (page + 1 >= rows.page.totalPages) return count;
+      }
     },
   });
 }
