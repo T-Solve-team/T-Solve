@@ -1,0 +1,339 @@
+# KAN-273 Task 25, PR B (platform AC-016.15): promtool tests of the recording rule tsolve:service_down in services.yml.
+# Run from the repository root:
+#   MSYS_NO_PATHCONV=1 docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 \
+#     test rules /m/rules/infra-test.yml /m/rules/services-test.yml
+#
+# Contract: one series tsolve:service_down per service that cannot be reached for 2 minutes, with the label `service`
+# naming it (the alert text uses it): backend, worker, postgresql, keycloak. The value is not tested (count by (service)).
+#   backend     up{job="backend"} is 0
+#   worker      up{job="worker"} is 0
+#   postgresql  pg_up{instance="server"} is 0; the jobs database (instance="jobs") is not PostgreSQL's health here
+#   keycloak    probe_success{job="keycloak"} is 0
+# A series that vanished counts as down for postgresql and keycloak (edge 130, the same anchor as Redis: Prometheus
+# itself is alive, `up` still arrives); backend and worker always have an `up` sample. So every case that is not about
+# PostgreSQL or Keycloak also feeds them healthy series (1x80 = 20 minutes), or they would be recorded as vanished.
+# Every case ends with a real outage, so a rule that does not exist yet fails instead of passing on "nothing".
+rule_files:
+  - services.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: AC-016.15 backend web process down 2 minutes
+    interval: 15s
+    input_series:
+      # up until 2m00s, scrape fails from 2m15s on
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x8 0x70'
+      - series: 'up{job="worker", instance="worker:8080"}'
+        values: '1x80'
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x80'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 2m
+        exp_samples: []
+      # 1 minute and 1 min 30 s into the outage: nothing
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m15s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m45s
+        exp_samples: []
+      # 2 min 45 s into the outage: recorded, naming the backend only
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{service="backend"}'
+            value: 1
+
+  - name: AC-016.15 a 1 minute backend outage that ends records nothing (then a real outage)
+    interval: 15s
+    input_series:
+      # down 2m15s - 3m15s, up 3m30s - 5m45s, down again from 6m00s
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x8 0x4 1x10 0x50'
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x80'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m15s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 4m
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m45s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 8m30s
+        exp_samples:
+          - labels: '{service="backend"}'
+            value: 1
+
+  - name: AC-016.15 worker down 2 minutes
+    interval: 15s
+    input_series:
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x80'
+      - series: 'up{job="worker", instance="worker:8080"}'
+        values: '1x8 0x70'
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x80'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m15s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m45s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{service="worker"}'
+            value: 1
+
+  - name: AC-016.15 postgresql down 2 minutes
+    interval: 15s
+    input_series:
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x8 0x70'
+      # the jobs database stays up
+      - series: 'pg_up{job="postgres", instance="jobs"}'
+        values: '1x80'
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x80'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m15s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m45s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{service="postgresql"}'
+            value: 1
+
+  - name: AC-016.15 a jobs database outage alone is not a postgresql service-down
+    interval: 15s
+    input_series:
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x80'
+      - series: 'pg_up{job="postgres", instance="jobs"}'
+        values: '1x8 0x70'
+      # control: the backend goes down too, so the rule file is known to work
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x8 0x70'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{service="backend"}'
+            value: 1
+
+  - name: AC-016.15 keycloak down 2 minutes
+    interval: 15s
+    input_series:
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x8 0x70'
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x80'
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m15s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m45s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{service="keycloak"}'
+            value: 1
+
+  - name: edge 130 a vanished pg_up server series counts as postgresql down (it stops arriving)
+    interval: 15s
+    input_series:
+      # up until 2m00s, then no more samples
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x8'
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x80'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 2m
+        exp_samples: []
+      # 1 min 30 s after the last sample: not 2 minutes yet
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m30s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{service="postgresql"}'
+            value: 1
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 15m
+        exp_samples:
+          - labels: '{service="postgresql"}'
+            value: 1
+
+  - name: edge 130 a vanished keycloak probe counts as keycloak down (it stops arriving)
+    interval: 15s
+    input_series:
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x8'
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x80'
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 3m30s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{service="keycloak"}'
+            value: 1
+
+  - name: edge 130 postgresql and keycloak series that never arrived count as down, a missing worker does not
+    interval: 15s
+    input_series:
+      # only the backend is scraped: no pg_up, no keycloak probe, no worker series
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{service="keycloak"}'
+            value: 1
+          - labels: '{service="postgresql"}'
+            value: 1
+
+  - name: edge 130 a just-started stack records no outage before the first pg_up and probe samples
+    interval: 15s
+    input_series:
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x80'
+      # the first samples arrive at 30 s, the last at 9m45s
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '_ _ 1x38'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '_ _ 1x38'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 15s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 45s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples: []
+      # they vanished afterwards: recorded
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 14m
+        exp_samples:
+          - labels: '{service="keycloak"}'
+            value: 1
+          - labels: '{service="postgresql"}'
+            value: 1
+
+  # Review 2 N3 (KAN-273 PR B): backend and worker have no just-started guard. On a fresh TSDB `up` is 0 while the JVM is
+  # still booting; the first sample arrives at 30 s and one 0 sample must not record "down" before 2 minutes of `up` history
+  # exist (Prometheus' own `up` is there from 0 s). They are recorded only once the outage really lasted 2 minutes.
+  - name: review2 N3 edge 134 backend and worker booting at stack start record nothing in the first 2 minutes
+    interval: 15s
+    input_series:
+      - series: 'up{job="prometheus", instance="localhost:9090"}'
+        values: '1x80'
+      # the first samples arrive at 30 s and are 0 (still booting), and stay 0
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '_ _ 0x70'
+      - series: 'up{job="worker", instance="worker:8080"}'
+        values: '_ _ 0x70'
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '1x80'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '1x80'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 30s
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 1m
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 1m45s
+        exp_samples: []
+      # control: still down 5 minutes on, so both are recorded and a missing rule file cannot pass on "nothing"
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{service="backend"}'
+            value: 1
+          - labels: '{service="worker"}'
+            value: 1
+
+  # Review S2 (KAN-273 PR B): the just-started anchor must be as long as the 2 minute window. Prometheus' own `up` is there
+  # from 0 s; the first pg_up and probe samples arrive at 75 s (a slow Alloy start, a VPS reboot). Until 2 minutes of
+  # `up` history exist, a series that has not arrived yet must not be recorded as down: at 60 s it is not.
+  - name: review S2 edge 130 first pg_up and probe samples at 75 s are not recorded as down before 2 minutes of history
+    interval: 15s
+    input_series:
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x80'
+      # the first samples arrive at 1m15s, the last at 3m15s, then they vanish
+      - series: 'pg_up{job="postgres", instance="server"}'
+        values: '_ _ _ _ _ 1x8'
+      - series: 'probe_success{job="keycloak", instance="keycloak:9000"}'
+        values: '_ _ _ _ _ 1x8'
+    promql_expr_test:
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 45s
+        exp_samples: []
+      # 15 s before the first sample: only 1 minute of `up` history, so not down yet
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 1m
+        exp_samples: []
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 1m30s
+        exp_samples: []
+      # they vanished afterwards: recorded (control, so a missing rule file cannot pass on "nothing")
+      - expr: count by (service) (tsolve:service_down)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{service="keycloak"}'
+            value: 1
+          - labels: '{service="postgresql"}'
+            value: 1

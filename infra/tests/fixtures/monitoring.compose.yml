@@ -11,9 +11,14 @@ x-stub: &stub
     - -c
     - |
       import json
+      import os
+      import threading
       from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
       received = []
+      # PORTS: the ports to listen on (default 8080). METRICS_TOKEN: when set, GET /metrics needs it as a bearer token
+      # (the stand-in of Garage's admin port 3903).
+      token = os.environ.get("METRICS_TOKEN", "")
 
       class Stub(BaseHTTPRequestHandler):
           def answer(self, code, body=b"", kind="application/json"):
@@ -27,10 +32,17 @@ x-stub: &stub
               if self.path == "/actuator/prometheus":
                   metrics = b"# TYPE stub_up gauge\nstub_up 1\n"
                   self.answer(200, metrics, "text/plain; version=0.0.4; charset=utf-8")
+              elif self.path == "/metrics":
+                  if token and self.headers.get("Authorization") != "Bearer " + token:
+                      self.answer(401)
+                  else:
+                      metrics = b"# TYPE stub_up gauge\nstub_up 1\n"
+                      self.answer(200, metrics, "text/plain; version=0.0.4; charset=utf-8")
               elif self.path == "/messages":
                   self.answer(200, json.dumps(received).encode())
-              elif self.path == "/health":
-                  self.answer(200, b"{}")
+              elif self.path.startswith("/health"):
+                  # also what a Keycloak health probe asks for (/health, /health/ready, /health/live)
+                  self.answer(200, b'{"status":"UP"}')
               else:
                   self.answer(404)
 
@@ -46,9 +58,16 @@ x-stub: &stub
           def log_message(self, *args):
               pass
 
-      ThreadingHTTPServer(("", 8080), Stub).serve_forever()
+      ports = [int(p) for p in os.environ.get("PORTS", "8080").split(",")]
+      for extra in ports[1:]:
+          threading.Thread(target=ThreadingHTTPServer(("", extra), Stub).serve_forever, daemon=True).start()
+      ThreadingHTTPServer(("", ports[0]), Stub).serve_forever()
   healthcheck:
-    test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+    test:
+      - CMD
+      - python3
+      - -c
+      - import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORTS', '8080').split(',')[0] + '/health')
     interval: 2s
     timeout: 3s
     retries: 15
@@ -57,7 +76,17 @@ x-stub: &stub
 services:
   backend: *stub
   worker: *stub
-  keycloak: *stub
+  # Keycloak's health endpoints: the management port 9000 and the HTTP port 8080 both answer /health*.
+  keycloak:
+    <<: *stub
+    environment:
+      PORTS: "9000,8080"
+  # Garage's admin port: /metrics answers only to the bearer token GARAGE_METRICS_TOKEN (401 otherwise).
+  garage:
+    <<: *stub
+    environment:
+      PORTS: "3903"
+      METRICS_TOKEN: ${GARAGE_METRICS_TOKEN}
   webhook-sink: *stub
 
   redis:
