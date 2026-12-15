@@ -57,17 +57,18 @@ Items of one wave run in parallel; "after" names the items that must be on `main
 - **Before wave 5** (Hiếu; KAN-475). Task 11a, the startup migrator, split out of Task 11: before Tasks 7 – 10 and 12
   (provisioning, KAN-255 – 257 and 260, is cut for now); it blocks the second staging Workspace `northwind` (KAN-97).
 - **Wave 5.** (8) Task 7 (7a and 7b since 06/12; WP-11 order: Task 27 first, see iteration 2), provisioning, in parallel with the rest of `identity` KAN-247 (identity Task 14) — plumbing
-  for items 9 and 10; (9) Task 8, the invitation queue; (10) Task 9, the ops script — create a Workspace by hand on
+  for items 9 and 10; (9) Task 8a, the invitation queue on the worker's web job queue, and Task 8b, the real invitation email; (10) Task 9, the ops script — create a Workspace by hand on
   staging; then Task 12, the demo seed — a second Workspace on staging.
 - **Separate lane:** the Jira App Tasks 18–21, after items 4 and 5. Not reordered: Tasks 1, 2, 11, 13–17 and 22–24.
 
 **Other modules (blockers, not tasks of this module):**
-- `identity` (KAN-247) implements `FirstAdminCreator`. `InvitationJobQueue` has a minimal implementation in `platform`
-  on JobRunr in the Jobs database (user decision, 4/11; `worker` takes the job handler over later): it is Task 8 here.
-  Task 7 declares both ports and tests with doubles in test sources only. Tasks 9, 12 and 15 start the real backend in
-  the `ops` / `seed` profile, which refuses to start without both beans (AC-013.15), so they wait for Task 8 and for
-  `identity` KAN-247.
-- `docker-compose.yml` and `.env.example` are edited by Tasks 1, 6a-2, 8, 10, 11, 14, 16 and 19 here (Tasks 8, 14 and 19 only add names to `.env.example`; Task 6a-2 only removes names), by Task 6-2 (`.env.example`, `TENANT_DB_*`) and by `identity` Task 10 (Redis
+- `identity` (KAN-247) implements `FirstAdminCreator`. `InvitationJobQueue` is implemented in `platform` on the worker's
+  `WebJobQueue` (decision of 14/12, KAN-256; the first version of 4/11 used a JobRunr storage of its own): it is Task 8a
+  here, and the real email of the job is Task 8b (`platform` owns the handler; `identity` implements a new
+  `AccountEmailLookup`). Task 7 declares both ports and tests with doubles in test sources only. Tasks 9, 12 and 15 start
+  the real backend in the `ops` / `seed` profile, which refuses to start without both beans (AC-013.15), so they wait for
+  Task 8a and for `identity` KAN-247.
+- `docker-compose.yml` and `.env.example` are edited by Tasks 1, 6a-2, 10, 11, 14, 16 and 19 here (Tasks 14 and 19 only add names to `.env.example`; Task 6a-2 only removes names), by Task 6-2 (`.env.example`, `TENANT_DB_*`) and by `identity` Task 10 (Redis
   host, session variables): rebase on each other's branch and do not overwrite another module's variable.
 - The Spring Boot bump to 3.5.x (DevOps A2) is not a task of this module.
 
@@ -1128,8 +1129,8 @@ Registry rows with the company name and `first_admin_account_id`, and the first 
 leave nothing behind.
 **Covers:** AC-013.1 (steps 1–6, the company name and the first Admin's id recorded, and the print of the address, via
 the service), AC-013.6, AC-013.11 (resolution is tested again in Task 10), AC-013.13 (`create`; its refusals are Task 7b),
-AC-013.14, AC-013.15 (the check; the real queue is Task 8), AC-013.16, AC-013.17 and AC-013.18 (with a double port; the
-real queue is Task 8), AC-013.20, AC-013.22, AC-013.23, AC-013.24, AC-001.26 (the Workspace runtime user reaches only its
+AC-013.14, AC-013.15 (the check; the real queue is Task 8a), AC-013.16, AC-013.17 and AC-013.18 (with a double port; the
+real queue is Task 8a), AC-013.20, AC-013.22, AC-013.23, AC-013.24, AC-001.26 (the Workspace runtime user reaches only its
 database), AC-001.28 (the row is written, then writes revoked), AC-001.32 (Workspace users), AC-001.35 (`company_name`
 and `first_admin_account_id` written; the columns are Task 27), AC-004.28 (no REST endpoint creates a Workspace: source
 scan).
@@ -1163,7 +1164,7 @@ and `seed` calls the service (AC-013.20, AC-004.28).
 - Modify: `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java` (`insert`, `updateStatus`)
 - Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceProvisioningIT.java`, `ProvisioningSourceScanTest.java`
 **Dependencies:** Tasks 3a, 4, 5, 6-2, 11a, 27 (the WP-11 columns); `be-foundation` Task 1. The real `FirstAdminCreator`
-(`identity`, KAN-247) and `InvitationJobQueue` (`platform`, JobRunr; Task 8) are needed from Task 9 on.
+(`identity`, KAN-247) and `InvitationJobQueue` (`platform`, on the worker's `WebJobQueue`; Task 8a) are needed from Task 9 on.
 **Estimated size:** medium
 **Done when:** `WorkspaceProvisioningIT` passes including the compensation at every step.
 
@@ -1291,55 +1292,137 @@ fresh database → bootstrap and Registry row (BUG-465); rerun → "already adop
 
 ---
 
-## Task 8: Invitation job queue: the minimal `InvitationJobQueue` on JobRunr in the Jobs database
+## Task 8a: Invitation job queue: `InvitationJobQueue` on the worker's web job queue
 
 **Story:** STORY-013, STORY-001
 **Feature:** invitation-job-queue
 **Assignee:** Trần Trung Hiếu (KAN-240; Jira sub-task KAN-256)
 **After this task you can:** (plumbing, serves Tasks 9, 12 and 15) call `WorkspaceProvisioning.create` in
-`InvitationJobQueueIT` and see, in `psql` on `tsolve_<env>_jobs`, one waiting JobRunr job that holds only the Workspace id
-and the Account id (no email), while the Registry database holds no JobRunr table.
-**Covers:** AC-013.15 (the `InvitationJobQueue` bean exists, so the `ops` and Console profiles can start with it),
-AC-013.17 (one job stored in the Jobs database after the commit, ids only; the email itself is `worker`'s), AC-013.18
-(a failed enqueue is logged without the email and does not undo the Workspace; the retry and the send are `worker`'s),
-AC-001.33 (JobRunr's tables appear in the Jobs database only; the web process connects to it as the Jobs user),
-AC-001.32 (the Jobs user is neither superuser nor `BYPASSRLS`, re-checked through the real connection).
-**Design:** Provisioning (step 7); Roles and grants (the Jobs user); Key Decisions R10, H-Q3; Configuration (`JOBS_DB_*`).
-**Description:** `JobRunrInvitationJobQueue` implements `InvitationJobQueue`: one `enqueue` of a `FirstAdminInvitationJobRequest`
-(record of the two ids; the job id is derived from the Workspace id, so a second call for the same Workspace stores no second
-job), failures wrapped in `InvitationQueueException` without any email. `JobsDataSourceConfig`: `jobsDataSource` from
-`JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` (its own small pool, separate from the Registry and Workspace pools) and
-a JobRunr storage provider on it; the background job server is switched **off** in the web, `ops` and `seed` processes
-(`jobrunr.background-job-server.enabled: false` in `application.yml`; this task only stores jobs). A JobRunr `JobRequest`
-names its handler class in `getJobRequestHandler()`, so a handler class must exist in the web image: `FirstAdminInvitationJobHandler`
-is a no-op placeholder that logs only the two ids (never an email). `worker` replaces it later and **its profile must set
-`jobrunr.background-job-server.enabled: true`** (written in `worker/module.md`, Responsibilities). Assumption: JobRunr's
-documentation was not available while planning; the builder confirms from the JobRunr documentation that enqueueing needs the
-handler class on the classpath of the enqueuing process and that no handler runs while the server is off; a difference is a
-note in the task's session log, not a silent change.
-`jobrunr-spring-boot-3-starter` is added to `pom.xml` (named in the master design, External Dependencies, and in ADR-0002; the
-user confirms it in the review of this plan). JobRunr creates its own tables with the Jobs user (design, Roles and grants); nothing is added to any changelog.
-**Edge rows (test targets):** #62 (the Jobs database holds ids only), #64 (the bean now exists: the start-up check of Task 7
-passes with it), #70 (the Jobs database down at enqueue), #71 (a second enqueue for the same Workspace).
-**Tests (about 8):** `JobRunrInvitationJobQueueTest` (the request carries two ids and no other field; the same Workspace twice
-→ one job; a storage failure → `InvitationQueueException` with no email in the message); `InvitationJobQueueIT` (Testcontainers
-`PostgresTestBase`: JobRunr tables exist in the Jobs database and in no other; the stored job payload holds no email, AC-013.17,
-Edge #62; the job stays waiting, no handler runs in the web process; with the Jobs database stopped, `create` still keeps the
-Workspace and logs a line without the email, AC-013.18; `create` with the real queue and a double `FirstAdminCreator`
-queues exactly one job after the commit; the Jobs user is neither superuser nor `BYPASSRLS`, AC-001.32).
+`InvitationJobQueueIT` and see one waiting row in `jobrunr_jobs` of the Jobs database. Its payload is
+`TenantJobRequest(workspaceId, "platform.first-admin-invitation", accountId)`, with no email. Then start the worker
+context on the same database and see the placeholder handler run once inside the new Workspace and log only the two ids.
+**Covers:** AC-013.15 (the `ops` profile has an `InvitationJobQueue` bean when web jobs are on, and refuses to start
+without one); AC-013.17 (after the commit, one job holding the two ids; the email text is Task 8b); AC-013.18 (if the
+enqueue fails, the Workspace is kept and the log line has no email; the worker's JobRunr retries a failed job).
+AC-001.32 and AC-001.33 are not covered here: this task opens no Jobs connection of its own (the worker's
+`JobRunrRuntime` does; `DataPlaneRolesIT` of Task 7c already cites both).
+**Design:** Provisioning (step 7); Key Decisions R10 (reworded), H-Q3 (unchanged).
+**Description:**
+- `JobRunrInvitationJobQueue implements InvitationJobQueue` (`platform/service/impl/`). Its constructor takes
+  `WebJobQueue` and `TenantContext`. `queueFirstAdminInvitation(workspaceId, accountId)` runs
+  `tenantContext.runIn(workspaceId, () -> webJobQueue.enqueue(FirstAdminInvitationJobHandler.TYPE, accountId))`. The
+  bean has the same `@ConditionalOnExpression` as `WebSuggestionJobQueue`: web jobs on, worker off. Without web jobs
+  there is no bean, so `ProvisioningPortsCheck` stops the `ops` start and names `InvitationJobQueue` (AC-013.15).
+- The queue does not catch errors. `WorkspaceProvisioningService` already catches a `RuntimeException` from the queue and
+  logs only the exception's class name and the site name, so AC-013.18 and Edge #62 hold without a new exception type.
+- `FirstAdminInvitationJobHandler implements TenantJobHandler` (`platform/service/impl/`, `@Component`, `TYPE =
+  "platform.first-admin-invitation"`). In 8a it is a minimal handler: `execute(accountId)` logs the bound Workspace id and
+  the Account id at INFO, with no email, and returns. Task 8b replaces its body. It must exist in 8a, or every job fails
+  with "Unknown job handler type" and goes through all of JobRunr's retries.
+- `application-ops.yml` (created here; Task 9 adds the rest): `tsolve.worker.web-jobs-enabled: true` and
+  `tsolve.worker.enabled: false`. `ops` then always queues; a missing `JOBS_DB_URL` stops the start with the worker's
+  own clear message (`WebJobsConfiguration`).
+- Decided in planning: `TenantJobRequest` also stores the job type `platform.first-admin-invitation`. It is the job's
+  kind, not data, so AC-013.17 ("only the Workspace id and the id of the first Admin Account") holds and no spec change
+  is made (Hiếu, 2026-12-14, Q4 = A).
+- No change to `WorkspaceProvisioningService`, to any `worker` file, to `pom.xml` (main already has `org.jobrunr:jobrunr`
+  8.6.0; the Spring Boot starter is not used), to `application.yml` or to `.env.example` (`JOBS_DB_*` are there).
+**Edge rows:** #62 (the payload holds ids only), #64 (the `ops` profile without web jobs refuses to start), #70 (the Jobs
+database is down: the lazy runtime fails within `TSOLVE_WORKER_CONNECTION_TIMEOUT`, 3 s, and the Workspace is kept),
+#71 (reworded: each call stores one job; `create` calls once), #71b (new: a caller has already bound another Workspace:
+`runIn` refuses, the service logs it and the Workspace is kept).
+**Tests (about 6):**
+- `JobRunrInvitationJobQueueTest` (unit): enqueues with the type and the Account id while the given Workspace is bound;
+  the binding is released afterwards; a `WebJobQueue` failure reaches the caller (AC_013_17, AC_013_18, Edge #71b).
+- `FirstAdminInvitationJobHandlerTest` (unit, log capture): logs the two ids and no email.
+- `InvitationJobQueueIT` uses the shared `WorkerJobsDatabase` container (AGENTS §8: no new container), in the style of
+  `WebJobsIT`. With `WebJobsConfiguration` plus the new bean, `create` (double `FirstAdminCreator`) stores exactly one job
+  after the commit, and its deserialized parameters equal `TenantJobRequest(newId, TYPE, accountId)` (AC_013_17, Edge
+  #62). A worker context on the same database then runs the handler inside `newId`. With a Jobs URL that cannot be
+  reached, `create` returns the Workspace and the log line has no email (AC_013_18, Edge #70).
+- `ProvisioningPortsCheckTest` (extended): with `ops` + web jobs + Jobs settings the context starts; without the flag it
+  refuses and names `InvitationJobQueue` (AC_013_15, Edge #64).
 **Files:**
-- Create: `backend/src/main/java/vn/tsolve/platform/service/impl/JobRunrInvitationJobQueue.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/dto/FirstAdminInvitationJobRequest.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/exception/InvitationQueueException.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/config/JobsDataSourceConfig.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/job/FirstAdminInvitationJobHandler.java` (placeholder, see Description)
-- Modify: `backend/pom.xml`, `backend/src/main/resources/application.yml` (`jobrunr.background-job-server.enabled: false`),
-  `.env.example` (`JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` if missing)
-- Test: `backend/src/test/java/vn/tsolve/platform/JobRunrInvitationJobQueueTest.java`, `InvitationJobQueueIT.java`
-**Dependencies:** Tasks 1 (the Jobs database and user), 3 (`PostgresTestBase`), 7 (the port and the service). `worker` later
-replaces the placeholder handler and starts the background job server; it does not block this task.
-**Estimated size:** small
-**Done when:** both test classes pass and the walkthrough above shows the one job with ids only.
+- Create: `backend/src/main/java/vn/tsolve/platform/service/impl/JobRunrInvitationJobQueue.java`,
+  `backend/src/main/java/vn/tsolve/platform/service/impl/FirstAdminInvitationJobHandler.java`,
+  `backend/src/main/resources/application-ops.yml`
+- Test: `backend/src/test/java/vn/tsolve/platform/JobRunrInvitationJobQueueTest.java`,
+  `FirstAdminInvitationJobHandlerTest.java`, `InvitationJobQueueIT.java`; modify `config/ProvisioningPortsCheckTest.java`
+**Dependencies:** Task 7a (port and service, merged in #508). The worker's `WebJobQueue` (BUG-342) and
+`WorkerJobsDatabase` are already on main. No worker review is needed: the code only calls a public worker interface.
+**Estimated size:** small (3 production files)
+**Done when:** the four test classes pass and the IT shows one job with ids only, run by the handler.
+
+---
+
+## Task 8b: The real first-Admin invitation email: subject, body and the worker's email outbox
+
+**Story:** STORY-013
+**Feature:** invitation-email
+**Assignee:** Trần Trung Hiếu (KAN-240; Jira sub-task KAN-256). The `identity` side (the email lookup) is a small
+change in `identity`'s files, written in the same PR; it needs the `identity` spec change below first.
+**After this task you can:** create a Workspace with first Admin `admin@bluefin-demo.io.vn` on the local stack (with the
+worker running) and see one row in `email_outbox` for that address, with the subject and body of AC-013.17, and the
+mail arrive in the local mail catcher.
+**Covers:** AC-013.17 (the email tells the Admin the address of the Workspace site and to sign in with Google), AC-013.18
+(a mail that cannot be sent is retried by the worker's outbox and logged without the address; a failed job is retried by
+JobRunr). It does not cover AC-001.33: see "Follow-up" in the hand-off of this plan change (the `email_outbox` table holds
+recipients and bodies in the Jobs database).
+**Design:** Provisioning (step 7, the handler); Key Decisions R10 (reworded), R10b (new).
+**Description:**
+- New port `AccountEmailLookup` (`platform/service/`, declared by `platform`, implemented by `identity`, called inside
+  `TenantContext.runIn(workspaceId)`, the same shape as `FirstAdminCreator`): `String emailOf(UUID workspaceId, UUID
+  accountId)`. It throws when no Workspace is bound, the bound one is not `workspaceId`, or the Account does not exist
+  (the rule of `FirstAdminCreator.hasSignedIn`). Implementation: `identity/service/impl/AccountEmailLookupImpl.java`
+  (reads the Account's email in the bound Workspace database; logs nothing about it). The `ops` and Console profiles
+  refuse to start without a bean for it, next to the two ports of AC-013.15 (`ProvisioningPortsCheck`).
+- `FirstAdminInvitationJobHandler.execute(accountId)` (runs in the worker, inside the Workspace): reads the Admin's
+  email with `AccountEmailLookup`, builds the site address from the Workspace's site name (`WorkspaceCatalog.findById`) and
+  `TSOLVE_SITE_ORIGIN_TEMPLATE`, writes the subject and the body, and calls `EmailOutboxService.queue(new
+  OutboundEmail(email, subject, bodyText, bodyHtml))` while the Workspace is bound (worker AC-004.1). The outbox sends it
+  and retries. Nothing but the two ids is logged.
+- Email text (English only; draft, Hiếu reviews). AC-013.17 gives only the content: the site address and to sign in with
+  Google. No password, no token, no deadline, no support address. The handler fills `{workspaceName}` (from
+  `WorkspaceCatalog.findById`) and `{siteAddress}` (built as above). `bodyHtml` is the same lines as plain paragraphs, with
+  `{siteAddress}` as a link and nothing else added.
+  - Subject: `Your T-Solve Workspace {workspaceName} is ready`
+  - Body (plain text):
+    ```
+    Hello,
+
+    The T-Solve Workspace "{workspaceName}" has been created for you, and you are its first Admin.
+    Open the Workspace site: {siteAddress}
+    Sign in with Google, using this email address.
+    ```
+  Example for the tests: recipient `admin@bluefin-demo.io.vn`, `{workspaceName}` = `Bluefin demo`, `{siteAddress}` built
+  from site name `bluefin-demo`.
+- Demo value: the first Admin of the demo Workspace `bluefin-demo` is `admin@bluefin-demo.io.vn` (Hiếu, 2026-12-14). It is
+  a test and demo value, not a spec value; Task 12's seed file and `InvitationEmailIT` use it.
+**Edge rows:** #62 (no email in the job or the logs), #70 (the Jobs database fails: the Workspace was already kept), new #71c (the Account's email cannot be read: the job fails and is retried, logs show the two
+ids only).
+**Tests (about 6):** `FirstAdminInvitationJobHandlerTest` (doubles for `AccountEmailLookup`, `WorkspaceCatalog` and
+`EmailOutboxService`): one outbox call to the Admin's email, the subject is exactly `Your T-Solve Workspace Bluefin demo
+is ready`, the body is exactly the draft text above with `Bluefin demo` and the built site address filled in (it holds the
+address and the line "Sign in with Google, using this email address."), no log line holds the address (AC_013_17,
+AC_013_18); a lookup failure is thrown so JobRunr retries (Edge #71c);
+`AccountEmailLookupImplIT` (`identity`, one Workspace database): the right email, and a refusal for an unbound or wrong
+Workspace and an unknown Account; `InvitationEmailIT` (`WorkerJobsDatabase`, worker context): `create` with the double
+creator queues the job, the worker runs it, one `email_outbox` row exists for `admin@bluefin-demo.io.vn` with the draft
+subject;
+`ProvisioningPortsCheckTest` (extended): the context refuses to start without an `AccountEmailLookup` bean.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/AccountEmailLookup.java`,
+  `backend/src/main/java/vn/tsolve/identity/service/impl/AccountEmailLookupImpl.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/FirstAdminInvitationJobHandler.java` (the real body),
+  `backend/src/main/java/vn/tsolve/platform/config/ProvisioningPortsCheck.java`
+- Test: `backend/src/test/java/vn/tsolve/platform/FirstAdminInvitationJobHandlerTest.java`, `InvitationEmailIT.java`;
+  `backend/src/test/java/vn/tsolve/identity/AccountEmailLookupImplIT.java`; modify `config/ProvisioningPortsCheckTest.java`
+**Dependencies:** Task 8a; the email text (the draft above, Hiếu reviews); a Change Mode on the `identity` spec (a new criterion in
+STORY-010 for `emailOf`, next to AC-010.9 and AC-010.10) and a line in `platform` spec's Interface Contracts for the
+port, both before any code (spec edits are not part of this plan change). `worker` Task for the email outbox
+(`EmailOutboxService`) is already on main.
+**Estimated size:** small to medium (3 production files, 1 changed; about 6 tests)
+**Done when:** the three test classes pass and the walkthrough shows the outbox row.
 
 ---
 
@@ -1355,13 +1438,13 @@ see the address printed and the database and the Registry row in `psql`; suspend
 AC-013.9, AC-013.10, AC-013.11 (the next request after a create, with Task 10), AC-013.12, AC-013.13 (the script holds no logic).
 **Design:** Provisioning; Security chains; Key Decisions R9.
 **Description:** `OpsRunner` (profile `ops`, `web-application-type: none`, parses `create`/`suspend`/`reactivate` and their
-options (`create`: `--site`, `--admin-email`, `--google-domain`, `--company-name`; WP-11), prints the address or the refusal, exit codes), `application-ops.yml`, `infra/ops/workspace.sh` (starts
-the backend image's `ops` profile with the arguments; owner credentials from `.env`; prints no password), `suspend` and
+options (`create`: `--site`, `--admin-email`, `--google-domain`, `--company-name`; WP-11), prints the address or the refusal, exit codes), `application-ops.yml` (Task 8a created it with the two `tsolve.worker.*` keys; this task adds the rest), `infra/ops/workspace.sh` (starts
+the backend image's `ops` profile with the arguments; owner credentials from `.env`; passes `JOBS_DB_URL`, `JOBS_DB_USER` and `JOBS_DB_PASSWORD` to the container, and on staging runs it on the compose network, because `JOBS_DB_URL` there names the host `db` (inferred from `staging.env.example`; the builder confirms); prints no password), `suspend` and
 `reactivate` in `WorkspaceProvisioningService` and the events `WorkspaceSuspended`, `WorkspaceReactivated` published after
 the commit; the runbook paragraph for orphan databases (Edge #59) in `infra/README.md`.
 **Edge rows:** #59 (runbook: lists databases not in the Registry), #62 (the script prints no password), #63 (`suspend`
 twice, `reactivate` an Active one, an unknown site name → message, no second event).
-**Tests (about 10):** `OpsRunnerIT`: create prints the address and exit 0; each refusal exit non-zero with the rule
+**Tests (about 11):** `OpsRunnerIT`: create prints the address and exit 0, and stores one invitation job in the Jobs database (Task 8a's queue); each refusal exit non-zero with the rule
 named; no command deletes, renames or reads tenant data (AC-013.10); suspend and reactivate publish one event each
 after the commit, none on a no-op (AC-013.9, Edge #63); output and logs hold no password (Edge #62). `infra/tests/ops-script.test.sh`
 on the local stack: create → resolves → suspend → refused → reactivate → served (needs Tasks 10 and 11).
@@ -1369,10 +1452,10 @@ on the local stack: create → resolves → suspend → refused → reactivate �
 - Create: `backend/src/main/java/vn/tsolve/platform/seed/OpsRunner.java`
 - Create: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSuspended.java`, `WorkspaceReactivated.java`
 - Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`
-- Create: `backend/src/main/resources/application-ops.yml`, `infra/ops/workspace.sh`
+- Modify: `backend/src/main/resources/application-ops.yml` (created by Task 8a); create `infra/ops/workspace.sh`
 - Modify: `infra/README.md`
 - Test: `backend/src/test/java/vn/tsolve/platform/OpsRunnerIT.java`, `infra/tests/ops-script.test.sh`
-**Dependencies:** Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs), 7a, 7b, 8; `identity` KAN-247 (the real `FirstAdminCreator`). `infra/tests/ops-script.test.sh` needs Tasks 10 and 11 and runs once they
+**Dependencies:** Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs), 7a, 7b, 8a; `identity` KAN-247 (the real `FirstAdminCreator`). `infra/tests/ops-script.test.sh` needs Tasks 10 and 11 and runs once they
 exist; they are not build dependencies of this task (Task 11 depends on Task 9)
 **Estimated size:** medium
 **Done when:** the walkthrough above works on the local stack and `OpsRunnerIT` passes.
@@ -1567,9 +1650,9 @@ skips and says so (AC-012.5); a provisioning failure names the Workspace (AC-012
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/platform/seed/SeedRunner.java`, `SeedData.java`
 - Create: `backend/src/main/java/vn/tsolve/platform/service/DemoSeedContributor.java`, `backend/src/main/java/vn/tsolve/platform/dto/SeedWorkspace.java`
-- Create: `backend/src/main/resources/application-seed.yml`, `infra/seed/demo-workspaces.json`, `infra/seed/run-seed.sh`
+- Create: `backend/src/main/resources/application-seed.yml` (with `tsolve.worker.web-jobs-enabled: true` and `tsolve.worker.enabled: false`, as `application-ops.yml`, or the `seed` process refuses to start), `infra/seed/demo-workspaces.json`, `infra/seed/run-seed.sh`
 - Test: `backend/src/test/java/vn/tsolve/platform/SeedRunnerTest.java`
-**Dependencies:** Tasks 7a, 7b, 8, 9, 11; the real `FirstAdminCreator` (`identity` KAN-247) and `InvitationJobQueue` (Task 8) (AC-013.15)
+**Dependencies:** Tasks 7a, 7b, 8a, 9, 11; the real `FirstAdminCreator` (`identity` KAN-247) and `InvitationJobQueue` (Task 8a) (AC-013.15). The seed file's first Admin for `bluefin-demo` is `admin@bluefin-demo.io.vn` (demo value, 14/12); every Workspace the seed creates queues one invitation, which is a real email once Task 8b is built
 **Estimated size:** small
 **Done when:** the walkthrough above works on the local stack.
 
