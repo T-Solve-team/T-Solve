@@ -46,6 +46,12 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
             nativeQuery = true)
     Set<UUID> findAvailableDocuments(@Param("userId") UUID userId, @Param("ids") Collection<UUID> ids);
 
+    @Query(
+            value = "SELECT w.title FROM wiki_document w JOIN space s ON s.space_id = w.space_id "
+                    + "WHERE w.wiki_document_id = :id AND " + AccessSql.VIEWABLE_DOCUMENT,
+            nativeQuery = true)
+    Optional<String> findViewableTitle(@Param("userId") UUID userId, @Param("id") UUID id);
+
     @Query(value = AccessSql.BEST_PASSAGES + AccessSql.VIEWABLE_DOCUMENT + AccessSql.RANK_PASSAGES, nativeQuery = true)
     List<PassageRow> nearestVisible(
             @Param("userId") UUID userId,

@@ -438,11 +438,12 @@ knowledge-gap port and drops its own `T/service/GapSolutionLinks.java` (Đặng 
 **Story:** STORY-005
 **Feature:** kg-adapter-wiki-links
 **Description:** Under OD8-A. `KnowledgeGapWikiLinksAdapter implements GapWikiLinks` calls wiki's own read: the title
-of a Wiki document the Account can view under AC-001.8's rule (wiki AC-001.13), else empty. **Waits** for that wiki
-read (not on `main`; the wiki plan has no task for it yet); until then `GapWikiLinks` has no bean and every Wiki link
-answers `MSG_NEW_KG_3`. The wiki plan does not implement the knowledge-gap port; it only exposes its read.
+of a Wiki document the Account can view under AC-001.8's rule (wiki AC-001.13), else empty. That wiki
+read is wiki Task 23, `WikiDocumentTitles.viewableTitle(accountId, documentId)` (KAN-552), built in the same PR.
+The wiki plan does not implement the knowledge-gap port; it only exposes its read.
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/integration/KnowledgeGapWikiLinksAdapter.java`
 - Test: `backend/src/test/java/vn/tsolve/integration/KnowledgeGapWikiLinksAdapterTest.java` (AC-005.1 title of a viewable document, AC-005.3 empty for one the Account cannot view)
-**Dependencies:** Task 3; wiki's viewable-document title read (AC-001.13)
+- Modify: `backend/src/test/java/vn/tsolve/knowledgegap/GapPortsBootIT.java` (expects the adapter bean instead of no `GapWikiLinks` bean)
+**Dependencies:** Task 3; wiki Task 23 (`WikiDocumentTitles`, AC-001.13)
 **Estimated size:** small

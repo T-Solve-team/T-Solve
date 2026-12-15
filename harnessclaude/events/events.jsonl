@@ -3404,3 +3404,10 @@
 {"ts":"2026-12-14T13:54:20.811Z","type":"feature-status","module":"identity","feature":"department-names-read","from":"evaluating","to":"passing"}
 {"ts":"2026-12-14T13:54:20.869Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T13:54:20.909Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-identity","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T11:38:12.780Z","type":"feature-status","module":"wiki","feature":"wiki-viewable-title","from":null,"to":"pending"}
+{"ts":"2026-12-15T11:55:56.977Z","type":"feature-status","module":"wiki","feature":"wiki-viewable-title","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T11:55:57.101Z","type":"feature-status","module":"wiki","feature":"wiki-viewable-title","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T11:55:57.228Z","type":"feature-status","module":"wiki","feature":"wiki-viewable-title","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T11:55:57.352Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T11:55:57.467Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T11:55:57.562Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":"evaluating","to":"passing"}
