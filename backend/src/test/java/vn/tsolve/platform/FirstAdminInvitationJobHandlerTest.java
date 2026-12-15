@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -119,6 +120,46 @@ class FirstAdminInvitationJobHandlerTest {
     }
 
     @Test
+    @DisplayName("edge 71e a company name with line breaks or control characters gives a one-line subject and the "
+            + "text body keeps the name")
+    void companyNameWithControlCharactersGivesAOneLineSubject_edge_71e() {
+        String name = "Blue\nfin\r\n\tdemo\u0007 Co";
+        FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(name), TEMPLATE);
+
+        tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID));
+
+        OutboundEmail email = outbox.emails.getFirst();
+        assertThat(email.subject()).isEqualTo("Your T-Solve Workspace Blue fin demo Co is ready");
+        assertThat(email.bodyText()).contains("\"" + name + "\"");
+    }
+
+    @Test
+    @DisplayName("edge 71e a company name so long that the subject would pass 255 characters is cut so the whole "
+            + "subject is at most 255 characters")
+    void longCompanyNameKeepsTheSubjectWithinTheOutboxLimit_edge_71e() {
+        String astral = "😀".repeat(200);
+        String ascii = "A".repeat(200);
+        for (String name : List.of(astral, ascii)) {
+            FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(name), TEMPLATE);
+
+            tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID));
+        }
+
+        assertThat(outbox.emails).hasSize(2);
+        for (OutboundEmail email : outbox.emails) {
+            assertThat(email.subject().length()).isLessThanOrEqualTo(255);
+            assertThat(email.subject()).startsWith("Your T-Solve Workspace ").endsWith(" is ready");
+        }
+        OutboundEmail cut = outbox.emails.get(0);
+        assertThat(cut.subject()).isNotEqualTo("Your T-Solve Workspace " + astral + " is ready");
+        // no half of a surrogate pair is left at the cut
+        assertThat(new String(cut.subject().getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8))
+                .isEqualTo(cut.subject());
+        assertThat(cut.bodyText()).contains(astral);
+        assertThat(outbox.emails.get(1).subject()).isEqualTo("Your T-Solve Workspace " + ascii + " is ready");
+    }
+
+    @Test
     @DisplayName("AC-013.18 edge 71c a failed email lookup fails the job, queues nothing and logs only the ids")
     void failedEmailLookupFailsTheJobAndQueuesNothing_AC_013_18_edge_71c(CapturedOutput output) {
         AccountEmailLookup failing = (workspaceId, accountId) -> {
@@ -138,12 +179,13 @@ class FirstAdminInvitationJobHandlerTest {
     @DisplayName("AC-013.18 edge 62 edge 70 when the outbox cannot store the row the job fails and no thrown message "
             + "or log holds the address")
     void outboxFailureFailsTheJobWithoutLeakingTheAddress_AC_013_18_edge_62_edge_70(CapturedOutput output) {
-        outbox.failure = new IllegalStateException("the Jobs database is unreachable");
+        outbox.failure = new IllegalStateException("Failing row contains (" + ADMIN_EMAIL + ")");
         FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(COMPANY_NAME), TEMPLATE);
 
         Throwable thrown = catchThrowable(() -> tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID)));
 
-        assertThat(thrown).isInstanceOf(RuntimeException.class);
+        assertThat(thrown).isInstanceOf(FirstAdminInvitationJobHandler.InvitationNotQueuedException.class);
+        assertThat(thrown.getCause()).isNull();
         assertThat(outbox.attempts.get()).isEqualTo(1);
         assertThat(describe(thrown)).doesNotContain(ADMIN_EMAIL);
         assertThat(output.getAll()).doesNotContain(ADMIN_EMAIL);

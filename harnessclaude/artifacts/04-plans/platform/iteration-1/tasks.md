@@ -1382,7 +1382,8 @@ recipients and bodies in the Jobs database).
   email with `AccountEmailLookup`, builds the site address from the Workspace's site name (`WorkspaceCatalog.findById`) and
   `TSOLVE_SITE_ORIGIN_TEMPLATE`, writes the subject and the body, and calls `EmailOutboxService.queue(new
   OutboundEmail(email, subject, bodyText, bodyHtml))` while the Workspace is bound (worker AC-004.1), as its last step, so
-  a failure earlier queues nothing and a retry cannot send twice. The outbox sends it and retries. Nothing but the two ids
+  a failure earlier queues nothing and a retry normally does not send twice (at-least-once: if JobRunr fails to record
+  the success after the insert, the job runs again and a second email can be queued). The outbox sends it and retries. Nothing but the two ids
   is logged.
 - The handler is `@ConditionalOnProperty(prefix = "tsolve.worker", name = "enabled", havingValue = "true")`, like
   `DraftReminderEmailHandler`: `EmailOutboxService` exists only in the worker context, so without it the web context fails
@@ -1392,6 +1393,9 @@ recipients and bodies in the Jobs database).
   recovers.
 - `bodyHtml` HTML-escapes `{workspaceName}` (edge #71d): a name with `<`, `&` or a quote cannot inject markup. The subject
   and the plain-text body keep the raw name.
+- The subject alone normalizes the name (edge #71e): control characters and line breaks become one space, the name is
+  trimmed and cut so the whole subject is at most 255 characters (the outbox limit). The plain-text body and `bodyHtml`
+  keep the full name. No change to the spec or to `WorkspaceRules`.
 - Email text (English only; draft, Hiếu reviews). AC-013.17 gives only the content: the site address and to sign in with
   Google. No password, no token, no deadline, no support address. The handler fills `{workspaceName}` (from
   `WorkspaceCatalog.findById`) and `{siteAddress}` (built as above). `bodyHtml` is the same lines as plain paragraphs, with
@@ -1410,7 +1414,8 @@ recipients and bodies in the Jobs database).
 - Demo value: the first Admin of the demo Workspace `bluefin-demo` is `admin@bluefin-demo.io.vn` (Hiếu, 2026-12-14). It is
   a test and demo value, not a spec value; Task 12's seed file and `InvitationEmailIT` use it.
 **Edge rows:** #62 (no email in the job or the logs), #70 (the Jobs database fails: the Workspace was already kept), new #71c (the Account's email cannot be read: the job fails and is retried, logs show the two
-ids only), new #71d (the company name is HTML-escaped in `bodyHtml`).
+ids only), new #71d (the company name is HTML-escaped in `bodyHtml`), new #71e (a company name with control characters or a very long
+name does not make the subject invalid).
 **Tests (about 6):** `FirstAdminInvitationJobHandlerTest` (doubles for `AccountEmailLookup`, `WorkspaceCatalog` and
 `EmailOutboxService`): one outbox call to the Admin's email, the subject is exactly `Your T-Solve Workspace Bluefin demo
 is ready`, the body is exactly the draft text above with `Bluefin demo` and the built site address filled in (it holds the
@@ -1420,8 +1425,9 @@ Account's email cannot be read, the job stays failed and JobRunr retries it (AC_
 that holds the email, because JobRunr stores a failed job's exception message in `jobrunr_jobs` (Edge #62); a blank
 `TSOLVE_SITE_ORIGIN_TEMPLATE` fails the job with a message that names the variable, holds no address and queues nothing
 (U7, Edge #71c); a company name `Bluefin & Co <b>demo</b>` is escaped in `bodyHtml` and raw in the subject and `bodyText`
-(U3, Edge #71d);
-`AccountEmailLookupImplIT` (`identity`, one Workspace database): the right email, and a refusal for an unbound or wrong
+(U3, Edge #71d); a name with line breaks or control characters gives a one-line subject, and a name of 200 code points
+(astral characters) gives a subject of at most 255 characters (Edge #71e);
+`AccountEmailLookupIT` (`identity`, one Workspace database): the right email, and a refusal for an unbound or wrong
 Workspace and an unknown Account; `InvitationEmailIT` (`WorkerJobsDatabase`, worker context): `create` with the double
 creator queues the job, the worker runs it, one `email_outbox` row exists for `admin@bluefin-demo.io.vn` with the draft
 subject.
@@ -1430,7 +1436,7 @@ subject.
   `backend/src/main/java/vn/tsolve/identity/service/impl/AccountEmailLookupImpl.java`
 - Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/FirstAdminInvitationJobHandler.java` (the real body)
 - Test: `backend/src/test/java/vn/tsolve/platform/FirstAdminInvitationJobHandlerTest.java`, `InvitationEmailIT.java`;
-  `backend/src/test/java/vn/tsolve/identity/AccountEmailLookupImplIT.java`
+  `backend/src/test/java/vn/tsolve/identity/account/AccountEmailLookupIT.java`
 **Dependencies:** Task 8a; the email text (the draft above, Hiếu reviews); a Change Mode on the `identity` spec (a new criterion in
 STORY-010 for `emailOf`, next to AC-010.9 and AC-010.10) and a line in `platform` spec's Interface Contracts for the
 port, both before any code (spec edits are not part of this plan change). `worker` Task for the email outbox

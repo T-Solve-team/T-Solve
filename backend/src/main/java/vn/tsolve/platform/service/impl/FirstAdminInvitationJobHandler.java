@@ -18,10 +18,11 @@ import vn.tsolve.worker.service.TenantJobHandler;
 /**
  * Runs the first-Admin invitation job for the worker (AC-013.17, AC-013.18): the worker calls it inside the new
  * Workspace with the Admin's Account id, and it queues one email to the Admin in the shared outbox, which sends and
- * retries it. The queue call is the last step, so a failure earlier queues nothing and a retry cannot send twice. A
- * failure is thrown and JobRunr retries the job; JobRunr stores the exception message, so no message or cause carries
- * the address, and the logs hold the two ids only. Exists only in the worker context, where {@link
- * EmailOutboxService} is a bean.
+ * retries it. The queue call is the last step, so a failure earlier queues nothing and a retry normally does not send
+ * twice. Delivery is at-least-once: if JobRunr fails to record the success after the outbox insert, the job runs again
+ * and a second email can be queued. A failure is thrown and JobRunr retries the job; JobRunr stores the exception
+ * message, so no message or cause carries the address, and the logs hold the two ids only. Exists only in the worker
+ * context, where {@link EmailOutboxService} is a bean.
  */
 @Component
 @ConditionalOnProperty(prefix = "tsolve.worker", name = "enabled", havingValue = "true")
@@ -32,6 +33,10 @@ public class FirstAdminInvitationJobHandler implements TenantJobHandler {
     private static final Logger log = LoggerFactory.getLogger(FirstAdminInvitationJobHandler.class);
 
     private static final String SLUG = "{slug}";
+    private static final String SUBJECT_PREFIX = "Your T-Solve Workspace ";
+    private static final String SUBJECT_SUFFIX = " is ready";
+    /** The outbox refuses a longer subject (EmailAddressRules). */
+    private static final int MAX_SUBJECT_LENGTH = 255;
 
     private final TenantContext tenantContext;
     private final AccountEmailLookup emails;
@@ -88,7 +93,7 @@ public class FirstAdminInvitationJobHandler implements TenantJobHandler {
     }
 
     private static OutboundEmail compose(String adminEmail, String companyName, String siteAddress) {
-        String subject = "Your T-Solve Workspace " + companyName + " is ready";
+        String subject = SUBJECT_PREFIX + subjectName(companyName) + SUBJECT_SUFFIX;
         String bodyText = "Hello,\n\n"
                 + "The T-Solve Workspace \"" + companyName
                 + "\" has been created for you, and you are its first Admin.\n"
@@ -101,6 +106,23 @@ public class FirstAdminInvitationJobHandler implements TenantJobHandler {
                 + "<p>Open the Workspace site: <a href=\"" + address + "\">" + address + "</a></p>\n"
                 + "<p>Sign in with Google, using this email address.</p>\n";
         return new OutboundEmail(adminEmail, subject, bodyText, bodyHtml);
+    }
+
+    /**
+     * The company name for the one-line subject (edge 71e): control characters and line breaks become one space, and the
+     * name is cut so the whole subject stays within the outbox limit. The bodies keep the full name.
+     */
+    private static String subjectName(String companyName) {
+        String name = companyName.replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}\\s]+", " ").strip();
+        int room = MAX_SUBJECT_LENGTH - SUBJECT_PREFIX.length() - SUBJECT_SUFFIX.length();
+        if (name.length() > room) {
+            int end = room;
+            if (Character.isHighSurrogate(name.charAt(end - 1))) {
+                end--; // do not leave half of a surrogate pair
+            }
+            name = name.substring(0, end).strip();
+        }
+        return name;
     }
 
     /** The queue call failed; JobRunr retries the job (AC-013.18). Holds no address. */
