@@ -73,11 +73,11 @@ CREATE TABLE ticket (
     description       TEXT,
     writer            VARCHAR(100),
     resolved_date     DATE,
-    symptoms          TEXT NOT NULL,
+    symptoms          TEXT,                             -- nullable since KAN-474
     root_cause        TEXT NOT NULL,
     resolution_steps  TEXT NOT NULL,
     workaround        TEXT,
-    scope             TEXT NOT NULL,
+    scope             TEXT,                             -- nullable since KAN-474
     import_batch_id   BIGINT REFERENCES import_batch (id),
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_ticket_ticket_id UNIQUE (ticket_id)
@@ -123,12 +123,12 @@ The preview rows keep raw text without length limits, so an Error row can still 
 
 | Decision | Choice | Alternatives Considered | Rationale |
 |----------|--------|------------------------|-----------|
-| Required Solution sections (D1) | Symptoms, Root cause, Resolution steps, Scope | GBR-33 two sections | User, 2026-10-21: same completeness as the Solution Form |
+| Required Solution sections (D1) | Root cause, Resolution steps (KAN-474, 2026-11-27; before: also Symptoms and Scope) | Four sections | User, 2026-11-27: the other sections may be empty |
 | Ticket model (D2) | New `ticket` table with the Solution inside it | Extend `resolved_ticket_snapshot` + `solution` | One Solution per Ticket, reject duplicates. The old upsert contradicts MSG31 |
 | Old snapshot code | Delete `ResolvedTicketSnapshot`, `ResolvedTicketRepository`, `ImportTicketRequest`, `TicketService`, `TicketController` (`/api/tickets/**`). **Keep** the `resolved_ticket_snapshot` table | Drop the table as well | No caller outside the package (checked). `solution_source` has an FK to the table, so dropping it would break `knowledge`. A later cleanup changeset can drop it. |
 | Project source (D3) | `ProjectAccess` interface + `StubProjectAccess` (`@ConditionalOnMissingBean`; projects from `tsolve.stub.projects` config) | Minimal `project` table | User decision. No FK until the workspace module exists |
 | CSV parser | Apache Commons CSV 1.12.0 | Jackson CSV, OpenCSV | RESEARCH-001: RFC 4180, streaming, header map, record numbers, no transitive dependencies |
-| Header contract (D4) | Required `ticket_id,title,symptoms,root_cause,resolution_steps,scope`; optional `description,author,resolved_date,workaround`; extras ignored | Minimal set | User decision |
+| Header contract (D4) | Required `ticket_id,title,root_cause,resolution_steps`; optional `symptoms,scope,description,author,resolved_date,workaround` (KAN-474); extras ignored | Minimal set | User decision |
 | Duplicates in the file (D5) | All copies ERROR, MSG78 | First row wins | User decision |
 | Bad files (D6) | MSG27 / MSG29 / MSG04 | Auto-detect `;` | User decision; no new behaviour beyond the SRS |
 | Lengths (D7) | 50 / 200 / 10,000 / 100; Solution ≤ 10,000 in total | 500 / none / 150 | User decision |
@@ -572,3 +572,24 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 - Web: create `components/AiFillBar.tsx`, `components/AiFillTags.tsx`, `hooks/useAiFill.ts` and their tests; modify
   `hooks/useImportPreview.ts`, `components/ImportPreviewTable.tsx`, `components/ImportTicketPreviewModal.tsx`, `components/SolutionFormModal.tsx`,
   `pages/ImportPreviewPage.tsx`, `pages/JiraImportPreviewPage.tsx` (owned by `ticket-repository`), `mocks/`, `shared/messages/catalog.ts`
+
+## Change 2026-12-15 — One AI fill per Workspace, MSG36 for incomplete drafts (AC-018.17, AC-018.18, AC-019.9)
+
+From the evaluation of Tasks 33, 37 and 38. A busy AI server is handled in `ai` (AC-009.8, its Task 11).
+
+| Decision | Chosen | Alternatives | Rationale |
+|---|---|---|---|
+| One start at a time | `pg_advisory_xact_lock` in `AiFillServiceImpl.start`, taken **before** the lock of the caller's preview | A partial unique index on `RUNNING` | Each Workspace has its own database, so the lock is per Workspace. No changeset. Taken after the preview lock, two starts could wait for each other while one ends the stalled run of the other |
+| Stalled run | `start` ends a blocking run whose `ai_fill_updated_at` is older than `STUCK_AFTER` (1 h), with the existing `end(…)` and its WARN line | Wait for the daily sweep | A crashed run would block the Workspace until 01:00 |
+| Run no job picked up | Blocks until Stop or the daily sweep (`ai_fill_updated_at` is null) | A start time column | A failed enqueue already ends the run (`queueJob`) |
+| MSG36 count | `useCountSolutions` also reads the Needs Solution rows and counts those that are `aiDrafted` with a section | A count endpoint | The rows list already returns both |
+
+Order of the checks in `start`: 404 / 403 (AC-018.3), then 409 MSG06 (AC-018.2), then 409 `MSG_NEW_IMPORT_2` (AC-018.17).
+
+| # | Case | Handling | Test |
+|---|------|----------|------|
+| 14 | Two Project Managers start at the same time | one 202, one 409 `MSG_NEW_IMPORT_2` | `AiFillIT` AC-018.17 |
+| 15 | The other run is in another Workspace | not seen, the start is accepted | one database per Workspace |
+| 16 | The blocking run made progress less than 1 h ago, or waits in the queue | 409, the run is unchanged | `AiFillServiceImplTest` AC-018.17 |
+| 17 | The blocking run stalled for over 1 h | ended `STOPPED`, the start is accepted | AC-018.18 |
+| 18 | An AI draft with every section empty | not counted in MSG36, nothing is lost | `AiFillBar.test.tsx` AC-019.9 |

@@ -78,8 +78,8 @@
     }
   },
   "import-ticket-list": {
-    "specHash": "cf0b55919ea3438495968f6386d8eccb89baff4b32ab089987b33293ec3a1818",
-    "approvedAt": "2026-12-13T19:43:45.236Z",
+    "specHash": "b432efbff806ccc7b527ec18387fd89fc66ed304a7164ff2008c73d4e473547e",
+    "approvedAt": "2026-12-15T18:40:40.666Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -207,6 +207,8 @@
       "AC-018.14": "THE  SHALL hold  (null until AI fill is first started, otherwise its status ,  or , done and total) and  (rows AI drafted, not Removed and not opened); each row of the rows list SHALL hold  (null,  or ), ,  and the number of findings; the row detail SHALL also hold the findings and .",
       "AC-018.15": "WHEN Confirm (AC-014.2), Finish ( AC-003.1) or the publication of one row (AC-017.1) saves an AI-drafted row, THE system SHALL save it as any Valid row — Published, with an approve decision by the Project Manager — and SHALL keep no AI mark and no finding on the Ticket.",
       "AC-018.16": "WHEN a preview is deleted, THE system SHALL delete the AI fill state and the findings of its rows with it.",
+      "AC-018.17": "IF the Project Manager starts AI fill while the AI fill of another preview of the same Workspace is , THEN THE system SHALL reject the start with HTTP 409 () and change nothing; WHEN two starts arrive at the same time, THE system SHALL accept only one of them.",
+      "AC-018.18": "IF the AI fill that blocks a start (AC-018.17) was picked up by its job and has made no progress for 1 hour, THEN THE system SHALL end that AI fill as AC-018.10 says for a job that ended early, and accept the start.",
       "AC-019.1": "WHILE a preview of a file without Solutions or a Jira preview has a row that AC-018.1 would mark and its AI fill is not , THE web app SHALL enable \"AI fill\"; otherwise it SHALL disable it; previews of a file with Solutions SHALL not show it.",
       "AC-019.2": "WHEN the Project Manager clicks \"AI fill\", THE web app SHALL start it and, WHILE the AI fill is , show \"AI drafting <done> / <total>\" with a progress bar and a Stop button, refresh the Summary and the rows every 5 seconds, and keep every other action of the screen usable.",
       "AC-019.3": "WHEN the AI fill becomes  or , THE web app SHALL stop refreshing and refresh the Summary and the rows once.",
@@ -214,7 +216,8 @@
       "AC-019.5": "THE web app SHALL show in the rows list and in the popup an \"AI drafted\" tag on an AI-drafted row, a \"Not opened\" tag WHILE it is not opened, a \"Drafting…\" tag on a Drafting row, an \"AI could not draft\" tag on a row so marked, and a warning icon with the number of findings on a row that has findings.",
       "AC-019.6": "WHEN the popup opens an AI-drafted row, THE web app SHALL show its Solution sections as editable fields filled with the draft (AC-015.2,  STORY-002) and, above them, each finding as \"Possible <kind> in <section>: <masked excerpt>\"; WHILE  is false, it SHALL also show \"AI could not check this text; only the patterns were checked.\"",
       "AC-019.7": "WHEN the Project Manager clicks Confirm or Finish while  is above 0, THE web app SHALL ask  with that number and send the Confirm or Finish only on confirmation; on refusal it SHALL send nothing and keep the Import Preview as it was.",
-      "AC-019.8": "WHILE the Summary is shown, THE web app SHALL show the number of AI-drafted rows not opened next to the Valid count when it is above 0."
+      "AC-019.8": "WHILE the Summary is shown, THE web app SHALL show the number of AI-drafted rows not opened next to the Valid count when it is above 0.",
+      "AC-019.9": "WHEN the Project Manager applies Fill solution to selected rows of a preview of a file without Solutions or of a Jira preview, THE web app SHALL count in the number of MSG36 (AC-015.5,  AC-002.6) also each selected Needs Solution row that holds at least one stored Solution section of an AI draft."
     }
   },
   "be-foundation": {
@@ -1437,8 +1440,8 @@
     }
   },
   "ai": {
-    "specHash": "463f4e55316c33d0ce3838d7de13736d7f948b6ee258201f807c3c3205451e0d",
-    "approvedAt": "2026-12-08T19:20:20.769Z",
+    "specHash": "d5342a18eba045d8725a0623c5482d59b6bff477c57a8b9fa2151dd6869da528",
+    "approvedAt": "2026-12-15T18:40:42.400Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model  and , and SHALL return the text of the answer's message.",
@@ -1451,7 +1454,7 @@
       "AC-003.2": "IF Ollama does not accept the connection within  (default 2 s), or does not answer within  (default 60 s) for a chat completion or  (default 10 s) for an embedding, THEN THE ai module SHALL stop waiting and throw .",
       "AC-003.3": "IF the connection to Ollama fails or Ollama answers with a 5xx status, THEN THE ai module SHALL send the same request once more, and IF that also fails, THEN THE ai module SHALL throw .",
       "AC-003.4": "IF Ollama answers with a 4xx status or the answer times out (AC-003.2), THEN THE ai module SHALL throw  without sending the request again.",
-      "AC-003.5": "WHILE  (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most  (default 1 s) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw  without calling Ollama.",
+      "AC-003.5": "WHILE  (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most  (default 1 s; a call of a batch waits as AC-009.8 says) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw  without calling Ollama.",
       "AC-003.6": "THE ai module SHALL log no message text, issue text, Solution text, answer or vector; the log line of a call SHALL hold only the operation ( or ), the model, the duration, the outcome and, on a failure, the class of the error.",
       "AC-003.7": "WHEN the backend starts while Ollama cannot be reached, THE backend SHALL start and serve the requests that need no AI.",
       "AC-003.8": "IF an  is not caught by its caller and reaches the global error handler, THEN THE backend SHALL answer  with a  whose  is .",
@@ -1491,7 +1494,8 @@
       "AC-009.4": "WHEN an issue's result is ready, THE ai module SHALL call  with the issue's position, the number of issues done, the total and that issue's , before it starts the next issue, so the caller can store each result at once.",
       "AC-009.5": "IF  answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status .",
       "AC-009.6": "IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or .",
-      "AC-009.7": "THE  operation SHALL never throw because of an AI failure."
+      "AC-009.7": "THE  operation SHALL never throw because of an AI failure.",
+      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, for at most  (default 5 min) instead of ; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft and STORY-008 says for a scan."
     }
   },
   "triage": {

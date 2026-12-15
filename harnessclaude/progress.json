@@ -47,9 +47,12 @@
         "ai-fill-job": "passing",
         "ai-fill-bar": "passing",
         "ai-fill-tags": "passing",
-        "ai-fill-unopened-warning": "passing"
+        "ai-fill-unopened-warning": "passing",
+        "csv-optional-sections-tests": "in-progress",
+        "ai-fill-workspace-limit": "pending",
+        "ai-fill-replace-incomplete": "pending"
       },
-      "lastUpdated": "2026-12-15T14:51:31.465Z",
+      "lastUpdated": "2026-12-15T18:41:33.833Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
@@ -700,9 +703,10 @@
         "merge-candidate": "passing",
         "sensitive-data-scan": "passing",
         "batch-ai-fill": "passing",
-        "ai-calls-counter": "passing"
+        "ai-calls-counter": "passing",
+        "batch-permit-wait": "pending"
       },
-      "lastUpdated": "2026-12-11T15:11:30.739Z",
+      "lastUpdated": "2026-12-15T18:41:33.806Z",
       "branch": "feat/ai",
       "repos": [
         "default"

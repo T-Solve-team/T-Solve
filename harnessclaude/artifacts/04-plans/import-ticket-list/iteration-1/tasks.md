@@ -613,3 +613,40 @@ and the "AI could not check this text" line in the popup of an AI-drafted row, w
 - Modify: `pages/ImportPreviewPage.tsx`, `pages/JiraImportPreviewPage.tsx` (ticket-repository), `frontend/src/shared/messages/catalog.ts`, their tests
 **Dependencies:** Task 38
 **Estimated size:** small
+
+## Change 2026-12-15 — evaluation follow-up (KAN-502)
+
+## Task 41: Tests for empty optional CSV sections
+
+**Story:** STORY-002
+**Feature:** csv-optional-sections-tests
+**Description:** Fix of the Task 33 review: no test checks that Confirm stores an empty `symptoms`, `workaround` or `scope` as null
+(AC-002.2). Tests only: the code is right.
+**Files:**
+- Test: `ImportConfirmServiceImplTest` (blank cells), `ImportConfirmIT` (a file with only the four required columns)
+**Dependencies:** Task 33
+**Estimated size:** small
+
+## Task 42: One AI fill per Workspace
+
+**Story:** STORY-018, STORY-019
+**Feature:** ai-fill-workspace-limit
+**Description:** AC-018.17, AC-018.18: design "Change 2026-12-15". `MSG_NEW_IMPORT_2` in the message catalog, shown through AC-019.4.
+**Files:**
+- Modify: `ticket/service/impl/AiFillServiceImpl.java`, `ticket/repository/ImportPreviewRepository.java`, `frontend/src/shared/messages/catalog.ts`,
+  `frontend/openapi/tsolve-api.yaml` (409 text, if it names the codes)
+- Test: `AiFillServiceImplTest`, `AiFillIT`, `catalog.test.ts`, `AiFillBar.test.tsx`
+**Dependencies:** Task 36, Task 37
+**Estimated size:** small
+
+## Task 43: MSG36 counts incomplete AI drafts
+
+**Story:** STORY-019
+**Feature:** ai-fill-replace-incomplete
+**Description:** AC-019.9: `useCountSolutions` also counts selected Needs Solution rows that are AI drafted with a stored section.
+Row numbers are collected in a `Set`, so a row that moves between two pages is counted once.
+**Files:**
+- Modify: `hooks/useImportPreview.ts`, `mocks/handlers.ts` (honour `status`)
+- Test: `components/AiFillBar.test.tsx` (incomplete draft, empty draft, more than 100 rows)
+**Dependencies:** Task 38
+**Estimated size:** small
