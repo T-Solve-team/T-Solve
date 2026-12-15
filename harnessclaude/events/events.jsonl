@@ -3423,3 +3423,5 @@
 {"ts":"2026-12-15T13:41:58.057Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":"fixing","to":"evaluating"}
 {"ts":"2026-12-15T13:48:32.415Z","type":"feature-status","module":"triage","feature":"issue-classification","from":"evaluating","to":"passing"}
 {"ts":"2026-12-15T13:48:33.065Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T14:51:16.104Z","type":"spec-approved","module":"identity","specHash":"985519c396450b20528db2442167089e2b927f24b72213f8542e530ddf855991"}
+{"ts":"2026-12-15T14:51:19.759Z","type":"spec-approved","module":"platform","specHash":"7b173870eb24f20887c513492afbb0034dbc7aeeffcb732335b236d4d75ceda5"}

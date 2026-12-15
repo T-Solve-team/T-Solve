@@ -442,8 +442,8 @@
     }
   },
   "identity": {
-    "specHash": "2d07bee3d06845c38893004d25ee10301e4ae5cacddccdc7ce89ebdbf7d45f62",
-    "approvedAt": "2026-12-14T13:43:37.855Z",
+    "specHash": "985519c396450b20528db2442167089e2b927f24b72213f8542e530ddf855991",
+    "approvedAt": "2026-12-15T14:51:16.100Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -631,6 +631,7 @@
       "AC-010.8": "THE identity module SHALL offer  as a Spring bean implementing the  port  in every profile that serves a Workspace creation ( and the one that serves the Platform Console), so that the backend does not refuse to start (platform AC-013.15).",
       "AC-010.9": "WHEN  calls  inside , THE identity module SHALL return true exactly WHEN that Account's first sign-in time is set, whatever the Workspace's status and the Account's status (a deactivated Account that never signed in gives false), and SHALL change nothing and log no email (platform WP-11; platform AC-013.27 to AC-013.29).",
       "AC-010.10": "IF no Workspace is bound, the bound Workspace is not , or the Workspace has no Account with that id, THEN THE identity module SHALL throw an exception and answer neither true nor false (platform WP-11).",
+      "AC-010.11": "WHEN  calls  inside , THE identity module SHALL return the email address of that Account in the bound Workspace, whatever the Account's status; IF no Workspace is bound, the bound Workspace is not , or the Workspace has no Account with that id, THEN it SHALL throw an exception that carries no email, name or other Account data; the lookup SHALL change nothing, SHALL log no email, and SHALL be used only by 's first-Admin invitation job (platform AC-013.17).",
       "AC-011.1": "THE identity module SHALL offer every module the Spring bean  (interface in ) with ,  and , and the matching ,  and , which return nothing when the check is true.",
       "AC-011.2": "WHEN  is called, THE service SHALL return true only WHEN the Department is the Account's own Department () WHILE the Account holds PROJECT_MANAGER, or the Department of one of its Projects.",
       "AC-011.3": "WHEN an Account holding TICKET_RESOLVER is a  of Projects of several Departments, THE service SHALL return true from  for each of those Departments and false for every other Department (GBR-16, footnote ⁴).",
@@ -704,8 +705,8 @@
     }
   },
   "platform": {
-    "specHash": "827ff87eadf7ddfa39f7034a52a5116e5a73e12f1a0b55cadbe1251a2e92b9bf",
-    "approvedAt": "2026-12-07T19:18:58.284Z",
+    "specHash": "7b173870eb24f20887c513492afbb0034dbc7aeeffcb732335b236d4d75ceda5",
+    "approvedAt": "2026-12-15T14:51:19.757Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
