@@ -659,7 +659,7 @@
         "operator-audit": "in-progress",
         "console-overview": "pending",
         "workspace-load-api": "pending",
-        "workspace-load-screen": "in-progress",
+        "workspace-load-screen": "evaluating",
         "workspace-suspend": "pending",
         "workspace-actions-screen": "pending",
         "operator-audit-screen": "evaluating",
@@ -671,13 +671,13 @@
         "signup-review-screen": "pending",
         "operator-audit-trail": "in-progress"
       },
-      "lastUpdated": "2026-12-15T14:36:52.601Z",
+      "lastUpdated": "2026-12-15T14:37:23.835Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "45b317e5397fc1692ff09c099c716f8ac17c4bb4"
+        "default": "c6b77087ec71e4d707de33cca0ab9b349e6f7f84"
       }
     },
     "worker": {
