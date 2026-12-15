@@ -608,7 +608,7 @@
         "row-guard": "passing",
         "tenant-routing": "passing",
         "provisioning-core": "passing",
-        "invitation-job-queue": "pending",
+        "invitation-job-queue": "passing",
         "ops-script": "pending",
         "signed-url-route": "pending",
         "jira-site-link": "evaluating",
@@ -644,7 +644,7 @@
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing"
       },
-      "lastUpdated": "2026-12-13T20:26:55.992Z",
+      "lastUpdated": "2026-12-15T10:08:14.287Z",
       "branch": "feat/platform",
       "repos": [
         "default"

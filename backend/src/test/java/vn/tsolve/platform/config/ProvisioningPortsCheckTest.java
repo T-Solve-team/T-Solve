@@ -9,9 +9,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import vn.tsolve.common.tenant.KnownWorkspaces;
+import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.platform.service.FirstAdminCreator;
 import vn.tsolve.platform.service.InvitationJobQueue;
+import vn.tsolve.platform.service.impl.JobRunrInvitationJobQueue;
+import vn.tsolve.worker.config.WebJobsConfiguration;
 
 /**
  * Task 7a (KAN-255): the {@code ops} profile refuses to start without a bean for each provisioning port and names the
@@ -22,6 +27,17 @@ class ProvisioningPortsCheckTest {
 
     private final ApplicationContextRunner runner =
             new ApplicationContextRunner().withUserConfiguration(ProvisioningPortsCheck.class);
+
+    private final ApplicationContextRunner opsRunner = new ApplicationContextRunner()
+            .withInitializer(new ConfigDataApplicationContextInitializer())
+            .withUserConfiguration(
+                    ProvisioningPortsCheck.class,
+                    WebJobsConfiguration.class,
+                    JobRunrInvitationJobQueue.class,
+                    ThreadLocalTenantContext.class)
+            .withBean(KnownWorkspaces.class, () -> id -> false)
+            .withBean(FirstAdminCreator.class, () -> mock(FirstAdminCreator.class))
+            .withPropertyValues("spring.profiles.active=ops");
 
     @ParameterizedTest(name = "AC-013.15 edge 64 ops without {0} fails to start and names it")
     @MethodSource("missingPort")
@@ -61,6 +77,43 @@ class ProvisioningPortsCheckTest {
 
     static Stream<Arguments> anyPorts() {
         return Stream.of(Arguments.of(false, false), Arguments.of(true, false), Arguments.of(false, true));
+    }
+
+    @Test
+    @DisplayName("AC-013.15 edge 64 the ops profile with a Jobs URL starts with JobRunrInvitationJobQueue as its "
+            + "InvitationJobQueue")
+    void opsProfileWithJobsUrlStartsWithJobRunrInvitationJobQueue_AC_013_15_edge_64() {
+        opsRunner
+                .withPropertyValues("tsolve.worker.jdbc-url=jdbc:postgresql://127.0.0.1:1/unused")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(InvitationJobQueue.class)).isInstanceOf(JobRunrInvitationJobQueue.class);
+                    assertThat(context.getEnvironment().getProperty("tsolve.worker.enabled"))
+                            .isEqualTo("false");
+                });
+    }
+
+    @Test
+    @DisplayName(
+            "AC-013.15 edge 64 the ops profile with web jobs turned off refuses to start and names InvitationJobQueue")
+    void opsProfileWithWebJobsOffRefusesToStart_AC_013_15_edge_64() {
+        opsRunner
+                .withPropertyValues(
+                        "tsolve.worker.jdbc-url=jdbc:postgresql://127.0.0.1:1/unused",
+                        "tsolve.worker.web-jobs-enabled=false")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining("InvitationJobQueue");
+                });
+    }
+
+    @Test
+    @DisplayName("AC-013.15 edge 64 the ops profile without a Jobs URL refuses to start and names JOBS_DB_URL")
+    void opsProfileWithoutJobsUrlRefusesToStart_AC_013_15_edge_64() {
+        opsRunner.withPropertyValues("tsolve.worker.jdbc-url=").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("JOBS_DB_URL");
+        });
     }
 
     private static ApplicationContextRunner withPorts(
