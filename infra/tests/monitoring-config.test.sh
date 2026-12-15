@@ -312,6 +312,138 @@ else
   fi
 fi
 
+# ====================================================================================================================
+# PR C: dashboard, grafana.<base>, logs to Loki (AC-014.6, edge 135, edge 137)
+# ====================================================================================================================
+DASHBOARD=infra/monitoring/dashboard.json
+DASHBOARDS_YML=infra/monitoring/dashboards.yml
+STAGING_COMPOSE=infra/compose.staging.yml
+
+# yq_json FILE EXPRESSION: like yq_of, for a JSON file.
+yq_json() { docker run --rm -i "$YQ_IMAGE" -p=json "$2" <"$1" | tr -d '\r'; }
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-014.6 one dashboard shows all five sources, with redis memory, clients and command rate"
+if [[ ! -f "$DASHBOARD" ]]; then
+  bad "$NAME: $DASHBOARD does not exist"
+else
+  DETAIL=""
+  QUERIES="$(yq_json "$DASHBOARD" '[.. | select(tag == "!!map") | select(has("expr")) | .expr] | .[]' | tr '\n' ' ')"
+  if [[ -z "${QUERIES// /}" ]]; then
+    DETAIL+=" [$DASHBOARD does not parse as JSON, or has no panel query (targets[].expr)]"
+  else
+    # source|pattern (extended regex) over the text of every query of the dashboard
+    for want in \
+      'backend|job *=~? *"[^"]*backend' \
+      'worker|job *=~? *"[^"]*worker' \
+      'PostgreSQL|pg_' \
+      'Redis memory|redis_memory_used_bytes' \
+      'Redis clients|redis_connected_clients' \
+      'Redis command rate|i?rate\(redis_commands_processed_total' \
+      'Garage|garage'; do
+      grep -qE "${want#*|}" <<<"$QUERIES" || DETAIL+=" [no panel query for ${want%%|*} (pattern ${want#*|})]"
+    done
+  fi
+  # the dashboard is provisioned from files: Grafana reads a provider file and the compose file mounts both
+  if [[ ! -f "$DASHBOARDS_YML" ]]; then
+    DETAIL+=" [$DASHBOARDS_YML does not exist]"
+  else
+    PATHS="$(yq_of "$DASHBOARDS_YML" '.providers[].options.path')"
+    [[ -n "$PATHS" ]] || DETAIL+=" [$DASHBOARDS_YML has no providers[].options.path]"
+  fi
+  MOUNTS="$(yq_of "$COMPOSE" '.services.grafana.volumes[]')"
+  grep -qE '^\./monitoring/dashboard\.json:' <<<"$MOUNTS" || DETAIL+=" [compose.monitoring.yml: grafana does not mount ./monitoring/dashboard.json]"
+  grep -qE '^\./monitoring/dashboards\.yml:/etc/grafana/provisioning/dashboards/' <<<"$MOUNTS" ||
+    DETAIL+=" [compose.monitoring.yml: grafana does not mount ./monitoring/dashboards.yml under /etc/grafana/provisioning/dashboards/]"
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="edge 135 no basic-auth hash is committed, and an unset GRAFANA_BASIC_AUTH_HASH cannot stop compose"
+DETAIL=""
+for file in .env.example infra/staging.env.example; do
+  LINES="$(tr -d '\r' <"$file" | grep '^GRAFANA_BASIC_AUTH_HASH=' || true)"
+  [[ "$LINES" == "GRAFANA_BASIC_AUTH_HASH=" ]] ||
+    DETAIL+=" [$file: expected one empty 'GRAFANA_BASIC_AUTH_HASH=' line, got '${LINES:-none}']"
+done
+HASHES="$(git grep --untracked -lIE '\$2[abxy]\$[0-9]{2}\$[./A-Za-z0-9]{20}' -- infra .env.example || true)"
+[[ -z "$HASHES" ]] || DETAIL+=" [a bcrypt hash is committed in: ${HASHES//$'\n'/ }]"
+# Caddy gets the value with a non-empty unusable default: no `:?` (an unset name must not stop compose on CD) and no empty
+# default (an empty value makes Caddy's basic_auth invalid). caddy-hosts.test.sh runs Caddy with that default.
+CADDY_HASH="$(yq_of "$STAGING_COMPOSE" '.services.caddy.environment | to_entries | .[] | select(.key == "GRAFANA_BASIC_AUTH_HASH") | .value')"
+if [[ "$CADDY_HASH" != '${GRAFANA_BASIC_AUTH_HASH:-'?*'}' || "$CADDY_HASH" == *':?'* ]]; then
+  DETAIL+=" [compose.staging.yml: caddy's GRAFANA_BASIC_AUTH_HASH must be \${GRAFANA_BASIC_AUTH_HASH:-<unusable non-empty default>} (no ':?', no empty default), got '$CADDY_HASH']"
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# Logs (Hiếu, Q7, 2026-12-15 option A): Alloy collects container logs through a Docker socket proxy that allows only
+# containers, logs and a read-only network list (GET /networks, which discovery.docker always calls);
+# only the proxy mounts the socket, read-only; the apps have no Loki or OTLP appender.
+NAME="edge 137 alloy reads container logs through a read-only Docker socket proxy that allows only containers, logs and a network list"
+DETAIL=""
+# one "service|volume as compact JSON" line per volume that mentions the socket
+SOCK_LINES="$(yq_of "$COMPOSE" '.services | to_entries | .[] | .key as $s | (.value.volumes // [])[] | $s + "|" + to_json(0)' |
+  grep 'docker\.sock' || true)"
+PROXY="$(cut -d'|' -f1 <<<"$SOCK_LINES" | sort -u | grep -v '^$' || true)"
+if [[ -z "$PROXY" ]]; then
+  DETAIL+=" [no service in compose.monitoring.yml mounts the Docker socket, so there is no socket proxy]"
+elif [[ "$(wc -l <<<"$PROXY")" -ne 1 ]]; then
+  DETAIL+=" [more than one service mounts the Docker socket: ${PROXY//$'\n'/ }; only the proxy may]"
+else
+  [[ "$PROXY" != alloy ]] || DETAIL+=" [alloy mounts the Docker socket itself, not through a proxy]"
+  # read-only: short form ends with :ro, long form has read_only true
+  grep -qE ':ro"$|"read_only":true' <<<"$SOCK_LINES" || DETAIL+=" [$PROXY mounts the socket without :ro: '${SOCK_LINES//$'\n'/ }']"
+  # What the proxy allows. Two image families are understood: tecnativa/docker-socket-proxy (environment: CONTAINERS=1,
+  # NETWORKS=1 allowed, no other API group, POST off) and wollomatic/socket-proxy (command: -allowGET naming containers only, no other verb).
+  ENV_LINES="$(yq_of "$COMPOSE" ".services.\"$PROXY\" | (.environment | select(tag == \"!!map\") | to_entries | .[] | .key + \"=\" + (.value | tostring)), (.environment | select(tag == \"!!seq\") | .[])")"
+  COMMAND="$(yq_of "$COMPOSE" ".services.\"$PROXY\".command | (select(tag == \"!!seq\") | join(\" \")), (select(tag == \"!!str\"))")"
+  if grep -qE '^CONTAINERS=(1|true)$' <<<"$ENV_LINES"; then
+    for group in POST IMAGES EXEC VOLUMES SERVICES SWARM SECRETS CONFIGS NODES TASKS BUILD COMMIT PLUGINS SYSTEM AUTH DISTRIBUTION SESSION INFO; do
+      ! grep -qE "^$group=(1|true)$" <<<"$ENV_LINES" || DETAIL+=" [the socket proxy allows $group (only CONTAINERS and NETWORKS may be on)]"
+    done
+  elif grep -q -- '-allowGET' <<<"$COMMAND"; then
+    grep -qE -- '-allowGET[= ]+[^ ]*containers' <<<"$COMMAND" || DETAIL+=" [-allowGET does not name containers: '$COMMAND']"
+    ! grep -qE -- '-allow(POST|PUT|DELETE|PATCH|HEAD)' <<<"$COMMAND" || DETAIL+=" [the socket proxy allows a verb other than GET: '$COMMAND']"
+    ! grep -qE -- '-allowGET[= ]+[^ ]*(images|volumes|exec|swarm|secrets|build|system|info)' <<<"$COMMAND" ||
+      DETAIL+=" [-allowGET allows more than containers and a network list:'$COMMAND']"
+  else
+    DETAIL+=" [the socket proxy '$PROXY' is neither tecnativa style (CONTAINERS=1 in environment) nor wollomatic style (-allowGET in command)]"
+  fi
+  # Alloy reaches the Docker API only through the proxy
+  BLOCK="$(tr -d '\r' <"$ALLOY" | awk '/^discovery\.docker "/ {on=1} on {print} on && /^\}/ {exit}')"
+  if [[ -z "$BLOCK" ]]; then
+    DETAIL+=" [no block 'discovery.docker' in $ALLOY]"
+  else
+    grep -qE "host[[:space:]]*=[[:space:]]*\"tcp://$PROXY:[0-9]+\"" <<<"$BLOCK" ||
+      DETAIL+=" [discovery.docker does not use host = \"tcp://$PROXY:<port>\"]"
+  fi
+  grep -q 'loki\.source\.docker' "$ALLOY" || DETAIL+=" [no 'loki.source.docker' in $ALLOY]"
+  grep -qE 'url[[:space:]]*=[[:space:]]*"http://loki:3100/loki/api/v1/push"' "$ALLOY" ||
+    DETAIL+=" [no loki.write with url \"http://loki:3100/loki/api/v1/push\" in $ALLOY]"
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="edge 137 alloy never mounts /var/run/docker.sock and does not talk to a unix socket"
+DETAIL=""
+ALLOY_VOLUMES="$(yq_of "$COMPOSE" '(.services.alloy.volumes // [])[] | to_json(0)')"
+! grep -q 'docker\.sock' <<<"$ALLOY_VOLUMES" || DETAIL+=" [alloy mounts the Docker socket: ${ALLOY_VOLUMES//$'\n'/ }]"
+! grep -qE '"/var/run"|"/var/run:|"/run:|"/run"' <<<"$ALLOY_VOLUMES" || DETAIL+=" [alloy mounts /var/run or /run, which holds the socket]"
+if [[ ! -f "$ALLOY" ]]; then
+  DETAIL+=" [$ALLOY does not exist]"
+else
+  ! grep -q 'docker\.sock' "$ALLOY" || DETAIL+=" [$ALLOY names docker.sock]"
+  BLOCK="$(tr -d '\r' <"$ALLOY" | awk '/^discovery\.docker "/ {on=1} on {print} on && /^\}/ {exit}')"
+  if [[ -z "$BLOCK" ]]; then
+    DETAIL+=" [no block 'discovery.docker' in $ALLOY: container logs are not collected]"
+  else
+    ! grep -qE 'host[[:space:]]*=[[:space:]]*"unix://' <<<"$BLOCK" || DETAIL+=" [discovery.docker uses a unix:// host]"
+    grep -qE 'host[[:space:]]*=[[:space:]]*"tcp://' <<<"$BLOCK" || DETAIL+=" [discovery.docker sets no tcp:// host]"
+  fi
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
 if [[ "$FAILURES" -ne 0 ]]; then
   echo "monitoring-config: $FAILURES check(s) failed"
   exit 1
