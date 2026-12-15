@@ -3411,3 +3411,12 @@
 {"ts":"2026-12-15T11:55:57.352Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":"pending","to":"in-progress"}
 {"ts":"2026-12-15T11:55:57.467Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-15T11:55:57.562Z","type":"feature-status","module":"knowledge-gap","feature":"kg-adapter-wiki-links","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T12:42:06.801Z","type":"feature-status","module":"triage","feature":"issue-classification","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T13:07:51.949Z","type":"feature-status","module":"triage","feature":"issue-classification","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T13:32:27.476Z","type":"feature-status","module":"triage","feature":"issue-classification","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-15T13:32:28.112Z","type":"feature-status","module":"triage","feature":"suggestion-accuracy","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T13:32:28.864Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-15T13:41:57.775Z","type":"feature-status","module":"triage","feature":"issue-classification","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-15T13:41:58.057Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-15T13:48:32.415Z","type":"feature-status","module":"triage","feature":"issue-classification","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T13:48:33.065Z","type":"feature-status","module":"triage","feature":"issue-assist-panel-service","from":"evaluating","to":"passing"}
