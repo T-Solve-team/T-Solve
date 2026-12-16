@@ -37,6 +37,15 @@ public interface SolutionUseRepository extends JpaRepository<SolutionUseEntry, U
             @Param("accountId") UUID accountId,
             @Param("usedAt") Instant usedAt);
 
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            insert into solution_use (issue_key, ticket_id, account_id, used_at)
+            values (:issueKey, :ticketId, null, :usedAt)
+            on conflict (issue_key) do nothing
+            """, nativeQuery = true)
+    void insertAutomaticUse(
+            @Param("issueKey") String issueKey, @Param("ticketId") UUID ticketId, @Param("usedAt") Instant usedAt);
+
     @Query("""
             select u.issueKey as issueKey, t.publicId as ticketPublicId,
                    u.accountId as accountId, u.usedAt as usedAt
