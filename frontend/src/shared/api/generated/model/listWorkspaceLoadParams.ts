@@ -6,11 +6,14 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import type { ListWorkspaceLoadFilter } from './listWorkspaceLoadFilter';
+import type { ListWorkspaceLoadHealthItem } from './listWorkspaceLoadHealthItem';
+import type { ListWorkspaceLoadStatusItem } from './listWorkspaceLoadStatusItem';
 
 export type ListWorkspaceLoadParams = {
-  /** All (default), Has a problem (Failing or Heavy), Active or Suspended (AC-007.6). */
-  filter?: ListWorkspaceLoadFilter;
+  /** Any of these statuses (AC-007.6); none = every status. */
+  status?: ListWorkspaceLoadStatusItem[];
+  /** Any of these: FAILING or HEAVY (has that flag), NONE (no flag) (AC-007.6); none = every Workspace. Combined with status and q by AND. */
+  health?: ListWorkspaceLoadHealthItem[];
   /**
    * Part of the company name or the site name, case ignored (AC-007.6).
    * @maxLength 100

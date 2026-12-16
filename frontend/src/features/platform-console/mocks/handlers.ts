@@ -1,5 +1,12 @@
 import { delay, http, HttpResponse, type HttpHandler } from 'msw';
-import type { ConsoleOverview, OperatorAuditEntryPage, WorkspaceLoadList } from '@/shared/api';
+import type {
+  ConsoleOverview,
+  InvitationResent,
+  OperatorAuditEntryPage,
+  WorkspaceActionRequest,
+  WorkspaceActionResult,
+  WorkspaceLoadList,
+} from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { OPERATOR_AUDIT, WORKSPACE_LOAD } from './data';
 
@@ -27,13 +34,19 @@ export const handlers: HttpHandler[] = [
   http.get('*/api/v1/console/workspaces', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
     const params = new URL(request.url).searchParams;
-    const filter = params.get('filter') ?? 'ALL';
+    const status = params.getAll('status');
+    const health = params.getAll('health');
     const q = params.get('q')?.toLowerCase() ?? '';
     const [field, order] = (params.get('sort') ?? '').split(',');
     const rows = WORKSPACE_LOAD.filter(
       (row) =>
-        (filter === 'ALL' ||
-          (filter === 'PROBLEM' ? row.flags.length > 0 : row.status === filter)) &&
+        (status.length === 0 || status.includes(row.status)) &&
+        (health.length === 0 ||
+          health.some((value) =>
+            value === 'NONE'
+              ? row.flags.length === 0
+              : row.flags.some((flag) => flag.kind === value),
+          )) &&
         (row.companyName.toLowerCase().includes(q) || row.siteName.includes(q)),
     );
     if (field) {
@@ -52,6 +65,48 @@ export const handlers: HttpHandler[] = [
       rows,
     });
   }),
+  // Suspend / reactivate: the note is required for Other, a stale version or the same status is a 409 (STORY-008).
+  ...(['suspend', 'reactivate'] as const).map((action) =>
+    http.post<{ workspaceId: string }>(
+      `*/api/v1/console/workspaces/:workspaceId/${action}`,
+      async ({ params, request }) => {
+        await delay(MOCK_DELAY_MS);
+        const row = WORKSPACE_LOAD.find((item) => item.workspaceId === params.workspaceId);
+        if (!row) return problem(404, 'MSG06');
+        const body = (await request.json()) as WorkspaceActionRequest;
+        if (body.reasonCode === 'OTHER' && !body.note?.trim()) {
+          return problem(400, 'MSG01', {
+            fieldErrors: [{ field: 'note', code: 'MSG01', params: { field_name: 'Note' } }],
+          });
+        }
+        const target = action === 'suspend' ? 'SUSPENDED' : 'ACTIVE';
+        if (row.status === target || row.version !== body.version) {
+          return problem(409, undefined, {
+            params: {
+              status: row.status,
+              operator: 'lan.operator@tsolve.io.vn',
+              at: '2026-12-14T09:30:00Z',
+            },
+          });
+        }
+        return HttpResponse.json<WorkspaceActionResult>({
+          status: target,
+          version: row.version + 1,
+          emailQueued: true,
+        });
+      },
+    ),
+  ),
+  http.post<{ workspaceId: string }>(
+    '*/api/v1/console/workspaces/:workspaceId/invitation',
+    async ({ params }) => {
+      await delay(MOCK_DELAY_MS);
+      const row = WORKSPACE_LOAD.find((item) => item.workspaceId === params.workspaceId);
+      if (!row) return problem(404, 'MSG06');
+      if (row.adminSignedIn) return problem(409, 'MSG140');
+      return HttpResponse.json<InvitationResent>({ email: `admin@${row.googleDomain}` });
+    },
+  ),
   http.get('*/api/v1/console/audit', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
     const params = new URL(request.url).searchParams;

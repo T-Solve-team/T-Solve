@@ -932,16 +932,30 @@ paths:
       operationId: listWorkspaceLoad
       summary: Every Workspace with its load and health (STORY-007).
       description: >
-        Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the filter and
-        search. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3,
+        Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the status,
+        health and search filters together. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3,
         AC-007.4). Without sort the rows come Failing first, then Heavy, then requests per minute descending
         (AC-007.5). When Prometheus cannot be reached or a query fails, loadAvailable is false and every load field
         is null; the catalog columns, status and users are still given (AC-007.8).
       parameters:
-        - name: filter
+        - name: status
           in: query
-          description: All (default), Has a problem (Failing or Heavy), Active or Suspended (AC-007.6).
-          schema: { type: string, enum: [ALL, PROBLEM, ACTIVE, SUSPENDED], default: ALL }
+          description: Any of these statuses (AC-007.6); none = every status.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: [ACTIVE, SUSPENDED] }
+        - name: health
+          in: query
+          description: >
+            Any of these: FAILING or HEAVY (has that flag), NONE (no flag) (AC-007.6); none = every Workspace.
+            Combined with status and q by AND.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: [FAILING, HEAVY, NONE] }
         - name: q
           in: query
           description: Part of the company name or the site name, case ignored (AC-007.6).
@@ -959,7 +973,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/WorkspaceLoadList' }
         '400':
-          description: An unknown filter or sort column (MSG06).
+          description: An unknown status, health or sort column (MSG06).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -967,6 +981,85 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/suspend:
+    post:
+      tags: [platform-console]
+      operationId: suspendWorkspace
+      summary: Suspend an Active Workspace with a reason (AC-008.1).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceActionRequest' }
+      responses:
+        '200':
+          description: Suspended and recorded in the Operator Audit; emailQueued tells whether the Admins' email was queued (AC-008.7).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceActionResult' }
+        '400':
+          $ref: '#/components/responses/WorkspaceActionInvalid'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/WorkspaceActionConflict'
+        '502':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/reactivate:
+    post:
+      tags: [platform-console]
+      operationId: reactivateWorkspace
+      summary: Reactivate a Suspended Workspace with a reason (AC-008.2).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceActionRequest' }
+      responses:
+        '200':
+          description: Reactivated and recorded in the Operator Audit; emailQueued as for suspend (AC-008.7).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceActionResult' }
+        '400':
+          $ref: '#/components/responses/WorkspaceActionInvalid'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/WorkspaceActionConflict'
+        '502':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/invitation:
+    post:
+      tags: [platform-console]
+      operationId: resendFirstAdminInvitation
+      summary: Queue the first-Admin invitation again (AC-009.2).
+      description: Recorded in the Operator Audit as INVITATION_RESENT. Refused once an Admin has signed in (AC-009.3).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The invitation is queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationResent' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: An Admin of the Workspace has already signed in (code MSG140); nothing is sent.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/departments:
     post:
       tags: [departments]
@@ -4508,6 +4601,22 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
+    WorkspaceActionInvalid:
+      description: >-
+        A missing reason, OTHER without a note, or a note over 500 characters (AC-008.5): fieldErrors on reasonCode
+        or note; nothing changes.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    WorkspaceActionConflict:
+      description: >-
+        The Workspace is already in the target status or its version differs (AC-008.6); nothing changes. params:
+        status (ACTIVE or SUSPENDED, the current one), operator (who acted last) and at (when, ISO 8601).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
   schemas:
     WikiSpaceSettings:
       type: object
@@ -5086,6 +5195,38 @@ components:
           type: array
           items: { $ref: '#/components/schemas/OperatorAuditEntry' }
         page: { $ref: '#/components/schemas/PageMetadata' }
+    WorkspaceActionRequest:
+      type: object
+      description: >
+        Suspend or reactivate (AC-008.1, AC-008.2). The note is required for OTHER (AC-008.5); version is the row
+        version the Operator saw (AC-008.6).
+      required: [reasonCode, shareReason, version]
+      properties:
+        reasonCode:
+          type: string
+          description: >
+            LOAD Load affecting other Workspaces · SECURITY Security incident · COMPANY_REQUEST Requested by the
+            company · TERMS Terms violation · OTHER Other.
+          enum: [LOAD, SECURITY, COMPANY_REQUEST, TERMS, OTHER]
+        note: { type: [string, 'null'], maxLength: 500 }
+        shareReason:
+          type: boolean
+          description: Share the reason and note with the company in the Admins' email (AC-008.3).
+        version: { type: integer }
+    WorkspaceActionResult:
+      type: object
+      required: [status, version, emailQueued]
+      properties:
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        version: { type: integer }
+        emailQueued:
+          type: boolean
+          description: False when queueing the Admins' email failed; the action stays done (AC-008.7).
+    InvitationResent:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, description: The first Admin the invitation was sent to. }
     ConsoleOverview:
       type: object
       required: [active, suspended, failing, pendingSignups]
@@ -5168,7 +5309,7 @@ components:
           format: int64
           minimum: 0
           description: Database plus object storage.
-        lastSyncAt: { type: [string, 'null'], format: date-time, description: Last Jira synchronisation. }
+        lastSyncAt: { type: [string, 'null'], format: date-time, description: Last synchronisation with the Workspace's ticket tracker. }
         lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null] }
         flags:
           type: array

@@ -7,12 +7,11 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 
-export type ListWorkspaceLoadFilter =
-  (typeof ListWorkspaceLoadFilter)[keyof typeof ListWorkspaceLoadFilter];
+export type ListWorkspaceLoadHealthItem =
+  (typeof ListWorkspaceLoadHealthItem)[keyof typeof ListWorkspaceLoadHealthItem];
 
-export const ListWorkspaceLoadFilter = {
-  ALL: 'ALL',
-  PROBLEM: 'PROBLEM',
-  ACTIVE: 'ACTIVE',
-  SUSPENDED: 'SUSPENDED',
+export const ListWorkspaceLoadHealthItem = {
+  FAILING: 'FAILING',
+  HEAVY: 'HEAVY',
+  NONE: 'NONE',
 } as const;

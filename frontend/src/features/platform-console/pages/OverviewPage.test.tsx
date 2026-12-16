@@ -20,18 +20,18 @@ describe('OverviewPage', () => {
     expect(screen.getByRole('link', { name: /Active Workspaces\s*3/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Suspended Workspaces\s*1/ })).toHaveAttribute(
       'href',
-      '/workspaces?filter=SUSPENDED',
+      '/workspaces?status=SUSPENDED',
     );
     expect(screen.getByRole('link', { name: /Failing Workspaces\s*1/ })).toHaveAttribute(
       'href',
-      '/workspaces?filter=PROBLEM',
+      '/workspaces?health=FAILING',
     );
     expect(screen.getByRole('link', { name: /Sign-ups waiting\s*2/ })).toHaveAttribute(
       'href',
       '/signups',
     );
     await user.click(screen.getByRole('link', { name: /Active Workspaces/ }));
-    await waitFor(() => expect(router.state.location.search).toBe('?filter=ACTIVE'));
+    await waitFor(() => expect(router.state.location.search).toBe('?status=ACTIVE'));
   });
 
   it('AC-006.2 shows "—" for Failing when Prometheus cannot be reached', async () => {

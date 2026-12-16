@@ -28,17 +28,19 @@ describe('WorkspacesPage', () => {
     renderApp('/workspaces', CONSOLE);
     await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
     expect(rows().map((row) => row.textContent)).toEqual([
-      expect.stringContaining('Acme Corp · acme · acme.comFailingActive40120'),
-      expect.stringContaining('Globex · globex · globex.comHeavyActive40410'),
+      expect.stringContaining('Acme Corp acme · acme.comFailingActive40120'),
+      expect.stringContaining('Globex globex · globex.comHeavyActive40410'),
       expect.stringContaining('Initech'),
       expect.stringContaining('Umbrella'),
     ]);
     const acme = within(rows()[0] as HTMLElement);
     expect(acme.getByText('8.2 %')).toBeInTheDocument();
     expect(acme.getByText('1.5 GB')).toBeInTheDocument();
-    expect(acme.getByText('14/12/2026 16:00 · Failed')).toBeInTheDocument();
+    expect(acme.getByText('Failed')).toBeInTheDocument();
+    expect(acme.getByText('· 14/12/2026 16:00')).toBeInTheDocument();
     expect(acme.getByRole('link', { name: 'Open' })).toHaveAttribute('target', '_blank');
-    expect(within(rows()[1] as HTMLElement).getByText(/· Succeeded$/)).toBeInTheDocument();
+    expect(within(rows()[1] as HTMLElement).getByText('Succeeded')).toBeInTheDocument();
+    expect(rows()[2]).toHaveTextContent('No problem');
     expect(rows()[2]).toHaveTextContent('—');
     expect(screen.getByText('Updated at 15/12/2026 16:30')).toBeInTheDocument();
   });
@@ -46,32 +48,38 @@ describe('WorkspacesPage', () => {
   it('AC-007.4 shows each reason of a flag with its value and limit on hover', async () => {
     const user = userEvent.setup();
     renderApp('/workspaces', CONSOLE);
-    await user.hover(await screen.findByText('Heavy', {}, { timeout: 5000 }));
+    const table = await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+    await user.hover(within(table).getByText('Heavy'));
     expect(
       await screen.findByText('410 requests per minute (limit 300); 150 jobs waiting (limit 100)'),
     ).toBeInTheDocument();
   });
 
-  it('AC-007.6 filters by problem and status and searches company or site name', async () => {
+  it('AC-007.6 combines status, health and search, kept in the URL, and clears them at once', async () => {
     const user = userEvent.setup();
-    const { router } = renderApp('/workspaces?filter=SUSPENDED', CONSOLE);
+    const { router } = renderApp('/workspaces', CONSOLE);
     await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
-    expect(rows()).toHaveLength(1);
-    await user.click(screen.getByText('Has a problem'));
+    await user.click(screen.getByRole('button', { name: 'Status' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Active' }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Active');
+    await user.click(screen.getByRole('button', { name: 'Health' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Failing' }));
+    await user.click(screen.getByRole('checkbox', { name: 'No problem' }));
     await waitFor(() => expect(rows()).toHaveLength(2));
-    await user.click(screen.getByText('All'));
-    await waitFor(() => expect(rows()).toHaveLength(4));
-    expect(query(router).has('filter')).toBe(false);
-    await user.type(screen.getByRole('searchbox'), 'glob{Enter}');
+    expect(query(router).getAll('health')).toEqual(['FAILING', 'NONE']);
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'init{Enter}');
     await waitFor(() => expect(rows()).toHaveLength(1));
-    expect(query(router).get('q')).toBe('glob');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(router.state.location.search).toBe('');
   });
 
   it('AC-007.5 sorts by a clicked column and back to the default order', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/workspaces', CONSOLE);
     await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
-    const header = screen.getByRole('columnheader', { name: /Last Jira sync/ });
+    const header = screen.getByRole('columnheader', { name: /Last tracker sync/ });
     await user.click(header);
     await waitFor(() => expect(query(router).get('sort')).toBe('lastSyncAt,asc'));
     await user.click(header);
@@ -125,7 +133,7 @@ describe('WorkspacesPage', () => {
       ),
     ).toBeInTheDocument();
     expect(within(rows()[0] as HTMLElement).getAllByText('—')).toHaveLength(8);
-    expect(rows()[0]).toHaveTextContent('Initech · initech · initech.com');
+    expect(rows()[0]).toHaveTextContent('Initech initech · initech.com');
   });
 
   it('AC-007.1 shows the error state and tries again', async () => {

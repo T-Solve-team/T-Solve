@@ -150,6 +150,7 @@ export const WORKSPACE_LOAD: readonly WorkspaceLoadRow[] = [
     googleDomain: 'initech.com',
     status: 'ACTIVE',
     version: 1,
+    adminSignedIn: false,
     requestsPerMinute: 60,
     errorRate: 0,
     lastSyncAt: null,

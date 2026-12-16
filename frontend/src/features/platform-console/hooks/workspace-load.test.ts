@@ -22,8 +22,8 @@ describe('Workspace load figures', () => {
     ).toEqual([
       'Error rate 8.2 % (limit 5 %)',
       '2 job(s) failed in 24 hours',
-      'Last Jira sync failed',
-      'Last Jira sync 30 hours ago (limit 24 hours)',
+      'Last tracker sync failed',
+      'Last tracker sync 30 hours ago (limit 24 hours)',
       '410 requests per minute (limit 300)',
       '150 jobs waiting (limit 100)',
     ]);

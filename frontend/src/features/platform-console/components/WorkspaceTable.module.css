@@ -1,0 +1,9 @@
+/* Load figures line up digit by digit down a column. */
+.figure {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Link buttons sit flush with the cell's text edge. */
+.action {
+  padding-inline: 0;
+}

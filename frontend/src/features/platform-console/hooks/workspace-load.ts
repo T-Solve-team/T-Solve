@@ -3,18 +3,24 @@ import type { WorkspaceFlagReason } from '@/shared/api';
 /** Shown in a load cell with no figure (AC-007.8) and in the Failing count without Prometheus (AC-006.2). */
 export const NO_FIGURE = '—';
 
-/** Filters of the Workspaces table (AC-007.6), as the API takes them. */
-export const LOAD_FILTERS = [
-  { value: 'ALL', label: 'All' },
-  { value: 'PROBLEM', label: 'Has a problem' },
+/** The filter groups of the Workspaces table (AC-007.6): several values each, kept in the URL by these names. */
+export const STATUS_OPTIONS = [
   { value: 'ACTIVE', label: 'Active' },
   { value: 'SUSPENDED', label: 'Suspended' },
 ] as const;
 
-export type LoadFilter = (typeof LOAD_FILTERS)[number]['value'];
+export const HEALTH_OPTIONS = [
+  { value: 'FAILING', label: 'Failing' },
+  { value: 'HEAVY', label: 'Heavy' },
+  { value: 'NONE', label: 'No problem' },
+] as const;
 
-export function loadFilter(value: string | null): LoadFilter {
-  return LOAD_FILTERS.find((filter) => filter.value === value)?.value ?? 'ALL';
+/** The values of `options` found in `values`, in the options' order; unknown values are dropped. */
+export function pickValues<T extends string>(
+  values: readonly string[],
+  options: readonly { value: T }[],
+): T[] {
+  return options.map((option) => option.value).filter((value) => values.includes(value));
 }
 
 /** A share 0–1 as "8.2 %". */
@@ -48,9 +54,9 @@ export function reasonText({ code, value: v, limit: l }: WorkspaceFlagReason): s
     case 'JOB_FAILED':
       return `${v} job(s) failed in 24 hours`;
     case 'SYNC_FAILED':
-      return 'Last Jira sync failed';
+      return 'Last tracker sync failed';
     case 'SYNC_STALE':
-      return `Last Jira sync ${v} hours ago (limit ${l} hours)`;
+      return `Last tracker sync ${v} hours ago (limit ${l} hours)`;
     case 'REQUESTS_PER_MINUTE':
       return `${v} requests per minute (limit ${l})`;
     case 'JOBS_WAITING':

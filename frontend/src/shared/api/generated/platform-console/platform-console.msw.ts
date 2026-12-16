@@ -11,7 +11,14 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
-import type { ConsoleOverview, OperatorAuditEntryPage, WorkspaceLoadList } from '../model';
+import type {
+  ConsoleOverview,
+  InvitationResent,
+  OperatorAuditEntryPage,
+  WorkspaceActionRequest,
+  WorkspaceActionResult,
+  WorkspaceLoadList,
+} from '../model';
 
 export const getListOperatorAuditResponseMock = (
   overrideResponse: Partial<Extract<OperatorAuditEntryPage, object>> = {},
@@ -134,6 +141,28 @@ export const getListWorkspaceLoadResponseMock = (
   ...overrideResponse,
 });
 
+export const getSuspendWorkspaceResponseMock = (
+  overrideResponse: Partial<Extract<WorkspaceActionResult, object>> = {},
+): WorkspaceActionResult => ({
+  status: faker.helpers.arrayElement(['ACTIVE', 'SUSPENDED'] as const),
+  version: faker.number.int(),
+  emailQueued: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getReactivateWorkspaceResponseMock = (
+  overrideResponse: Partial<Extract<WorkspaceActionResult, object>> = {},
+): WorkspaceActionResult => ({
+  status: faker.helpers.arrayElement(['ACTIVE', 'SUSPENDED'] as const),
+  version: faker.number.int(),
+  emailQueued: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getResendFirstAdminInvitationResponseMock = (
+  overrideResponse: Partial<Extract<InvitationResent, object>> = {},
+): InvitationResent => ({ email: faker.internet.email(), ...overrideResponse });
+
 export const getListOperatorAuditMockHandler = (
   overrideResponse?:
     | OperatorAuditEntryPage
@@ -203,8 +232,87 @@ export const getListWorkspaceLoadMockHandler = (
     options,
   );
 };
+
+export const getSuspendWorkspaceMockHandler = (
+  overrideResponse?:
+    | WorkspaceActionResult
+    | ((
+        info: Parameters<HttpResponseResolver<{ workspaceId: string }, WorkspaceActionRequest>>[0],
+      ) => Promise<WorkspaceActionResult> | WorkspaceActionResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ workspaceId: string }, WorkspaceActionRequest>(
+    '*/api/v1/console/workspaces/:workspaceId/suspend',
+    async (
+      info: Parameters<HttpResponseResolver<{ workspaceId: string }, WorkspaceActionRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSuspendWorkspaceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReactivateWorkspaceMockHandler = (
+  overrideResponse?:
+    | WorkspaceActionResult
+    | ((
+        info: Parameters<HttpResponseResolver<{ workspaceId: string }, WorkspaceActionRequest>>[0],
+      ) => Promise<WorkspaceActionResult> | WorkspaceActionResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ workspaceId: string }, WorkspaceActionRequest>(
+    '*/api/v1/console/workspaces/:workspaceId/reactivate',
+    async (
+      info: Parameters<HttpResponseResolver<{ workspaceId: string }, WorkspaceActionRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReactivateWorkspaceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getResendFirstAdminInvitationMockHandler = (
+  overrideResponse?:
+    | InvitationResent
+    | ((
+        info: Parameters<HttpResponseResolver<{ workspaceId: string }>>[0],
+      ) => Promise<InvitationResent> | InvitationResent),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ workspaceId: string }>(
+    '*/api/v1/console/workspaces/:workspaceId/invitation',
+    async (info: Parameters<HttpResponseResolver<{ workspaceId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getResendFirstAdminInvitationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getPlatformConsoleMock = () => [
   getListOperatorAuditMockHandler(),
   getGetConsoleOverviewMockHandler(),
   getListWorkspaceLoadMockHandler(),
+  getSuspendWorkspaceMockHandler(),
+  getReactivateWorkspaceMockHandler(),
+  getResendFirstAdminInvitationMockHandler(),
 ];

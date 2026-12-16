@@ -17,13 +17,13 @@ export function OverviewPage() {
         <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
       ) : (
         <Flex gap="middle" wrap>
-          <Link to="/workspaces?filter=ACTIVE">
+          <Link to="/workspaces?status=ACTIVE">
             <StatCard label="Active Workspaces" value={overview.data.active} />
           </Link>
-          <Link to="/workspaces?filter=SUSPENDED">
+          <Link to="/workspaces?status=SUSPENDED">
             <StatCard label="Suspended Workspaces" value={overview.data.suspended} />
           </Link>
-          <Link to="/workspaces?filter=PROBLEM">
+          <Link to="/workspaces?health=FAILING">
             <StatCard label="Failing Workspaces" value={figure(overview.data.failing)} />
           </Link>
           <Link to="/signups">

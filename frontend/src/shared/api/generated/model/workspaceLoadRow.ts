@@ -68,7 +68,7 @@ export interface WorkspaceLoadRow {
    */
   storageBytes: number | null;
   /**
-   * Last Jira synchronisation.
+   * Last synchronisation with the Workspace's ticket tracker.
    * @nullable
    */
   lastSyncAt: string | null;
