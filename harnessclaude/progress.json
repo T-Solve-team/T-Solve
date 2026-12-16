@@ -666,18 +666,18 @@
         "signup-email-code": "pending",
         "signup-submit": "pending",
         "signup-emails": "pending",
-        "signup-screens": "pending",
+        "signup-screens": "evaluating",
         "signup-review-api": "pending",
         "signup-review-screen": "pending",
         "operator-audit-trail": "in-progress"
       },
-      "lastUpdated": "2026-12-16T03:41:30.600Z",
+      "lastUpdated": "2026-12-16T05:29:15.108Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "55a33595c6ed1fa62b1918de7a48d0a6bea02b04"
+        "default": "194fa9e57a3be1e672f31800dcf8563422c08f85"
       }
     },
     "worker": {
