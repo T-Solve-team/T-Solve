@@ -6,7 +6,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.identity.exception.ScopeAccessDeniedException;
@@ -25,6 +28,8 @@ import vn.tsolve.ticket.service.TicketOpenAccess;
 @Service
 @Transactional(readOnly = true)
 public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses {
+
+    private static final Logger log = LoggerFactory.getLogger(SolutionUseServiceImpl.class);
 
     /** The length of `solution_use.issue_key` (changeset 078). */
     private static final int MAX_ISSUE_KEY_LENGTH = 50;
@@ -45,7 +50,7 @@ public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses
     @Override
     @Transactional
     public void recordResolverUse(String issueKey, UUID ticketId, UUID accountId) {
-        if (issueKey == null || issueKey.isBlank() || issueKey.length() > MAX_ISSUE_KEY_LENGTH) {
+        if (isInvalidIssueKey(issueKey)) {
             throw new InvalidIssueKeyException();
         }
         Ticket ticket =
@@ -58,6 +63,20 @@ public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses
             throw new SolutionNotUsableException();
         }
         uses.upsertResolverUse(issueKey, ticket.getId(), accountId, clock.instant());
+    }
+
+    // After commit the tracker's closing transaction can still be bound, so this write runs in a new transaction.
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordAutomaticUse(String issueKey, UUID bestTicketId) {
+        if (bestTicketId == null || isInvalidIssueKey(issueKey)) {
+            return;
+        }
+        Optional<Ticket> ticket = tickets.findForReviewDetail(bestTicketId);
+        if (ticket.isEmpty()) {
+            log.info("Skipped automatic use for {}: ticket {} not found", issueKey, bestTicketId);
+            return;
+        }
+        uses.insertAutomaticUse(issueKey, ticket.get().getId(), clock.instant());
     }
 
     @Override
@@ -77,5 +96,9 @@ public class SolutionUseServiceImpl implements SolutionUseRecorder, SolutionUses
                 .filter(ticket -> ticket.getStatus() == TicketStatus.PUBLISHED)
                 .filter(ticket -> openAccess.mayOpen(accountId, ticket))
                 .map(Ticket::getTitle);
+    }
+
+    private static boolean isInvalidIssueKey(String issueKey) {
+        return issueKey == null || issueKey.isBlank() || issueKey.length() > MAX_ISSUE_KEY_LENGTH;
     }
 }

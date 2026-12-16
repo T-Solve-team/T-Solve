@@ -164,7 +164,8 @@ class InvitationEmailIT extends AbstractWorkspaceProvisioningIT {
                             firstAdminCreator,
                             context.getBean(InvitationJobQueue.class),
                             tenantContext,
-                            new DataSourceTransactionManager(registryDataSource));
+                            new DataSourceTransactionManager(registryDataSource),
+                            publishedEvents::add);
 
                     WorkspaceSummary summary =
                             provisioning.create(SITE_NAME, ADMIN_EMAIL, "bluefin-demo.io.vn", COMPANY_NAME);
