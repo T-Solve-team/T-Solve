@@ -1446,39 +1446,142 @@ port, both before any code (spec edits are not part of this plan change). `worke
 
 ---
 
-## Task 9: Ops script: create, suspend and reactivate a Workspace by hand
+## Task 9: Ops script: create, suspend and reactivate a Workspace by hand (split into 9a and 9b)
+
+Planned in two steps on 16/12 (KAN-257; plan check `prompts/handoffs/KAN-257-task-9-plan-check.md`, blocking gaps B1 to B4
+closed below; decisions by Hiếu, 16/12). One branch `feat/KAN-257-platform-ops-script` and one PR, two task steps, each one
+QA card and one developer card, **9a** first. 9a alone shows nothing to try, so there is no PR between them; the PR text says
+the vertical slice is demonstrable only when 9b has landed. A dependency line of another task that says "Task 9" means 9a and
+9b together unless it names one. Neither step adds `resend-invitation` (Task 28), the Operator Audit or the
+`OperatorAuditTrail` start check (Task 29, iteration 2): QA does not test AC-013.27, AC-013.30 or AC-013.31 here.
+
+**Story:** STORY-013
+
+## Task 9a: Ops runner in Java: wiring, suspend and reactivate, events, `OpsRunner`
+
+**Story:** STORY-013
+**Feature:** ops-runner
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-257 (branch `feat/KAN-257-platform-ops-script`)
+**After this task you can:** run the backend in the `ops` profile on the host (`mvn spring-boot:run
+-Dspring.profiles.active=ops -Dspring-boot.run.arguments="create --site acme --admin-email admin@acme.test --google-domain
+acme.test --company-name 'Acme Ltd'"`, with the local `.env`), see the address printed and the database and the Registry row in
+`psql`, then `suspend --site acme` and `reactivate --site acme`. This is for the developer's own check; the script and the
+container come with 9b.
+**Covers:** AC-013.1 (the four options and the printed address, the Java side), AC-013.2 – AC-013.4 (each refusal exits
+non-zero, one parameterized test), AC-013.5 and AC-013.6 (the runner maps the service's refusal and its undo failure to a
+non-zero exit naming the rule or the step; the rules themselves are 7b and 7a), AC-013.7, AC-013.8, AC-013.9, AC-013.10,
+AC-013.12 ("prints no password"), AC-013.21, AC-013.25, AC-013.26 (one `OpsRunnerIT` line each that the refusal reaches the
+exit code with the rule named; the rules are enforced by `WorkspaceRules` and the service on main).
+**Design:** Provisioning; Security chains; Key Decisions R9.
+**Description:**
+- Wiring (B1): `backend/src/main/java/vn/tsolve/platform/config/OpsProvisioningConfig.java`, `@Profile("ops")`, creates
+  `TenantDatabaseProvisioner` (from `tsolve.registry.*` and `DB_MIGRATION_USER/PASSWORD`, `application.yml:92-95`) and
+  `WorkspaceProvisioningService` (the Registry repository, the `PlatformTransactionManager`, the invitation queue of 8a, the
+  `FirstAdminCreator` and the event publisher). It reuses the Registry beans the `ops` profile already starts with
+  (`registryDataSource`, `RegistryRepository`) and the 8a queue; it adds no second Registry pool.
+- Interface and service (B2): `WorkspaceProvisioning` gets `suspend(siteName)` and `reactivate(siteName)` (spec contract,
+  spec.md ~line 581; `resendFirstAdminInvitation` is Task 28). `RegistryRepository` gets a status update (Active to
+  Suspended and back; returns whether a row changed, so a no-op is detected). `WorkspaceProvisioningService` gets an
+  `ApplicationEventPublisher` in its constructor, so its four test call sites change: `AbstractWorkspaceProvisioningIT.java`
+  (lines 97 and 118), `InvitationJobQueueIT.java` (62, 121) and `InvitationEmailIT.java` (157).
+- Events: `WorkspaceSuspended(UUID workspaceId)` and `WorkspaceReactivated(UUID workspaceId)` in `platform/dto/` (records,
+  spec.md ~line 566), published in `TransactionSynchronization.afterCommit` as `create` does with its `TransactionTemplate`
+  (design.md ~line 430); nothing published on a no-op.
+- `OpsRunner` (`platform/seed/`, where `ProvisioningSourceScanTest.OPS_RUNNER` expects it; calls the service only through the
+  `WorkspaceProvisioning` interface): parses `create`, `suspend`, `reactivate` and their options (`create`: `--site`,
+  `--admin-email`, `--google-domain`, `--company-name`; WP-11), prints the address or the refusal, exits through
+  `SpringApplication.exit` and an `ExitCodeGenerator`. Builder-decided: the exit code numbers (non-zero is all AC-013.2 –
+  .6 ask); the failing step is named from the service's `IllegalStateException` message ("failed at step N", AC-013.6);
+  refusals are `BusinessRuleException` / `WorkspaceRuleException`.
+- `application-ops.yml` (Task 8a created it with the two `tsolve.worker.*` keys): add `spring.main.web-application-type:
+  none`; the Jobs and Registry keys are already read from `application.yml:113-115`, so nothing else is added. No new
+  variable in `.env.example` or `staging.env.example` (`TSOLVE_OPS_ACTOR` is Task 29).
+- The real `FirstAdminCreator` is the one in `identity` (KAN-247). `OpsRunnerIT` uses a test double for it, in test code
+  only, never shipped.
+**Edge rows:** #62 (the output and the logs hold no password), #63 (`suspend` twice, `reactivate` an Active one, an unknown
+site name: a message, no second event; the service-level rules are tested in a service IT, `OpsRunnerIT` checks only the exit
+code and the message; one named test per edge row).
+**Tests (about 11):**
+- `OpsRunnerIT` (about 8): create prints the address and exits 0, and stores one invitation job in the Jobs database
+  (`createPrintsTheAddressAndQueuesOneInvitation_AC_013_1_AC_013_7`); each refusal exits non-zero with the rule named
+  (parameterized, `eachRefusalExitsNonZero_AC_013_2_AC_013_3_AC_013_4_AC_013_5_AC_013_21_AC_013_25_AC_013_26`); a failed step
+  exits non-zero and names the step (`aFailedStepNamesTheStep_AC_013_6`); no command deletes, renames or reads tenant data
+  (AC-013.10); the output and the logs hold no password (`prints_no_password_AC_013_12_Edge_62`); the `ops` application
+  starts with no web server and wires the provisioning beans (B1).
+- `WorkspaceSuspendIT` (about 3, service level, new): `suspend` and `reactivate` publish one event each after the commit, none
+  on a no-op or an unknown site (AC-013.8, AC-013.9, Edge #63).
+- `ProvisioningSourceScanTest` stays unchanged and green.
+**Files (about 8 production Java and YAML):**
+- Create: `backend/src/main/java/vn/tsolve/platform/seed/OpsRunner.java`, `backend/src/main/java/vn/tsolve/platform/config/OpsProvisioningConfig.java`
+- Create: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSuspended.java`, `WorkspaceReactivated.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceProvisioning.java`,
+  `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`,
+  `backend/src/main/java/vn/tsolve/platform/repository/RegistryRepository.java`
+- Modify: `backend/src/main/resources/application-ops.yml` (created by Task 8a)
+- Test: `backend/src/test/java/vn/tsolve/platform/OpsRunnerIT.java`, `WorkspaceSuspendIT.java`; edit the four constructor call
+  sites above
+**Dependencies:** Tasks 7a, 7b, 8a (merged); `identity` KAN-247 (the real `FirstAdminCreator`; `AccountFirstAdminCreator` is
+already on main, and `OpsRunnerIT` uses a test double either way, so KAN-247 is not a build dependency)
+**Estimated size:** medium
+**Done when:** `OpsRunnerIT` and `WorkspaceSuspendIT` pass and the host walkthrough above shows the address, the database
+and the Registry row.
+
+## Task 9b: Ops script: `workspace.sh`, the compose `ops` services and the runbook
 
 **Story:** STORY-013
 **Feature:** ops-script
-**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-257
-**After this task you can:** run `infra/ops/workspace.sh create --site acme --admin-email admin@acme.test --google-domain acme.test
---company-name "Acme Ltd"` on the local stack,
-see the address printed and the database and the Registry row in `psql`; suspend and reactivate it.
-**Covers:** AC-013.1 (the script with its four options and its printed address), AC-013.2 – AC-013.4 (script messages), AC-013.7, AC-013.8,
-AC-013.9, AC-013.10, AC-013.11 (the next request after a create, with Task 10), AC-013.12, AC-013.13 (the script holds no logic).
-**Design:** Provisioning; Security chains; Key Decisions R9.
-**Description:** `OpsRunner` (profile `ops`, `web-application-type: none`, parses `create`/`suspend`/`reactivate` and their
-options (`create`: `--site`, `--admin-email`, `--google-domain`, `--company-name`; WP-11), prints the address or the refusal, exit codes), `application-ops.yml` (Task 8a created it with the two `tsolve.worker.*` keys; this task adds the rest), `infra/ops/workspace.sh` (starts
-the backend image's `ops` profile with the arguments; owner credentials from `.env`; passes `JOBS_DB_URL`, `JOBS_DB_USER` and `JOBS_DB_PASSWORD` to the container, and on staging runs it on the compose network, because `JOBS_DB_URL` there names the host `db` (inferred from `staging.env.example`; the builder confirms); prints no password), `suspend` and
-`reactivate` in `WorkspaceProvisioningService` and the events `WorkspaceSuspended`, `WorkspaceReactivated` published after
-the commit; the runbook paragraph for orphan databases (Edge #59) in `infra/README.md`.
-**Edge rows:** #59 (runbook: lists databases not in the Registry), #62 (the script prints no password), #63 (`suspend`
-twice, `reactivate` an Active one, an unknown site name → message, no second event).
-**Tests (about 11):** `OpsRunnerIT`: create prints the address and exit 0, and stores one invitation job in the Jobs database (Task 8a's queue); each refusal exit non-zero with the rule
-named; no command deletes, renames or reads tenant data (AC-013.10); suspend and reactivate publish one event each
-after the commit, none on a no-op (AC-013.9, Edge #63); output and logs hold no password (Edge #62). `infra/tests/ops-script.test.sh`
-on the local stack: create → resolves → suspend → refused → reactivate → served (needs Tasks 10 and 11).
-**Files:**
-- Create: `backend/src/main/java/vn/tsolve/platform/seed/OpsRunner.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSuspended.java`, `WorkspaceReactivated.java`
-- Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`
-- Modify: `backend/src/main/resources/application-ops.yml` (created by Task 8a); create `infra/ops/workspace.sh`
-- Modify: `infra/README.md`
-- Test: `backend/src/test/java/vn/tsolve/platform/OpsRunnerIT.java`, `infra/tests/ops-script.test.sh`
-**Dependencies:** Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs), 7a, 7b, 8a; `identity` KAN-247 (the real `FirstAdminCreator`). `infra/tests/ops-script.test.sh` needs Tasks 10 and 11 and runs once they
-exist; they are not build dependencies of this task (Task 11 depends on Task 9)
-**Estimated size:** medium
-**Done when:** the walkthrough above works on the local stack and `OpsRunnerIT` passes.
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-257 (the same branch and PR as 9a)
+**After this task you can:** run `infra/ops/workspace.sh create --site acme --admin-email admin@acme.test --google-domain
+acme.test --company-name "Acme Ltd"` on the local stack, see the address printed and the database and the Registry row in
+`psql`, suspend and reactivate it. With `--admin-email` on the `bluefin` or `northwind` test domain (Hiếu's mail forwarder
+notifies him), the worker started on the host sends the real first-Admin invitation mail through the SMTP of the local env,
+and Hiếu checks that it arrives.
+**Covers:** AC-013.1 (the script and its printed address), AC-013.2 – AC-013.4 (the script passes the messages and the exit
+code through), AC-013.12 ("the owner credentials come from `.env`" and "no password printed"), AC-013.13 (the script holds no
+logic). AC-013.11 (the next request after a create is served or refused) and AC-013.7's "the next request is refused with
+`MSG150`" are tested only in `infra/tests/ops-script.test.sh`, which Task 11 adds once Tasks 10 and 11 exist; QA does not run
+them for 9b.
+**Design:** Provisioning; Infrastructure; Key Decisions R9.
+**Description:**
+- `infra/ops/workspace.sh` (AC-013.13: no `psql`, no `curl`, no logic; it only starts the container): reads the owner
+  credentials from `.env`, stops with a clear message when `DB_MIGRATION_PASSWORD` is missing, passes `JOBS_DB_URL`,
+  `JOBS_DB_USER` and `JOBS_DB_PASSWORD` and the arguments to the `ops` service with `docker compose run --rm`, prints no
+  password. The container's `HEALTHCHECK` fails for a no-web run and is harmless with `run --rm`; add `--no-healthcheck` or
+  note it in the script. The builder may lower `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` for the short `ops` run.
+- Local compose (B4, option A, Hiếu): an `ops` service in the root `docker-compose.yml`, profile-gated, that builds the
+  backend image (`backend/Dockerfile`), `SPRING_PROFILES_ACTIVE=ops`, `env_file: .env`, and overrides `JOBS_DB_URL`,
+  `REGISTRY_DB_URL` and `TENANT_DB_HOST` for the container network (`db`, not the host-style localhost values of
+  `.env.example:104-107`). It has no ports and no `depends_on` beyond `db`, `db-init`.
+- Real mail (Hiếu, 16/12): the local compose gets no mail service. The invitation job is sent by the worker, not by
+  `ops`; the local `worker` service is Task 11, so until then the walkthrough starts the worker on the host
+  (`SPRING_PROFILES_ACTIVE=worker`) and uses an `--admin-email` on the `bluefin` or `northwind` test domain; the mail goes out
+  through the SMTP settings of the local env. [Open note for the builder: confirm which SMTP settings the local env reads
+  (check what the Notification module and Task 8b already read; invent no key), and write the exact worker line in
+  `infra/README.md`.]
+- Staging compose (B3): an `ops` service in `infra/compose.staging.yml`, profile-gated, same image `tsolve-backend:staging`,
+  `env_file`, on the staging network (`tsolve-staging_tsolve`) because `JOBS_DB_URL` there names the host `db`, no ports and
+  no `depends_on` on Caddy. It does **not** use `x-no-unrelated-secrets`: `KEYCLOAK_ADMIN_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`
+  and `GOOGLE_CLIENT_SECRET` stay set, because `ProvisioningWiring.isConfigured` would otherwise wire the no-op sign-in
+  provisioner and `create` would skip the Keycloak Organization (AC-013.22). It sets `SPRING_PROFILES_ACTIVE=ops` itself.
+- Runbook (Edge #59): a paragraph in `infra/README.md` that lists the databases that are not in the Registry (orphan
+  databases) and how to drop one by hand, plus the ops-script usage and how to start the worker on the host for the invitation mail.
+**Edge rows:** #59 (runbook: lists databases not in the Registry), #62 (the script prints no password).
+**Tests (about 4):** `infra/tests/ops-script.test.sh` is **not** a 9b file: Task 11 adds it, with the checks create →
+resolves → suspend → refused → reactivate → served (AC-013.7, AC-013.11), because it needs Tasks 10 and 11. For 9b, QA checks
+by hand and with `bash -n` / `shellcheck` where installed: (1) the script fails with a clear message when `.env` lacks
+`DB_MIGRATION_PASSWORD` (AC-013.12); (2) `grep` finds no `psql` and no `curl` in `workspace.sh` and it only starts the
+container (AC-013.13); (3) `docker compose config` shows the `ops` service in both compose files, and the staging one keeps
+the three Keycloak and Google values; (4) the README has the orphan-database paragraph (Edge #59).
+**Files (about 5):**
+- Create: `infra/ops/workspace.sh`
+- Modify: `docker-compose.yml` (the `ops` service), `infra/compose.staging.yml` (the `ops` service),
+  `infra/README.md`
+**Dependencies:** Task 9a; Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs). Task 11 depends on
+Task 9b for `ops-script.test.sh` and adds that file; Tasks 10 and 11 are not build dependencies of 9b. Coordinate
+`docker-compose.yml` with Task 11 (it adds `backend`, `worker`, `caddy` to the same file).
+**Estimated size:** small
+**Done when:** the walkthrough above works on the local stack, the staging `ops` service shows in `docker compose config`
+with the three secrets set, and the four checks pass.
 
 ---
 
@@ -1641,8 +1744,9 @@ Ollama; Edge #43 and #45; `.env.example` has no value).
 **Files:**
 - Modify: `docker-compose.yml`, `.env.example`, `infra/README.md`
 - Create: `infra/caddy/Caddyfile.local`
-- Test: `infra/tests/local-stack.test.sh`
-**Dependencies:** Tasks 1, 2 (Dockerfile), 7, 9, 10, 11a; `fe-foundation` web image; coordinate `docker-compose.yml` /
+- Test: `infra/tests/local-stack.test.sh`, `infra/tests/ops-script.test.sh` (create → resolves → suspend → refused →
+  reactivate → served; AC-013.7, AC-013.11; moved here from Task 9)
+**Dependencies:** Tasks 1, 2 (Dockerfile), 7, 9a, 9b, 10, 11a; `fe-foundation` web image; coordinate `docker-compose.yml` /
 `.env.example` with `identity` Task 10
 **Estimated size:** medium
 **Done when:** a teammate starts the stack from `infra/README.md` and opens the Workspace site.
