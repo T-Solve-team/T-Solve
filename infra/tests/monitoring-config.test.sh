@@ -55,12 +55,17 @@ else
     | select((.value | has("ports")) or (.value | has("network_mode"))) | .key')"
   [[ -z "$PUBLISHED" ]] || DETAIL+=" [ports or network_mode on: ${PUBLISHED//$'\n'/ }]"
   # one "service=net1,net2" line per service, for the list and the map form of `networks:`
+  PROXY_SOCK="$(yq_of "$COMPOSE" '.services | to_entries | .[] | .key as $s | (.value.volumes // [])[] | $s + "|" + to_json(0)' |
+    grep 'docker\.sock' | cut -d'|' -f1 | sort -u | grep -v '^$' || true)"
   SERVICES="$(yq_of "$COMPOSE" '.services | to_entries | .[] | .key + "=" + ((
       [.value.networks | select(tag == "!!seq") | .[]] + [.value.networks | select(tag == "!!map") | keys | .[]]
     ) | join(","))')"
   [[ -n "$SERVICES" ]] || DETAIL+=" [no service found]"
   while IFS= read -r line; do
-    [[ -z "$line" || ",${line#*=}," == *,tsolve,* ]] || DETAIL+=" [not on the tsolve network: ${line%%=*}]"
+    [[ -z "$line" ]] && continue
+    SVC="${line%%=*}"
+    [[ -n "$PROXY_SOCK" && "$SVC" == "$PROXY_SOCK" ]] && continue
+    [[ ",${line#*=}," == *,tsolve,* ]] || DETAIL+=" [not on the tsolve network: $SVC]"
   done <<<"$SERVICES"
   if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 fi
@@ -249,6 +254,7 @@ alloy_pg() { # alloy_pg MONITOR_USER MONITOR_PASSWORD
   local rendered
   rendered="$(env PG_MONITOR_USER="$1" PG_MONITOR_PASSWORD="$2" POSTGRES_PASSWORD=super-secret REDIS_PASSWORD=x \
     JOBS_DB_USER=x JOBS_DB_PASSWORD=x GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x \
+    TSOLVE_DOMAIN=tsolve.example \
     docker compose -f "$COMPOSE" config 2>&1)" || {
     echo "compose-failed: ${rendered:0:200}"
     return
@@ -377,10 +383,20 @@ fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-# Logs (Hiếu, Q7, 2026-12-15 option A): Alloy collects container logs through a Docker socket proxy that allows only
-# containers, logs and a read-only network list (GET /networks, which discovery.docker always calls);
-# only the proxy mounts the socket, read-only; the apps have no Loki or OTLP appender.
-NAME="edge 137 alloy reads container logs through a read-only Docker socket proxy that allows only containers, logs and a network list"
+# Logs (Hiếu, Q7, 2026-12-15 option A): Alloy collects container logs through a Docker socket proxy that allows
+# CONTAINERS (which also permits inspect/export/archive) and NETWORKS (GET /networks, which discovery.docker calls),
+# with EVENTS, _ping and version on by default; network isolation (edge 138) is the real control.
+# Only the proxy mounts the socket, read-only; the apps have no Loki or OTLP appender.
+proxy_forbidden_flags() {
+  local env_lines="$1" group
+  for group in POST IMAGES EXEC VOLUMES SERVICES SWARM SECRETS CONFIGS NODES TASKS BUILD COMMIT PLUGINS SYSTEM AUTH DISTRIBUTION SESSION INFO GRPC ALLOW_RESTARTS ALLOW_START ALLOW_STOP; do
+    if grep -qE "^$group=(1|true)$" <<<"$env_lines"; then
+      echo "$group"
+    fi
+  done
+}
+
+NAME="edge 137 alloy reads container logs through a read-only Docker socket proxy (CONTAINERS+NETWORKS; isolated by network)"
 DETAIL=""
 # one "service|volume as compact JSON" line per volume that mentions the socket
 SOCK_LINES="$(yq_of "$COMPOSE" '.services | to_entries | .[] | .key as $s | (.value.volumes // [])[] | $s + "|" + to_json(0)' |
@@ -395,13 +411,12 @@ else
   # read-only: short form ends with :ro, long form has read_only true
   grep -qE ':ro"$|"read_only":true' <<<"$SOCK_LINES" || DETAIL+=" [$PROXY mounts the socket without :ro: '${SOCK_LINES//$'\n'/ }']"
   # What the proxy allows. Two image families are understood: tecnativa/docker-socket-proxy (environment: CONTAINERS=1,
-  # NETWORKS=1 allowed, no other API group, POST off) and wollomatic/socket-proxy (command: -allowGET naming containers only, no other verb).
+  # NETWORKS=1 allowed, no forbidden API group) and wollomatic/socket-proxy (command: -allowGET naming containers only, no other verb).
   ENV_LINES="$(yq_of "$COMPOSE" ".services.\"$PROXY\" | (.environment | select(tag == \"!!map\") | to_entries | .[] | .key + \"=\" + (.value | tostring)), (.environment | select(tag == \"!!seq\") | .[])")"
   COMMAND="$(yq_of "$COMPOSE" ".services.\"$PROXY\".command | (select(tag == \"!!seq\") | join(\" \")), (select(tag == \"!!str\"))")"
   if grep -qE '^CONTAINERS=(1|true)$' <<<"$ENV_LINES"; then
-    for group in POST IMAGES EXEC VOLUMES SERVICES SWARM SECRETS CONFIGS NODES TASKS BUILD COMMIT PLUGINS SYSTEM AUTH DISTRIBUTION SESSION INFO; do
-      ! grep -qE "^$group=(1|true)$" <<<"$ENV_LINES" || DETAIL+=" [the socket proxy allows $group (only CONTAINERS and NETWORKS may be on)]"
-    done
+    FORBIDDEN="$(proxy_forbidden_flags "$ENV_LINES")"
+    [[ -z "$FORBIDDEN" ]] || DETAIL+=" [the socket proxy allows ${FORBIDDEN//$'\n'/ } (only CONTAINERS and NETWORKS may be on)]"
   elif grep -q -- '-allowGET' <<<"$COMMAND"; then
     grep -qE -- '-allowGET[= ]+[^ ]*containers' <<<"$COMMAND" || DETAIL+=" [-allowGET does not name containers: '$COMMAND']"
     ! grep -qE -- '-allow(POST|PUT|DELETE|PATCH|HEAD)' <<<"$COMMAND" || DETAIL+=" [the socket proxy allows a verb other than GET: '$COMMAND']"
@@ -440,6 +455,332 @@ else
   else
     ! grep -qE 'host[[:space:]]*=[[:space:]]*"unix://' <<<"$BLOCK" || DETAIL+=" [discovery.docker uses a unix:// host]"
     grep -qE 'host[[:space:]]*=[[:space:]]*"tcp://' <<<"$BLOCK" || DETAIL+=" [discovery.docker sets no tcp:// host]"
+  fi
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# ====================================================================================================================
+# Review 3 of PR C (KAN-273): socket-proxy isolation, Alloy storage, log redaction, dashboard, Grafana URL
+# ====================================================================================================================
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="edge 138 review3 B1 the docker socket proxy is only on its own internal network, shared with alloy alone"
+DETAIL=""
+if [[ -z "$PROXY" || "$(wc -l <<<"$PROXY")" -ne 1 ]]; then
+  DETAIL+=" [no unique socket proxy service found]"
+else
+  # one "service=net1,net2" line per service, for the list and the map form of `networks:`
+  SVC_NETS="$(yq_of "$COMPOSE" '.services | to_entries | .[] | .key + "=" + ((
+      [.value.networks | select(tag == "!!seq") | .[]] + [.value.networks | select(tag == "!!map") | keys | .[]]
+    ) | join(","))')"
+  PROXY_NETS="$(grep "^$PROXY=" <<<"$SVC_NETS" | cut -d= -f2- | tr ',' '\n' | grep -v '^$' | sort -u || true)"
+  if [[ -z "$PROXY_NETS" ]]; then
+    DETAIL+=" [$PROXY has no networks declared]"
+  else
+    while IFS= read -r net; do
+      [[ -z "$net" ]] && continue
+      if [[ "$net" == "tsolve" || "$net" == "default" ]]; then
+        DETAIL+=" [$PROXY is on forbidden network '$net']"
+        continue
+      fi
+      IS_INTERNAL="$(yq_of "$COMPOSE" ".networks.\"$net\".internal // false")"
+      [[ "$IS_INTERNAL" == "true" ]] || DETAIL+=" [network '$net' is not declared at top level with internal: true (got '$IS_INTERNAL')]"
+      MEMBERS="$(while IFS= read -r svc_line; do
+        [[ ",${svc_line#*=}," == *",$net,"* ]] && echo "${svc_line%%=*}"
+      done <<<"$SVC_NETS" | sort -u | tr '\n' ' ' | sed 's/ *$//')"
+      EXPECTED_MEMBERS="$(printf '%s\n' "$PROXY" "alloy" | sort -u | tr '\n' ' ' | sed 's/ *$//')"
+      [[ "$MEMBERS" == "$EXPECTED_MEMBERS" ]] ||
+        DETAIL+=" [network '$net' members: expected '$EXPECTED_MEMBERS', got '${MEMBERS:-none}']"
+    done <<<"$PROXY_NETS"
+  fi
+  [[ ",$(grep '^alloy=' <<<"$SVC_NETS" | cut -d= -f2-)," == *",tsolve,"* ]] || DETAIL+=" [alloy is not on the tsolve network]"
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="edge 139 review3 S2 alloy keeps --storage.path on the named volume alloy-data"
+DETAIL=""
+ALLOY_CMD="$(yq_of "$COMPOSE" '.services.alloy.command | (select(tag == "!!seq") | join(" ")), (select(tag == "!!str"))')"
+STORAGE_PATH="$(grep -oE -- '--storage\.path=[^ ]+' <<<"$ALLOY_CMD" | head -n1 | cut -d= -f2- || true)"
+if [[ -z "$STORAGE_PATH" ]]; then
+  DETAIL+=" [alloy command has no --storage.path=<path>]"
+else
+  VOL_MATCH="$(yq_of "$COMPOSE" '.services.alloy.volumes // [] | .[] | to_json(0)' | while IFS= read -r v; do
+    # short form: "alloy-data:/path" or "alloy-data:/path:rw"
+    if [[ "$v" =~ ^\"alloy-data:${STORAGE_PATH}(:rw)?\"$ ]]; then
+      echo "ok"
+    elif [[ "$v" == *'"source":"alloy-data"'* && "$v" == *"\"target\":\"${STORAGE_PATH}\""* && "$v" != *'"read_only":true'* ]]; then
+      echo "ok"
+    fi
+  done)"
+  [[ "$VOL_MATCH" == *"ok"* ]] || DETAIL+=" [alloy volumes do not mount writable alloy-data at '$STORAGE_PATH']"
+fi
+HAS_VOL_DECL="$(yq_of "$COMPOSE" '.volumes | has("alloy-data")')"
+[[ "$HAS_VOL_DECL" == "true" ]] || DETAIL+=" [top-level volumes does not declare alloy-data]"
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="edge 140 review3 N2 alloy labels every container stream with container from __meta_docker_container_name"
+if [[ ! -f "$ALLOY" ]]; then
+  bad "$NAME: $ALLOY does not exist"
+else
+  DETAIL=""
+  BLOCK="$(tr -d '\r' <"$ALLOY" | awk '/^discovery\.relabel "containers" \{/ {on=1} on {print} on && /^\}/ {exit}')"
+  if [[ -z "$BLOCK" ]]; then
+    DETAIL+=" [no block 'discovery.relabel \"containers\"' in $ALLOY]"
+  else
+    HAS_CONTAINER_RULE="$(awk '
+      /^[[:space:]]*rule[[:space:]]*\{/ { in_rule=1; buf="" }
+      in_rule { buf = buf "\n" $0 }
+      in_rule && /^[[:space:]]*\}/ {
+        if (buf ~ /__meta_docker_container_name/ && buf ~ /target_label[[:space:]]*=[[:space:]]*"container"/) found=1
+        in_rule=0
+      }
+      END { print (found ? "yes" : "no") }
+    ' <<<"$BLOCK")"
+    [[ "$HAS_CONTAINER_RULE" == "yes" ]] || DETAIL+=" [no rule mapping __meta_docker_container_name to target_label = \"container\"]"
+    grep -qE 'target_label[[:space:]]*=[[:space:]]*"service"' <<<"$BLOCK" || DETAIL+=" [service target_label rule is missing]"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="edge 141 review3 N4 grafana's root URL is https://grafana.<TSOLVE_DOMAIN>"
+DETAIL=""
+RAW_ROOT_URL="$(yq_of "$COMPOSE" '.services.grafana.environment | (. | select(tag == "!!map") | .GF_SERVER_ROOT_URL // ""), (. | select(tag == "!!seq") | .[] | select(test("^GF_SERVER_ROOT_URL=")) | sub("^GF_SERVER_ROOT_URL=", ""))')"
+if [[ -z "$RAW_ROOT_URL" ]]; then
+  DETAIL+=" [GF_SERVER_ROOT_URL is not set in compose.monitoring.yml]"
+elif [[ ! "$RAW_ROOT_URL" =~ ^https://grafana\.\$\{TSOLVE_DOMAIN[^}]*\}/?$ ]]; then
+  DETAIL+=" [raw GF_SERVER_ROOT_URL '$RAW_ROOT_URL' does not match ^https://grafana.\${TSOLVE_DOMAIN...}/?$]"
+fi
+RENDERED_COMPOSE="$(env POSTGRES_PASSWORD=x REDIS_PASSWORD=x JOBS_DB_USER=x JOBS_DB_PASSWORD=x \
+  GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x TSOLVE_DOMAIN=tsolve.example \
+  docker compose -f "$COMPOSE" config 2>&1)" || {
+  DETAIL+=" [docker compose config failed: ${RENDERED_COMPOSE:0:200}]"
+  RENDERED_COMPOSE=""
+}
+if [[ -n "$RENDERED_COMPOSE" ]]; then
+  RENDERED_URL="$(printf '%s\n' "$RENDERED_COMPOSE" | docker run --rm -i "$YQ_IMAGE" '.services.grafana.environment.GF_SERVER_ROOT_URL // ""' | tr -d '\r')"
+  if [[ "$RENDERED_URL" != "https://grafana.tsolve.example" && "$RENDERED_URL" != "https://grafana.tsolve.example/" ]]; then
+    DETAIL+=" [rendered GF_SERVER_ROOT_URL: expected 'https://grafana.tsolve.example', got '${RENDERED_URL:-empty}']"
+  fi
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME='AC-014.6 edge 142 review3 N5 every stat panel shows DOWN, not "No data", when its series is missing'
+if [[ ! -f "$DASHBOARD" ]]; then
+  bad "$NAME: $DASHBOARD does not exist"
+else
+  DETAIL=""
+  STAT_COUNT="$(yq_json "$DASHBOARD" '[.. | select(tag == "!!map") | select(.type? == "stat")] | length')"
+  if [[ -z "$STAT_COUNT" || "$STAT_COUNT" -eq 0 ]]; then
+    DETAIL+=" [no stat panels found in $DASHBOARD]"
+  else
+    # Emit one line per stat panel: title|noValue|has_zero_down_mapping|expr1;;expr2...
+    STAT_INFO="$(yq_json "$DASHBOARD" '.. | select(tag == "!!map" and .type == "stat") | [
+      (.title // "untitled"),
+      (.fieldConfig.defaults.noValue // ""),
+      (((.fieldConfig.defaults.mappings // []) | map(select(.type == "value" and .options."0".text == "DOWN")) | length > 0) | tostring),
+      ([(.targets // [])[].expr // ""] | join(";;"))
+    ] | join("|")')"
+    if [[ -z "${STAT_INFO// /}" ]]; then
+      DETAIL+=" [failed to extract stat panel info from $DASHBOARD]"
+    fi
+    while IFS='|' read -r title no_val has_map exprs; do
+      [[ -z "$title" ]] && continue
+      if [[ "$has_map" != "true" ]]; then
+        DETAIL+=" [$title: missing 0 -> DOWN value mapping]"
+      fi
+      if [[ "$no_val" == "DOWN" ]]; then
+        continue
+      fi
+      # Otherwise every target expr must end with `or vector(0)` or `or on() vector(0)`
+      all_vec=true
+      IFS=';' read -ra EXPR_ARR <<<"$exprs"
+      has_expr=false
+      for expr in "${EXPR_ARR[@]}"; do
+        [[ -z "$expr" ]] && continue
+        has_expr=true
+        if [[ ! "$expr" =~ [[:space:]]or[[:space:]]+(on[[:space:]]*\([[:space:]]*\)[[:space:]]*)?vector\(0\)[[:space:]]*$ ]]; then
+          all_vec=false
+        fi
+      done
+      if [[ "$has_expr" != true || "$all_vec" != true ]]; then
+        DETAIL+=" [$title: no noValue=\"DOWN\" and not all targets end with 'or vector(0)']"
+      fi
+    done <<<"$STAT_INFO"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="edge 143 review3 N6 the proxy flag check rejects GRPC and ALLOW_RESTARTS/ALLOW_START/ALLOW_STOP"
+DETAIL=""
+for flag in GRPC ALLOW_RESTARTS ALLOW_START ALLOW_STOP; do
+  for val in 1 true; do
+    GOT="$(proxy_forbidden_flags $'CONTAINERS=1\n'"$flag=$val")"
+    [[ "$GOT" == "$flag" ]] || DETAIL+=" [self-check $flag=$val: expected '$flag', got '${GOT:-none}']"
+  done
+done
+if [[ -n "${ENV_LINES:-}" ]] && grep -qE '^CONTAINERS=(1|true)$' <<<"$ENV_LINES"; then
+  CURRENT_FORBIDDEN="$(proxy_forbidden_flags "$ENV_LINES")"
+  [[ -z "$CURRENT_FORBIDDEN" ]] || DETAIL+=" [current proxy env allows: ${CURRENT_FORBIDDEN//$'\n'/ }]"
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="NFR 7 edge 144 review3 S1 every container log line goes through the redaction stage before loki.write"
+PROCESS_NAME=""
+if [[ ! -f "$ALLOY" ]]; then
+  bad "$NAME: $ALLOY does not exist"
+else
+  DETAIL=""
+  DOCKER_SRC="$(tr -d '\r' <"$ALLOY" | awk '/^loki\.source\.docker "containers" \{/ {on=1} on {print} on && /^\}/ {exit}')"
+  if [[ -z "$DOCKER_SRC" ]]; then
+    DETAIL+=" [no block 'loki.source.docker \"containers\"' in $ALLOY]"
+  else
+    PROCESS_NAME="$(grep -oE 'loki\.process\.[A-Za-z0-9_]+\.receiver' <<<"$DOCKER_SRC" | head -n1 | sed 's/^loki\.process\.\(.*\)\.receiver$/\1/' || true)"
+    if [[ -z "$PROCESS_NAME" ]]; then
+      DETAIL+=" [loki.source.docker \"containers\" does not forward to a loki.process.<name>.receiver]"
+    else
+      PROC_BLOCK="$(tr -d '\r' <"$ALLOY" | awk -v p="$PROCESS_NAME" '$0 ~ "^loki\\.process \"" p "\" \\{" {on=1} on {print} on && /^\}/ {exit}')"
+      if [[ -z "$PROC_BLOCK" ]]; then
+        DETAIL+=" [no block 'loki.process \"$PROCESS_NAME\"' in $ALLOY]"
+      else
+        grep -q 'loki\.write\.loki\.receiver' <<<"$PROC_BLOCK" ||
+          DETAIL+=" [loki.process \"$PROCESS_NAME\" does not forward to loki.write.loki.receiver]"
+      fi
+      # No component other than loki.process "<P>" names loki.write.loki.receiver
+      OTHER_WRITERS="$(tr -d '\r' <"$ALLOY" | awk -v p="$PROCESS_NAME" '
+        /^[a-zA-Z0-9_.]+ "[^"]*" \{/ { hdr=$0; in_blk=1; is_proc=(hdr ~ "^loki\\.process \"" p "\" \\{") }
+        in_blk && !is_proc && /loki\.write\.loki\.receiver/ { print hdr }
+        in_blk && /^\}/ { in_blk=0 }
+      ')"
+      [[ -z "$OTHER_WRITERS" ]] || DETAIL+=" [components bypass loki.process: ${OTHER_WRITERS//$'\n'/ }]"
+    fi
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# Sample-line harness for edges 145, 146, 147 (one throwaway Alloy run, no stack)
+ALLOY_IMAGE="$(yq_of "$COMPOSE" '.services.alloy.image')"
+SAMPLE_TMP="$(mktemp -d)"
+trap 'rm -rf "$SAMPLE_TMP"' EXIT
+
+RELABEL_BLOCK="$(tr -d '\r' <"$ALLOY" | awk '/^discovery\.relabel "containers" \{/ {on=1} on {print} on && /^\}/ {exit}')"
+STATIC_TARGETS='targets = [
+    { "__path__" = "/t/caddy.log", "__meta_docker_container_name" = "/tsolve-caddy-1", "__meta_docker_container_label_com_docker_compose_service" = "caddy" },
+    { "__path__" = "/t/keycloak.log", "__meta_docker_container_name" = "/tsolve-keycloak-1", "__meta_docker_container_label_com_docker_compose_service" = "keycloak" },
+    { "__path__" = "/t/other.log", "__meta_docker_container_name" = "/tsolve-backend-run-1a2b3c" },
+  ]'
+RELABEL_PATCHED=""
+while IFS= read -r line; do
+  if [[ "$line" =~ ^[[:space:]]*targets[[:space:]]*= ]]; then
+    RELABEL_PATCHED+="  $STATIC_TARGETS"$'\n'
+  else
+    RELABEL_PATCHED+="$line"$'\n'
+  fi
+done <<<"$RELABEL_BLOCK"
+
+PROC_PATCHED=""
+SRC_FORWARD="loki.echo.out.receiver"
+if [[ -n "$PROCESS_NAME" ]]; then
+  PROC_RAW="$(tr -d '\r' <"$ALLOY" | awk -v p="$PROCESS_NAME" '$0 ~ "^loki\\.process \"" p "\" \\{" {on=1} on {print} on && /^\}/ {exit}')"
+  if [[ -n "$PROC_RAW" ]]; then
+    PROC_PATCHED="${PROC_RAW//loki.write.loki.receiver/loki.echo.out.receiver}"
+    SRC_FORWARD="loki.process.${PROCESS_NAME}.receiver"
+  fi
+fi
+
+cat >"$SAMPLE_TMP/config.alloy" <<EOF
+$RELABEL_PATCHED
+
+$PROC_PATCHED
+
+loki.source.file "samples" {
+  targets    = discovery.relabel.containers.output
+  forward_to = [$SRC_FORWARD]
+}
+
+loki.echo "out" {}
+EOF
+
+cat >"$SAMPLE_TMP/caddy.log" <<'EOF'
+{"level":"info","ts":1700000000.1,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"203.0.113.7","client_ip":"203.0.113.7","proto":"HTTP/2.0","method":"GET","uri":"/realms/tsolve/protocol/openid-connect/auth?client_id=tsolve-web&state=5tate5ecret1&code=c0de5ecret1","headers":{"X-Forwarded-For":["198.51.100.9"],"Referer":["https://acme.tsolve.example/cb?code=c0de5ecret2&state=5tate5ecret2"]}},"status":302,"resp_headers":{"Location":["https://acme.tsolve.example/callback?state=5tate5ecret3&session_state=abc&code=c0de5ecret3"]}}
+{"level":"info","ts":1700000000.2,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"2001:db8::7","client_ip":"2001:db8::7","proto":"HTTP/2.0","method":"GET","uri":"/realms/tsolve/login-actions/authenticate?session_code=c0de5ecret4&execution=x&tab_id=y"},"status":200}
+{"level":"error","logger":"http.stdlib","msg":"http: TLS handshake error from 203.0.113.8:51234: EOF"}
+EOF
+
+cat >"$SAMPLE_TMP/keycloak.log" <<'EOF'
+2026-12-16 01:00:00,000 WARN  [org.keycloak.events] (executor-thread-1) type="CODE_TO_TOKEN_ERROR", realmId="x", clientId="tsolve-web", username="alice@acme.example", error="invalid_code", code="c0de5ecret5", session_code="5e5510ncode", code_id="c0de1d5ecret", state="5tate5ecret5"
+2026-12-16 01:00:00,100 DEBUG [org.keycloak.http] (executor-thread-1) Authorization: Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiI1ZWNyZXQifQ.c2lnNWVjcmV0
+2026-12-16 01:00:00,200 DEBUG [org.keycloak.http] (executor-thread-1) body: access_token=0paque5ecret1&refresh_token=0paque5ecret2&id_token=eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln
+2026-12-16 01:00:00,300 DEBUG [org.keycloak.http] (executor-thread-1) {"access_token":"0paque5ecret3","refresh_token":"0paque5ecret4","id_token":"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln2"}
+2026-12-16 01:00:00,400 DEBUG [org.keycloak.http] (executor-thread-1) redirect_uri="https://acme.tsolve.example/callback?state=5tate5ecret6&code=c0de5ecret6"
+EOF
+
+cat >"$SAMPLE_TMP/other.log" <<'EOF'
+plain line from a one-off container
+EOF
+
+ALLOY_OUT="$(tar -cf - -C "$SAMPLE_TMP" . | docker run --rm -i --entrypoint sh "$ALLOY_IMAGE" -c 'mkdir /t && tar -xf - -C /t && timeout 15 alloy run /t/config.alloy --storage.path=/tmp/alloy 2>&1' || true)"
+ECHO_LINES="$(grep -E 'component_id=loki\.echo\.out.*entry=|loki\.echo.*entry=' <<<"$ALLOY_OUT" | tr -d '\r' || true)"
+ALLOY_TAIL="$(tail -n 10 <<<"$ALLOY_OUT" | tr '\n' ' ')"
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="NFR 7 edge 145 review3 S1 caddy lines reach Loki with no client IP and no query string"
+DETAIL=""
+if [[ -z "$ECHO_LINES" ]]; then
+  DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
+else
+  CADDY_LINES="$(grep 'service=\\*"*caddy' <<<"$ECHO_LINES" || true)"
+  CADDY_COUNT="$(grep -c . <<<"$CADDY_LINES" || true)"
+  [[ "$CADDY_COUNT" -eq 3 ]] || DETAIL+=" [expected 3 caddy echo entries, got $CADDY_COUNT]"
+  for forbidden in '203.0.113.7' '203.0.113.8' '198.51.100.9' '2001:db8::7' 'c0de5ecret' '5tate5ecret'; do
+    ! grep -qF "$forbidden" <<<"$CADDY_LINES" || DETAIL+=" [caddy entry leaked '$forbidden']"
+  done
+  ! grep -qE '\?[A-Za-z_]+=' <<<"$CADDY_LINES" || DETAIL+=" [caddy entry leaked query string (?name=)]"
+  grep -qF '/realms/tsolve/protocol/openid-connect/auth' <<<"$CADDY_LINES" || DETAIL+=" [c1 path was blanked or dropped]"
+  grep -qF 'GET' <<<"$CADDY_LINES" || DETAIL+=" [c1 method GET missing]"
+  grep -qF '302' <<<"$CADDY_LINES" || DETAIL+=" [c1 status 302 missing]"
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="NFR 7 edge 146 review3 S1 keycloak lines reach Loki with no bearer, JWT, code, state or access/refresh/id token value"
+DETAIL=""
+if [[ -z "$ECHO_LINES" ]]; then
+  DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
+else
+  KC_LINES="$(grep 'service=\\*"*keycloak' <<<"$ECHO_LINES" || true)"
+  KC_COUNT="$(grep -c . <<<"$KC_LINES" || true)"
+  [[ "$KC_COUNT" -eq 5 ]] || DETAIL+=" [expected 5 keycloak echo entries, got $KC_COUNT]"
+  for forbidden in 'c0de5ecret' '5tate5ecret' '0paque5ecret' '5ecret' 'alice@acme.example' '5e5510ncode' 'c0de1d5ecret'; do
+    ! grep -qF "$forbidden" <<<"$KC_LINES" || DETAIL+=" [keycloak entry leaked '$forbidden']"
+  done
+  ! grep -qE 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.' <<<"$KC_LINES" || DETAIL+=" [keycloak entry leaked a JWT]"
+  grep -qF 'CODE_TO_TOKEN_ERROR' <<<"$KC_LINES" || DETAIL+=" [k1 type=CODE_TO_TOKEN_ERROR was blanked or dropped]"
+  grep -qF 'invalid_code' <<<"$KC_LINES" || DETAIL+=" [k1 error=invalid_code was blanked or dropped]"
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="edge 147 review3 N2 every stream carries a container label, also a container without a compose service label"
+DETAIL=""
+if [[ -z "$ECHO_LINES" ]]; then
+  DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
+else
+  CADDY_LINES="$(grep 'service=\\*"*caddy' <<<"$ECHO_LINES" || true)"
+  grep -qE 'container=\\*"/?tsolve-caddy-1' <<<"$CADDY_LINES" ||
+    DETAIL+=" [caddy entries lack container label tsolve-caddy-1: '${CADDY_LINES:0:200}']"
+  OTHER_LINE="$(grep 'plain line from a one-off container' <<<"$ECHO_LINES" || true)"
+  if [[ -z "$OTHER_LINE" ]]; then
+    DETAIL+=" [other.log entry did not arrive]"
+  else
+    grep -qE 'container=\\*"/?tsolve-backend-run-1a2b3c' <<<"$OTHER_LINE" ||
+      DETAIL+=" [other.log entry lacks non-empty container label tsolve-backend-run-1a2b3c: '${OTHER_LINE:0:200}']"
   fi
 fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
