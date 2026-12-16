@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "1d42e5f9c86c6ad84087615b92c4f75ee5e3f4d08399e8c945308778ce8acd4b",
-    "approvedAt": "2026-12-16T05:36:27.772Z",
+    "specHash": "b8f385e7c875c4550af2443ecf9f06c5abdacf984e93774684433a7b1e998f15",
+    "approvedAt": "2026-12-16T18:51:59.230Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -17,6 +17,7 @@
       "AC-002.3": "IF nobody is signed in, THEN THE web app SHALL send the user to Login with a  link to the page",
       "AC-002.4": "WHEN a signed-in user opens Login, THE web app SHALL send them to their landing page (STORY-003).",
       "AC-002.5": "THE route of each screen SHALL list exactly the roles of the screen table under STORY-005.",
+      "AC-002.6": "WHERE a screen of the table under STORY-005 is public, THE web app SHALL show it to a signed-out and a",
       "AC-003.1": "WHEN a signed-in user opens , THE web app SHALL send them to the first match of: Admin → User List ·",
       "AC-003.2": "WHILE the Workspace is not set up ( is false), THE web app SHALL send an Admin who opens",
       "AC-003.3": "WHILE the Workspace is not set up, THE web app SHALL not redirect a user without the Admin role (they",
