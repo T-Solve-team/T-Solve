@@ -30,6 +30,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
 import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 
@@ -47,6 +48,7 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
     private final SolutionFormAi ai;
     private final RedisAskJobStore jobs;
     private final IssueAssistPanelReader issueAssist;
+    private final IssueSecurityLevels securityLevels;
 
     public JiraAppSolutionServiceImpl(
             JiraIssueAccess access,
@@ -54,13 +56,15 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
             SolutionDraftService drafts,
             SolutionFormAi ai,
             RedisAskJobStore jobs,
-            IssueAssistPanelReader issueAssist) {
+            IssueAssistPanelReader issueAssist,
+            IssueSecurityLevels securityLevels) {
         this.access = access;
         this.tickets = tickets;
         this.drafts = drafts;
         this.ai = ai;
         this.jobs = jobs;
         this.issueAssist = issueAssist;
+        this.securityLevels = securityLevels;
     }
 
     @Override
@@ -113,11 +117,19 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
                     writer.id(),
                     writer.fullName(),
                     request.sections(),
-                    SolutionScope.DEPARTMENT);
+                    scopeOf(issueKey));
             SubmittedSolutionTicket ticket =
                     request.resubmit() ? tickets.resubmit(submission) : tickets.submit(submission);
             return new SubmittedTicketResponse(ticket.id(), ticket.ticketId(), ticket.status());
         });
+    }
+
+    // The server asks Jira itself, never the Jira App's request. When Jira cannot tell, the service account may not be
+    // allowed to see the issue, so the ticket stays in its Project (AC-004.16, AC-004.17; ticket-repository D56).
+    private SolutionScope scopeOf(String issueKey) {
+        return securityLevels.hasSecurityLevel(issueKey).orElse(true)
+                ? SolutionScope.PROJECT
+                : SolutionScope.DEPARTMENT;
     }
 
     @Override
