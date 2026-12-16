@@ -1475,27 +1475,38 @@ exit code with the rule named; the rules are enforced by `WorkspaceRules` and th
 **Design:** Provisioning; Security chains; Key Decisions R9.
 **Description:**
 - Wiring (B1): `backend/src/main/java/vn/tsolve/platform/config/OpsProvisioningConfig.java`, `@Profile("ops")`, creates
-  `TenantDatabaseProvisioner` (from `tsolve.registry.*` and `DB_MIGRATION_USER/PASSWORD`, `application.yml:92-95`) and
+  `TenantDatabaseProvisioner` (host and port from `tsolve.tenant-db.*`, the owner from `DB_MIGRATION_USER/PASSWORD`,
+  `application.yml:88-95`; plus the template and the name prefix, see the variable bullet below) and
   `WorkspaceProvisioningService` (the Registry repository, the `PlatformTransactionManager`, the invitation queue of 8a, the
-  `FirstAdminCreator` and the event publisher). It reuses the Registry beans the `ops` profile already starts with
-  (`registryDataSource`, `RegistryRepository`) and the 8a queue; it adds no second Registry pool.
+  `FirstAdminCreator` and the event publisher, the publisher being the last constructor parameter). It reuses the Registry beans
+  the `ops` profile already starts with (`registryDataSource`, `RegistryRepository`) and the 8a queue; it adds no second
+  Registry pool. `OpsProvisioningConfig` must not name the `WorkspaceProvisioning` type (`platform/config/` is not on the
+  `ProvisioningSourceScanTest` allow-list); it reads `tenantDataSources` and `registryTransactionManager` by name.
 - Interface and service (B2): `WorkspaceProvisioning` gets `suspend(siteName)` and `reactivate(siteName)` (spec contract,
   spec.md ~line 581; `resendFirstAdminInvitation` is Task 28). `RegistryRepository` gets a status update (Active to
   Suspended and back; returns whether a row changed, so a no-op is detected). `WorkspaceProvisioningService` gets an
   `ApplicationEventPublisher` in its constructor, so its four test call sites change: `AbstractWorkspaceProvisioningIT.java`
-  (lines 97 and 118), `InvitationJobQueueIT.java` (62, 121) and `InvitationEmailIT.java` (157).
+  (line 118), `InvitationJobQueueIT.java` (62, 121) and `InvitationEmailIT.java` (157). A no-op or unknown site is a
+  `WorkspaceRuleException(null, "siteName", rule)`; `suspend` and `reactivate` trim and lower-case the site name, as `create` does.
 - Events: `WorkspaceSuspended(UUID workspaceId)` and `WorkspaceReactivated(UUID workspaceId)` in `platform/dto/` (records,
   spec.md ~line 566), published in `TransactionSynchronization.afterCommit` as `create` does with its `TransactionTemplate`
   (design.md ~line 430); nothing published on a no-op.
 - `OpsRunner` (`platform/seed/`, where `ProvisioningSourceScanTest.OPS_RUNNER` expects it; calls the service only through the
   `WorkspaceProvisioning` interface): parses `create`, `suspend`, `reactivate` and their options (`create`: `--site`,
   `--admin-email`, `--google-domain`, `--company-name`; WP-11), prints the address or the refusal, exits through
-  `SpringApplication.exit` and an `ExitCodeGenerator`. Builder-decided: the exit code numbers (non-zero is all AC-013.2 –
-  .6 ask); the failing step is named from the service's `IllegalStateException` message ("failed at step N", AC-013.6);
-  refusals are `BusinessRuleException` / `WorkspaceRuleException`.
+  `SpringApplication.exit` and an `ExitCodeGenerator`; like `RagEvalRunner`, it has a package-private constructor with an
+  `IntConsumer` exit seam, which the test uses. Exit codes: 0 ok, 1 refusal or failed step, 2 usage. The failing step is named
+  from the service's `IllegalStateException` message ("failed at step N", AC-013.6); refusals are `BusinessRuleException` /
+  `WorkspaceRuleException`, and the runner prints the rule. When the refusal is a lost race (the service refuses after it had
+  created the database) or a step fails, and the undo also fails, the runner prints an "undo also failed" note in both cases.
+  No admin email appears in the output or the logs.
 - `application-ops.yml` (Task 8a created it with the two `tsolve.worker.*` keys): add `spring.main.web-application-type:
-  none`; the Jobs and Registry keys are already read from `application.yml:113-115`, so nothing else is added. No new
-  variable in `.env.example` or `staging.env.example` (`TSOLVE_OPS_ACTOR` is Task 29).
+  none`; the Jobs and Registry keys are already read from `application.yml:113-115`. One new non-secret variable,
+  `TENANT_DB_NAME_PREFIX`, and an optional `TENANT_DB_TEMPLATE` (decided by Hiếu, 16/12): `application.yml` gets
+  `tsolve.tenant-db.name-prefix: ${TENANT_DB_NAME_PREFIX:tsolve_local_ws_}` and `tsolve.tenant-db.template:
+  ${TENANT_DB_TEMPLATE:tsolve_template}`. Both keys are added to `.env.example` (commented, defaults shown) and to
+  `infra/staging.env.example` (active: `TENANT_DB_NAME_PREFIX=tsolve_staging_ws_`, `TENANT_DB_TEMPLATE=tsolve_template`) in
+  this task (Hiếu, 16/12). (`TSOLVE_OPS_ACTOR` is Task 29.)
 - The real `FirstAdminCreator` is the one in `identity` (KAN-247). `OpsRunnerIT` uses a test double for it, in test code
   only, never shipped.
 **Edge rows:** #62 (the output and the logs hold no password), #63 (`suspend` twice, `reactivate` an Active one, an unknown
@@ -1503,7 +1514,7 @@ site name: a message, no second event; the service-level rules are tested in a s
 code and the message; one named test per edge row).
 **Tests (about 11):**
 - `OpsRunnerIT` (about 8): create prints the address and exits 0, and stores one invitation job in the Jobs database
-  (`createPrintsTheAddressAndQueuesOneInvitation_AC_013_1_AC_013_7`); each refusal exits non-zero with the rule named
+  (`createPrintsTheAddressAndQueuesOneInvitation_AC_013_1_AC_013_17`); each refusal exits non-zero with the rule named
   (parameterized, `eachRefusalExitsNonZero_AC_013_2_AC_013_3_AC_013_4_AC_013_5_AC_013_21_AC_013_25_AC_013_26`); a failed step
   exits non-zero and names the step (`aFailedStepNamesTheStep_AC_013_6`); no command deletes, renames or reads tenant data
   (AC-013.10); the output and the logs hold no password (`prints_no_password_AC_013_12_Edge_62`); the `ops` application
@@ -1516,10 +1527,13 @@ code and the message; one named test per edge row).
 - Create: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSuspended.java`, `WorkspaceReactivated.java`
 - Modify: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceProvisioning.java`,
   `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`,
-  `backend/src/main/java/vn/tsolve/platform/repository/RegistryRepository.java`
-- Modify: `backend/src/main/resources/application-ops.yml` (created by Task 8a)
-- Test: `backend/src/test/java/vn/tsolve/platform/OpsRunnerIT.java`, `WorkspaceSuspendIT.java`; edit the four constructor call
-  sites above
+  `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java`
+- Modify: `backend/src/main/resources/application-ops.yml` (created by Task 8a), `backend/src/main/resources/application.yml`
+  (the two `tsolve.tenant-db` keys)
+- Modify: `.env.example`, `infra/staging.env.example` (the two tenant-db variables)
+- Test: `backend/src/test/java/vn/tsolve/platform/seed/OpsRunnerIT.java` (next to `OpsRunner`, an `ApplicationContextRunner` with
+  the `IntConsumer` exit seam), `backend/src/test/java/vn/tsolve/platform/WorkspaceSuspendIT.java`; edit the four constructor
+  call sites above
 **Dependencies:** Tasks 7a, 7b, 8a (merged); `identity` KAN-247 (the real `FirstAdminCreator`; `AccountFirstAdminCreator` is
 already on main, and `OpsRunnerIT` uses a test double either way, so KAN-247 is not a build dependency)
 **Estimated size:** medium
@@ -1575,7 +1589,7 @@ the three Keycloak and Google values; (4) the README has the orphan-database par
 **Files (about 5):**
 - Create: `infra/ops/workspace.sh`
 - Modify: `docker-compose.yml` (the `ops` service), `infra/compose.staging.yml` (the `ops` service),
-  `infra/README.md`
+  `infra/README.md` (`infra/staging.env.example` and `.env.example` are Task 9a)
 **Dependencies:** Task 9a; Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs). Task 11 depends on
 Task 9b for `ops-script.test.sh` and adds that file; Tasks 10 and 11 are not build dependencies of 9b. Coordinate
 `docker-compose.yml` with Task 11 (it adds `backend`, `worker`, `caddy` to the same file).
