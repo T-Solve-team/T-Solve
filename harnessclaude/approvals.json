@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "650401f83b4de9288147859f4ecf07fbe02a35b583ab2d43bcdff74ceb733fac",
-    "approvedAt": "2026-12-15T14:51:48.279Z",
+    "specHash": "e39ed23f36613a35b0fc12a1677cfdde450ffdf9fc1f23eac12917ab643aec4d",
+    "approvedAt": "2026-12-16T05:23:29.158Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -2417,8 +2417,8 @@
     }
   },
   "platform-console": {
-    "specHash": "18182a50033d5ced322b894921946d72c68f8f2b64c1958552d002dced0be5ea",
-    "approvedAt": "2026-12-16T02:06:39.960Z",
+    "specHash": "1ba8b4a96ecb5fa9fba81ecf2ab90087cfc0bbc71d367b6350b2c00bef953b9f",
+    "approvedAt": "2026-12-16T04:05:48.048Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
