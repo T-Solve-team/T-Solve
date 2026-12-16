@@ -1145,7 +1145,7 @@ export const getStartImportPreviewAiFillUrl = (previewId: number) => {
 };
 
 /**
- * @summary Starts AI fill on a WITHOUT_SOLUTION preview (a file without Solutions or a Jira preview): marks Drafting the first 100 Needs Solution rows that are neither Drafting nor AI drafted and queues one background job (STORY-018). A WITH_SOLUTION or manual preview, no such row, or AI fill already RUNNING = MSG06 (409); AI fill of another preview RUNNING in the Workspace = MSG_NEW_IMPORT_2 (409); preview not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
+ * @summary Starts AI fill on a WITHOUT_SOLUTION preview (a file without Solutions or a Jira preview): marks Drafting the first 100 Needs Solution rows that are neither Drafting nor AI drafted and queues one background job (STORY-018). A WITH_SOLUTION or manual preview, no such row, or AI fill already RUNNING = MSG06 (409); the job of an earlier AI fill of the Workspace has not ended, also after a stop = MSG_NEW_IMPORT_2 (409); preview not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
 
  */
 export const startImportPreviewAiFill = async (
@@ -1204,7 +1204,7 @@ export type StartImportPreviewAiFillMutationError = ErrorType<ProblemResponse>;
 export type StartImportPreviewAiFillMutationVariables = { previewId: number };
 
 /**
- * @summary Starts AI fill on a WITHOUT_SOLUTION preview (a file without Solutions or a Jira preview): marks Drafting the first 100 Needs Solution rows that are neither Drafting nor AI drafted and queues one background job (STORY-018). A WITH_SOLUTION or manual preview, no such row, or AI fill already RUNNING = MSG06 (409); AI fill of another preview RUNNING in the Workspace = MSG_NEW_IMPORT_2 (409); preview not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
+ * @summary Starts AI fill on a WITHOUT_SOLUTION preview (a file without Solutions or a Jira preview): marks Drafting the first 100 Needs Solution rows that are neither Drafting nor AI drafted and queues one background job (STORY-018). A WITH_SOLUTION or manual preview, no such row, or AI fill already RUNNING = MSG06 (409); the job of an earlier AI fill of the Workspace has not ended, also after a stop = MSG_NEW_IMPORT_2 (409); preview not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
 
  */
 export const useStartImportPreviewAiFill = <

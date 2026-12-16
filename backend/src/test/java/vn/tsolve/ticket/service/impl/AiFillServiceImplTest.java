@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,7 +22,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -35,6 +33,7 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.CodedException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.ticket.dto.ImportPreviewResponse;
+import vn.tsolve.ticket.entity.AiFillJob;
 import vn.tsolve.ticket.entity.AiFillRowStatus;
 import vn.tsolve.ticket.entity.AiFillStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
@@ -42,6 +41,7 @@ import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
+import vn.tsolve.ticket.repository.AiFillJobRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
 import vn.tsolve.ticket.service.ImportPreviewService;
@@ -57,6 +57,7 @@ class AiFillServiceImplTest {
 
     private final ImportPreviewRepository previews = mock(ImportPreviewRepository.class);
     private final ImportPreviewRowRepository rows = mock(ImportPreviewRowRepository.class);
+    private final AiFillJobRepository jobs = mock(AiFillJobRepository.class);
     private final ImportPreviewService previewService = mock(ImportPreviewService.class);
     private final ProjectAccess projects = mock(ProjectAccess.class);
     private final AiFillJobQueue queue = mock(AiFillJobQueue.class);
@@ -65,6 +66,7 @@ class AiFillServiceImplTest {
     private final AiFillServiceImpl service = new AiFillServiceImpl(
             previews,
             rows,
+            jobs,
             previewService,
             projects,
             queue,
@@ -154,6 +156,7 @@ class AiFillServiceImplTest {
 
         service.queueJob(new AiFillServiceImpl.AiFillStarted(run));
 
+        verify(jobs).deleteRun(run);
         assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
         assertThat(drafting).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
     }
@@ -188,36 +191,57 @@ class AiFillServiceImplTest {
         assertThat(eligible.get(0).getAiFillStatus()).isNull();
     }
 
-    /** The AI fill of another preview of the Workspace, with two Drafting rows. */
-    private ImportPreview otherRun(Instant progressAt) {
+    /** An earlier AI fill whose job has not ended, on another preview with two Drafting rows. */
+    private ImportPreview earlierRun(boolean idleForAnHour) {
         ImportPreview other = ImportPreview.jira("other@company.vn", PROJECT, null, null, false, Instant.EPOCH);
         ReflectionTestUtils.setField(other, "id", 7L);
         UUID run = UUID.randomUUID();
         other.startAiFill(run, 2);
-        if (progressAt != null) {
-            other.aiFillPickedUp(progressAt);
-        }
-        when(previews.findOtherAiFillRuns(ID)).thenReturn(List.of(run));
         when(previews.lockByAiFillRunId(run)).thenReturn(Optional.of(other));
+        job(run, idleForAnHour);
         return other;
     }
 
-    static List<Instant> progressThatStillBlocks() {
-        // null: queued, no job picked it up yet
-        return Arrays.asList(null, NOW, NOW.minusSeconds(3600));
+    private void job(UUID run, boolean idleForAnHour) {
+        when(jobs.findRunIds()).thenReturn(List.of(run));
+        when(jobs.deleteIdleSince(run, NOW.minusSeconds(3600))).thenReturn(idleForAnHour ? 1 : 0);
+        when(jobs.existsByRunId(run)).thenReturn(!idleForAnHour);
     }
 
-    @ParameterizedTest
-    @MethodSource("progressThatStillBlocks")
-    void startRejectsWhileAnotherPreviewOfTheWorkspaceRuns_AC_018_17(Instant progressAt) {
-        ImportPreview other = otherRun(progressAt);
+    private void assertStartIsRejected() {
         List<ImportPreviewRow> eligible = needsSolutionRows(1);
         eligible(eligible);
 
         assertRejected(() -> service.start(PM, ID), BusinessRuleException.class, "MSG_NEW_IMPORT_2");
-        assertThat(preview.getAiFillStatus()).isNull();
+        assertThat(preview.isAiFillRunning()).isFalse();
         assertThat(eligible.get(0).getAiFillStatus()).isNull();
+        verify(jobs, never()).save(any());
+    }
+
+    @Test
+    void startRejectsWhileAnotherPreviewOfTheWorkspaceRuns_AC_018_17() {
+        ImportPreview other = earlierRun(false);
+
+        assertStartIsRejected();
         assertThat(other.isAiFillRunning()).isTrue();
+    }
+
+    @Test
+    void startRejectsWhileTheJobOfAStoppedRunHasNotEnded_AC_018_17() {
+        UUID run = UUID.randomUUID();
+        preview.startAiFill(run, 2);
+        preview.finishAiFill(AiFillStatus.STOPPED);
+        when(previews.lockByAiFillRunId(run)).thenReturn(Optional.of(preview));
+        job(run, false);
+
+        assertStartIsRejected();
+    }
+
+    @Test
+    void startRejectsWhileTheJobOfADeletedPreviewHasNotEnded_AC_018_17() {
+        job(UUID.randomUUID(), false);
+
+        assertStartIsRejected();
     }
 
     @Test
@@ -227,15 +251,29 @@ class AiFillServiceImplTest {
         service.start(PM, ID);
 
         // the other way round two starts could wait for each other
-        InOrder order = inOrder(previews);
+        InOrder order = inOrder(previews, jobs);
         order.verify(previews).lockAiFillStart();
         order.verify(previews).lockByIdAndOwner(ID, PM);
-        order.verify(previews).findOtherAiFillRuns(ID);
+        order.verify(jobs).findRunIds();
     }
 
     @Test
-    void startGoesOnWhenTheOtherRunHasJustEnded_AC_018_17() {
-        otherRun(NOW).finishAiFill(AiFillStatus.DONE);
+    void startRecordsItsJob_AC_018_17() {
+        eligible(needsSolutionRows(1));
+
+        service.start(PM, ID);
+
+        ArgumentCaptor<AiFillJob> job = ArgumentCaptor.forClass(AiFillJob.class);
+        verify(jobs).save(job.capture());
+        assertThat(job.getValue().getRunId()).isEqualTo(preview.getAiFillRunId());
+        assertThat(job.getValue().getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void startGoesOnWhenTheEarlierJobHasJustEnded_AC_018_17() {
+        UUID run = UUID.randomUUID();
+        job(run, false);
+        when(jobs.existsByRunId(run)).thenReturn(false);
         eligible(needsSolutionRows(1));
 
         service.start(PM, ID);
@@ -244,8 +282,8 @@ class AiFillServiceImplTest {
     }
 
     @Test
-    void startEndsAnotherRunWithoutProgressForAnHour_AC_018_18() {
-        ImportPreview other = otherRun(NOW.minusSeconds(3601));
+    void startEndsARunWhoseJobMadeNoProgressForAnHour_AC_018_18() {
+        ImportPreview other = earlierRun(true);
         List<ImportPreviewRow> drafting = needsSolutionRows(2);
         drafting.forEach(ImportPreviewRow::markDrafting);
         when(rows.findByIdPreviewIdAndAiFillStatus(7L, AiFillRowStatus.DRAFTING))
@@ -257,6 +295,19 @@ class AiFillServiceImplTest {
         assertThat(other.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
         assertThat(drafting).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
         assertThat(preview.isAiFillRunning()).isTrue();
+    }
+
+    @Test
+    void startDecidesOnTheIdleTimeOnlyUnderTheLockOfTheOtherPreview_AC_018_18() {
+        ImportPreview other = earlierRun(true);
+        eligible(needsSolutionRows(1));
+
+        service.start(PM, ID);
+
+        // the job can store a row while this waits for the lock
+        InOrder order = inOrder(previews, jobs);
+        order.verify(previews).lockByAiFillRunId(other.getAiFillRunId());
+        order.verify(jobs).deleteIdleSince(any(), any());
     }
 
     @Test

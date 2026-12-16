@@ -333,7 +333,7 @@ export const MESSAGES = {
   MSG_NEW_IMPORT_2: {
     type: 'toast',
     level: 'error',
-    text: 'Another AI fill is running in this Workspace. Try again when it has finished.',
+    text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
   },
   /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
   MSG144: {

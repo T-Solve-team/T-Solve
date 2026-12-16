@@ -22,6 +22,7 @@ import vn.tsolve.ticket.entity.AiFillStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.IssueComment;
+import vn.tsolve.ticket.repository.AiFillJobRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
 import vn.tsolve.worker.service.TenantJobHandler;
@@ -40,6 +41,7 @@ class AiFillJobHandler implements TenantJobHandler {
 
     private final ImportPreviewRepository previews;
     private final ImportPreviewRowRepository previewRows;
+    private final AiFillJobRepository jobs;
     private final SolutionAiService ai;
     private final Clock clock;
     private final TransactionTemplate newTransaction;
@@ -47,11 +49,13 @@ class AiFillJobHandler implements TenantJobHandler {
     AiFillJobHandler(
             ImportPreviewRepository previews,
             ImportPreviewRowRepository previewRows,
+            AiFillJobRepository jobs,
             SolutionAiService ai,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.previews = previews;
         this.previewRows = previewRows;
+        this.jobs = jobs;
         this.ai = ai;
         this.clock = clock;
         this.newTransaction = new TransactionTemplate(transactions);
@@ -77,6 +81,20 @@ class AiFillJobHandler implements TenantJobHandler {
             newTransaction.executeWithoutResult(status -> finish(runId));
         } catch (RuntimeException failure) {
             endEarly(runId, failure);
+        } finally {
+            jobEnded(runId);
+        }
+    }
+
+    /** Last, whatever happened to the run: only now is the worker thread free for the next AI fill (AC-018.17). */
+    private void jobEnded(UUID runId) {
+        try {
+            newTransaction.executeWithoutResult(status -> jobs.deleteRun(runId));
+        } catch (RuntimeException failure) {
+            // the next start removes it once it is idle for an hour (AC-018.18)
+            log.warn(
+                    "An ended AI fill job could not be removed: {}",
+                    failure.getClass().getSimpleName());
         }
     }
 
@@ -134,7 +152,9 @@ class AiFillJobHandler implements TenantJobHandler {
                         row.markAiFailed();
                     }
                 });
-        preview.aiFillRowDone(Instant.now(clock));
+        Instant now = Instant.now(clock);
+        preview.aiFillRowDone(now);
+        jobs.touch(runId, now);
         return true;
     }
 

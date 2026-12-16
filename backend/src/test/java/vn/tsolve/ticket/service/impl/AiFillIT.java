@@ -49,6 +49,7 @@ import vn.tsolve.ticket.entity.AiFillStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.PreviewRowStatus;
+import vn.tsolve.ticket.repository.AiFillJobRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
 import vn.tsolve.ticket.service.AiFillService;
@@ -106,6 +107,9 @@ class AiFillIT {
     private ImportPreviewRowRepository rows;
 
     @Autowired
+    private AiFillJobRepository jobs;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -120,6 +124,7 @@ class AiFillIT {
     @BeforeEach
     void cleanDatabase() {
         jdbc.execute("delete from import_preview");
+        jdbc.execute("delete from ai_fill_job");
     }
 
     private ImportPreview savedPreviewWithDraftedRow() {
@@ -286,18 +291,67 @@ class AiFillIT {
                 .isNull();
     }
 
+    private void assertRejected(ImportPreview next) {
+        assertThatThrownBy(() -> aiFills.start(MANAGER, next.getId()))
+                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG_NEW_IMPORT_2"));
+    }
+
+    private ImportPreview startedDraft() {
+        ImportPreview preview = savedDraftWithOneRow();
+        rows.save(row(preview, 2));
+        aiFills.start(MANAGER, preview.getId());
+        return previews.findById(preview.getId()).orElseThrow();
+    }
+
     @Test
-    void aStartEndsAStalledRunOfAnotherPreview_AC_018_18() {
-        savedDraft(UUID.randomUUID(), Instant.now().minusSeconds(7200), null);
-        ImportPreview stalled = previews.findAll().get(0);
+    void aStoppedRunCountsUntilItsJobHasEnded_AC_018_17() {
+        ImportPreview stopped = startedDraft();
         ImportPreview next = savedDraftWithOneRow();
+
+        job(() -> {
+                    aiFills.stop(MANAGER, stopped.getId());
+                    assertRejected(stopped);
+                    assertRejected(next);
+                })
+                .execute(stopped.getAiFillRunId());
+
+        assertThat(aiFills.start(MANAGER, next.getId()).aiFill())
+                .isEqualTo(new AiFillState(AiFillStatus.RUNNING, 0, 1));
+    }
+
+    @Test
+    void aRunWhosePreviewIsGoneCountsUntilItsJobHasEnded_AC_018_17() {
+        ImportPreview gone = startedDraft();
+        ImportPreview next = savedDraftWithOneRow();
+
+        job(() -> {
+                    previews.deleteById(gone.getId());
+                    assertRejected(next);
+                })
+                .execute(gone.getAiFillRunId());
+
+        assertThat(aiFills.start(MANAGER, next.getId()).aiFill())
+                .isEqualTo(new AiFillState(AiFillStatus.RUNNING, 0, 1));
+    }
+
+    @Test
+    void aStartEndsARunWithoutProgressForAnHourEvenIfNoJobPickedItUp_AC_018_18() {
+        ImportPreview stalled = startedDraft();
+        ImportPreview next = savedDraftWithOneRow();
+        jdbc.update("update ai_fill_job set updated_at = updated_at - interval '59 minutes'");
+        assertRejected(next);
+        jdbc.update("update ai_fill_job set updated_at = updated_at - interval '2 minutes'");
 
         aiFills.start(MANAGER, next.getId());
 
         assertThat(previews.findById(stalled.getId()).orElseThrow().getAiFillStatus())
                 .isEqualTo(AiFillStatus.STOPPED);
-        assertThat(previews.findById(next.getId()).orElseThrow().isAiFillRunning())
-                .isTrue();
+        assertThat(rows.findByIdPreviewIdAndAiFillStatus(stalled.getId(), AiFillRowStatus.DRAFTING))
+                .isEmpty();
+        ImportPreview started = previews.findById(next.getId()).orElseThrow();
+        assertThat(started.isAiFillRunning()).isTrue();
+        assertThat(jobs.findRunIds()).containsExactly(started.getAiFillRunId());
     }
 
     /** A started run over rows 1 to 3 of a Jira preview, as Start commits it. */
@@ -331,7 +385,7 @@ class AiFillIT {
             }
             return List.of();
         });
-        return new AiFillJobHandler(previews, rows, ai, Clock.systemUTC(), transactions);
+        return new AiFillJobHandler(previews, rows, jobs, ai, Clock.systemUTC(), transactions);
     }
 
     @Test

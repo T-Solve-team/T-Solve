@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,12 +20,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.ticket.dto.ImportPreviewResponse;
+import vn.tsolve.ticket.entity.AiFillJob;
 import vn.tsolve.ticket.entity.AiFillRowStatus;
 import vn.tsolve.ticket.entity.AiFillStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
+import vn.tsolve.ticket.repository.AiFillJobRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
 import vn.tsolve.ticket.service.AiFillService;
@@ -44,6 +47,7 @@ public class AiFillServiceImpl implements AiFillService {
 
     private final ImportPreviewRepository previews;
     private final ImportPreviewRowRepository previewRows;
+    private final AiFillJobRepository jobs;
     private final ImportPreviewService previewService;
     private final ProjectAccess projects;
     private final AiFillJobQueue queue;
@@ -54,6 +58,7 @@ public class AiFillServiceImpl implements AiFillService {
     AiFillServiceImpl(
             ImportPreviewRepository previews,
             ImportPreviewRowRepository previewRows,
+            AiFillJobRepository jobs,
             ImportPreviewService previewService,
             ProjectAccess projects,
             AiFillJobQueue queue,
@@ -62,6 +67,7 @@ public class AiFillServiceImpl implements AiFillService {
             PlatformTransactionManager transactions) {
         this.previews = previews;
         this.previewRows = previewRows;
+        this.jobs = jobs;
         this.previewService = previewService;
         this.projects = projects;
         this.queue = queue;
@@ -83,10 +89,11 @@ public class AiFillServiceImpl implements AiFillService {
         if (rows.isEmpty()) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
-        endStalledOrReject(previewId);
+        rejectUnlessEarlierJobsEnded();
         rows.forEach(ImportPreviewRow::markDrafting);
         UUID runId = UUID.randomUUID();
         preview.startAiFill(runId, rows.size());
+        jobs.save(new AiFillJob(runId, Instant.now(clock)));
         events.publishEvent(new AiFillStarted(runId));
         return previewService.preview(user, previewId);
     }
@@ -109,15 +116,18 @@ public class AiFillServiceImpl implements AiFillService {
             queue.enqueue(started.runId());
         } catch (RuntimeException failure) {
             // without a job the run would stay RUNNING until the Project Manager stops it
-            newTransaction.executeWithoutResult(status -> previews.lockByAiFillRunId(started.runId())
-                    .filter(ImportPreview::isAiFillRunning)
-                    .ifPresent(preview -> {
-                        end(preview, previewRows, AiFillStatus.STOPPED);
-                        log.warn(
-                                "AI fill not queued for preview {}: {}",
-                                preview.getId(),
-                                failure.getClass().getSimpleName());
-                    }));
+            newTransaction.executeWithoutResult(status -> {
+                previews.lockByAiFillRunId(started.runId())
+                        .filter(ImportPreview::isAiFillRunning)
+                        .ifPresent(preview -> {
+                            end(preview, previewRows, AiFillStatus.STOPPED);
+                            log.warn(
+                                    "AI fill not queued for preview {}: {}",
+                                    preview.getId(),
+                                    failure.getClass().getSimpleName());
+                        });
+                jobs.deleteRun(started.runId());
+            });
         }
     }
 
@@ -145,22 +155,22 @@ public class AiFillServiceImpl implements AiFillService {
         }
     }
 
-    /** One AI fill per Workspace (AC-018.17); a run whose job died must not keep the others out (AC-018.18). */
-    private void endStalledOrReject(long previewId) {
+    /**
+     * One AI fill per Workspace, counted until its job has ended (AC-018.17); a job without progress must not keep the
+     * others out (AC-018.18). The idle time is read under the preview lock, which the job holds when it stores a row.
+     */
+    private void rejectUnlessEarlierJobsEnded() {
         Instant before = Instant.now(clock).minus(STUCK_AFTER);
-        for (UUID runId : previews.findOtherAiFillRuns(previewId)) {
-            ImportPreview other = previews.lockByAiFillRunId(runId)
-                    .filter(ImportPreview::isAiFillRunning)
-                    .orElse(null);
-            if (other == null) {
-                continue;
-            }
-            if (other.getAiFillUpdatedAt() == null
-                    || !other.getAiFillUpdatedAt().isBefore(before)) {
+        for (UUID runId : jobs.findRunIds()) {
+            Optional<ImportPreview> running = previews.lockByAiFillRunId(runId).filter(ImportPreview::isAiFillRunning);
+            if (jobs.deleteIdleSince(runId, before) > 0) {
+                running.ifPresent(preview -> {
+                    end(preview, previewRows, AiFillStatus.STOPPED);
+                    log.warn("AI fill ended early for preview {}: no progress", preview.getId());
+                });
+            } else if (jobs.existsByRunId(runId)) {
                 throw new BusinessRuleException("MSG_NEW_IMPORT_2", Map.of());
             }
-            end(other, previewRows, AiFillStatus.STOPPED);
-            log.warn("AI fill ended early for preview {}: no progress", other.getId());
         }
     }
 

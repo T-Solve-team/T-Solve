@@ -202,7 +202,7 @@ describe('message catalog', () => {
     expect(entry('MSG_NEW_IMPORT_2')).toEqual({
       type: 'toast',
       level: 'error',
-      text: 'Another AI fill is running in this Workspace. Try again when it has finished.',
+      text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
     });
   });
 

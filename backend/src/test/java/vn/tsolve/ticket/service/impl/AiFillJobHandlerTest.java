@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,6 +44,7 @@ import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
 import vn.tsolve.ticket.entity.IssueComment;
 import vn.tsolve.ticket.entity.PreviewRowStatus;
+import vn.tsolve.ticket.repository.AiFillJobRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
 import vn.tsolve.ticket.repository.ImportPreviewRowRepository;
 
@@ -55,9 +58,10 @@ class AiFillJobHandlerTest {
 
     private final ImportPreviewRepository previews = mock(ImportPreviewRepository.class);
     private final ImportPreviewRowRepository rows = mock(ImportPreviewRowRepository.class);
+    private final AiFillJobRepository jobs = mock(AiFillJobRepository.class);
     private final SolutionAiService ai = mock(SolutionAiService.class);
     private final AiFillJobHandler handler = new AiFillJobHandler(
-            previews, rows, ai, Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
+            previews, rows, jobs, ai, Clock.fixed(NOW, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
 
     private final ImportPreview preview =
             ImportPreview.jira("pm@company.vn", new UUID(0, 1), null, null, false, Instant.EPOCH);
@@ -131,6 +135,45 @@ class AiFillJobHandlerTest {
     @Test
     void handlesTheJobTypeThatStartQueues_AC_018_1() {
         assertThat(handler.handlerType()).isEqualTo(AiFillJobQueue.JOB_TYPE);
+    }
+
+    @Test
+    void theJobCountsUntilItsLastRowIsDone_AC_018_17() {
+        running(issue(1), issue(2));
+        aiAnswers(() -> verify(jobs, never()).deleteRun(any()), FAILED, FAILED);
+
+        handler.execute(RUN);
+
+        verify(jobs, times(2)).touch(RUN, NOW);
+        verify(jobs).deleteRun(RUN);
+    }
+
+    @Test
+    void theJobNoLongerCountsAfterAStopOrAnError_AC_018_17() {
+        running(issue(1), issue(2));
+        aiAnswers(() -> preview.finishAiFill(AiFillStatus.STOPPED), FAILED, FAILED);
+        handler.execute(RUN);
+        // the second row was not stored
+        verify(jobs).touch(RUN, NOW);
+        verify(jobs).deleteRun(RUN);
+
+        when(ai.draftBatch(anyList(), any())).thenThrow(new IllegalStateException("down"));
+        UUID failing = UUID.randomUUID();
+        preview.startAiFill(failing, 1);
+        handler.execute(failing);
+        verify(jobs).deleteRun(failing);
+    }
+
+    @Test
+    void aJobThatCannotBeRemovedStillEndsItsRun_AC_018_18(CapturedOutput output) {
+        running(issue(1));
+        aiAnswers(FAILED);
+        when(jobs.deleteRun(RUN)).thenThrow(new IllegalStateException("SECRET"));
+
+        handler.execute(RUN);
+
+        assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.DONE);
+        assertThat(output).contains("IllegalStateException").doesNotContain("SECRET");
     }
 
     @Test
