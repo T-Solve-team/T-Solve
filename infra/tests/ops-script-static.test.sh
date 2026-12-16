@@ -407,6 +407,15 @@ tr '\n' ' ' <"$README" | grep -q 'no company provisioning' &&
   problems+=("section 10 still says the stack has no company provisioning")
 check "edge 59 runbook no longer says there is no company provisioning" "${problems[@]+"${problems[@]}"}"
 
+# ---- BUG_489 the orphan list and drop touch only this environment -----------------------------------------------------
+problems=()
+grep -qF "starts_with(datname, :'p')" <<<"$orphan" || problems+=("the list does not use starts_with(datname, :'p')")
+grep -qF 'TENANT_DB_NAME_PREFIX' <<<"$orphan" || problems+=("the prefix is not read from TENANT_DB_NAME_PREFIX")
+grep -qF 'refused: $name does not start with $PREFIX' <<<"$orphan" || problems+=("the drop does not refuse another prefix")
+grep -qF 'refused: the Registry holds $name' <<<"$orphan" || problems+=("the drop does not refuse a Registry name")
+grep -qF "LIKE 'tsolve\_%\_ws\_%'" "$README" && problems+=("the LIKE pattern of every environment is still there")
+check "BUG_489 orphan list and drop are limited to this environment" "${problems[@]+"${problems[@]}"}"
+
 # ---- result ----------------------------------------------------------------------------------------------------------
 if [[ "$FAILURES" -ne 0 ]]; then
   echo "KAN-257 ops-script-static: $FAILURES check(s) failed"
