@@ -35,6 +35,7 @@ owner: BA
 | 2026-12-06 | STORY-016 | AC-016.7 reworded: the label `sync` (values `users`, `projects`) is allowed besides `workspace` and `status`; the other rules (no email, Account id, Issue key or other personal data) are unchanged | Hiếu, 2026-12-06 (KAN-518 / KAN-528), Q6 = A: the Jira synchronisation metrics of identity and project-integration carry `sync` |
 | 2026-12-07 | STORY-008 | AC-008.10 and AC-008.11 reworded: the local-development file `compose.host-dev.yml` may publish the Redis port and the Garage S3 port on `127.0.0.1` only; the main compose file and every server still publish none | Hiếu, 2026-12-07 (KAN-249), Q3 = B: the backend runs on the developer's host until the whole stack runs in compose |
 | 2026-12-08 | STORY-004 | AC-004.21: an invalid Jira site URL is refused with `MSG61`, as workspace AC-005.5 does (`MSG156` is the Jira access failure). AC-004.23: linking the same site again succeeds without a change, so a failed Setup can be retried | Workspace's change requests (`02-discovery/issue-assist-spec-conflicts.md` B14; the third, the key `workspace_id`, is already in AC-001.20). User, 08/12: fix them all |
+| 2026-12-15 | STORY-013 | Interface Contracts: new port `AccountEmailLookup` (`emailOf(workspaceId, accountId)`), declared here and implemented by identity (identity AC-010.11), for the invitation job of AC-013.17. No criterion added or removed | KAN-256 Task 8b: the job carries only ids, so the handler needs the email; Hiếu, 15/12 (Q5 = B) |
 ## Requirements
 
 ### Functional
@@ -592,6 +593,9 @@ public interface WorkspaceSignInProvisioner {                   // K6; owned by 
 public interface FirstAdminCreator {                            // declared here, implemented by identity (AC-013.14)
     UUID createFirstAdmin(UUID workspaceId, String email);      // called inside TenantContext.runIn(workspaceId)
     boolean hasSignedIn(UUID workspaceId, UUID accountId);      // AC-013.29, inside TenantContext.runIn(workspaceId)
+}
+public interface AccountEmailLookup {                           // declared here, implemented by identity (identity AC-010.11); used by the invitation job (AC-013.17)
+    String emailOf(UUID workspaceId, UUID accountId);           // inside TenantContext.runIn(workspaceId); throws if the Account is not found
 }
 public interface OperatorAuditTrail {                           // declared here, implemented by platform-console (AC-013.30)
     void record(String actor, String action, String siteName, String result);   // no email address in clear

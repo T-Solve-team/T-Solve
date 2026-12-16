@@ -6,43 +6,35 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriUtils;
-import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.triage.dto.IssueAssistDetail;
 import vn.tsolve.triage.dto.IssueAssistDetail.Source;
 import vn.tsolve.triage.dto.IssueAssistDetail.TimelineEntry;
 import vn.tsolve.triage.dto.PanelDetail;
 import vn.tsolve.triage.entity.SuggestionResultRecord;
-import vn.tsolve.triage.repository.SuggestionResultRecordRepository;
 import vn.tsolve.triage.service.IssueAssistPanel;
-import vn.tsolve.triage.service.IssueAssistService;
 
 @Service
 public class IssueAssistPanelImpl implements IssueAssistPanel {
 
-    private final IssueAssistService issueAssist;
-    private final SuggestionResultRecordRepository results;
+    private final IssueAssistLookup issueAssist;
 
-    public IssueAssistPanelImpl(IssueAssistService issueAssist, SuggestionResultRecordRepository results) {
+    IssueAssistPanelImpl(IssueAssistLookup issueAssist) {
         this.issueAssist = issueAssist;
-        this.results = results;
     }
 
-    // The web detail decides who sees the issue and which sources they may open (AC-012.2), so the panel and the
-    // Issue Assist screen never disagree.
     @Override
     @Transactional(readOnly = true)
     public Optional<PanelDetail> detail(String issueKey, TSolveUser user) {
-        IssueAssistDetail detail;
-        try {
-            detail = issueAssist.detail(user, issueKey);
-        } catch (NotFoundException hidden) {
-            return Optional.empty();
-        }
-        SuggestionResultRecord row = results.findByJiraIssueKey(issueKey).orElseThrow();
+        return issueAssist
+                .findVisibleDetail(user, issueKey)
+                .map(visible -> panelDetail(visible.detail(), visible.row()));
+    }
+
+    private static PanelDetail panelDetail(IssueAssistDetail detail, SuggestionResultRecord row) {
         UUID best = row.getBestTicketId();
         boolean openable = best != null && detail.sources().stream().anyMatch(source -> isTicket(source, best));
-        return Optional.of(new PanelDetail(
+        return new PanelDetail(
                 detail.timeline().stream()
                         .filter(entry -> "COMMENTED".equals(entry.type()))
                         .map(TimelineEntry::at)
@@ -51,7 +43,7 @@ public class IssueAssistPanelImpl implements IssueAssistPanel {
                 row.getJiraCommentId(),
                 detail.summary().confidence(),
                 openable ? best : null,
-                "ASKED_BEFORE".equals(detail.summary().complexReason())));
+                row.isAskedBefore());
     }
 
     @Override

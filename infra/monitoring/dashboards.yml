@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: tsolve
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      # a folder: compose.monitoring.yml mounts ./monitoring/dashboard.json into it
+      path: /etc/grafana/dashboards

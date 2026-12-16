@@ -17,7 +17,6 @@ paths:
   - backend/src/main/java/vn/tsolve/chatbot/source/service/impl/NoWikiSources.java
   - backend/src/test/java/vn/tsolve/chatbot/source/service/impl/NoWikiSourcesTest.java
   - backend/src/main/java/vn/tsolve/triage/service/impl/NoWikiDocumentAccess.java
-  - backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionResultServiceImplTest.java
   - backend/src/test/resources/wiki/**
   - frontend/openapi/**
   - frontend/src/features/wiki/**

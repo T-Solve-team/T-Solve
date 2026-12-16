@@ -156,7 +156,7 @@ Planned on 06/12 (decisions D1–D9 of that section). Tasks 27–35 are new; the
 
 **Priority, order and lanes** (agreed 06/12). Lanes 1–3 run in parallel; they share only `infra/caddy/Caddyfile` and
 `.env.example`: rebase on each other and do not overwrite another task's lines.
-- Lane 1, provisioning (backend): Task 27 → Task 7a → Task 7b → Task 8 → Task 9 → Task 28 → Task 29 → Task 12.
+- Lane 1, provisioning (backend): Task 27 → Task 7a → Task 7b → Task 8a → Task 9 → Task 28 → Task 29 → Task 12.
 - Lane 2, hosts: Task 30 (first; it unblocks the sign-up of `platform-console`).
 - Lane 3, metrics: Task 31 and Task 25 in parallel → Task 32 → Task 33 → Task 34.
 - Lane 4, restore: Task 24 → Task 35 (also after Task 29 and `dashboard-audit`'s `TenantAuditLog`).
@@ -228,9 +228,9 @@ called inside `runIn`; its implementation is `identity`'s).
 `WorkspaceProvisioningService.resendFirstAdminInvitation(siteName)`: look the Workspace up by site name (unknown →
 `BusinessRuleException` on `siteName`); no `first_admin_account_id` → the same refusal; `hasSignedIn` inside
 `TenantContext.runIn(workspaceId)` (a Suspended Workspace is asked the same way) → true: `MSG140`, nothing queued;
-false: `InvitationJobQueue.queueFirstAdminInvitation(workspaceId, accountId)` once, nothing else changed. The queue's
-job id is no longer derived from the Workspace id alone (Task 8 made a second enqueue a no-op): a resend gets a new
-job id, and one call still stores one job (Edge #96). `OpsRunner` gains `resend-invitation --site` (exit 0 with
+false: `InvitationJobQueue.queueFirstAdminInvitation(workspaceId, accountId)` once, nothing else changed. Every
+enqueue through the worker's `WebJobQueue` already gets its own job id (Task 8a), so a resend only calls the port again;
+one call stores one job (Edge #96) and the queue class does not change. `OpsRunner` gains `resend-invitation --site` (exit 0 with
 "invitation queued", non-zero with the refusal). Test doubles of `FirstAdminCreator` in other modules' tests implement
 the new method.
 **Edge rows:** #95 (Admin signed in between the Console's row and the click → `MSG140`), #96 (two resends: two jobs, ids
@@ -239,14 +239,13 @@ only), #62 (no email in the job or the logs).
 (AC_013_27); signed in → `MSG140`, no job (AC_013_28); unknown site, no recorded Admin id → refusal on `siteName`
 (AC_013_28); `hasSignedIn` called inside `runIn` with the recorded ids, also for a Suspended Workspace (AC_013_29); a
 queue failure is logged without the email and the call reports it; `OpsRunnerIT`: `resend-invitation` exit codes and
-messages; `JobRunrInvitationJobQueueTest`: two resends store two jobs.
+messages; `JobRunrInvitationJobQueueTest` (T28): two resends store two jobs (a test only; the class is unchanged).
 **Files:**
 - Modify: `backend/src/main/java/vn/tsolve/platform/service/FirstAdminCreator.java`, `WorkspaceProvisioning.java`,
-  `service/impl/WorkspaceProvisioningService.java`, `service/impl/JobRunrInvitationJobQueue.java`,
-  `seed/OpsRunner.java`
+  `service/impl/WorkspaceProvisioningService.java`, `seed/OpsRunner.java`
 - Test: `backend/src/test/java/vn/tsolve/platform/ResendInvitationIT.java`, `OpsRunnerIT.java`,
   `JobRunrInvitationJobQueueTest.java`
-**Dependencies:** Tasks 7a, 8, 9. The real run on staging needs `identity`'s `hasSignedIn` (proposal of 06/12).
+**Dependencies:** Tasks 7a, 8a, 9. The email the resend produces is real only after Task 8b. The real run on staging needs `identity`'s `hasSignedIn` (proposal of 06/12).
 **Estimated size:** small
 **Done when:** `ResendInvitationIT` passes and the walkthrough above works on the local stack with the `identity` bean.
 

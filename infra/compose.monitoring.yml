@@ -1,4 +1,4 @@
-# T-Solve monitoring overlay (Prometheus, Grafana Alloy, Grafana).
+# T-Solve monitoring overlay (Prometheus, Grafana Alloy, Grafana, Loki, a read-only Docker socket proxy).
 #
 # Run alongside infra/compose.staging.yml on the same Compose project and env file:
 #   docker compose -f infra/compose.staging.yml -f infra/compose.monitoring.yml \
@@ -25,6 +25,7 @@ services:
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/rules/infra.yml:/etc/prometheus/rules/infra.yml:ro
+      - ./monitoring/rules/services.yml:/etc/prometheus/rules/services.yml:ro
       - prometheus-data:/prometheus
     networks: [tsolve]
     healthcheck:
@@ -45,12 +46,66 @@ services:
       - --storage.path=/var/lib/alloy/data
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in the env file}
+      # PostgreSQL server check: the monitoring role (infra/README.md section 13). Both PG_MONITOR_USER and
+      # PG_MONITOR_PASSWORD set: used as given. Both empty: the user renders empty and alloy.river turns it into
+      # `postgres`, paired with POSTGRES_PASSWORD (the superuser, which only a server that has not created the role yet
+      # should rely on). Both values are keyed off the password, so a monitoring user is never paired with the
+      # superuser password. Compose does not reject a half-set pair (a `:?` nested in a default is evaluated eagerly on
+      # Compose 2.38, so it cannot express "only when half-set"): `db-init` and README step 4 do, and on CD
+      # (`--no-deps`) a half-set pair falls back to the superuser pair here.
+      PG_MONITOR_USER: ${PG_MONITOR_PASSWORD:+${PG_MONITOR_USER}}
+      PG_MONITOR_PASSWORD: ${PG_MONITOR_PASSWORD:-${POSTGRES_PASSWORD}}
+      # PostgreSQL jobs check: the jobs user on the jobs database.
+      JOBS_DB_NAME: ${JOBS_DB_NAME:-tsolve_staging_jobs}
+      JOBS_DB_USER: ${JOBS_DB_USER:?set JOBS_DB_USER in the env file}
+      JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?set JOBS_DB_PASSWORD in the env file}
+      # Bearer token of Garage's /metrics (admin port 3903).
+      GARAGE_METRICS_TOKEN: ${GARAGE_METRICS_TOKEN:?set GARAGE_METRICS_TOKEN in the env file}
     volumes:
       - ./monitoring/alloy.river:/etc/alloy/config.alloy:ro
     depends_on:
       prometheus:
         condition: service_healthy
+      loki:
+        condition: service_healthy
+      docker-socket-proxy:
+        condition: service_started
     networks: [tsolve]
+    logging: *logging
+
+  # The only service that mounts the Docker socket, read-only. It answers GET on containers (list, inspect, logs) and
+  # nothing else (POST and every other API group stay off), so Alloy never holds the socket itself.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: "1"
+      # Alloy's discovery.docker also lists networks (GET /networks, read-only) to label each container; without it
+      # discovery fails with "403 ... error while computing network labels" and no log reaches Loki.
+      NETWORKS: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [tsolve]
+    logging: *logging
+
+  # Container logs, 15 days (monitoring/loki.yml). No published port: Alloy pushes and Grafana queries on `tsolve`.
+  loki:
+    image: grafana/loki:3.5.0
+    restart: unless-stopped
+    mem_limit: ${LOKI_MEM_LIMIT:-384m}
+    command:
+      - -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks: [tsolve]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3100/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
     logging: *logging
 
   grafana:
@@ -66,6 +121,8 @@ services:
     volumes:
       - ./monitoring/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
       - ./monitoring/alerts.yml:/etc/grafana/provisioning/alerting/alerts.yml:ro
+      - ./monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./monitoring/dashboard.json:/etc/grafana/dashboards/dashboard.json:ro
       - grafana-data:/var/lib/grafana
     depends_on:
       prometheus:
@@ -85,3 +142,4 @@ networks:
 volumes:
   prometheus-data:
   grafana-data:
+  loki-data:

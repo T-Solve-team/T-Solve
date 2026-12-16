@@ -1,7 +1,7 @@
 ---
 module: triage
 date: 2026-11-02
-total_tasks: 12
+total_tasks: 13
 owner: Dev
 ---
 
@@ -312,3 +312,25 @@ before code. The web endpoints behave as before. Test first.
 **Dependencies:** none (Tasks 8 and 9 are passing)
 **Estimated size:** small
 **Verification:** tests named AC-012.x; `IssueAssistControllerTest` unchanged and green; `sdd.ts trace triage STORY-012`.
+
+## Task 13: Knowledge gap event for an issue without a suggestion (KAN-569)
+
+**Story:** STORY-011
+**Feature:** knowledge-gap-event
+**Description:** `SuggestionGenerator.suggest` with an issue key: embed, retrieve the best Ticket (Confidence), then
+store the `issue_embedding` row in one triage transaction that also publishes `TriageKnowledgeGapEvent` when the row
+was inserted (not updated, AC-011.2) and the Confidence is null or below the Project's threshold, Assist on or off
+(AC-011.1). The listener (`knowledge-gap` `TriageGapListener`) runs after commit. The event carries the issue key,
+the Project `public_id`, the Project's Department as a list (empty when none), the summary, the issue vector and the
+time; no description, Reporter or source (AC-011.3). The duplicate check (AC-007.x) and the returned
+`IssueSuggestion` behave as before. Test first.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java`,
+  `backend/src/main/java/vn/tsolve/triage/repository/IssueEmbeddingRepository.java` (upsert reports an insert)
+- Create if needed: a triage repository or method for the Project's Department ids
+- Test: `backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java`,
+  `backend/src/test/java/vn/tsolve/triage/repository/IssueEmbeddingRepositoryIT.java`
+**Covers:** AC-011.1, AC-011.2, AC-011.3
+**Dependencies:** Task 7 (passing)
+**Estimated size:** small
+**Verification:** `bun harnessclaude/hooks/sdd.ts trace triage STORY-011`; CI on the PR.
