@@ -83,6 +83,26 @@ tsolve:
     username: ${REGISTRY_DB_USER:}
     password: ${REGISTRY_DB_PASSWORD:}
     secret-key: ${CATALOG_SECRET_KEY}
+  # Platform Console and sign-up (platform-console). Thresholds and limits carry the spec's defaults; the two URLs have
+  # none. GRAFANA_TENANT_DASHBOARD_URL holds {siteName}; unset or without it, the Console shows no Grafana link.
+  console:
+    signup-free-email-domains: ${SIGNUP_FREE_EMAIL_DOMAINS:gmail.com,yahoo.com,outlook.com,hotmail.com,live.com,icloud.com}
+    signup-code-ttl-minutes: ${SIGNUP_CODE_TTL_MINUTES:10}
+    signup-code-max-attempts: ${SIGNUP_CODE_MAX_ATTEMPTS:5}
+    signup-code-resend-seconds: ${SIGNUP_CODE_RESEND_SECONDS:60}
+    signup-code-max-per-email-hour: ${SIGNUP_CODE_MAX_PER_EMAIL_HOUR:5}
+    signup-code-max-per-ip-hour: ${SIGNUP_CODE_MAX_PER_IP_HOUR:10}
+    signup-email-check-max-per-ip-minute: ${SIGNUP_EMAIL_CHECK_MAX_PER_IP_MINUTE:30}
+    signup-verified-minutes: ${SIGNUP_VERIFIED_MINUTES:30}
+    signup-site-check-max-per-token-minute: ${SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE:30}
+    signup-provisioning-timeout-minutes: ${SIGNUP_PROVISIONING_TIMEOUT_MINUTES:10}
+    failing-error-rate: ${CONSOLE_FAILING_ERROR_RATE:0.05}
+    stale-sync-hours: ${CONSOLE_STALE_SYNC_HOURS:24}
+    heavy-rpm: ${CONSOLE_HEAVY_RPM:300}
+    heavy-jobs-waiting: ${CONSOLE_HEAVY_JOBS_WAITING:100}
+    refresh-seconds: ${CONSOLE_REFRESH_SECONDS:30}
+    grafana-tenant-dashboard-url: ${GRAFANA_TENANT_DASHBOARD_URL:}
+    prometheus-url: ${CONSOLE_PROMETHEUS_URL:}
   # The PostgreSQL server of the Workspace databases. Read where tenant routing is on (Registry configured, profile not
   # dev; see TenantDataSourceConfig), where TENANT_DB_HOST is required. pool-max is per Workspace and per process.
   tenant-db:
