@@ -122,8 +122,8 @@ function resolveLink(tab: CloseTab, values: CloseFormValues): CloseKnowledgeGapR
 const PASTE_LINK_RULES: FormRule[] = [
   rules.required('Paste a link'),
   {
-    validator: (_rule, value: unknown) => {
-      if (typeof value !== 'string' || !value.trim()) return Promise.resolve();
+    // A blank link is the required rule's error: the validator only sees pasted text.
+    validator: (_rule, value: string) => {
       return parseTSolveLink(value)
         ? Promise.resolve()
         : Promise.reject(new Error(msg('MSG_NEW_KG_3')));
@@ -219,10 +219,9 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
     onClose();
   }
 
+  // The tab keys are exactly the CloseTab values of tabItems.
   function handleTabChange(nextKey: string) {
-    if (nextKey === 'SOLUTION' || nextKey === 'WIKI_PAGE' || nextKey === 'PASTE_LINK') {
-      setSelectedTab(nextKey);
-    }
+    setSelectedTab(nextKey as CloseTab);
   }
 
   function handleSolutionSearch(value: string) {
@@ -381,9 +380,7 @@ export function CloseKnowledgeGapModal({ gap, isOpen, onClose }: CloseKnowledgeG
       isOkDisabled={chosenLink === null}
       isSubmitting={close.isPending}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) resetAndClose();
-      }}
+      onCancel={resetAndClose} // antd ignores Cancel and Escape while isSubmitting (confirmLoading)
     >
       <Tabs activeKey={activeTab} onChange={handleTabChange} items={tabItems} />
     </FormModal>
