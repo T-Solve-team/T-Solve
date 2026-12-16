@@ -1,0 +1,225 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { server } from '@/mocks/server';
+import type { SignupReviewPage } from '@/shared/api';
+import { problem } from '@/shared/api/mocks';
+import { msg } from '@/shared/messages';
+import { renderApp } from '@/test/render';
+import { REVIEW_TEXTS } from '../hooks/signup-review';
+import { seedSignups } from '../mocks/data';
+
+const CONSOLE = { host: 'admin.localhost' };
+const APPROVE_URL = '*/api/v1/console/signups/:id/approve';
+const REJECT_URL = '*/api/v1/console/signups/:id/reject';
+const CONFLICT = { operator: 'minh.operator@tsolve.io.vn', at: '2026-12-14T09:30:00Z' };
+
+function rows() {
+  return within(screen.getByRole('table', { name: 'Sign-ups' }))
+    .getAllByRole('row')
+    .slice(1);
+}
+
+/** The row of a company; its buttons are in the same table row. */
+const rowOf = (company: string) => within(screen.getByText(company).closest('tr') as HTMLElement);
+
+/** The Reject offered in the failure message once it is there (AC-004.6). */
+const offeredReject = () =>
+  waitFor(() => {
+    const [button] = screen
+      .getAllByRole('alert')
+      .flatMap((alert) => within(alert).queryAllByRole('button', { name: 'Reject' }));
+    expect(button).toBeDefined();
+    return button as HTMLElement;
+  });
+
+async function open(path = '/signups') {
+  const user = userEvent.setup();
+  const view = renderApp(path, CONSOLE);
+  await screen.findByRole('table', { name: 'Sign-ups' }, { timeout: 5000 });
+  await screen.findByText('Hooli', {}, { timeout: 5000 });
+  return { user, ...view };
+}
+
+describe('SignupsPage', () => {
+  it('AC-004.1 AC-004.8 AC-004.9 lists the open Sign-ups oldest first with their labels, and locks one being approved', async () => {
+    await open();
+    expect(rows().map((row) => within(row).getAllByRole('cell')[0]?.textContent)).toEqual([
+      'Hooli hooli · hooli.com',
+      'Initech initech · initech.com',
+      'Pied Piper piedpiper · piedpiper.com',
+      'Acme Again acme · acme.com',
+    ]);
+    expect(rowOf('Initech').getByText('MX is not Google')).toBeInTheDocument();
+    expect(rowOf('Initech').getByText(REVIEW_TEXTS.notGoogle)).toBeInTheDocument();
+    const pied = rowOf('Pied Piper');
+    expect(pied.getByText('Being approved by minh.operator@tsolve.io.vn')).toBeInTheDocument();
+    expect(pied.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(pied.getByRole('button', { name: 'Reject' })).toBeDisabled();
+  });
+
+  it('AC-004.1 lists the decided Sign-ups newest first in History, and pages', async () => {
+    const { user, router } = await open();
+    await user.click(screen.getByRole('tab', { name: 'History' }));
+    expect(await screen.findByText(/^Approved by lan\.operator/)).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?view=HISTORY');
+    expect(rows().map((row) => within(row).getAllByRole('cell')[0]?.textContent)).toEqual([
+      'Vandelay vandelay · vandelay.com',
+      'Gmail Shop gmailshop · gmailshop.com',
+    ]);
+    expect(screen.getByText(/Rejected by .* · Not a company domain\.$/)).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Open' }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+  });
+
+  it('AC-004.1 tries the list again after a failure, and pages through the open and the decided Sign-ups', async () => {
+    const many: SignupReviewPage = {
+      content: seedSignups().slice(0, 1),
+      page: { number: 0, size: 20, totalElements: 25, totalPages: 2 },
+    };
+    server.use(
+      http.get('*/api/v1/console/signups', () => problem(500, 'MSG06'), { once: true }),
+      http.get('*/api/v1/console/signups', () => HttpResponse.json(many)),
+    );
+    const user = userEvent.setup();
+    const { router } = renderApp('/signups', CONSOLE);
+    await user.click(await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 }));
+    await screen.findByText('Total 25 items');
+    await user.click(screen.getByTitle('Next Page'));
+    await waitFor(() => expect(router.state.location.search).toBe('?page=2'));
+    await user.click(screen.getByRole('tab', { name: 'History' }));
+    await user.click(await screen.findByTitle('Next Page'));
+    await waitFor(() => expect(router.state.location.search).toBe('?view=HISTORY&page=2'));
+  });
+
+  it('AC-004.3 approves a Sign-up and shows MSG128', async () => {
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(msg('MSG128', { site_name: 'hooli' }))).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Hooli')).not.toBeInTheDocument());
+  });
+
+  it('AC-004.4 AC-004.5 AC-004.6 tells who acted first, why the create failed, and offers Reject with the taken name prefilled', async () => {
+    server.use(
+      http.post(
+        APPROVE_URL,
+        () => problem(409, undefined, { params: { status: 'REJECTED', ...CONFLICT } }),
+        { once: true },
+      ),
+      http.post(APPROVE_URL, () => problem(502, undefined, { params: { step: 'migrate' } }), {
+        once: true,
+      }),
+      http.post(
+        APPROVE_URL,
+        () => problem(502, undefined, { params: { step: 'create', taken: 'GOOGLE_DOMAIN' } }),
+        { once: true },
+      ),
+      http.post(APPROVE_URL, () => problem(500, 'MSG06'), { once: true }),
+      http.post(APPROVE_URL, () => problem(401, 'MSG07'), { once: true }),
+    );
+    const { user } = await open();
+    const approve = async () => {
+      const button = rowOf('Hooli').getByRole('button', { name: /Approve/ });
+      await waitFor(() => expect(button).toBeEnabled());
+      await user.click(button);
+    };
+    await approve();
+    expect(
+      await screen.findByText(
+        'This sign-up was already rejected by minh.operator@tsolve.io.vn at 14/12/2026 16:30.',
+      ),
+    ).toBeInTheDocument();
+    await approve();
+    expect(await screen.findByText(REVIEW_TEXTS.failed('migrate'))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')?.querySelector('button')).toBeFalsy();
+    await approve();
+    await user.click(await offeredReject());
+    expect(await screen.findByRole('textbox', { name: 'Reason' })).toHaveValue(
+      REVIEW_TEXTS.domainTaken('hooli.com'),
+    );
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Reject Sign-up' })).not.toBeInTheDocument(),
+    );
+    await approve();
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await approve(); // 401: the session dialog takes it, no toast of the page
+    await user.click(rowOf('Acme Again').getByRole('button', { name: /Approve/ }));
+    await user.click(await offeredReject());
+    expect(await screen.findByRole('textbox', { name: 'Reason' })).toHaveValue(
+      REVIEW_TEXTS.siteTaken('acme'),
+    );
+  });
+
+  it('AC-005.1 AC-004.9 rejects a non-Google Sign-up with its reason prefilled', async () => {
+    const { user } = await open();
+    await user.click(rowOf('Initech').getByRole('button', { name: 'Reject' }));
+    expect(await screen.findByRole('textbox', { name: 'Reason' })).toHaveValue(
+      REVIEW_TEXTS.notGoogleReason,
+    );
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Reject Sign-up' })).getByRole('button', {
+        name: 'Reject',
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText('Initech')).not.toBeInTheDocument());
+  });
+
+  it('AC-005.2 AC-005.3 checks the reason, shows the server refusals and tells who decided first', async () => {
+    server.use(
+      http.post(
+        REJECT_URL,
+        () => problem(400, undefined, { params: { reason: 'REASON_TOO_LONG' } }),
+        { once: true },
+      ),
+      http.post(
+        REJECT_URL,
+        () =>
+          problem(400, 'MSG01', {
+            fieldErrors: [{ field: 'reason', code: 'MSG01', params: { field_name: 'Reason' } }],
+          }),
+        { once: true },
+      ),
+      http.post(REJECT_URL, () => problem(500, 'MSG06'), { once: true }),
+      http.post(REJECT_URL, () => problem(401, 'MSG07'), { once: true }),
+      http.post(
+        REJECT_URL,
+        () => problem(409, undefined, { params: { status: 'APPROVED', ...CONFLICT } }),
+        { once: true },
+      ),
+    );
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Reject' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
+    const reason = dialog.getByRole('textbox', { name: 'Reason' });
+    const send = () => user.click(dialog.getByRole('button', { name: 'Reject' }));
+    await send();
+    expect(await dialog.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
+    await user.click(reason);
+    await user.paste('x'.repeat(501));
+    await send();
+    expect(await dialog.findByText(REVIEW_TEXTS.reasonTooLong)).toBeInTheDocument();
+    await user.clear(reason);
+    await user.type(reason, 'Duplicate company');
+    await send();
+    expect(await dialog.findByText(REVIEW_TEXTS.reasonTooLong)).toBeInTheDocument();
+    await user.type(reason, '.');
+    await send();
+    expect(await dialog.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
+    await user.type(reason, '.');
+    await send();
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await send(); // 401: left to the session dialog
+    await send();
+    expect(
+      await dialog.findByText(
+        'This sign-up was already approved by minh.operator@tsolve.io.vn at 14/12/2026 16:30.',
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Reject' })).toBeDisabled();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Reject Sign-up' })).not.toBeInTheDocument(),
+    );
+  });
+});

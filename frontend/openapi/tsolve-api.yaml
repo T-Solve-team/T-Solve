@@ -1019,6 +1019,90 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/console/signups:
+    get:
+      tags: [platform-console]
+      operationId: listSignups
+      summary: Sign-ups to review, or the decided ones (AC-004.1).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). OPEN lists PENDING_APPROVAL and PROVISIONING oldest
+        first; HISTORY lists APPROVED and REJECTED newest first. 20 per page.
+      parameters:
+        - name: view
+          in: query
+          schema: { type: string, enum: [OPEN, HISTORY], default: OPEN }
+        - $ref: '#/components/parameters/Page'
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of Sign-ups.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupReviewPage' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/signups/{signupId}/approve:
+    post:
+      tags: [platform-console]
+      operationId: approveSignup
+      summary: Create the Workspace of a Sign-up (AC-004.2, AC-004.3).
+      parameters:
+        - { name: signupId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupApproveRequest' }
+      responses:
+        '200':
+          description: The Workspace is created (MSG128).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupApproved' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/SignupDecisionConflict'
+        '502':
+          description: >
+            create failed and was undone (AC-004.5): params.step names the failing step; params.taken is SITE_NAME or
+            GOOGLE_DOMAIN when a Workspace already holds it (AC-004.6).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/console/signups/{signupId}/reject:
+    post:
+      tags: [platform-console]
+      operationId: rejectSignup
+      summary: Reject a Sign-up with a reason (AC-005.1).
+      parameters:
+        - { name: signupId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupRejectRequest' }
+      responses:
+        '204':
+          description: Rejected; the company is emailed (AC-003.3).
+        '400':
+          description: >
+            fieldErrors on reason: MSG01, or params.reason REASON_TOO_LONG over 500 characters (AC-005.2).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/SignupDecisionConflict'
   /api/v1/console/audit:
     get:
       tags: [platform-console]
@@ -4762,6 +4846,14 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
+    SignupDecisionConflict:
+      description: >-
+        The Sign-up's status or version no longer matches (AC-004.4, AC-005.3); nothing changes. params: status
+        (PROVISIONING, APPROVED or REJECTED), operator (who acted) and at (when, ISO 8601).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
     WorkspaceActionInvalid:
       description: >-
         A missing reason, OTHER without a note, or a note over 500 characters (AC-008.5): fieldErrors on reasonCode
@@ -5425,6 +5517,50 @@ components:
       required: [email]
       properties:
         email: { type: string, description: The verified email in lower case (AC-002.13). }
+    SignupReviewPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/SignupReview' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    SignupReview:
+      type: object
+      description: One Sign-up as the Operator reviews it (AC-004.1).
+      required:
+        [signupId, companyName, siteName, googleDomain, email, createdAt, status, version, mxNotGoogle, actedBy, actedAt, rejectReason]
+      properties:
+        signupId: { type: string, format: uuid }
+        companyName: { type: string }
+        siteName: { type: string }
+        googleDomain: { type: string }
+        email: { type: string }
+        createdAt: { type: string, format: date-time }
+        status: { type: string, enum: [PENDING_APPROVAL, PROVISIONING, APPROVED, REJECTED] }
+        version: { type: integer, description: Sent back by approve and reject (AC-004.4). }
+        mxNotGoogle: { type: boolean, description: 'The email domain does not run on Google (AC-004.9).' }
+        actedBy:
+          type: [string, 'null']
+          description: The Operator approving (PROVISIONING) or who decided (APPROVED, REJECTED).
+        actedAt: { type: [string, 'null'], format: date-time }
+        rejectReason: { type: [string, 'null'] }
+    SignupApproveRequest:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+    SignupApproved:
+      type: object
+      required: [siteName]
+      properties:
+        siteName: { type: string, description: 'The new Workspace site is https://<siteName>.<base domain>.' }
+    SignupRejectRequest:
+      type: object
+      required: [reason, version]
+      properties:
+        reason: { type: string, maxLength: 500 }
+        version: { type: integer }
     WorkspaceActionRequest:
       type: object
       description: >

@@ -26,10 +26,16 @@ import type {
   ConsoleOverview,
   InvitationResent,
   ListOperatorAuditParams,
+  ListSignupsParams,
   ListWorkspaceLoadParams,
   OperatorAuditEntryPage,
   ProblemDetail,
   ProblemResponse,
+  SignupApproveRequest,
+  SignupApproved,
+  SignupDecisionConflictResponse,
+  SignupRejectRequest,
+  SignupReviewPage,
   WorkspaceActionConflictResponse,
   WorkspaceActionInvalidResponse,
   WorkspaceActionRequest,
@@ -58,6 +64,360 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getListSignupsUrl = (params?: ListSignupsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/console/signups?${stringifiedParams}`
+    : `/api/v1/console/signups`;
+};
+
+/**
+ * Served on admin. to an Operator session only (AC-011.1). OPEN lists PENDING_APPROVAL and PROVISIONING oldest first; HISTORY lists APPROVED and REJECTED newest first. 20 per page.
+ * @summary Sign-ups to review, or the decided ones (AC-004.1).
+ */
+export const listSignups = async (
+  params?: ListSignupsParams,
+  options?: Parameters<typeof http>[1],
+): Promise<SignupReviewPage> => {
+  return http<SignupReviewPage>(getListSignupsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListSignupsQueryKey = (params?: ListSignupsParams) => {
+  return [`/api/v1/console/signups`, ...(params ? [params] : [])] as const;
+};
+
+export const getListSignupsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSignups>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListSignupsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSignups>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListSignupsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listSignups>>> = ({ signal }) =>
+    listSignups(params, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listSignups>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListSignupsQueryResult = NonNullable<Awaited<ReturnType<typeof listSignups>>>;
+export type ListSignupsQueryError = ErrorType<ProblemResponse>;
+
+export function useListSignups<
+  TData = Awaited<ReturnType<typeof listSignups>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params: undefined | ListSignupsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSignups>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSignups>>,
+          TError,
+          Awaited<ReturnType<typeof listSignups>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListSignups<
+  TData = Awaited<ReturnType<typeof listSignups>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListSignupsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSignups>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSignups>>,
+          TError,
+          Awaited<ReturnType<typeof listSignups>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListSignups<
+  TData = Awaited<ReturnType<typeof listSignups>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListSignupsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSignups>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Sign-ups to review, or the decided ones (AC-004.1).
+ */
+
+export function useListSignups<
+  TData = Awaited<ReturnType<typeof listSignups>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListSignupsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSignups>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListSignupsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getApproveSignupUrl = (signupId: string) => {
+  return `/api/v1/console/signups/${signupId}/approve`;
+};
+
+/**
+ * @summary Create the Workspace of a Sign-up (AC-004.2, AC-004.3).
+ */
+export const approveSignup = async (
+  signupId: string,
+  signupApproveRequest: SignupApproveRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<SignupApproved> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<SignupApproved>(getApproveSignupUrl(signupId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(signupApproveRequest),
+  });
+};
+
+export const getApproveSignupMutationKey = () => ['approveSignup'] as const;
+
+export const getApproveSignupMutationOptions = <
+  TError = ErrorType<ProblemResponse | SignupDecisionConflictResponse | ProblemDetail>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveSignup>>,
+    TError,
+    ApproveSignupMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof approveSignup>>,
+  TError,
+  ApproveSignupMutationVariables,
+  TContext
+> => {
+  const mutationKey = getApproveSignupMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof approveSignup>>,
+    ApproveSignupMutationVariables
+  > = (props) => {
+    const { signupId, data } = props ?? {};
+
+    return approveSignup(signupId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ApproveSignupMutationResult = NonNullable<Awaited<ReturnType<typeof approveSignup>>>;
+export type ApproveSignupMutationBody = SignupApproveRequest;
+export type ApproveSignupMutationError = ErrorType<
+  ProblemResponse | SignupDecisionConflictResponse | ProblemDetail
+>;
+export type ApproveSignupMutationVariables = { signupId: string; data: SignupApproveRequest };
+
+/**
+ * @summary Create the Workspace of a Sign-up (AC-004.2, AC-004.3).
+ */
+export const useApproveSignup = <
+  TError = ErrorType<ProblemResponse | SignupDecisionConflictResponse | ProblemDetail>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof approveSignup>>,
+      TError,
+      ApproveSignupMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof approveSignup>>,
+  TError,
+  ApproveSignupMutationVariables,
+  TContext
+> => {
+  return useMutation(getApproveSignupMutationOptions(options), queryClient);
+};
+export const getRejectSignupUrl = (signupId: string) => {
+  return `/api/v1/console/signups/${signupId}/reject`;
+};
+
+/**
+ * @summary Reject a Sign-up with a reason (AC-005.1).
+ */
+export const rejectSignup = async (
+  signupId: string,
+  signupRejectRequest: SignupRejectRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getRejectSignupUrl(signupId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(signupRejectRequest),
+  });
+};
+
+export const getRejectSignupMutationKey = () => ['rejectSignup'] as const;
+
+export const getRejectSignupMutationOptions = <
+  TError = ErrorType<ProblemDetail | ProblemResponse | SignupDecisionConflictResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof rejectSignup>>,
+    TError,
+    RejectSignupMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof rejectSignup>>,
+  TError,
+  RejectSignupMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRejectSignupMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof rejectSignup>>,
+    RejectSignupMutationVariables
+  > = (props) => {
+    const { signupId, data } = props ?? {};
+
+    return rejectSignup(signupId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RejectSignupMutationResult = NonNullable<Awaited<ReturnType<typeof rejectSignup>>>;
+export type RejectSignupMutationBody = SignupRejectRequest;
+export type RejectSignupMutationError = ErrorType<
+  ProblemDetail | ProblemResponse | SignupDecisionConflictResponse
+>;
+export type RejectSignupMutationVariables = { signupId: string; data: SignupRejectRequest };
+
+/**
+ * @summary Reject a Sign-up with a reason (AC-005.1).
+ */
+export const useRejectSignup = <
+  TError = ErrorType<ProblemDetail | ProblemResponse | SignupDecisionConflictResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof rejectSignup>>,
+      TError,
+      RejectSignupMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof rejectSignup>>,
+  TError,
+  RejectSignupMutationVariables,
+  TContext
+> => {
+  return useMutation(getRejectSignupMutationOptions(options), queryClient);
+};
 export const getListOperatorAuditUrl = (params?: ListOperatorAuditParams) => {
   const normalizedParams = new URLSearchParams();
 

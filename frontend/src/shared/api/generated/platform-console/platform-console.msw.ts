@@ -15,10 +15,63 @@ import type {
   ConsoleOverview,
   InvitationResent,
   OperatorAuditEntryPage,
+  SignupApproveRequest,
+  SignupApproved,
+  SignupRejectRequest,
+  SignupReviewPage,
   WorkspaceActionRequest,
   WorkspaceActionResult,
   WorkspaceLoadList,
 } from '../model';
+
+export const getListSignupsResponseMock = (
+  overrideResponse: Partial<Extract<SignupReviewPage, object>> = {},
+): SignupReviewPage => ({
+  content: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      signupId: faker.string.uuid(),
+      companyName: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      siteName: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      googleDomain: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      email: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      status: faker.helpers.arrayElement([
+        'PENDING_APPROVAL',
+        'PROVISIONING',
+        'APPROVED',
+        'REJECTED',
+      ] as const),
+      version: faker.number.int(),
+      mxNotGoogle: faker.datatype.boolean(),
+      actedBy: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      actedAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + 'Z',
+        null,
+      ]),
+      rejectReason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+    }),
+  ),
+  page: {
+    size: faker.number.int(),
+    number: faker.number.int(),
+    totalElements: faker.number.int(),
+    totalPages: faker.number.int(),
+  },
+  ...overrideResponse,
+});
+
+export const getApproveSignupResponseMock = (
+  overrideResponse: Partial<Extract<SignupApproved, object>> = {},
+): SignupApproved => ({
+  siteName: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ...overrideResponse,
+});
 
 export const getListOperatorAuditResponseMock = (
   overrideResponse: Partial<Extract<OperatorAuditEntryPage, object>> = {},
@@ -162,6 +215,77 @@ export const getReactivateWorkspaceResponseMock = (
 export const getResendFirstAdminInvitationResponseMock = (
   overrideResponse: Partial<Extract<InvitationResent, object>> = {},
 ): InvitationResent => ({ email: faker.internet.email(), ...overrideResponse });
+
+export const getListSignupsMockHandler = (
+  overrideResponse?:
+    | SignupReviewPage
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<SignupReviewPage> | SignupReviewPage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/console/signups',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListSignupsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getApproveSignupMockHandler = (
+  overrideResponse?:
+    | SignupApproved
+    | ((
+        info: Parameters<HttpResponseResolver<{ signupId: string }, SignupApproveRequest>>[0],
+      ) => Promise<SignupApproved> | SignupApproved),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ signupId: string }, SignupApproveRequest>(
+    '*/api/v1/console/signups/:signupId/approve',
+    async (
+      info: Parameters<HttpResponseResolver<{ signupId: string }, SignupApproveRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getApproveSignupResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRejectSignupMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ signupId: string }, SignupRejectRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ signupId: string }, SignupRejectRequest>(
+    '*/api/v1/console/signups/:signupId/reject',
+    async (
+      info: Parameters<HttpResponseResolver<{ signupId: string }, SignupRejectRequest>>[0],
+    ) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
 
 export const getListOperatorAuditMockHandler = (
   overrideResponse?:
@@ -309,6 +433,9 @@ export const getResendFirstAdminInvitationMockHandler = (
   );
 };
 export const getPlatformConsoleMock = () => [
+  getListSignupsMockHandler(),
+  getApproveSignupMockHandler(),
+  getRejectSignupMockHandler(),
   getListOperatorAuditMockHandler(),
   getGetConsoleOverviewMockHandler(),
   getListWorkspaceLoadMockHandler(),

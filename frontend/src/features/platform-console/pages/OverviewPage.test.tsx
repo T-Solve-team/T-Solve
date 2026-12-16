@@ -26,7 +26,7 @@ describe('OverviewPage', () => {
       'href',
       '/workspaces?health=FAILING',
     );
-    expect(screen.getByRole('link', { name: /Sign-ups waiting\s*2/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Sign-ups waiting\s*3/ })).toHaveAttribute(
       'href',
       '/signups',
     );
