@@ -70,7 +70,7 @@ describe('ProjectDetailPage', () => {
     }
   });
 
-  it('AC-001.5 shows the header and the Members tab with Added on as a date in the app time zone', async () => {
+  it('AC-001.5 AC-001.7 AC-003.6 AC-002.9 shows the header, the Members tab, Remove on Member rows only and Add member while Active', async () => {
     const table = await openMembers();
     expect(screen.getByText('ITSUP')).toBeInTheDocument();
     expect(screen.getByText('IT')).toBeInTheDocument();
@@ -89,28 +89,31 @@ describe('ProjectDetailPage', () => {
     expect(within(lan).getByText('02/10/2026')).toBeInTheDocument();
     expect(within(lan).getByText('lan.tran@company.example')).toBeInTheDocument();
     expect(within(lan).getByText('Member')).toBeInTheDocument();
+    expect(within(lan).getByRole('button', { name: 'Remove Trần Thị Lan' })).toBeInTheDocument();
     const manager = within(table).getByRole('row', { name: /quan.do@company.example/ });
     expect(within(manager).getByText('Project Manager')).toBeInTheDocument();
+    expect(within(manager).queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add member' })).toBeInTheDocument();
   });
 
-  it('AC-015.2 renders an empty Department when departmentName is null', async () => {
+  it('AC-015.2 renders an empty Department and Project Manager when the names are null', async () => {
     server.use(
       http.get('*/api/v1/projects/:projectId', () =>
         HttpResponse.json({
           id: ITSUP_ID,
           jiraProjectKey: 'ITSUP',
           departmentName: null,
-          projectManagerName: 'Đỗ Minh Quân',
+          projectManagerName: null,
           status: 'ACTIVE',
         }),
       ),
     );
     await openMembers();
     expect(screen.getByText('ITSUP')).toBeInTheDocument();
-    const departmentLabel = screen.getByText('Department', {
-      selector: '.ant-descriptions-item-label',
-    });
-    expect(departmentLabel.closest('.ant-descriptions-item')).toHaveTextContent(/^Department$/);
+    for (const label of ['Department', 'Project Manager']) {
+      const cell = screen.getByText(label, { selector: '.ant-descriptions-item-label' });
+      expect(cell.closest('.ant-descriptions-item')).toHaveTextContent(new RegExp(`^${label}$`));
+    }
   });
 
   it('AC-001.6 shows MSG08 in place of the screen when the backend answers 403', async () => {
@@ -126,43 +129,40 @@ describe('ProjectDetailPage', () => {
     expect(screen.queryByRole('table', { name: 'Members' })).not.toBeInTheDocument();
   });
 
-  it('AC-001.6 shows MSG06 when the request fails otherwise', async () => {
-    server.use(http.get('*/api/v1/projects/:projectId/members', () => problem(500)));
+  it('AC-001.6 shows MSG06 when the request fails otherwise, and Try again reloads the screen', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/projects/:projectId/members', () => problem(500), { once: true }),
+    );
     renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
     expect(await screen.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Members' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('table', { name: 'Members' })).toBeInTheDocument();
   });
 
   afterEach(() => server.events.removeAllListeners());
 
-  it("AC-001.7 shows no Remove button on the Project Manager's row", async () => {
-    const table = await openMembers();
-    const manager = within(table).getByRole('row', { name: /quan.do@company.example/ });
-    expect(within(manager).queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('AC-003.6 shows a Remove button on every MEMBER row while the Project is Active', async () => {
-    const table = await openMembers();
-    const lan = within(table).getByRole('row', { name: /Trần Thị Lan/ });
-    expect(within(lan).getByRole('button', { name: 'Remove Trần Thị Lan' })).toBeInTheDocument();
-  });
-
-  it('AC-003.6 shows no Remove button while the Project is Removed', async () => {
+  it('AC-003.6 AC-002.9 shows no Remove button and no Add member while the Project is Removed', async () => {
     withNamelessMember(ITNET_ID);
     const table = await openMembers(ITNET_ID);
+    expect(screen.getByText('Removed')).toBeInTheDocument();
     expect(
       within(table).getByRole('row', { name: /lan.tran@company.example/ }),
     ).toBeInTheDocument();
     expect(within(table).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add member' })).not.toBeInTheDocument();
   });
 
-  it('AC-003.7 asks MSG55 with the full name and the Jira key and sends no request yet', async () => {
+  it('AC-003.7 AC-003.10 asks MSG55 with the full name and the Jira key, and Cancel sends nothing', async () => {
     const removes = recordRemoves();
-    const { dialog } = await clickRemove();
+    const { user, table, dialog } = await clickRemove();
     expect(dialog).toHaveTextContent(
       msg('MSG55', { user_name: 'Trần Thị Lan', project_key: 'ITSUP' }),
     );
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(removes).toEqual([]);
+    expect(within(table).getByRole('row', { name: /Trần Thị Lan/ })).toBeInTheDocument();
   });
 
   it('AC-003.7 uses the email in MSG55 when the member has no full name', async () => {
@@ -173,21 +173,9 @@ describe('ProjectDetailPage', () => {
     );
   });
 
-  it('AC-003.8 shows MSG05 and the returned member list after the confirm and a 200', async () => {
-    const removes = recordRemoves();
-    const { user, table, dialog } = await clickRemove();
-    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    await waitFor(() =>
-      expect(within(table).queryByRole('row', { name: /Trần Thị Lan/ })).not.toBeInTheDocument(),
-    );
-    expect(removes).toEqual([
-      `/api/v1/projects/${ITSUP_ID}/members/00000000-0000-4000-8000-000000000002`,
-    ]);
-  });
-
-  it('AC-003.8 a removed member is offered again in the Add member popup', async () => {
+  it('AC-003.8 removes after the confirm, shows MSG05 and the returned list, and offers the member again in Add member', async () => {
     const user = userEvent.setup();
+    const removes = recordRemoves();
     const { queryClient } = renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
     // The test client has no staleTime; use the app's 30 s so the reopened popup would reuse a stale cache.
     queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } });
@@ -206,6 +194,12 @@ describe('ProjectDetailPage', () => {
     const confirm = await screen.findByRole('dialog');
     await user.click(within(confirm).getByRole('button', { name: 'Remove' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(table).queryByRole('row', { name: /Trần Thị Lan/ })).not.toBeInTheDocument(),
+    );
+    expect(removes).toEqual([
+      `/api/v1/projects/${ITSUP_ID}/members/00000000-0000-4000-8000-000000000002`,
+    ]);
 
     await user.click(screen.getByRole('button', { name: 'Add member' }));
     // The closed confirm dialog stays mounted and shares the dialog name id, so find the popup by its table.
@@ -216,32 +210,24 @@ describe('ProjectDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('AC-003.9 shows MSG06 and keeps the member list when the remove fails with 409', async () => {
+  it('AC-003.9 ignores Cancel while the remove runs, then shows MSG06 and keeps the list on 409', async () => {
+    let answer: (response: Response) => void = () => undefined;
     server.use(
-      http.delete('*/api/v1/projects/:projectId/members/:userId', () => problem(409, 'MSG06')),
+      http.delete(
+        '*/api/v1/projects/:projectId/members/:userId',
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      ),
     );
     const { user, table, dialog } = await clickRemove();
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    answer(problem(409, 'MSG06'));
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(within(table).getByRole('row', { name: /Trần Thị Lan/ })).toBeInTheDocument();
-  });
-
-  it('AC-003.10 sends no remove request and changes nothing on Cancel', async () => {
-    const removes = recordRemoves();
-    const { user, table, dialog } = await clickRemove();
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(removes).toEqual([]);
-    expect(within(table).getByRole('row', { name: /Trần Thị Lan/ })).toBeInTheDocument();
-  });
-
-  it('AC-002.9 shows "Add member" while the Project is Active', async () => {
-    await openMembers();
-    expect(screen.getByRole('button', { name: 'Add member' })).toBeInTheDocument();
-  });
-
-  it('AC-002.9 hides "Add member" while the Project is Removed', async () => {
-    await openMembers(ITNET_ID);
-    expect(screen.getByText('Removed')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add member' })).not.toBeInTheDocument();
   });
 });
