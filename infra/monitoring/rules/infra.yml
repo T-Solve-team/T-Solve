@@ -5,3 +5,25 @@ groups:
       - record: tsolve:redis_down
         # `up offset 1m` keeps a just-started stack, with no redis_up sample yet, from counting as unreachable.
         expr: (max_over_time(redis_up[1m]) == 0) or (absent_over_time(redis_up[1m]) and on() count(up offset 1m))
+
+      # PR B (platform AC-014.8, edge 45, edge 134). Every series EXISTS while the thing counts as down and is absent
+      # otherwise; the duration lives here, so Grafana adds no pending time.
+      - record: tsolve:jobs_db_down
+        # A missing series counts as down (same anchor as tsolve:redis_down); the jobs database only, not the server.
+        expr: >-
+          (max_over_time(pg_up{instance="jobs"}[1m]) == 0)
+          or (absent_over_time(pg_up{instance="jobs"}[1m]) and on() count(up offset 1m))
+
+      - record: tsolve:garage_down
+        # The Alloy scrape of garage:3903/metrics fails. A missing series raises nothing (Garage may not run yet).
+        expr: max_over_time(up{job="garage"}[1m]) == 0
+
+      - record: tsolve:backup_failed
+        # Stand-in until Task 24: 1 = last run ok, 0 = failed. A missing series raises nothing (no backup yet).
+        expr: tsolve_backup_last_run_success == 0
+
+      - record: tsolve:redis_memory_high
+        # Above 80 % of maxmemory in all 3 samples of the last 30 s (the 45 s window holds 3 at a 15 s scrape, so a full
+        # 30 s is covered); maxmemory 0 (no limit) is filtered out, not divided.
+        expr: >-
+          (min_over_time(redis_memory_used_bytes[45s]) / (min_over_time(redis_memory_max_bytes[45s]) > 0)) > 0.8

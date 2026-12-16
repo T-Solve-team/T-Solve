@@ -1,0 +1,122 @@
+{
+  "uid": "tsolve-platform",
+  "title": "T-Solve platform",
+  "tags": ["tsolve"],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Backend",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "min(up{job=\"backend\"})", "instant": true }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Worker",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "min(up{job=\"worker\"})", "instant": true }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "PostgreSQL (server, jobs)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "pg_up", "legendFormat": "{{instance}}", "instant": true }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Redis",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "redis_up", "instant": true }]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Garage",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "min(up{job=\"garage\"})", "instant": true }]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Keycloak",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "min(probe_success{job=\"keycloak\"})", "instant": true }]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Redis memory used",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "redis_memory_used_bytes", "legendFormat": "used" }]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Redis connected clients",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 4 },
+      "targets": [{ "refId": "A", "expr": "redis_connected_clients", "legendFormat": "clients" }]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Redis command rate",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "rate(redis_commands_processed_total[5m])", "legendFormat": "commands/s" }]
+    }
+  ]
+}

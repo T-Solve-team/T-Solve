@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -59,7 +60,7 @@ import vn.tsolve.triage.service.SourceTicketAccess;
 import vn.tsolve.triage.service.WikiDocumentAccess;
 
 @Service
-public class IssueAssistServiceImpl implements IssueAssistService {
+public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLookup {
 
     private static final Set<String> CLASSIFICATIONS = Set.of("SIMPLE", "COMPLEX");
     private static final Set<String> DECISIONS = Set.of("CONFIRM", "DISMISS");
@@ -142,10 +143,22 @@ public class IssueAssistServiceImpl implements IssueAssistService {
     @Override
     @Transactional(readOnly = true)
     public IssueAssistDetail detail(TSolveUser user, String issueKey) {
-        var visibility = SuggestionResultRecordRepository.visibleIssues(visibleProjects(user), reportedKeys(user));
-        SuggestionResultRecord row = repository
-                .findOne(visibility.and((root, query, cb) -> cb.equal(root.get("jiraIssueKey"), issueKey)))
+        return findVisibleDetail(user, issueKey)
+                .map(VisibleDetail::detail)
                 .orElseThrow(IssueAssistServiceImpl::notFound);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<VisibleDetail> findVisibleDetail(TSolveUser user, String issueKey) {
+        var visibility = SuggestionResultRecordRepository.visibleIssues(visibleProjects(user), reportedKeys(user));
+        return repository
+                .findOne(visibility.and((root, query, cb) -> cb.equal(root.get("jiraIssueKey"), issueKey)))
+                .map(row -> new VisibleDetail(buildDetail(user, row), row));
+    }
+
+    private IssueAssistDetail buildDetail(TSolveUser user, SuggestionResultRecord row) {
+        String issueKey = row.getJiraIssueKey();
         String site = jiraSite.url().orElse(null);
         IssueAssistSummary summary = summary(row, projectKeys(List.of(row)), resolvers(List.of(row)), site);
         List<Source> storedSources = readSources(row.getSourcesUsed());

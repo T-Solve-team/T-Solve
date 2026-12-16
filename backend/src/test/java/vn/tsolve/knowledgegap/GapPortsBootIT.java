@@ -26,6 +26,7 @@ import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.integration.KnowledgeGapAssigneesAdapter;
 import vn.tsolve.integration.KnowledgeGapDepartmentNamesAdapter;
 import vn.tsolve.integration.KnowledgeGapSolutionLinksAdapter;
+import vn.tsolve.integration.KnowledgeGapWikiLinksAdapter;
 import vn.tsolve.knowledgegap.service.AssigneeOption;
 import vn.tsolve.knowledgegap.service.GapDepartmentNames;
 import vn.tsolve.knowledgegap.service.GapSolutionLinks;
@@ -110,10 +111,15 @@ class GapPortsBootIT {
             assertThat(context.getBeansOfType(GapSolutionLinks.class).values())
                     .singleElement()
                     .isInstanceOf(KnowledgeGapSolutionLinksAdapter.class);
-            assertThat(context.getBeansOfType(GapWikiLinks.class)).isEmpty();
+            // KnowledgeGapWikiLinksAdapter bridges GapWikiLinks to wiki (Task 24, OD8-A).
+            assertThat(context.getBeansOfType(GapWikiLinks.class).values())
+                    .singleElement()
+                    .isInstanceOf(KnowledgeGapWikiLinksAdapter.class);
             assertThat(context.getBeansOfType(GapWorkspaceZone.class)).isEmpty();
 
-            assertThat(ports.wikiPage(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
+            Optional<String> unknownWikiPage =
+                    scope.runIn(TwoTenantDatabases.ACME, () -> ports.wikiPage(UUID.randomUUID(), UUID.randomUUID()));
+            assertThat(unknownWikiPage).isEmpty();
             assertThat(ports.workspaceZone()).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
         }
 
@@ -172,13 +178,18 @@ class GapPortsBootIT {
         @Autowired
         private GapPorts ports;
 
+        @Autowired
+        private TenantScope scope;
+
         @Test
         void usesComponentScannedPortImplementationWhenPresent_AC_005_1() {
             assertThat(context.getBean(GapSolutionLinks.class)).isInstanceOf(ComponentScannedGapSolutionLinks.class);
 
             assertThat(ports.solution(UUID.randomUUID(), UUID.randomUUID()))
                     .contains(ComponentScannedGapSolutionLinks.STUB_TITLE);
-            assertThat(ports.wikiPage(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
+            Optional<String> unknownWikiPage =
+                    scope.runIn(TwoTenantDatabases.ACME, () -> ports.wikiPage(UUID.randomUUID(), UUID.randomUUID()));
+            assertThat(unknownWikiPage).isEmpty();
             assertThat(ports.workspaceZone()).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }

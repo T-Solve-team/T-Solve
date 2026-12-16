@@ -297,9 +297,10 @@
         "wiki-document-type-ui": "pending",
         "wiki-preview-file": "passing",
         "wiki-text-cleaning": "passing",
-        "wiki-passage-cleaning": "passing"
+        "wiki-passage-cleaning": "passing",
+        "wiki-viewable-title": "passing"
       },
-      "lastUpdated": "2026-11-23T08:12:44.152Z",
+      "lastUpdated": "2026-12-15T11:55:57.225Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
@@ -424,14 +425,15 @@
         "suggestion-generation": "passing",
         "jira-site": "passing",
         "managed-projects": "passing",
-        "issue-classification": "pending",
+        "issue-classification": "passing",
         "suggestion-wrong-mark": "passing",
         "issue-assist-api": "passing",
         "issue-assist-screen": "passing",
-        "suggestion-accuracy": "evaluating",
-        "issue-assist-panel-service": "evaluating"
+        "suggestion-accuracy": "passing",
+        "issue-assist-panel-service": "passing",
+        "knowledge-gap-event": "evaluating"
       },
-      "lastUpdated": "2026-12-14T05:05:15.800Z",
+      "lastUpdated": "2026-12-15T14:32:57.127Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -606,7 +608,7 @@
         "row-guard": "passing",
         "tenant-routing": "passing",
         "provisioning-core": "passing",
-        "invitation-job-queue": "pending",
+        "invitation-job-queue": "passing",
         "ops-script": "pending",
         "signed-url-route": "pending",
         "jira-site-link": "evaluating",
@@ -640,9 +642,10 @@
         "tenant-alerts": "pending",
         "workspace-restore": "pending",
         "new-server-ownership": "passing",
-        "new-server-bootstrap": "passing"
+        "new-server-bootstrap": "passing",
+        "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-13T20:26:55.992Z",
+      "lastUpdated": "2026-12-15T16:23:52.679Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -880,9 +883,9 @@
         "kg-web-live": "in-progress",
         "kg-adapter-identity": "passing",
         "kg-adapter-solution-links": "passing",
-        "kg-adapter-wiki-links": "pending"
+        "kg-adapter-wiki-links": "passing"
       },
-      "lastUpdated": "2026-12-14T13:54:20.908Z",
+      "lastUpdated": "2026-12-15T11:55:57.560Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
