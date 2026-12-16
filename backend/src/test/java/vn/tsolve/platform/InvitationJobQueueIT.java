@@ -69,7 +69,8 @@ class InvitationJobQueueIT extends AbstractWorkspaceProvisioningIT {
                             firstAdminCreator,
                             wrapper,
                             tenantContext,
-                            new DataSourceTransactionManager(registryDataSource));
+                            new DataSourceTransactionManager(registryDataSource),
+                            publishedEvents::add);
 
                     WorkspaceSummary summary =
                             provisioning.create("inv-a", "First.Admin@Acme.test", "acme.test", "Acme");
@@ -128,7 +129,8 @@ class InvitationJobQueueIT extends AbstractWorkspaceProvisioningIT {
                             firstAdminCreator,
                             context.getBean(InvitationJobQueue.class),
                             tenantContext,
-                            new DataSourceTransactionManager(registryDataSource));
+                            new DataSourceTransactionManager(registryDataSource),
+                            publishedEvents::add);
 
                     WorkspaceSummary summary = assertTimeoutPreemptively(
                             Duration.ofSeconds(30),
