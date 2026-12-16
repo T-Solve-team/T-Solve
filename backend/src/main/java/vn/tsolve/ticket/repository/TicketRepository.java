@@ -14,6 +14,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.TicketReviewView.ExpiredRow;
 import vn.tsolve.ticket.dto.TicketReviewView.Feedback;
@@ -282,6 +283,30 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("scope") String scope,
             @Param("solutionScope") String solutionScope,
             @Param("today") LocalDate today);
+
+    /**
+     * The Jira issues behind Solution Form and Jira-imported tickets with a version that is not restricted to its
+     * Project yet (AC-011.8, AC-011.10).
+     */
+    @Query("""
+            select distinct t.ticketId from Ticket t
+            where t.solutionScope <> vn.tsolve.ticket.entity.SolutionScope.PROJECT
+              and exists (select 1 from Ticket o
+                          where o.ticketId = t.ticketId
+                            and o.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                             vn.tsolve.ticket.entity.TicketSource.JIRA_IMPORT))
+            order by t.ticketId
+            """)
+    List<String> findUnrestrictedJiraIssueKeys();
+
+    /** Restricts every version of the issue's ticket to its Project, whatever its status or scope (AC-011.8). */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Ticket t set t.solutionScope = vn.tsolve.ticket.entity.SolutionScope.PROJECT
+            where t.ticketId = :issueKey and t.solutionScope <> vn.tsolve.ticket.entity.SolutionScope.PROJECT
+            """)
+    int restrictToProject(@Param("issueKey") String issueKey);
 
     /**
      * The status of the issue's ticket: the newest version whose Ticket ID is this issue key and that is not a Draft,
