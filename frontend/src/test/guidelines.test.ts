@@ -136,11 +136,9 @@ describe('frontend guidelines', () => {
   });
 
   it('AC-011.2 the API contract has no Workspace id, site name or Google domain parameter or field', () => {
-    // Q10: the Platform Console's own API (tag platform-console) creates Workspaces and is left out.
+    // AC-011.2 leaves out the APIs that bind no Workspace: the Platform Console (Q10) and the sign-up.
     const workspacePaths = [...contractPaths()].filter(
-      ([path, block]) =>
-        !path.startsWith('/api/v1/platform-console') &&
-        !/\btags:\s*\[?[^\n]*\bplatform-console\b/.test(block),
+      ([path]) => !path.startsWith('/api/v1/console/') && !path.startsWith('/api/v1/signups'),
     );
     expect(workspacePaths.map(([path]) => path)).toContain('/api/v1/me');
     const names = withReferencedComponents(workspacePaths.map(([, block]) => block)).flatMap(
