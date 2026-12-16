@@ -3,3 +3,5 @@
 2bce364c926e6e4269300fe5990fc777432d1606:backend/src/test/java/vn/tsolve/chatbot/issue/service/impl/ChatbotIssueServiceImplTest.java:generic-api-key:280
 # KAN-241: the assertion that the fake markers never reach the log (staged-scan and dir-scan fingerprint; it moves when the file does).
 backend/src/test/java/vn/tsolve/chatbot/issue/service/impl/ChatbotIssueServiceImplTest.java:generic-api-key:269
+# KAN-555: "key: 'jobsFailed24h'" is a table column key, not a secret (commit c6b77087 of PR #580; the column is built by figureColumn since).
+c6b77087ec71e4d707de33cca0ab9b349e6f7f84:frontend/src/features/platform-console/components/WorkspaceTable.tsx:generic-api-key:72
