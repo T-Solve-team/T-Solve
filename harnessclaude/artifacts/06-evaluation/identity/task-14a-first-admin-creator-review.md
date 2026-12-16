@@ -2,8 +2,8 @@
 module: identity
 feature: first-admin-creator
 task: 14a
-verdict: fail
-attempt: 1
+verdict: pass
+attempt: 2
 date: 2026-12-16
 reviewer: tsolve-code-reviewer (Opus, high)
 iteration: 1
@@ -99,5 +99,17 @@ See `task-14a-first-admin-creator-test-report.md`. Re-run by the reviewer:
 11/11 and 1/1 passing at 10:49. The IT was not re-run locally: `gh pr checks 577` is green on the same code (PR head
 cd3d450d; local fc637e18 changes only harness files).
 
-## Proposed status
+## Proposed status (attempt 1)
 `sdd.ts feature identity first-admin-creator fixing` (attempt 1 failed). The reviewer did not apply it. The card did not ask for a status change.
+
+## Attempt 2 — verdict: pass — 2026-12-16
+Attempt 1 above stays as history (verdict fail). Re-check after the review fixes in commits fc637e18, d58b711c, 3afe3b6a and 1a84b03c on `feat/KAN-247-identity-first-admin` (PR #577). Decision by Hiếu, 2026-12-16: ready to merge.
+
+| Finding | Result |
+|---------|--------|
+| Major: email check accepted spaces and a domain without a dot (AC-010.4) | Closed. Pattern `^[^\s@]+@[^\s@]+\.[^\s@]+$` and a 254-character cap, MSG03 on `email`. The wrong `shortcut:` comment is removed. |
+| Minor 1: invalid-email tests | Closed. `"lan tran@company.example"`, `"lan@company"` and `"a@b@c.io"` added to the invalid list. |
+| Minor 2: `DataIntegrityViolationException` leaked detail | Closed. Becomes `BusinessRuleException` MSG11 on `email` with no cause; no email or PostgreSQL detail; `roles.insert` is not called. |
+| Minor 3: `@MockBean` to `@MockitoBean` at the Boot 3.4 upgrade | Accepted, no change. Note for the upgrade. |
+
+Open: 0 Critical, 0 Major, 0 Minor. The feature `first-admin-creator` stays in its current status until the PR merges.
