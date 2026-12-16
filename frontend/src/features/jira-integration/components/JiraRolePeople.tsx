@@ -81,10 +81,8 @@ export function JiraRolePeople({
           onChange: (_keys, selected) => {
             // Keep the people ticked elsewhere (other roles, the Search tab); replace this list's own ticks.
             const kept = selectedIds.filter((id) => !listedIds.has(id));
-            onSelectedIdsChange([
-              ...kept,
-              ...selected.flatMap((row) => (row.userId ? [row.userId] : [])),
-            ]);
+            // Only ADDABLE people can be ticked, and they always have a T-Solve account (AC-011.8).
+            onSelectedIdsChange([...kept, ...selected.map((row) => row.userId as string)]);
           },
           getCheckboxProps: (row) => ({
             disabled: row.status !== 'ADDABLE',

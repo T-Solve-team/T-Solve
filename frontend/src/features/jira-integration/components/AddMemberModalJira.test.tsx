@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
@@ -36,7 +36,7 @@ function recordAdds() {
 describe('AddMemberModal — From Jira', () => {
   afterEach(() => server.events.removeAllListeners());
 
-  it('AC-011.6 opens on the From Jira tab, next to the Search tab', async () => {
+  it('AC-011.6 AC-011.8 AC-011.9 opens on From Jira next to Search, names the groups and lets only addable people be ticked', async () => {
     const { dialog } = await openPopup();
 
     expect(within(dialog).getByRole('tab', { name: 'From Jira' })).toHaveAttribute(
@@ -44,6 +44,16 @@ describe('AddMemberModal — From Jira', () => {
       'true',
     );
     expect(within(dialog).getByRole('tab', { name: 'Search' })).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(JIRA_TAB_TEXTS.groups(['it-support-team'])),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: 'Select Bảo Phạm' })).toBeEnabled();
+    const lan = within(dialog).getByRole('row', { name: /Lan Trần/ });
+    expect(within(lan).getByText(JIRA_TAB_TEXTS.reasons.ALREADY_MEMBER)).toBeInTheDocument();
+    expect(within(lan).getByRole('checkbox')).toBeDisabled();
+    const guest = within(dialog).getByRole('row', { name: /Guest Contractor/ });
+    expect(within(guest).getByText(JIRA_TAB_TEXTS.reasons.NOT_LINKED)).toBeInTheDocument();
+    expect(within(guest).getByRole('checkbox')).toBeDisabled();
   });
 
   it('AC-011.7 selects the Member role and loads another role when it is chosen', async () => {
@@ -56,31 +66,35 @@ describe('AddMemberModal — From Jira', () => {
     expect(await within(dialog).findByRole('row', { name: /Quân Admin/ })).toBeInTheDocument();
   });
 
-  it('AC-011.8 lets only addable people be ticked and greys the others with their reason', async () => {
+  it('AC-011.8 shows the email of an addable person who has no full name', async () => {
+    server.use(
+      http.get('*/api/v1/projects/:projectId/jira-roles/:roleId/people', () =>
+        HttpResponse.json({
+          people: [
+            {
+              jiraAccountId: 'acc-nameless',
+              displayName: 'Bảo Phạm',
+              status: 'ADDABLE',
+              userId: BAO,
+              fullName: null,
+              email: 'bao.pham@company.example',
+            },
+          ],
+          groups: [],
+        }),
+      ),
+    );
     const { dialog } = await openPopup();
-
-    expect(within(dialog).getByRole('checkbox', { name: 'Select Bảo Phạm' })).toBeEnabled();
-    const lan = within(dialog).getByRole('row', { name: /Lan Trần/ });
-    expect(within(lan).getByText(JIRA_TAB_TEXTS.reasons.ALREADY_MEMBER)).toBeInTheDocument();
-    expect(within(lan).getByRole('checkbox')).toBeDisabled();
-    const guest = within(dialog).getByRole('row', { name: /Guest Contractor/ });
-    expect(within(guest).getByText(JIRA_TAB_TEXTS.reasons.NOT_LINKED)).toBeInTheDocument();
-    expect(within(guest).getByRole('checkbox')).toBeDisabled();
+    const row = within(dialog).getByRole('row', { name: /Bảo Phạm/ });
+    expect(within(row).getByText('bao.pham@company.example')).toBeInTheDocument();
   });
 
-  it('AC-011.9 names the groups of the role', async () => {
-    const { dialog } = await openPopup();
-
-    expect(
-      within(dialog).getByText(JIRA_TAB_TEXTS.groups(['it-support-team'])),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-011.10 shows MSG04 for a role with nobody in it', async () => {
-    const { user, dialog } = await openPopup();
-
-    await user.click(within(dialog).getByRole('combobox', { name: 'Jira role' }));
-    await user.click(await screen.findByTitle('Viewer'));
+  it('AC-011.10 shows MSG04 when the project has no Jira role to suggest from', async () => {
+    server.use(http.get('*/api/v1/projects/:projectId/jira-roles', () => HttpResponse.json([])));
+    const user = userEvent.setup();
+    renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
+    await user.click(await screen.findByRole('button', { name: 'Add member' }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add member' });
 
     expect(await within(dialog).findByText(msg('MSG04'))).toBeInTheDocument();
   });
@@ -101,10 +115,11 @@ describe('AddMemberModal — From Jira', () => {
     const adds = recordAdds();
     const { user, dialog } = await openPopup();
 
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Select Bảo Phạm' }));
+    // Ticking on From Jira keeps the person already ticked on Search.
     await user.click(within(dialog).getByRole('tab', { name: 'Search' }));
     await user.click(await within(dialog).findByRole('checkbox', { name: 'Select Ngô Thị Mai' }));
     await user.click(within(dialog).getByRole('tab', { name: 'From Jira' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Select Bảo Phạm' }));
     expect(within(dialog).getByRole('checkbox', { name: 'Select Bảo Phạm' })).toBeChecked();
     await user.click(within(dialog).getByRole('button', { name: 'Add' }));
 

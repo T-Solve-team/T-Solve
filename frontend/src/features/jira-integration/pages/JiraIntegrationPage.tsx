@@ -1,13 +1,11 @@
 /** 3.1 Jira Integration — SRS III.3.1 */
-import { useSession } from '@/shared/auth';
-import { ScreenPlaceholder } from '@/shared/ui';
 import { DepartmentProjects } from '../components/DepartmentProjects';
 
+/**
+ * The route lets only a Project Manager in (fe-foundation AC-005.1, KAN-491): an Admin without that role gets the
+ * not-allowed page before this screen mounts, so the Projects query never runs for them (AC-008.9).
+ */
 export function JiraIntegrationPage() {
-  const { hasRole } = useSession();
-  // An Admin-only session keeps the placeholder and never mounts the Projects query (AC-008.9).
-  if (!hasRole('PROJECT_MANAGER'))
-    return <ScreenPlaceholder number="3.1" name="Jira Integration" />;
   return <DepartmentProjects />;
 }
 

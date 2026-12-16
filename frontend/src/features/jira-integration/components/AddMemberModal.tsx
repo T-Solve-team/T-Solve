@@ -42,25 +42,26 @@ export function AddMemberModal({ projectId, onClose }: AddMemberModalProps) {
     return () => clearTimeout(timer);
   }, [search]);
 
+  // Add is disabled with no selection and while the add runs, and Enter in the search box submits nothing (AC-002.12).
   function handleSubmit() {
-    if (selectedIds.length === 0 || add.isPending) return;
     add.mutate(
       { projectId, data: { userIds: selectedIds } },
       {
         onSuccess: onClose,
         // The hook has reloaded the lists by now: keep only the people still offered on either tab.
         onError: () => {
-          const listed = client.getQueryData<MemberCandidateResponse[]>(
+          // The Search query runs as soon as the popup opens, so its list is in the cache.
+          const listed = client.getQueryData(
             getSearchProjectMemberCandidatesQueryKey(projectId, { q }),
-          );
+          ) as MemberCandidateResponse[];
           const fromJira = client
             .getQueriesData<JiraRolePeopleResponse>({ predicate: isJiraRolePeopleOf(projectId) })
             .flatMap(([, data]) => data?.people ?? [])
             .filter((person) => person.status === 'ADDABLE');
-          if (!listed && fromJira.length === 0) return;
           const offeredIds = new Set([
-            ...(listed ?? []).map((row) => row.userId),
-            ...fromJira.flatMap((person) => (person.userId ? [person.userId] : [])),
+            ...listed.map((row) => row.userId),
+            // An ADDABLE person always has a T-Solve account (AC-011.8).
+            ...fromJira.map((person) => person.userId as string),
           ]);
           setSelectedIds((current) => current.filter((id) => offeredIds.has(id)));
         },
@@ -77,9 +78,8 @@ export function AddMemberModal({ projectId, onClose }: AddMemberModalProps) {
       isOkDisabled={selectedIds.length === 0}
       isSubmitting={add.isPending}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!add.isPending) onClose();
-      }}
+      // While the add runs the popup's Cancel, close icon and Escape are blocked (isSubmitting), AC-002.12.
+      onCancel={onClose}
     >
       <Tabs
         defaultActiveKey="jira"

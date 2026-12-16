@@ -12,7 +12,15 @@ const DevUserSwitcher =
     ? lazy(() => import('../dev/DevUserSwitcher').then((m) => ({ default: m.DevUserSwitcher })))
     : null;
 
-export function RootLayout() {
+type RootLayoutProps = {
+  /**
+   * The dev user switcher picks a Workspace user and role. The Platform Console (`admin.`) is used by the T-Solve
+   * team, who are no Workspace's users, so its tree turns the switcher off.
+   */
+  showDevUser?: boolean;
+};
+
+export function RootLayout({ showDevUser = true }: RootLayoutProps) {
   const title = usePageTitle();
   const { site } = useSiteStatus();
 
@@ -25,7 +33,7 @@ export function RootLayout() {
     <>
       {/* An unknown site or a Suspended Workspace replaces every screen, Login included (STORY-011). */}
       {site === 'ok' ? <Outlet /> : <SiteUnavailablePage site={site} />}
-      {DevUserSwitcher && (
+      {DevUserSwitcher && showDevUser && (
         <Suspense fallback={null}>
           <DevUserSwitcher />
         </Suspense>
