@@ -117,7 +117,8 @@ describe('CompanyPage', () => {
     await user.click(send);
     expect(await screen.findByText(TEXTS.companyTooLong)).toBeInTheDocument();
     await user.clear(company());
-    await user.type(company(), 'Globex');
+    // A free site name, so only the refused submit shows MSG125.
+    await user.type(company(), 'Hooli');
     for (const shown of [
       TEXTS.companyTooLong,
       msg('MSG138'),
@@ -127,7 +128,7 @@ describe('CompanyPage', () => {
     ]) {
       await user.click(send);
       expect(await screen.findByText(shown)).toBeInTheDocument();
-      expect(company()).toHaveValue('Globex');
+      expect(company()).toHaveValue('Hooli');
     }
   });
 
