@@ -15,7 +15,7 @@ type MessageDefinition = {
  * type = how Report3 says it is shown: field (red text under the field or the upload area) · inline (in the
  * page, a table row, a preview row or a chat answer) · toast · confirm (confirm dialog) · tooltip.
  * Left out: the Jira App's messages (tracker panel, tracker comment); the Retired codes (Context "Retired");
- * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG129-MSG132
+ * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG128-MSG132
  * and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
  * never empty); MSG58 and MSG79 (decision D3: the Hand Over popup with MSG_NEW_2 replaces them).
  * MSG_NEW_3 (import-ticket-list D14): MSG78, asked for by the CSV import, was given to another message in v3460.
@@ -262,6 +262,11 @@ export const MESSAGES = {
   MSG126: {
     type: 'field',
     text: 'Site name can only contain lowercase letters, digits and hyphens, must start and end with a letter or a digit, and must not exceed 63 characters.',
+  },
+  MSG128: {
+    type: 'toast',
+    level: 'success',
+    text: 'Workspace created. Its site is https://{site_name}.tsolve.io.vn.',
   },
   MSG129: {
     type: 'confirm',
