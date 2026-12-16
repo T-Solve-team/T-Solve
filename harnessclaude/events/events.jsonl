@@ -3443,3 +3443,6 @@
 {"ts":"2026-12-16T03:44:53.417Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"0dcefb760af3e5de84c6cef0b0f0a4975d1284f3"}
 {"ts":"2026-12-16T03:44:53.693Z","type":"feature-status","module":"ticket-repository","feature":"solution-form-scope","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-16T03:44:53.976Z","type":"quick-closed","what":"BUG-481: a closing Spring context removes only its own metrics wiring","files":["backend/src/main/java/vn/tsolve/common/tenant/TenantMetrics.java","backend/src/main/java/vn/tsolve/platform/config/TenantMetricsInstaller.java","backend/src/test/java/vn/tsolve/platform/config/TenantMetricsInstallerTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-16T03:46:49.361Z","type":"feature-status","module":"jira-app","feature":"finish-security-level","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T06:24:00.433Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"63cb7d91a54c047dad30422129d53462c0724e77"}
+{"ts":"2026-12-16T06:24:00.960Z","type":"feature-status","module":"jira-app","feature":"finish-security-level","from":"in-progress","to":"evaluating"}

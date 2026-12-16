@@ -550,15 +550,15 @@
         "ask-conversation-link-backend": "evaluating",
         "ask-conversation-link-forge": "evaluating",
         "ask-log-modal": "evaluating",
-        "finish-security-level": "pending"
+        "finish-security-level": "evaluating"
       },
-      "lastUpdated": "2026-12-15T20:05:42.590Z",
+      "lastUpdated": "2026-12-16T06:24:00.957Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "6c3c379d0d094ec83504be77528e9466b9d44ae6"
+        "default": "63cb7d91a54c047dad30422129d53462c0724e77"
       }
     },
     "dashboard-audit": {
