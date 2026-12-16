@@ -37,7 +37,7 @@ None.
 ## Assumptions made
 - "Stored as null" means the Ticket that Confirm saves, as in the Task 33 review. The preview row keeps the cells as written.
 - "Ambiguous" in the trace output does not count as a missing test.
-- The failing `HttpMetricsLabelIT` (BUG-487, platform) does not count against this task.
+- The failing `HttpMetricsLabelIT` (BUG-492, platform) does not count against this task.
 
 ## Test Report
 See `task-41-csv-optional-sections-tests-test-report.md`. Coverage was not measured.

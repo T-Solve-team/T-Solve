@@ -33,10 +33,10 @@ Test classes of this task, from the same run: the contract has no test class of 
 ## Failures
 ### `HttpMetricsLabelIT` — `labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1`
 - Error: `expected: {"_none"=0.0, "a"=1.0} but was: {"_none"=1.0, "a"=0.0}` at `HttpMetricsLabelIT.java:132`.
-- Established: the class passes alone at the same HEAD (5/5, exit 0). `docs/bug-log.md` already has it as BUG-487 (open, platform). The branch changes no file in `platform`, `common`, `tracker` or `worker`, and the test uses no ticket-import code.
+- Established: the class passes alone at the same HEAD (5/5, exit 0). `docs/bug-log.md` already has it as BUG-492 (open, platform). The branch changes no file in `platform`, `common`, `tracker` or `worker`, and the test uses no ticket-import code.
 - Not caused by these features: it fails on a copy of `origin/main` (`cc84f99e`), which has none of them, with the same assertion. There I ran `CrossModuleIsolationIT`, `WorkspaceGaugeCollectorIT` and `HttpMetricsLabelIT` with `-Dspring.test.context.cache.maxSize=1` (30 tests, 1 failure, exit 1, `label-main-evict.log`).
 - Cause: `TenantMetrics.installed` is static, and `TenantMetricsInstaller` clears it when any Spring test context closes. The context cache closes an old context after the new one has installed its value, so the label becomes `_none`. I forced this with a cache of 1. That a full run closes a context at the same moment (default limit 32) is inferred, not observed. I did not run the full suite on `main`.
-- Suggested fix, for the platform owner in BUG-487: let `TenantMetricsInstaller` clear only the value it installed itself.
+- Suggested fix, for the platform owner in BUG-492: let `TenantMetricsInstaller` clear only the value it installed itself.
 
 ## Notes
 - The contract is checked by `generate:api`, typecheck and the tests of Tasks 36 to 40.

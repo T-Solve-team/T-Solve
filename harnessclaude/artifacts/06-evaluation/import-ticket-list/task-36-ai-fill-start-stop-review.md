@@ -65,4 +65,4 @@ Scope: the two endpoints, the row read, and the queue.
 - The failing `HttpMetricsLabelIT` does not count against this task: it also fails on `origin/main` without these features (see the test report).
 
 ## Test Report
-See `task-36-ai-fill-start-stop-test-report.md`. Frontend checks all exit 0 (2375/2375 tests). Backend `mvn verify` exits 1 on one test outside this module, `HttpMetricsLabelIT` (BUG-487, open); 4928/4928 unit tests and 1544/1545 integration tests pass.
+See `task-36-ai-fill-start-stop-test-report.md`. Frontend checks all exit 0 (2375/2375 tests). Backend `mvn verify` exits 1 on one test outside this module, `HttpMetricsLabelIT` (BUG-492, open); 4928/4928 unit tests and 1544/1545 integration tests pass.

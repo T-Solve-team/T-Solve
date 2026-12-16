@@ -16,7 +16,7 @@ Attempt 1 failed only because no test checked that an empty section is stored as
 
 The change that attempt 1 made without any test noticing (Confirm keeps a blank section as `""`) was made again in a copy. Now `storesEmptyOptionalSectionsAsNull_AC_002_2` and `storesMissingOrEmptyOptionalSectionsAsNull_AC_001_5_AC_002_2` both fail.
 
-Read from logs: the full `mvn verify` on `9cf30c7b` exits **1**, with 4940/4940 unit tests and 1548/1549 integration tests passing. The failure is `HttpMetricsLabelIT` (BUG-487). `git diff 9cf30c7b HEAD -- backend` is empty.
+Read from logs: the full `mvn verify` on `9cf30c7b` exits **1**, with 4940/4940 unit tests and 1548/1549 integration tests passing. The failure is `HttpMetricsLabelIT` (BUG-492). `git diff 9cf30c7b HEAD -- backend` is empty.
 
 ## Attempt 1 (kept as written)
 
@@ -38,7 +38,7 @@ The backend ran in a copy of `64a6e6f9` outside the repository (`git archive`), 
 ## Read from logs, not repeated
 | Log | Exit | Result |
 |---|---|---|
-| `mvn-verify.log` (`5c24a6d5`) | **1** | Unit 4928/4928. Integration 1545 run, **1 failure**: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1`, BUG-487, platform |
+| `mvn-verify.log` (`5c24a6d5`) | **1** | Unit 4928/4928. Integration 1545 run, **1 failure**: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1`, BUG-492, platform |
 | `spotless.log` | 0 | pass |
 | `fix-format-check.log` · `fix-lint.log` · `fix-typecheck.log` · `fix-build.log` · `fix-generate-api.log` | 0 each, as given by the dispatcher | no error in the logs |
 | `fix-test.log` | 0 | 156/156 files, 2378/2378 tests |

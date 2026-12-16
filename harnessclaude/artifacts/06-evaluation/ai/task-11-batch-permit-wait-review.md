@@ -49,7 +49,7 @@ Stop now takes effect after the wait at the latest; what that means for worker t
 ## Assumptions made
 - The 5 minutes apply to each call, so one row can wait twice, for its draft and for its scan.
 - Issue 1 is accepted by AC-003.5 and AC-009.8 as written; the user may want a reserved slot.
-- The failing `HttpMetricsLabelIT` (BUG-487, platform) does not count against this task.
+- The failing `HttpMetricsLabelIT` (BUG-492, platform) does not count against this task.
 
 ## Test Report
 See `task-11-batch-permit-wait-test-report.md`. Coverage was not measured.

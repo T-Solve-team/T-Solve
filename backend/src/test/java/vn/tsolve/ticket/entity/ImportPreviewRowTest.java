@@ -107,7 +107,7 @@ class ImportPreviewRowTest {
         }
 
         @Test
-        void countsTheSolutionLimitInCharactersNotUtf16Units_AC_018_5_BUG_488() {
+        void countsTheSolutionLimitInCharactersNotUtf16Units_AC_018_5_BUG_493() {
             ImportPreviewRow row = drafting();
 
             // 10,000 characters, 10,001 UTF-16 units

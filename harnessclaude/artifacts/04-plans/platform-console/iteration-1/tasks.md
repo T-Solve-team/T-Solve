@@ -1,7 +1,7 @@
 ---
 module: platform-console
 date: 2026-12-06
-total_tasks: 14
+total_tasks: 15
 owner: Dev
 ---
 
@@ -139,7 +139,7 @@ signed in.
 
 **Story:** STORY-010
 **Feature:** operator-audit-screen
-**Description:** Audit page: newest first, 50 per page, filters (action, Operator, Workspace / Sign-up, time range),
+**Description:** Audit page: newest first, 20 per page (spec 15/12), filters (action, Operator, Workspace / Sign-up, time range),
 prefilter from a Workspace row, the field error of a bad time range.
 **Files:**
 - Create: `frontend/src/features/platform-console/pages/AuditPage.tsx`, `hooks/useOperatorAudit.ts`
@@ -243,3 +243,25 @@ Google Workspace the warning next to Approve and the prefilled Reject reason (AC
 - Test: `pages/SignupsPage.test.tsx`
 **Dependencies:** Task 5, Task 13
 **Estimated size:** medium
+
+---
+
+## Task 15: `OperatorAuditTrail` for platform, and the Grafana link setting (platform WP-11, KAN-530)
+
+**Story:** STORY-010, STORY-007
+**Feature:** operator-audit-trail
+**Description:** Declare the port `vn.tsolve.platform.service.OperatorAuditTrail` exactly as the platform spec
+gives it (this task owns the file; platform Task 29 uses it and no longer creates it). Implement it in
+`console/service/impl/CatalogOperatorAuditTrail`: blank argument → `IllegalArgumentException`, nothing stored;
+otherwise one `operator_audit_entry` row in its own catalog transaction with the actor, action and result as
+given, the site name, and the Workspace id and company name looked up through `WorkspaceCatalog.findBySiteName`
+(none when the catalog has no such site). The bean exists wherever the catalog does, so in the `ops` profile and in
+the web profile that serves the Console. `ConsoleProperties.grafanaTenantDashboardUrl` reads
+`GRAFANA_TENANT_DASHBOARD_URL`; a value that is missing or holds no `{siteName}` logs one WARN at start-up naming
+the variable and yields no link (`ConsoleProperties.grafanaDashboardFor(siteName)` → empty).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/OperatorAuditTrail.java`, `console/service/impl/CatalogOperatorAuditTrail.java`
+- Modify: `console/config/ConsoleProperties.java`, `console/config/ConsoleConfig.java`, `.env.example`
+- Test: `console/service/impl/CatalogOperatorAuditTrailTest.java`, `console/OperatorAuditTrailIT.java`, `console/config/ConsolePropertiesTest.java`
+**Dependencies:** Task 2
+**Estimated size:** small

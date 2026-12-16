@@ -20,7 +20,7 @@ Commit `6b30d962`, judged at HEAD `548bc9a6` (the later commit changes only `har
 |-----------|--------|--------|
 | Functionality | pass | `AiFillServiceImpl.start` (`:82-99`), `rejectUnlessEarlierJobsEnded` (`:162-175`), `AiFillJobHandler.execute` (`:71-87`). A rejected start rolls back, so nothing changes. |
 | Completeness | pass | Both reworded criteria and the new text of `MSG_NEW_IMPORT_2` are done. Two paths lack a committed test (issue 3). |
-| Correctness | pass | All tests of the task pass. Four mutations in a copy were each noticed. The one failure in the full run is BUG-487 (platform, open). |
+| Correctness | pass | All tests of the task pass. Four mutations in a copy were each noticed. The one failure in the full run is BUG-492 (platform, open). |
 | Integration | pass | Contract, generated client and message catalog agree with the spec. The table follows AC-001.20 and AC-001.23, and `ConventionGuardIT` passes. |
 
 ## How a job can end, and what happens to its row
@@ -66,7 +66,7 @@ Informational (does not block):
 - "No progress for 1 hour" means more than 1 hour, as accepted for Task 42.
 - A start on a preview whose own run is `RUNNING` answers MSG06 (AC-018.2), even when that run is idle for an hour. Stop, then Start, is accepted then.
 - Issue 1 follows the wording of AC-018.18, so it is not counted as a violation.
-- `HttpMetricsLabelIT` (BUG-487, platform) does not count against this task.
+- `HttpMetricsLabelIT` (BUG-492, platform) does not count against this task.
 - The team DDL `02_tenant.sql` is not in this repository, so the review rule on timestamp columns was not checked against it.
 
 ## Test Report

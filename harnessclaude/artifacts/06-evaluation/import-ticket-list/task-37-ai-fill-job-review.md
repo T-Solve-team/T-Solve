@@ -22,7 +22,7 @@ The job drafts the Drafting rows in order through `SolutionAiService.draftBatch`
 |-----------|--------|--------|
 | Functionality | pass | AC-018.4 to AC-018.11 and AC-018.15 hold in the code (`AiFillJobHandler.java:67-184`). |
 | Completeness | pass | Every criterion of the task has a test that checks it. `SolutionAiService` is a mock everywhere; no test calls Ollama. |
-| Correctness | pass | A late draft is discarded under the lock. Save as draft cannot undo a run's end (BUG-485, `@DynamicUpdate`, with its test). A redelivered job ends the run and does not draft twice. |
+| Correctness | pass | A late draft is discarded under the lock. Save as draft cannot undo a run's end (BUG-490, `@DynamicUpdate`, with its test). A redelivered job ends the run and does not draft twice. |
 | Integration | pass | Uses `TenantJobHandler` and the `ai` contract as they are on the merged `main`. The daily cleanup ends lost runs in each Workspace. |
 
 ## Traceability
@@ -75,4 +75,4 @@ The worker-thread finding is in the Task 36 review.
 - The failing `HttpMetricsLabelIT` does not count against this task: it also fails on `origin/main` without these features (see the test report).
 
 ## Test Report
-See `task-37-ai-fill-job-test-report.md`. Frontend checks all exit 0 (2375/2375 tests). Backend `mvn verify` exits 1 on one test outside this module, `HttpMetricsLabelIT` (BUG-487, open); 4928/4928 unit tests and 1544/1545 integration tests pass.
+See `task-37-ai-fill-job-test-report.md`. Frontend checks all exit 0 (2375/2375 tests). Backend `mvn verify` exits 1 on one test outside this module, `HttpMetricsLabelIT` (BUG-492, open); 4928/4928 unit tests and 1544/1545 integration tests pass.

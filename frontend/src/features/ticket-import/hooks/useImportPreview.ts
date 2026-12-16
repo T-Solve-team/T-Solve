@@ -92,7 +92,7 @@ const MAX_PAGE_SIZE = 100;
 /**
  * How many of the selected rows hold text that Fill solution replaces, for MSG36: a Solution (AC-015.5) or an
  * incomplete AI draft (AC-019.9). Read from the backend, not the cache: AI fill can have drafted a row on a page that
- * is not shown (BUG-489). The popup handles its own errors.
+ * is not shown (BUG-494). The popup handles its own errors.
  */
 export function useCountSolutions(previewId: number) {
   return useMutation({

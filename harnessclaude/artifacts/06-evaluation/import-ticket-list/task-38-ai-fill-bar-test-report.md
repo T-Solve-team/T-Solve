@@ -10,7 +10,7 @@
 | `npx prettier --check` and `npx eslint` on `src/features/ticket-import` | 0 · 0 | pass |
 | `npm run typecheck` | 0 | pass |
 | `sdd.ts trace import-ticket-list STORY-015 STORY-019` | 0 | 15/15 criteria have a test |
-| New tests on the code before the fix (copy outside the repository) | 1, as expected | 14 tests: the 3 BUG-489 tests fail, 11 pass |
+| New tests on the code before the fix (copy outside the repository) | 1, as expected | 14 tests: the 3 BUG-494 tests fail, 11 pass |
 | Reviewer's probe tests (copy outside the repository) | 0 | 7/7 pass |
 
 ### Read from the logs, not run again
@@ -54,7 +54,7 @@ Not run again: the fix changes no backend file. `mvn verify` exits 1: 4928/4928 
 
 ## Failures
 - Frontend: none.
-- Backend, from attempt 1: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (BUG-487, open, platform). Attempt 1 reproduced it on `origin/main` without these features, with a context cache of 1. It does not count against this task.
+- Backend, from attempt 1: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (BUG-492, open, platform). Attempt 1 reproduced it on `origin/main` without these features, with a context cache of 1. It does not count against this task.
 
 ## Notes
 - Attempt 1 found one blocking failure: with the selected row on another page, one `fill-solution` request was sent without MSG36. The test at `AiFillBar.test.tsx:229` now covers it.

@@ -63,6 +63,8 @@ services:
       GARAGE_METRICS_TOKEN: ${GARAGE_METRICS_TOKEN:?set GARAGE_METRICS_TOKEN in the env file}
     volumes:
       - ./monitoring/alloy.river:/etc/alloy/config.alloy:ro
+      # read positions of loki.source.docker and the remote-write WAL survive a recreate
+      - alloy-data:/var/lib/alloy/data
     depends_on:
       prometheus:
         condition: service_healthy
@@ -70,11 +72,13 @@ services:
         condition: service_healthy
       docker-socket-proxy:
         condition: service_started
-    networks: [tsolve]
+    networks: [tsolve, docker-api]
     logging: *logging
 
-  # The only service that mounts the Docker socket, read-only. It answers GET on containers (list, inspect, logs) and
-  # nothing else (POST and every other API group stay off), so Alloy never holds the socket itself.
+  # The only service that mounts the Docker socket, read-only. POST and every write stay off. It allows CONTAINERS (list,
+  # inspect, logs, and also export and archive) and NETWORKS; EVENTS, _ping and version are on by default. Inspect shows
+  # every container's environment, so the real control is the network: it sits only on the internal `docker-api`
+  # network, shared with Alloy, and never on `tsolve`.
   docker-socket-proxy:
     image: tecnativa/docker-socket-proxy:0.3.0
     restart: unless-stopped
@@ -86,7 +90,7 @@ services:
       NETWORKS: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks: [tsolve]
+    networks: [docker-api]
     logging: *logging
 
   # Container logs, 15 days (monitoring/loki.yml). No published port: Alloy pushes and Grafana queries on `tsolve`.
@@ -116,6 +120,7 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?set GRAFANA_ADMIN_USER in the env file}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in the env file}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: https://grafana.${TSOLVE_DOMAIN}
       # Keep Grafana starting cleanly when no alert channel is configured yet.
       GRAFANA_ALERT_WEBHOOK_URL: ${GRAFANA_ALERT_WEBHOOK_URL:-http://localhost:1/unset}
     volumes:
@@ -138,8 +143,12 @@ services:
 
 networks:
   tsolve:
+  # no route out, no other service: only the socket proxy and Alloy
+  docker-api:
+    internal: true
 
 volumes:
+  alloy-data:
   prometheus-data:
   grafana-data:
   loki-data:

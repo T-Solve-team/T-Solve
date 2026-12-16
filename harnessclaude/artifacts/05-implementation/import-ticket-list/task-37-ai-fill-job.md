@@ -18,13 +18,13 @@
 - `AiFillService.stopStuckRuns()`, called by the daily `PreviewCleanupJob` in each Workspace: runs with no progress for 1 hour
   and runs no job picked up. The second kind has no start time, so a run queued just when the cleanup runs (01:00) is stopped
   too; the Project Manager starts it again.
-- BUG-485 found and fixed: Save as draft during a run could set an ended run back to `RUNNING`. `ImportPreview` is now
+- BUG-490 found and fixed: Save as draft during a run could set an ended run back to `RUNNING`. `ImportPreview` is now
   `@DynamicUpdate`. The test fails without the fix (`RUNNING` instead of `DONE`).
 - AC-018.15: tests on Confirm, Finish and publish of one AI-drafted row; no code change was needed.
 
 ### Verify
 - Ticket unit tests 634/634; `AiFillIT` 10/10.
-- Full `mvn verify`: unit 4639/4639; integration 1462 of 1463. The build fails only on `HttpMetricsLabelIT` (our BUG-487, third
+- Full `mvn verify`: unit 4639/4639; integration 1462 of 1463. The build fails only on `HttpMetricsLabelIT` (our BUG-492, third
   full run in a row). `spotless:check` passes.
 
 ### Commit

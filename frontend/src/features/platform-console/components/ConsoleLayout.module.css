@@ -1,0 +1,24 @@
+/* Same frame as the Workspace app shell: Sider 252, content padding 24 (guideline 07 §5). */
+.shell {
+  min-height: 100vh;
+}
+
+.sider {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
+  padding: var(--ant-padding-lg) var(--ant-padding);
+  border-inline-end: 1px solid var(--ant-color-border-secondary);
+}
+
+.productName {
+  padding: 0 var(--ant-padding) var(--ant-padding-lg);
+  color: var(--ant-color-primary);
+  font-size: var(--ant-font-size-heading-3);
+  font-weight: 600;
+}
+
+.content {
+  padding: var(--ant-padding-lg);
+}

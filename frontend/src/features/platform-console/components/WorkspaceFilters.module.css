@@ -1,0 +1,29 @@
+.search {
+  width: 280px;
+  max-width: 100%;
+}
+
+/* Looks and sizes like a select: text on the left, caret on the right. */
+.trigger {
+  width: 200px;
+  justify-content: space-between;
+}
+
+.summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caret {
+  font-size: var(--ant-font-size-sm);
+  color: var(--ant-color-text-secondary);
+}
+
+/* One checkbox per line, like the options of a dropdown. */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ant-margin-xs);
+  min-width: 168px;
+}

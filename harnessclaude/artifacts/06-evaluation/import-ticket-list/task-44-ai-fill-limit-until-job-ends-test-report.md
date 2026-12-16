@@ -38,7 +38,7 @@ The mutation runs stopped at the failing unit tests, so `AiFillIT` did not run a
 
 | Run | Exit | Result |
 |---|---|---|
-| Full backend `mvn verify` (`v44-mvn.log`, `v44-result.log`) | **1** | Unit 5134/5134. Integration 1605 run, **1 failure**: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (BUG-487, open, platform) |
+| Full backend `mvn verify` (`v44-mvn.log`, `v44-result.log`) | **1** | Unit 5134/5134. Integration 1605 run, **1 failure**: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (BUG-492, open, platform) |
 | Frontend format:check, lint, typecheck, build, generate:api, test (`v44-*.log`) | 0 each | 157/157 files, 2387/2387 tests |
 
 ## Coverage

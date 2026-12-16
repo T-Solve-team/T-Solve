@@ -22,7 +22,7 @@ Changeset 084 adds the AI fill columns to `import_preview` and `import_preview_r
 |-----------|--------|--------|
 | Functionality | pass | `storeAiDraft` trims, stores empty as null, and makes the row Valid only with Root cause, Resolution steps and at most 10,000 characters (`ImportPreviewRow.java:210-224`). Saving a Solution clears every AI mark (`:175-186,245-250`). |
 | Completeness | pass | AC-018.5 (row rule), AC-018.12, AC-018.13 and AC-018.16 have tests that check them. |
-| Correctness | pass | The limit counts code points, as Fill solution does (BUG-488, with its test). Rollback statements are present. |
+| Correctness | pass | The limit counts code points, as Fill solution does (BUG-493, with its test). Rollback statements are present. |
 | Integration | pass | New columns are nullable or have defaults, so existing rows stay valid (`AiFillIT.existingRowsGetNoAiMarks`). No applied changeset is edited. `Ticket` gets no AI column (AC-018.15). |
 
 ## Traceability
@@ -48,4 +48,4 @@ Informational (does not block):
 - The failing `HttpMetricsLabelIT` does not count against this task: it also fails on `origin/main` without these features (see the test report).
 
 ## Test Report
-See `task-35-ai-fill-schema-test-report.md`. Frontend checks all exit 0 (2375/2375 tests). Backend `mvn verify` exits 1 on one test outside this module, `HttpMetricsLabelIT` (BUG-487, open); 4928/4928 unit tests and 1544/1545 integration tests pass.
+See `task-35-ai-fill-schema-test-report.md`. Frontend checks all exit 0 (2375/2375 tests). Backend `mvn verify` exits 1 on one test outside this module, `HttpMetricsLabelIT` (BUG-492, open); 4928/4928 unit tests and 1544/1545 integration tests pass.

@@ -17,21 +17,21 @@
   because the entity update writes every column of the row and could otherwise undo a concurrent Fill solution.
 - Added to the design: when the job cannot be queued after the commit, the run is set to `STOPPED` with a WARN line (preview
   id and error class), so it does not stay `RUNNING` with no job.
-- BUG-488 (from Task 35) fixed: `solutionLength` counts code points.
+- BUG-493 (from Task 35) fixed: `solutionLength` counts code points.
 
 ### Verify
 - Ticket unit tests: 613/613. `spotless:check` passes.
 - 2026-12-13: `AiFillIT` 6/6, with the 3 new tests on the real queries.
 - 2026-12-13, full `mvn verify`: unit 4618/4618; integration 1452 of 1454, so the build fails on two classes outside this
   module. Both pass alone (11/11):
-  - `HttpMetricsLabelIT` (our BUG-487): second full run in a row with the same failure.
+  - `HttpMetricsLabelIT` (our BUG-492): second full run in a row with the same failure.
   - `KeycloakFailurePlacementIT` (BUG-438): `mvn package` failed while Docker built the fake-google image.
 
 ### Commit
 - default@b9033757
 
 ### Next up
-- Done 2026-12-14 (merge of `main`): renumbered what `main` had taken. BUG-448, 449, 453 and 462 are now BUG-487, 488, 485
-  and 486 (renumbered again on 2026-12-16), and changeset 080 is now `084-ticket-import-ai-fill.sql`.
+- Done 2026-12-14 (merge of `main`): renumbered what `main` had taken. BUG-448, 449, 453 and 462 are now BUG-492, 493, 490
+  and 491 (renumbered again on 2026-12-16), and changeset 080 is now `084-ticket-import-ai-fill.sql`.
 - Task 37: no handler for `ticket-import.ai-fill` exists until then. Its stuck-run sweep must also cover runs whose
   `ai_fill_updated_at` is still null (queued but never picked up).

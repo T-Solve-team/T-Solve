@@ -20,7 +20,7 @@ In a copy outside the repository, `toTicket` stripped Symptoms, Workaround and S
 
 | Run | Exit | Result |
 |---|---|---|
-| Full backend `mvn verify` on `9cf30c7b` (`v42-mvn.log`, `v42-result.log`) | **1** | Unit 4940/4940. Integration 1549 run, **1 failure**: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (BUG-487, open, platform) |
+| Full backend `mvn verify` on `9cf30c7b` (`v42-mvn.log`, `v42-result.log`) | **1** | Unit 4940/4940. Integration 1549 run, **1 failure**: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (BUG-492, open, platform) |
 
 ## Coverage
 Not measured. The spec sets no threshold.

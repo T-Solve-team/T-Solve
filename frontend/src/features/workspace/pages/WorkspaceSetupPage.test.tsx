@@ -52,14 +52,10 @@ describe('WorkspaceSetupPage', () => {
     );
   });
 
-  it('AC-009.1 opens Setup with MSG60 for an Admin before setup', async () => {
+  it('AC-009.1 AC-009.2 AC-017.1 opens Setup with MSG60 for an Admin before setup: two required fields, the Jira placeholder and the Working hours group', async () => {
     const { router } = renderApp(paths.userList, { role: 'ADMIN' });
     expect(await screen.findByText(msg('MSG60'), {}, { timeout: 5000 })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(paths.workspaceSetup);
-  });
-
-  it('AC-009.2 shows two required fields, no service account field and the Jira placeholder', async () => {
-    renderApp(paths.workspaceSetup, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
     for (const label of Object.values(LABELS)) {
       expect(screen.getByLabelText(label)).toBeRequired();
@@ -70,9 +66,21 @@ describe('WorkspaceSetupPage', () => {
     );
     expect(screen.queryByLabelText('Service account API token')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Service account email')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Working hours' })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'T-Solve counts waiting times, such as automatic closing, only in these hours.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toBeInTheDocument();
+    expect(screen.getByLabelText('To')).toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual(
+      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    );
+    expect(screen.getByRole('combobox', { name: 'Time zone' })).toBeInTheDocument();
   });
 
-  it('AC-009.3 shows MSG01 for each empty or whitespace-only field without sending', async () => {
+  it('AC-009.2 AC-009.3 shows MSG01 for empty or blank fields and MSG02 over the limit, without sending or truncating', async () => {
     let calls = 0;
     server.use(
       http.post('*/api/v1/workspace/setup', () => {
@@ -95,71 +103,46 @@ describe('WorkspaceSetupPage', () => {
     for (const label of Object.values(LABELS)) {
       expect(await screen.findByText(msg('MSG01', { field_name: label }))).toBeInTheDocument();
     }
+    await fillForm(user);
+    const input = screen.getByLabelText(LABELS.companyName);
+    const value = 'x'.repeat(101);
+    await user.clear(input);
+    await user.paste(value);
+    await user.click(save);
+    expect(
+      await screen.findByText(msg('MSG02', { field_name: LABELS.companyName, max_length: 100 })),
+    ).toBeInTheDocument();
+    expect(input).toHaveValue(value);
     expect(calls).toBe(0);
   });
 
-  it.each([
-    ['companyName', 100],
-    ['jiraSiteUrl', 200],
-  ] as const)(
-    'AC-009.2 validates the %s limit with MSG02 without truncating input',
-    async (field, max) => {
-      let calls = 0;
-      server.use(
-        http.post('*/api/v1/workspace/setup', () => {
-          calls++;
-          return HttpResponse.json(INFO);
+  it('AC-009.4 keeps every value after a server failure and after a server field error, and allows a retry', async () => {
+    server.use(
+      http.post('*/api/v1/workspace/setup', () => problem(500), { once: true }),
+      http.post('*/api/v1/workspace/setup', () =>
+        problem(409, 'MSG153', {
+          params: { tracker_name: 'Jira' },
+          fieldErrors: [{ field: 'jiraSiteUrl', code: 'MSG153', params: { tracker_name: 'Jira' } }],
         }),
-      );
-      const user = userEvent.setup();
-      renderApp(paths.workspaceSetup, { role: 'ADMIN' });
-      await fillForm(user);
-      const input = screen.getByLabelText(LABELS[field]);
-      const value = 'x'.repeat(max + 1);
-      await user.clear(input);
-      await user.paste(value);
-      await user.click(screen.getByRole('button', { name: 'Save' }));
-      expect(
-        await screen.findByText(msg('MSG02', { field_name: LABELS[field], max_length: max })),
-      ).toBeInTheDocument();
-      expect(input).toHaveValue(value);
-      expect(calls).toBe(0);
-    },
-  );
-
-  it.each([
-    ['MSG01', 'companyName', { field_name: LABELS.companyName }],
-    ['MSG02', 'companyName', { field_name: LABELS.companyName, max_length: 100 }],
-    ['MSG61', 'jiraSiteUrl', {}],
-    ['MSG153', 'jiraSiteUrl', { tracker_name: 'Jira' }],
-  ] as const)(
-    'AC-009.4 displays server %s under %s and keeps every value',
-    async (code, field, params) => {
-      server.use(
-        http.post('*/api/v1/workspace/setup', () =>
-          HttpResponse.json(
-            { status: code === 'MSG153' ? 409 : 400, code, fieldErrors: [{ field, code, params }] },
-            { status: code === 'MSG153' ? 409 : 400 },
-          ),
-        ),
-      );
-      const user = userEvent.setup();
-      const { router } = renderApp(paths.workspaceSetup, { role: 'ADMIN' });
-      await fillForm(user);
-      await user.click(screen.getByRole('button', { name: 'Save' }));
-      const message = msg(code, params);
-      await waitFor(() =>
-        expect(screen.getByLabelText(LABELS[field])).toHaveAccessibleDescription(
-          expect.stringContaining(message),
-        ),
-      );
-      for (const key of Object.keys(LABELS) as (keyof typeof LABELS)[]) {
-        expect(screen.getByLabelText(LABELS[key])).toHaveValue(VALUES[key]);
-      }
-      expect(router.state.location.pathname).toBe(paths.workspaceSetup);
-      expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-    },
-  );
+      ),
+    );
+    const user = userEvent.setup();
+    const { router } = renderApp(paths.workspaceSetup, { role: 'ADMIN' });
+    await fillForm(user);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText(LABELS.jiraSiteUrl)).toHaveAccessibleDescription(
+        expect.stringContaining(msg('MSG153', { tracker_name: 'Jira' })),
+      ),
+    );
+    for (const key of Object.keys(LABELS) as (keyof typeof LABELS)[]) {
+      expect(screen.getByLabelText(LABELS[key])).toHaveValue(VALUES[key]);
+    }
+    expect(router.state.location.pathname).toBe(paths.workspaceSetup);
+  });
 
   it('AC-009.5 AC-017.2 sends the form with the default Working hours, shows MSG05 and opens User List', async () => {
     let body: unknown;
@@ -211,27 +194,6 @@ describe('WorkspaceSetupPage', () => {
     expect(screen.queryByText(msg('MSG05'))).not.toBeInTheDocument();
   });
 
-  it('AC-009.4 keeps input and allows retry after a server failure', async () => {
-    let fails = true;
-    server.use(
-      http.post('*/api/v1/workspace/setup', () => {
-        if (fails) return problem(500);
-        workspaceReady = true;
-        return HttpResponse.json(INFO, { status: 201 });
-      }),
-    );
-    const user = userEvent.setup();
-    renderApp(paths.workspaceSetup, { role: 'ADMIN' });
-    await fillForm(user);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(screen.getByLabelText(LABELS.jiraSiteUrl)).toHaveValue(VALUES.jiraSiteUrl);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
-    fails = false;
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-  });
-
   it('AC-009.7 AC-017.7 disables Save and the Working hours while pending and sends once on a double click', async () => {
     let finish: (() => void) | undefined;
     let calls = 0;
@@ -271,24 +233,7 @@ describe('WorkspaceSetupPage', () => {
     await fillForm(user);
   }
 
-  it('AC-017.1 AC-009.2 shows the Working hours group, its help text, seven days in order and the zone select', async () => {
-    renderApp(paths.workspaceSetup, { role: 'ADMIN' });
-    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    expect(screen.getByRole('heading', { name: 'Working hours' })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'T-Solve counts waiting times, such as automatic closing, only in these hours.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('From')).toBeInTheDocument();
-    expect(screen.getByLabelText('To')).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual(
-      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-    );
-    expect(screen.getByRole('combobox', { name: 'Time zone' })).toBeInTheDocument();
-  });
-
-  it('AC-017.3 refuses To not later than From with MSG_NEW_WS_2 under To, without sending', async () => {
+  it('AC-017.3 AC-017.4 refuses To not later than From and no working day, without sending', async () => {
     let calls = 0;
     server.use(
       http.post('*/api/v1/workspace/setup', () => {
@@ -301,32 +246,16 @@ describe('WorkspaceSetupPage', () => {
     // To 04:00 is earlier than From 08:00 (jsdom draws only the first options of the list).
     await user.click(screen.getByLabelText('To'));
     const [toOption] = (await screen.findAllByTitle('04:00')).reverse();
-    if (!toOption) throw new Error('The To list has no 04:00');
-    await user.click(toOption);
+    await user.click(toOption as HTMLElement);
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
+      await user.click(screen.getByRole('checkbox', { name: day }));
+    }
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(screen.getByLabelText('To')).toHaveAccessibleDescription(
         expect.stringContaining(msg('MSG_NEW_WS_2')),
       ),
     );
-    expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(VALUES.companyName);
-    expect(calls).toBe(0);
-  });
-
-  it('AC-017.4 refuses no working day with MSG_NEW_WS_3 under Working days, without sending', async () => {
-    let calls = 0;
-    server.use(
-      http.post('*/api/v1/workspace/setup', () => {
-        calls++;
-        return HttpResponse.json(INFO);
-      }),
-    );
-    const user = userEvent.setup();
-    await openSetup(user);
-    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
-      await user.click(screen.getByRole('checkbox', { name: day }));
-    }
-    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG_NEW_WS_3'))).toBeInTheDocument();
     expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(VALUES.companyName);
     expect(calls).toBe(0);

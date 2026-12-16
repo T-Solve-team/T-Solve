@@ -75,9 +75,8 @@ export function MembersTable({
             { onSettled: () => setToRemove(null) },
           )
         }
-        onCancel={() => {
-          if (!remove.isPending) setToRemove(null);
-        }}
+        // While the remove runs the dialog's Cancel and Escape are blocked (isConfirming).
+        onCancel={() => setToRemove(null)}
       />
     </>
   );

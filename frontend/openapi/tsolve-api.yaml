@@ -8,6 +8,12 @@ info:
     backend must agree to (frontend guideline 06 §6 and the decision log): Problem Details errors with an MSG
     `code`, Spring-style paging (`page` from 0, `size`, `sort`), and the `/me` session shape.
 tags:
+  - name: signup
+    description: >
+      Company sign-up on the bare base domain, no session (platform-console STORY-001, STORY-002). A refusal that
+      has no SRS code carries its reason in params.reason; a 429 carries params.retryAfterSeconds besides Retry-After.
+  - name: platform-console
+    description: Platform Console on admin., Operator session only (platform-console STORY-004 to STORY-011).
   - name: wiki
     description: Wiki Spaces, folders and documents (SRS UC-38 to UC-50).
   - name: workspace
@@ -856,6 +862,449 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/signups/email-checks:
+    get:
+      tags: [signup]
+      operationId: checkSignupEmail
+      summary: Free-mail and Google Workspace check of an email, before any code (AC-001.4, AC-001.14).
+      parameters:
+        - { name: email, in: query, required: true, schema: { type: string, maxLength: 320 } }
+      responses:
+        '200':
+          description: The flags of the email's domain.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupEmailCheck' }
+        '429':
+          description: Over 30 checks a minute from this IP (AC-001.19); params.retryAfterSeconds.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/signups/codes:
+    post:
+      tags: [signup]
+      operationId: requestSignupCode
+      summary: Send a 6-digit code and a Verify link to a work email (AC-001.1, AC-001.2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupCodeRequest' }
+      responses:
+        '202':
+          description: The same answer whatever the domain (AC-001.2).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupCodeSent' }
+        '400':
+          description: Missing or invalid email (MSG01 or MSG03 on field email, AC-001.3).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '422':
+          description: A free-mail domain (params.reason FREE_MAIL, AC-001.4).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '429':
+          description: Too many codes for this email or IP (AC-001.5); params.retryAfterSeconds.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/signups/codes/verify:
+    post:
+      tags: [signup]
+      operationId: verifySignupCode
+      summary: Check the code of an attempt (AC-001.6–AC-001.8, AC-001.12).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupCodeCheck' }
+      responses:
+        '200':
+          description: A verification token, or the site of the company's existing Workspace (AC-001.12).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupVerified' }
+        '422':
+          description: >
+            params.reason WRONG_CODE (with params.triesLeft), LOCKED, EXPIRED, USED or REPLACED (AC-001.7, AC-001.8).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/signups/links/{token}:
+    get:
+      tags: [signup]
+      operationId: openSignupLink
+      summary: The Verify link of the code email (AC-001.9, AC-001.10).
+      description: >
+        Not called by the web app: the browser opens it from the email. Valid: 302 to
+        /signup/company#token=<verification token>; otherwise 302 to
+        /signup/link?reason=expired|used|replaced|locked|unknown&email=<masked email>.
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, maxLength: 200 } }
+      responses:
+        '302':
+          description: To the web app as described.
+  /api/v1/signups/attempts/{attemptId}:
+    get:
+      tags: [signup]
+      operationId: getSignupAttempt
+      summary: Polled every 3 s on the code step; verified on another device gives the token (AC-001.11).
+      parameters:
+        - { name: attemptId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        '200':
+          description: Whether the attempt's email is verified yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupAttemptState' }
+  /api/v1/signups/site-names/{siteName}:
+    get:
+      tags: [signup]
+      operationId: checkSignupSiteName
+      summary: Check a site name live (AC-002.2–AC-002.4).
+      parameters:
+        - { name: siteName, in: path, required: true, schema: { type: string, maxLength: 100 } }
+        - { name: X-Signup-Token, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Available, or the refusal with suggestions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupSiteNameCheck' }
+        '401':
+          description: No valid verification token (AC-002.4).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '429':
+          description: Over 30 checks a minute for this token (AC-002.4); params.retryAfterSeconds.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/signups:
+    post:
+      tags: [signup]
+      operationId: submitSignup
+      summary: Store the Sign-up in PENDING_APPROVAL (AC-002.7, AC-002.11).
+      parameters:
+        - { name: X-Signup-Token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupSubmit' }
+      responses:
+        '201':
+          description: Stored; the email it was received for (AC-002.13).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupReceived' }
+        '400':
+          description: >
+            Field errors on companyName (MSG01, or params.reason COMPANY_NAME_TOO_LONG) or siteName (MSG126, MSG139).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          description: Token missing, expired or used (params.reason VERIFY_AGAIN, AC-002.9).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '409':
+          description: >
+            MSG125 on siteName or MSG138 on email (AC-002.10), or params.reason PROVISIONING (AC-002.12).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/console/signups:
+    get:
+      tags: [platform-console]
+      operationId: listSignups
+      summary: Sign-ups to review, or the decided ones (AC-004.1).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). OPEN lists PENDING_APPROVAL and PROVISIONING oldest
+        first; HISTORY lists APPROVED and REJECTED newest first. 20 per page.
+      parameters:
+        - name: view
+          in: query
+          schema: { type: string, enum: [OPEN, HISTORY], default: OPEN }
+        - $ref: '#/components/parameters/Page'
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of Sign-ups.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupReviewPage' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/signups/{signupId}/approve:
+    post:
+      tags: [platform-console]
+      operationId: approveSignup
+      summary: Create the Workspace of a Sign-up (AC-004.2, AC-004.3).
+      parameters:
+        - { name: signupId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupApproveRequest' }
+      responses:
+        '200':
+          description: The Workspace is created (MSG128).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupApproved' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/SignupDecisionConflict'
+        '502':
+          description: >
+            create failed and was undone (AC-004.5): params.step names the failing step; params.taken is SITE_NAME or
+            GOOGLE_DOMAIN when a Workspace already holds it (AC-004.6).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/console/signups/{signupId}/reject:
+    post:
+      tags: [platform-console]
+      operationId: rejectSignup
+      summary: Reject a Sign-up with a reason (AC-005.1).
+      parameters:
+        - { name: signupId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupRejectRequest' }
+      responses:
+        '204':
+          description: Rejected; the company is emailed (AC-003.3).
+        '400':
+          description: >
+            fieldErrors on reason: MSG01, or params.reason REASON_TOO_LONG over 500 characters (AC-005.2).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/SignupDecisionConflict'
+  /api/v1/console/audit:
+    get:
+      tags: [platform-console]
+      operationId: listOperatorAudit
+      summary: Operator Audit, newest first (AC-010.4).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). Lists Console actions and ops-script actions
+        (AC-010.11) newest first, 50 per page. Filters combine with AND; workspaceId and signupId exclude each other.
+      parameters:
+        - name: action
+          in: query
+          description: Exact action, a Console action (for example WORKSPACE_SUSPENDED) or an ops command name.
+          schema: { type: string, maxLength: 40 }
+        - name: actor
+          in: query
+          description: Exact actor, an Operator email or ops-script:<os user>.
+          schema: { type: string, maxLength: 320 }
+        - name: workspaceId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: signupId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          description: First included instant.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: First excluded instant; not before from.
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/Page'
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 50 }
+      responses:
+        '200':
+          description: Matching entries.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperatorAuditEntryPage' }
+        '400':
+          description: A range that ends before it starts (MSG39, field to), or a bad page, size or filter (MSG06).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/overview:
+    get:
+      tags: [platform-console]
+      operationId: getConsoleOverview
+      summary: Workspace counts by status and Sign-ups waiting (AC-006.1, AC-006.2).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). Active, Suspended and pendingSignups come from the
+        catalog; failing comes from the load flags of AC-007.3 and is null when Prometheus cannot be reached.
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleOverview' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces:
+    get:
+      tags: [platform-console]
+      operationId: listWorkspaceLoad
+      summary: Every Workspace with its load and health (STORY-007).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the status,
+        health and search filters together. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3,
+        AC-007.4). Without sort the rows come Failing first, then Heavy, then requests per minute descending
+        (AC-007.5). When Prometheus cannot be reached or a query fails, loadAvailable is false and every load field
+        is null; the catalog columns, status and users are still given (AC-007.8).
+      parameters:
+        - name: status
+          in: query
+          description: Any of these statuses (AC-007.6); none = every status.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: [ACTIVE, SUSPENDED] }
+        - name: health
+          in: query
+          description: >
+            Any of these: FAILING or HEAVY (has that flag), NONE (no flag) (AC-007.6); none = every Workspace.
+            Combined with status and q by AND.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: [FAILING, HEAVY, NONE] }
+        - name: q
+          in: query
+          description: Part of the company name or the site name, case ignored (AC-007.6).
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          description: >
+            One column and order, for example requestsPerMinute,desc (AC-007.5). Columns are the row field names of
+            WorkspaceLoadRow except flags and grafanaUrl; empty values sort last.
+          schema: { type: string, maxLength: 60 }
+      responses:
+        '200':
+          description: The rows.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceLoadList' }
+        '400':
+          description: An unknown status, health or sort column (MSG06).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/suspend:
+    post:
+      tags: [platform-console]
+      operationId: suspendWorkspace
+      summary: Suspend an Active Workspace with a reason (AC-008.1).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceActionRequest' }
+      responses:
+        '200':
+          description: Suspended and recorded in the Operator Audit; emailQueued tells whether the Admins' email was queued (AC-008.7).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceActionResult' }
+        '400':
+          $ref: '#/components/responses/WorkspaceActionInvalid'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/WorkspaceActionConflict'
+        '502':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/reactivate:
+    post:
+      tags: [platform-console]
+      operationId: reactivateWorkspace
+      summary: Reactivate a Suspended Workspace with a reason (AC-008.2).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceActionRequest' }
+      responses:
+        '200':
+          description: Reactivated and recorded in the Operator Audit; emailQueued as for suspend (AC-008.7).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceActionResult' }
+        '400':
+          $ref: '#/components/responses/WorkspaceActionInvalid'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/WorkspaceActionConflict'
+        '502':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/invitation:
+    post:
+      tags: [platform-console]
+      operationId: resendFirstAdminInvitation
+      summary: Queue the first-Admin invitation again (AC-009.2).
+      description: Recorded in the Operator Audit as INVITATION_RESENT. Refused once an Admin has signed in (AC-009.3).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The invitation is queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationResent' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: An Admin of the Workspace has already signed in (code MSG140); nothing is sent.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/departments:
     post:
       tags: [departments]
@@ -4449,6 +4898,30 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
+    SignupDecisionConflict:
+      description: >-
+        The Sign-up's status or version no longer matches (AC-004.4, AC-005.3); nothing changes. params: status
+        (PROVISIONING, APPROVED or REJECTED), operator (who acted) and at (when, ISO 8601).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    WorkspaceActionInvalid:
+      description: >-
+        A missing reason, OTHER without a note, or a note over 500 characters (AC-008.5): fieldErrors on reasonCode
+        or note; nothing changes.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    WorkspaceActionConflict:
+      description: >-
+        The Workspace is already in the target status or its version differs (AC-008.6); nothing changes. params:
+        status (ACTIVE or SUSPENDED, the current one), operator (who acted last) and at (when, ISO 8601).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
   schemas:
     WikiSpaceSettings:
       type: object
@@ -5019,6 +5492,297 @@ components:
         summary:
           type: [string, 'null']
           description: Optional read-model summary; no database change is proposed by this frontend work.
+    OperatorAuditEntryPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/OperatorAuditEntry' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    SignupEmailCheck:
+      type: object
+      required: [freeMail, mxNotGoogle]
+      properties:
+        freeMail: { type: boolean, description: 'The domain is a free-mail domain (AC-001.4).' }
+        mxNotGoogle:
+          type: boolean
+          description: No MX record of the domain is a Google mail server, or the lookup failed (AC-001.14).
+    SignupCodeRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 320 }
+    SignupCodeSent:
+      type: object
+      required: [attemptId, maskedEmail]
+      properties:
+        attemptId:
+          type: string
+          description: Random 128-bit secret of this attempt, known only to the browser (AC-001.11).
+        maskedEmail: { type: string, description: 'First letter, ***, @domain, e.g. a***@acme.com.' }
+    SignupCodeCheck:
+      type: object
+      required: [attemptId, code]
+      properties:
+        attemptId: { type: string }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+    SignupVerified:
+      type: object
+      required: [verificationToken, existingWorkspaceSite]
+      properties:
+        verificationToken:
+          type: [string, 'null']
+          description: Valid 30 minutes (AC-001.15); sent as X-Signup-Token. Null when the company already has a Workspace.
+        existingWorkspaceSite:
+          type: [string, 'null']
+          description: Site address of the company's Active or Suspended Workspace (AC-001.12).
+    SignupAttemptState:
+      type: object
+      required: [verified, verificationToken, existingWorkspaceSite]
+      properties:
+        verified: { type: boolean }
+        verificationToken: { type: [string, 'null'] }
+        existingWorkspaceSite: { type: [string, 'null'] }
+    SignupSiteNameCheck:
+      type: object
+      required: [available, code, suggestions]
+      properties:
+        available: { type: boolean }
+        code:
+          type: [string, 'null']
+          enum: [MSG125, MSG126, MSG139, null]
+          description: Why it is refused (AC-002.3).
+        suggestions:
+          type: array
+          maxItems: 3
+          items: { type: string }
+          description: Free names, with MSG125 only.
+    SignupSubmit:
+      type: object
+      required: [companyName, siteName]
+      properties:
+        companyName: { type: string, maxLength: 200 }
+        siteName: { type: string, maxLength: 63 }
+    SignupReceived:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, description: The verified email in lower case (AC-002.13). }
+    SignupReviewPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/SignupReview' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    SignupReview:
+      type: object
+      description: One Sign-up as the Operator reviews it (AC-004.1).
+      required:
+        [signupId, companyName, siteName, googleDomain, email, createdAt, status, version, mxNotGoogle, actedBy, actedAt, rejectReason]
+      properties:
+        signupId: { type: string, format: uuid }
+        companyName: { type: string }
+        siteName: { type: string }
+        googleDomain: { type: string }
+        email: { type: string }
+        createdAt: { type: string, format: date-time }
+        status: { type: string, enum: [PENDING_APPROVAL, PROVISIONING, APPROVED, REJECTED] }
+        version: { type: integer, description: Sent back by approve and reject (AC-004.4). }
+        mxNotGoogle: { type: boolean, description: 'The email domain does not run on Google (AC-004.9).' }
+        actedBy:
+          type: [string, 'null']
+          description: The Operator approving (PROVISIONING) or who decided (APPROVED, REJECTED).
+        actedAt: { type: [string, 'null'], format: date-time }
+        rejectReason: { type: [string, 'null'] }
+    SignupApproveRequest:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+    SignupApproved:
+      type: object
+      required: [siteName]
+      properties:
+        siteName: { type: string, description: 'The new Workspace site is https://<siteName>.<base domain>.' }
+    SignupRejectRequest:
+      type: object
+      required: [reason, version]
+      properties:
+        reason: { type: string, maxLength: 500 }
+        version: { type: integer }
+    WorkspaceActionRequest:
+      type: object
+      description: >
+        Suspend or reactivate (AC-008.1, AC-008.2). The note is required for OTHER (AC-008.5); version is the row
+        version the Operator saw (AC-008.6).
+      required: [reasonCode, shareReason, version]
+      properties:
+        reasonCode:
+          type: string
+          description: >
+            LOAD Load affecting other Workspaces · SECURITY Security incident · COMPANY_REQUEST Requested by the
+            company · TERMS Terms violation · OTHER Other.
+          enum: [LOAD, SECURITY, COMPANY_REQUEST, TERMS, OTHER]
+        note: { type: [string, 'null'], maxLength: 500 }
+        shareReason:
+          type: boolean
+          description: Share the reason and note with the company in the Admins' email (AC-008.3).
+        version: { type: integer }
+    WorkspaceActionResult:
+      type: object
+      required: [status, version, emailQueued]
+      properties:
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        version: { type: integer }
+        emailQueued:
+          type: boolean
+          description: False when queueing the Admins' email failed; the action stays done (AC-008.7).
+    InvitationResent:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, description: The first Admin the invitation was sent to. }
+    ConsoleOverview:
+      type: object
+      required: [active, suspended, failing, pendingSignups]
+      properties:
+        active: { type: integer, minimum: 0 }
+        suspended: { type: integer, minimum: 0 }
+        failing:
+          type: [integer, 'null']
+          minimum: 0
+          description: Workspaces flagged Failing; null when Prometheus cannot be reached (AC-006.2).
+        pendingSignups: { type: integer, minimum: 0, description: Sign-ups in PENDING_APPROVAL. }
+    WorkspaceLoadList:
+      type: object
+      required: [loadAvailable, updatedAt, refreshSeconds, rows]
+      properties:
+        loadAvailable:
+          type: boolean
+          description: False when Prometheus cannot be reached or a query failed (AC-007.8).
+        updatedAt: { type: string, format: date-time, description: When the backend read the figures. }
+        refreshSeconds:
+          type: integer
+          minimum: 1
+          description: CONSOLE_REFRESH_SECONDS, how often the Console refreshes the table (AC-007.7).
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/WorkspaceLoadRow' }
+    WorkspaceLoadRow:
+      type: object
+      description: >
+        One Workspace (AC-007.1). Load fields are null when loadAvailable is false or the Workspace has no figure
+        yet.
+      required:
+        - workspaceId
+        - companyName
+        - siteName
+        - googleDomain
+        - status
+        - version
+        - users
+        - requestsPerMinute
+        - errorRate
+        - activeUsers24h
+        - jobsWaiting
+        - jobsFailed24h
+        - aiCallsToday
+        - storageBytes
+        - lastSyncAt
+        - lastSyncResult
+        - flags
+        - grafanaUrl
+        - adminSignedIn
+      properties:
+        workspaceId: { type: string, format: uuid }
+        companyName: { type: string }
+        siteName: { type: string }
+        googleDomain: { type: string }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        version:
+          type: integer
+          description: Catalog row version, sent back by suspend and reactivate (AC-008.6).
+        users: { type: [integer, 'null'], minimum: 0, description: Active Accounts of the Workspace. }
+        requestsPerMinute:
+          type: [number, 'null']
+          minimum: 0
+          description: Mean of the last 5 minutes.
+        errorRate:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: Share of 5xx responses in the last 5 minutes, 0 to 1.
+        activeUsers24h: { type: [integer, 'null'], minimum: 0 }
+        jobsWaiting: { type: [integer, 'null'], minimum: 0 }
+        jobsFailed24h: { type: [integer, 'null'], minimum: 0 }
+        aiCallsToday:
+          type: [integer, 'null']
+          minimum: 0
+          description: AI calls since 00:00 Asia/Ho_Chi_Minh.
+        storageBytes:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          description: Database plus object storage.
+        lastSyncAt: { type: [string, 'null'], format: date-time, description: Last synchronisation with the Workspace's ticket tracker. }
+        lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null] }
+        flags:
+          type: array
+          description: Empty for a Suspended Workspace (AC-007.3).
+          items: { $ref: '#/components/schemas/WorkspaceFlag' }
+        grafanaUrl:
+          type: [string, 'null']
+          format: uri
+          description: Tenant load dashboard; null when GRAFANA_TENANT_DASHBOARD_URL is unset or has no {siteName}.
+        adminSignedIn:
+          type: boolean
+          description: True once an Admin of the Workspace has signed in; Resend invitation is offered only while false.
+    WorkspaceFlag:
+      type: object
+      required: [kind, reasons]
+      properties:
+        kind: { type: string, enum: [FAILING, HEAVY] }
+        reasons:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/WorkspaceFlagReason' }
+    WorkspaceFlagReason:
+      type: object
+      description: >
+        Why a flag is set, with the value and the configured limit (AC-007.4). ERROR_RATE and the limit are shares
+        0 to 1; SYNC_STALE value and limit are hours; JOB_FAILED value is the failed job count; a limit that does
+        not apply (JOB_FAILED, SYNC_FAILED) and the value of SYNC_FAILED are 0.
+      required: [code, value, limit]
+      properties:
+        code:
+          type: string
+          enum: [ERROR_RATE, JOB_FAILED, SYNC_FAILED, SYNC_STALE, REQUESTS_PER_MINUTE, JOBS_WAITING]
+        value: { type: number }
+        limit: { type: number }
+    OperatorAuditEntry:
+      type: object
+      description: >
+        One Operator Audit entry. A Console action has an Operator email as actor; an ops-script action has
+        ops-script:<os user> and its command name as action, and a target only when the catalog knows its site.
+      required: [id, at, actor, action, result]
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        actor: { type: string }
+        action: { type: string }
+        targetType: { type: [string, 'null'], enum: [SIGNUP, WORKSPACE, null] }
+        targetId: { type: [string, 'null'], format: uuid }
+        companyName: { type: [string, 'null'] }
+        siteName: { type: [string, 'null'] }
+        signupEmailMasked: { type: [string, 'null'] }
+        reasonCode: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        shareReason: { type: [boolean, 'null'] }
+        result: { type: string }
+        detail: { type: [string, 'null'] }
     AuditEntryPage:
       type: object
       required: [content, page]

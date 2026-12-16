@@ -14,7 +14,7 @@
 - `MSG_NEW_IMPORT_2` has its new text.
 
 ### Verify
-- Full backend `mvn verify`: 5134 unit tests pass; 1 of 1605 integration tests fails, `HttpMetricsLabelIT` (BUG-487, open platform
+- Full backend `mvn verify`: 5134 unit tests pass; 1 of 1605 integration tests fails, `HttpMetricsLabelIT` (BUG-492, open platform
   flake). `spotless:check` run separately passes.
 - Full frontend verify passes: 2387 tests; `generate:api` leaves no diff.
 
