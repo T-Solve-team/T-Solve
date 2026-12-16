@@ -71,13 +71,15 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
       .map((member) => ({ value: member.userId, label: member.fullName ?? member.email })),
   ];
 
+  const resolverIds = new Set(resolverOptions.map((option) => option.value));
+
   function handleFinish(values: SettingsFormValues) {
     const data = toRequest(values);
     if (!data) return;
     save.mutate(
       { projectId, data },
       {
-        onSuccess: (stored) => form.setFieldsValue(toFormValues(stored)),
+        onSuccess: (stored) => form.setFieldsValue(toFormValues(stored, resolverIds)),
         onError: (error) => {
           if (error.status === 401) return;
           if (error.fieldErrors.length > 0) applyFieldErrors(form, error);
@@ -91,7 +93,7 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
     <AppForm<SettingsFormValues>
       form={form}
       disabled={isRemoved}
-      initialValues={toFormValues(settings)}
+      initialValues={toFormValues(settings, resolverIds)}
       onFinish={handleFinish}
     >
       <FormField name="assistEnabled" label={LABELS.assistEnabled} valuePropName="checked">

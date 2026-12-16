@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.core.env.Environment;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,6 +33,8 @@ import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.project.service.ProjectSettingsService;
+import vn.tsolve.review.dto.NeedsUpdateDefaultValues;
+import vn.tsolve.review.service.NeedsUpdateDefaultsReader;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
 import vn.tsolve.tracker.dto.TrackerStatus;
@@ -55,11 +56,6 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
             new BigDecimal("0.90"),
             new BigDecimal("0.95"));
 
-    private static final BigDecimal DEFAULT_HELPFUL_RATE = new BigDecimal("0.5");
-    private static final int DEFAULT_MIN_RATINGS = 5;
-    private static final int DEFAULT_WRONG_MARKS = 2;
-    private static final int DEFAULT_WRONG_DAYS = 30;
-
     private final TenantScope scope;
     private final ProjectSettingsRepository repository;
     private final ProjectPeople people;
@@ -76,7 +72,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
             AuditService audit,
             PlatformTransactionManager transactionManager,
             TriageProperties triageProperties,
-            Environment environment) {
+            NeedsUpdateDefaultsReader needsUpdateDefaults) {
         this.scope = scope;
         this.repository = repository;
         this.people = people;
@@ -84,7 +80,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
         this.audit = audit;
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.writeTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        this.defaults = readDefaults(triageProperties, environment);
+        this.defaults = readDefaults(triageProperties, needsUpdateDefaults);
     }
 
     @Override
@@ -354,44 +350,11 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
     }
 
     private static ProjectSettingsResponse.Defaults readDefaults(
-            TriageProperties triageProperties, Environment environment) {
+            TriageProperties triageProperties, NeedsUpdateDefaultsReader needsUpdateDefaults) {
         BigDecimal confidence = BigDecimal.valueOf(triageProperties.minSimilarity());
-        BigDecimal helpfulRate = parseDecimal(
-                readProperty(
-                        environment, "tsolve.review.needs-update.helpful-rate", "REVIEW_NEEDS_UPDATE_HELPFUL_RATE"),
-                DEFAULT_HELPFUL_RATE);
-        int minRatings = parsePositiveInt(
-                readProperty(environment, "tsolve.review.needs-update.min-ratings", "REVIEW_NEEDS_UPDATE_MIN_RATINGS"),
-                DEFAULT_MIN_RATINGS);
-        int wrongMarks = parsePositiveInt(
-                readProperty(environment, "tsolve.review.needs-update.wrong-marks", "REVIEW_NEEDS_UPDATE_WRONG_MARKS"),
-                DEFAULT_WRONG_MARKS);
-        int wrongDays = parsePositiveInt(
-                readProperty(environment, "tsolve.review.needs-update.wrong-days", "REVIEW_NEEDS_UPDATE_WRONG_DAYS"),
-                DEFAULT_WRONG_DAYS);
-        return new ProjectSettingsResponse.Defaults(confidence, helpfulRate, minRatings, wrongMarks, wrongDays);
-    }
-
-    private static String readProperty(Environment environment, String propertyKey, String envVar) {
-        String value = environment.getProperty(propertyKey);
-        if (value != null && !value.isBlank()) {
-            return value;
-        }
-        return environment.getProperty(envVar);
-    }
-
-    private static BigDecimal parseDecimal(String raw, BigDecimal fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
-        return new BigDecimal(raw.strip());
-    }
-
-    private static int parsePositiveInt(String raw, int fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
-        return Integer.parseInt(raw.strip());
+        NeedsUpdateDefaultValues values = needsUpdateDefaults.defaults();
+        return new ProjectSettingsResponse.Defaults(
+                confidence, values.helpfulRate(), values.minRatings(), values.wrongMarks(), values.wrongDays());
     }
 
     private record ValidatedSettings(

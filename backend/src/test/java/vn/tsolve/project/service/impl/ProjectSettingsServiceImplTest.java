@@ -56,6 +56,9 @@ import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
 import vn.tsolve.project.service.ProjectPeople;
+import vn.tsolve.review.config.NeedsUpdateDefaults;
+import vn.tsolve.review.dto.NeedsUpdateDefaultValues;
+import vn.tsolve.review.service.impl.NeedsUpdateDefaultsReaderImpl;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
 import vn.tsolve.tracker.dto.TrackerStatus;
@@ -105,7 +108,7 @@ class ProjectSettingsServiceImplTest {
                 audit,
                 transactionManager,
                 new TriageProperties(0.7, 0.85),
-                environment);
+                new NeedsUpdateDefaultsReaderImpl(new NeedsUpdateDefaults(environment)));
         TSolveUser pm = new TSolveUser(CALLER, "pm@example.test", "PM", Set.of(Role.PROJECT_MANAGER));
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(pm, null, pm.authorities()));
@@ -122,10 +125,6 @@ class ProjectSettingsServiceImplTest {
 
     @Test
     void returnsStoredSettingsWithConfiguredEnvironmentDefaults_AC_018_1_AC_019_1_AC_021_1() {
-        environment.setProperty("tsolve.review.needs-update.helpful-rate", "0.60");
-        environment.setProperty("tsolve.review.needs-update.min-ratings", "8");
-        environment.setProperty("tsolve.review.needs-update.wrong-marks", "4");
-        environment.setProperty("tsolve.review.needs-update.wrong-days", "45");
         service = new ProjectSettingsServiceImpl(
                 scope,
                 repository,
@@ -134,7 +133,7 @@ class ProjectSettingsServiceImplTest {
                 audit,
                 transactionManager,
                 new TriageProperties(0.75, 0.85),
-                environment);
+                () -> new NeedsUpdateDefaultValues(new BigDecimal("0.60"), 8, 4, 45));
         given(repository.findDetailByProjectId(PROJECT))
                 .willReturn(Optional.of(
                         detail(ProjectStatus.ACTIVE, true, null, false, 8, 16, null, null, null, null, null, null)));

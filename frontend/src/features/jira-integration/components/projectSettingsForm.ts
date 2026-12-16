@@ -61,7 +61,13 @@ export type SettingsFormValues = {
   reviewRange: number | null;
 };
 
-export function toFormValues(settings: ProjectSettings): SettingsFormValues {
+/** A stored default Resolver that is not a Resolver of the Project counts as None (AC-020.5). */
+export function toFormValues(
+  settings: ProjectSettings,
+  resolverIds?: ReadonlySet<string>,
+): SettingsFormValues {
+  const stored = settings.defaultResolverId;
+  const known = stored !== null && (resolverIds === undefined || resolverIds.has(stored));
   return {
     assistEnabled: settings.assistEnabled,
     confidenceThreshold:
@@ -69,7 +75,7 @@ export function toFormValues(settings: ProjectSettings): SettingsFormValues {
         ? DEFAULT_THRESHOLD
         : settings.confidenceThreshold.toFixed(2),
     autoClose: { ...settings.autoClose },
-    defaultResolverId: settings.defaultResolverId ?? NO_RESOLVER,
+    defaultResolverId: known ? stored : NO_RESOLVER,
     needsUpdate: { ...settings.needsUpdate },
     reviewRange: settings.reviewRange,
   };

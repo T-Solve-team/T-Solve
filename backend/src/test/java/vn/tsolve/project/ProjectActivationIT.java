@@ -285,7 +285,7 @@ class ProjectActivationIT {
                 .isEqualTo(1);
         assertThat(db.queryForList(
                         "SELECT details ->> 'operation' FROM audit_log_entry WHERE target_id = ?"
-                                + " ORDER BY audit_log_entry_id",
+                                + " ORDER BY created_at, audit_log_entry_id",
                         String.class,
                         id))
                 .containsExactly("DEACTIVATE", "ACTIVATE");

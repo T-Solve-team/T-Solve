@@ -239,6 +239,29 @@ describe('ProjectSettingsTab', () => {
     );
   });
 
+  it('AC-020.5 shows None, not a raw id, when the stored default Resolver is not a Resolver of the Project', async () => {
+    const stored: ProjectSettings = {
+      assistEnabled: true,
+      confidenceThreshold: null,
+      autoClose: { enabled: false, reminderHours: 8, closeHours: 16 },
+      defaultResolverId: '99999999-9999-4999-8999-999999999999',
+      needsUpdate: { helpfulRate: null, minRatings: null, wrongMarks: null, wrongDays: null },
+      reviewRange: 3,
+      defaults: {
+        confidenceThreshold: 0.7,
+        helpfulRate: 0.5,
+        minRatings: 5,
+        wrongMarks: 2,
+        wrongDays: 30,
+      },
+    };
+    server.use(http.get('*/api/v1/projects/:projectId/settings', () => HttpResponse.json(stored)));
+    await openSettings();
+
+    expect(screen.queryByText(stored.defaultResolverId as string)).not.toBeInTheDocument();
+    expect(screen.getByText('None')).toBeInTheDocument();
+  });
+
   it('AC-018.6 shows the settings of a Removed Project read-only, with no Save', async () => {
     await openSettings(ITNET_ID);
 
