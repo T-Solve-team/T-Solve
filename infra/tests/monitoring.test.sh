@@ -24,6 +24,7 @@ export JOBS_DB_USER=tsolve_jobs
 export JOBS_DB_PASSWORD=monitoring-test-only
 export JOBS_DB_NAME=tsolve_test_jobs
 export GARAGE_METRICS_TOKEN=monitoring-test-only-metrics
+export TSOLVE_DOMAIN=tsolve.localhost
 SINK_URL=http://webhook-sink:8080/hook
 
 NAME_ALERT='AC-014.7 stopping Redis sends "Redis unreachable" to the channel and resolves on restart'
@@ -36,8 +37,9 @@ NAME_GARAGE='review S1 AC-014.8 stopping Garage alerts "Garage unreachable" (its
 # PR C
 NAME_SOURCES='AC-014.6 every target is up, and the dashboard that shows them is provisioned'
 NAME_LOGS='edge 137 a container log line reaches Loki'
+NAME_PROXY='edge 148 BUG-477 a container on tsolve cannot reach the docker socket proxy, which is running'
 
-# Run one case only: MONITORING_ONLY=empty|targets|alert|jobs|memory|worker|garage|sources|logs bash infra/tests/monitoring.test.sh
+# Run one case only: MONITORING_ONLY=empty|targets|alert|jobs|memory|worker|garage|sources|logs|proxy bash infra/tests/monitoring.test.sh
 # (the stack still starts; every other case is skipped). Unset runs all of them.
 only() { [[ -z "${MONITORING_ONLY:-}" || "${MONITORING_ONLY}" == "$1" ]]; }
 
@@ -48,7 +50,7 @@ bad() {
   FAILURES=$((FAILURES + 1))
 }
 stop_all() { # the stack could not start: no test can run
-  for name in "$NAME_EMPTY" "$NAME_TARGETS" "$NAME_ALERT" "$NAME_JOBS" "$NAME_MEMORY" "$NAME_WORKER" "$NAME_GARAGE" "$NAME_SOURCES" "$NAME_LOGS"; do bad "$name: $1"; done
+  for name in "$NAME_EMPTY" "$NAME_TARGETS" "$NAME_ALERT" "$NAME_JOBS" "$NAME_MEMORY" "$NAME_WORKER" "$NAME_GARAGE" "$NAME_SOURCES" "$NAME_LOGS" "$NAME_PROXY"; do bad "$name: $1"; done
   echo "monitoring: $FAILURES check(s) failed"
   exit 1
 }
@@ -503,6 +505,34 @@ else
   bad "$NAME_LOGS"
   dc logs --tail 20 loki
   dc logs --tail 20 alloy
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# PR C review 3, edge 148: a container on tsolve only (webhook-sink) cannot reach the docker socket proxy.
+proxy_test() {
+  probe <<'PY'
+import urllib.error
+for path in ("/version", "/containers/json"):
+    url = "http://docker-socket-proxy:2375" + path
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            sys.exit("     webhook-sink reached " + url + " with status " + str(response.status))
+    except urllib.error.HTTPError as error:
+        sys.exit("     webhook-sink reached " + url + " with HTTP " + str(error.code))
+    except (urllib.error.URLError, OSError):
+        pass  # no name resolution, or a refused connection or a timeout: the proxy is out of reach, as it should be
+PY
+}
+
+if ! only proxy; then
+  :
+elif ! dc ps --status running --services | tr -d '\r' | grep -qx 'docker-socket-proxy'; then
+  # positive control: an unreachable proxy that is down proves nothing
+  bad "$NAME_PROXY: the docker-socket-proxy container is not running (running: $(dc ps --status running --services | tr -d '\r' | tr '\n' ' '))"
+elif proxy_test; then
+  pass "$NAME_PROXY"
+else
+  bad "$NAME_PROXY"
 fi
 
 if [[ "$FAILURES" -ne 0 ]]; then
