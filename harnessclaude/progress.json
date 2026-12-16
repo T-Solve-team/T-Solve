@@ -668,16 +668,16 @@
         "signup-emails": "pending",
         "signup-screens": "evaluating",
         "signup-review-api": "pending",
-        "signup-review-screen": "pending",
+        "signup-review-screen": "evaluating",
         "operator-audit-trail": "in-progress"
       },
-      "lastUpdated": "2026-12-16T05:29:15.108Z",
+      "lastUpdated": "2026-12-16T06:14:51.771Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "194fa9e57a3be1e672f31800dcf8563422c08f85"
+        "default": "e2263e4a980afc1b647ccb834209682f13df15dd"
       }
     },
     "worker": {
