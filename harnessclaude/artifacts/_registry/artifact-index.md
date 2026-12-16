@@ -389,3 +389,4 @@ Master registry of all artifacts in this workspace.
 | — | session-log | identity | in-progress | artifacts/05-implementation/identity/task-14a-first-admin-creator.md |
 | — | review | identity | pass | artifacts/06-evaluation/identity/task-14a-first-admin-creator-review.md |
 | — | test-report | identity | pass | artifacts/06-evaluation/identity/task-14a-first-admin-creator-test-report.md |
+| — | session-log | platform | pending | artifacts/05-implementation/platform/task-25-platform-monitoring.md |

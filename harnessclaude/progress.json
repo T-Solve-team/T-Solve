@@ -663,25 +663,25 @@
         "operator-audit": "in-progress",
         "console-overview": "pending",
         "workspace-load-api": "pending",
-        "workspace-load-screen": "pending",
+        "workspace-load-screen": "evaluating",
         "workspace-suspend": "pending",
-        "workspace-actions-screen": "pending",
-        "operator-audit-screen": "pending",
+        "workspace-actions-screen": "evaluating",
+        "operator-audit-screen": "evaluating",
         "signup-email-code": "pending",
         "signup-submit": "pending",
         "signup-emails": "pending",
-        "signup-screens": "pending",
+        "signup-screens": "evaluating",
         "signup-review-api": "pending",
-        "signup-review-screen": "pending",
+        "signup-review-screen": "evaluating",
         "operator-audit-trail": "in-progress"
       },
-      "lastUpdated": "2026-12-14T20:08:32.276Z",
+      "lastUpdated": "2026-12-16T06:14:51.771Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "ec0e58b21b37fbe235a0d30c744552298f3588d1"
+        "default": "e2263e4a980afc1b647ccb834209682f13df15dd"
       }
     },
     "worker": {

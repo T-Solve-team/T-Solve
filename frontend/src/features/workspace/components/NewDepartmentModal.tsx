@@ -45,9 +45,8 @@ export function NewDepartmentModal({ isOpen, onClose }: NewDepartmentModalProps)
       okText="Save"
       isSubmitting={create.isPending}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      // While the save runs the popup's Cancel, Close and Escape are blocked (isSubmitting), AC-002.14.
+      onCancel={onClose}
     >
       <FormField<DepartmentFormValues>
         name="name"

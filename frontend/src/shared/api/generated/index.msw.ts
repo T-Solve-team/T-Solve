@@ -15,6 +15,7 @@ export { getProjectsMock } from './projects/projects.msw';
 export { getReviewMock } from './review/review.msw';
 export { getSearchMock } from './search/search.msw';
 export { getSessionMock } from './session/session.msw';
+export { getSignupMock } from './signup/signup.msw';
 export { getTicketsMock } from './tickets/tickets.msw';
 export { getTriageMock } from './triage/triage.msw';
 export { getUsersMock } from './users/users.msw';
