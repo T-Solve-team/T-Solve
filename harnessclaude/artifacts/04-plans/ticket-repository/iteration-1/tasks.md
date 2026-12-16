@@ -783,6 +783,6 @@ to the Project Managers, then unset it.
 **Files:**
 - Create: `T/dto/SolutionScopeCorrectionRequest.java`, `T/service/impl/SolutionScopeCorrection.java`, `T/service/impl/SolutionScopeCorrectionHandler.java`, `T/service/impl/SolutionScopeCorrectionRegistration.java`
 - Modify: `T/repository/TicketRepository.java`, `.env.example`
-- Test: `TT/assist/SolutionScopeCorrectionIT.java` (AC-011.8 with W3, W4, W5; AC-011.9 with W6 and the next issue still read; AC-011.10), `TT/service/impl/SolutionScopeCorrectionHandlerTest.java` (inactive Workspace skipped; the log holds keys and counts only), `TT/service/impl/SolutionScopeCorrectionRegistrationTest.java` (off by default; one job per active Workspace when on)
+- Test: `TT/assist/SolutionScopeCorrectionIT.java` (AC-011.8 with W3, W4, W5; AC-011.9 with W6 and the next issue still read; AC-011.10), `TT/service/impl/SolutionScopeCorrectionJobTest.java` (off by default; one job per active Workspace when on; inactive Workspace skipped; the log lists the unreadable keys)
 **Dependencies:** Task 42
 **Estimated size:** medium
