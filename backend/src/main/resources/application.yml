@@ -93,6 +93,9 @@ tsolve:
     # migrator connects as each Workspace's own user.
     owner-user: ${DB_MIGRATION_USER:}
     owner-password: ${DB_MIGRATION_PASSWORD:}
+    # What the ops runner creates Workspace databases from and names them with (non-secret defaults).
+    name-prefix: ${TENANT_DB_NAME_PREFIX:tsolve_local_ws_}
+    template: ${TENANT_DB_TEMPLATE:tsolve_template}
   # File storage (STORY-007) on Garage through the S3 API. Empty endpoint = no storage beans (see StorageConfig).
   storage:
     endpoint: ${FILE_STORAGE_ENDPOINT:}

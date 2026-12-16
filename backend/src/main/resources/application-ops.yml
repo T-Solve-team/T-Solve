@@ -1,5 +1,8 @@
 # The platform web process (ops profile) queues the first-Admin invitation for the worker process and runs no JobRunr
-# itself (AC-013.15, AC-013.17). Start fails without JOBS_DB_URL.
+# itself (AC-013.15, AC-013.17). Start fails without JOBS_DB_URL. It is a command-line run: no web server (AC-013.13).
+spring:
+  main:
+    web-application-type: none
 tsolve:
   worker:
     web-jobs-enabled: true
