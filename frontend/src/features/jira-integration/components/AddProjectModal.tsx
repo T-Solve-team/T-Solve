@@ -72,8 +72,6 @@ function checkRow(row: ReadyRow): RowErrors {
   return errors;
 }
 
-const byKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
 type AddProjectModalProps = { isOpen: boolean; onClose: () => void };
 
 /**
@@ -98,7 +96,8 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
 
   const projects = list.data?.projects ?? [];
   const names = new Map(projects.map((p) => [p.jiraProjectKey, p.name]));
-  const chosen = [...selected].sort(byKey);
+  // Code-unit order: Jira keys are upper-case ASCII (AC-009.7).
+  const chosen = [...selected].sort();
   const isTesting = chosen.some((key) => rows[key]?.phase === 'testing');
   // AC-009.15: nothing changes and nothing closes while a request runs.
   const isBusy = list.isFetching || isTesting || isSaving;
@@ -108,13 +107,9 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
     if (!isBusy) onClose();
   }
 
-  function setRow(key: string, update: (row: Row) => Row | undefined) {
-    setRows((current) => {
-      const row = current[key];
-      if (row === undefined) return current; // removed meanwhile
-      const next = update(row);
-      return next === undefined ? current : { ...current, [key]: next };
-    });
+  /** Replaces a chosen row. No row is removed while a request runs (AC-009.15), so the row is still there. */
+  function setRow(key: string, next: Row) {
+    setRows((current) => ({ ...current, [key]: next }));
   }
 
   function runTest(key: string) {
@@ -122,27 +117,19 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
     test
       .mutateAsync({ data: { jiraProjectKey: key } })
       .then((result) =>
-        setRow(key, () => ({
-          phase: 'ready',
-          test: result,
-          reviewRange: result.reviewRange,
-          errors: {},
-        })),
+        setRow(key, { phase: 'ready', test: result, reviewRange: result.reviewRange, errors: {} }),
       )
-      .catch((error: ApiError) =>
-        setRow(key, () => ({ phase: 'failed', message: messageOf(error) })),
-      );
+      .catch((error: ApiError) => setRow(key, { phase: 'failed', message: messageOf(error) }));
   }
 
+  // Next, Remove, Apply to all and Save are disabled while busy or with nothing to act on (AC-009.4, AC-009.15).
   function goToSettings() {
-    if (isBusy || selected.length === 0) return;
     setStep(1);
     // AC-009.18: a project already tested in this opening is not tested again.
     for (const key of chosen) if (rows[key] === undefined) runTest(key);
   }
 
   function remove(key: string) {
-    if (isBusy) return;
     const left = selected.filter((k) => k !== key);
     setSelected(left);
     setRows((current) => {
@@ -153,17 +140,16 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
     if (left.length === 0) setStep(0);
   }
 
+  /** Changes a row that is ready: only ready rows show the settings and take Apply to all. */
   function updateReady(key: string, change: Partial<ReadyRow>) {
-    setRow(key, (row) => (row.phase === 'ready' ? { ...row, ...change } : undefined));
+    setRows((current) => ({ ...current, [key]: { ...(current[key] as ReadyRow), ...change } }));
   }
 
   function applyToAll() {
-    if (isBusy) return;
     for (const key of readyKeys) updateReady(key, { reviewRange: rangeForAll, errors: {} });
   }
 
   async function handleSave() {
-    if (isBusy || readyKeys.length === 0) return;
     const checked: Record<string, ReadyRow> = {};
     let isValid = true;
     for (const key of readyKeys) {
@@ -180,14 +166,13 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
     const failures: Record<string, string> = {};
     // AC-009.12: one request per row, one at a time in row order.
     for (const key of readyKeys) {
-      const row = checked[key];
-      if (row === undefined) continue;
+      const row = checked[key] as ReadyRow;
       try {
         await save.mutateAsync({
           data: {
             jiraProjectKey: row.test.jiraProjectKey,
             doneStatusIds: doneStatusIdsOf(row.test),
-            reviewRange: row.reviewRange ?? 0,
+            reviewRange: row.reviewRange as number, // checked above: a whole number 1–RANGE_MAX
           },
         });
         savedKeys.push(key);
@@ -207,8 +192,7 @@ function AddProjectsPopup({ onClose }: { onClose: () => void }) {
       const next = { ...current };
       for (const key of savedKeys) delete next[key];
       for (const [key, message] of Object.entries(failures)) {
-        const row = next[key];
-        if (row?.phase === 'ready') next[key] = { ...row, saveMessage: message };
+        next[key] = { ...(next[key] as ReadyRow), saveMessage: message };
       }
       return next;
     });
