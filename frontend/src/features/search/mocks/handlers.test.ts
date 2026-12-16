@@ -7,6 +7,7 @@ import {
   TicketStatus,
   type GetTicketsParams,
   type SearchTicketsParams,
+  type TicketSearchResultPage,
 } from '@/shared/api';
 import { setDevUser } from '@/shared/auth';
 
@@ -29,10 +30,13 @@ async function searchTitles(params: SearchTicketsParams): Promise<string[]> {
 }
 
 describe('search mock handlers', () => {
-  it('AC-004.1 returns at least 25 tickets covering every status, source, Solution scope, Department and UUID id', async () => {
-    const page = await getTickets({ size: 100 });
-    const tickets = page.content;
-    expect(page.page.totalElements).toBeGreaterThanOrEqual(25);
+  it('AC-004.1 AC-004.2 AC-004.3 serves typed mock tickets, filter options, list filters/sorts/paging and search results', async () => {
+    const [allList, options] = await Promise.all([
+      getTickets({ size: 100 }),
+      getSolutionFilterOptions(),
+    ]);
+    const tickets = allList.content;
+    expect(allList.page.totalElements).toBeGreaterThanOrEqual(25);
     expect(new Set(tickets.map((t) => t.status))).toEqual(new Set(Object.values(TicketStatus)));
     expect(new Set(tickets.map((t) => t.source))).toEqual(new Set(Object.values(TicketSource)));
     expect(new Set(tickets.map((t) => t.solutionScope))).toEqual(
@@ -45,17 +49,11 @@ describe('search mock handlers', () => {
       expect(t).not.toHaveProperty('excerpt');
       expect(t).not.toHaveProperty('writer');
       expect(t).not.toHaveProperty('resolvedAt');
+      const isInReview = t.status === 'PENDING_REVIEW' || t.status === 'CHANGES_REQUESTED';
+      expect(t.reviewDueDate !== null).toBe(isInReview);
     }
     expect(new Set(tickets.map((t) => t.ticketId)).size).toBe(tickets.length);
-  });
 
-  it('AC-004.1 returns the distinct Projects and Departments of the mock tickets from filter-options, sorted by name', async () => {
-    const [page, options] = await Promise.all([
-      getTickets({ size: 100 }),
-      getSolutionFilterOptions(),
-    ]);
-    const projectIds = new Set(page.content.map((t) => t.project.projectId));
-    const departmentIds = new Set(page.content.map((t) => t.department.departmentId));
     expect(options.projects).toEqual([
       { projectId: HRHELP_ID, name: 'HRHELP' },
       { projectId: ITNET_ID, name: 'ITNET' },
@@ -65,11 +63,13 @@ describe('search mock handlers', () => {
       { departmentId: HR_ID, name: 'HR' },
       { departmentId: IT_ID, name: 'IT' },
     ]);
-    expect(new Set(options.projects.map((p) => p.projectId))).toEqual(projectIds);
-    expect(new Set(options.departments.map((d) => d.departmentId))).toEqual(departmentIds);
-  });
+    expect(new Set(options.projects.map((p) => p.projectId))).toEqual(
+      new Set(tickets.map((t) => t.project.projectId)),
+    );
+    expect(new Set(options.departments.map((d) => d.departmentId))).toEqual(
+      new Set(tickets.map((t) => t.department.departmentId)),
+    );
 
-  it('AC-004.2 filters the list by keyword, Department, Project, source, status and Solution scope', async () => {
     expect(await listIds({ keyword: 'itsup-1031' })).toEqual(['ITSUP-1031']);
     expect(await listIds({ keyword: 'PAYSLIP' })).toEqual(['HRHELP-0318']);
     expect(await listIds({ keyword: 'split tunnelling' })).toEqual(['ITSUP-1102']);
@@ -86,52 +86,46 @@ describe('search mock handlers', () => {
     const projectOnly = await getTickets({ size: 100, scope: 'PROJECT' });
     expect(projectOnly.content.length).toBeGreaterThan(0);
     expect(projectOnly.content.every((t) => t.solutionScope === 'PROJECT')).toBe(true);
-  });
 
-  it('AC-004.2 filters the list by mine for the signed-in fixture user', async () => {
     setDevUser('pm');
     const pmMine = await listIds({ mine: true });
     expect(pmMine.length).toBeGreaterThan(0);
     expect(pmMine.length).toBeLessThan(30);
-
     setDevUser('tr');
     const trMine = await listIds({ mine: true });
     expect(trMine.length).toBeGreaterThan(0);
-    expect(trMine).not.toEqual(pmMine);
     expect(trMine.some((id) => pmMine.includes(id))).toBe(false);
-  });
+    setDevUser(null);
+    expect(await listIds({ mine: true })).toEqual([]);
+    setDevUser('pm');
 
-  it('AC-004.2 sorts by updatedAt newest first by default and by every sort key', async () => {
-    const byDefault = await getTickets({ size: 100 });
-    const updated = byDefault.content.map((t) => t.updatedAt);
+    const updated = tickets.map((t) => t.updatedAt);
     expect(updated).toEqual([...updated].sort().reverse());
+    expect((await getTickets({ size: 100, sort: ['title,asc'] })).content[0]?.title).toBe(
+      'Bank account change not saved',
+    );
+    expect((await getTickets({ size: 100, sort: ['project,asc'] })).content[0]?.project.name).toBe(
+      'HRHELP',
+    );
+    expect(
+      (await getTickets({ size: 100, sort: ['reviewDueDate,asc'] })).content[0]?.reviewDueDate,
+    ).toBeNull();
+    expect(
+      (await getTickets({ size: 100, sort: ['reviewDueDate,desc'] })).content[0]?.reviewDueDate,
+    ).toBe('2026-10-05T18:03:00Z');
     expect((await listIds({ sort: ['sourceTicketId,asc'] }))[0]).toBe('HRHELP-0228');
     expect((await listIds({ sort: ['sourceTicketId,desc'] }))[0]).toBe('ITSUP-1102');
-    const byTitle = await getTickets({ size: 100, sort: ['title,asc'] });
-    expect(byTitle.content[0]?.title).toBe('Bank account change not saved');
-    const byProject = await getTickets({ size: 100, sort: ['project,asc'] });
-    expect(byProject.content[0]?.project.name).toBe('HRHELP');
-  });
+    const byUnknown = await getTickets({ size: 100, sort: ['unknown,asc'] });
+    expect(byUnknown.content.map((t) => t.updatedAt)).toEqual([...updated].reverse());
 
-  it('AC-004.2 pages the list and reads a negative page or size as the first page of 20 (BUG-062)', async () => {
-    const second = await getTickets({ page: 1, size: 20 });
-    expect(second.content).toHaveLength(10);
-    expect(second.page).toEqual({ size: 20, number: 1, totalElements: 30, totalPages: 2 });
+    // Negative page or size falls back to the first page of 20 (BUG-062).
+    const secondPage = await getTickets({ page: 1, size: 20 });
+    expect(secondPage.content).toHaveLength(10);
+    expect(secondPage.page).toEqual({ size: 20, number: 1, totalElements: 30, totalPages: 2 });
+    const clampedList = await getTickets({ page: -1, size: -5 });
+    expect(clampedList.content).toHaveLength(20);
+    expect(clampedList.page).toEqual({ size: 20, number: 0, totalElements: 30, totalPages: 2 });
 
-    const first = await getTickets({ page: -1, size: -5 });
-    expect(first.content).toHaveLength(20);
-    expect(first.page).toEqual({ size: 20, number: 0, totalElements: 30, totalPages: 2 });
-  });
-
-  it('AC-004.2 returns a review due date only for Pending review and Changes requested tickets', async () => {
-    const page = await getTickets({ size: 100 });
-    for (const t of page.content) {
-      const isInReview = t.status === 'PENDING_REVIEW' || t.status === 'CHANGES_REQUESTED';
-      expect(t.reviewDueDate !== null).toBe(isInReview);
-    }
-  });
-
-  it('AC-004.3 returns only Published and Needs update tickets whose title or Solution text contains q, in any case', async () => {
     expect(await searchTitles({ q: 'VPN' })).toEqual([
       'VPN disconnects every 10 minutes on home Wi-Fi',
       'VPN cannot connect after the Windows update',
@@ -143,15 +137,12 @@ describe('search mock handlers', () => {
     expect(await searchTitles({ q: 'FRAGMENTATION' })).toEqual([
       'Remote desktop over VPN is very slow',
     ]);
-    // Pending review ticket in the list is never returned by search.
     expect(await searchTitles({ q: 'payslip' })).toEqual([]);
     expect(await searchTitles({ q: 'zzz' })).toEqual([]);
-  });
 
-  it('AC-004.3 returns typed results with UUID ids, null helpfulRate on at least one and at least one Needs update ticket', async () => {
-    const page = await searchTickets({ q: 'e', size: 100 });
-    expect(page.page.totalElements).toBe(15);
-    for (const t of page.content) {
+    const allSearch = await searchTickets({ q: 'e', size: 100 });
+    expect(allSearch.page.totalElements).toBe(15);
+    for (const t of allSearch.content) {
       expect(t.ticketId).toMatch(UUID);
       expect(['PUBLISHED', 'NEEDS_UPDATE']).toContain(t.status);
       expect(Object.values(SolutionScope)).toContain(t.solutionScope);
@@ -162,14 +153,12 @@ describe('search mock handlers', () => {
       expect(t).not.toHaveProperty('reviewDueDate');
       expect(t).not.toHaveProperty('updatedAt');
     }
-    const rates = page.content.map((t) => t.helpfulRate);
+    const rates = allSearch.content.map((t) => t.helpfulRate);
     expect(rates.filter((r) => r === null).length).toBeGreaterThanOrEqual(1);
     expect(rates).toContain(0);
-    expect(page.content.some((t) => t.status === 'NEEDS_UPDATE')).toBe(true);
-    expect(page.content.some((t) => t.status === 'PUBLISHED')).toBe(true);
-  });
+    expect(allSearch.content.some((t) => t.status === 'NEEDS_UPDATE')).toBe(true);
+    expect(allSearch.content.some((t) => t.status === 'PUBLISHED')).toBe(true);
 
-  it('AC-004.3 filters search results by Department, Project, source, status, scope, mine and Resolved date range', async () => {
     expect(await searchTitles({ q: 'e', departmentId: HR_ID, source: 'MANUAL' })).toEqual([
       'Cannot download tax statement',
     ]);
@@ -188,13 +177,13 @@ describe('search mock handlers', () => {
     expect(needsUpdate.content.every((t) => t.status === 'NEEDS_UPDATE')).toBe(true);
 
     setDevUser('tr');
-    const trMine = await searchTitles({ q: 'e', mine: true });
-    expect(trMine.length).toBeGreaterThan(0);
-    expect(trMine.length).toBeLessThan(14);
+    const trSearchMine = await searchTitles({ q: 'e', mine: true });
+    expect(trSearchMine.length).toBeGreaterThan(0);
+    expect(trSearchMine.length).toBeLessThan(allSearch.page.totalElements);
     setDevUser('pm');
-    const pmMine = await searchTitles({ q: 'e', mine: true });
-    expect(pmMine.length).toBeGreaterThan(0);
-    expect(pmMine.some((title) => trMine.includes(title))).toBe(false);
+    const pmSearchMine = await searchTitles({ q: 'e', mine: true });
+    expect(pmSearchMine.length).toBeGreaterThan(0);
+    expect(pmSearchMine.some((title) => trSearchMine.includes(title))).toBe(false);
 
     expect(
       await searchTitles({ q: 'vpn', resolvedFrom: '2026-09-15', resolvedTo: '2026-09-29' }),
@@ -208,15 +197,16 @@ describe('search mock handlers', () => {
     expect(await searchTitles({ q: 'vpn', resolvedTo: '2026-09-15' })).toEqual([
       'Remote desktop over VPN is very slow',
     ]);
-  });
 
-  it('AC-004.3 pages search results and reads a negative page or size as the first page of 20 (BUG-062)', async () => {
-    const second = await searchTickets({ q: 'e', page: 1, size: 10 });
-    expect(second.content).toHaveLength(5);
-    expect(second.page).toEqual({ size: 10, number: 1, totalElements: 15, totalPages: 2 });
+    const noQueryResponse = await fetch('/api/v1/search/tickets');
+    const noQuery = (await noQueryResponse.json()) as TicketSearchResultPage;
+    expect(noQuery.page.totalElements).toBe(15);
 
-    const first = await searchTickets({ q: 'e', page: -1, size: -5 });
-    expect(first.content).toHaveLength(15);
-    expect(first.page).toEqual({ size: 20, number: 0, totalElements: 15, totalPages: 1 });
+    const secondSearch = await searchTickets({ q: 'e', page: 1, size: 10 });
+    expect(secondSearch.content).toHaveLength(5);
+    expect(secondSearch.page).toEqual({ size: 10, number: 1, totalElements: 15, totalPages: 2 });
+    const clampedSearch = await searchTickets({ q: 'e', page: -1, size: -5 });
+    expect(clampedSearch.content).toHaveLength(15);
+    expect(clampedSearch.page).toEqual({ size: 20, number: 0, totalElements: 15, totalPages: 1 });
   });
 });
