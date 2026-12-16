@@ -99,16 +99,14 @@ public class OpsRunner implements ApplicationRunner {
             }
             return 0;
         } catch (WorkspaceRuleException refusal) {
-            LOG.error("Refused: {}", refusal.getRule());
+            LOG.error("Refused: {}{}", refusal.getRule(), undoNote(refusal, ""));
         } catch (IllegalStateException failure) {
             // Only the step: the message and cause of a failed step can name an email or a connection.
             Matcher step = STEP.matcher(String.valueOf(failure.getMessage()));
             LOG.error(
                     "Provisioning failed at step {}.{}",
                     step.find() ? step.group(1) : "unknown",
-                    failure.getSuppressed().length == 0
-                            ? " Everything was undone."
-                            : " The undo also failed: look for a database that is not in the Registry.");
+                    undoNote(failure, " Everything was undone."));
         } catch (RuntimeException failure) {
             LOG.error("The command failed: {}", failure.getClass().getSimpleName());
         }
@@ -128,6 +126,13 @@ public class OpsRunner implements ApplicationRunner {
             }
         }
         return options;
+    }
+
+    /** The note for an undo that failed too (suppressed exceptions), else {@code whenClean}. Fixed text only. */
+    private static String undoNote(Throwable failure, String whenClean) {
+        return failure.getSuppressed().length == 0
+                ? whenClean
+                : " The undo also failed: look for a database that is not in the Registry.";
     }
 
     private int usage() {
