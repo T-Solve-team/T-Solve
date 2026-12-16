@@ -16,7 +16,8 @@
       "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
       "fieldConfig": {
         "defaults": {
-          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+          "noValue": "DOWN",
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }, { "type": "special", "options": { "match": "null+nan", "result": { "text": "DOWN", "color": "red" } } }]
         },
         "overrides": []
       },
@@ -30,7 +31,8 @@
       "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
       "fieldConfig": {
         "defaults": {
-          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+          "noValue": "DOWN",
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }, { "type": "special", "options": { "match": "null+nan", "result": { "text": "DOWN", "color": "red" } } }]
         },
         "overrides": []
       },
@@ -44,7 +46,8 @@
       "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
       "fieldConfig": {
         "defaults": {
-          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+          "noValue": "DOWN",
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }, { "type": "special", "options": { "match": "null+nan", "result": { "text": "DOWN", "color": "red" } } }]
         },
         "overrides": []
       },
@@ -58,7 +61,8 @@
       "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
       "fieldConfig": {
         "defaults": {
-          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+          "noValue": "DOWN",
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }, { "type": "special", "options": { "match": "null+nan", "result": { "text": "DOWN", "color": "red" } } }]
         },
         "overrides": []
       },
@@ -72,7 +76,8 @@
       "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
       "fieldConfig": {
         "defaults": {
-          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+          "noValue": "DOWN",
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }, { "type": "special", "options": { "match": "null+nan", "result": { "text": "DOWN", "color": "red" } } }]
         },
         "overrides": []
       },
@@ -86,7 +91,8 @@
       "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
       "fieldConfig": {
         "defaults": {
-          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }]
+          "noValue": "DOWN",
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }, { "type": "special", "options": { "match": "null+nan", "result": { "text": "DOWN", "color": "red" } } }]
         },
         "overrides": []
       },
