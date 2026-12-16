@@ -79,6 +79,37 @@ services:
       timeout: 3s
       retries: 10
 
+  # One-off Workspace operations, run only through infra/ops/workspace.sh (profile-gated, so `up` never starts it).
+  ops:
+    profiles: ["ops"]
+    build:
+      context: ./backend
+    image: tsolve-backend:local
+    env_file:
+      - ${TSOLVE_ENV_FILE:-.env}
+    environment:
+      SPRING_PROFILES_ACTIVE: ops
+      # .env holds the addresses of a host-run backend; inside Docker the services have their own names
+      DB_HOST: db
+      DB_PORT: "5432"
+      TENANT_DB_HOST: db
+      TENANT_DB_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      JOBS_DB_URL: jdbc:postgresql://db:5432/${JOBS_DB_NAME:-tsolve_local_jobs}
+      REGISTRY_DB_URL: jdbc:postgresql://db:5432/${REGISTRY_DB_NAME:-tsolve_local_registry}
+      # Blank = no Keycloak provisioning: the container cannot reach the local Keycloak at http://localhost:8180
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ""
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+    depends_on:
+      db:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+
   # S3-compatible file storage, one node. The S3 port is published only by compose.host-dev.yml.
   garage:
     image: dxflrs/garage:v2.5.0

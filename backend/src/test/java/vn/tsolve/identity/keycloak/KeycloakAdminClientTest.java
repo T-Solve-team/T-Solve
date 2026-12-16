@@ -20,6 +20,7 @@ import static org.mockito.Mockito.mock;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.MappingBuilder;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
@@ -27,6 +28,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner.ProvisionedObjects;
 
 /** The Admin API client and the adapter's lookups against a fake Keycloak (WireMock, no Docker). */
@@ -165,6 +168,46 @@ class KeycloakAdminClientTest {
                 1,
                 postRequestedFor(urlPathEqualTo(ADMIN + "/identity-provider/instances"))
                         .withRequestBody(matchingJsonPath("$.config[?(@.prompt == 'select_account')]")));
+    }
+
+    /** Bound as Spring binds them, so the setting's name is part of the test. */
+    private static KeycloakProvisioningProperties bound(String baseUrl, String adminBaseUrl) {
+        Map<String, String> values = Map.of(
+                "p.base-url", baseUrl,
+                "p.admin-base-url", adminBaseUrl,
+                "p.realm", "tsolve",
+                "p.admin-client-secret", SECRET,
+                "p.google-client-id", "google-id",
+                "p.google-client-secret", "google-secret",
+                "p.site-origin-template", "http://{slug}.localhost:8080");
+        return new Binder(new MapConfigurationPropertySource(values))
+                .bind("p", KeycloakProvisioningProperties.class)
+                .get();
+    }
+
+    @Test
+    @DisplayName("BUG-488 AC-013.22 with an admin base URL the token and the Admin API are called there, not publicly")
+    void callsTheAdminBaseUrl_BUG_488() {
+        stubToken();
+        stubJson(get(urlPathMatching(ADMIN + "/clients.*")), WEB_CLIENT_JSON);
+
+        // nothing listens on the public origin, as staging's Caddy serves no /admin there
+        new KeycloakAdminClient(bound("http://localhost:1", keycloak.baseUrl())).readWebClientUris();
+
+        keycloak.verify(1, postRequestedFor(urlPathEqualTo(TOKEN_PATH)));
+        keycloak.verify(1, getRequestedFor(urlPathMatching(ADMIN + "/clients.*")));
+    }
+
+    @Test
+    @DisplayName("BUG-488 plain http is allowed for a one-label admin host only; the public origin stays https")
+    void plainHttpOnlyInsideTheStack_BUG_488() {
+        assertThat(bound("https://login.example.test", "http://keycloak:8080")).isNotNull();
+        assertThatThrownBy(() -> bound("https://login.example.test", "http://login.example.test"))
+                .rootCause()
+                .hasMessageContaining("KEYCLOAK_ADMIN_BASE_URL");
+        assertThatThrownBy(() -> bound("http://keycloak:8080", ""))
+                .rootCause()
+                .hasMessageContaining("TSOLVE_LOGIN_ORIGIN");
     }
 
     // ---- S4: the IdP is found through the Organization, never by scanning every IdP ----
