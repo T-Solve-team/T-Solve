@@ -2,7 +2,7 @@ import type { RouteObject } from 'react-router';
 
 /**
  * Routes of the Platform Console host (`admin.<domain>`), owned by the "platform-console" feature. A plain
- * react-router tree inside the Console layout: Overview, Workspaces and Operator Audit.
+ * react-router tree inside the Console layout: Overview, Workspaces, Sign-ups and Operator Audit.
  */
 export const platformConsoleRoutes: RouteObject[] = [
   {
@@ -25,6 +25,14 @@ export const platformConsoleRoutes: RouteObject[] = [
         lazy: async () => {
           const { WorkspacesPage } = await import('./pages/WorkspacesPage');
           return { Component: WorkspacesPage };
+        },
+      },
+      {
+        path: 'signups',
+        handle: { title: 'Sign-ups' },
+        lazy: async () => {
+          const { SignupsPage } = await import('./pages/SignupsPage');
+          return { Component: SignupsPage };
         },
       },
       {

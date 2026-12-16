@@ -10,6 +10,9 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
+| 2026-12-16 | STORY-011 | **AC-011.2 names its scope (platform-console KAN-536).** It covers the ids that choose the Workspace of a request; the Console API and the sign-up API, which bind no Workspace, are left out by name (the guideline test already left the Console out, decision Q10). No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
+| 2026-12-16 | STORY-006 | **Sign-up messages in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG125, MSG126, MSG138 and MSG139, shown under the site name and email of the sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-15 | STORY-006 | **Console messages in the catalog (platform-console KAN-555).** AC-006.1 no longer leaves out MSG129 to MSG132 and MSG140: the Console's Suspend / Reactivate dialogs and Resend invitation show them. The other Platform Console codes stay out. No criterion added or removed | User, 2026-12-15 (KAN-555); fe-foundation owner Hiếu to be told |
 | 2026-12-01 | STORY-005 | **2.3 Department Detail is a popup (workspace KAN-493).** AC-005.1 drops the 2.3 row; AC-005.2 adds the popup 2.3 Department Detail (no path of its own; it is kept as `?department=<id>` on 2.2) | User, 2026-12-01 (KAN-493) |
 | 2026-12-01 | STORY-004, STORY-005 | **Jira Integration for Project Managers only; Triage History hidden (KAN-491).** AC-004.1: the Admin menu drops Jira Integration. AC-005.1: 3.1 Jira Integration allows Project Manager only. Add AC-004.5: Triage History is temporarily hidden for every Role — no menu item and no `/triage-history` route (the not-found page), so no Triage History request; the 10.1 row of AC-005.1 and the Triage History item of AC-004.1 apply again once it is shown. Frontend only: the backend and the API contract do not change | User, 2026-12-01 (KAN-491) |
@@ -179,9 +182,9 @@ owner: BA
 - Acceptance:
   - AC-006.1: THE catalog SHALL hold every code of Report3 System_Messages with its exact text, except the codes
     whose type is "Inline (tracker panel)", "Toast (tracker panel)", "Banner (tracker panel)" or "Tracker comment"
-    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG125 to MSG128, MSG133
-    and MSG135 to MSG139 (UC-54 to UC-56, module `platform-console`; MSG129 to MSG132 and MSG140 are held, the
-    Console screens use them), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
+    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG127, MSG133 and
+    MSG135 to MSG137 (UC-54 to UC-56, module `platform-console`; MSG125, MSG126, MSG128 to MSG132 and MSG138 to
+    MSG140 are held, the Console and sign-up screens use them), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
     (replaced by the Hand Over popup, D3); MSG117 holds the text set by identity KAN-362, "`{space_name}` already has
     the maximum of 3 Knowledge Managers.", instead of the Report3 text.
   - AC-006.2: THE catalog SHALL give each code the type of its Report3 type: "Red text below the field" and "Red text
@@ -274,7 +277,10 @@ owner: BA
   - AC-011.1: THE web app SHALL send every API request to its own origin as a relative `/api/v1/…` path, so that
     the host name of the Workspace site decides the Workspace (GBR-37).
   - AC-011.2: THE web app SHALL send no Workspace id, site name or Google domain in any API path, query, header or
-    body, and SHALL have no setting that sends API requests to another host (`VITE_API_BASE_URL` is removed).
+    body that chooses the Workspace a request works in, and SHALL have no setting that sends API requests to another
+    host (`VITE_API_BASE_URL` is removed). The Platform Console API `/api/v1/console/**` and the sign-up API
+    `/api/v1/signups/**` bind no Workspace (platform-console AC-011.1, AC-011.2; platform AC-002.26): there a Workspace
+    id is the Workspace an Operator acts on and a site name is the one a company asks for, so they are left out.
   - AC-011.3: IF any API response has the code MSG119, THEN THE web app SHALL show a full page with MSG119 in
     place of every screen of the Workspace app, Login included, with no menu, no user menu and no Try again.
   - AC-011.4: IF any API response has the code MSG120, THEN THE web app SHALL show a full page with MSG120 in

@@ -1,4 +1,4 @@
-import type { OperatorAuditEntry, WorkspaceLoadRow } from '@/shared/api';
+import type { OperatorAuditEntry, SignupReview, WorkspaceLoadRow } from '@/shared/api';
 
 export const ACME_WORKSPACE = '3f6c2a10-0d6a-4b5e-9f1e-6b2a8c1d0a01';
 export const GLOBEX_WORKSPACE = '3f6c2a10-0d6a-4b5e-9f1e-6b2a8c1d0a02';
@@ -170,3 +170,59 @@ export const WORKSPACE_LOAD: readonly WorkspaceLoadRow[] = [
     flags: [],
   },
 ];
+
+export const SIGNUP_IDS = {
+  hooli: '9b1c2d3e-0000-4000-8000-000000000001',
+  initech: '9b1c2d3e-0000-4000-8000-000000000002',
+  pied: '9b1c2d3e-0000-4000-8000-000000000003',
+  taken: '9b1c2d3e-0000-4000-8000-000000000004',
+  done: '9b1c2d3e-0000-4000-8000-000000000005',
+  gone: '9b1c2d3e-0000-4000-8000-000000000006',
+} as const;
+
+const signup = (
+  id: string,
+  companyName: string,
+  siteName: string,
+  createdAt: string,
+  extra: Partial<SignupReview> = {},
+): SignupReview => ({
+  signupId: id,
+  companyName,
+  siteName,
+  googleDomain: `${siteName}.com`,
+  email: `admin@${siteName}.com`,
+  createdAt,
+  status: 'PENDING_APPROVAL',
+  version: 1,
+  mxNotGoogle: false,
+  actedBy: null,
+  actedAt: null,
+  rejectReason: null,
+  ...extra,
+});
+
+/** The Sign-ups the review mock starts with: three to review, one being approved, two decided. */
+export function seedSignups(): SignupReview[] {
+  return [
+    signup(SIGNUP_IDS.hooli, 'Hooli', 'hooli', '2026-12-14T03:00:00Z'),
+    signup(SIGNUP_IDS.initech, 'Initech', 'initech', '2026-12-14T04:00:00Z', { mxNotGoogle: true }),
+    signup(SIGNUP_IDS.pied, 'Pied Piper', 'piedpiper', '2026-12-14T05:00:00Z', {
+      status: 'PROVISIONING',
+      actedBy: 'minh.operator@tsolve.io.vn',
+      actedAt: '2026-12-15T02:00:00Z',
+    }),
+    signup(SIGNUP_IDS.taken, 'Acme Again', 'acme', '2026-12-14T06:00:00Z'),
+    signup(SIGNUP_IDS.done, 'Vandelay', 'vandelay', '2026-12-10T03:00:00Z', {
+      status: 'APPROVED',
+      actedBy: 'lan.operator@tsolve.io.vn',
+      actedAt: '2026-12-11T03:00:00Z',
+    }),
+    signup(SIGNUP_IDS.gone, 'Gmail Shop', 'gmailshop', '2026-12-09T03:00:00Z', {
+      status: 'REJECTED',
+      actedBy: 'lan.operator@tsolve.io.vn',
+      actedAt: '2026-12-09T05:00:00Z',
+      rejectReason: 'Not a company domain.',
+    }),
+  ];
+}

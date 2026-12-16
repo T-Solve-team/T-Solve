@@ -181,9 +181,10 @@
         "assignable-accounts-read": "passing",
         "jira-sync-request-run": "passing",
         "jira-sync-finished-event": "passing",
-        "department-names-read": "passing"
+        "department-names-read": "passing",
+        "first-admin-creator": "evaluating"
       },
-      "lastUpdated": "2026-12-14T13:54:20.810Z",
+      "lastUpdated": "2026-12-16T02:40:44.525Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -670,18 +671,18 @@
         "signup-email-code": "pending",
         "signup-submit": "pending",
         "signup-emails": "pending",
-        "signup-screens": "pending",
+        "signup-screens": "evaluating",
         "signup-review-api": "pending",
-        "signup-review-screen": "pending",
+        "signup-review-screen": "evaluating",
         "operator-audit-trail": "in-progress"
       },
-      "lastUpdated": "2026-12-16T03:41:30.600Z",
+      "lastUpdated": "2026-12-16T06:14:51.771Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "55a33595c6ed1fa62b1918de7a48d0a6bea02b04"
+        "default": "e2263e4a980afc1b647ccb834209682f13df15dd"
       }
     },
     "worker": {

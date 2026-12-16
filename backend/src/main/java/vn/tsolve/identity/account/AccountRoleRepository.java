@@ -1,6 +1,7 @@
 package vn.tsolve.identity.account;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,5 +29,14 @@ public class AccountRoleRepository {
                         Role.valueOf(rs.getString("role")),
                         rs.getObject("assigned_at", Timestamp.class).toInstant()),
                 userId);
+    }
+
+    /** Writes one {@code user_role} row; it joins the caller's transaction on the same database. */
+    public void insert(UUID userId, Role role, Instant assignedAt) {
+        jdbc.update(
+                "INSERT INTO user_role (user_id, role, assigned_at) VALUES (?, ?, ?)",
+                userId,
+                role.name(),
+                Timestamp.from(assignedAt));
     }
 }

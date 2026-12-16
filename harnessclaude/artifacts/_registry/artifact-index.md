@@ -386,4 +386,7 @@ Master registry of all artifacts in this workspace.
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-8a-invitation-job-queue-review.md |
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-8b-invitation-email.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-8b-invitation-email-review.md |
+| — | session-log | identity | in-progress | artifacts/05-implementation/identity/task-14a-first-admin-creator.md |
+| — | review | identity | pass | artifacts/06-evaluation/identity/task-14a-first-admin-creator-review.md |
+| — | test-report | identity | pass | artifacts/06-evaluation/identity/task-14a-first-admin-creator-test-report.md |
 | — | session-log | platform | pending | artifacts/05-implementation/platform/task-25-platform-monitoring.md |

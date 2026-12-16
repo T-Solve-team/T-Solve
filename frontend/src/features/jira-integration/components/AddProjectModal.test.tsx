@@ -59,14 +59,11 @@ async function settled(dialog: HTMLElement) {
 }
 
 describe('Add projects popup', () => {
-  it('AC-009.1 opens at Choose projects and sends one list request', async () => {
-    const { dialog, spy } = await renderPopup();
+  it('AC-009.1 AC-009.2 AC-009.4 AC-009.17 opens at Choose projects with one list request, disables the linked projects and enables Next only with a selection', async () => {
+    const { user, dialog, spy } = await renderPopup();
     expect(within(dialog).getByText('Choose projects')).toBeInTheDocument();
     expect(spy.lists).toBe(1);
-  });
-
-  it('AC-009.2 lists the projects with their state and disables the linked ones', async () => {
-    const { dialog } = await renderPopup();
+    expect(within(dialog).queryByRole('textbox', { name: 'Project key' })).not.toBeInTheDocument();
     const table = within(dialog).getByRole('table', { name: 'Jira projects' });
     const headers = within(table)
       .getAllByRole('columnheader')
@@ -78,10 +75,15 @@ describe('Add projects popup', () => {
     expect(select(dialog, 'OPS')).toBeDisabled();
     expect(select(dialog, 'SUP')).toBeDisabled();
     expect(select(dialog, 'OLD')).toBeEnabled();
-    expect(select(dialog, 'HR')).toBeEnabled();
+    expect(within(dialog).getByText('0 selected')).toBeInTheDocument();
+    expect(button(dialog, 'Next')).toBeDisabled();
+    await user.click(select(dialog, 'HR'));
+    await user.click(select(dialog, 'NEW'));
+    expect(within(dialog).getByText('2 selected')).toBeInTheDocument();
+    expect(button(dialog, 'Next (2)')).toBeEnabled();
   });
 
-  it('AC-009.3 filters by key or name ignoring case, keeps the selection and shows MSG04 for no match', async () => {
+  it('AC-009.3 filters by key or name ignoring case, keeps the selection, shows MSG04 for no match and selects every shown row from the header', async () => {
     const { user, dialog } = await renderPopup();
     await user.click(select(dialog, 'NEW'));
     const search = within(dialog).getByRole('searchbox', { name: 'Search' });
@@ -93,27 +95,13 @@ describe('Add projects popup', () => {
     expect(within(dialog).getByText(msg('MSG04'))).toBeInTheDocument();
     await user.clear(search);
     expect(select(dialog, 'NEW')).toBeChecked();
-  });
-
-  it('AC-009.3 the header checkbox selects every selectable row shown', async () => {
-    const { user, dialog } = await renderPopup();
-    const table = within(dialog).getByRole('table', { name: 'Jira projects' });
-    const [all] = within(table).getAllByRole('checkbox');
-    if (all === undefined) throw new Error('no header checkbox');
-    await user.click(all);
+    const [all] = within(within(dialog).getByRole('table', { name: 'Jira projects' })).getAllByRole(
+      'checkbox',
+    );
+    await user.click(all as HTMLElement);
     for (const key of ['HR', 'MISSING', 'NEW', 'OLD']) expect(select(dialog, key)).toBeChecked();
     expect(select(dialog, 'OPS')).not.toBeChecked();
     expect(within(dialog).getByText('4 selected')).toBeInTheDocument();
-  });
-
-  it('AC-009.4 shows the count and enables Next only with a selection', async () => {
-    const { user, dialog } = await renderPopup();
-    expect(within(dialog).getByText('0 selected')).toBeInTheDocument();
-    expect(button(dialog, 'Next')).toBeDisabled();
-    await user.click(select(dialog, 'HR'));
-    await user.click(select(dialog, 'NEW'));
-    expect(within(dialog).getByText('2 selected')).toBeInTheDocument();
-    expect(button(dialog, 'Next (2)')).toBeEnabled();
   });
 
   it('AC-009.5 shows the error of the list with Try again', async () => {
@@ -131,7 +119,7 @@ describe('Add projects popup', () => {
     ).toBeInTheDocument();
   });
 
-  it('AC-009.6 AC-009.7 tests each chosen project and shows its settings in key order', async () => {
+  it('AC-009.6 AC-009.7 tests each chosen project and shows its settings in key order, with the Review deadline help and no Done statuses (KAN-496)', async () => {
     const { user, dialog, spy } = await renderPopup();
     await choose(user, dialog, 'OLD', 'HR');
     expect(within(dialog).getByText('Settings')).toBeInTheDocument();
@@ -151,6 +139,14 @@ describe('Add projects popup', () => {
     expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of HR' })).toHaveValue(
       '3',
     );
+    expect(within(dialog).getAllByText('Review deadline (days)').length).toBeGreaterThan(0);
+    expect(
+      within(dialog).getByText(
+        'Days the Project Manager has to review a Solution before the ticket expires.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText('Done statuses')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
   });
 
   it('AC-009.8 shows the message of a failed test on its row and leaves it out of Save', async () => {
@@ -161,48 +157,29 @@ describe('Add projects popup', () => {
     expect(button(dialog, 'Save 1 projects')).toBeEnabled();
   });
 
-  it('AC-009.9 Apply to all copies the Review deadline into every row', async () => {
-    const { user, dialog } = await renderPopup();
+  it('AC-009.9 AC-009.10 AC-009.18 applies a deadline to all, keeps the selection on Back without testing again, and removes rows back to step 1', async () => {
+    const { user, dialog, spy } = await renderPopup();
     await choose(user, dialog, 'HR', 'NEW');
     await settled(dialog);
     const forAll = within(dialog).getByRole('spinbutton', { name: 'Review deadline for all' });
     await user.clear(forAll);
     await user.type(forAll, '9');
     await user.click(button(dialog, 'Apply to all'));
-    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of HR' })).toHaveValue(
-      '9',
-    );
-    expect(within(dialog).getByRole('spinbutton', { name: 'Review deadline of NEW' })).toHaveValue(
-      '9',
-    );
-  });
-
-  it('AC-009.10 removes a row, returns to step 1 after the last, and Back keeps the selection', async () => {
-    const { user, dialog } = await renderPopup();
-    await choose(user, dialog, 'HR', 'NEW');
-    await settled(dialog);
+    for (const key of ['HR', 'NEW']) {
+      expect(
+        within(dialog).getByRole('spinbutton', { name: `Review deadline of ${key}` }),
+      ).toHaveValue('9');
+    }
     await user.click(button(dialog, 'Back'));
     expect(select(dialog, 'HR')).toBeChecked();
     expect(select(dialog, 'NEW')).toBeChecked();
     await user.click(button(dialog, 'Next (2)'));
+    await settled(dialog);
+    expect([...spy.tests].sort()).toEqual(['HR', 'NEW']);
     await user.click(button(dialog, 'Remove HR'));
     expect(within(dialog).queryByRole('button', { name: 'Remove HR' })).not.toBeInTheDocument();
     await user.click(button(dialog, 'Remove NEW'));
     expect(within(dialog).getByText('0 selected')).toBeInTheDocument();
-  });
-
-  it('AC-009.7 shows the Review deadline with its help text and no Done statuses field (KAN-496)', async () => {
-    const { user, dialog } = await renderPopup();
-    await choose(user, dialog, 'HR');
-    await settled(dialog);
-    expect(within(dialog).getAllByText('Review deadline (days)').length).toBeGreaterThan(0);
-    expect(
-      within(dialog).getByText(
-        'Days the Project Manager has to review a Solution before the ticket expires.',
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).queryByText('Done statuses')).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
   });
 
   it('AC-009.11 checks the Review deadline before any Save request', async () => {
@@ -325,9 +302,8 @@ describe('Add projects popup', () => {
     await settled(dialog);
   });
 
-  it('AC-009.16 AC-009.17 reopens empty after an idle Cancel and has no Project key field', async () => {
+  it('AC-009.16 reopens empty after an idle Cancel', async () => {
     const { user, dialog } = await renderPopup();
-    expect(within(dialog).queryByRole('textbox', { name: 'Project key' })).not.toBeInTheDocument();
     await user.click(select(dialog, 'HR'));
     await user.click(button(dialog, 'Cancel'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -336,15 +312,5 @@ describe('Add projects popup', () => {
     await within(again).findByRole('checkbox', { name: 'Select HR' }, { timeout: 5000 });
     expect(within(again).getByText('0 selected')).toBeInTheDocument();
     expect(select(again, 'HR')).not.toBeChecked();
-  });
-
-  it('AC-009.18 does not test a project again after Back and Next', async () => {
-    const { user, dialog, spy } = await renderPopup();
-    await choose(user, dialog, 'HR');
-    await settled(dialog);
-    await user.click(button(dialog, 'Back'));
-    await user.click(button(dialog, 'Next (1)'));
-    await settled(dialog);
-    expect(spy.tests).toEqual(['HR']);
   });
 });

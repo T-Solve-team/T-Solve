@@ -5,6 +5,7 @@ import styles from './ConsoleLayout.module.css';
 const MENU = [
   { path: '/', label: 'Overview' },
   { path: '/workspaces', label: 'Workspaces' },
+  { path: '/signups', label: 'Sign-ups' },
   { path: '/audit', label: 'Operator Audit' },
 ];
 

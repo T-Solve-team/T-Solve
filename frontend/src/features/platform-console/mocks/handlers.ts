@@ -3,12 +3,27 @@ import type {
   ConsoleOverview,
   InvitationResent,
   OperatorAuditEntryPage,
+  SignupApproved,
+  SignupApproveRequest,
+  SignupRejectRequest,
+  SignupReview,
+  SignupReviewPage,
   WorkspaceActionRequest,
   WorkspaceActionResult,
   WorkspaceLoadList,
 } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
-import { OPERATOR_AUDIT, WORKSPACE_LOAD } from './data';
+import { OPERATOR_AUDIT, seedSignups, WORKSPACE_LOAD } from './data';
+
+let signups: SignupReview[] = seedSignups();
+const OPERATOR = 'lan.operator@tsolve.io.vn';
+
+/** 409 of a Sign-up decided or claimed meanwhile (AC-004.4). */
+function decided(row: SignupReview) {
+  return problem(409, undefined, {
+    params: { status: row.status, operator: String(row.actedBy), at: String(row.actedAt) },
+  });
+}
 
 function integer(value: string | null, fallback: number): number {
   const number = Number(value);
@@ -27,7 +42,7 @@ export const handlers: HttpHandler[] = [
       suspended: WORKSPACE_LOAD.filter((row) => row.status === 'SUSPENDED').length,
       failing: WORKSPACE_LOAD.filter((row) => row.flags.some((flag) => flag.kind === 'FAILING'))
         .length,
-      pendingSignups: 2,
+      pendingSignups: signups.filter((row) => row.status === 'PENDING_APPROVAL').length,
     });
   }),
   // Filter and search like the backend; a sort param orders by that field, nulls last (AC-007.5, AC-007.6).
@@ -107,6 +122,74 @@ export const handlers: HttpHandler[] = [
       return HttpResponse.json<InvitationResent>({ email: `admin@${row.googleDomain}` });
     },
   ),
+  // Sign-up review: OPEN oldest first, HISTORY newest first; approve and reject check status and version.
+  http.get('*/api/v1/console/signups', async ({ request }) => {
+    await delay(MOCK_DELAY_MS);
+    const params = new URL(request.url).searchParams;
+    const open = params.get('view') !== 'HISTORY';
+    const page = integer(params.get('page'), 0);
+    const size = integer(params.get('size'), 20);
+    const rows = signups
+      .filter((row) =>
+        open
+          ? row.status === 'PENDING_APPROVAL' || row.status === 'PROVISIONING'
+          : row.status === 'APPROVED' || row.status === 'REJECTED',
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) * (open ? 1 : -1));
+    return HttpResponse.json<SignupReviewPage>({
+      content: rows.slice(page * size, (page + 1) * size),
+      page: {
+        size,
+        number: page,
+        totalElements: rows.length,
+        totalPages: Math.ceil(rows.length / size),
+      },
+    });
+  }),
+  http.post<{ signupId: string }>(
+    '*/api/v1/console/signups/:signupId/approve',
+    async ({ params, request }) => {
+      await delay(MOCK_DELAY_MS);
+      const row = signups.find((item) => item.signupId === params.signupId);
+      if (!row) return problem(404, 'MSG04');
+      const { version } = (await request.json()) as SignupApproveRequest;
+      if (row.status !== 'PENDING_APPROVAL' || row.version !== version) return decided(row);
+      // The site name of an existing Workspace: create fails and is undone (AC-004.5, AC-004.6).
+      if (WORKSPACE_LOAD.some((workspace) => workspace.siteName === row.siteName)) {
+        return problem(502, undefined, { params: { step: 'create-catalog', taken: 'SITE_NAME' } });
+      }
+      Object.assign(row, {
+        status: 'APPROVED',
+        version: row.version + 1,
+        actedBy: OPERATOR,
+        actedAt: new Date().toISOString(),
+      });
+      return HttpResponse.json<SignupApproved>({ siteName: row.siteName });
+    },
+  ),
+  http.post<{ signupId: string }>(
+    '*/api/v1/console/signups/:signupId/reject',
+    async ({ params, request }) => {
+      await delay(MOCK_DELAY_MS);
+      const row = signups.find((item) => item.signupId === params.signupId);
+      if (!row) return problem(404, 'MSG04');
+      const { reason, version } = (await request.json()) as SignupRejectRequest;
+      if (!reason.trim()) {
+        return problem(400, 'MSG01', {
+          fieldErrors: [{ field: 'reason', code: 'MSG01', params: { field_name: 'Reason' } }],
+        });
+      }
+      if (row.status !== 'PENDING_APPROVAL' || row.version !== version) return decided(row);
+      Object.assign(row, {
+        status: 'REJECTED',
+        version: row.version + 1,
+        actedBy: OPERATOR,
+        actedAt: new Date().toISOString(),
+        rejectReason: reason,
+      });
+      return new HttpResponse(null, { status: 204 });
+    },
+  ),
   http.get('*/api/v1/console/audit', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
     const params = new URL(request.url).searchParams;
@@ -146,5 +229,5 @@ export const handlers: HttpHandler[] = [
 
 /** Restores this feature's mock data to its starting state — called after every test (src/test/setup.ts). */
 export function resetMockData(): void {
-  // The Operator Audit mock is read-only.
+  signups = seedSignups();
 }
