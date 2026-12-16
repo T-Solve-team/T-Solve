@@ -380,6 +380,8 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: ops
       <<: *no-unrelated-secrets-ops
+      # Caddy answers 404 to /admin on login.<domain>, so the Admin API is called on the stack network
+      KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8080
       REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
       CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
       DB_HOST: db

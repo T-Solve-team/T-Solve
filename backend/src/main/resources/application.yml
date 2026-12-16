@@ -201,6 +201,8 @@ spring:
 tsolve:
   keycloak-provisioning:
     base-url: ${TSOLVE_LOGIN_ORIGIN:}
+    # Set only where the public origin serves no /admin (staging): the token and the Admin API are called here
+    admin-base-url: ${KEYCLOAK_ADMIN_BASE_URL:}
     realm: tsolve
     admin-client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
     google-client-id: ${GOOGLE_CLIENT_ID:}
