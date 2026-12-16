@@ -292,6 +292,13 @@ describe('KnowledgeGapsPage', () => {
       role: 'KNOWLEDGE_MANAGER',
     });
     const pageOf = () => new URLSearchParams(router.state.location.search).get('page');
+    // The pager ignores clicks (pointer-events: none) while the list is loading: wait until it takes them.
+    const clickPage = async (title: string) => {
+      await waitFor(() =>
+        expect(getComputedStyle(screen.getByTitle(title)).pointerEvents).not.toBe('none'),
+      );
+      await user.click(screen.getByTitle(title));
+    };
 
     const table = await findTable();
     expect(within(table).getAllByRole('row').slice(1)).toHaveLength(20);
@@ -299,15 +306,15 @@ describe('KnowledgeGapsPage', () => {
     expect(listRequests.length).toBeGreaterThan(0);
     expect(listRequests.some((url) => url.searchParams.has('departmentId'))).toBe(false);
 
-    await user.click(screen.getByTitle('2'));
+    await clickPage('2');
     await waitFor(() => expect(within(table).getAllByRole('row').slice(1)).toHaveLength(5));
     expect(pageOf()).toBe('2');
 
-    await user.click(screen.getByTitle('1'));
+    await clickPage('1');
     await waitFor(() => expect(within(table).getAllByRole('row').slice(1)).toHaveLength(20));
     expect(pageOf()).toBeNull();
 
-    await user.click(screen.getByTitle('2'));
+    await clickPage('2');
     await waitFor(() => expect(pageOf()).toBe('2'));
     await user.click(within(screen.getByRole('group', { name: 'Status' })).getByText('All'));
     await waitFor(() => expect(within(table).getAllByRole('row').slice(1)).toHaveLength(20));
