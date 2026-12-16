@@ -11,6 +11,7 @@ import * as notifications from '@/features/notifications/mocks/handlers';
 import * as platformConsole from '@/features/platform-console/mocks/handlers';
 import * as review from '@/features/review/mocks/handlers';
 import * as search from '@/features/search/mocks/handlers';
+import * as signup from '@/features/signup/mocks/handlers';
 import * as ticketImport from '@/features/ticket-import/mocks/handlers';
 import * as tickets from '@/features/tickets/mocks/handlers';
 import * as triage from '@/features/triage/mocks/handlers';
@@ -51,6 +52,7 @@ export const FEATURE_MOCKS = [
   chatbot,
   notifications,
   platformConsole,
+  signup,
 ];
 
 export const handlers: HttpHandler[] = [

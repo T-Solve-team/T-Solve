@@ -8,6 +8,10 @@ info:
     backend must agree to (frontend guideline 06 §6 and the decision log): Problem Details errors with an MSG
     `code`, Spring-style paging (`page` from 0, `size`, `sort`), and the `/me` session shape.
 tags:
+  - name: signup
+    description: >
+      Company sign-up on the bare base domain, no session (platform-console STORY-001, STORY-002). A refusal that
+      has no SRS code carries its reason in params.reason; a 429 carries params.retryAfterSeconds besides Retry-After.
   - name: platform-console
     description: Platform Console on admin., Operator session only (platform-console STORY-004 to STORY-011).
   - name: wiki
@@ -858,6 +862,163 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/signups/email-checks:
+    get:
+      tags: [signup]
+      operationId: checkSignupEmail
+      summary: Free-mail and Google Workspace check of an email, before any code (AC-001.4, AC-001.14).
+      parameters:
+        - { name: email, in: query, required: true, schema: { type: string, maxLength: 320 } }
+      responses:
+        '200':
+          description: The flags of the email's domain.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupEmailCheck' }
+        '429':
+          description: Over 30 checks a minute from this IP (AC-001.19); params.retryAfterSeconds.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/signups/codes:
+    post:
+      tags: [signup]
+      operationId: requestSignupCode
+      summary: Send a 6-digit code and a Verify link to a work email (AC-001.1, AC-001.2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupCodeRequest' }
+      responses:
+        '202':
+          description: The same answer whatever the domain (AC-001.2).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupCodeSent' }
+        '400':
+          description: Missing or invalid email (MSG01 or MSG03 on field email, AC-001.3).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '422':
+          description: A free-mail domain (params.reason FREE_MAIL, AC-001.4).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '429':
+          description: Too many codes for this email or IP (AC-001.5); params.retryAfterSeconds.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/signups/codes/verify:
+    post:
+      tags: [signup]
+      operationId: verifySignupCode
+      summary: Check the code of an attempt (AC-001.6–AC-001.8, AC-001.12).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupCodeCheck' }
+      responses:
+        '200':
+          description: A verification token, or the site of the company's existing Workspace (AC-001.12).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupVerified' }
+        '422':
+          description: >
+            params.reason WRONG_CODE (with params.triesLeft), LOCKED, EXPIRED, USED or REPLACED (AC-001.7, AC-001.8).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/signups/links/{token}:
+    get:
+      tags: [signup]
+      operationId: openSignupLink
+      summary: The Verify link of the code email (AC-001.9, AC-001.10).
+      description: >
+        Not called by the web app: the browser opens it from the email. Valid: 302 to
+        /signup/company#token=<verification token>; otherwise 302 to
+        /signup/link?reason=expired|used|replaced|locked|unknown&email=<masked email>.
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, maxLength: 200 } }
+      responses:
+        '302':
+          description: To the web app as described.
+  /api/v1/signups/attempts/{attemptId}:
+    get:
+      tags: [signup]
+      operationId: getSignupAttempt
+      summary: Polled every 3 s on the code step; verified on another device gives the token (AC-001.11).
+      parameters:
+        - { name: attemptId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        '200':
+          description: Whether the attempt's email is verified yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupAttemptState' }
+  /api/v1/signups/site-names/{siteName}:
+    get:
+      tags: [signup]
+      operationId: checkSignupSiteName
+      summary: Check a site name live (AC-002.2–AC-002.4).
+      parameters:
+        - { name: siteName, in: path, required: true, schema: { type: string, maxLength: 100 } }
+        - { name: X-Signup-Token, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Available, or the refusal with suggestions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupSiteNameCheck' }
+        '401':
+          description: No valid verification token (AC-002.4).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '429':
+          description: Over 30 checks a minute for this token (AC-002.4); params.retryAfterSeconds.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/signups:
+    post:
+      tags: [signup]
+      operationId: submitSignup
+      summary: Store the Sign-up in PENDING_APPROVAL (AC-002.7, AC-002.11).
+      parameters:
+        - { name: X-Signup-Token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupSubmit' }
+      responses:
+        '201':
+          description: Stored; the email it was received for (AC-002.13).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupReceived' }
+        '400':
+          description: >
+            Field errors on companyName (MSG01, or params.reason COMPANY_NAME_TOO_LONG) or siteName (MSG126, MSG139).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          description: Token missing, expired or used (params.reason VERIFY_AGAIN, AC-002.9).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '409':
+          description: >
+            MSG125 on siteName or MSG138 on email (AC-002.10), or params.reason PROVISIONING (AC-002.12).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/console/audit:
     get:
       tags: [platform-console]
@@ -5195,6 +5356,75 @@ components:
           type: array
           items: { $ref: '#/components/schemas/OperatorAuditEntry' }
         page: { $ref: '#/components/schemas/PageMetadata' }
+    SignupEmailCheck:
+      type: object
+      required: [freeMail, mxNotGoogle]
+      properties:
+        freeMail: { type: boolean, description: 'The domain is a free-mail domain (AC-001.4).' }
+        mxNotGoogle:
+          type: boolean
+          description: No MX record of the domain is a Google mail server, or the lookup failed (AC-001.14).
+    SignupCodeRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 320 }
+    SignupCodeSent:
+      type: object
+      required: [attemptId, maskedEmail]
+      properties:
+        attemptId:
+          type: string
+          description: Random 128-bit secret of this attempt, known only to the browser (AC-001.11).
+        maskedEmail: { type: string, description: 'First letter, ***, @domain, e.g. a***@acme.com.' }
+    SignupCodeCheck:
+      type: object
+      required: [attemptId, code]
+      properties:
+        attemptId: { type: string }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+    SignupVerified:
+      type: object
+      required: [verificationToken, existingWorkspaceSite]
+      properties:
+        verificationToken:
+          type: [string, 'null']
+          description: Valid 30 minutes (AC-001.15); sent as X-Signup-Token. Null when the company already has a Workspace.
+        existingWorkspaceSite:
+          type: [string, 'null']
+          description: Site address of the company's Active or Suspended Workspace (AC-001.12).
+    SignupAttemptState:
+      type: object
+      required: [verified, verificationToken, existingWorkspaceSite]
+      properties:
+        verified: { type: boolean }
+        verificationToken: { type: [string, 'null'] }
+        existingWorkspaceSite: { type: [string, 'null'] }
+    SignupSiteNameCheck:
+      type: object
+      required: [available, code, suggestions]
+      properties:
+        available: { type: boolean }
+        code:
+          type: [string, 'null']
+          enum: [MSG125, MSG126, MSG139, null]
+          description: Why it is refused (AC-002.3).
+        suggestions:
+          type: array
+          maxItems: 3
+          items: { type: string }
+          description: Free names, with MSG125 only.
+    SignupSubmit:
+      type: object
+      required: [companyName, siteName]
+      properties:
+        companyName: { type: string, maxLength: 200 }
+        siteName: { type: string, maxLength: 63 }
+    SignupReceived:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, description: The verified email in lower case (AC-002.13). }
     WorkspaceActionRequest:
       type: object
       description: >

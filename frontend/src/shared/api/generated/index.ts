@@ -15,6 +15,7 @@ export * from './projects/projects';
 export * from './review/review';
 export * from './search/search';
 export * from './session/session';
+export * from './signup/signup';
 export * from './tickets/tickets';
 export * from './triage/triage';
 export * from './users/users';
