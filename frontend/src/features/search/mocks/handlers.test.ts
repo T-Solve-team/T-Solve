@@ -95,6 +95,7 @@ describe('search mock handlers', () => {
     const trMine = await listIds({ mine: true });
     expect(trMine.length).toBeGreaterThan(0);
     expect(trMine.some((id) => pmMine.includes(id))).toBe(false);
+    // Mock-internal fallback, not API contract (kept for branch coverage).
     setDevUser(null);
     expect(await listIds({ mine: true })).toEqual([]);
     setDevUser('pm');
@@ -115,6 +116,7 @@ describe('search mock handlers', () => {
     ).toBe('2026-10-05T18:03:00Z');
     expect((await listIds({ sort: ['sourceTicketId,asc'] }))[0]).toBe('HRHELP-0228');
     expect((await listIds({ sort: ['sourceTicketId,desc'] }))[0]).toBe('ITSUP-1102');
+    // Mock-internal fallback, not API contract (kept for branch coverage).
     const byUnknown = await getTickets({ size: 100, sort: ['unknown,asc'] });
     expect(byUnknown.content.map((t) => t.updatedAt)).toEqual([...updated].reverse());
 
@@ -198,6 +200,7 @@ describe('search mock handlers', () => {
       'Remote desktop over VPN is very slow',
     ]);
 
+    // Mock-internal fallback, not API contract (kept for branch coverage).
     const noQueryResponse = await fetch('/api/v1/search/tickets');
     const noQuery = (await noQueryResponse.json()) as TicketSearchResultPage;
     expect(noQuery.page.totalElements).toBe(15);
