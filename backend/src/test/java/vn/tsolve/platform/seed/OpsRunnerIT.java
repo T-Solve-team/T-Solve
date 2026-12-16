@@ -190,6 +190,7 @@ class OpsRunnerIT {
     void createPrintsTheAddressExitsZeroAndQueuesOneInvitation_AC_013_1_AC_013_17(CapturedOutput output)
             throws Exception {
         long jobsBefore = jobsCount();
+        int printedBefore = output.getAll().length();
 
         int exit = ops(
                 "create",
@@ -203,7 +204,7 @@ class OpsRunnerIT {
                 "Acme Ltd");
 
         assertThat(exit).isZero();
-        assertThat(output.getAll()).contains("https://acme.localhost");
+        assertThat(output.getAll().substring(printedBefore)).contains("https://acme.localhost");
         Map<String, Object> row = registryRowOf("acme");
         assertThat(row.get("status")).isEqualTo("ACTIVE");
         assertThat(row.get("company_name")).isEqualTo("Acme Ltd");
@@ -229,14 +230,17 @@ class OpsRunnerIT {
             throws Exception {
         Set<String> databasesBefore = Set.copyOf(databaseNames());
         long jobsBefore = jobsCount();
+        // Only what this run printed: start-up lines and earlier rows must not satisfy the check.
+        int printedBefore = output.getAll().length();
 
         int exit = ops(args);
 
-        assertThat(exit).isNotZero();
-        assertThat(output.getAll()).containsIgnoringCase(ruleFragment);
+        String printed = output.getAll().substring(printedBefore);
+        assertThat(exit).isEqualTo(1);
+        assertThat(printed).containsIgnoringCase(ruleFragment);
         if (refusedEmail != null) {
             // The rule never holds the refused value, and no output holds an email (Q2).
-            assertThat(output.getAll()).doesNotContainIgnoringCase(refusedEmail);
+            assertThat(printed).doesNotContainIgnoringCase(refusedEmail);
         }
         assertNothingCreated(databasesBefore, jobsBefore);
     }
@@ -261,48 +265,52 @@ class OpsRunnerIT {
                 Arguments.of(
                         "AC-013.3 site admin is reserved",
                         create("admin", "new@newco.test", "newco.test", "New Co"),
-                        "reserved",
+                        "site name is reserved",
                         "new@newco.test"),
                 Arguments.of(
                         "AC-013.3 site staging is reserved",
                         create("staging", "new@newco.test", "newco.test", "New Co"),
-                        "reserved",
+                        "site name is reserved",
                         "new@newco.test"),
                 Arguments.of(
                         "AC-013.3 site of another Workspace",
                         create("taken", "new@newco.test", "newco.test", "New Co"),
-                        "taken",
+                        "taken by another Workspace",
                         "new@newco.test"),
-                Arguments.of("AC-013.4 email missing", create("newco", null, "newco.test", "New Co"), "email", null),
+                Arguments.of(
+                        "AC-013.4 email missing",
+                        create("newco", null, "newco.test", "New Co"),
+                        "missing or not a valid email",
+                        null),
                 Arguments.of(
                         "AC-013.4 email not an email",
                         create("newco", "not-an-email", "newco.test", "New Co"),
-                        "email",
+                        "missing or not a valid email",
                         "not-an-email"),
                 Arguments.of(
                         "AC-013.5 email of another Workspace",
                         create("newco", "owner@taken.test", "newco.test", "New Co"),
-                        "GBR-16",
+                        "email belongs to another Workspace (GBR-16)",
                         "owner@taken.test"),
                 Arguments.of(
                         "AC-013.21 Google domain not a domain",
                         create("newco", "new@newco.test", "no_dots", "New Co"),
-                        "Google domain",
+                        "Google domain is missing or not a valid domain",
                         "new@newco.test"),
                 Arguments.of(
                         "AC-013.25 Google domain of another Workspace",
                         create("newco", "new@newco.test", "taken.test", "New Co"),
-                        "Google domain",
+                        "Google domain belongs to another Workspace",
                         "new@newco.test"),
                 Arguments.of(
                         "AC-013.26 company name blank",
                         create("newco", "new@newco.test", "newco.test", "   "),
-                        "company name",
+                        "company name must have 1 to 200 characters",
                         "new@newco.test"),
                 Arguments.of(
                         "AC-013.26 company name of 201 characters",
                         create("newco", "new@newco.test", "newco.test", "x".repeat(201)),
-                        "company name",
+                        "company name must have 1 to 200 characters",
                         "new@newco.test"));
     }
 
@@ -312,11 +320,12 @@ class OpsRunnerIT {
         ADMIN.failure = new IllegalStateException("first Admin could not be created (test)");
         Set<String> databasesBefore = Set.copyOf(databaseNames());
         long jobsBefore = jobsCount();
+        int printedBefore = output.getAll().length();
 
         int exit = ops(create("acme", ADMIN_EMAIL, "acme.test", "Acme Ltd"));
 
-        assertThat(exit).isNotZero();
-        assertThat(output.getAll()).containsIgnoringCase("step 6");
+        assertThat(exit).isEqualTo(1);
+        assertThat(output.getAll().substring(printedBefore)).containsIgnoringCase("step 6");
         assertThat(count("select count(*) from tenant_workspace where site_name = 'acme'"))
                 .isZero();
         assertThat(count("select count(*) from workspace_email where email = 'admin@acme.test'"))
@@ -368,7 +377,7 @@ class OpsRunnerIT {
 
         int exit = ops(command);
 
-        assertThat(exit).isNotZero();
+        assertThat(exit).isEqualTo(1);
         // Only what this run printed: the message of the first run must not satisfy the check.
         assertThat(output.getAll().substring(printedBefore)).containsIgnoringCase(messageFragment);
         if (seeded != null) {
@@ -384,13 +393,13 @@ class OpsRunnerIT {
                         WorkspaceStatus.ACTIVE,
                         new String[] {"suspend", "--site", "acme"},
                         new String[] {"suspend", "--site", "acme"},
-                        "suspended"),
+                        "already Suspended"),
                 Arguments.of(
                         "reactivate an Active Workspace",
                         WorkspaceStatus.ACTIVE,
                         null,
                         new String[] {"reactivate", "--site", "acme"},
-                        "active"),
+                        "already Active"),
                 Arguments.of(
                         "suspend an unknown site",
                         null,
@@ -421,7 +430,7 @@ class OpsRunnerIT {
         int exit = ops(args);
 
         String printed = output.getAll().substring(printedBefore);
-        assertThat(exit).isNotZero();
+        assertThat(exit).isEqualTo(2);
         assertThat(printed)
                 .containsIgnoringCase("usage")
                 .contains("create")
@@ -462,7 +471,7 @@ class OpsRunnerIT {
         String runtimePassword = CIPHER.decrypt((UUID) row.get("workspace_id"), (String) row.get("db_password"));
         ADMIN.failure = new IllegalStateException("first Admin could not be created (test)");
         assertThat(ops(create("globex", "Admin@Globex.test", "globex.test", "Globex")))
-                .isNotZero();
+                .isEqualTo(1);
 
         assertThat(output.getAll())
                 .doesNotContain(runtimePassword)
