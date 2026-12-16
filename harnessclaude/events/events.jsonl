@@ -3490,3 +3490,7 @@
 {"ts":"2026-12-15T16:23:52.010Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"pending","to":"in-progress"}
 {"ts":"2026-12-15T16:23:52.382Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-15T16:23:52.680Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"evaluating","to":"passing"}
+{"ts":"2026-12-16T06:34:46.104Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":null,"to":"pending"}
+{"ts":"2026-12-16T06:34:46.132Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T10:00:28.822Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"6b30d9629b1b63a85673a84d4b0f8e23efc9d03f"}
+{"ts":"2026-12-16T10:00:28.851Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"in-progress","to":"evaluating"}

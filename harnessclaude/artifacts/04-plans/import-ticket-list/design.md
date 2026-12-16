@@ -593,3 +593,21 @@ Order of the checks in `start`: 404 / 403 (AC-018.3), then 409 MSG06 (AC-018.2),
 | 16 | The blocking run made progress less than 1 h ago, or waits in the queue | 409, the run is unchanged | `AiFillServiceImplTest` AC-018.17 |
 | 17 | The blocking run stalled for over 1 h | ended `STOPPED`, the start is accepted | AC-018.18 |
 | 18 | An AI draft with every section empty | not counted in MSG36, nothing is lost | `AiFillBar.test.tsx` AC-019.9 |
+
+## Change 2026-12-16 — The Workspace limit counts a run until its job has ended (AC-018.17, AC-018.18)
+
+Replaces the blocking rule of "Change 2026-12-15": a stopped run, or one whose preview is gone, still holds its worker thread until its current row ends.
+
+| Decision | Chosen | Alternatives | Rationale |
+|---|---|---|---|
+| Where a job that has not ended is recorded | Table `ai_fill_job (ai_fill_job_id, run_id, updated_at)`, changeset `089-ticket-ai-fill-job.sql`: inserted by `start`, touched per stored row, deleted by the job when it ends | A column on `import_preview`; a lock held by the job | The preview can be deleted or started again before the job ends. A lock would hold a database connection for the whole run |
+| Stalled job | `start` deletes a row idle for `STUCK_AFTER` (1 h), under the lock of its preview when there is one, and ends that run if it is `RUNNING` | The daily sweep | Covers a run no job picked up too: `updated_at` is the start time until a row has a result |
+| Lock order | advisory lock, own preview, then the preview of the blocking run; the job locks its preview, then touches its row | — | Nobody waits for a preview while holding a job row |
+
+| # | Case | Handling | Test |
+|---|------|----------|------|
+| 19 | Stop, then Start while the row is still drafted | 409 `MSG_NEW_IMPORT_2` | `AiFillIT` AC-018.17 |
+| 20 | Upload, Confirm or delete during a run, then Start on the next preview | 409 until the job ends | `AiFillIT` AC-018.17 |
+| 21 | The job cannot be queued | its row is deleted with the stop of the run | `AiFillServiceImplTest` AC-018.10 |
+| 22 | The job stores a row while a start waits to end it | the row is no longer idle, 409 | `AiFillServiceImplTest` AC-018.18 |
+| 23 | The job cannot delete its row | WARN; the row blocks for at most 1 h | `AiFillJobHandlerTest` AC-018.18 |

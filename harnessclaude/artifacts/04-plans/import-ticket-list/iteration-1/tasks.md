@@ -650,3 +650,16 @@ Row numbers are collected in a `Set`, so a row that moves between two pages is c
 - Test: `components/AiFillBar.test.tsx` (incomplete draft, empty draft, more than 100 rows)
 **Dependencies:** Task 38
 **Estimated size:** small
+
+## Task 44: Count an AI fill until its job has ended
+
+**Story:** STORY-018
+**Feature:** ai-fill-limit-until-job-ends
+**Description:** AC-018.17, AC-018.18 as reworded on 2026-12-16: design "Change 2026-12-16".
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/089-ticket-ai-fill-job.sql`, `ticket/entity/AiFillJob.java`, `ticket/repository/AiFillJobRepository.java`
+- Modify: `db.changelog-master.xml`, `ticket/repository/ImportPreviewRepository.java`, `ticket/service/impl/AiFillServiceImpl.java`,
+  `ticket/service/impl/AiFillJobHandler.java`, `frontend/src/shared/messages/catalog.ts`, `frontend/openapi/tsolve-api.yaml`
+- Test: `AiFillServiceImplTest`, `AiFillJobHandlerTest`, `AiFillIT`, `catalog.test.ts`
+**Dependencies:** Task 42
+**Estimated size:** small
