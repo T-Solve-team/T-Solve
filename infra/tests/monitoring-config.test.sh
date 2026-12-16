@@ -464,7 +464,7 @@ if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 # ====================================================================================================================
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 138 review3 B1 the docker socket proxy is only on its own internal network, shared with alloy alone"
+NAME="edge 138 BUG-477 the docker socket proxy is only on its own internal network, shared with alloy alone"
 DETAIL=""
 if [[ -z "$PROXY" || "$(wc -l <<<"$PROXY")" -ne 1 ]]; then
   DETAIL+=" [no unique socket proxy service found]"
@@ -498,7 +498,7 @@ fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 139 review3 S2 alloy keeps --storage.path on the named volume alloy-data"
+NAME="edge 139 BUG-478 alloy keeps --storage.path on the named volume alloy-data"
 DETAIL=""
 ALLOY_CMD="$(yq_of "$COMPOSE" '.services.alloy.command | (select(tag == "!!seq") | join(" ")), (select(tag == "!!str"))')"
 STORAGE_PATH="$(grep -oE -- '--storage\.path=[^ ]+' <<<"$ALLOY_CMD" | head -n1 | cut -d= -f2- || true)"
@@ -553,12 +553,16 @@ if [[ -z "$RAW_ROOT_URL" ]]; then
 elif [[ ! "$RAW_ROOT_URL" =~ ^https://grafana\.\$\{TSOLVE_DOMAIN[^}]*\}/?$ ]]; then
   DETAIL+=" [raw GF_SERVER_ROOT_URL '$RAW_ROOT_URL' does not match ^https://grafana.\${TSOLVE_DOMAIN...}/?$]"
 fi
+# stderr goes to its own file: a Compose warning (e.g. an unset PG_MONITOR_USER) must not end up in the YAML that yq reads
+COMPOSE_ERR="$(mktemp)"
 RENDERED_COMPOSE="$(env POSTGRES_PASSWORD=x REDIS_PASSWORD=x JOBS_DB_USER=x JOBS_DB_PASSWORD=x \
   GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x TSOLVE_DOMAIN=tsolve.example \
-  docker compose -f "$COMPOSE" config 2>&1)" || {
-  DETAIL+=" [docker compose config failed: ${RENDERED_COMPOSE:0:200}]"
+  PG_MONITOR_USER= PG_MONITOR_PASSWORD= \
+  docker compose -f "$COMPOSE" config 2>"$COMPOSE_ERR")" || {
+  DETAIL+=" [docker compose config failed: $(head -c 200 "$COMPOSE_ERR")]"
   RENDERED_COMPOSE=""
 }
+rm -f "$COMPOSE_ERR"
 if [[ -n "$RENDERED_COMPOSE" ]]; then
   RENDERED_URL="$(printf '%s\n' "$RENDERED_COMPOSE" | docker run --rm -i "$YQ_IMAGE" '.services.grafana.environment.GF_SERVER_ROOT_URL // ""' | tr -d '\r')"
   if [[ "$RENDERED_URL" != "https://grafana.tsolve.example" && "$RENDERED_URL" != "https://grafana.tsolve.example/" ]]; then
@@ -568,7 +572,7 @@ fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME='AC-014.6 edge 142 review3 N5 every stat panel shows DOWN, not "No data", when its series is missing'
+NAME='AC-014.6 edge 142 BUG-481 every stat panel shows DOWN, not "No data", when its series is missing'
 if [[ ! -f "$DASHBOARD" ]]; then
   bad "$NAME: $DASHBOARD does not exist"
 else
@@ -577,20 +581,29 @@ else
   if [[ -z "$STAT_COUNT" || "$STAT_COUNT" -eq 0 ]]; then
     DETAIL+=" [no stat panels found in $DASHBOARD]"
   else
-    # Emit one line per stat panel: title|noValue|has_zero_down_mapping|expr1;;expr2...
+    # Emit one line per stat panel: title|noValue|has_zero_down_mapping|has_red_no_data|expr1;;expr2...
+    # has_red_no_data: Grafana paints a missing value with the base threshold colour (green by default), so the DOWN
+    # tile needs a red null/NaN mapping or a red base threshold step.
     STAT_INFO="$(yq_json "$DASHBOARD" '.. | select(tag == "!!map" and .type == "stat") | [
       (.title // "untitled"),
       (.fieldConfig.defaults.noValue // ""),
       (((.fieldConfig.defaults.mappings // []) | map(select(.type == "value" and .options."0".text == "DOWN")) | length > 0) | tostring),
+      ((((.fieldConfig.defaults.mappings // []) | map(select(.type == "special" and ((.options.match // "") | test("null|nan")) and ((.options.result.color // "") | test("red")))) | length > 0)
+        or ((.fieldConfig.defaults.thresholds.steps[0].color // "") | test("red"))) | tostring),
       ([(.targets // [])[].expr // ""] | join(";;"))
     ] | join("|")')"
     if [[ -z "${STAT_INFO// /}" ]]; then
       DETAIL+=" [failed to extract stat panel info from $DASHBOARD]"
     fi
-    while IFS='|' read -r title no_val has_map exprs; do
+    RED_PANELS=0
+    while IFS='|' read -r title no_val has_map has_red exprs; do
       [[ -z "$title" ]] && continue
+      RED_PANELS=$((RED_PANELS + 1))
       if [[ "$has_map" != "true" ]]; then
         DETAIL+=" [$title: missing 0 -> DOWN value mapping]"
+      fi
+      if [[ "$has_red" != "true" ]]; then
+        DETAIL+=" [$title: DOWN is not red (no null/NaN mapping with a red colour, no red base threshold)]"
       fi
       if [[ "$no_val" == "DOWN" ]]; then
         continue
@@ -610,6 +623,7 @@ else
         DETAIL+=" [$title: no noValue=\"DOWN\" and not all targets end with 'or vector(0)']"
       fi
     done <<<"$STAT_INFO"
+    [[ "$RED_PANELS" -eq 6 ]] || DETAIL+=" [expected 6 stat panels, found $RED_PANELS]"
   fi
   if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 fi
@@ -630,7 +644,7 @@ fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="NFR 7 edge 144 review3 S1 every container log line goes through the redaction stage before loki.write"
+NAME="NFR 7 edge 144 BUG-479 every container log line goes through the redaction stage before loki.write"
 PROCESS_NAME=""
 if [[ ! -f "$ALLOY" ]]; then
   bad "$NAME: $ALLOY does not exist"
@@ -711,14 +725,25 @@ cat >"$SAMPLE_TMP/caddy.log" <<'EOF'
 {"level":"info","ts":1700000000.1,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"203.0.113.7","client_ip":"203.0.113.7","proto":"HTTP/2.0","method":"GET","uri":"/realms/tsolve/protocol/openid-connect/auth?client_id=tsolve-web&state=5tate5ecret1&code=c0de5ecret1","headers":{"X-Forwarded-For":["198.51.100.9"],"Referer":["https://acme.tsolve.example/cb?code=c0de5ecret2&state=5tate5ecret2"]}},"status":302,"resp_headers":{"Location":["https://acme.tsolve.example/callback?state=5tate5ecret3&session_state=abc&code=c0de5ecret3"]}}
 {"level":"info","ts":1700000000.2,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"2001:db8::7","client_ip":"2001:db8::7","proto":"HTTP/2.0","method":"GET","uri":"/realms/tsolve/login-actions/authenticate?session_code=c0de5ecret4&execution=x&tab_id=y"},"status":200}
 {"level":"error","logger":"http.stdlib","msg":"http: TLS handshake error from 203.0.113.8:51234: EOF"}
+{"level":"info","ts":1700000000.4,"logger":"http.log.access","msg":"handled request","request":{"proto":"HTTP/2.0","method":"GET","uri":"/realms/tsolve/protocol/openid-connect/auth?client_id=tsolve-web&login_hint=bob%40acme.example"},"status":200}
 EOF
 
-cat >"$SAMPLE_TMP/keycloak.log" <<'EOF'
+# The fake JWTs and tokens are put together here, at run time, so that no secret scanner (gitleaks) finds a token-shaped
+# literal in this file: the file on disk (sample) is the only place the whole value exists.
+fake_jwt() { printf 'ey%s.ey%s.%s' "$1" "$2" "$3"; } # fake_jwt HEADER_REST PAYLOAD_REST SIGNATURE
+JWT_BEARER="$(fake_jwt JhbGciOiJSUzI1NiJ9 zdWIiOiI1ZWNyZXQifQ c2lnNWVjcmV0)"
+JWT_ID1="$(fake_jwt JhbGciOiJSUzI1NiJ9 zdWIiOiJ4In0 c2ln)"
+JWT_ID2="$(fake_jwt JhbGciOiJSUzI1NiJ9 zdWIiOiJ4In0 c2ln2)"
+OPAQUE="0paque5"
+OPAQUE+="ecret"
+
+cat >"$SAMPLE_TMP/keycloak.log" <<EOF
 2026-12-16 01:00:00,000 WARN  [org.keycloak.events] (executor-thread-1) type="CODE_TO_TOKEN_ERROR", realmId="x", clientId="tsolve-web", username="alice@acme.example", error="invalid_code", code="c0de5ecret5", session_code="5e5510ncode", code_id="c0de1d5ecret", state="5tate5ecret5"
-2026-12-16 01:00:00,100 DEBUG [org.keycloak.http] (executor-thread-1) Authorization: Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiI1ZWNyZXQifQ.c2lnNWVjcmV0
-2026-12-16 01:00:00,200 DEBUG [org.keycloak.http] (executor-thread-1) body: access_token=0paque5ecret1&refresh_token=0paque5ecret2&id_token=eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln
-2026-12-16 01:00:00,300 DEBUG [org.keycloak.http] (executor-thread-1) {"access_token":"0paque5ecret3","refresh_token":"0paque5ecret4","id_token":"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln2"}
+2026-12-16 01:00:00,100 DEBUG [org.keycloak.http] (executor-thread-1) Authorization: Bearer ${JWT_BEARER}
+2026-12-16 01:00:00,200 DEBUG [org.keycloak.http] (executor-thread-1) body: access_token=${OPAQUE}1&refresh_token=${OPAQUE}2&id_token=${JWT_ID1}
+2026-12-16 01:00:00,300 DEBUG [org.keycloak.http] (executor-thread-1) {"access_token":"${OPAQUE}3","refresh_token":"${OPAQUE}4","id_token":"${JWT_ID2}"}
 2026-12-16 01:00:00,400 DEBUG [org.keycloak.http] (executor-thread-1) redirect_uri="https://acme.tsolve.example/callback?state=5tate5ecret6&code=c0de5ecret6"
+2026-12-16 01:00:00,500 DEBUG [org.keycloak.http] (executor-thread-1) GET /realms/tsolve/protocol/openid-connect/auth?client_id=tsolve-web&login_hint=bob%40acme.example&scope=openid
 EOF
 
 cat >"$SAMPLE_TMP/other.log" <<'EOF'
@@ -730,14 +755,14 @@ ECHO_LINES="$(grep -E 'component_id=loki\.echo\.out.*entry=|loki\.echo.*entry=' 
 ALLOY_TAIL="$(tail -n 10 <<<"$ALLOY_OUT" | tr '\n' ' ')"
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="NFR 7 edge 145 review3 S1 caddy lines reach Loki with no client IP and no query string"
+NAME="NFR 7 edge 145 BUG-479 caddy lines reach Loki with no client IP and no query string"
 DETAIL=""
 if [[ -z "$ECHO_LINES" ]]; then
   DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
 else
   CADDY_LINES="$(grep 'service=\\*"*caddy' <<<"$ECHO_LINES" || true)"
   CADDY_COUNT="$(grep -c . <<<"$CADDY_LINES" || true)"
-  [[ "$CADDY_COUNT" -eq 3 ]] || DETAIL+=" [expected 3 caddy echo entries, got $CADDY_COUNT]"
+  [[ "$CADDY_COUNT" -eq 4 ]] || DETAIL+=" [expected 4 caddy echo entries, got $CADDY_COUNT]"
   for forbidden in '203.0.113.7' '203.0.113.8' '198.51.100.9' '2001:db8::7' 'c0de5ecret' '5tate5ecret'; do
     ! grep -qF "$forbidden" <<<"$CADDY_LINES" || DETAIL+=" [caddy entry leaked '$forbidden']"
   done
@@ -749,14 +774,14 @@ fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="NFR 7 edge 146 review3 S1 keycloak lines reach Loki with no bearer, JWT, code, state or access/refresh/id token value"
+NAME="NFR 7 edge 146 BUG-479 keycloak lines reach Loki with no bearer, JWT, code, state or access/refresh/id token value"
 DETAIL=""
 if [[ -z "$ECHO_LINES" ]]; then
   DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
 else
   KC_LINES="$(grep 'service=\\*"*keycloak' <<<"$ECHO_LINES" || true)"
   KC_COUNT="$(grep -c . <<<"$KC_LINES" || true)"
-  [[ "$KC_COUNT" -eq 5 ]] || DETAIL+=" [expected 5 keycloak echo entries, got $KC_COUNT]"
+  [[ "$KC_COUNT" -eq 6 ]] || DETAIL+=" [expected 6 keycloak echo entries, got $KC_COUNT]"
   for forbidden in 'c0de5ecret' '5tate5ecret' '0paque5ecret' '5ecret' 'alice@acme.example' '5e5510ncode' 'c0de1d5ecret'; do
     ! grep -qF "$forbidden" <<<"$KC_LINES" || DETAIL+=" [keycloak entry leaked '$forbidden']"
   done
@@ -767,7 +792,7 @@ fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 147 review3 N2 every stream carries a container label, also a container without a compose service label"
+NAME="edge 147 BUG-479 every stream carries a container label, also a container without a compose service label"
 DETAIL=""
 if [[ -z "$ECHO_LINES" ]]; then
   DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
@@ -782,6 +807,24 @@ else
     grep -qE 'container=\\*"/?tsolve-backend-run-1a2b3c' <<<"$OTHER_LINE" ||
       DETAIL+=" [other.log entry lacks non-empty container label tsolve-backend-run-1a2b3c: '${OTHER_LINE:0:200}']"
   fi
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="NFR 7 edge 149 a URL-encoded email (%40) in a Caddy URI or a Keycloak request line does not reach Loki"
+DETAIL=""
+if [[ -z "$ECHO_LINES" ]]; then
+  DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
+else
+  CADDY_LINES="$(grep 'service=\\*"*caddy' <<<"$ECHO_LINES" || true)"
+  KC_LINES="$(grep 'service=\\*"*keycloak' <<<"$ECHO_LINES" || true)"
+  # positive control: the sample lines arrived (the path survives redaction), so a missing 'bob' means redaction, not loss
+  grep -qF 'GET /realms/tsolve/protocol/openid-connect/auth' <<<"$KC_LINES" ||
+    DETAIL+=" [the keycloak request line did not arrive or its path was blanked]"
+  grep -qF '/realms/tsolve/protocol/openid-connect/auth' <<<"$CADDY_LINES" ||
+    DETAIL+=" [the caddy request lines did not arrive or their path was blanked]"
+  ! grep -qF 'bob' <<<"$KC_LINES" || DETAIL+=" [keycloak entry leaked the encoded email (bob%40acme.example)]"
+  ! grep -qF 'bob' <<<"$CADDY_LINES" || DETAIL+=" [caddy entry leaked the encoded email (bob%40acme.example)]"
 fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 

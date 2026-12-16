@@ -37,7 +37,7 @@ NAME_GARAGE='review S1 AC-014.8 stopping Garage alerts "Garage unreachable" (its
 # PR C
 NAME_SOURCES='AC-014.6 every target is up, and the dashboard that shows them is provisioned'
 NAME_LOGS='edge 137 a container log line reaches Loki'
-NAME_PROXY='edge 148 review3 B1 a container on tsolve cannot reach the docker socket proxy'
+NAME_PROXY='edge 148 BUG-477 a container on tsolve cannot reach the docker socket proxy, which is running'
 
 # Run one case only: MONITORING_ONLY=empty|targets|alert|jobs|memory|worker|garage|sources|logs|proxy bash infra/tests/monitoring.test.sh
 # (the stack still starts; every other case is skipped). Unset runs all of them.
@@ -526,6 +526,9 @@ PY
 
 if ! only proxy; then
   :
+elif ! dc ps --status running --services | tr -d '\r' | grep -qx 'docker-socket-proxy'; then
+  # positive control: an unreachable proxy that is down proves nothing
+  bad "$NAME_PROXY: the docker-socket-proxy container is not running (running: $(dc ps --status running --services | tr -d '\r' | tr '\n' ' '))"
 elif proxy_test; then
   pass "$NAME_PROXY"
 else
