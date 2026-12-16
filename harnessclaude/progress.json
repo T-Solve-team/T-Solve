@@ -354,9 +354,9 @@
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
-        "solution-uses-tracker": "pending"
+        "solution-uses-tracker": "passing"
       },
-      "lastUpdated": "2026-12-10T18:56:10.402Z",
+      "lastUpdated": "2026-12-16T18:19:50.065Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
