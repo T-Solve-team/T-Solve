@@ -15,8 +15,8 @@ type MessageDefinition = {
  * type = how Report3 says it is shown: field (red text under the field or the upload area) · inline (in the
  * page, a table row, a preview row or a chat answer) · toast · confirm (confirm dialog) · tooltip.
  * Left out: the Jira App's messages (tracker panel, tracker comment); the Retired codes (Context "Retired");
- * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG129-MSG132 and MSG140,
- * which the Console screens use (platform-console, KAN-555); MSG20 and MSG70 (decision D2: a Solution is
+ * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG129-MSG132
+ * and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
  * never empty); MSG58 and MSG79 (decision D3: the Hand Over popup with MSG_NEW_2 replaces them).
  * MSG_NEW_3 (import-ticket-list D14): MSG78, asked for by the CSV import, was given to another message in v3460.
  * Workspace v3460 (KAN-119 D2): MSG61 is active again; MSG153 and MSG156 are field messages.
@@ -258,6 +258,11 @@ export const MESSAGES = {
     text: 'This Google account does not belong to your company ({google_domain}). Sign in with your company account.',
   },
   MSG123: { type: 'inline', text: 'Your session is not valid on this site. Please log in again.' },
+  MSG125: { type: 'field', text: 'This site name is already used. Choose another one.' },
+  MSG126: {
+    type: 'field',
+    text: 'Site name can only contain lowercase letters, digits and hyphens, must start and end with a letter or a digit, and must not exceed 63 characters.',
+  },
   MSG129: {
     type: 'confirm',
     text: 'Suspend {company_name}? Its users will no longer be able to use its site or the T-Solve app in their ticket tracker. Its data is kept.',
@@ -269,6 +274,8 @@ export const MESSAGES = {
   },
   MSG132: { type: 'toast', level: 'success', text: 'Workspace reactivated.' },
   MSG134: { type: 'field', text: 'The email must belong to {google_domain}.' },
+  MSG138: { type: 'field', text: 'This Google domain is already used by another Workspace.' },
+  MSG139: { type: 'field', text: 'This site name is reserved. Choose another one.' },
   MSG140: {
     type: 'inline',
     text: "An Admin of this Workspace has already signed in. New users are added by the Workspace's Admin.",
