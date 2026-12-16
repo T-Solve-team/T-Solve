@@ -6,24 +6,35 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
 
 import type {
+  ConsoleOverview,
+  InvitationResent,
   ListOperatorAuditParams,
+  ListWorkspaceLoadParams,
   OperatorAuditEntryPage,
   ProblemDetail,
   ProblemResponse,
+  WorkspaceActionConflictResponse,
+  WorkspaceActionInvalidResponse,
+  WorkspaceActionRequest,
+  WorkspaceActionResult,
+  WorkspaceLoadList,
 } from '../model';
 
 import { http } from '../../http';
@@ -184,3 +195,596 @@ export function useListOperatorAudit<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getGetConsoleOverviewUrl = () => {
+  return `/api/v1/console/overview`;
+};
+
+/**
+ * Served on admin. to an Operator session only (AC-011.1). Active, Suspended and pendingSignups come from the catalog; failing comes from the load flags of AC-007.3 and is null when Prometheus cannot be reached.
+ * @summary Workspace counts by status and Sign-ups waiting (AC-006.1, AC-006.2).
+ */
+export const getConsoleOverview = async (
+  options?: Parameters<typeof http>[1],
+): Promise<ConsoleOverview> => {
+  return http<ConsoleOverview>(getGetConsoleOverviewUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetConsoleOverviewQueryKey = () => {
+  return [`/api/v1/console/overview`] as const;
+};
+
+export const getGetConsoleOverviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>>;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetConsoleOverviewQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getConsoleOverview>>> = ({ signal }) =>
+    getConsoleOverview({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getConsoleOverview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetConsoleOverviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getConsoleOverview>>
+>;
+export type GetConsoleOverviewQueryError = ErrorType<ProblemResponse>;
+
+export function useGetConsoleOverview<
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConsoleOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getConsoleOverview>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetConsoleOverview<
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConsoleOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getConsoleOverview>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetConsoleOverview<
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Workspace counts by status and Sign-ups waiting (AC-006.1, AC-006.2).
+ */
+
+export function useGetConsoleOverview<
+  TData = Awaited<ReturnType<typeof getConsoleOverview>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getConsoleOverview>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetConsoleOverviewQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListWorkspaceLoadUrl = (params?: ListWorkspaceLoadParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['status', 'health'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/console/workspaces?${stringifiedParams}`
+    : `/api/v1/console/workspaces`;
+};
+
+/**
+ * Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the status, health and search filters together. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3, AC-007.4). Without sort the rows come Failing first, then Heavy, then requests per minute descending (AC-007.5). When Prometheus cannot be reached or a query fails, loadAvailable is false and every load field is null; the catalog columns, status and users are still given (AC-007.8).
+ * @summary Every Workspace with its load and health (STORY-007).
+ */
+export const listWorkspaceLoad = async (
+  params?: ListWorkspaceLoadParams,
+  options?: Parameters<typeof http>[1],
+): Promise<WorkspaceLoadList> => {
+  return http<WorkspaceLoadList>(getListWorkspaceLoadUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListWorkspaceLoadQueryKey = (params?: ListWorkspaceLoadParams) => {
+  return [`/api/v1/console/workspaces`, ...(params ? [params] : [])] as const;
+};
+
+export const getListWorkspaceLoadQueryOptions = <
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params?: ListWorkspaceLoadParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListWorkspaceLoadQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listWorkspaceLoad>>> = ({ signal }) =>
+    listWorkspaceLoad(params, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listWorkspaceLoad>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListWorkspaceLoadQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listWorkspaceLoad>>
+>;
+export type ListWorkspaceLoadQueryError = ErrorType<ProblemDetail | ProblemResponse>;
+
+export function useListWorkspaceLoad<
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params: undefined | ListWorkspaceLoadParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWorkspaceLoad>>,
+          TError,
+          Awaited<ReturnType<typeof listWorkspaceLoad>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWorkspaceLoad<
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params?: ListWorkspaceLoadParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWorkspaceLoad>>,
+          TError,
+          Awaited<ReturnType<typeof listWorkspaceLoad>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWorkspaceLoad<
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params?: ListWorkspaceLoadParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Every Workspace with its load and health (STORY-007).
+ */
+
+export function useListWorkspaceLoad<
+  TData = Awaited<ReturnType<typeof listWorkspaceLoad>>,
+  TError = ErrorType<ProblemDetail | ProblemResponse>,
+>(
+  params?: ListWorkspaceLoadParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceLoad>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListWorkspaceLoadQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getSuspendWorkspaceUrl = (workspaceId: string) => {
+  return `/api/v1/console/workspaces/${workspaceId}/suspend`;
+};
+
+/**
+ * @summary Suspend an Active Workspace with a reason (AC-008.1).
+ */
+export const suspendWorkspace = async (
+  workspaceId: string,
+  workspaceActionRequest: WorkspaceActionRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<WorkspaceActionResult> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<WorkspaceActionResult>(getSuspendWorkspaceUrl(workspaceId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(workspaceActionRequest),
+  });
+};
+
+export const getSuspendWorkspaceMutationKey = () => ['suspendWorkspace'] as const;
+
+export const getSuspendWorkspaceMutationOptions = <
+  TError = ErrorType<
+    WorkspaceActionInvalidResponse | ProblemResponse | WorkspaceActionConflictResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof suspendWorkspace>>,
+    TError,
+    SuspendWorkspaceMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof suspendWorkspace>>,
+  TError,
+  SuspendWorkspaceMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSuspendWorkspaceMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof suspendWorkspace>>,
+    SuspendWorkspaceMutationVariables
+  > = (props) => {
+    const { workspaceId, data } = props ?? {};
+
+    return suspendWorkspace(workspaceId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SuspendWorkspaceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof suspendWorkspace>>
+>;
+export type SuspendWorkspaceMutationBody = WorkspaceActionRequest;
+export type SuspendWorkspaceMutationError = ErrorType<
+  WorkspaceActionInvalidResponse | ProblemResponse | WorkspaceActionConflictResponse
+>;
+export type SuspendWorkspaceMutationVariables = {
+  workspaceId: string;
+  data: WorkspaceActionRequest;
+};
+
+/**
+ * @summary Suspend an Active Workspace with a reason (AC-008.1).
+ */
+export const useSuspendWorkspace = <
+  TError = ErrorType<
+    WorkspaceActionInvalidResponse | ProblemResponse | WorkspaceActionConflictResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof suspendWorkspace>>,
+      TError,
+      SuspendWorkspaceMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof suspendWorkspace>>,
+  TError,
+  SuspendWorkspaceMutationVariables,
+  TContext
+> => {
+  return useMutation(getSuspendWorkspaceMutationOptions(options), queryClient);
+};
+export const getReactivateWorkspaceUrl = (workspaceId: string) => {
+  return `/api/v1/console/workspaces/${workspaceId}/reactivate`;
+};
+
+/**
+ * @summary Reactivate a Suspended Workspace with a reason (AC-008.2).
+ */
+export const reactivateWorkspace = async (
+  workspaceId: string,
+  workspaceActionRequest: WorkspaceActionRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<WorkspaceActionResult> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<WorkspaceActionResult>(getReactivateWorkspaceUrl(workspaceId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(workspaceActionRequest),
+  });
+};
+
+export const getReactivateWorkspaceMutationKey = () => ['reactivateWorkspace'] as const;
+
+export const getReactivateWorkspaceMutationOptions = <
+  TError = ErrorType<
+    WorkspaceActionInvalidResponse | ProblemResponse | WorkspaceActionConflictResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reactivateWorkspace>>,
+    TError,
+    ReactivateWorkspaceMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reactivateWorkspace>>,
+  TError,
+  ReactivateWorkspaceMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReactivateWorkspaceMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reactivateWorkspace>>,
+    ReactivateWorkspaceMutationVariables
+  > = (props) => {
+    const { workspaceId, data } = props ?? {};
+
+    return reactivateWorkspace(workspaceId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReactivateWorkspaceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof reactivateWorkspace>>
+>;
+export type ReactivateWorkspaceMutationBody = WorkspaceActionRequest;
+export type ReactivateWorkspaceMutationError = ErrorType<
+  WorkspaceActionInvalidResponse | ProblemResponse | WorkspaceActionConflictResponse
+>;
+export type ReactivateWorkspaceMutationVariables = {
+  workspaceId: string;
+  data: WorkspaceActionRequest;
+};
+
+/**
+ * @summary Reactivate a Suspended Workspace with a reason (AC-008.2).
+ */
+export const useReactivateWorkspace = <
+  TError = ErrorType<
+    WorkspaceActionInvalidResponse | ProblemResponse | WorkspaceActionConflictResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof reactivateWorkspace>>,
+      TError,
+      ReactivateWorkspaceMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof reactivateWorkspace>>,
+  TError,
+  ReactivateWorkspaceMutationVariables,
+  TContext
+> => {
+  return useMutation(getReactivateWorkspaceMutationOptions(options), queryClient);
+};
+export const getResendFirstAdminInvitationUrl = (workspaceId: string) => {
+  return `/api/v1/console/workspaces/${workspaceId}/invitation`;
+};
+
+/**
+ * Recorded in the Operator Audit as INVITATION_RESENT. Refused once an Admin has signed in (AC-009.3).
+ * @summary Queue the first-Admin invitation again (AC-009.2).
+ */
+export const resendFirstAdminInvitation = async (
+  workspaceId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<InvitationResent> => {
+  return http<InvitationResent>(getResendFirstAdminInvitationUrl(workspaceId), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getResendFirstAdminInvitationMutationKey = () =>
+  ['resendFirstAdminInvitation'] as const;
+
+export const getResendFirstAdminInvitationMutationOptions = <
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof resendFirstAdminInvitation>>,
+    TError,
+    ResendFirstAdminInvitationMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof resendFirstAdminInvitation>>,
+  TError,
+  ResendFirstAdminInvitationMutationVariables,
+  TContext
+> => {
+  const mutationKey = getResendFirstAdminInvitationMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof resendFirstAdminInvitation>>,
+    ResendFirstAdminInvitationMutationVariables
+  > = (props) => {
+    const { workspaceId } = props ?? {};
+
+    return resendFirstAdminInvitation(workspaceId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ResendFirstAdminInvitationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof resendFirstAdminInvitation>>
+>;
+
+export type ResendFirstAdminInvitationMutationError = ErrorType<ProblemResponse | ProblemDetail>;
+export type ResendFirstAdminInvitationMutationVariables = { workspaceId: string };
+
+/**
+ * @summary Queue the first-Admin invitation again (AC-009.2).
+ */
+export const useResendFirstAdminInvitation = <
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof resendFirstAdminInvitation>>,
+      TError,
+      ResendFirstAdminInvitationMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof resendFirstAdminInvitation>>,
+  TError,
+  ResendFirstAdminInvitationMutationVariables,
+  TContext
+> => {
+  return useMutation(getResendFirstAdminInvitationMutationOptions(options), queryClient);
+};

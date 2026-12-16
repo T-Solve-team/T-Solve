@@ -11,7 +11,14 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
-import type { OperatorAuditEntryPage } from '../model';
+import type {
+  ConsoleOverview,
+  InvitationResent,
+  OperatorAuditEntryPage,
+  WorkspaceActionRequest,
+  WorkspaceActionResult,
+  WorkspaceLoadList,
+} from '../model';
 
 export const getListOperatorAuditResponseMock = (
   overrideResponse: Partial<Extract<OperatorAuditEntryPage, object>> = {},
@@ -64,6 +71,98 @@ export const getListOperatorAuditResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetConsoleOverviewResponseMock = (
+  overrideResponse: Partial<Extract<ConsoleOverview, object>> = {},
+): ConsoleOverview => ({
+  active: faker.number.int({ min: 0 }),
+  suspended: faker.number.int({ min: 0 }),
+  failing: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+  pendingSignups: faker.number.int({ min: 0 }),
+  ...overrideResponse,
+});
+
+export const getListWorkspaceLoadResponseMock = (
+  overrideResponse: Partial<Extract<WorkspaceLoadList, object>> = {},
+): WorkspaceLoadList => ({
+  loadAvailable: faker.datatype.boolean(),
+  updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+  refreshSeconds: faker.number.int({ min: 1 }),
+  rows: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    workspaceId: faker.string.uuid(),
+    companyName: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    siteName: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    googleDomain: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.helpers.arrayElement(['ACTIVE', 'SUSPENDED'] as const),
+    version: faker.number.int(),
+    users: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+    requestsPerMinute: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, fractionDigits: 2 }),
+      null,
+    ]),
+    errorRate: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+      null,
+    ]),
+    activeUsers24h: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+    jobsWaiting: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+    jobsFailed24h: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+    aiCallsToday: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+    storageBytes: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+    lastSyncAt: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + 'Z',
+      null,
+    ]),
+    lastSyncResult: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(['SUCCEEDED', 'FAILED'] as const),
+      null,
+    ]),
+    flags: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
+        kind: faker.helpers.arrayElement(['FAILING', 'HEAVY'] as const),
+        reasons: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+          () => ({
+            code: faker.helpers.arrayElement([
+              'ERROR_RATE',
+              'JOB_FAILED',
+              'SYNC_FAILED',
+              'SYNC_STALE',
+              'REQUESTS_PER_MINUTE',
+              'JOBS_WAITING',
+            ] as const),
+            value: faker.number.float({ fractionDigits: 2 }),
+            limit: faker.number.float({ fractionDigits: 2 }),
+          }),
+        ),
+      }),
+    ),
+    grafanaUrl: faker.helpers.arrayElement([faker.internet.url(), null]),
+    adminSignedIn: faker.datatype.boolean(),
+  })),
+  ...overrideResponse,
+});
+
+export const getSuspendWorkspaceResponseMock = (
+  overrideResponse: Partial<Extract<WorkspaceActionResult, object>> = {},
+): WorkspaceActionResult => ({
+  status: faker.helpers.arrayElement(['ACTIVE', 'SUSPENDED'] as const),
+  version: faker.number.int(),
+  emailQueued: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getReactivateWorkspaceResponseMock = (
+  overrideResponse: Partial<Extract<WorkspaceActionResult, object>> = {},
+): WorkspaceActionResult => ({
+  status: faker.helpers.arrayElement(['ACTIVE', 'SUSPENDED'] as const),
+  version: faker.number.int(),
+  emailQueued: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getResendFirstAdminInvitationResponseMock = (
+  overrideResponse: Partial<Extract<InvitationResent, object>> = {},
+): InvitationResent => ({ email: faker.internet.email(), ...overrideResponse });
+
 export const getListOperatorAuditMockHandler = (
   overrideResponse?:
     | OperatorAuditEntryPage
@@ -87,4 +186,133 @@ export const getListOperatorAuditMockHandler = (
     options,
   );
 };
-export const getPlatformConsoleMock = () => [getListOperatorAuditMockHandler()];
+
+export const getGetConsoleOverviewMockHandler = (
+  overrideResponse?:
+    | ConsoleOverview
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<ConsoleOverview> | ConsoleOverview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/console/overview',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetConsoleOverviewResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListWorkspaceLoadMockHandler = (
+  overrideResponse?:
+    | WorkspaceLoadList
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<WorkspaceLoadList> | WorkspaceLoadList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/console/workspaces',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListWorkspaceLoadResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getSuspendWorkspaceMockHandler = (
+  overrideResponse?:
+    | WorkspaceActionResult
+    | ((
+        info: Parameters<HttpResponseResolver<{ workspaceId: string }, WorkspaceActionRequest>>[0],
+      ) => Promise<WorkspaceActionResult> | WorkspaceActionResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ workspaceId: string }, WorkspaceActionRequest>(
+    '*/api/v1/console/workspaces/:workspaceId/suspend',
+    async (
+      info: Parameters<HttpResponseResolver<{ workspaceId: string }, WorkspaceActionRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSuspendWorkspaceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReactivateWorkspaceMockHandler = (
+  overrideResponse?:
+    | WorkspaceActionResult
+    | ((
+        info: Parameters<HttpResponseResolver<{ workspaceId: string }, WorkspaceActionRequest>>[0],
+      ) => Promise<WorkspaceActionResult> | WorkspaceActionResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ workspaceId: string }, WorkspaceActionRequest>(
+    '*/api/v1/console/workspaces/:workspaceId/reactivate',
+    async (
+      info: Parameters<HttpResponseResolver<{ workspaceId: string }, WorkspaceActionRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReactivateWorkspaceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getResendFirstAdminInvitationMockHandler = (
+  overrideResponse?:
+    | InvitationResent
+    | ((
+        info: Parameters<HttpResponseResolver<{ workspaceId: string }>>[0],
+      ) => Promise<InvitationResent> | InvitationResent),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ workspaceId: string }>(
+    '*/api/v1/console/workspaces/:workspaceId/invitation',
+    async (info: Parameters<HttpResponseResolver<{ workspaceId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getResendFirstAdminInvitationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+export const getPlatformConsoleMock = () => [
+  getListOperatorAuditMockHandler(),
+  getGetConsoleOverviewMockHandler(),
+  getListWorkspaceLoadMockHandler(),
+  getSuspendWorkspaceMockHandler(),
+  getReactivateWorkspaceMockHandler(),
+  getResendFirstAdminInvitationMockHandler(),
+];

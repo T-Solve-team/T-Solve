@@ -24,7 +24,7 @@ function toPageRoute(route: FeatureRoute): RouteObject {
 function buildConsoleRoutes(): RouteObject[] {
   return [
     {
-      element: <RootLayout />,
+      element: <RootLayout showDevUser={false} />,
       errorElement: <RouteErrorPage />,
       hydrateFallbackElement: <FullPageLoading />,
       children: [

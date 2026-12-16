@@ -139,7 +139,7 @@ signed in.
 
 **Story:** STORY-010
 **Feature:** operator-audit-screen
-**Description:** Audit page: newest first, 50 per page, filters (action, Operator, Workspace / Sign-up, time range),
+**Description:** Audit page: newest first, 20 per page (spec 15/12), filters (action, Operator, Workspace / Sign-up, time range),
 prefilter from a Workspace row, the field error of a bad time range.
 **Files:**
 - Create: `frontend/src/features/platform-console/pages/AuditPage.tsx`, `hooks/useOperatorAudit.ts`

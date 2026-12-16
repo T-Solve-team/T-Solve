@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-15 | STORY-006 | **Console messages in the catalog (platform-console KAN-555).** AC-006.1 no longer leaves out MSG129 to MSG132 and MSG140: the Console's Suspend / Reactivate dialogs and Resend invitation show them. The other Platform Console codes stay out. No criterion added or removed | User, 2026-12-15 (KAN-555); fe-foundation owner Hiếu to be told |
 | 2026-12-01 | STORY-005 | **2.3 Department Detail is a popup (workspace KAN-493).** AC-005.1 drops the 2.3 row; AC-005.2 adds the popup 2.3 Department Detail (no path of its own; it is kept as `?department=<id>` on 2.2) | User, 2026-12-01 (KAN-493) |
 | 2026-12-01 | STORY-004, STORY-005 | **Jira Integration for Project Managers only; Triage History hidden (KAN-491).** AC-004.1: the Admin menu drops Jira Integration. AC-005.1: 3.1 Jira Integration allows Project Manager only. Add AC-004.5: Triage History is temporarily hidden for every Role — no menu item and no `/triage-history` route (the not-found page), so no Triage History request; the 10.1 row of AC-005.1 and the Triage History item of AC-004.1 apply again once it is shown. Frontend only: the backend and the API contract do not change | User, 2026-12-01 (KAN-491) |
 | 2026-11-17 | STORY-006 | **MSG117 text (identity KAN-362).** AC-006.1 adds one exception: MSG117 holds "`{space_name}` already has the maximum of 3 Knowledge Managers." instead of the Report3 text, because a Space may now have up to three Knowledge Managers. No criterion added or removed | User (Dương), 2026-11-17 |
@@ -178,8 +179,9 @@ owner: BA
 - Acceptance:
   - AC-006.1: THE catalog SHALL hold every code of Report3 System_Messages with its exact text, except the codes
     whose type is "Inline (tracker panel)", "Toast (tracker panel)", "Banner (tracker panel)" or "Tracker comment"
-    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG125 to MSG133 and MSG135
-    to MSG140 (UC-54 to UC-56, module `platform-console`), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
+    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG125 to MSG128, MSG133
+    and MSG135 to MSG139 (UC-54 to UC-56, module `platform-console`; MSG129 to MSG132 and MSG140 are held, the
+    Console screens use them), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
     (replaced by the Hand Over popup, D3); MSG117 holds the text set by identity KAN-362, "`{space_name}` already has
     the maximum of 3 Knowledge Managers.", instead of the Report3 text.
   - AC-006.2: THE catalog SHALL give each code the type of its Report3 type: "Red text below the field" and "Red text

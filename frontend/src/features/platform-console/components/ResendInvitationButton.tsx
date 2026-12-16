@@ -1,0 +1,42 @@
+import { Button, Flex, Typography } from 'antd';
+import { isUnauthorizedError, useResendFirstAdminInvitation } from '@/shared/api';
+import { msg, showMessage } from '@/shared/messages';
+
+/**
+ * "Resend invitation" of a Workspace whose Admin has not signed in yet (STORY-009). The answer is shown next to the
+ * button: "Invitation sent to <email>." or MSG140 once an Admin has signed in meanwhile.
+ */
+export function ResendInvitationButton({ workspaceId }: { workspaceId: string }) {
+  // MSG140 is shown next to the button; the global handler still takes 401.
+  const resend = useResendFirstAdminInvitation({ mutation: { meta: { handlesOwnErrors: true } } });
+  const refused = resend.error?.status === 409;
+
+  return (
+    <Flex vertical align="start">
+      <Button
+        type="link"
+        size="small"
+        loading={resend.isPending}
+        disabled={refused}
+        onClick={() =>
+          resend.mutate(
+            { workspaceId },
+            {
+              onError: (error) => {
+                if (error.status !== 409 && !isUnauthorizedError(error)) {
+                  showMessage(error.code, error.params);
+                }
+              },
+            },
+          )
+        }
+      >
+        Resend invitation
+      </Button>
+      {resend.data && (
+        <Typography.Text type="success">Invitation sent to {resend.data.email}.</Typography.Text>
+      )}
+      {refused && <Typography.Text type="secondary">{msg('MSG140')}</Typography.Text>}
+    </Flex>
+  );
+}

@@ -908,6 +908,158 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/console/overview:
+    get:
+      tags: [platform-console]
+      operationId: getConsoleOverview
+      summary: Workspace counts by status and Sign-ups waiting (AC-006.1, AC-006.2).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). Active, Suspended and pendingSignups come from the
+        catalog; failing comes from the load flags of AC-007.3 and is null when Prometheus cannot be reached.
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConsoleOverview' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces:
+    get:
+      tags: [platform-console]
+      operationId: listWorkspaceLoad
+      summary: Every Workspace with its load and health (STORY-007).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the status,
+        health and search filters together. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3,
+        AC-007.4). Without sort the rows come Failing first, then Heavy, then requests per minute descending
+        (AC-007.5). When Prometheus cannot be reached or a query fails, loadAvailable is false and every load field
+        is null; the catalog columns, status and users are still given (AC-007.8).
+      parameters:
+        - name: status
+          in: query
+          description: Any of these statuses (AC-007.6); none = every status.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: [ACTIVE, SUSPENDED] }
+        - name: health
+          in: query
+          description: >
+            Any of these: FAILING or HEAVY (has that flag), NONE (no flag) (AC-007.6); none = every Workspace.
+            Combined with status and q by AND.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: [FAILING, HEAVY, NONE] }
+        - name: q
+          in: query
+          description: Part of the company name or the site name, case ignored (AC-007.6).
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          description: >
+            One column and order, for example requestsPerMinute,desc (AC-007.5). Columns are the row field names of
+            WorkspaceLoadRow except flags and grafanaUrl; empty values sort last.
+          schema: { type: string, maxLength: 60 }
+      responses:
+        '200':
+          description: The rows.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceLoadList' }
+        '400':
+          description: An unknown status, health or sort column (MSG06).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/suspend:
+    post:
+      tags: [platform-console]
+      operationId: suspendWorkspace
+      summary: Suspend an Active Workspace with a reason (AC-008.1).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceActionRequest' }
+      responses:
+        '200':
+          description: Suspended and recorded in the Operator Audit; emailQueued tells whether the Admins' email was queued (AC-008.7).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceActionResult' }
+        '400':
+          $ref: '#/components/responses/WorkspaceActionInvalid'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/WorkspaceActionConflict'
+        '502':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/reactivate:
+    post:
+      tags: [platform-console]
+      operationId: reactivateWorkspace
+      summary: Reactivate a Suspended Workspace with a reason (AC-008.2).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceActionRequest' }
+      responses:
+        '200':
+          description: Reactivated and recorded in the Operator Audit; emailQueued as for suspend (AC-008.7).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceActionResult' }
+        '400':
+          $ref: '#/components/responses/WorkspaceActionInvalid'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/WorkspaceActionConflict'
+        '502':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/workspaces/{workspaceId}/invitation:
+    post:
+      tags: [platform-console]
+      operationId: resendFirstAdminInvitation
+      summary: Queue the first-Admin invitation again (AC-009.2).
+      description: Recorded in the Operator Audit as INVITATION_RESENT. Refused once an Admin has signed in (AC-009.3).
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The invitation is queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationResent' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: An Admin of the Workspace has already signed in (code MSG140); nothing is sent.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/departments:
     post:
       tags: [departments]
@@ -4449,6 +4601,22 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
+    WorkspaceActionInvalid:
+      description: >-
+        A missing reason, OTHER without a note, or a note over 500 characters (AC-008.5): fieldErrors on reasonCode
+        or note; nothing changes.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    WorkspaceActionConflict:
+      description: >-
+        The Workspace is already in the target status or its version differs (AC-008.6); nothing changes. params:
+        status (ACTIVE or SUSPENDED, the current one), operator (who acted last) and at (when, ISO 8601).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
   schemas:
     WikiSpaceSettings:
       type: object
@@ -5027,6 +5195,155 @@ components:
           type: array
           items: { $ref: '#/components/schemas/OperatorAuditEntry' }
         page: { $ref: '#/components/schemas/PageMetadata' }
+    WorkspaceActionRequest:
+      type: object
+      description: >
+        Suspend or reactivate (AC-008.1, AC-008.2). The note is required for OTHER (AC-008.5); version is the row
+        version the Operator saw (AC-008.6).
+      required: [reasonCode, shareReason, version]
+      properties:
+        reasonCode:
+          type: string
+          description: >
+            LOAD Load affecting other Workspaces · SECURITY Security incident · COMPANY_REQUEST Requested by the
+            company · TERMS Terms violation · OTHER Other.
+          enum: [LOAD, SECURITY, COMPANY_REQUEST, TERMS, OTHER]
+        note: { type: [string, 'null'], maxLength: 500 }
+        shareReason:
+          type: boolean
+          description: Share the reason and note with the company in the Admins' email (AC-008.3).
+        version: { type: integer }
+    WorkspaceActionResult:
+      type: object
+      required: [status, version, emailQueued]
+      properties:
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        version: { type: integer }
+        emailQueued:
+          type: boolean
+          description: False when queueing the Admins' email failed; the action stays done (AC-008.7).
+    InvitationResent:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, description: The first Admin the invitation was sent to. }
+    ConsoleOverview:
+      type: object
+      required: [active, suspended, failing, pendingSignups]
+      properties:
+        active: { type: integer, minimum: 0 }
+        suspended: { type: integer, minimum: 0 }
+        failing:
+          type: [integer, 'null']
+          minimum: 0
+          description: Workspaces flagged Failing; null when Prometheus cannot be reached (AC-006.2).
+        pendingSignups: { type: integer, minimum: 0, description: Sign-ups in PENDING_APPROVAL. }
+    WorkspaceLoadList:
+      type: object
+      required: [loadAvailable, updatedAt, refreshSeconds, rows]
+      properties:
+        loadAvailable:
+          type: boolean
+          description: False when Prometheus cannot be reached or a query failed (AC-007.8).
+        updatedAt: { type: string, format: date-time, description: When the backend read the figures. }
+        refreshSeconds:
+          type: integer
+          minimum: 1
+          description: CONSOLE_REFRESH_SECONDS, how often the Console refreshes the table (AC-007.7).
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/WorkspaceLoadRow' }
+    WorkspaceLoadRow:
+      type: object
+      description: >
+        One Workspace (AC-007.1). Load fields are null when loadAvailable is false or the Workspace has no figure
+        yet.
+      required:
+        - workspaceId
+        - companyName
+        - siteName
+        - googleDomain
+        - status
+        - version
+        - users
+        - requestsPerMinute
+        - errorRate
+        - activeUsers24h
+        - jobsWaiting
+        - jobsFailed24h
+        - aiCallsToday
+        - storageBytes
+        - lastSyncAt
+        - lastSyncResult
+        - flags
+        - grafanaUrl
+        - adminSignedIn
+      properties:
+        workspaceId: { type: string, format: uuid }
+        companyName: { type: string }
+        siteName: { type: string }
+        googleDomain: { type: string }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        version:
+          type: integer
+          description: Catalog row version, sent back by suspend and reactivate (AC-008.6).
+        users: { type: [integer, 'null'], minimum: 0, description: Active Accounts of the Workspace. }
+        requestsPerMinute:
+          type: [number, 'null']
+          minimum: 0
+          description: Mean of the last 5 minutes.
+        errorRate:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: Share of 5xx responses in the last 5 minutes, 0 to 1.
+        activeUsers24h: { type: [integer, 'null'], minimum: 0 }
+        jobsWaiting: { type: [integer, 'null'], minimum: 0 }
+        jobsFailed24h: { type: [integer, 'null'], minimum: 0 }
+        aiCallsToday:
+          type: [integer, 'null']
+          minimum: 0
+          description: AI calls since 00:00 Asia/Ho_Chi_Minh.
+        storageBytes:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          description: Database plus object storage.
+        lastSyncAt: { type: [string, 'null'], format: date-time, description: Last synchronisation with the Workspace's ticket tracker. }
+        lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null] }
+        flags:
+          type: array
+          description: Empty for a Suspended Workspace (AC-007.3).
+          items: { $ref: '#/components/schemas/WorkspaceFlag' }
+        grafanaUrl:
+          type: [string, 'null']
+          format: uri
+          description: Tenant load dashboard; null when GRAFANA_TENANT_DASHBOARD_URL is unset or has no {siteName}.
+        adminSignedIn:
+          type: boolean
+          description: True once an Admin of the Workspace has signed in; Resend invitation is offered only while false.
+    WorkspaceFlag:
+      type: object
+      required: [kind, reasons]
+      properties:
+        kind: { type: string, enum: [FAILING, HEAVY] }
+        reasons:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/WorkspaceFlagReason' }
+    WorkspaceFlagReason:
+      type: object
+      description: >
+        Why a flag is set, with the value and the configured limit (AC-007.4). ERROR_RATE and the limit are shares
+        0 to 1; SYNC_STALE value and limit are hours; JOB_FAILED value is the failed job count; a limit that does
+        not apply (JOB_FAILED, SYNC_FAILED) and the value of SYNC_FAILED are 0.
+      required: [code, value, limit]
+      properties:
+        code:
+          type: string
+          enum: [ERROR_RATE, JOB_FAILED, SYNC_FAILED, SYNC_STALE, REQUESTS_PER_MINUTE, JOBS_WAITING]
+        value: { type: number }
+        limit: { type: number }
     OperatorAuditEntry:
       type: object
       description: >
