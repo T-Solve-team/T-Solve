@@ -164,7 +164,7 @@ loki.process "redact" {
   stage.match {
     selector = `{service="keycloak"}`
     stage.replace {
-      expression = `([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})`
+      expression = `([A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9.-]+\.[A-Za-z]{2,})`
       replace    = "<email>"
     }
   }
