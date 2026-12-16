@@ -1,11 +1,12 @@
 import { Button, Flex, Input } from 'antd';
 import { useState } from 'react';
+import type { ProjectRow } from '@/shared/api';
 import { AppForm, EmptyState, ErrorState, FormField, LoadingState } from '@/shared/ui';
 import { useProjects } from '../hooks/useProjects';
 import { AddProjectModal } from './AddProjectModal';
 import { ProjectsTable } from './ProjectsTable';
 
-/** Screen 3.1 for a Project Manager: the read-only Department, its Projects and Add project (STORY-008, STORY-009). */
+/** Retired 3.1 view (removed in Task 26); kept compiling while MyProjectsTable serves screen 3.1. */
 export function DepartmentProjects() {
   const projects = useProjects();
   const [isAddOpen, setAddOpen] = useState(false);
@@ -13,12 +14,19 @@ export function DepartmentProjects() {
   if (projects.isError) {
     return <ErrorState error={projects.error} onRetry={() => void projects.refetch()} />;
   }
-  const rows = projects.data.projects;
+  const rows: ProjectRow[] = projects.data.map((p) => ({
+    projectId: p.projectId,
+    jiraProjectKey: p.jiraProjectKey,
+    projectManager: p.projectManagers[0] ? { userId: '', fullName: p.projectManagers[0] } : null,
+    memberCount: p.resolverCount,
+    status: p.status,
+  }));
+  const departmentName = projects.data[0]?.departmentName ?? '';
   return (
     <>
       <AppForm>
         <FormField label="Department" htmlFor="department">
-          <Input id="department" value={projects.data.department.name} readOnly />
+          <Input id="department" value={departmentName} readOnly />
         </FormField>
       </AppForm>
       <Flex justify="end">

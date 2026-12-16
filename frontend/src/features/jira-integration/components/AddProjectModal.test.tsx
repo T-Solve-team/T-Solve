@@ -1,13 +1,29 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Button } from 'antd';
 import { http, HttpResponse } from 'msw';
+import { useState } from 'react';
+import { MemoryRouter } from 'react-router';
 import { server } from '@/mocks/server';
 import type { ProjectConnectionTest } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
-import { renderApp } from '@/test/render';
+import { renderWithProviders } from '@/test/render';
+import { AddProjectModal } from './AddProjectModal';
+import { MyProjectsTable } from './MyProjectsTable';
 
-/** Add projects popup on 3.1 (project-integration STORY-009, KAN-495), against the feature's mocks. */
+/** Add projects popup on 3.1 (retired STORY-009; kept until Task 26 removes it), against feature mocks. */
+
+function AddProjectHarness() {
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <MemoryRouter>
+      <Button onClick={() => setOpen(true)}>Add project</Button>
+      <MyProjectsTable />
+      <AddProjectModal isOpen={isOpen} onClose={() => setOpen(false)} />
+    </MemoryRouter>
+  );
+}
 
 type User = ReturnType<typeof userEvent.setup>;
 const LIST = '/api/v1/projects/jira-projects';
@@ -31,7 +47,7 @@ function spyOnRequests() {
 async function renderPopup() {
   const user = userEvent.setup();
   const spy = spyOnRequests();
-  renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
+  renderWithProviders(<AddProjectHarness />, { role: 'PROJECT_MANAGER' });
   await user.click(await screen.findByRole('button', { name: 'Add project' }, { timeout: 5000 }));
   const dialog = await screen.findByRole('dialog', { name: 'Add projects' });
   await within(dialog).findByRole('checkbox', { name: 'Select HR' }, { timeout: 5000 });
@@ -107,7 +123,7 @@ describe('Add projects popup', () => {
   it('AC-009.5 shows the error of the list with Try again', async () => {
     server.use(http.get(`*${LIST}`, () => problem(503, 'MSG06'), { once: true }));
     const user = userEvent.setup();
-    renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
+    renderWithProviders(<AddProjectHarness />, { role: 'PROJECT_MANAGER' });
     await user.click(await screen.findByRole('button', { name: 'Add project' }, { timeout: 5000 }));
     const dialog = await screen.findByRole('dialog', { name: 'Add projects' });
     expect(

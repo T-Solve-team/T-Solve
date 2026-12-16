@@ -1,0 +1,165 @@
+import { Button, Flex, Form, InputNumber, Select, Switch, Typography } from 'antd';
+import type { ProjectMemberResponse, ProjectSettings } from '@/shared/api';
+import { showMessage } from '@/shared/messages';
+import { AppForm, ErrorState, FormField, LoadingState } from '@/shared/ui';
+import { useProjectSettings, useSaveProjectSettings } from '../hooks/useProjectSettings';
+import {
+  DEFAULT_THRESHOLD,
+  LABELS,
+  NO_RESOLVER,
+  requiredNumber,
+  THRESHOLDS,
+  applyFieldErrors,
+  toFormValues,
+  toRequest,
+  type SettingsFormValues,
+} from './projectSettingsForm';
+
+/** AC-018.7, AC-019.6: the texts the SRS gives the tab. */
+const REVIEW_DEADLINE_HELP =
+  'Working days the Project Manager has to review a Solution before it expires.';
+const AUTO_CLOSE_HELP =
+  'T-Solve reminds the Reporter after X working hours and closes the Issue Y working hours later if nobody answers.';
+
+type ProjectSettingsTabProps = {
+  projectId: string;
+  /** A Removed Project shows its settings read-only (AC-018.6). */
+  isRemoved: boolean;
+  members: readonly ProjectMemberResponse[];
+};
+
+/** 3.2 Project Detail — Settings tab (STORY-018 to STORY-021). */
+export function ProjectSettingsTab({ projectId, isRemoved, members }: ProjectSettingsTabProps) {
+  const settings = useProjectSettings(projectId);
+  if (settings.isPending) return <LoadingState />;
+  if (settings.isError) {
+    return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
+  }
+  return (
+    <SettingsForm
+      projectId={projectId}
+      settings={settings.data}
+      isRemoved={isRemoved}
+      members={members}
+    />
+  );
+}
+
+type SettingsFormProps = {
+  projectId: string;
+  settings: ProjectSettings;
+  isRemoved: boolean;
+  members: readonly ProjectMemberResponse[];
+};
+
+function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormProps) {
+  const [form] = Form.useForm<SettingsFormValues>();
+  const save = useSaveProjectSettings(projectId);
+  const { defaults } = settings;
+
+  const thresholdOptions = [
+    {
+      value: DEFAULT_THRESHOLD,
+      label: `Workspace default (${defaults.confidenceThreshold.toFixed(2)})`,
+    },
+    ...THRESHOLDS.map((value) => ({ value, label: value })),
+  ];
+  const resolverOptions = [
+    { value: NO_RESOLVER, label: 'None' },
+    ...members
+      .filter((member) => member.role === 'MEMBER')
+      .map((member) => ({ value: member.userId, label: member.fullName ?? member.email })),
+  ];
+
+  function handleFinish(values: SettingsFormValues) {
+    const data = toRequest(values);
+    if (!data) return;
+    save.mutate(
+      { projectId, data },
+      {
+        onSuccess: (stored) => form.setFieldsValue(toFormValues(stored)),
+        onError: (error) => {
+          if (error.status === 401) return;
+          if (error.fieldErrors.length > 0) applyFieldErrors(form, error);
+          else showMessage(error.code, error.params);
+        },
+      },
+    );
+  }
+
+  return (
+    <AppForm<SettingsFormValues>
+      form={form}
+      disabled={isRemoved}
+      initialValues={toFormValues(settings)}
+      onFinish={handleFinish}
+    >
+      <FormField name="assistEnabled" label={LABELS.assistEnabled} valuePropName="checked">
+        <Switch />
+      </FormField>
+      <FormField name="confidenceThreshold" label={LABELS.confidenceThreshold}>
+        <Select options={thresholdOptions} virtual={false} />
+      </FormField>
+
+      <FormField
+        name={['autoClose', 'enabled']}
+        label={LABELS.autoCloseEnabled}
+        valuePropName="checked"
+      >
+        <Switch />
+      </FormField>
+      <Typography.Paragraph type="secondary">{AUTO_CLOSE_HELP}</Typography.Paragraph>
+      <Flex gap="middle" wrap>
+        <FormField
+          name={['autoClose', 'reminderHours']}
+          label={LABELS.reminderHours}
+          rules={[requiredNumber(LABELS.reminderHours)]}
+        >
+          <InputNumber />
+        </FormField>
+        <FormField
+          name={['autoClose', 'closeHours']}
+          label={LABELS.closeHours}
+          rules={[requiredNumber(LABELS.closeHours)]}
+        >
+          <InputNumber />
+        </FormField>
+      </Flex>
+
+      <FormField name="defaultResolverId" label={LABELS.defaultResolverId}>
+        <Select options={resolverOptions} />
+      </FormField>
+
+      <Typography.Title level={5}>Needs update</Typography.Title>
+      <Flex gap="middle" wrap>
+        <FormField name={['needsUpdate', 'helpfulRate']} label={LABELS.helpfulRate}>
+          <InputNumber step={0.01} placeholder={String(defaults.helpfulRate)} />
+        </FormField>
+        <FormField name={['needsUpdate', 'minRatings']} label={LABELS.minRatings}>
+          <InputNumber placeholder={String(defaults.minRatings)} />
+        </FormField>
+        <FormField name={['needsUpdate', 'wrongMarks']} label={LABELS.wrongMarks}>
+          <InputNumber placeholder={String(defaults.wrongMarks)} />
+        </FormField>
+        <FormField name={['needsUpdate', 'wrongDays']} label={LABELS.wrongDays}>
+          <InputNumber placeholder={String(defaults.wrongDays)} />
+        </FormField>
+      </Flex>
+
+      <FormField
+        name="reviewRange"
+        label={LABELS.reviewRange}
+        extra={REVIEW_DEADLINE_HELP}
+        rules={[requiredNumber(LABELS.reviewRange)]}
+      >
+        <InputNumber />
+      </FormField>
+
+      {!isRemoved && (
+        <Button type="primary" htmlType="submit" loading={save.isPending}>
+          Save
+        </Button>
+      )}
+    </AppForm>
+  );
+}
