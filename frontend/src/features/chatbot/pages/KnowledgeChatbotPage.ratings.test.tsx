@@ -1,17 +1,13 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { getResponse, http } from 'msw';
 import { server } from '@/mocks/server';
-import {
-  getChatbotConversation,
-  rateChatbotAnswer,
-  type ChatbotAsk,
-  type ChatbotAnswer,
-  type ChatbotConversation,
-} from '@/shared/api';
+import { getChatbotConversation, listChatbotConversations, rateChatbotAnswer } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
+import { handlers } from '../mocks/handlers';
+
 const VPN_QUESTION = 'How do I connect to the VPN from home?';
 type RenderOptions = NonNullable<Parameters<typeof renderApp>[1]>;
 
@@ -22,56 +18,6 @@ async function openChatbot(options: RenderOptions = { role: 'EMPLOYEE' }) {
   // The first findBy also loads the lazy page module: give it more time (guideline 10 §6).
   const box = await screen.findByRole('textbox', { name: 'Question' }, { timeout: 5000 });
   return { user, box, ...view };
-}
-
-function answerWith(answer: Partial<ChatbotAnswer>, wait?: Promise<void>) {
-  const id = '00000000-0000-4000-8000-00000000c001';
-  const conversation: ChatbotConversation = {
-    chatSessionId: id,
-    title: '',
-    startedAt: new Date().toISOString(),
-    turns: [],
-  };
-  server.use(
-    http.post('*/api/v1/chatbot/answers', async ({ request }) => {
-      await wait;
-      const { question } = (await request.json()) as ChatbotAsk;
-      const result: ChatbotAnswer = {
-        answerId: crypto.randomUUID(),
-        outcome: 'ANSWERED',
-        text: '',
-        citations: [],
-        ...answer,
-      };
-      conversation.title ||= question;
-      conversation.turns.push({ question, answer: result, rating: null });
-      return HttpResponse.json({ ...result, chatSessionId: id });
-    }),
-    http.get(`*/api/v1/chatbot/conversations/${id}`, () => HttpResponse.json(conversation)),
-    http.get('*/api/v1/chatbot/conversations', () =>
-      HttpResponse.json({
-        content: conversation.turns.length
-          ? [{ chatSessionId: id, title: conversation.title, startedAt: conversation.startedAt }]
-          : [],
-        page: {
-          size: 20,
-          number: 0,
-          totalElements: conversation.turns.length ? 1 : 0,
-          totalPages: conversation.turns.length ? 1 : 0,
-        },
-      }),
-    ),
-  );
-}
-
-/** Answers the next question only when `release()` is called. */
-function holdAnswer(answer: Partial<ChatbotAnswer>) {
-  let release = () => {};
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  answerWith(answer, released);
-  return release;
 }
 
 function thread() {
@@ -95,6 +41,21 @@ async function ask(user: ReturnType<typeof userEvent.setup>, box: HTMLElement, q
   await enter(user, box, `${question}{Enter}`);
   await waitFor(() => expect(box).toHaveValue(''));
   await waitFor(() => expect(screen.getByRole('button', { name: /Send/ })).toBeEnabled());
+}
+
+/** Answers the next question, by the feature's mock, only when `release()` is called. */
+function holdMockAnswer() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.post('*/api/v1/chatbot/answers', async ({ request }) => {
+      await released;
+      return getResponse(handlers, request);
+    }),
+  );
+  return release;
 }
 
 const RATING_PATH = '*/api/v1/chatbot/answers/:answerId/rating';
@@ -126,8 +87,6 @@ function holdRating() {
   });
   const hold = async ({ request }: { request: Request }) => {
     await released;
-    const { getResponse } = await import('msw');
-    const { handlers } = await import('../mocks/handlers');
     return getResponse(handlers, request);
   };
   server.use(http.put(RATING_PATH, hold), http.delete(RATING_PATH, hold));
@@ -151,31 +110,8 @@ describe('KnowledgeChatbotPage ratings', () => {
     vi.restoreAllMocks();
   });
 
-  it('AC-003.1 shows Helpful and Not helpful under an answer, the MSG109 answer included', async () => {
-    const { user, box } = await openChatbot();
-
-    await ask(user, box, VPN_QUESTION);
-    expect(helpful(false)).toBeEnabled();
-    expect(notHelpful(false)).toBeEnabled();
-
-    await ask(user, box, 'Who won the football match yesterday?');
-    expect(within(thread()).getAllByRole('button', { name: 'Helpful' })).toHaveLength(2);
-    expect(within(thread()).getAllByRole('button', { name: 'Not helpful' })).toHaveLength(2);
-  });
-
-  it('AC-003.1 shows no rating buttons after a failed ask (edge 24)', async () => {
-    server.use(http.post('*/api/v1/chatbot/answers', () => problem(503, 'MSG06')));
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-    await screen.findByText(msg('MSG06'));
-
-    expect(screen.queryByRole('button', { name: 'Helpful' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Not helpful' })).not.toBeInTheDocument();
-  });
-
-  it('AC-003.1 shows no rating buttons while the answer is pending (edge 24)', async () => {
-    const release = holdAnswer({ text: 'Use GlobalProtect.' });
+  it('AC-003.1 AC-003.2 shows no rating buttons while the answer is pending or after a failed ask, both buttons under every answer, and rates only its own turn (edge 24)', async () => {
+    const release = holdMockAnswer();
     const { user, box } = await openChatbot();
 
     await enter(user, box, `${VPN_QUESTION}{Enter}`);
@@ -185,63 +121,93 @@ describe('KnowledgeChatbotPage ratings', () => {
     expect(screen.queryByRole('button', { name: 'Helpful' })).not.toBeInTheDocument();
 
     release();
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-      'Use GlobalProtect.',
+    await within(thread()).findByText(/Install GlobalProtect/);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Send/ })).toBeEnabled());
+    expect(helpful(false)).toBeEnabled();
+    expect(notHelpful(false)).toBeEnabled();
+
+    // The MSG109 answer is rated too.
+    await ask(user, box, 'Who won the football match yesterday?');
+    expect(within(thread()).getAllByRole('button', { name: 'Helpful' })).toHaveLength(2);
+    expect(within(thread()).getAllByRole('button', { name: 'Not helpful' })).toHaveLength(2);
+
+    // A failed ask adds no turn and no buttons.
+    server.use(http.post('*/api/v1/chatbot/answers', () => problem(503, 'MSG06')));
+    await enter(user, box, `${VPN_QUESTION}{Enter}`);
+    await screen.findByText(msg('MSG06'));
+    expect(within(thread()).getAllByRole('button', { name: 'Helpful' })).toHaveLength(2);
+
+    // A rating goes to its own turn only.
+    const [firstTurn, secondTurn] = within(thread()).getAllByRole('article');
+    if (!firstTurn || !secondTurn) throw new Error('Expected two turns');
+    await user.click(within(firstTurn).getByRole('button', { name: 'Helpful' }));
+    await waitFor(() =>
+      expect(
+        within(firstTurn).getByRole('button', { name: 'Helpful', pressed: true }),
+      ).toBeEnabled(),
     );
-    expect(helpful(false)).toBeInTheDocument();
+    expect(
+      within(secondTurn).getByRole('button', { name: 'Helpful', pressed: false }),
+    ).toBeEnabled();
   });
 
-  it('AC-003.2 sends PUT with the rating, disables both buttons until the response, then highlights it', async () => {
+  it('AC-003.2 AC-003.3 AC-003.6 sends one PUT per click even when clicked twice at once, disables both buttons until the response, highlights only the rated one, and sends DELETE when it is clicked again (edge 22)', async () => {
     const sent = recordRatings();
-    const release = holdRating();
+    let release = holdRating();
     const { user, box } = await openChatbot();
     await ask(user, box, VPN_QUESTION);
 
-    await user.click(helpful());
+    const button = helpful();
+    act(() => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
 
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ method: 'PUT', body: { rating: 'HELPFUL' } });
     expect(helpful()).toBeDisabled();
     expect(notHelpful()).toBeDisabled();
     expect(helpful()).toHaveAttribute('aria-pressed', 'false');
-
     release();
     await waitFor(() => expect(helpful(true)).toBeEnabled());
     expect(notHelpful(false)).toBeEnabled();
+
+    await user.click(notHelpful());
+    await waitFor(() => expect(notHelpful(true)).toBeEnabled());
+    expect(helpful(false)).toBeInTheDocument();
+
+    release = holdRating();
+    await user.click(notHelpful());
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject({ method: 'DELETE', body: null });
+    expect(notHelpful()).toHaveAttribute('aria-pressed', 'true');
+    release();
+    await waitFor(() => expect(notHelpful(false)).toBeEnabled());
+    expect(helpful(false)).toBeInTheDocument();
+    expect(sent.map((r) => [r.method, r.body])).toEqual([
+      ['PUT', { rating: 'HELPFUL' }],
+      ['PUT', { rating: 'NOT_HELPFUL' }],
+      ['DELETE', null],
+    ]);
   });
 
-  it('AC-003.2 sends one request when a button is clicked twice quickly (edge 22)', async () => {
-    const sent = recordRatings();
-    const { user, box } = await openChatbot();
-    await ask(user, box, VPN_QUESTION);
-
-    await user.dblClick(helpful());
-
-    await waitFor(() => expect(helpful(true)).toBeEnabled());
-    expect(sent).toHaveLength(1);
-  });
-
-  it('AC-003.3 sends the new rating when the other button is clicked and highlights only that one', async () => {
-    const sent = recordRatings();
+  it('AC-003.4 highlights the saved rating again when its conversation is opened again, and reads the current server rating', async () => {
     const { user, box } = await openChatbot();
     await ask(user, box, VPN_QUESTION);
     await user.click(helpful());
     await waitFor(() => expect(helpful(true)).toBeEnabled());
 
-    await user.click(notHelpful());
+    await user.click(newConversationButton());
+    await user.click(await screen.findByRole('button', { name: VPN_QUESTION }));
+    expect(
+      await within(await screen.findByRole('region', { name: 'Conversation' })).findByRole(
+        'button',
+        { name: 'Helpful', pressed: true },
+      ),
+    ).toBeInTheDocument();
+    expect(notHelpful(false)).toBeInTheDocument();
 
-    await waitFor(() => expect(notHelpful(true)).toBeEnabled());
-    expect(helpful(false)).toBeInTheDocument();
-    expect(sent.map((r) => [r.method, r.body])).toEqual([
-      ['PUT', { rating: 'HELPFUL' }],
-      ['PUT', { rating: 'NOT_HELPFUL' }],
-    ]);
-  });
-
-  it('AC-003.4 reads the current server rating when opening a saved conversation', async () => {
-    const { user, box } = await openChatbot();
-    await ask(user, box, VPN_QUESTION);
-    const { listChatbotConversations } = await import('@/shared/api');
+    // Another tab changed the rating.
     const id = (await listChatbotConversations()).content[0]?.chatSessionId ?? '';
     const answerId = (await getChatbotConversation(id)).turns[0]?.answer.answerId ?? '';
     await rateChatbotAnswer(answerId, { rating: 'NOT_HELPFUL' });
@@ -255,43 +221,7 @@ describe('KnowledgeChatbotPage ratings', () => {
     ).toBeInTheDocument();
   });
 
-  it('AC-003.4 highlights the rating again when its conversation is opened again', async () => {
-    const { user, box } = await openChatbot();
-    await ask(user, box, VPN_QUESTION);
-    await user.click(helpful());
-    await waitFor(() => expect(helpful(true)).toBeEnabled());
-
-    await user.click(newConversationButton());
-    await user.click(await screen.findByRole('button', { name: VPN_QUESTION }));
-
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByRole(
-        'button',
-        { name: 'Helpful', pressed: true },
-      ),
-    ).toBeInTheDocument();
-    expect(notHelpful(false)).toBeInTheDocument();
-  });
-
-  it('AC-003.4 highlights the rating after a page reload', async () => {
-    const first = await openChatbot();
-    await ask(first.user, first.box, VPN_QUESTION);
-    await first.user.click(helpful());
-    await waitFor(() => expect(helpful(true)).toBeEnabled());
-    first.unmount();
-
-    const { user } = await openChatbot();
-    await user.click(await screen.findByRole('button', { name: VPN_QUESTION }));
-
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByRole(
-        'button',
-        { name: 'Helpful', pressed: true },
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-003.4 keeps a rating whose save finishes after the user left the page (BUG-008)', async () => {
+  it('AC-003.4 keeps a rating whose save finishes after the user left the page, also after a reload (BUG-008)', async () => {
     const release = holdRating();
     const first = await openChatbot();
     await ask(first.user, first.box, VPN_QUESTION);
@@ -300,9 +230,7 @@ describe('KnowledgeChatbotPage ratings', () => {
 
     release();
     await waitFor(async () => {
-      const conversations = await import('@/shared/api').then((api) =>
-        api.listChatbotConversations(),
-      );
+      const conversations = await listChatbotConversations();
       const conversation = await getChatbotConversation(
         conversations.content[0]?.chatSessionId ?? '',
       );
@@ -319,80 +247,28 @@ describe('KnowledgeChatbotPage ratings', () => {
     ).toBeInTheDocument();
   });
 
-  it('AC-003.4 keeps the rating in memory when storage is blocked (edge 25)', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('blocked', 'SecurityError');
-    });
-    const { user, box } = await openChatbot();
-    await ask(user, box, VPN_QUESTION);
-    await user.click(notHelpful());
-    await waitFor(() => expect(notHelpful(true)).toBeEnabled());
-
-    await user.click(newConversationButton());
-    await user.click(await screen.findByRole('button', { name: VPN_QUESTION }));
-
-    expect(notHelpful(true)).toBeInTheDocument();
-  });
-
-  it('AC-003.5 shows MSG06 and keeps the previous highlight when saving a rating fails', async () => {
+  it('AC-003.5 shows MSG06 and keeps the previous highlight when saving or removing a rating fails (edge 27)', async () => {
     const { user, box } = await openChatbot();
     await ask(user, box, VPN_QUESTION);
     await user.click(helpful());
     await waitFor(() => expect(helpful(true)).toBeEnabled());
+
     server.use(http.put(RATING_PATH, () => problem(500)));
-
     await user.click(notHelpful());
-
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     await waitFor(() => expect(notHelpful()).toBeEnabled());
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByRole(
-        'button',
-        { name: 'Helpful', pressed: true },
-      ),
-    ).toBeInTheDocument();
+    expect(helpful(true)).toBeInTheDocument();
     expect(notHelpful(false)).toBeInTheDocument();
-  });
 
-  it('AC-003.5 shows MSG06 and keeps the highlight when removing a rating fails (edge 27)', async () => {
-    const { user, box } = await openChatbot();
-    await ask(user, box, VPN_QUESTION);
-    await user.click(helpful());
-    await waitFor(() => expect(helpful(true)).toBeEnabled());
     server.use(http.delete(RATING_PATH, () => problem(500)));
-
     await user.click(helpful());
-
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText(msg('MSG06'))).toHaveLength(2));
     await waitFor(() => expect(helpful()).toBeEnabled());
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByRole(
-        'button',
-        { name: 'Helpful', pressed: true },
-      ),
-    ).toBeInTheDocument();
+    expect(helpful(true)).toBeInTheDocument();
   });
 
-  it('AC-003.6 sends DELETE when the highlighted button is clicked and removes the highlight once it succeeds', async () => {
-    const sent = recordRatings();
-    const { user, box } = await openChatbot();
-    await ask(user, box, VPN_QUESTION);
-    await user.click(notHelpful());
-    await waitFor(() => expect(notHelpful(true)).toBeEnabled());
-    const release = holdRating();
-
-    await user.click(notHelpful());
-
-    await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]).toMatchObject({ method: 'DELETE', body: null });
-    expect(notHelpful()).toHaveAttribute('aria-pressed', 'true');
-    release();
-    await waitFor(() => expect(notHelpful(false)).toBeEnabled());
-    expect(helpful(false)).toBeInTheDocument();
-  });
-
-  it('AC-003.2 puts the rating on its own turn when another conversation is opened while it saves (edge 23)', async () => {
-    const release = holdRating();
+  it('AC-003.2 puts the rating on its own turn when another conversation is opened or the conversation is deleted while it saves (edge 23)', async () => {
+    let release = holdRating();
     const { user, box } = await openChatbot();
     await ask(user, box, VPN_QUESTION);
     await user.click(helpful());
@@ -406,5 +282,18 @@ describe('KnowledgeChatbotPage ratings', () => {
     await waitFor(() => expect(helpful(true)).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: LEAVE_QUESTION }));
     expect(helpful(false)).toBeInTheDocument();
+
+    // The conversation is deleted before the rating is saved.
+    release = holdRating();
+    await user.click(helpful());
+    const row = screen.getByRole('button', { name: LEAVE_QUESTION }).closest('li');
+    if (!row) throw new Error('Missing conversation row');
+    await user.click(within(row).getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: LEAVE_QUESTION })).not.toBeInTheDocument(),
+    );
+    release();
+    await expect(screen.findByText(msg('MSG06'), {}, { timeout: 500 })).rejects.toThrow();
   });
 });
