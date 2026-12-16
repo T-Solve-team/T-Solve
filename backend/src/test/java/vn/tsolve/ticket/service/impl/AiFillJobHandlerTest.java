@@ -340,6 +340,8 @@ class AiFillJobHandlerTest {
         handler.execute(UUID.randomUUID());
 
         verifyNoInteractions(ai);
+        // else the job would block the Workspace for an hour (AC-018.17)
+        verify(jobs).deleteRun(RUN);
     }
 
     @Test
@@ -353,6 +355,8 @@ class AiFillJobHandlerTest {
         assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
         assertThat(stored).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
         assertThat(output).contains("WARN").contains("preview 42");
+        // else the job would block the Workspace for an hour (AC-018.17)
+        verify(jobs).deleteRun(RUN);
     }
 
     @Test
