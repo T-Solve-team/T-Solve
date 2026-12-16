@@ -22,6 +22,12 @@ owner: BA
 
 | 2026-12-06 | STORY-007, STORY-010 | AC-007.9 reworded (`GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` replaces `CONSOLE_GRAFANA_TENANT_URL` with the Workspace id); new AC-007.10 (no link when the variable is unset); new AC-010.8–AC-010.11 (`OperatorAuditTrail.record(actor, action, siteName, result)` for the ops script, offered in the `ops` profile, listed with the Console's own entries); Configuration and "Required from other modules" updated | Platform design "Ports owed by other modules" (WP-11), Hiếu 06/12 (KAN-518 / KAN-528); answers Q8 = A, Q9 = A |
 
+| 2026-12-15 | STORY-010 | AC-010.4: the Console lists 20 entries per page (was 50), the page size of every list (`PAGE_SIZE`); the backend still accepts up to 50 (AC-010.7 unchanged) | User decision 15/12 (KAN-555): 50 had no reason of its own and would need a change to the shared `DataTable` |
+
+| 2026-12-16 | STORY-006, STORY-007 | AC-007.6: the single filter (All, Has a problem, Active, Suspended) becomes combined filters, Status and Health with several values each, plus the search, kept in the address, with "Clear filters"; the Overview counts open these filters (AC-006.1 unchanged) | User decision 16/12 (KAN-555): filter by several criteria at once |
+| 2026-12-16 | STORY-007 | AC-007.1: "last Jira synchronisation" becomes "last synchronisation with its ticket tracker"; the column and the flag reasons say "tracker", not Jira | User decision 16/12 (KAN-555): T-Solve integrates with several ticket trackers |
+| 2026-12-16 | STORY-001 | Interface Contracts: the redirect of `GET /links/<token>` is named: `/signup/company#token=…` when valid, `/signup/link?reason=…&email=<masked>` otherwise. No criterion changed | User decision 16/12 (KAN-536): the token stays out of logs and `Referer` (NFR 4) |
+
 ## Decisions (2026-12-06)
 
 The full question-by-question record is `grilling-decisions.md` in this folder. Guiding rule of the user (06/12):
@@ -161,12 +167,12 @@ security rules.
 - As a Platform Operator, I want a table of every Workspace's load and health, problem Workspaces first, so that I
   see which Workspace is heavy or failing.
 - Acceptance:
-  - AC-007.1: WHEN an Operator opens Workspaces, THE Console SHALL list every Workspace with company name, site name and Google domain together, status, users (Active Accounts), requests per minute (mean of the last 5 minutes), error rate (share of 5xx responses in the last 5 minutes), users active in 24 hours, jobs waiting now, jobs failed in 24 hours, AI calls since 00:00 Asia/Ho_Chi_Minh, storage (database plus object storage) and the time and result of the last Jira synchronisation.
+  - AC-007.1: WHEN an Operator opens Workspaces, THE Console SHALL list every Workspace with company name, site name and Google domain together, status, users (Active Accounts), requests per minute (mean of the last 5 minutes), error rate (share of 5xx responses in the last 5 minutes), users active in 24 hours, jobs waiting now, jobs failed in 24 hours, AI calls since 00:00 Asia/Ho_Chi_Minh, storage (database plus object storage) and the time and result of the last synchronisation with its ticket tracker (T-Solve works with several ticket trackers, so the Console names none).
   - AC-007.2: THE load columns SHALL be read from Prometheus with the queries of the metrics `platform` publishes per Workspace, the source Grafana uses (brief story 90); THE users column SHALL come from the Workspace through the port of "Required from other modules".
   - AC-007.3: THE Console SHALL flag a Workspace "Failing" when its error rate is above `CONSOLE_FAILING_ERROR_RATE` (default 0.05), or a job failed in the last 24 hours, or its last synchronisation failed, or its last synchronisation is older than `CONSOLE_STALE_SYNC_HOURS` (default 24); and "Heavy" when its requests per minute are above `CONSOLE_HEAVY_RPM` (default 300) or its jobs waiting are above `CONSOLE_HEAVY_JOBS_WAITING` (default 100); a Suspended Workspace SHALL get no flag.
   - AC-007.4: WHEN the pointer rests on a flag, THE Console SHALL show each reason with its value and threshold (for example "Error rate 8.2 % (limit 5 %)").
   - AC-007.5: THE table SHALL sort by default with "Failing" first, then "Heavy", then requests per minute descending, and SHALL sort by any column the Operator clicks.
-  - AC-007.6: THE table SHALL offer the filters All, Has a problem, Active, Suspended and a search on company name or site name.
+  - AC-007.6: THE table SHALL offer filters that combine: Status (Active, Suspended) and Health (Failing, Heavy, No problem), each taking several values, and a search on company name or site name; a Workspace SHALL be listed when it matches any chosen value of each group with a choice and the search; THE chosen filters SHALL be kept in the page address, and "Clear filters" SHALL remove them all at once.
   - AC-007.7: WHILE the browser tab is visible, THE Console SHALL refresh the table every `CONSOLE_REFRESH_SECONDS` (default 30) and show "Updated at `<time>`"; WHILE it is hidden, THE Console SHALL not refresh; a Refresh button SHALL refresh at once.
   - AC-007.8: IF Prometheus cannot be reached or a query fails, THEN THE table SHALL still show the catalog columns, status and users, show "—" in each load column, show the banner "Load figures are unavailable. Try again later.", and keep Suspend and Reactivate usable.
   - AC-007.9: THE row of each Workspace SHALL link to its Grafana "Tenant load" dashboard, `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` replaced by the Workspace's site name (no encoding needed: a site name is an RFC 1123 label), opened in a new tab (platform WP-11).
@@ -197,7 +203,7 @@ security rules.
   - AC-010.1: THE backend SHALL write one Operator Audit entry for each of `SIGNUP_APPROVED`, `SIGNUP_APPROVE_FAILED`, `SIGNUP_REJECTED`, `WORKSPACE_SUSPENDED`, `WORKSPACE_REACTIVATED`, `INVITATION_RESENT`, with the Operator email, time, target (Sign-up or Workspace id with company and site name; a Sign-up's email only in masked form), reason or note, and result, in the transaction of the action's state change.
   - AC-010.2: THE Operator Audit SHALL be append-only: the database user of the application SHALL have no UPDATE or DELETE right on `operator_audit_entry`, and entries SHALL never expire.
   - AC-010.3: THE backend SHALL write no entry for sign-in, page views, or an action refused by AC-004.4 (C9).
-  - AC-010.4: WHEN an Operator opens Operator Audit, THE Console SHALL list entries newest first, 50 per page, filterable by action, Operator, Workspace or Sign-up, and time range; opening it from a Workspace row SHALL prefilter that Workspace.
+  - AC-010.4: WHEN an Operator opens Operator Audit, THE Console SHALL list entries newest first, 20 per page like every other list, filterable by action, Operator, Workspace or Sign-up, and time range; opening it from a Workspace row SHALL prefilter that Workspace.
   - AC-010.7: IF the time range ends before it starts, or the page size is above 50, THEN THE backend SHALL answer 400 on the field and list nothing.
   - AC-010.8: WHEN `platform` calls `OperatorAuditTrail.record(actor, action, siteName, result)`, THE platform-console module SHALL append one Operator Audit entry with the actor, the action and the result as given, the site name, the Workspace id and company name when the catalog has that site name, and the time, in its own transaction on the catalog database (platform WP-11).
   - AC-010.9: IF an argument is blank or the entry cannot be written, THEN `record` SHALL throw and store nothing (platform AC-013.31) (platform WP-11).
@@ -240,7 +246,7 @@ security rules.
 | `POST /codes` `{email}` | 202 `{attemptId, maskedEmail}` · 400 · 422 · 429 (AC-001.1–AC-001.5) |
 | `GET /email-checks?email=` | 200 `{freeMail, mxNotGoogle}` · 429 (AC-001.4, AC-001.14, AC-001.19) |
 | `POST /codes/verify` `{attemptId, code}` | 200 `{verificationToken}` or `{existingWorkspaceSite}` · 422 (AC-001.6–AC-001.8, AC-001.12) |
-| `GET /links/<token>` | 302 to `/signup` with the state of AC-001.9 / AC-001.10 |
+| `GET /links/<token>` | 302 to `/signup/company#token=<verification token>` when valid (AC-001.9), else to `/signup/link?reason=expired\|used\|replaced\|locked\|unknown&email=<masked email>` (AC-001.10); the token travels in the fragment so that no log or `Referer` holds it, and the page moves it to `sessionStorage` and clears it from the address |
 | `GET /attempts/<attemptId>` | 200 `{verified, verificationToken}` (AC-001.11) |
 | `GET /site-names/<name>` with the verification token | 200 `{available, code, suggestions}` · 401 · 429 (AC-002.2–AC-002.4) |
 | `POST /` `{verificationToken, companyName, siteName}` | 201 · 401 · 409 (AC-002.7–AC-002.12) |
@@ -268,7 +274,7 @@ tries, created, expires, consumed, replaced), `operator_audit_entry` (append-onl
 `CONSOLE_FAILING_ERROR_RATE` (0.05), `CONSOLE_STALE_SYNC_HOURS` (24), `CONSOLE_HEAVY_RPM` (300),
 `CONSOLE_HEAVY_JOBS_WAITING` (100), `CONSOLE_REFRESH_SECONDS` (30), `GRAFANA_TENANT_DASHBOARD_URL`
 (`https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; renamed from `CONSOLE_GRAFANA_TENANT_URL`, platform WP-11),
-`CONSOLE_PROMETHEUS_URL`.
+`CONSOLE_PROMETHEUS_URL`; web app: `VITE_BASE_DOMAIN` (default `tsolve.io.vn`; `tsolve.localhost` in development), the host whose pages are the sign-up (AC-011.3, AC-011.6).
 
 **Port implemented for `platform` (WP-11):** `OperatorAuditTrail.record(actor, action, siteName, result)`, declared in
 `vn.tsolve.platform.service`; the actor is `ops-script:<os user>`, the action is the ops command name, the result is

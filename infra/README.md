@@ -557,8 +557,12 @@ dependency).
 `infra/compose.monitoring.yml` overlays `infra/compose.staging.yml` on the same `tsolve` network (no host port is
 published). Grafana shows one provisioned dashboard ("T-Solve platform": backend, worker, PostgreSQL, Redis memory,
 clients and command rate, Garage, Keycloak) and container logs from Loki. Alloy reads the logs through
-`docker-socket-proxy`, the only service that mounts `/var/run/docker.sock` (read-only; it answers GET on containers
-only). The public host `grafana.<base>` is served by Caddy behind basic authentication (user `admin`) until Task 33
+`docker-socket-proxy`, the only service that mounts `/var/run/docker.sock` (read-only; POST and every write are off).
+The proxy allows CONTAINERS (list, inspect, logs, and also export and archive) and NETWORKS; EVENTS, `_ping` and
+`version` are on by default. Because inspect shows every container's environment, the proxy sits only on the internal
+network `docker-api`, shared with Alloy and nothing else (not on `tsolve`). Caddy and Keycloak logs are kept in Loki
+for 15 days, redacted in Alloy first: no client IP and no query string for Caddy; no email and no token-like value
+(`code`, `session_code`, `code_id`, `state`, access, refresh and id tokens, bearer, JWT) for Keycloak. The public host `grafana.<base>` is served by Caddy behind basic authentication (user `admin`) until Task 33
 replaces it; it needs a DNS record like the other hosts.
 
 1. **Before merging**, add these names from `infra/staging.env.example` to `/srv/tsolve/staging/.env` (`deploy.sh`

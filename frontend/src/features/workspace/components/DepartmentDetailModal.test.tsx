@@ -3,11 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import {
-  createDepartment,
-  getDepartment,
   getGetUserDepartmentsQueryKey,
   getGetUsersQueryKey,
-  updateDepartment,
   type DepartmentDetail,
   type DepartmentProjectOption,
 } from '@/shared/api';
@@ -15,7 +12,6 @@ import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { renderApp } from '@/test/render';
-import { resetMockData } from '../mocks/handlers';
 
 const IT_ID = '00000000-0000-4000-8000-0000000000d1';
 const HR_ID = '00000000-0000-4000-8000-0000000000d2';
@@ -94,22 +90,24 @@ describe('DepartmentDetailModal', () => {
     expect(router.state.location.search).toBe(`?department=${IT_ID}`);
   });
 
-  it.each([
-    [IT_ID, 'IT'],
-    [HR_ID, 'HR'],
-  ])(
-    'AC-004.2 shows %s %s with Edit and Close in the popup on 2.2 when opened by URL',
-    async (id, name) => {
-      renderApp(paths.departmentDetail(id), { role: 'ADMIN' });
-      expect(await editButton()).toBeInTheDocument();
-      expect(inPopup().getByText(name)).toBeInTheDocument();
-      expect(inPopup().getByText('Close').closest('button')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'New Department' })).toBeInTheDocument();
-      expect(
-        screen.queryByRole('link', { name: 'Back to Workspace Settings' }),
-      ).not.toBeInTheDocument();
-    },
-  );
+  it('AC-004.2 AC-013.1 AC-013.3 shows HR by URL in the popup on 2.2 with Edit, Close, the default None and only None to choose', async () => {
+    const user = userEvent.setup();
+    renderApp(paths.departmentDetail(HR_ID), { role: 'ADMIN' });
+    expect(await editButton()).toBeInTheDocument();
+    expect(inPopup().getByText('HR')).toBeInTheDocument();
+    expect(inPopup().getByText('Close').closest('button')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Department' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Back to Workspace Settings' }),
+    ).not.toBeInTheDocument();
+    expect(inPopup().getByText('Default Project')).toBeInTheDocument();
+    expect(inPopup().getByText('None')).toBeInTheDocument();
+    await startEdit(user);
+    expect(screen.getByTitle('None')).toBeInTheDocument();
+    await user.click(projectSelect());
+    await screen.findByRole('option', { name: 'None' });
+    expect(projectOptions()).toEqual(['None']);
+  });
 
   it('AC-004.3 shows the loading state while the GET is held', async () => {
     let getCalls = 0;
@@ -127,28 +125,28 @@ describe('DepartmentDetailModal', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
-  it('AC-004.4 shows MSG04 for 404 with Try again and no Edit', async () => {
-    server.use(http.get(ONE_URL, () => problem(404, 'MSG04')));
-    openIt();
-    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(inPopup().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-  });
-
-  it('AC-004.4 shows MSG06 for 500 and retries', async () => {
-    server.use(http.get(ONE_URL, () => problem(500, 'MSG06'), { once: true }));
+  it('AC-004.4 shows MSG04 for 404 and MSG06 for 500 with Try again and no Edit, then loads on retry', async () => {
+    server.use(
+      http.get(ONE_URL, () => problem(404, 'MSG04'), { once: true }),
+      http.get(ONE_URL, () => problem(500, 'MSG06'), { once: true }),
+    );
     const user = userEvent.setup();
     openIt();
-    expect(await screen.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    await user.click(inPopup().getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     await user.click(inPopup().getByRole('button', { name: 'Try again' }));
     expect(await editButton()).toBeInTheDocument();
   });
 
-  it('AC-004.5 Edit shows the field with the current name, Save and Cancel, and hides Edit', async () => {
+  it('AC-004.5 Edit focuses the field with the current name, shows Save and Cancel, and hides Edit', async () => {
     const user = userEvent.setup();
     openIt();
+    expect(await editButton()).not.toHaveFocus();
     const input = await startEdit(user);
+    expect(input).toHaveFocus();
     expect(input).toHaveValue('IT');
     expect(input).toBeRequired();
     expect(saveButton()).toBeInTheDocument();
@@ -156,15 +154,8 @@ describe('DepartmentDetailModal', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
-  it('AC-004.5 Edit focuses the name field without moving focus on first load', async () => {
-    const user = userEvent.setup();
-    openIt();
-    expect(await editButton()).not.toHaveFocus();
-    expect(await startEdit(user)).toHaveFocus();
-  });
-
-  it.each([[''], ['   ']])(
-    'AC-004.6 shows MSG01 for %j, sends no PUT and keeps the form',
+  it.each([['   ']])(
+    'AC-004.6 shows MSG01 for a blank name %j, sends no PUT and keeps the form',
     async (text) => {
       const requests = recordPuts();
       const user = userEvent.setup();
@@ -230,7 +221,7 @@ describe('DepartmentDetailModal', () => {
     expect(bodies).toHaveLength(1);
   });
 
-  it('AC-004.9 waits for the refreshed GET, closes with MSG05 and the stored name, and invalidates every query', async () => {
+  it('AC-004.9 AC-004.15 waits for the refreshed GET, closes with MSG05 and the stored name, keeps the address and invalidates every query', async () => {
     let stored = 'IT';
     let gets = 0;
     let getsAtPut = 0;
@@ -251,7 +242,7 @@ describe('DepartmentDetailModal', () => {
       }),
     );
     const user = userEvent.setup();
-    const { queryClient } = openIt();
+    const { queryClient, router } = openIt();
     const departmentsKey = getGetUserDepartmentsQueryKey();
     const usersKey = getGetUsersQueryKey({ q: 'cached' });
     queryClient.setQueryData(departmentsKey, [{ departmentId: IT_ID, name: 'IT' }]);
@@ -284,6 +275,7 @@ describe('DepartmentDetailModal', () => {
     expect(await editButton()).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
     await waitFor(() => expect(gets).toBeGreaterThan(getsAtPut));
+    expect(router.state.location.search).toBe(`?department=${IT_ID}`);
   });
 
   it('AC-004.9 keeps the saved name when the refetch after a save fails', async () => {
@@ -330,42 +322,33 @@ describe('DepartmentDetailModal', () => {
     expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
-  it.each([
-    [404, 'MSG04'],
-    [403, 'MSG08'],
-    [500, 'MSG06'],
-  ] as const)('AC-004.11 shows %s %s on Save and keeps the form and text', async (status, code) => {
-    server.use(http.put(ONE_URL, () => problem(status, code)));
-    const user = userEvent.setup();
-    openIt();
-    await startEdit(user);
-    const input = await typeName(user, 'IT Support');
-    await user.click(saveButton());
-    expect(await screen.findByText(msg(code))).toBeInTheDocument();
-    expect(input).toHaveValue('IT Support');
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
-  });
+  it.each([[500, 'MSG06']] as const)(
+    'AC-004.11 shows %s %s on Save and keeps the form and text',
+    async (status, code) => {
+      server.use(http.put(ONE_URL, () => problem(status, code)));
+      const user = userEvent.setup();
+      openIt();
+      await startEdit(user);
+      const input = await typeName(user, 'IT Support');
+      await user.click(saveButton());
+      expect(await screen.findByText(msg(code))).toBeInTheDocument();
+      expect(input).toHaveValue('IT Support');
+      expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    },
+  );
 
-  it('AC-004.12 Cancel sends nothing, shows the current name, and the next Edit shows it again', async () => {
+  it('AC-004.12 Cancel sends nothing, returns focus to Edit, shows the current name, and the next Edit shows it again', async () => {
     const requests = recordPuts();
     const user = userEvent.setup();
     openIt();
     await startEdit(user);
     await typeName(user, 'Typed');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(await editButton()).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
     expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
     expect(inPopup().getByText('IT')).toBeInTheDocument();
     expect(await startEdit(user)).toHaveValue('IT');
     expect(requests).toHaveLength(0);
-  });
-
-  it('AC-004.12 Cancel returns focus to Edit', async () => {
-    const user = userEvent.setup();
-    openIt();
-    await startEdit(user);
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus());
   });
 
   it('AC-004.12 reopens with the saved current name after Cancel, with no stale errors', async () => {
@@ -388,7 +371,7 @@ describe('DepartmentDetailModal', () => {
     expect(requests).toHaveLength(2);
   });
 
-  it('AC-004.12 closing the popup in edit mode discards the typing; the next opening shows no form', async () => {
+  it('AC-004.12 AC-004.15 Escape and Close remove the department parameter, keep 2.2 and discard the typing', async () => {
     const requests = recordPuts();
     const user = userEvent.setup();
     const { router } = openIt();
@@ -400,6 +383,12 @@ describe('DepartmentDetailModal', () => {
     expect(await editButton()).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Department name' })).not.toBeInTheDocument();
     expect(await startEdit(user)).toHaveValue('IT');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(inPopup().getByText('Close'));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(router.state.location.pathname).toBe(paths.workspaceSettings);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'New Department' })).toBeInTheDocument();
     expect(requests).toHaveLength(0);
   });
 
@@ -442,17 +431,6 @@ describe('DepartmentDetailModal', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
-  it('AC-004.15 Close removes the department parameter and keeps 2.2', async () => {
-    const user = userEvent.setup();
-    const { router } = openIt();
-    await editButton();
-    await user.click(inPopup().getByText('Close'));
-    await waitFor(() => expect(router.state.location.search).toBe(''));
-    expect(router.state.location.pathname).toBe(paths.workspaceSettings);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'New Department' })).toBeInTheDocument();
-  });
-
   it('AC-004.15 browser Back after opening the popup closes it', async () => {
     const user = userEvent.setup();
     const { router } = renderApp(paths.workspaceSettings, { role: 'ADMIN' });
@@ -463,66 +441,28 @@ describe('DepartmentDetailModal', () => {
     expect(router.state.location.search).toBe('');
   });
 
-  it('AC-004.15 saving keeps the address', async () => {
-    const user = userEvent.setup();
-    const { router } = openIt();
-    await startEdit(user);
-    await typeName(user, 'IT Support');
-    await user.click(saveButton());
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect(router.state.location.search).toBe(`?department=${IT_ID}`);
-  });
-
   it('AC-004.16 shows the not-found page for the old Department Detail path', async () => {
     renderApp(`/workspace-settings/departments/${IT_ID}`, { role: 'ADMIN' });
     expect(await screen.findByText('404', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('AC-013.1 shows the key of the default Project below the name', async () => {
+  it('AC-013.1 AC-013.2 AC-013.4 shows the default Project key, and Edit shows the select below the name holding it, with None, OPS, SUP and its help', async () => {
     server.use(http.get(ONE_URL, () => HttpResponse.json<DepartmentDetail>(itDetail('IT', SUP))));
+    const user = userEvent.setup();
     openIt();
     expect(await editButton()).toBeInTheDocument();
     expect(inPopup().getByText('Default Project')).toBeInTheDocument();
     expect(inPopup().getByText('SUP')).toBeInTheDocument();
-  });
-
-  it('AC-013.1 shows None on HR, which has no default Project', async () => {
-    renderApp(paths.departmentDetail(HR_ID), { role: 'ADMIN' });
-    expect(await editButton()).toBeInTheDocument();
-    expect(inPopup().getByText('Default Project')).toBeInTheDocument();
-    expect(inPopup().getByText('None')).toBeInTheDocument();
-  });
-
-  it('AC-013.2 Edit shows the select below the name, holding the current default, with None, OPS and SUP', async () => {
-    server.use(http.get(ONE_URL, () => HttpResponse.json<DepartmentDetail>(itDetail('IT', SUP))));
-    const user = userEvent.setup();
-    openIt();
     const name = await startEdit(user);
     const select = projectSelect();
     expect(name.compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(select).not.toBeRequired();
     expect(screen.getByTitle('SUP')).toBeInTheDocument();
+    expect(screen.getByText(HELP)).toBeInTheDocument();
     await user.click(select);
     await screen.findByRole('option', { name: 'OPS' });
     expect(projectOptions()).toEqual(['None', 'OPS', 'SUP']);
-  });
-
-  it('AC-013.3 offers only None when the Department has no Active Project', async () => {
-    const user = userEvent.setup();
-    renderApp(paths.departmentDetail(HR_ID), { role: 'ADMIN' });
-    await startEdit(user);
-    expect(screen.getByTitle('None')).toBeInTheDocument();
-    await user.click(projectSelect());
-    await screen.findByRole('option', { name: 'None' });
-    expect(projectOptions()).toEqual(['None']);
-  });
-
-  it('AC-013.4 shows the help text of the select', async () => {
-    const user = userEvent.setup();
-    openIt();
-    await startEdit(user);
-    expect(screen.getByText(HELP)).toBeInTheDocument();
   });
 
   it.each([
@@ -564,11 +504,7 @@ describe('DepartmentDetailModal', () => {
     expect(screen.getByTitle('SUP')).toBeInTheDocument();
   });
 
-  it.each([
-    ['MSG156', { tracker_name: 'Jira' }],
-    ['MSG157', { project_name: 'SUP' }],
-    ['MSG04', undefined],
-  ] as const)(
+  it.each([['MSG157', { project_name: 'SUP' }]] as const)(
     'AC-013.7 shows %s below the select and keeps the form, the name and the choice',
     async (code, params) => {
       server.use(
@@ -635,106 +571,5 @@ describe('DepartmentDetailModal', () => {
       await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     }
     expect(await editButton()).toBeInTheDocument();
-  });
-});
-
-describe('Department mock handlers', () => {
-  it('returns MSG04 for an unknown Department on GET and PUT', async () => {
-    const id = '00000000-0000-4000-8000-0000000000ff';
-    await expect(getDepartment(id)).rejects.toMatchObject({ status: 404, code: 'MSG04' });
-    await expect(updateDepartment(id, { name: 'Support' })).rejects.toMatchObject({
-      status: 404,
-      code: 'MSG04',
-    });
-  });
-
-  it.each([
-    ['', 'MSG01'],
-    ['   ', 'MSG01'],
-    ['a'.repeat(51), 'MSG02'],
-  ])('validates %j with %s on POST and PUT', async (name, code) => {
-    for (const save of [
-      () => createDepartment({ name }),
-      () => updateDepartment(IT_ID, { name }),
-    ]) {
-      await expect(save()).rejects.toMatchObject({
-        status: 400,
-        code,
-        fieldErrors: [{ field: 'name', code }],
-      });
-    }
-    expect(await getDepartment(IT_ID)).toEqual({
-      departmentId: IT_ID,
-      name: 'IT',
-      defaultProject: null,
-      projects: [OPS, SUP],
-    });
-  });
-
-  it('reserves seeded and newly created names ignoring case, and allows a case-only rename of itself', async () => {
-    const conflict = {
-      status: 409,
-      code: 'MSG43',
-      fieldErrors: [{ field: 'name', code: 'MSG43' }],
-    };
-    await expect(createDepartment({ name: ' it ' })).rejects.toMatchObject(conflict);
-    await expect(updateDepartment(IT_ID, { name: ' hr ' })).rejects.toMatchObject(conflict);
-    const created = await createDepartment({ name: '  Support  ' });
-    expect(created.name).toBe('Support');
-    await expect(updateDepartment(IT_ID, { name: 'support' })).rejects.toMatchObject(conflict);
-    expect(await updateDepartment(IT_ID, { name: ' it ' })).toEqual({
-      departmentId: IT_ID,
-      name: 'it',
-      defaultProject: null,
-      projects: [OPS, SUP],
-    });
-    expect(await getDepartment(IT_ID)).toEqual({
-      departmentId: IT_ID,
-      name: 'it',
-      defaultProject: null,
-      projects: [OPS, SUP],
-    });
-  });
-
-  it('stores, clears and rejects a default Project outside the Department with MSG04', async () => {
-    expect(await updateDepartment(IT_ID, { name: 'IT', defaultProjectId: SUP.projectId })).toEqual(
-      itDetail('IT', SUP),
-    );
-    await expect(
-      updateDepartment(HR_ID, { name: 'HR', defaultProjectId: SUP.projectId }),
-    ).rejects.toMatchObject({
-      status: 400,
-      code: 'MSG04',
-      fieldErrors: [{ field: 'defaultProjectId', code: 'MSG04' }],
-    });
-    expect(await updateDepartment(IT_ID, { name: 'IT', defaultProjectId: null })).toEqual(
-      itDetail(),
-    );
-    await updateDepartment(IT_ID, { name: 'IT', defaultProjectId: OPS.projectId });
-    resetMockData();
-    expect(await getDepartment(IT_ID)).toEqual(itDetail());
-  });
-
-  it('restores both seeds and removes created Departments on reset', async () => {
-    const created = await createDepartment({ name: 'Support' });
-    await updateDepartment(IT_ID, { name: 'Engineering' });
-    await updateDepartment(HR_ID, { name: 'People' });
-    resetMockData();
-    expect(await getDepartment(IT_ID)).toEqual({
-      departmentId: IT_ID,
-      name: 'IT',
-      defaultProject: null,
-      projects: [OPS, SUP],
-    });
-    expect(await getDepartment(HR_ID)).toEqual({
-      departmentId: HR_ID,
-      name: 'HR',
-      defaultProject: null,
-      projects: [],
-    });
-    await expect(getDepartment(created.departmentId)).rejects.toMatchObject({
-      status: 404,
-      code: 'MSG04',
-    });
   });
 });

@@ -68,41 +68,36 @@ describe('AddMemberModal', () => {
     }
   });
 
-  it('AC-002.10 loads the candidates at once and searches 300 ms after the last keystroke', async () => {
-    const requests = recordRequests();
-    const { user, dialog } = await openPopup();
-    expect(requests.searches).toEqual(['']);
-    expect(within(dialog).queryByRole('row', { name: /Trần Thị Lan/ })).not.toBeInTheDocument();
-    await user.type(
-      within(dialog).getByRole('textbox', { name: 'Search by name or email' }),
-      'mai',
+  it('AC-002.10 AC-002.11 retries a failed list, searches 300 ms after the last keystroke, submits nothing on Enter and shows MSG04 for no match', async () => {
+    server.use(
+      http.get('*/api/v1/projects/:projectId/member-candidates', () => problem(500), {
+        once: true,
+      }),
     );
+    const requests = recordRequests();
+    const user = userEvent.setup();
+    renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
+    await user.click(await screen.findByRole('button', { name: 'Add member' }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add member' });
+    await user.click(within(dialog).getByRole('tab', { name: 'Search' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Try again' }));
+    await within(dialog).findByRole('row', { name: /Phạm Quốc Bảo/ });
+    expect(within(dialog).queryByRole('row', { name: /Trần Thị Lan/ })).not.toBeInTheDocument();
+    const box = within(dialog).getByRole('textbox', { name: 'Search by name or email' });
+    await user.type(box, 'mai{Enter}');
     // The 300 ms debounce plus the request fit in the shared 5 s wait (src/test/setup.ts, BUG-417).
     await waitFor(() =>
       expect(within(dialog).queryByRole('row', { name: /Phạm Quốc Bảo/ })).not.toBeInTheDocument(),
     );
     expect(within(dialog).getByRole('row', { name: /Ngô Thị Mai/ })).toBeInTheDocument();
-    expect(requests.searches).toEqual(['', 'mai']);
-  });
-
-  it('AC-002.10 selects more than one candidate', async () => {
-    const { user, dialog } = await openPopup();
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Select Phạm Quốc Bảo' }));
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Select Ngô Thị Mai' }));
-    expect(within(dialog).getByRole('checkbox', { name: 'Select Phạm Quốc Bảo' })).toBeChecked();
-    expect(within(dialog).getByRole('checkbox', { name: 'Select Ngô Thị Mai' })).toBeChecked();
-  });
-
-  it('AC-002.11 shows MSG04 in the popup when there are no candidates', async () => {
-    const { user, dialog } = await openPopup();
-    await user.type(
-      within(dialog).getByRole('textbox', { name: 'Search by name or email' }),
-      'zzz',
-    );
+    expect(requests.searches).toEqual(['', '', 'mai']);
+    expect(requests.adds).toEqual([]);
+    await user.clear(box);
+    await user.type(box, 'zzz');
     expect(await within(dialog).findByText(msg('MSG04'))).toBeInTheDocument();
   });
 
-  it('AC-002.12 disables Add while no candidate is selected and while the add is running', async () => {
+  it('AC-002.12 disables Add while no candidate is selected and while the add runs, and ignores Cancel meanwhile', async () => {
     let release = () => {};
     server.use(
       http.post(
@@ -119,6 +114,9 @@ describe('AddMemberModal', () => {
     expect(addButton(dialog)).toBeEnabled();
     await user.click(addButton(dialog));
     await waitFor(() => expect(addButton(dialog)).toBeDisabled());
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Add member' })).toBeInTheDocument();
     release();
     await waitFor(() => expect(addButton(dialog)).toBeEnabled());
   });
@@ -137,21 +135,10 @@ describe('AddMemberModal', () => {
     expect(within(table).getByRole('row', { name: /Ngô Thị Mai/ })).toBeInTheDocument();
   });
 
-  it('AC-002.14 keeps the popup open with the selection, shows MSG06 and reloads the candidates on 409', async () => {
+  it('AC-002.14 keeps the popup open on 409 with MSG06, reloads the candidates and drops a selected person no longer listed', async () => {
     server.use(http.post('*/api/v1/projects/:projectId/members', () => problem(409, 'MSG06')));
     const { user, dialog } = await openPopup();
     const requests = recordRequests();
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Select Phạm Quốc Bảo' }));
-    await user.click(addButton(dialog));
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    await waitFor(() => expect(requests.searches).toEqual(['']));
-    expect(screen.getByRole('dialog', { name: 'Add member' })).toBeInTheDocument();
-    expect(within(dialog).getByRole('checkbox', { name: 'Select Phạm Quốc Bảo' })).toBeChecked();
-  });
-
-  it('AC-002.14 drops a selected person who is no longer listed after the 409 reload, keeps the rest', async () => {
-    server.use(http.post('*/api/v1/projects/:projectId/members', () => problem(409, 'MSG06')));
-    const { user, dialog } = await openPopup();
     await user.click(within(dialog).getByRole('checkbox', { name: 'Select Phạm Quốc Bảo' }));
     await user.click(within(dialog).getByRole('checkbox', { name: 'Select Ngô Thị Mai' }));
     noLongerOfferedFromJira();
@@ -173,6 +160,8 @@ describe('AddMemberModal', () => {
         within(dialog).queryByRole('checkbox', { name: 'Select Phạm Quốc Bảo' }),
       ).not.toBeInTheDocument(),
     );
+    expect(requests.searches).toEqual(['']);
+    expect(screen.getByRole('dialog', { name: 'Add member' })).toBeInTheDocument();
     expect(within(dialog).getByRole('checkbox', { name: 'Select Ngô Thị Mai' })).toBeChecked();
     expect(addButton(dialog)).toBeEnabled();
     // Only Mai is sent on the next try.
