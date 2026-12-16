@@ -176,5 +176,27 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
 - One Operator Audit action enum shared by write and filter.
 - Scope trim C16 (06/12): Turnstile, the masking job, CSV export and the Workspace Audit Log entry are out.
 - `ConflictException` → 409 problem body with `status`, `actedBy`, `actedAt`.
-- Grafana URL: `CONSOLE_GRAFANA_TENANT_URL` with the literal `${workspaceId}` replaced.
+- Grafana URL: `GRAFANA_TENANT_DASHBOARD_URL` with the literal `{siteName}` replaced by the site name (spec AC-007.9,
+  platform WP-11; was `CONSOLE_GRAFANA_TENANT_URL` with `${workspaceId}`). Unset or without `{siteName}`: no link,
+  one WARN at start-up (AC-007.10).
 - `features/signup` added to `module.md` paths.
+
+## Decided in implementation (KAN-530, 15/12)
+- **Catalog access is JDBC, not JPA.** The catalog has its own pool, transaction manager (`registryTransactionManager`)
+  and `registryJdbcClient`, none of them autowire candidates (platform `RegistryDataSourceConfig`); the JPA
+  `EntityManager` is routed to the Workspace databases. So the `repository/` classes are `JdbcClient` repositories
+  (as `RegistryRepository`), the "entities" are plain records, and writes run through a `TransactionTemplate` on the
+  catalog transaction manager. The console beans load only where the catalog is configured (`REGISTRY_DB_URL`).
+- **Changeset number:** `C004-console-signup-audit.sql` (platform took C003 for the company name).
+- **Append-only (AC-010.2):** the catalog's owner and application user are one role, so a `REVOKE` alone would not
+  hold; a trigger refuses UPDATE, DELETE and TRUNCATE for every role (the `audit_log_entry` pattern of 018), and
+  `UPDATE`, `DELETE`, `TRUNCATE` are also revoked from `PUBLIC`.
+- **`operator_audit_entry` for script actions (AC-010.8):** `operator_email` becomes `actor` (an email for a Console
+  action, `ops-script:<os user>` for a script one); `action` is free text up to 40 characters (the Console's six
+  actions, or an ops command name), `target_type`/`target_id` are nullable (a script action on an unknown site has no
+  Workspace id), and `result` widens to 200 characters (`REFUSED: <rule>`, `FAILED: <step>`).
+- **Operator check on endpoints:** an Operator session carries no Role; every Console endpoint has
+  `@PreAuthorize(ConsoleAccess.OPERATOR)` (`principal instanceof OperatorPrincipal`), so a Workspace session on its
+  own site is refused 403 even before identity's Console list. The list (identity `SessionConfig.consolePaths`) gains
+  each Console path as its endpoint lands.
+- **OpenAPI per task:** each task adds its own endpoints to the contract; bodies of later tasks are not guessed now.
