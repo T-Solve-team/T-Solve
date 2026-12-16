@@ -289,6 +289,7 @@ describe('KnowledgeChatbotPage Jira issue creation', () => {
 
     // AC-016.10: the draft answers 409 MSG146.
     server.use(http.post(DRAFT_PATH, () => unlinkedConflict()));
+    // Toasts do not expire in jsdom, so an unchanged count means no new MSG06 was shown.
     const toasts = screen.queryAllByText(msg('MSG06')).length;
     await user.click(await within(turn(0)).findByRole('button', { name: /Create issue/ }));
     await waitFor(() =>
@@ -298,7 +299,7 @@ describe('KnowledgeChatbotPage Jira issue creation', () => {
       within(thread()).queryByRole('button', { name: /Create issue/ }),
     ).not.toBeInTheDocument();
     expect(noCard()).not.toBeInTheDocument();
-    expect(screen.queryAllByText(msg('MSG06')).length).toBeLessThanOrEqual(toasts);
+    expect(screen.queryAllByText(msg('MSG06')).length).toBe(toasts);
   });
 
   it('AC-016.7 AC-016.9 AC-016.10 AC-016.11 checks the fields before sending, disables Create in Jira without a Department, closes on Cancel or Close without sending, shows create errors in the form or as a toast keeping the typed content, and switches every answer to MSG_NEW_CHATBOT_1 on 409 MSG146', async () => {
@@ -397,6 +398,7 @@ describe('KnowledgeChatbotPage Jira issue creation', () => {
 
     // AC-016.10: create answers 409 MSG146.
     server.use(http.post(CREATE_PATH, () => unlinkedConflict()));
+    // Toasts do not expire in jsdom, so an unchanged count means no new MSG06 was shown.
     const toasts = screen.queryAllByText(msg('MSG06')).length;
     await user.click(within(form).getByRole('button', { name: /Create in Jira/ }));
     await waitFor(() =>
@@ -406,7 +408,7 @@ describe('KnowledgeChatbotPage Jira issue creation', () => {
     expect(
       within(thread()).queryByRole('button', { name: /Create issue/ }),
     ).not.toBeInTheDocument();
-    expect(screen.queryAllByText(msg('MSG06')).length).toBeLessThanOrEqual(toasts);
+    expect(screen.queryAllByText(msg('MSG06')).length).toBe(toasts);
   });
 
   it('AC-016.8 AC-016.13 sends one create request, disables the form while creating, closes on 201 and on 200, and replaces the button with the issue link, showing form fields, department names and issueKey as plain text', async () => {
