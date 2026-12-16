@@ -170,6 +170,20 @@ public class RegistryRepository {
                 .update();
     }
 
+    /**
+     * Moves one Workspace from {@code from} to {@code to}; empty when no row matched (unknown site, or not in
+     * {@code from}), so of two concurrent callers exactly one gets the id.
+     */
+    public Optional<UUID> updateStatus(String siteName, WorkspaceStatus from, WorkspaceStatus to) {
+        return jdbc.sql("UPDATE tenant_workspace SET status = ?, updated_at = now() "
+                        + "WHERE site_name = ? AND status = ? RETURNING workspace_id")
+                .param(to.name())
+                .param(siteName)
+                .param(from.name())
+                .query((rs, rowNum) -> rs.getObject("workspace_id", UUID.class))
+                .optional();
+    }
+
     /** Removes a partially provisioned Workspace's Registry rows during saga compensation (AC-013.6). */
     public void deleteWorkspace(UUID workspaceId) {
         jdbc.sql("DELETE FROM workspace_email WHERE workspace_id = ?")

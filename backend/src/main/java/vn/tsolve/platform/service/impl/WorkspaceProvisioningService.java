@@ -5,15 +5,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner;
+import vn.tsolve.platform.dto.WorkspaceReactivated;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.dto.WorkspaceSuspended;
+import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.registry.PasswordCipher;
 import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.registry.RegistryRepository.NewWorkspace;
@@ -43,6 +50,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final TenantContext tenantContext;
     private final TransactionTemplate transactions;
     private final WorkspaceRules rules;
+    private final ApplicationEventPublisher events;
 
     public WorkspaceProvisioningService(
             TenantDatabaseProvisioner dbProvisioner,
@@ -54,7 +62,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             FirstAdminCreator firstAdminCreator,
             InvitationJobQueue invitationJobQueue,
             TenantContext tenantContext,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher events) {
         this.dbProvisioner = dbProvisioner;
         this.migrator = migrator;
         this.registry = registry;
@@ -66,6 +75,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.tenantContext = tenantContext;
         this.transactions = new TransactionTemplate(transactionManager);
         this.rules = new WorkspaceRules(registry);
+        this.events = events;
     }
 
     @Override
@@ -159,6 +169,39 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         }
 
         return summary;
+    }
+
+    @Override
+    public void suspend(String siteName) {
+        changeStatus(siteName, WorkspaceStatus.ACTIVE, WorkspaceStatus.SUSPENDED, WorkspaceSuspended::new);
+    }
+
+    @Override
+    public void reactivate(String siteName) {
+        changeStatus(siteName, WorkspaceStatus.SUSPENDED, WorkspaceStatus.ACTIVE, WorkspaceReactivated::new);
+    }
+
+    /** One conditional UPDATE decides the winner of two concurrent callers; the event goes out after the commit. */
+    private void changeStatus(
+            String siteName, WorkspaceStatus from, WorkspaceStatus to, Function<UUID, Object> eventFor) {
+        String normalized = siteName == null ? "" : siteName.trim().toLowerCase(Locale.ROOT);
+        transactions.executeWithoutResult(status -> {
+            UUID workspaceId = registry.updateStatus(normalized, from, to).orElseThrow(() -> refusal(normalized, to));
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    events.publishEvent(eventFor.apply(workspaceId));
+                }
+            });
+        });
+    }
+
+    /** The rule never holds the refused site name. */
+    private WorkspaceRuleException refusal(String normalizedSiteName, WorkspaceStatus to) {
+        String rule = registry.findBySiteName(normalizedSiteName).isEmpty()
+                ? "There is no Workspace with that site name."
+                : "The Workspace is already " + (to == WorkspaceStatus.SUSPENDED ? "Suspended." : "Active.");
+        return new WorkspaceRuleException(null, "siteName", rule);
     }
 
     /** Registry rows first, so the Workspace is invisible at once; every step is tried (BUG-462). */

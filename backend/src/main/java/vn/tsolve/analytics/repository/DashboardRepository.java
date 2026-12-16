@@ -130,7 +130,8 @@ public class DashboardRepository {
                 """
                 + TICKET_SCOPE_JOINS
                 + " where r.decided_at >= :start and r.decided_at < :end"
-                + " and t.source = 'SOLUTION_FORM' and r.decision in ('APPROVED', 'REJECTED', 'CHANGES_REQUESTED')"
+                + " and t.source in ('SOLUTION_FORM', 'UPDATE')"
+                + " and r.decision in ('APPROVED', 'REJECTED', 'CHANGES_REQUESTED')"
                 + filter;
         String imports = """
                 select (t.created_at at time zone :zone)::date as day,
@@ -138,7 +139,8 @@ public class DashboardRepository {
                 from ticket t
                 """
                 + TICKET_SCOPE_JOINS
-                + " where t.source <> 'SOLUTION_FORM' and t.created_at >= :start and t.created_at < :end"
+                + " where t.source in ('JIRA_IMPORT', 'CSV', 'MANUAL')"
+                + " and t.created_at >= :start and t.created_at < :end"
                 + filter;
         return jdbc.query(
                 """
