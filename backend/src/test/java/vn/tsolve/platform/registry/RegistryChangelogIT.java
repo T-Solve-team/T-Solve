@@ -315,7 +315,14 @@ class RegistryChangelogIT {
                             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' "
                                     + "AND table_type = 'BASE TABLE'"))
                     .containsExactlyInAnyOrder(
-                            "tenant_workspace", "workspace_email", "databasechangelog", "databasechangeloglock");
+                            "tenant_workspace",
+                            "workspace_email",
+                            // platform-console's Sign-ups and Operator Audit: platform data, no Workspace business data
+                            "workspace_signup",
+                            "signup_email_code",
+                            "operator_audit_entry",
+                            "databasechangelog",
+                            "databasechangeloglock");
             assertThat(names(
                             connection,
                             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "

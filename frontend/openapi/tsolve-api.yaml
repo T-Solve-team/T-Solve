@@ -8,6 +8,8 @@ info:
     backend must agree to (frontend guideline 06 §6 and the decision log): Problem Details errors with an MSG
     `code`, Spring-style paging (`page` from 0, `size`, `sort`), and the `/me` session shape.
 tags:
+  - name: platform-console
+    description: Platform Console on admin., Operator session only (platform-console STORY-004 to STORY-011).
   - name: wiki
     description: Wiki Spaces, folders and documents (SRS UC-38 to UC-50).
   - name: workspace
@@ -849,6 +851,56 @@ paths:
               schema: { $ref: '#/components/schemas/AuditEntryPage' }
         '400':
           description: Invalid date pair (MSG39) or query parameters (MSG06).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/console/audit:
+    get:
+      tags: [platform-console]
+      operationId: listOperatorAudit
+      summary: Operator Audit, newest first (AC-010.4).
+      description: >
+        Served on admin. to an Operator session only (AC-011.1). Lists Console actions and ops-script actions
+        (AC-010.11) newest first, 50 per page. Filters combine with AND; workspaceId and signupId exclude each other.
+      parameters:
+        - name: action
+          in: query
+          description: Exact action, a Console action (for example WORKSPACE_SUSPENDED) or an ops command name.
+          schema: { type: string, maxLength: 40 }
+        - name: actor
+          in: query
+          description: Exact actor, an Operator email or ops-script:<os user>.
+          schema: { type: string, maxLength: 320 }
+        - name: workspaceId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: signupId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          description: First included instant.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: First excluded instant; not before from.
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/Page'
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 50 }
+      responses:
+        '200':
+          description: Matching entries.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperatorAuditEntryPage' }
+        '400':
+          description: A range that ends before it starts (MSG39, field to), or a bad page, size or filter (MSG06).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -4967,6 +5019,35 @@ components:
         summary:
           type: [string, 'null']
           description: Optional read-model summary; no database change is proposed by this frontend work.
+    OperatorAuditEntryPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/OperatorAuditEntry' }
+        page: { $ref: '#/components/schemas/PageMetadata' }
+    OperatorAuditEntry:
+      type: object
+      description: >
+        One Operator Audit entry. A Console action has an Operator email as actor; an ops-script action has
+        ops-script:<os user> and its command name as action, and a target only when the catalog knows its site.
+      required: [id, at, actor, action, result]
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        actor: { type: string }
+        action: { type: string }
+        targetType: { type: [string, 'null'], enum: [SIGNUP, WORKSPACE, null] }
+        targetId: { type: [string, 'null'], format: uuid }
+        companyName: { type: [string, 'null'] }
+        siteName: { type: [string, 'null'] }
+        signupEmailMasked: { type: [string, 'null'] }
+        reasonCode: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        shareReason: { type: [boolean, 'null'] }
+        result: { type: string }
+        detail: { type: [string, 'null'] }
     AuditEntryPage:
       type: object
       required: [content, page]
