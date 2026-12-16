@@ -3,7 +3,7 @@
 2bce364c926e6e4269300fe5990fc777432d1606:backend/src/test/java/vn/tsolve/chatbot/issue/service/impl/ChatbotIssueServiceImplTest.java:generic-api-key:280
 # KAN-241: the assertion that the fake markers never reach the log (staged-scan and dir-scan fingerprint; it moves when the file does).
 backend/src/test/java/vn/tsolve/chatbot/issue/service/impl/ChatbotIssueServiceImplTest.java:generic-api-key:269
-# KAN-273: fake sample tokens in the Keycloak redaction test, in an earlier commit of #579; removed in the next commit.
+# KAN-273: fake sample tokens in the Keycloak redaction test, in an earlier commit of #579; removed in commit 8e7a43bb.
 e6e55baeb8ff6806e7d379b09eab10e0cd069341:infra/tests/monitoring-config.test.sh:jwt:718
 e6e55baeb8ff6806e7d379b09eab10e0cd069341:infra/tests/monitoring-config.test.sh:generic-api-key:719
 e6e55baeb8ff6806e7d379b09eab10e0cd069341:infra/tests/monitoring-config.test.sh:generic-api-key:720

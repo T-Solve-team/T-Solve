@@ -792,7 +792,7 @@ fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 147 BUG-479 every stream carries a container label, also a container without a compose service label"
+NAME="edge 147 every stream carries a container label, also a container without a compose service label"
 DETAIL=""
 if [[ -z "$ECHO_LINES" ]]; then
   DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
@@ -811,7 +811,7 @@ fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="NFR 7 edge 149 a URL-encoded email (%40) in a Caddy URI or a Keycloak request line does not reach Loki"
+NAME="NFR 7 edge 149 a URL-encoded email (%40) in a query string or a Keycloak request line does not reach Loki"
 DETAIL=""
 if [[ -z "$ECHO_LINES" ]]; then
   DETAIL+=" [harness: alloy produced no loki.echo output: $ALLOY_TAIL]"
