@@ -181,9 +181,10 @@
         "assignable-accounts-read": "passing",
         "jira-sync-request-run": "passing",
         "jira-sync-finished-event": "passing",
-        "department-names-read": "passing"
+        "department-names-read": "passing",
+        "first-admin-creator": "evaluating"
       },
-      "lastUpdated": "2026-12-14T13:54:20.810Z",
+      "lastUpdated": "2026-12-16T02:40:44.525Z",
       "branch": "feat/identity",
       "repos": [
         "default"
