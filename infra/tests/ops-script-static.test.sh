@@ -416,6 +416,25 @@ grep -qF 'refused: the Registry holds $name' <<<"$orphan" || problems+=("the dro
 grep -qF "LIKE 'tsolve\_%\_ws\_%'" "$README" && problems+=("the LIKE pattern of every environment is still there")
 check "BUG_489 orphan list and drop are limited to this environment" "${problems[@]+"${problems[@]}"}"
 
+# ---- BUG_499 the published database port follows DB_PORT -------------------------------------------------------------
+problems=()
+for spec in "|5432" "5433|5433"; do
+  IFS='|' read -r value want <<<"$spec"
+  sed "s/^DB_PORT=.*/DB_PORT=$value/" "$WORK/local/.env" >"$WORK/local/port.env"
+  cfg="$("$REAL_DOCKER" compose --project-directory "$WORK_M/local" -f "$(mixed "$REPO_ROOT/docker-compose.yml")" \
+    -f "$(mixed "$REPO_ROOT/compose.host-dev.yml")" --env-file "$WORK_M/local/port.env" config db 2>&1)" ||
+    problems+=("compose config failed: $(tail -n 1 <<<"$cfg")")
+  grep -qE "published: \"$want\"" <<<"$cfg" || problems+=("DB_PORT='$value' does not publish $want")
+done
+check "BUG_499 the published database port follows DB_PORT" "${problems[@]+"${problems[@]}"}"
+
+# ---- BUG_500 the worker step starts the file storage the worker needs ------------------------------------------------
+worker="$(awk '/^### Company Workspaces/{p=1;next} p && /^##/{exit} p' "$README")"
+problems=()
+grep -qE '^docker compose up -d .*\bgarage garage-init\b' <<<"$worker" ||
+  problems+=("the ops-script section does not start garage and garage-init")
+check "BUG_500 the runbook starts garage before the host worker" "${problems[@]+"${problems[@]}"}"
+
 # ---- result ----------------------------------------------------------------------------------------------------------
 if [[ "$FAILURES" -ne 0 ]]; then
   echo "KAN-257 ops-script-static: $FAILURES check(s) failed"
