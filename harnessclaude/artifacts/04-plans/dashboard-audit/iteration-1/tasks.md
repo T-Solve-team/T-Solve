@@ -275,3 +275,21 @@ Project keeping its rows.
 **Covers:** AC-008.1–AC-008.11
 **Dependencies:** Task 12 (contract)
 **Estimated size:** medium
+
+## Task 15: Count the review decisions of Update tickets as Solution outcomes (BUG-460, KAN-547)
+
+**Story:** STORY-004
+**Feature:** outcomes-update-source
+**Jira:** KAN-547 · branch `fix/KAN-547-dashboard-update-outcomes`
+**Description:** AC-004.8 (reworded 2026-12-16). In `DashboardRepository.findOutcomeCounts` the decisions part counts
+the APPROVED, REJECTED and CHANGES_REQUESTED decisions on tickets of source `SOLUTION_FORM` or `UPDATE` (the reviewed
+sources, `TicketSource.isReviewed`), and the imports part counts as approved by `created_at` only tickets of source
+`JIRA_IMPORT`, `CSV` or `MANUAL`. Nothing else changes: per-day and per-Project rows, the approval rate and the
+current Pending review and Expired counts stay as they are.
+**Files:** `backend/src/main/java/vn/tsolve/analytics/repository/DashboardRepository.java`
+**Test:** `backend/src/test/java/vn/tsolve/analytics/DashboardOutcomesIT.java`: a v2 Ticket of source UPDATE rejected in
+the period counts one REJECTED on the review day and no APPROVED on its creation day
+(`countsReviewDecisionsOfUpdateTicketsAndNoImport_AC_004_8_BUG_460`); the existing AC-004.8 tests keep passing.
+**Covers:** AC-004.8
+**Dependencies:** none
+**Estimated size:** small

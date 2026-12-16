@@ -28,6 +28,7 @@ status: draft
 | 2026-12-07 | STORY-002, STORY-004, STORY-006, STORY-007 | New AC-002.16: `AuditAction` gains `KNOWLEDGE_SOURCE_CHANGE` and target types gain `WIKI_SPACE`, which wiki AC-009.16 writes. The dashboard's days follow the Workspace's time zone (`WorkingHours`) instead of `Asia/Ho_Chi_Minh`: AC-004.2, AC-004.3, AC-006.2, AC-007.5 and the `from`/`to` contract reworded (same default value, so a Workspace in Vietnam sees no change). The Audit Log (STORY-001, STORY-003) keeps `Asia/Ho_Chi_Minh` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D4 and C1, fix F-C1): the database constraint of AC-002.6 would refuse the wiki's audit entries; tracker, knowledge-gap and notification count days in `WorkingHours`, so MTTR and the period would use two time zones. Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
 | 2026-12-08 | STORY-002 | New AC-002.17: `AuditAction` gains `SOLUTION_VERSION_CHANGE` (ticket-repository AC-013.17, the step in `details`) and `UPDATE_ASSIGNED` (ticket-review AC-018.2), target type `TICKET`; the contract's list follows. "Proposed shared changes" for tracker, project-integration, jira-app and ticket-repository removed: their specs now expose `TrackerIssueHistory`, `AssistSettingsHistory` and `SolutionUses` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D4, B1–B3): the two audit entries named no action, so the AC-002.6 constraint would refuse them. Labels "Solution version change" and "Update assigned" are my choice (user, 08/12: fix them all) |
 | 2026-12-13 | STORY-008 | AC-008.2, Requirement 10 and DA11 reworded: the numerator ÷ denominator stays beside each number; the formula texts move into one collapsible list under each card | Evaluation of Task 14 (KAN-549), `06-evaluation/dashboard-audit/task-14-dashboard-formulas-ui-review.md` issue 2; user decision 13/12 (Trần Hải Anh): keep screen variant C, chosen 11/12, and reword the spec |
+| 2026-12-16 | STORY-004 | AC-004.8 reworded: the review decisions counted are those on tickets of source Solution Form or Update, and the tickets counted as approved by `created_at` are those of source Jira import, CSV or Manual, so a new version (source Update) is no longer an approved import on the day it is created | BUG-460 (independent review of ticket-review Task 25, KAN-547): ticket-review AC-016.1 reviews an Update ticket like a Solution Form ticket, but the old text predates STORY-016 and the dashboard counted its decisions nowhere. User decision 16/12 (Phạm Tùng Dương); module owner Trần Hải Anh to be told |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
 
@@ -194,8 +195,9 @@ status: draft
     Admin sends a `projectId` whose Project is not in the
     given `departmentId`, THEN 400 with MSG06.
   - AC-004.8: THE backend SHALL return as Solution outcomes, for the period and scope: the APPROVED, REJECTED and
-    CHANGES_REQUESTED review decisions, plus as approved the tickets imported or created manually in the period
-    (source other than the Solution Form, by `created_at`); the same per day (every day of the period, zeros
+    CHANGES_REQUESTED review decisions on tickets of source Solution Form or Update (ticket-review AC-016.1), plus as
+    approved the tickets imported or created manually in the period (source Jira import, CSV or Manual, by
+    `created_at`; a ticket of source Update is never counted this way); the same per day (every day of the period, zeros
     included) and per Project; the approval rate (approved / all three, null when zero); and the current numbers of
     Pending review and Expired tickets of the scope.
   - AC-004.9: THE backend SHALL return as Knowledge coverage the current numbers of Published tickets and of all

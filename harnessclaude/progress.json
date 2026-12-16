@@ -576,9 +576,10 @@
         "tenant-audit-log": "passing",
         "issue-assist-figures": "passing",
         "dashboard-read-model": "passing",
-        "dashboard-formulas-ui": "passing"
+        "dashboard-formulas-ui": "passing",
+        "outcomes-update-source": "passing"
       },
-      "lastUpdated": "2026-12-13T08:51:33.104Z",
+      "lastUpdated": "2026-12-16T11:35:14.941Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
