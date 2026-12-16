@@ -3494,3 +3494,4 @@
 {"ts":"2026-12-16T06:34:46.132Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T10:00:28.822Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"6b30d9629b1b63a85673a84d4b0f8e23efc9d03f"}
 {"ts":"2026-12-16T10:00:28.851Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T10:08:21.044Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"evaluating","to":"passing"}

@@ -51,9 +51,9 @@
         "csv-optional-sections-tests": "passing",
         "ai-fill-workspace-limit": "passing",
         "ai-fill-replace-incomplete": "passing",
-        "ai-fill-limit-until-job-ends": "evaluating"
+        "ai-fill-limit-until-job-ends": "passing"
       },
-      "lastUpdated": "2026-12-16T10:00:28.850Z",
+      "lastUpdated": "2026-12-16T10:08:21.042Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
