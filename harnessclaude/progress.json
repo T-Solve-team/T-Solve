@@ -354,16 +354,16 @@
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
         "solution-uses-tracker": "pending",
-        "solution-form-scope": "in-progress",
+        "solution-form-scope": "evaluating",
         "solution-scope-correction": "pending"
       },
-      "lastUpdated": "2026-12-15T20:07:25.895Z",
+      "lastUpdated": "2026-12-16T03:44:53.691Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "0a57c441c66ed0ca86591adb92e2aed9f108af25"
+        "default": "0dcefb760af3e5de84c6cef0b0f0a4975d1284f3"
       }
     },
     "search": {
