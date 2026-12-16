@@ -80,6 +80,9 @@ public class SuggestionResultRecord {
     @Column(name = "jira_comment_id", insertable = false, updatable = false)
     private String jiraCommentId;
 
+    @Column(name = "asked_before", nullable = false, insertable = false, updatable = false)
+    private boolean askedBefore;
+
     protected SuggestionResultRecord() {}
 
     public UUID getId() {
@@ -148,5 +151,9 @@ public class SuggestionResultRecord {
 
     public String getJiraCommentId() {
         return jiraCommentId;
+    }
+
+    public boolean isAskedBefore() {
+        return askedBefore;
     }
 }

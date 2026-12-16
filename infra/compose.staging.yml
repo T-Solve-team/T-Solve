@@ -21,8 +21,8 @@ x-backend-env: &backend-env
     - ${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}
 
 # The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
-# client, the provisioner client, Grafana and Garage). `environment:` wins over `env_file:`, so blank them here. Blank
-# KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* only keep Keycloak provisioning off, which this stack does not use.
+# client, the provisioner client, Grafana, Garage and the Postgres monitoring role). `environment:` wins over
+# `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* only keep Keycloak provisioning off, which this stack does not use.
 x-no-unrelated-secrets: &no-unrelated-secrets
   POSTGRES_PASSWORD: ""
   KEYCLOAK_DB_PASSWORD: ""
@@ -35,6 +35,8 @@ x-no-unrelated-secrets: &no-unrelated-secrets
   GARAGE_RPC_SECRET: ""
   GARAGE_ADMIN_TOKEN: ""
   GARAGE_METRICS_TOKEN: ""
+  PG_MONITOR_USER: ""
+  PG_MONITOR_PASSWORD: ""
 
 services:
   caddy:
@@ -49,6 +51,8 @@ services:
       TSOLVE_DOMAIN: ${TSOLVE_DOMAIN:?set TSOLVE_DOMAIN in the env file}
       TSOLVE_SITE_HOSTS: ${TSOLVE_SITE_HOSTS:?set TSOLVE_SITE_HOSTS in the env file}
       ACME_EMAIL: ${ACME_EMAIL:-}
+      # Empty would make Caddy's basic_auth invalid, so an unset hash falls back to a base64 value no password matches
+      GRAFANA_BASIC_AUTH_HASH: ${GRAFANA_BASIC_AUTH_HASH:-bm8gcGFzc3dvcmQgbWF0Y2hlcyB0aGlzIHZhbHVl}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -106,6 +110,10 @@ services:
       REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_staging_registry}
       REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER in the env file}
       REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in the env file}
+      # Optional: the init script creates the monitoring role only when PG_MONITOR_USER and PG_MONITOR_PASSWORD are
+      # both set (infra/README.md section 13)
+      PG_MONITOR_USER: ${PG_MONITOR_USER:-}
+      PG_MONITOR_PASSWORD: ${PG_MONITOR_PASSWORD:-}
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
@@ -143,6 +151,8 @@ services:
       REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_staging_registry}
       REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER in the env file}
       REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in the env file}
+      PG_MONITOR_USER: ${PG_MONITOR_USER:-}
+      PG_MONITOR_PASSWORD: ${PG_MONITOR_PASSWORD:-}
     volumes:
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     entrypoint: ["sh", "/docker-entrypoint-initdb.d/10-tsolve-dbs.sh"]

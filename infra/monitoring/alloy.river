@@ -9,6 +9,197 @@ prometheus.scrape "redis" {
   forward_to      = [prometheus.remote_write.prometheus.receiver]
 }
 
+// PostgreSQL: two checks, told apart by the `instance` label (pg_up{instance="server"|"jobs"}). The password sits in the
+// URL, so it must be URL-safe (hex, as `openssl rand -hex 32` makes it).
+// "server": the monitoring role (PG_MONITOR_USER, with pg_monitor, see infra/README.md section 13) on the `postgres`
+// database, so a jobs database that refuses connections does not look like a server outage. compose.monitoring.yml
+// renders an empty PG_MONITOR_USER when no monitoring role is set; it then pairs with POSTGRES_PASSWORD, so the user is `postgres`.
+prometheus.exporter.postgres "server" {
+  data_source_names = ["postgresql://" + coalesce(sys.env("PG_MONITOR_USER"), "postgres") + ":" + sys.env("PG_MONITOR_PASSWORD") + "@db:5432/postgres?sslmode=disable"]
+}
+
+// "jobs": the jobs user on its own database. Only pg_up is used from it. The cluster-wide series are stored twice (KAN-273
+// review N1, left as is): Alloy refuses disable_default_metrics without a custom_queries_config_path file.
+prometheus.exporter.postgres "jobs" {
+  data_source_names = ["postgresql://" + sys.env("JOBS_DB_USER") + ":" + sys.env("JOBS_DB_PASSWORD") + "@db:5432/" + sys.env("JOBS_DB_NAME") + "?sslmode=disable"]
+}
+
+discovery.relabel "postgres_server" {
+  targets = prometheus.exporter.postgres.server.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "postgres"
+  }
+
+  rule {
+    target_label = "instance"
+    replacement  = "server"
+  }
+}
+
+discovery.relabel "postgres_jobs" {
+  targets = prometheus.exporter.postgres.jobs.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "postgres"
+  }
+
+  rule {
+    target_label = "instance"
+    replacement  = "jobs"
+  }
+}
+
+prometheus.scrape "postgres_server" {
+  targets         = discovery.relabel.postgres_server.output
+  scrape_interval = "15s"
+  forward_to      = [prometheus.remote_write.prometheus.receiver]
+}
+
+prometheus.scrape "postgres_jobs" {
+  targets         = discovery.relabel.postgres_jobs.output
+  scrape_interval = "15s"
+  forward_to      = [prometheus.remote_write.prometheus.receiver]
+}
+
+// Keycloak: probe_success{job="keycloak"} from its management port. /health/live, not /ready: /ready also fails when PostgreSQL is down,
+// and that outage must name only postgresql.
+prometheus.exporter.blackbox "keycloak" {
+  config = "{ modules: { http_2xx: { prober: http, timeout: 5s } } }"
+
+  target {
+    name    = "keycloak"
+    address = "http://keycloak:9000/health/live"
+    module  = "http_2xx"
+  }
+}
+
+discovery.relabel "keycloak" {
+  targets = prometheus.exporter.blackbox.keycloak.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "keycloak"
+  }
+}
+
+prometheus.scrape "keycloak" {
+  targets         = discovery.relabel.keycloak.output
+  scrape_interval = "15s"
+  forward_to      = [prometheus.remote_write.prometheus.receiver]
+}
+
+// Garage: the admin port answers /metrics only to the bearer token. up{job="garage"} is the alert's signal.
+prometheus.scrape "garage" {
+  job_name        = "garage"
+  targets         = [{"__address__" = "garage:3903"}]
+  metrics_path    = "/metrics"
+  scrape_interval = "15s"
+  bearer_token    = sys.env("GARAGE_METRICS_TOKEN")
+  forward_to      = [prometheus.remote_write.prometheus.receiver]
+}
+
+// Container logs (decision Q7): only through the read-only Docker socket proxy of compose.monitoring.yml (CONTAINERS and
+// NETWORKS on, no write; it sits on the internal `docker-api` network shared with Alloy alone). Alloy never mounts the
+// socket; the apps ship no logs themselves.
+discovery.docker "containers" {
+  host = "tcp://docker-socket-proxy:2375"
+}
+
+// compose service name as a label, so a stream is told apart without the generated container name; `container` is the
+// container name, so a container without a compose label (a `dc run` one-off) still has a non-empty, own stream
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "tcp://docker-socket-proxy:2375"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.process.redact.receiver]
+}
+
+// Requirement 7: no personal data and no token is stored. Redacted before loki.write, one stage.match per rule (only the
+// first stage.replace of a stage.match took effect in a test). stage.replace replaces the capture group, so the secret is
+// the group.
+// Caddy: no client IP (IPv4, IPv6), no query string. Keycloak: no email, no token-like value; its own IPs stay.
+loki.process "redact" {
+  forward_to = [loki.write.loki.receiver]
+
+  stage.match {
+    selector = `{service="caddy"}`
+    stage.replace {
+      expression = `(\b\d{1,3}(?:\.\d{1,3}){3}\b)`
+      replace    = "<ip>"
+    }
+  }
+
+  stage.match {
+    selector = `{service="caddy"}`
+    stage.replace {
+      expression = `(\b[0-9a-fA-F]{1,4}(?::{1,2}[0-9a-fA-F]{0,4}){2,7})`
+      replace    = "<ip>"
+    }
+  }
+
+  stage.match {
+    selector = `{service="caddy"}`
+    stage.replace {
+      expression = `(\?[^"\s]*)`
+      replace    = ""
+    }
+  }
+
+  stage.match {
+    selector = `{service="keycloak"}`
+    stage.replace {
+      expression = `([A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9.-]+\.[A-Za-z]{2,})`
+      replace    = "<email>"
+    }
+  }
+
+  stage.match {
+    selector = `{service="keycloak"}`
+    stage.replace {
+      expression = `(?i)\b(?:code|session_code|code_id|state|access_token|refresh_token|id_token)\b["\s]*[=:]\s*"?([^"&\s,}]+)`
+      replace    = "<redacted>"
+    }
+  }
+
+  stage.match {
+    selector = `{service="keycloak"}`
+    stage.replace {
+      expression = `(?i)\bbearer\s+([A-Za-z0-9._~+/=-]+)`
+      replace    = "<redacted>"
+    }
+  }
+
+  stage.match {
+    selector = `{service="keycloak"}`
+    stage.replace {
+      expression = `(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*)`
+      replace    = "<redacted>"
+    }
+  }
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
 prometheus.remote_write "prometheus" {
   endpoint {
     url = "http://prometheus:9090/api/v1/write"
