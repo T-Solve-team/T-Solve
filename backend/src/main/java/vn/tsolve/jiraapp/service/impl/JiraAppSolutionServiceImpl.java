@@ -112,7 +112,8 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
                     request.summary(),
                     writer.id(),
                     writer.fullName(),
-                    request.sections());
+                    request.sections(),
+                    SolutionScope.DEPARTMENT);
             SubmittedSolutionTicket ticket =
                     request.resubmit() ? tickets.resubmit(submission) : tickets.submit(submission);
             return new SubmittedTicketResponse(ticket.id(), ticket.ticketId(), ticket.status());

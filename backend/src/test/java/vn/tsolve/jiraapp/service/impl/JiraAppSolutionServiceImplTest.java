@@ -102,7 +102,9 @@ class JiraAppSolutionServiceImplTest {
                 service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN drops", SECTIONS));
 
         assertThat(submitted).isEqualTo(new SubmittedTicketResponse(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
-        verify(tickets).submit(new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS));
+        verify(tickets)
+                .submit(new SolutionFormSubmission(
+                        PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS, SolutionScope.DEPARTMENT));
     }
 
     @Test
@@ -224,7 +226,8 @@ class JiraAppSolutionServiceImplTest {
 
         assertThat(submitted).isEqualTo(new SubmittedTicketResponse(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
         verify(tickets)
-                .resubmit(new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS));
+                .resubmit(new SolutionFormSubmission(
+                        PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS, SolutionScope.DEPARTMENT));
         verify(tickets, never()).submit(any());
     }
 
