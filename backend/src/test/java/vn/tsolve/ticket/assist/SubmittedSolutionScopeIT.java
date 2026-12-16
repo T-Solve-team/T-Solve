@@ -82,7 +82,7 @@ class SubmittedSolutionScopeIT {
 
     @ParameterizedTest
     @EnumSource(names = {"PROJECT", "DEPARTMENT"})
-    void storesTheScopeTheSubmissionCarries_AC_011_3_BUG_480(SolutionScope carried) {
+    void storesTheScopeTheSubmissionCarries_AC_011_3_BUG_495(SolutionScope carried) {
         scope.runIn(TwoTenantDatabases.ACME, () -> tickets.submit(submission(carried)));
 
         assertThat(storedScope()).isEqualTo(carried.name());
@@ -96,7 +96,7 @@ class SubmittedSolutionScopeIT {
         "PROJECT, DEPARTMENT, PROJECT",
         "PROJECT, PROJECT, PROJECT"
     })
-    void aResubmissionOnlyNarrowsTheScope_AC_011_7_W2_BUG_480(
+    void aResubmissionOnlyNarrowsTheScope_AC_011_7_W2_BUG_495(
             SolutionScope stored, SolutionScope carried, SolutionScope expected) {
         scope.runIn(TwoTenantDatabases.ACME, () -> tickets.submit(submission(stored)));
         db.update("UPDATE ticket SET status = 'CHANGES_REQUESTED' WHERE source_ticket_id = ?", ISSUE);

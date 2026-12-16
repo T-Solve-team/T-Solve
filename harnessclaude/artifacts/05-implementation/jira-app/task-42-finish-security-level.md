@@ -15,7 +15,7 @@
 - `JiraAppSolutionServiceImpl.submit` asks `IssueSecurityLevels` after the member check and before the ticket call: no level → DEPARTMENT; a level or no answer → PROJECT. The same for a resubmission (AC-004.16, AC-004.17, AC-012.8).
 - AC-004.18: the service stays without `@Transactional`; a test fails if someone adds it. `ThreadLocalTenantContextTest` already shows that binding the Workspace opens no transaction.
 - No change in the contract or the Forge app.
-- BUG-480 is Fixed for new submissions. Tickets stored before are ticket-repository Task 43.
+- BUG-495 is Fixed for new submissions. Tickets stored before are ticket-repository Task 43.
 
 ### Verification
 

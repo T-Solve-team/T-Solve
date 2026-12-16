@@ -771,7 +771,7 @@ CHECK with `SOLUTION_UPDATE`; it fails if a row holds `SOLUTION_VERSION_CHANGE` 
 - Task 41 waits for the tracker's event; until then AC-014.3 has no producer and DA13 counts Resolver uses only, which
   is what it reads anyway.
 
-## Change 2026-12-16: the Solution Form ticket follows the issue's security level (BUG-480, STORY-011, D56, D57, KAN-537)
+## Change 2026-12-16: the Solution Form ticket follows the issue's security level (BUG-495, STORY-011, D56, D57, KAN-537)
 
 Spec: AC-011.3 and AC-011.4 reworded, new AC-011.7 to AC-011.10; jira-app AC-004.16 to AC-004.18 and AC-012.8 use what
 is built here. The rules D56 and D57 are the spec's; V1–V5 below are how they are built (decided in planning).

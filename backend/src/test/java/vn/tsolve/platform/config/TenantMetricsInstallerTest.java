@@ -27,7 +27,7 @@ class TenantMetricsInstallerTest {
 
     // The test context cache closes an old context after a new one has started.
     @Test
-    void anOlderContextThatClosesKeepsTheWiringOfTheNewerOne_BUG_481_AC_016_1() {
+    void anOlderContextThatClosesKeepsTheWiringOfTheNewerOne_BUG_496_AC_016_1() {
         AnnotationConfigApplicationContext older = context("older");
         try (AnnotationConfigApplicationContext newer = context("newer")) {
             older.close();
@@ -37,7 +37,7 @@ class TenantMetricsInstallerTest {
     }
 
     @Test
-    void aContextThatClosesRemovesItsOwnWiring_BUG_481() {
+    void aContextThatClosesRemovesItsOwnWiring_BUG_496() {
         AnnotationConfigApplicationContext only = context("only");
         TenantContext tenants = only.getBean(TenantContext.class);
         assertThat(labelIn(only)).isEqualTo("only");

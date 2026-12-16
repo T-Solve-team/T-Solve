@@ -748,7 +748,7 @@ tracker publishes the event (tracker TR8; proposed shared change of this pull re
 
 ---
 
-# Solution Form tickets follow the issue's security level (BUG-480, KAN-537, Change 2026-12-16 of the spec)
+# Solution Form tickets follow the issue's security level (BUG-495, KAN-537, Change 2026-12-16 of the spec)
 
 Design: master design section "Change 2026-12-16" (decisions V1–V5, edge cases W1–W8). Branch
 `fix/KAN-537-jira-app-solution-security-level`. Order: Task 42 → jira-app Task 42 → Task 43.

@@ -137,7 +137,7 @@ class JiraAppSolutionServiceImplTest {
                 "false, true, DEPARTMENT",
                 "UNREADABLE, true, PROJECT"
             })
-    void takesTheScopeFromTheIssuesSecurityLevel_AC_004_16_AC_004_17_AC_012_8_BUG_480(
+    void takesTheScopeFromTheIssuesSecurityLevel_AC_004_16_AC_004_17_AC_012_8_BUG_495(
             Boolean hasLevel, boolean resubmit, SolutionScope expected) {
         givenContext(member());
         given(securityLevels.hasSecurityLevel(ISSUE)).willReturn(Optional.ofNullable(hasLevel));

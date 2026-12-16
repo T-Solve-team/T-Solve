@@ -159,16 +159,16 @@ AC-013.2 unchanged; no `account-link` call in the client.
 
 ---
 
-## Task 42: Finish respects the issue's security level (BUG-480, KAN-537)
+## Task 42: Finish respects the issue's security level (BUG-495, KAN-537)
 
 **Story:** STORY-004, STORY-012
 **Feature:** finish-security-level
 **Description:** `JiraAppSolutionServiceImpl.submit` asks `IssueSecurityLevels` before it submits or resubmits: no level
 → DEPARTMENT; a level, or no answer → PROJECT (design "Change 2026-12-16", E17–E19). Branch
-`fix/KAN-537-jira-app-solution-security-level`. This task closes BUG-480 in `docs/bug-log.md`.
+`fix/KAN-537-jira-app-solution-security-level`. This task closes BUG-495 in `docs/bug-log.md`.
 **Files:**
 - Modify: `jiraapp/service/impl/JiraAppSolutionServiceImpl.java`, `docs/bug-log.md`
-- Test: `test/jiraapp/service/impl/JiraAppSolutionServiceImplTest.java` (AC-004.16 level and no level, `_BUG_480`; AC-004.17 empty → PROJECT and still submitted; AC-004.18 no transaction active during the read; AC-012.8 resubmission; a non-member causes no Jira call), `test/jiraapp/service/impl/SolutionRewriteJobTest.java` (constructor)
+- Test: `test/jiraapp/service/impl/JiraAppSolutionServiceImplTest.java` (AC-004.16 level and no level, `_BUG_495`; AC-004.17 empty → PROJECT and still submitted; AC-004.18 no transaction active during the read; AC-012.8 resubmission; a non-member causes no Jira call), `test/jiraapp/service/impl/SolutionRewriteJobTest.java` (constructor)
 **Dependencies:** ticket-repository Task 42
 **Estimated size:** small
 

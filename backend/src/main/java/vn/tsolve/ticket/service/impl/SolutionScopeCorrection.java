@@ -8,7 +8,7 @@ import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.service.IssueSecurityLevels;
 
 /**
- * Restricts the tickets stored before the Solution scope followed the issue's security level (D57, BUG-480). Run it in
+ * Restricts the tickets stored before the Solution scope followed the issue's security level (D57, BUG-495). Run it in
  * a Workspace and outside a transaction: it calls Jira once per issue, and each correction commits on its own, so a run
  * that stops half-way can be repeated.
  */

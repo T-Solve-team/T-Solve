@@ -135,7 +135,7 @@ OpenAPI (`frontend/openapi/tsolve-api.yaml`, before code): `IssuePanel` gains th
 | E15 | `manifest.yml` holds the developer's local `baseUrl` | Commit only the `operations`/`storage` and module hunks | T41 |
 | E16 | `operations` change is a major upgrade | Each site's admin re-consents; production site `t-solve.atlassian.net` too | T41 |
 
-## Change 2026-12-16: Finish respects the issue's security level (BUG-480, KAN-537)
+## Change 2026-12-16: Finish respects the issue's security level (BUG-495, KAN-537)
 
 Spec: AC-004.16 to AC-004.18, AC-012.8. The reader `IssueSecurityLevels` and the scope in `SolutionFormSubmission` come
 from ticket-repository Task 42.
