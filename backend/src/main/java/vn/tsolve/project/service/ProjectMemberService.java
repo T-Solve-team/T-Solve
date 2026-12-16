@@ -6,11 +6,15 @@ import vn.tsolve.project.dto.AddProjectMembersRequest;
 import vn.tsolve.project.dto.JiraProjectRoleResponse;
 import vn.tsolve.project.dto.JiraRolePeopleResponse;
 import vn.tsolve.project.dto.MemberCandidateResponse;
+import vn.tsolve.project.dto.MyProjectRow;
 import vn.tsolve.project.dto.ProjectMemberResponse;
 import vn.tsolve.project.dto.ProjectSummaryResponse;
 
-/** UC-15, UC-16: the Project Manager of a Project views, adds and removes its members. Every method refuses anyone else. */
+/** Project Detail and My Projects reads (STORY-001, STORY-017), plus retired member writes until Task 26. */
 public interface ProjectMemberService {
+
+    /** Projects of which the signed-in Project Manager is a Project Manager, ordered by key (STORY-017). */
+    List<MyProjectRow> listMyProjects();
 
     ProjectSummaryResponse getProject(UUID projectId);
 

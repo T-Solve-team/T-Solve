@@ -50,6 +50,8 @@ import vn.tsolve.project.repository.ProjectLinkRepository;
 import vn.tsolve.project.repository.ProjectLinkRepository.CallerDepartment;
 import vn.tsolve.project.repository.ProjectLinkRepository.Link;
 import vn.tsolve.project.repository.ProjectRepository;
+import vn.tsolve.project.service.ProjectMemberService;
+import vn.tsolve.project.service.ProjectSettingsService;
 import vn.tsolve.project.service.impl.ProjectServiceImpl;
 import vn.tsolve.tracker.client.JiraClient;
 import vn.tsolve.tracker.dto.JiraAccount;
@@ -106,7 +108,8 @@ class ProjectConnectionSecrecyTest {
                 scope,
                 mock(AuditService.class),
                 mock(PlatformTransactionManager.class));
-        mvc = MockMvcBuilders.standaloneSetup(new ProjectController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new ProjectController(
+                        service, mock(ProjectMemberService.class), mock(ProjectSettingsService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 

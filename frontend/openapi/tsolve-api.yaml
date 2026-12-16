@@ -570,6 +570,60 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/projects/site:
+    get:
+      tags: [projects]
+      operationId: listSiteProjects
+      summary: List every Jira project of the Workspace's site with its state in T-Solve (Admin only).
+      description: >
+        project-integration STORY-013 (AC-013.1 to AC-013.6). Reads Jira projects through the Workspace's Jira App
+        token, joins the Workspace's stored Projects by key, adds Active Projects missing from Jira (notInJira true),
+        computes state and waitingReason, and orders by key with COLLATE "C" ordering. Writes nothing.
+        401 MSG07; 403 MSG08 for non-Admin or inactive Admin; 503 MSG06 when Jira refuses or is unavailable.
+      responses:
+        '200':
+          description: The Jira site's projects with their T-Solve state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SiteProjectList' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/projects/activations:
+    post:
+      tags: [projects]
+      operationId: activateProject
+      summary: Activate a Jira project in T-Solve or reactivate a Removed one (Admin only).
+      description: >
+        project-integration STORY-014 (AC-014.1 to AC-014.9). Validates the key, checks Jira outside a transaction,
+        creates the Project with null Department and default settings (201) or reactivates a Removed Project under
+        Jira's canonical key (200), writes one TRACKER_CONFIGURATION_CHANGE audit entry (operation ACTIVATE) in the
+        same transaction, and requests a Jira sync run after commit.
+        400 MSG01 (blank key) / MSG02 (over 20 characters); 401 MSG07; 403 MSG08; 409 MSG48 (invalid format or Jira
+        NOT_FOUND/DENIED) / MSG_NEW_PI_7 (already Active or lost race); 503 MSG06 (Jira unavailable).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivateProjectRequest' }
+      responses:
+        '201':
+          description: New Project activated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SiteProjectRow' }
+        '200':
+          description: Removed Project reactivated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SiteProjectRow' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/projects/connection-test:
     post:
       tags: [projects]
@@ -678,20 +732,20 @@ paths:
         '503': { $ref: '#/components/responses/Problem' }
     get:
       tags: [projects]
-      operationId: listProjects
-      summary: List own Department Projects (Project Manager only).
+      operationId: listMyProjects
+      summary: List Projects managed by the caller (Project Manager only).
       description: >
-        200 returns the caller's own Department and all its Active and Removed Projects,
-        sorted by key, including an empty list. 401 MSG07 for anonymous callers.
-        403 MSG08 for non-Project Managers, inactive callers or missing/inactive own
-        Department. 500 MSG06 for unbound Workspace or unexpected read failure.
-        All errors have empty params and no fieldErrors. No Jira call or write.
+        project-integration STORY-017 (AC-017.1, AC-017.2). Returns every Project of which the signed-in Project Manager
+        is a Project Manager (identity ProjectRoles), ordered by key with COLLATE "C" ordering, without a Jira call.
+        401 MSG07 for anonymous callers; 403 MSG08 for callers without an Active PROJECT_MANAGER role.
       responses:
         '200':
-          description: Own Department and its Projects.
+          description: Projects managed by the caller.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ProjectList' }
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MyProjectRow' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
@@ -1394,6 +1448,77 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/projects/{projectId}/deactivation:
+    post:
+      tags: [projects]
+      operationId: deactivateProject
+      summary: Deactivate an Active Project while keeping its Solutions, members and settings (Admin only).
+      description: >
+        project-integration STORY-016 (AC-016.1, AC-016.2). Marks the Project REMOVED in one transaction with one
+        TRACKER_CONFIGURATION_CHANGE audit entry (operation DEACTIVATE). Makes no Jira call and requests no sync.
+        401 MSG07; 403 MSG08; 404 MSG04; 409 MSG06 when the Project is already REMOVED.
+      parameters:
+        - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Project deactivated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SiteProjectRow' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/projects/{projectId}/settings:
+    get:
+      tags: [projects]
+      operationId: getProjectSettings
+      summary: Read a Project's Issue Assist settings and Workspace defaults.
+      description: >
+        project-integration STORY-018 to STORY-021 (AC-018.1, AC-018.10). Allowed for any Project Manager of the
+        Project or an Active Admin. 401 MSG07; 403 MSG08; 404 MSG04.
+      parameters:
+        - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Stored settings and Workspace defaults.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectSettings' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [projects]
+      operationId: updateProjectSettings
+      summary: Update a Project's Issue Assist settings atomically.
+      description: >
+        project-integration STORY-018 to STORY-021 (AC-018.2 to AC-018.6, AC-019.2 to AC-019.5, AC-020.2, AC-021.2).
+        Replaces all settings in one transaction with one TRACKER_CONFIGURATION_CHANGE audit entry when anything
+        changed (no audit when unchanged). Defaults in the request are ignored. 400 MSG_NEW_PI_1 (confidenceThreshold),
+        MSG_NEW_PI_2 (autoClose hours), MSG_NEW_PI_3 (needsUpdate thresholds), MSG_NEW_PI_4 (defaultResolverId),
+        MSG01/MSG44 (reviewRange), MSG06 (missing/non-boolean assistEnabled or unreadable body); 401 MSG07;
+        403 MSG08; 404 MSG04; 409 MSG06 (Removed Project) or MSG_NEW_PI_5 (no Done status in Jira when turning
+        autoClose on); 503 MSG06 (Jira unavailable when turning autoClose on).
+      parameters:
+        - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectSettingsRequest' }
+      responses:
+        '200':
+          description: Stored settings and Workspace defaults.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectSettings' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/projects/{projectId}/members:
     get:
       tags: [projects]
@@ -5884,17 +6009,145 @@ components:
         projects:
           type: array
           items: { $ref: '#/components/schemas/DepartmentProjectOption' }
+    ProjectState:
+      type: string
+      description: Computed state of a stored Project; never stored (AC-015.5).
+      enum: [ACTIVE, WAITING_TO_COMPLETE, REMOVED]
+    SiteProjectState:
+      type: string
+      enum: [NOT_IN_TSOLVE, ACTIVE, WAITING_TO_COMPLETE, REMOVED]
+    WaitingReasonCode:
+      type: string
+      enum: [NO_PROJECT_MANAGER, PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS, PROJECT_MANAGER_WITHOUT_DEPARTMENT]
+    WaitingReasonPerson:
+      type: object
+      required: [fullName, departmentName]
+      properties:
+        fullName: { type: [string, 'null'] }
+        departmentName: { type: [string, 'null'] }
+    WaitingReason:
+      type: object
+      required: [code, people]
+      properties:
+        code: { $ref: '#/components/schemas/WaitingReasonCode' }
+        people:
+          type: array
+          items: { $ref: '#/components/schemas/WaitingReasonPerson' }
+    ActivateProjectRequest:
+      type: object
+      required: [jiraProjectKey]
+      properties:
+        jiraProjectKey:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: Jira project key; trimmed and upper-cased server-side and matched against [A-Z][A-Z0-9_]*.
+    SiteProjectList:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items: { $ref: '#/components/schemas/SiteProjectRow' }
+    SiteProjectRow:
+      type: object
+      required: [jiraProjectKey, name, categoryName, state, notInJira, projectId, departmentName, projectManagers, waitingReason]
+      properties:
+        jiraProjectKey: { type: string }
+        name: { type: [string, 'null'] }
+        categoryName: { type: [string, 'null'] }
+        state: { $ref: '#/components/schemas/SiteProjectState' }
+        notInJira: { type: boolean }
+        projectId: { type: [string, 'null'], format: uuid }
+        departmentName: { type: [string, 'null'] }
+        projectManagers:
+          type: array
+          items: { type: string }
+        waitingReason:
+          anyOf:
+            - { $ref: '#/components/schemas/WaitingReason' }
+            - { type: 'null' }
+    MyProjectRow:
+      type: object
+      required: [projectId, jiraProjectKey, departmentName, projectManagers, resolverCount, status, state, waitingReason]
+      properties:
+        projectId: { type: string, format: uuid }
+        jiraProjectKey: { type: string }
+        departmentName: { type: [string, 'null'] }
+        projectManagers:
+          type: array
+          items: { type: string }
+        resolverCount: { type: integer, minimum: 0 }
+        status: { $ref: '#/components/schemas/ProjectStatus' }
+        state: { $ref: '#/components/schemas/ProjectState' }
+        waitingReason:
+          anyOf:
+            - { $ref: '#/components/schemas/WaitingReason' }
+            - { type: 'null' }
+    ProjectSettingsRequest:
+      type: object
+      required: [assistEnabled, autoClose, reviewRange]
+      properties:
+        assistEnabled: { type: boolean }
+        confidenceThreshold: { type: [number, 'null'], minimum: 0.5, maximum: 0.95 }
+        autoClose: { $ref: '#/components/schemas/ProjectAutoCloseSettings' }
+        defaultResolverId: { type: [string, 'null'], format: uuid }
+        needsUpdate: { $ref: '#/components/schemas/ProjectNeedsUpdateSettings' }
+        reviewRange: { type: number, multipleOf: 1, minimum: 1, maximum: 2147483647 }
+    ProjectSettings:
+      type: object
+      required: [assistEnabled, confidenceThreshold, autoClose, defaultResolverId, needsUpdate, reviewRange, defaults]
+      properties:
+        assistEnabled: { type: boolean }
+        confidenceThreshold: { type: [number, 'null'] }
+        autoClose: { $ref: '#/components/schemas/ProjectAutoCloseSettings' }
+        defaultResolverId: { type: [string, 'null'], format: uuid }
+        needsUpdate: { $ref: '#/components/schemas/ProjectNeedsUpdateSettings' }
+        reviewRange: { type: integer, minimum: 1 }
+        defaults: { $ref: '#/components/schemas/ProjectSettingsDefaults' }
+    ProjectAutoCloseSettings:
+      type: object
+      required: [enabled, reminderHours, closeHours]
+      properties:
+        enabled: { type: boolean }
+        reminderHours: { type: integer, minimum: 2, maximum: 40 }
+        closeHours: { type: integer, minimum: 1, maximum: 40 }
+    ProjectNeedsUpdateSettings:
+      type: object
+      required: [helpfulRate, minRatings, wrongMarks, wrongDays]
+      properties:
+        helpfulRate: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        minRatings: { type: [integer, 'null'], minimum: 1, maximum: 100 }
+        wrongMarks: { type: [integer, 'null'], minimum: 1, maximum: 100 }
+        wrongDays: { type: [integer, 'null'], minimum: 1, maximum: 365 }
+    ProjectSettingsDefaults:
+      type: object
+      required: [confidenceThreshold, helpfulRate, minRatings, wrongMarks, wrongDays]
+      properties:
+        confidenceThreshold: { type: number }
+        helpfulRate: { type: number }
+        minRatings: { type: integer }
+        wrongMarks: { type: integer }
+        wrongDays: { type: integer }
     ProjectSummaryResponse:
       type: object
-      required: [id, jiraProjectKey, departmentName, projectManagerName, status]
+      required: [id, jiraProjectKey, jiraProjectName, departmentName, projectManagers, status, state, waitingReason]
       properties:
         id: { type: string, format: uuid }
         jiraProjectKey: { type: string }
+        jiraProjectName: { type: [string, 'null'] }
         departmentName:
           type: [string, 'null']
           description: 'null while the Project has no Department (AC-015.2).'
-        projectManagerName: { type: [string, 'null'] }
-        status: { type: string, enum: [ACTIVE, REMOVED] }
+        projectManagers:
+          type: array
+          items: { type: string }
+        status: { $ref: '#/components/schemas/ProjectStatus' }
+        state: { $ref: '#/components/schemas/ProjectState' }
+        waitingReason:
+          anyOf:
+            - { $ref: '#/components/schemas/WaitingReason' }
+            - { type: 'null' }
     ProjectMemberResponse:
       type: object
       required: [userId, fullName, email, role, dateAdded]
