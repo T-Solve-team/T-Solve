@@ -30,10 +30,10 @@ const NOT_IN_REPORT3 = ['MSG142', 'MSG143'];
 
 /** AC-006.1: a code whose Context starts "Retired" (edge case 20) is not in the catalog. */
 const isRetired = ({ context }: Report3Message) => /^Retired\b/.test(context);
-/** AC-006.1: the Platform Console codes MSG125-MSG128, MSG133 and MSG135-MSG139 (their own module). */
+/** AC-006.1: the Platform Console codes MSG127, MSG133 and MSG135-MSG137 (their own module). */
 const isPlatformConsole = (code: string) => {
   const n = Number(code.slice(3));
-  return (n >= 125 && n <= 128) || n === 133 || (n >= 135 && n <= 139);
+  return n === 127 || n === 133 || (n >= 135 && n <= 137);
 };
 
 const webMessages = Object.entries(report3).filter(
@@ -102,10 +102,10 @@ describe('message catalog', () => {
       expect(MESSAGES).not.toHaveProperty(code);
   });
 
-  it('AC-006.1 treats exactly 16 codes as Retired and 10 as Platform Console, and holds 103 web codes', () => {
+  it('AC-006.1 treats exactly 16 codes as Retired and 5 as Platform Console, and holds 108 web codes', () => {
     expect(Object.values(report3).filter(isRetired)).toHaveLength(16);
-    expect(Object.keys(report3).filter(isPlatformConsole)).toHaveLength(10);
-    expect(webMessages).toHaveLength(103);
+    expect(Object.keys(report3).filter(isPlatformConsole)).toHaveLength(5);
+    expect(webMessages).toHaveLength(108);
   });
 
   it('AC-006.8 holds MSG119, MSG120, MSG122, MSG123 and MSG141 as inline and MSG134 as field with the Report3 text', () => {

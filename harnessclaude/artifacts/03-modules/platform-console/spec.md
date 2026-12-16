@@ -26,6 +26,7 @@ owner: BA
 
 | 2026-12-16 | STORY-006, STORY-007 | AC-007.6: the single filter (All, Has a problem, Active, Suspended) becomes combined filters, Status and Health with several values each, plus the search, kept in the address, with "Clear filters"; the Overview counts open these filters (AC-006.1 unchanged) | User decision 16/12 (KAN-555): filter by several criteria at once |
 | 2026-12-16 | STORY-007 | AC-007.1: "last Jira synchronisation" becomes "last synchronisation with its ticket tracker"; the column and the flag reasons say "tracker", not Jira | User decision 16/12 (KAN-555): T-Solve integrates with several ticket trackers |
+| 2026-12-16 | STORY-001 | Interface Contracts: the redirect of `GET /links/<token>` is named: `/signup/company#token=…` when valid, `/signup/link?reason=…&email=<masked>` otherwise. No criterion changed | User decision 16/12 (KAN-536): the token stays out of logs and `Referer` (NFR 4) |
 
 ## Decisions (2026-12-06)
 
@@ -245,7 +246,7 @@ security rules.
 | `POST /codes` `{email}` | 202 `{attemptId, maskedEmail}` · 400 · 422 · 429 (AC-001.1–AC-001.5) |
 | `GET /email-checks?email=` | 200 `{freeMail, mxNotGoogle}` · 429 (AC-001.4, AC-001.14, AC-001.19) |
 | `POST /codes/verify` `{attemptId, code}` | 200 `{verificationToken}` or `{existingWorkspaceSite}` · 422 (AC-001.6–AC-001.8, AC-001.12) |
-| `GET /links/<token>` | 302 to `/signup` with the state of AC-001.9 / AC-001.10 |
+| `GET /links/<token>` | 302 to `/signup/company#token=<verification token>` when valid (AC-001.9), else to `/signup/link?reason=expired\|used\|replaced\|locked\|unknown&email=<masked email>` (AC-001.10); the token travels in the fragment so that no log or `Referer` holds it, and the page moves it to `sessionStorage` and clears it from the address |
 | `GET /attempts/<attemptId>` | 200 `{verified, verificationToken}` (AC-001.11) |
 | `GET /site-names/<name>` with the verification token | 200 `{available, code, suggestions}` · 401 · 429 (AC-002.2–AC-002.4) |
 | `POST /` `{verificationToken, companyName, siteName}` | 201 · 401 · 409 (AC-002.7–AC-002.12) |
@@ -273,7 +274,7 @@ tries, created, expires, consumed, replaced), `operator_audit_entry` (append-onl
 `CONSOLE_FAILING_ERROR_RATE` (0.05), `CONSOLE_STALE_SYNC_HOURS` (24), `CONSOLE_HEAVY_RPM` (300),
 `CONSOLE_HEAVY_JOBS_WAITING` (100), `CONSOLE_REFRESH_SECONDS` (30), `GRAFANA_TENANT_DASHBOARD_URL`
 (`https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; renamed from `CONSOLE_GRAFANA_TENANT_URL`, platform WP-11),
-`CONSOLE_PROMETHEUS_URL`.
+`CONSOLE_PROMETHEUS_URL`; web app: `VITE_BASE_DOMAIN` (default `tsolve.io.vn`; `tsolve.localhost` in development), the host whose pages are the sign-up (AC-011.3, AC-011.6).
 
 **Port implemented for `platform` (WP-11):** `OperatorAuditTrail.record(actor, action, siteName, result)`, declared in
 `vn.tsolve.platform.service`; the actor is `ops-script:<os user>`, the action is the ops command name, the result is
