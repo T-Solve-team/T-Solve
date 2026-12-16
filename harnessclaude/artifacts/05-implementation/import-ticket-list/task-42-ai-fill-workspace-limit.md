@@ -15,7 +15,7 @@
 
 ### Verify
 - Full backend `mvn verify`: 4940 unit tests pass; 1 of 1549 integration tests fails, `HttpMetricsLabelIT` (the open platform flake
-  logged on this branch as BUG-470). `spotless:check` passes. This run also covers Task 41 and `ai` Task 11.
+  logged on this branch as BUG-487). `spotless:check` passes. This run also covers Task 41 and `ai` Task 11.
 - Full frontend verify passes: 2380 tests; `generate:api` leaves no diff.
 - The test of two starts at the same time fails without the advisory lock.
 

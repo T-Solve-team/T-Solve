@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
@@ -25,6 +26,7 @@ import vn.tsolve.common.config.MethodSecurityConfig;
 @Import(MethodSecurityConfig.class)
 public class SecurityConfig {
     private static final AuthenticationTrustResolver TRUST_RESOLVER = new AuthenticationTrustResolverImpl();
+    private static final String[] ISSUE_ANSWER_PATHS = {"/api/v1/issue-answers/*", "/api/v1/issue-answers/*/reason"};
 
     @Bean
     @Order(Ordered.LOWEST_PRECEDENCE)
@@ -48,13 +50,18 @@ public class SecurityConfig {
                         // infra/caddy/Caddyfile answers 404 for it on every public host (AC-016.8).
                         .requestMatchers("/actuator/prometheus")
                         .permitAll()
+                        // The Reporter's answer page: a single-use token is the only credential (tracker AC-017.5).
+                        .requestMatchers(HttpMethod.POST, ISSUE_ANSWER_PATHS)
+                        .permitAll()
                         .requestMatchers("/api/**")
                         .authenticated()
                         .anyRequest()
                         .denyAll())
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                        // No session is used or changed there, so a forged request gains nothing.
+                        .ignoringRequestMatchers(ISSUE_ANSWER_PATHS))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)

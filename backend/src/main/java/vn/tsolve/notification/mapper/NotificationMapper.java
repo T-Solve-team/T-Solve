@@ -16,7 +16,10 @@ public interface NotificationMapper {
     @Mapping(target = "link", source = "notification", qualifiedByName = "link")
     NotificationResponse toResponse(Notification notification);
 
-    /** In-app path of the target, per the spec table "Targets and links". */
+    /**
+     * In-app path of the target, per the spec table "Targets and links"; null for a keyless Issue (AC-003.2,
+     * AC-005.11).
+     */
     @Named("link")
     default String link(Notification notification) {
         return NotificationLinks.path(notification.getType(), notification.getTarget());

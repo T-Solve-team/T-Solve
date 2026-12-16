@@ -1,0 +1,33 @@
+groups:
+  - name: tsolve_services
+    interval: 15s
+    rules:
+      # Platform AC-016.15: one series tsolve:service_down per service that cannot be reached for 2 minutes, with the
+      # label `service` naming it (the alert text prints it). The duration lives here, so Grafana adds no pending time.
+      # A series that vanished counts as down for postgresql and keycloak (`up offset 2m`, as long as the window, keeps a
+      # just-started stack, whose first sample may arrive late, from counting). Backend and worker always have an `up`
+      # sample, but it is 0 while the JVM boots, so they carry the same guard.
+      - record: tsolve:service_down
+        expr: (max_over_time(up{job="backend"}[2m]) == 0) and on() count(up offset 2m)
+        labels:
+          service: backend
+
+      - record: tsolve:service_down
+        expr: (max_over_time(up{job="worker"}[2m]) == 0) and on() count(up offset 2m)
+        labels:
+          service: worker
+
+      - record: tsolve:service_down
+        # The main server only: the jobs database (instance="jobs") has its own alert.
+        expr: >-
+          (max_over_time(pg_up{instance="server"}[2m]) == 0)
+          or (absent_over_time(pg_up{instance="server"}[2m]) and on() count(up offset 2m))
+        labels:
+          service: postgresql
+
+      - record: tsolve:service_down
+        expr: >-
+          (max_over_time(probe_success{job="keycloak"}[2m]) == 0)
+          or (absent_over_time(probe_success{job="keycloak"}[2m]) and on() count(up offset 2m))
+        labels:
+          service: keycloak

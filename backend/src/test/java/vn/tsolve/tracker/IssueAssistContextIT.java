@@ -43,6 +43,7 @@ import vn.tsolve.tracker.service.IssueAssistNotifier;
 import vn.tsolve.tracker.service.IssueHandover;
 import vn.tsolve.tracker.service.ProjectResolvers;
 import vn.tsolve.tracker.service.ResolverJiraAccounts;
+import vn.tsolve.tracker.service.impl.AutomaticCommentPosterImpl;
 import vn.tsolve.workspace.hours.WorkspaceSuspensionImpl;
 import vn.tsolve.workspace.hours.WorkspaceWorkingHours;
 
@@ -108,7 +109,10 @@ class IssueAssistContextIT {
                 .singleElement()
                 .isInstanceOf(ProjectNeedsUpdateThresholds.class);
         assertThat(context.getBeansOfType(ResolverJiraAccounts.class)).isEmpty();
-        assertThat(context.getBeansOfType(AutomaticCommentPoster.class)).isEmpty();
+        // tracker KAN-543 now provides the Automatic comment (STORY-016).
+        assertThat(context.getBeansOfType(AutomaticCommentPoster.class).values())
+                .singleElement()
+                .isInstanceOf(AutomaticCommentPosterImpl.class);
         // workspace (KAN-542) now provides the Working hours and Suspended-state ports.
         assertThat(context.getBeansOfType(WorkingHours.class).values())
                 .singleElement()
@@ -187,15 +191,15 @@ class IssueAssistContextIT {
             // The real WorkspaceSuspension refuses a thread with no Workspace bound (workspace AC-018.3).
             assertThatCode(() -> invoke(ports, "isWorkspaceSuspended", new Class<?>[] {}))
                     .hasRootCauseInstanceOf(NoTenantException.class);
-            assertThatCode(() -> invoke(
-                            ports,
-                            "postAutomaticComment",
-                            new Class<?>[] {UUID.class, String.class},
-                            UUID.randomUUID(),
-                            "IAC-1"))
-                    .doesNotThrowAnyException();
-
             tenantContext.runIn(WORKSPACE_ID, () -> {
+                // The real poster reads the suggestion result in the bound Workspace; an unknown one posts nothing.
+                assertThatCode(() -> invoke(
+                                ports,
+                                "postAutomaticComment",
+                                new Class<?>[] {UUID.class, String.class},
+                                UUID.randomUUID(),
+                                "IAC-1"))
+                        .doesNotThrowAnyException();
                 assertThat(invoke(ports, "autoClose", new Class<?>[] {UUID.class}, seededProjectId))
                         .isEqualTo(new AutoClose(false, 8, 16));
                 assertThat(invoke(ports, "defaultResolver", new Class<?>[] {UUID.class}, seededProjectId))

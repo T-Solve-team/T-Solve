@@ -1,0 +1,28 @@
+package vn.tsolve.tracker.service;
+
+import java.util.UUID;
+import vn.tsolve.tracker.dto.IssueAnswerView;
+
+/** The Reporter's answer from the public answer page (STORY-017). */
+public interface IssueAnswerService {
+
+    /**
+     * Records the answer of a token as the page opens (AC-017.1, AC-017.2), or shows the earlier one (AC-017.4).
+     * Throws {@code IssueAnswerException} for an unknown token (404) or when Jira cannot be read first (503).
+     */
+    IssueAnswerView answer(String rawToken);
+
+    /**
+     * Adds the Reporter's one-line reason after Not solved to the timeline and posts it on the Issue (AC-017.3). Throws
+     * {@code IssueAnswerException}: 404 unknown token, 409 for a Solved or unused token or a second reason, 400 for
+     * an empty or too long text.
+     */
+    void reason(String rawToken, String text);
+
+    /**
+     * Closes the Issue after Solved or hands it over after Not solved, once the answer is recorded; run again by the
+     * follow-up job when Jira was unavailable (edge row 112), which also posts a reason still missing on the Issue.
+     * Does nothing for an Issue already finished.
+     */
+    void finish(UUID suggestionId);
+}

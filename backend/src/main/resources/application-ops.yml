@@ -1,0 +1,6 @@
+# The platform web process (ops profile) queues the first-Admin invitation for the worker process and runs no JobRunr
+# itself (AC-013.15, AC-013.17). Start fails without JOBS_DB_URL.
+tsolve:
+  worker:
+    web-jobs-enabled: true
+    enabled: false

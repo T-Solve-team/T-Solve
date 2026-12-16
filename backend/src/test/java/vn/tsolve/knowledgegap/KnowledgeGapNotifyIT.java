@@ -38,8 +38,6 @@ import vn.tsolve.knowledgegap.dto.AssignKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
 import vn.tsolve.knowledgegap.event.KnowledgeGapReopenedEvent;
 import vn.tsolve.knowledgegap.repository.GapVectors;
-import vn.tsolve.knowledgegap.service.AssigneeOption;
-import vn.tsolve.knowledgegap.service.KnowledgeGapAssignees;
 import vn.tsolve.knowledgegap.service.KnowledgeGapCommandService;
 
 @SpringBootTest(
@@ -312,21 +310,6 @@ class KnowledgeGapNotifyIT {
                         action.run();
                         return null;
                     });
-                }
-            };
-        }
-
-        @Bean
-        KnowledgeGapAssignees knowledgeGapNotifyAssignees() {
-            return new KnowledgeGapAssignees() {
-                @Override
-                public List<AssigneeOption> search(String q, int limit) {
-                    return List.of();
-                }
-
-                @Override
-                public boolean isEligible(UUID accountId) {
-                    return ASSIGNEE_USER.equals(accountId);
                 }
             };
         }

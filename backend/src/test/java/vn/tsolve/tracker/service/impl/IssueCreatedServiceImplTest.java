@@ -9,6 +9,7 @@ import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -267,12 +268,32 @@ class IssueCreatedServiceImplTest {
     }
 
     @Test
-    void storesNothingAndEnqueuesNoJobForAnIssueCreatedFromAskTsolve_AC_011_8() {
+    void storesAnIssueCreatedFromAskTsolveWithTheFlagAndEnqueuesOneJob_AC_011_8() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        savesRowWithId(SUGGESTION_ID);
+
         service()
                 .receive(
                         SITE, payload("VPN drops every hour", adf("Reconnect fails."), List.of("vpn", "tsolve-asked")));
 
-        verifyNoInteractions(projectService, repository, jobQueue);
+        ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
+        verify(repository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().isAskedBefore()).isTrue();
+        assertThat(saved.getValue().getIssueSummary()).isEqualTo("VPN drops every hour");
+        verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
+    }
+
+    @Test
+    void storesTheFlagFalseForAChatbotOrUnlabelledIssue_AC_011_8() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        savesRowWithId(SUGGESTION_ID);
+
+        service().receive(SITE, payload("VPN drops every hour", adf("Reconnect fails."), List.of("tsolve-chatbot")));
+        service().receive(SITE, PAYLOAD);
+
+        ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
+        verify(repository, times(2)).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues()).noneMatch(SuggestionResult::isAskedBefore);
     }
 
     // The database gives the row its UUID key on insert; the job is queued with that id.

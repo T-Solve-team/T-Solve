@@ -16,6 +16,9 @@ final class IssueAssistReasons {
             case "NO_DONE_TRANSITION" -> "Closing for no response failed: the workflow has no transition to Done.";
             case "CLOSE_UNAVAILABLE" -> "Closing for no response failed: Jira was unavailable after retries.";
             case "CLOSE_REFUSED" -> "Closing for no response failed: Jira refused the transition.";
+            case "SOLVED_NO_DONE_TRANSITION" ->
+                "Closing after the Reporter's Solved failed: the workflow has no transition to Done.";
+            case "SOLVED_CLOSE_REFUSED" -> "Closing after the Reporter's Solved failed: Jira refused the transition.";
             case "JIRA_NOT_CONNECTED" -> "Action failed: the workspace has no connected Jira account.";
             case "JIRA_READ_REFUSED" -> "Action failed: Jira refused to read the issue.";
             case "RESOLVER_NOT_LINKED" ->

@@ -14,7 +14,7 @@ iteration: 1
 ## Summary
 Feature commit `ca2ee9be` and fix commit `6b183ae0` (repo `default`), judged as the code stands at HEAD `11b33ac1`.
 
-Attempt 1 failed on one issue: Fill solution replaced the AI draft of a selected row on another page without asking MSG36 (AC-015.5, BUG-472). The fix resolves it. Apply in the Fill solution popup now asks the backend which selected rows are Valid, and saves only after that answer. The three new tests fail on the code before the fix and pass at HEAD. No regression found. **Verdict pass**, with three Low findings that do not block.
+Attempt 1 failed on one issue: Fill solution replaced the AI draft of a selected row on another page without asking MSG36 (AC-015.5, BUG-489). The fix resolves it. Apply in the Fill solution popup now asks the backend which selected rows are Valid, and saves only after that answer. The three new tests fail on the code before the fix and pass at HEAD. No regression found. **Verdict pass**, with three Low findings that do not block.
 
 The fix differs from the suggestion of attempt 1 (read the cached pages again when the popup opens). It is better: it also covers a draft that arrives while the popup is open, and it does not depend on which pages are cached.
 
@@ -63,7 +63,7 @@ None blocks the pass.
 - **Errors of the check:** shown once, the popup keeps the text. A 404 on a Jira preview returns to Import Tickets. A 401 shows only the global dialog.
 - **Cost:** one request per 100 Valid rows, one after another. A CSV of about 5,000 rows, all Valid, needs about 50 requests on Apply. Acceptable, as the popup shows that it is busy.
 - **Access:** the rows endpoint checks the owner and the Project on every read. The fix adds no new data exposure.
-- **Bug log:** BUG-472 has its row, and the tests carry its id.
+- **Bug log:** BUG-489 has its row, and the tests carry its id.
 
 ## Assumptions made
 - "Already have a Solution" in AC-015.5 means a Valid row, as the design says. A draft that AC-018.5 stores on a row that stays Needs Solution (incomplete or too long) is replaced without MSG36. The spec does not name this case; the Product Owner may decide otherwise.
@@ -71,4 +71,4 @@ None blocks the pass.
 - I count AC-015.5 (STORY-015) for this task, as in attempt 1.
 
 ## Test Report
-See `task-38-ai-fill-bar-test-report.md`. Full frontend run on this code, read from its logs: all exit 0, 2378/2378 tests. Run by the reviewer: `src/features/ticket-import` 176/176, exit 0. The fix changes no backend code; the backend result of attempt 1 stands (one failure outside this module, BUG-470).
+See `task-38-ai-fill-bar-test-report.md`. Full frontend run on this code, read from its logs: all exit 0, 2378/2378 tests. Run by the reviewer: `src/features/ticket-import` 176/176, exit 0. The fix changes no backend code; the backend result of attempt 1 stands (one failure outside this module, BUG-487).

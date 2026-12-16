@@ -19,7 +19,7 @@ In a copy outside the repository, the call of `lockAiFillStart` was removed. `st
 
 | Run | Exit | Result |
 |---|---|---|
-| Full backend `mvn verify` on `9cf30c7b` (`v42-mvn.log`, `v42-result.log`) | **1** | Unit 4940/4940. Integration 1549 run, **1 failure**: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (BUG-470, open, platform) |
+| Full backend `mvn verify` on `9cf30c7b` (`v42-mvn.log`, `v42-result.log`) | **1** | Unit 4940/4940. Integration 1549 run, **1 failure**: `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` (BUG-487, open, platform) |
 | Full frontend run on `1f8bd780` (`v43-*.log`) | 0 each | format:check, lint, typecheck, build, generate:api; test 156/156 files, 2382/2382 tests |
 
 ## Coverage

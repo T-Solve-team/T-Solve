@@ -24,7 +24,7 @@ Attempt 2, judged at HEAD `f3dbfba5`. **Verdict pass.**
 |-----------|--------|--------|
 | Functionality | pass | Header and row rules require only `ticket_id, title, root_cause, resolution_steps`. Confirm turns a blank section into null (`ImportConfirmServiceImpl.toTicket`). Fill solution requires only Root cause and Resolution steps. |
 | Completeness | pass | The storage clause of AC-002.2 is tested (Task 41). |
-| Correctness | pass | All tests run for this review pass. `mvn verify` has one failure outside this module (BUG-470). |
+| Correctness | pass | All tests run for this review pass. `mvn verify` has one failure outside this module (BUG-487). |
 | Integration | pass | From attempt 1: every reader of a null section was checked and none fails on null. Not repeated. |
 
 ## Traceability
@@ -52,7 +52,7 @@ No new issue.
 ## Assumptions made
 - "Stored as null" in AC-002.2 means the Ticket saved by Confirm, not the preview row. If it also means the preview row, issue 5 becomes a defect.
 - The template keeps the `symptoms` and `scope` columns, because AC-005.1 was not changed.
-- The failing `HttpMetricsLabelIT` (BUG-470, platform) does not count against this task.
+- The failing `HttpMetricsLabelIT` (BUG-487, platform) does not count against this task.
 
 ## Test Report
 See `task-33-csv-optional-sections-test-report.md`. Coverage was not measured; the spec sets no threshold.

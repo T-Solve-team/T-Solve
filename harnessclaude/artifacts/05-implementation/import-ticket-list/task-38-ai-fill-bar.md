@@ -35,14 +35,14 @@
 
 ## Session 2026-12-15 (fixing, after review attempt 1)
 
-- BUG-472 (AC-015.5): `openFill` is gone. Apply in the Fill solution popup reads the Valid rows from the backend
+- BUG-489 (AC-015.5): `openFill` is gone. Apply in the Fill solution popup reads the Valid rows from the backend
   (`useCountSolutions`) and asks MSG36 when a selected row is among them. If that read fails, nothing is saved.
 - Not a refetch of the cached pages, as the review suggested: an unused page leaves the cache after 5 minutes, and a
   draft can arrive while the popup is open.
 - Known limit: a draft stored between the read and the save is still replaced; closing it needs a backend change.
 
 ### Verify
-- Three BUG-472 tests in `AiFillBar.test.tsx` failed before the fix. Full frontend verify passes: 2378 tests.
+- Three BUG-489 tests in `AiFillBar.test.tsx` failed before the fix. Full frontend verify passes: 2378 tests.
 
 ### Commit
 - default@6b183ae0

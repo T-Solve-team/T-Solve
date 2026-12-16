@@ -15,6 +15,8 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-15 | STORY-010 | New AC-010.11: `AccountEmailLookup.emailOf(workspaceId, accountId)` returns an Account's email for platform's invitation job; Interface Contracts follow | KAN-256 Task 8b: the job carries only ids (platform AC-013.17), so the handler needs the email; Hiếu, 15/12 (Q5 = B) |
+| 2026-12-14 | STORY-015 | New AC-015.11: `DepartmentNames.names(Set<UUID>)` answers the names of Departments of any status, Deleted included, for knowledge-gap's `GapDepartmentNames` (OD5-A); Interface Contracts follow | Identity iteration-2 plan (#558) NEEDS CLARIFICATION for Task 64; user decision 14/12 (Phạm Tùng Dương): answer A |
 | 2026-12-08 | STORY-015 | New AC-015.8 (`KnowledgeGapAssignees` for knowledge-gap), AC-015.9 (`JiraSync.requestRun()`, the "Sync now" of AC-013.2 as a Java call) and AC-015.10 (event `JiraSyncFinished` after a succeeded run) for project-integration; Interface Contracts follow. Decision ID1 confirmed: project-integration builds `ProjectResolvers` from `ProjectRoles` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` B6, B8; fix F-B): project-integration and knowledge-gap called ports identity did not offer. User, 08/12: fix them all |
 | 2026-12-08 | STORY-016 | AC-016.4: a notification storage failure that notification AC-001.6 logs without throwing ends the hand-over; its notification is lost, which is accepted | Review of PR #442; user decision 08/12 (Duong) |
 | 2026-12-08 | STORY-013 | Final review of PR #434: AC-013.25 also leaves unchanged the Account of a user whose link write fails, so the run no longer drops its Project memberships and the Project Manager and Resolver Roles derived from them | Independent review of PR #434; user decision 08/12 (Duong) |
@@ -430,6 +432,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-010.8: THE identity module SHALL offer `createFirstAdmin` as a Spring bean implementing the `platform` port `FirstAdminCreator` in every profile that serves a Workspace creation (`ops` and the one that serves the Platform Console), so that the backend does not refuse to start (platform AC-013.15).
   - AC-010.9: WHEN `platform` calls `FirstAdminCreator.hasSignedIn(workspaceId, accountId)` inside `TenantContext.runIn(workspaceId)`, THE identity module SHALL return true exactly WHEN that Account's first sign-in time is set, whatever the Workspace's status and the Account's status (a deactivated Account that never signed in gives false), and SHALL change nothing and log no email (platform WP-11; platform AC-013.27 to AC-013.29).
   - AC-010.10: IF no Workspace is bound, the bound Workspace is not `workspaceId`, or the Workspace has no Account with that id, THEN THE identity module SHALL throw an exception and answer neither true nor false (platform WP-11).
+  - AC-010.11: WHEN `platform` calls `AccountEmailLookup.emailOf(workspaceId, accountId)` inside `TenantContext.runIn(workspaceId)`, THE identity module SHALL return the email address of that Account in the bound Workspace, whatever the Account's status; IF no Workspace is bound, the bound Workspace is not `workspaceId`, or the Workspace has no Account with that id, THEN it SHALL throw an exception that carries no email, name or other Account data; the lookup SHALL change nothing, SHALL log no email, and SHALL be used only by `platform`'s first-Admin invitation job (platform AC-013.17).
 
 ### STORY-011: Shared Department, Project and Space scope checks (KAN-118 / E05 Authorization)
 - As a developer of any T-Solve module, I want one identity service that says whether an Account may act in a
@@ -538,6 +541,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-015.8: THE identity module SHALL implement knowledge-gap's port `KnowledgeGapAssignees`: `search(q, limit)` SHALL return at most `limit` Active Accounts of the bound Workspace holding PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER whose full name or email contains `q` (ignoring case), as `AssigneeOption(id, fullName, email)` ordered by full name, and `isEligible(accountId)` SHALL answer whether that Account is such an Account.
   - AC-015.9: THE identity module SHALL offer the Spring bean `JiraSync` with `UUID requestRun()`, which queues a run of the bound Workspace exactly as AC-013.2 does and returns its run id, or the id of the run already queued or running.
   - AC-015.10: WHEN a run of AC-013.1 or AC-013.2 commits with the result `SUCCEEDED`, THE backend SHALL publish the Spring application event `JiraSyncFinished(UUID workspaceId, UUID runId)` after the commit; a `FAILED` run SHALL publish none.
+  - AC-015.11: THE identity module SHALL offer the Spring bean `DepartmentNames` with `Map<UUID, String> names(Set<UUID> departmentIds)`, answering the name of every Department of the bound Workspace whose public id is in the set, whatever its status (Deleted Departments included), and nothing for an unknown id; a null or empty set SHALL answer an empty map. It SHALL only read, as AC-015.6, and IF no Workspace is bound, THEN it SHALL throw the exception `TenantScope` throws.
 
 ### STORY-016: Hand over a Project when its Project Manager changes (brief story 77)
 - As an Admin, I want a Project Manager change to hand over their review queue and Knowledge gaps and tell both
@@ -672,6 +676,7 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
   workspaceId, String email)`, called by `platform`'s `WorkspaceProvisioning` inside `TenantContext.runIn(workspaceId)`
   after the email is claimed (platform AC-013.14, AC-013.19). It creates the Account Active with the Role Admin and
   returns its id; the id is the only thing the invitation job carries besides the Workspace id. It also has `boolean hasSignedIn(UUID workspaceId, UUID accountId)` (AC-010.9, AC-010.10; platform WP-11).
+- `AccountEmailLookup` (the port is declared by `platform`, implemented here; STORY-010): `String emailOf(UUID workspaceId, UUID accountId)`, read-only, called by `platform` inside `TenantContext.runIn(workspaceId)` for the first-Admin invitation job (AC-010.11; platform AC-013.17).
 - Metrics (platform WP-11): `tsolve_active_users_24h{workspace}` (AC-001.81) and `tsolve_jira_sync_last_success_timestamp_seconds` / `tsolve_jira_sync_last_failure_timestamp_seconds{workspace, sync="users"}` (AC-013.23), registered with the `platform` `TenantMetrics` and exposed through `/actuator/prometheus`. No label holds an email or an id.
 - `ScopeAccessService` (STORY-011): `canAccessDepartment`, `canAccessProject`, `canAccessSpace` (Account id and the
   public UUID of the Department, Project or Space; boolean) and `requireDepartment`, `requireProject`, `requireSpace`
@@ -684,7 +689,7 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
   have several Project Managers. `project-integration` builds the tracker's port `ProjectResolvers` (Resolvers,
   Project Managers, default Resolver; tracker TR7) from it and its own default Resolver; `notification` senders take
   "the Project Managers of the Project" from it.
-- `JiraSync.requestRun()` → run id and the event `JiraSyncFinished(workspaceId, runId)` (AC-015.9, AC-015.10), for `project-integration` (AC-014.4, AC-015.1, AC-020.3); `KnowledgeGapAssignees` (AC-015.8), declared by `knowledge-gap`.
+- `JiraSync.requestRun()` → run id and the event `JiraSyncFinished(workspaceId, runId)` (AC-015.9, AC-015.10), for `project-integration` (AC-014.4, AC-015.1, AC-020.3); `KnowledgeGapAssignees` (AC-015.8), declared by `knowledge-gap`; `DepartmentNames.names(departmentIds)` (AC-015.11), the names of Departments of any status, for `knowledge-gap` (OD5-A, its `GapDepartmentNames`).
 - `ProjectCategoryDepartments` (STORY-015, decision ID14): `departmentOf(jiraCategoryId)`, for the Project
   discovery of `project-integration` (brief story 76).
 - `ProjectHandedOver` (Spring application event, STORY-016): Project public id, previous Project Manager's Account

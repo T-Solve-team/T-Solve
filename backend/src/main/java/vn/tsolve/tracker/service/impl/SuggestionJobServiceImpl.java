@@ -2,16 +2,20 @@ package vn.tsolve.tracker.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import vn.tsolve.tracker.dto.ComplexReason;
 import vn.tsolve.tracker.dto.IssueSuggestion;
+import vn.tsolve.tracker.dto.PossibleDuplicate;
+import vn.tsolve.tracker.dto.SuggestionClassification;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.exception.SuggestionJobFailedException;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
-import vn.tsolve.tracker.service.SuggestionCommentService;
 import vn.tsolve.tracker.service.SuggestionJobService;
 import vn.tsolve.tracker.service.SuggestionSearch;
 
@@ -24,17 +28,20 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
 
     private final SuggestionResultRepository repository;
     private final SuggestionSearch search;
-    private final SuggestionCommentService comments;
+    private final IssueAssistRouting routing;
+    private final ReporterEmailReader reporterEmail;
     private final ObjectMapper json;
 
     public SuggestionJobServiceImpl(
             SuggestionResultRepository repository,
             SuggestionSearch search,
-            SuggestionCommentService comments,
+            IssueAssistRouting routing,
+            ReporterEmailReader reporterEmail,
             ObjectMapper json) {
         this.repository = repository;
         this.search = search;
-        this.comments = comments;
+        this.routing = routing;
+        this.reporterEmail = reporterEmail;
         this.json = json;
     }
 
@@ -52,39 +59,84 @@ public class SuggestionJobServiceImpl implements SuggestionJobService {
             throw failed(String.valueOf(suggestionId), e);
         }
         String issueKey = result.getJiraIssueKey();
+        if (result.getReporterEmail() == null) {
+            // Optional and never failing: stored once, before search, for triage's "issues I reported" (AC-011.12).
+            reporterEmail.read(suggestionId, issueKey);
+        }
         if (result.hasComment()) {
             log.info("Suggestion job skipped, comment already posted: {}", issueKey);
             return;
         }
         try {
-            // A rerun of a job that stored the suggestion but could not post it only posts it (AC-011.7, AC-012.3).
-            Optional<String> stored =
-                    result.hasSuggestion() ? Optional.of(result.getSuggestedSolution()) : suggest(result);
-            if (stored.isPresent()) {
-                comments.post(suggestionId, issueKey, stored.get());
+            // A rerun of a job that stored the suggestion but could not finish routes it again without asking search
+            // (AC-011.7, AC-012.3); routing posts only for a Simple issue not asked first (AC-016.1, AC-016.2).
+            boolean stored = result.hasSuggestion() || result.getClassification() != null || suggest(result);
+            if (stored) {
+                routing.route(suggestionId);
             }
         } catch (RuntimeException e) {
             throw failed(issueKey, e);
         }
     }
 
-    /** The suggestion this run stored, or empty when there is none or another run stored one meanwhile. */
-    private Optional<String> suggest(SuggestionResult result) {
+    /**
+     * Asks search and stores its answer; false when there is none or another run stored one meanwhile. A COMPLEX
+     * classification without a suggested solution is stored too (AC-011.5).
+     */
+    private boolean suggest(SuggestionResult result) {
         String issueKey = result.getJiraIssueKey();
-        Optional<IssueSuggestion> suggestion = search.suggest(
-                result.getProjectId(), text(result.getIssueSummary()), text(result.getIssueDescription()));
-        if (suggestion.isEmpty() || isBlank(suggestion.get().suggestedSolution())) {
+        Optional<IssueSuggestion> found = search.suggest(
+                result.getProjectId(),
+                issueKey,
+                text(result.getIssueSummary()),
+                text(result.getIssueDescription()),
+                result.isAskedBefore());
+        if (found.isEmpty()) {
             log.info("No suggestion for {}", issueKey);
-            return Optional.empty();
+            return false;
         }
-        String suggestedSolution = suggestion.get().suggestedSolution();
-        int changed = repository.fillSuggestion(issueKey, sourcesJson(suggestion.get()), suggestedSolution);
+        IssueSuggestion suggestion = found.get();
+        String suggestedSolution = isBlank(suggestion.suggestedSolution()) ? null : suggestion.suggestedSolution();
+        SuggestionClassification classification = suggestion.classification();
+        ComplexReason complexReason = suggestion.complexReason();
+        if (classification == null && suggestedSolution != null) {
+            // Triage still answers in the shape before TP1 (edge row 121): a suggestion is Simple as before, except
+            // for an issue asked first, which triage will classify COMPLEX, ASKED_BEFORE (AC-011.8, triage T4).
+            if (result.isAskedBefore()) {
+                classification = SuggestionClassification.COMPLEX;
+                complexReason = ComplexReason.ASKED_BEFORE;
+            } else {
+                classification = SuggestionClassification.SIMPLE;
+            }
+            log.info("Suggestion for {} has no classification, treated as {}", issueKey, classification);
+        }
+        if (suggestedSolution == null && classification == null) {
+            log.info("No suggestion for {}", issueKey);
+            return false;
+        }
+        PossibleDuplicate duplicate = suggestion.possibleDuplicate();
+        int changed = repository.fillSuggestion(
+                issueKey,
+                sourcesJson(suggestion),
+                suggestedSolution,
+                decimal(suggestion.confidence()),
+                suggestion.bestTicketId(),
+                suggestion.bestTicketScope(),
+                classification.name(),
+                complexReason == null ? null : complexReason.name(),
+                duplicate == null ? null : duplicate.issueKey(),
+                duplicate == null ? null : decimal(duplicate.similarity()));
         if (changed != 1) {
             log.info("Suggestion not stored, result changed meanwhile: {}", issueKey);
-            return Optional.empty();
+            return false;
         }
-        log.info("Suggestion stored: {}", issueKey);
-        return Optional.of(suggestedSolution);
+        log.info("Suggestion stored: {} ({})", issueKey, classification);
+        return true;
+    }
+
+    // NUMERIC(4,3) columns: three decimals.
+    private static BigDecimal decimal(Double value) {
+        return value == null ? null : BigDecimal.valueOf(value).setScale(3, RoundingMode.HALF_UP);
     }
 
     // Only the error type, logged and carried: the original message may quote the issue text (Non-Functional 4).

@@ -17,7 +17,7 @@ import org.hibernate.annotations.DynamicUpdate;
  * An uploaded file or a Jira pull waiting for Confirm. Each Project Manager has at most one that is not a Draft
  * (partial unique index on owner); Drafts are kept until finished or deleted (GBR-26).
  */
-// Save as draft writes without the preview lock; writing every column would undo a concurrent AI fill step (BUG-468)
+// Save as draft writes without the preview lock; writing every column would undo a concurrent AI fill step (BUG-485)
 @DynamicUpdate
 @Entity
 @Table(name = "import_preview")

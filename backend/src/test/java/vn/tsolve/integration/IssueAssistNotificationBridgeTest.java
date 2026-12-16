@@ -224,15 +224,81 @@ class IssueAssistNotificationBridgeTest {
     }
 
     @Test
-    void skipsAndLogsWhenNoticeOrIssueKeyIsMissing_AC_021_7() {
-        bridge.handedOver(null, Set.of(RESOLVER_A), "handover:s1:missing");
-        bridge.actionFailed(new IssueNotice("   ", "Sensitive title", "ITSUP"), Set.of(PM_ID), "reason", "failed:s1");
+    void blankIssueKeyStillNotifiesWithEventKeyTarget_AC_005_11_BUG_459() {
+        bridge.actionFailed(
+                new IssueNotice("   ", "VPN drops every hour", "ITSUP"), Set.of(PM_ID), "reason", "failed:s1:blank");
+
+        ArgumentCaptor<NotificationTarget> target = ArgumentCaptor.forClass(NotificationTarget.class);
+        verify(notifications)
+                .notify(
+                        eq(Set.of(PM_ID)),
+                        eq(NotificationType.ISSUE_ACTION_FAILED),
+                        target.capture(),
+                        eq("reason"),
+                        eq("failed:s1:blank"));
+        assertThat(target.getValue())
+                .isEqualTo(new NotificationTarget(
+                        NotificationTargetType.ISSUE, "failed:s1:blank", "VPN drops every hour", null, null, "ITSUP"));
+    }
+
+    @Test
+    void blankIssueKeyAndTitleUsesJiraIssueTitle_AC_005_11_BUG_459() {
+        bridge.handedOver(new IssueNotice(null, " ", "ITSUP"), Set.of(RESOLVER_A), "handover:s1:blank");
+        bridge.handedOver(null, Set.of(RESOLVER_B), "handover:s1:no-notice");
+
+        ArgumentCaptor<NotificationTarget> target = ArgumentCaptor.forClass(NotificationTarget.class);
+        verify(notifications)
+                .notify(
+                        eq(Set.of(RESOLVER_A)),
+                        eq(NotificationType.ISSUE_HANDED_OVER),
+                        target.capture(),
+                        eq(null),
+                        eq("handover:s1:blank"));
+        assertThat(target.getValue())
+                .isEqualTo(new NotificationTarget(
+                        NotificationTargetType.ISSUE, "handover:s1:blank", "Jira issue", null, null, "ITSUP"));
+        ArgumentCaptor<NotificationTarget> noNotice = ArgumentCaptor.forClass(NotificationTarget.class);
+        verify(notifications)
+                .notify(
+                        eq(Set.of(RESOLVER_B)),
+                        eq(NotificationType.ISSUE_HANDED_OVER),
+                        noNotice.capture(),
+                        eq(null),
+                        eq("handover:s1:no-notice"));
+        assertThat(noNotice.getValue())
+                .isEqualTo(new NotificationTarget(
+                        NotificationTargetType.ISSUE, "handover:s1:no-notice", "Jira issue", null, null, null));
+    }
+
+    @Test
+    void blankIssueKeyAndEventKeyStoresNothing_AC_005_11_BUG_459() {
+        bridge.handedOver(null, Set.of(RESOLVER_A), null);
+        bridge.actionFailed(new IssueNotice("   ", "Sensitive title", "ITSUP"), Set.of(PM_ID), "reason", " ");
 
         verifyNoInteractions(notifications);
         assertThat(logs.list).hasSize(2).allSatisfy(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getThrowableProxy()).isNull();
-            assertThat(event.getFormattedMessage()).doesNotContain("Sensitive title");
+            assertThat(event.getFormattedMessage())
+                    .contains("ISSUE_")
+                    .contains("1")
+                    .doesNotContain("Sensitive title");
         });
+    }
+
+    @Test
+    void blankIssueKeyFailureLogsNoKeyAndNoTitle_AC_005_11_BUG_459() {
+        doThrow(new IllegalStateException("Down")).when(notifications).notify(any(), any(), any(), any(), any());
+
+        assertThatCode(() -> bridge.actionFailed(
+                        new IssueNotice(" ", "Confidential VPN summary", "ITSUP"),
+                        Set.of(PM_ID),
+                        "Private reporter comment body",
+                        "failed:s1:blank"))
+                .doesNotThrowAnyException();
+
+        assertThat(logs.list).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
+                .contains("ISSUE_ACTION_FAILED", "no key", "1")
+                .doesNotContain("Confidential VPN summary", "Private reporter comment body", "failed:s1:blank"));
     }
 }

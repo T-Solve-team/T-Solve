@@ -25,7 +25,7 @@
 - `sdd.ts trace import-ticket-list STORY-019`: 7/8; only AC-019.7 has no test, it is Task 40.
 - Frontend verify: format, lint, typecheck and build pass; `generate:api` leaves no diff. Tests 2349 of 2351: two `review` tests
   failed. `ReviewQueueLive` AC-012.7 passed in both reruns. `ReviewQueuePage` AC-002.2 / AC-002.5 is flaky, also on the code
-  without this task (2 of 5 runs): BUG-469.
+  without this task (2 of 5 runs): BUG-486.
 - Not checked in a browser: none is installed on this machine.
 
 ### Commit

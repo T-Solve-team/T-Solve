@@ -240,7 +240,7 @@ describe('AI fill on the Import Preview', () => {
     expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
   });
 
-  it('AC-015.5 asks before it replaces the draft of a selected row on another page (BUG-472)', async () => {
+  it('AC-015.5 asks before it replaces the draft of a selected row on another page (BUG-489)', async () => {
     seedFileWithoutSolutions();
     const fills = recordFills();
     await openPreview();
@@ -258,7 +258,7 @@ describe('AI fill on the Import Preview', () => {
     expect(fills).toHaveLength(0);
   });
 
-  it('AC-015.5 asks before it replaces a draft that arrived while the popup was open (BUG-472)', async () => {
+  it('AC-015.5 asks before it replaces a draft that arrived while the popup was open (BUG-489)', async () => {
     const fills = recordFills();
     await openPreview();
     fireEvent.click(screen.getByLabelText('Select row 1'));
@@ -317,7 +317,7 @@ describe('AI fill on the Import Preview', () => {
     expect(fills).toHaveLength(0);
   });
 
-  it('AC-015.5 saves nothing and keeps the popup when the rows cannot be checked (BUG-472)', async () => {
+  it('AC-015.5 saves nothing and keeps the popup when the rows cannot be checked (BUG-489)', async () => {
     const fills = recordFills();
     await openPreview();
     fireEvent.click(screen.getByLabelText('Select row 1'));

@@ -226,7 +226,7 @@ describe('KnowledgeGapsPage', () => {
       expect(
         await screen.findByRole('link', { name: 'Where to request visitor parking badges' }),
       ).toBeInTheDocument();
-      expect(await screen.findByText('Total 1 items')).toBeInTheDocument();
+      expect(await screen.findByText('Total 1 item')).toBeInTheDocument();
       expect(router.state.location.search).toBe('?assignedToMe=true');
       expect(listRequests.at(-1)?.searchParams.get('assignedToMe')).toBe('true');
       expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
@@ -238,7 +238,7 @@ describe('KnowledgeGapsPage', () => {
       await waitFor(() => expect(departmentSelect).toBeEnabled());
       await user.click(departmentSelect);
       await user.click(await screen.findByRole('option', { name: 'No Department' }));
-      expect(await screen.findByText('Total 1 items')).toBeInTheDocument();
+      expect(await screen.findByText('Total 1 item')).toBeInTheDocument();
       expect(
         screen.getByRole('link', { name: 'Where to request visitor parking badges' }),
       ).toBeInTheDocument();
@@ -273,7 +273,7 @@ describe('KnowledgeGapsPage', () => {
         within(screen.getByRole('group', { name: 'Status' })).getByRole('radio', { name: 'All' }),
       ).toBeChecked();
       expect(screen.getByRole('checkbox', { name: 'Assigned to me' })).toBeChecked();
-      expect(screen.getByText('Total 1 items')).toBeInTheDocument();
+      expect(screen.getByText('Total 1 item')).toBeInTheDocument();
     } finally {
       server.events.removeListener('request:start', onRequest);
     }

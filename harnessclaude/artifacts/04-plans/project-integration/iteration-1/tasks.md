@@ -1,7 +1,7 @@
 ---
 module: project-integration
 date: 2026-11-15
-total_tasks: 26
+total_tasks: 27
 owner: Dev
 ---
 
@@ -482,3 +482,21 @@ AC id. Backend tasks add their operations to `frontend/openapi/tsolve-api.yaml` 
 - **Files:** the files above under `backend/src/main/java/vn/tsolve/project/`, `backend/src/test/java/vn/tsolve/project/`,
   `frontend/src/features/jira-integration/`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/`.
 - **Depends on:** Tasks 23–25.
+
+## Task 27: Projects sync metrics (KAN-533)
+
+- **Story:** STORY-015
+- **Feature:** `project-sync-metrics`
+- **Covers:** AC-015.9, AC-015.10, AC-015.11; design WP-11 M1–M4, W-E14–W-E17
+- **Description:** Changeset 086 with `project_sync_outcome`; `ProjectSyncOutcomeRepository` (record success or
+  failure time, read the row); `ProjectSyncListener` records the pass's result after it ends (M2, M3);
+  `ProjectSyncOutcomeReader` port + `ProjectSyncOutcomeReaderImpl` (binds the Workspace, throws on a failed read);
+  `WorkspaceGaugeCollector` publishes the `sync="projects"` rows (M1, M4). Unit tests for the listener and the
+  gauges; an IT for the repository on a Workspace database.
+- **Files:** create `db/changelog/changes/086-project-sync-outcome.sql`, `project/repository/ProjectSyncOutcomeRepository.java`,
+  `project/service/ProjectSyncOutcomeReader.java`, `project/dto/ProjectSyncOutcomes.java`,
+  `project/service/impl/ProjectSyncOutcomeReaderImpl.java`; modify `db.changelog-master.xml`,
+  `project/service/impl/ProjectSyncListener.java`, `platform/metrics/WorkspaceGaugeCollector.java`; tests
+  `project/service/impl/ProjectSyncListenerTest.java`, `project/metrics/ProjectSyncGaugesTest.java`,
+  `project/repository/ProjectSyncOutcomeRepositoryIT.java`.
+- **Depends on:** Task 17; platform Task 31/32 (merged, KAN-523).

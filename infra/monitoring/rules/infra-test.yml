@@ -101,3 +101,359 @@ tests:
         exp_samples:
           - labels: '{}'
             value: 1
+
+  # -------------------------------------------------------------------------------------------------------------------
+  # PR B (KAN-273 Task 25, platform AC-014.8, edge 45, edge 134). Same contract as above: the recorded series EXISTS
+  # while the thing counts as down and is absent otherwise. Every case ends with a real outage, so a rule that does not
+  # exist yet fails the case instead of passing on "nothing recorded".
+  #   tsolve:jobs_db_down      pg_up{instance="jobs"} is 0 for 1 minute, or the series vanished (same anchor as Redis)
+  #   tsolve:garage_down       up{job="garage"} is 0 for 1 minute (the Alloy scrape of garage:3903/metrics fails);
+  #                            a missing series raises nothing (edge 134)
+  #   tsolve:backup_failed     tsolve_backup_last_run_success is 0; a missing series raises nothing (edge 134)
+  #   tsolve:redis_memory_high redis_memory_used_bytes / redis_memory_max_bytes above 0.8 for 30 s; max 0 raises nothing
+  # -------------------------------------------------------------------------------------------------------------------
+
+  - name: AC-014.8 jobs database unreachable, not on a 30 s blip (blip, then a real outage)
+    interval: 15s
+    input_series:
+      # up until 2m00s, down at 2m15s and 2m30s, up from 2m45s to 5m45s, down again from 6m00s
+      - series: 'pg_up{instance="jobs", job="postgres"}'
+        values: '1x8 0 0 1x12 0x20'
+      - series: 'pg_up{instance="server", job="postgres"}'
+        values: '1x44'
+    promql_expr_test:
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 2m30s
+        exp_samples: []
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 2m45s
+        exp_samples: []
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 3m45s
+        exp_samples: []
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 5m45s
+        exp_samples: []
+      # 30 s into the second outage: still nothing
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 6m30s
+        exp_samples: []
+      # 1 min 30 s into the second outage: recorded
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 7m30s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: AC-014.8 jobs database unreachable after 1 minute, and only the jobs database (outage)
+    interval: 15s
+    input_series:
+      # the jobs database is down from 2m15s on; the main server stays up
+      - series: 'pg_up{instance="jobs", job="postgres"}'
+        values: '1x8 0x20'
+      - series: 'pg_up{instance="server", job="postgres"}'
+        values: '1x28'
+    promql_expr_test:
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 2m45s
+        exp_samples: []
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 3m45s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: AC-014.8 the main PostgreSQL server being down does not raise the jobs database alert
+    interval: 15s
+    input_series:
+      # the main server is down from the start; the jobs database goes down at 2m15s
+      - series: 'pg_up{instance="jobs", job="postgres"}'
+        values: '1x8 0x20'
+      - series: 'pg_up{instance="server", job="postgres"}'
+        values: '0x28'
+    promql_expr_test:
+      # 3 min after the server went down, the jobs database was still fine
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 2m
+        exp_samples: []
+      # recorded once, from the jobs database only
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 3m45s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 130 a vanished pg_up jobs series counts as unreachable (it stops arriving)
+    interval: 15s
+    input_series:
+      # up until 2m00s, then no more samples
+      - series: 'pg_up{instance="jobs", job="postgres"}'
+        values: '1x8'
+      - series: 'up{job="backend"}'
+        values: '1x40'
+    promql_expr_test:
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 3m30s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 130 a vanished pg_up jobs series counts as unreachable (it never arrived)
+    interval: 15s
+    input_series:
+      # the main server is scraped, the jobs database never is
+      - series: 'pg_up{instance="server", job="postgres"}'
+        values: '1x40'
+      - series: 'up{job="backend"}'
+        values: '1x40'
+    promql_expr_test:
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 130 a just-started stack records no jobs database outage before the first pg_up sample
+    interval: 15s
+    input_series:
+      - series: 'up{job="backend"}'
+        values: '1x40'
+      # the first pg_up sample arrives at 30 s, the last at 9m45s
+      - series: 'pg_up{instance="jobs", job="postgres"}'
+        values: '_ _ 1x38'
+    promql_expr_test:
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 15s
+        exp_samples: []
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 45s
+        exp_samples: []
+      # it vanished afterwards: recorded
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 11m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: AC-014.8 garage unreachable, not on a 30 s blip (blip, then a real outage)
+    interval: 15s
+    input_series:
+      # scrape fails at 2m15s and 2m30s, works from 2m45s to 5m45s, fails again from 6m00s
+      - series: 'up{job="garage", instance="garage:3903"}'
+        values: '1x8 0 0 1x12 0x20'
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '1x44'
+    promql_expr_test:
+      - expr: count(tsolve:garage_down)
+        eval_time: 2m30s
+        exp_samples: []
+      - expr: count(tsolve:garage_down)
+        eval_time: 2m45s
+        exp_samples: []
+      - expr: count(tsolve:garage_down)
+        eval_time: 3m45s
+        exp_samples: []
+      - expr: count(tsolve:garage_down)
+        eval_time: 5m45s
+        exp_samples: []
+      - expr: count(tsolve:garage_down)
+        eval_time: 6m30s
+        exp_samples: []
+      - expr: count(tsolve:garage_down)
+        eval_time: 7m30s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: AC-014.8 garage unreachable after 1 minute, and only garage (outage)
+    interval: 15s
+    input_series:
+      # the Garage scrape fails from 2m15s on; the backend scrape has been failing since the start
+      - series: 'up{job="garage", instance="garage:3903"}'
+        values: '1x8 0x20'
+      - series: 'up{job="backend", instance="backend:8080"}'
+        values: '0x28'
+    promql_expr_test:
+      - expr: count(tsolve:garage_down)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:garage_down)
+        eval_time: 2m45s
+        exp_samples: []
+      - expr: count(tsolve:garage_down)
+        eval_time: 3m45s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: AC-014.8 failed nightly backup (fires at 0, not at 1)
+    interval: 15s
+    input_series:
+      # last run ok until 2m00s, failed from 2m15s to 3m15s, ok again from 3m30s
+      - series: 'tsolve_backup_last_run_success{job="backup"}'
+        values: '1x8 0x4 1x20'
+    promql_expr_test:
+      - expr: count(tsolve:backup_failed)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:backup_failed)
+        eval_time: 3m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: count(tsolve:backup_failed)
+        eval_time: 5m
+        exp_samples: []
+
+  - name: edge 134 no backup or garage series raises nothing (a missing jobs database series still does)
+    interval: 15s
+    input_series:
+      # Prometheus is alive and scrapes the backend; no Garage, no backup series, no jobs pg_up series
+      - series: 'up{job="backend"}'
+        values: '1x40'
+    promql_expr_test:
+      - expr: count(tsolve:garage_down)
+        eval_time: 10m
+        exp_samples: []
+      - expr: count(tsolve:backup_failed)
+        eval_time: 10m
+        exp_samples: []
+      # control: the rule file is loaded and a missing jobs database series counts as down
+      - expr: count(tsolve:jobs_db_down)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 45 redis memory near its limit, above 80 percent for 30 s (outage)
+    interval: 15s
+    input_series:
+      - series: 'redis_memory_max_bytes{instance="redis", job="redis"}'
+        values: '1000x40'
+      # 50 percent until 1m45s, 90 percent from 2m00s on
+      - series: 'redis_memory_used_bytes{instance="redis", job="redis"}'
+        values: '500x7 900x30'
+    promql_expr_test:
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 1m45s
+        exp_samples: []
+      # the first sample above the threshold: not yet 30 s
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 3m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 45 redis memory is not recorded on a 15 s spike (spike, then a real outage)
+    interval: 15s
+    input_series:
+      - series: 'redis_memory_max_bytes{instance="redis", job="redis"}'
+        values: '1000x40'
+      # one sample at 90 percent (2m00s), back to 50 percent until 5m00s, 90 percent again from 5m15s
+      - series: 'redis_memory_used_bytes{instance="redis", job="redis"}'
+        values: '500x7 900 500x12 900x20'
+    promql_expr_test:
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m45s
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 4m
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 6m30s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 45 redis memory at exactly 80 percent is not above the limit, 90 percent is
+    interval: 15s
+    input_series:
+      - series: 'redis_memory_max_bytes{instance="redis", job="redis"}'
+        values: '1000x40'
+      # exactly 80 percent until 2m00s, 90 percent from 2m15s
+      - series: 'redis_memory_used_bytes{instance="redis", job="redis"}'
+        values: '800x8 900x30'
+    promql_expr_test:
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 1m
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 4m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: edge 45 redis_memory_max_bytes 0 (no maxmemory set) raises nothing
+    interval: 15s
+    input_series:
+      # no limit until 2m00s, then a limit of 1000 bytes
+      - series: 'redis_memory_max_bytes{instance="redis", job="redis"}'
+        values: '0x8 1000x30'
+      - series: 'redis_memory_used_bytes{instance="redis", job="redis"}'
+        values: '900x40'
+    promql_expr_test:
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 1m
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 4m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  # Review N3 (KAN-273 PR B), edge 45 "above 80 % for 30 s": a [30s] window at a 15 s scrape holds only two samples, so
+  # a rise that lasts 15 s (two samples, 2m00 and 2m15 here) would be recorded. A rise must hold 30 s, that is three
+  # consecutive samples at a 15 s scrape.
+  - name: review N3 edge 45 redis memory above 80 percent for only two samples (15 s) is not recorded (then a real outage)
+    interval: 15s
+    input_series:
+      - series: 'redis_memory_max_bytes{instance="redis", job="redis"}'
+        values: '1000x45'
+      # 90 percent at 2m00s and 2m15s only, 50 percent until 5m30s, 90 percent again from 5m45s
+      - series: 'redis_memory_used_bytes{instance="redis", job="redis"}'
+        values: '500x7 900 900 500x12 900x20'
+    promql_expr_test:
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m15s
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 2m30s
+        exp_samples: []
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 4m
+        exp_samples: []
+      # 90 percent again, and it stays: recorded (control)
+      - expr: count(tsolve:redis_memory_high)
+        eval_time: 8m
+        exp_samples:
+          - labels: '{}'
+            value: 1

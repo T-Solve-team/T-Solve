@@ -52,7 +52,7 @@ Informational (does not block):
 - AC-018.17 limits `RUNNING` runs only, so a stopped job that finishes its row does not count (issue 1).
 - "No progress for 1 hour" means more than 1 hour; at exactly 1 hour the run still blocks.
 - A start on a preview that is itself running answers MSG06 (AC-018.2) before the Workspace check.
-- The failing `HttpMetricsLabelIT` (BUG-470, platform) does not count against this task.
+- The failing `HttpMetricsLabelIT` (BUG-487, platform) does not count against this task.
 
 ## Test Report
 See `task-42-ai-fill-workspace-limit-test-report.md`. Coverage was not measured.

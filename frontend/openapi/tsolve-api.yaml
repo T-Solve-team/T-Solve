@@ -4039,6 +4039,61 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+  /api/v1/issue-answers/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        description: The single-use answer token of the link (43 base64url characters). Never logged.
+        schema: { type: string, maxLength: 64 }
+    post:
+      tags: [issue-assist]
+      operationId: answerIssue
+      summary: Records the Reporter's Solved or Not solved as the answer page opens (tracker STORY-017).
+      description: >
+        Public: no sign-in, no CSRF token; the Workspace comes from the site host. A used or expired token, or an
+        Issue that no longer waits for the Reporter, answers 200 with the earlier answer and `recorded` false
+        (AC-017.4). 404 MSG06 for an unknown or malformed token or one of another Workspace (AC-017.5); 503 MSG06
+        when Jira cannot be read before recording (nothing recorded, the link can be opened again).
+      responses:
+        '200':
+          description: The answer, recorded now or earlier.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueAnswerView' }
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/issue-answers/{token}/reason:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        description: The Not solved token already opened (43 base64url characters). Never logged.
+        schema: { type: string, maxLength: 64 }
+    post:
+      tags: [issue-assist]
+      operationId: addIssueAnswerReason
+      summary: Adds the Reporter's optional one-line reason after Not solved (tracker AC-017.3).
+      description: >
+        Public like answerIssue. The text is stripped and joined into one line, kept as plain text on the timeline and
+        posted on the Issue, customer-visible on a service project. 400 MSG01 (empty) or MSG02 (over 500 characters);
+        404 MSG06 (unknown token); 409 MSG06 (a Solved or unopened token, or a reason already sent).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueAnswerReason' }
+      responses:
+        '204':
+          description: The reason is stored.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/feedback:
     parameters:
       - name: ticketId
@@ -5779,7 +5834,8 @@ components:
           nullable: true
         link:
           type: string
-          description: In-app path on the Workspace site (spec table "Targets and links").
+          nullable: true
+          description: In-app path on the Workspace site (spec table "Targets and links"); null for an Issue stored without an issue key (AC-005.11).
     NotificationPage:
       type: object
       required: [content, page]
@@ -7581,6 +7637,38 @@ components:
           type: object
           additionalProperties:
             type: [string, number]
+    AnswerKind:
+      type: string
+      enum: [SOLVED, NOT_SOLVED]
+      description: The Reporter's answer to the Automatic comment (tracker STORY-017).
+    IssueAnswerView:
+      type: object
+      required: [issueKey, summary, recorded, reasonAllowed]
+      properties:
+        issueKey: { type: string }
+        summary:
+          type: string
+          nullable: true
+          description: The Issue summary as stored when it was created; null for an Issue recorded without one.
+        answer:
+          allOf:
+            - $ref: '#/components/schemas/AnswerKind'
+          nullable: true
+          description: The answer recorded now or earlier; null when the Issue closed with no answer.
+        recorded:
+          type: boolean
+          description: True when this request recorded the answer (AC-017.1, AC-017.2).
+        reasonAllowed:
+          type: boolean
+          description: True while a Not solved reason may still be sent (AC-017.3).
+    IssueAnswerReason:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 500
+          description: One line; newlines become spaces. Never logged.
     ProblemDetail:
       type: object
       description: RFC 9457 Problem Details (Spring ProblemDetail) plus the SRS message code.

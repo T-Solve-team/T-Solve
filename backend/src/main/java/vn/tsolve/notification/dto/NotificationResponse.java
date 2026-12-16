@@ -1,5 +1,6 @@
 package vn.tsolve.notification.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,4 +13,4 @@ public record NotificationResponse(
         String text,
         Instant createdAt,
         Instant readAt,
-        String link) {}
+        @Schema(nullable = true) String link) {}
