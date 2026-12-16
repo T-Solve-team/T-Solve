@@ -655,11 +655,11 @@
       }
     },
     "platform-console": {
-      "status": "planned",
-      "currentPhase": "plan",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
-        "console-foundation": "pending",
-        "operator-audit": "pending",
+        "console-foundation": "in-progress",
+        "operator-audit": "in-progress",
         "console-overview": "pending",
         "workspace-load-api": "pending",
         "workspace-load-screen": "pending",
@@ -671,9 +671,17 @@
         "signup-emails": "pending",
         "signup-screens": "pending",
         "signup-review-api": "pending",
-        "signup-review-screen": "pending"
+        "signup-review-screen": "pending",
+        "operator-audit-trail": "in-progress"
       },
-      "lastUpdated": "2026-12-06T11:25:17.020Z"
+      "lastUpdated": "2026-12-14T20:08:32.276Z",
+      "branch": "feat/platform-console",
+      "repos": [
+        "default"
+      ],
+      "lastCommit": {
+        "default": "ec0e58b21b37fbe235a0d30c744552298f3588d1"
+      }
     },
     "worker": {
       "status": "implementing",
