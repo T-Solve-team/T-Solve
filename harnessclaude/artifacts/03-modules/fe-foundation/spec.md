@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-16 | STORY-011 | **AC-011.2 names its scope (platform-console KAN-536).** It covers the ids that choose the Workspace of a request; the Console API and the sign-up API, which bind no Workspace, are left out by name (the guideline test already left the Console out, decision Q10). No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-16 | STORY-006 | **Sign-up messages in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG125, MSG126, MSG138 and MSG139, shown under the site name and email of the sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-15 | STORY-006 | **Console messages in the catalog (platform-console KAN-555).** AC-006.1 no longer leaves out MSG129 to MSG132 and MSG140: the Console's Suspend / Reactivate dialogs and Resend invitation show them. The other Platform Console codes stay out. No criterion added or removed | User, 2026-12-15 (KAN-555); fe-foundation owner Hiếu to be told |
@@ -181,9 +182,9 @@ owner: BA
 - Acceptance:
   - AC-006.1: THE catalog SHALL hold every code of Report3 System_Messages with its exact text, except the codes
     whose type is "Inline (tracker panel)", "Toast (tracker panel)", "Banner (tracker panel)" or "Tracker comment"
-    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG127, MSG128, MSG133
-    and MSG135 to MSG137 (UC-54 to UC-56, module `platform-console`; MSG125, MSG126, MSG129 to MSG132 and MSG138
-    to MSG140 are held, the Console and sign-up screens use them), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
+    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG127, MSG133 and
+    MSG135 to MSG137 (UC-54 to UC-56, module `platform-console`; MSG125, MSG126, MSG128 to MSG132 and MSG138 to
+    MSG140 are held, the Console and sign-up screens use them), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
     (replaced by the Hand Over popup, D3); MSG117 holds the text set by identity KAN-362, "`{space_name}` already has
     the maximum of 3 Knowledge Managers.", instead of the Report3 text.
   - AC-006.2: THE catalog SHALL give each code the type of its Report3 type: "Red text below the field" and "Red text
