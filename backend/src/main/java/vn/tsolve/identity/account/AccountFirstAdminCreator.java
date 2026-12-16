@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.exception.BusinessRuleException;
@@ -13,6 +15,9 @@ import vn.tsolve.platform.service.FirstAdminCreator;
 
 @Service
 public class AccountFirstAdminCreator implements FirstAdminCreator {
+
+    // Same pattern as UserCreationServiceImpl (private there; duplicated to avoid a service-layer dependency).
+    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     private final TenantScope tenantScope;
     private final AccountRepository accounts;
@@ -34,18 +39,21 @@ public class AccountFirstAdminCreator implements FirstAdminCreator {
         if (workspaceId == null || !workspaceId.equals(tenantScope.currentWorkspaceId())) {
             throw new IllegalStateException("the bound Workspace is not the requested one");
         }
-        // shortcut: a minimal shape check (platform has the full one, a module boundary apart); the Google sign-in
-        // proves the address later.
         String lower = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
-        int at = lower.indexOf('@');
-        if (lower.length() > 254 || at < 1 || at == lower.length() - 1 || at != lower.lastIndexOf('@')) {
+        if (lower.length() > 254 || !EMAIL.matcher(lower).matches()) {
             throw new BusinessRuleException("MSG03", Map.of(), "email");
         }
         if (accounts.findByEmail(lower).isPresent()) {
             throw new BusinessRuleException("MSG11", Map.of(), "email");
         }
         Instant now = Instant.now();
-        Account admin = accounts.saveAndFlush(new Account(lower, "", AccountStatus.ACTIVE, now));
+        Account admin;
+        try {
+            admin = accounts.saveAndFlush(new Account(lower, "", AccountStatus.ACTIVE, now));
+        } catch (DataIntegrityViolationException e) {
+            // No cause on purpose: the PostgreSQL detail would carry the email.
+            throw new BusinessRuleException("MSG11", Map.of(), "email");
+        }
         roles.insert(admin.getId(), Role.ADMIN, now);
         return admin.getId();
     }
