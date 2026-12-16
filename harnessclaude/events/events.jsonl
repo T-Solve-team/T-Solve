@@ -3386,3 +3386,4 @@
 {"ts":"2026-12-15T20:35:32.589Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-workspace-limit","from":"evaluating","to":"passing"}
 {"ts":"2026-12-15T20:35:32.613Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-replace-incomplete","from":"evaluating","to":"passing"}
 {"ts":"2026-12-15T20:35:32.635Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":"evaluating","to":"passing"}
+{"ts":"2026-12-16T03:51:04.086Z","type":"spec-approved","module":"import-ticket-list","specHash":"562c41d632a3d2b5a374d9448ddbe8eab83332a1e775ffa8bcc041a906d4c8aa"}

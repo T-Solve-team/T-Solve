@@ -78,8 +78,8 @@
     }
   },
   "import-ticket-list": {
-    "specHash": "b432efbff806ccc7b527ec18387fd89fc66ed304a7164ff2008c73d4e473547e",
-    "approvedAt": "2026-12-15T18:40:40.666Z",
+    "specHash": "562c41d632a3d2b5a374d9448ddbe8eab83332a1e775ffa8bcc041a906d4c8aa",
+    "approvedAt": "2026-12-16T03:51:04.078Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -207,8 +207,8 @@
       "AC-018.14": "THE  SHALL hold  (null until AI fill is first started, otherwise its status ,  or , done and total) and  (rows AI drafted, not Removed and not opened); each row of the rows list SHALL hold  (null,  or ), ,  and the number of findings; the row detail SHALL also hold the findings and .",
       "AC-018.15": "WHEN Confirm (AC-014.2), Finish ( AC-003.1) or the publication of one row (AC-017.1) saves an AI-drafted row, THE system SHALL save it as any Valid row — Published, with an approve decision by the Project Manager — and SHALL keep no AI mark and no finding on the Ticket.",
       "AC-018.16": "WHEN a preview is deleted, THE system SHALL delete the AI fill state and the findings of its rows with it.",
-      "AC-018.17": "IF the Project Manager starts AI fill while the AI fill of another preview of the same Workspace is , THEN THE system SHALL reject the start with HTTP 409 () and change nothing; WHEN two starts arrive at the same time, THE system SHALL accept only one of them.",
-      "AC-018.18": "IF the AI fill that blocks a start (AC-018.17) was picked up by its job and has made no progress for 1 hour, THEN THE system SHALL end that AI fill as AC-018.10 says for a job that ended early, and accept the start.",
+      "AC-018.17": "IF the Project Manager starts AI fill while the background job of an earlier AI fill of the same Workspace has not ended, also after that AI fill was stopped (AC-018.8) or its preview was confirmed, finished, deleted or replaced (AC-018.9), THEN THE system SHALL reject the start with HTTP 409 () and change nothing; WHEN two starts arrive at the same time, THE system SHALL accept only one of them.",
+      "AC-018.18": "IF the job that blocks a start (AC-018.17) has made no progress for 1 hour, counted from the start of its AI fill while no row has a result, THEN THE system SHALL end that AI fill as AC-018.10 says for a job that ended early when it is still , let that job store nothing more, and accept the start.",
       "AC-019.1": "WHILE a preview of a file without Solutions or a Jira preview has a row that AC-018.1 would mark and its AI fill is not , THE web app SHALL enable \"AI fill\"; otherwise it SHALL disable it; previews of a file with Solutions SHALL not show it.",
       "AC-019.2": "WHEN the Project Manager clicks \"AI fill\", THE web app SHALL start it and, WHILE the AI fill is , show \"AI drafting <done> / <total>\" with a progress bar and a Stop button, refresh the Summary and the rows every 5 seconds, and keep every other action of the screen usable.",
       "AC-019.3": "WHEN the AI fill becomes  or , THE web app SHALL stop refreshing and refresh the Summary and the rows once.",
