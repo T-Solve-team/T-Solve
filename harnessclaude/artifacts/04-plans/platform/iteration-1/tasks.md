@@ -1547,7 +1547,7 @@ and the Registry row.
 **Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-257 (the same branch and PR as 9a)
 **After this task you can:** run `infra/ops/workspace.sh create --site acme --admin-email admin@acme.test --google-domain
 acme.test --company-name "Acme Ltd"` on the local stack, see the address printed and the database and the Registry row in
-`psql`, suspend and reactivate it. With `--admin-email` on the `bluefin` or `northwind` test domain (Hiếu's mail forwarder
+`psql`, suspend and reactivate it. A local `create` skips the Keycloak Organization (Q1 below). With `--admin-email` on the `bluefin` or `northwind` test domain (Hiếu's mail forwarder
 notifies him), the worker started on the host sends the real first-Admin invitation mail through the SMTP of the local env,
 and Hiếu checks that it arrives.
 **Covers:** AC-013.1 (the script and its printed address), AC-013.2 – AC-013.4 (the script passes the messages and the exit
@@ -1557,15 +1557,18 @@ logic). AC-013.11 (the next request after a create is served or refused) and AC-
 them for 9b.
 **Design:** Provisioning; Infrastructure; Key Decisions R9.
 **Description:**
-- `infra/ops/workspace.sh` (AC-013.13: no `psql`, no `curl`, no logic; it only starts the container): reads the owner
-  credentials from `.env`, stops with a clear message when `DB_MIGRATION_PASSWORD` is missing, passes `JOBS_DB_URL`,
+- `infra/ops/workspace.sh` (AC-013.13: no `psql`, no `curl`, no logic; it only starts the container): picks local or staging
+  through `TSOLVE_COMPOSE_FILE` / `TSOLVE_ENV_FILE`, as the registry-adopt workspace script does (Hiếu, 16/12), reads the owner
+  credentials from that env file (`.env` locally), stops with a clear message when `DB_MIGRATION_PASSWORD` is missing, passes `JOBS_DB_URL`,
   `JOBS_DB_USER` and `JOBS_DB_PASSWORD` and the arguments to the `ops` service with `docker compose run --rm`, prints no
   password. The container's `HEALTHCHECK` fails for a no-web run and is harmless with `run --rm`; add `--no-healthcheck` or
   note it in the script. The builder may lower `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` for the short `ops` run.
 - Local compose (B4, option A, Hiếu): an `ops` service in the root `docker-compose.yml`, profile-gated, that builds the
   backend image (`backend/Dockerfile`), `SPRING_PROFILES_ACTIVE=ops`, `env_file: .env`, and overrides `JOBS_DB_URL`,
   `REGISTRY_DB_URL` and `TENANT_DB_HOST` for the container network (`db`, not the host-style localhost values of
-  `.env.example:104-107`). It has no ports and no `depends_on` beyond `db`, `db-init`.
+  `.env.example:104-107`). It has no ports and no `depends_on` beyond `db`, `db-init`. It leaves
+  `KEYCLOAK_ADMIN_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` empty (Hiếu, 16/12), because the container
+  cannot reach Keycloak at `localhost:8180`; a local `create` therefore skips the Keycloak Organization.
 - Real mail (Hiếu, 16/12): the local compose gets no mail service. The invitation job is sent by the worker, not by
   `ops`; the local `worker` service is Task 11, so until then the walkthrough starts the worker on the host
   (`SPRING_PROFILES_ACTIVE=worker`) and uses an `--admin-email` on the `bluefin` or `northwind` test domain; the mail goes out
@@ -1581,13 +1584,14 @@ them for 9b.
   databases) and how to drop one by hand, plus the ops-script usage and how to start the worker on the host for the invitation mail.
 **Edge rows:** #59 (runbook: lists databases not in the Registry), #62 (the script prints no password).
 **Tests (about 4):** `infra/tests/ops-script.test.sh` is **not** a 9b file: Task 11 adds it, with the checks create →
-resolves → suspend → refused → reactivate → served (AC-013.7, AC-013.11), because it needs Tasks 10 and 11. For 9b, QA checks
-by hand and with `bash -n` / `shellcheck` where installed: (1) the script fails with a clear message when `.env` lacks
+resolves → suspend → refused → reactivate → served (AC-013.7, AC-013.11), because it needs Tasks 10 and 11. 9b adds
+`infra/tests/ops-script-static.test.sh` (no stack needed; Hiếu, 16/12), and QA also runs `bash -n` / `shellcheck` where
+installed: (1) the script fails with a clear message when `.env` lacks
 `DB_MIGRATION_PASSWORD` (AC-013.12); (2) `grep` finds no `psql` and no `curl` in `workspace.sh` and it only starts the
-container (AC-013.13); (3) `docker compose config` shows the `ops` service in both compose files, and the staging one keeps
-the three Keycloak and Google values; (4) the README has the orphan-database paragraph (Edge #59).
+container (AC-013.13); (3) `docker compose config` shows the `ops` service in both compose files, the local one with the
+three Keycloak and Google values empty and the staging one with them kept; (4) the README has the orphan-database paragraph (Edge #59).
 **Files (about 5):**
-- Create: `infra/ops/workspace.sh`
+- Create: `infra/ops/workspace.sh`, `infra/tests/ops-script-static.test.sh`
 - Modify: `docker-compose.yml` (the `ops` service), `infra/compose.staging.yml` (the `ops` service),
   `infra/README.md` (`infra/staging.env.example` and `.env.example` are Task 9a)
 **Dependencies:** Task 9a; Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs). Task 11 depends on
@@ -1595,7 +1599,7 @@ Task 9b for `ops-script.test.sh` and adds that file; Tasks 10 and 11 are not bui
 `docker-compose.yml` with Task 11 (it adds `backend`, `worker`, `caddy` to the same file).
 **Estimated size:** small
 **Done when:** the walkthrough above works on the local stack, the staging `ops` service shows in `docker compose config`
-with the three secrets set, and the four checks pass.
+with the three secrets set, and `ops-script-static.test.sh` and the four checks pass.
 
 ---
 
