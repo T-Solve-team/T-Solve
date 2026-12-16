@@ -1631,8 +1631,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "e51ac374561cbb886212ce7bf80749e43effa695db18c78e99116e99723a42c9",
-    "approvedAt": "2026-12-15T19:54:53.401Z",
+    "specHash": "e27a7d55f603eff2e0d65300ed1d23fee279d8912b2544b632fa3b57cbacb9eb",
+    "approvedAt": "2026-12-16T19:24:55.856Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1786,8 +1786,8 @@
     }
   },
   "jira-app": {
-    "specHash": "df8ae63b0bea704e3545972932de1a818e99d20690ad5feabc1c6f0a7c1f67b0",
-    "approvedAt": "2026-12-15T20:02:50.759Z",
+    "specHash": "626ee5b6c9e92d92c552d7efe3d7a2f8ec12b7eed40a84375280431122ae3c67",
+    "approvedAt": "2026-12-16T19:25:44.607Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",

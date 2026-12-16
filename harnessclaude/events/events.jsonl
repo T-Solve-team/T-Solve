@@ -3482,3 +3482,5 @@
 {"ts":"2026-12-16T02:40:43.495Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":null,"to":"pending"}
 {"ts":"2026-12-16T02:40:44.020Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T02:40:44.528Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T19:24:55.860Z","type":"spec-approved","module":"ticket-repository","specHash":"e27a7d55f603eff2e0d65300ed1d23fee279d8912b2544b632fa3b57cbacb9eb"}
+{"ts":"2026-12-16T19:25:44.612Z","type":"spec-approved","module":"jira-app","specHash":"626ee5b6c9e92d92c552d7efe3d7a2f8ec12b7eed40a84375280431122ae3c67"}
