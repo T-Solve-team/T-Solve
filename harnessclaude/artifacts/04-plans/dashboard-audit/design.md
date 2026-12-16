@@ -278,8 +278,8 @@ DashboardController GET /api/v1/dashboard ─► DashboardServiceImpl
 - **Period** mirrors the audit log's `[from, to+1)` Vietnam-time parsing plus the 366-day cap; absent pair →
   `today-29 .. today` from the `Clock` bean; errors → `MessageCodeException` 400 MSG39.
 - **Queries** — plain SQL, each filtered by the scope through `ticket → project → department`:
-  - outcomes: `review_decision.decided_at` in period, `GROUP BY decided_at::date (Asia/Ho_Chi_Minh), project`;
-    imports: `ticket.source <> 'SOLUTION_FORM' AND ticket.created_at` in period; per-day rows filled in Java for every
+  - outcomes: `review_decision.decided_at` in period on tickets of source `SOLUTION_FORM` or `UPDATE` (BUG-460), `GROUP BY decided_at::date (Asia/Ho_Chi_Minh), project`;
+    imports: `ticket.source IN ('JIRA_IMPORT', 'CSV', 'MANUAL') AND ticket.created_at` in period; per-day rows filled in Java for every
     day; `pendingReview` / `expired` = current `ticket.status` counts (`PENDING_REVIEW`, `EXPIRED` — the enum names
     in `ticket-review`).
   - coverage: current `ticket.status = 'PUBLISHED'` vs all tickets, per Department.

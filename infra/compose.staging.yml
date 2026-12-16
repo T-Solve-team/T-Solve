@@ -22,13 +22,11 @@ x-backend-env: &backend-env
 
 # The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
 # client, the provisioner client, Grafana, Garage and the Postgres monitoring role). `environment:` wins over
-# `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* only keep Keycloak provisioning off, which this stack does not use.
-x-no-unrelated-secrets: &no-unrelated-secrets
+# `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* keep Keycloak provisioning off in the
+# long-running processes; only the one-off `ops` service gets them, to set up a company's sign-in.
+x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
   POSTGRES_PASSWORD: ""
   KEYCLOAK_DB_PASSWORD: ""
-  GOOGLE_CLIENT_ID: ""
-  GOOGLE_CLIENT_SECRET: ""
-  KEYCLOAK_ADMIN_CLIENT_SECRET: ""
   GRAFANA_ADMIN_PASSWORD: ""
   GRAFANA_BASIC_AUTH_HASH: ""
   GRAFANA_ALERT_WEBHOOK_URL: ""
@@ -37,6 +35,12 @@ x-no-unrelated-secrets: &no-unrelated-secrets
   GARAGE_METRICS_TOKEN: ""
   PG_MONITOR_USER: ""
   PG_MONITOR_PASSWORD: ""
+
+x-no-unrelated-secrets: &no-unrelated-secrets
+  <<: *no-unrelated-secrets-ops
+  GOOGLE_CLIENT_ID: ""
+  GOOGLE_CLIENT_SECRET: ""
+  KEYCLOAK_ADMIN_CLIENT_SECRET: ""
 
 services:
   caddy:
@@ -364,6 +368,33 @@ services:
       timeout: 5s
       retries: 18
       start_period: 60s
+    logging: *logging
+
+  # One-off Workspace operations (create, suspend, reactivate): run through infra/ops/workspace.sh, never by `up` or CD.
+  # It uses the image CD built for the backend.
+  ops:
+    profiles: ["ops"]
+    image: tsolve-backend:staging
+    mem_limit: 1g
+    <<: *backend-env
+    environment:
+      SPRING_PROFILES_ACTIVE: ops
+      <<: *no-unrelated-secrets-ops
+      # Caddy answers 404 to /admin on login.<domain>, so the Admin API is called on the stack network
+      KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8080
+      REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
+      CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
+      DB_HOST: db
+      DB_PORT: "5432"
+      TENANT_DB_HOST: db
+      TENANT_DB_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      SERVER_PORT: "8080"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+    networks: [tsolve]
+    healthcheck:
+      disable: true
     logging: *logging
 
   web:

@@ -2,6 +2,7 @@ package vn.tsolve.console.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -19,6 +20,7 @@ import vn.tsolve.platform.web.HostClassifier;
  * binds none on the base domain). Runs before the web app's chain and matches only {@code /api/v1/signups/**}.
  */
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET) // no HttpSecurity in `ops`
 public class SignupSecurityConfig {
 
     public static final String PATHS = "/api/v1/signups/**";

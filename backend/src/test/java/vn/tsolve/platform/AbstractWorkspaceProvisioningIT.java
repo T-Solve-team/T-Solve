@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -61,6 +62,7 @@ abstract class AbstractWorkspaceProvisioningIT {
     FirstAdminCreator firstAdminCreator;
     InvitationJobQueue invitationJobQueue;
     TenantContext tenantContext;
+    List<Object> publishedEvents;
     WorkspaceProvisioningService service;
 
     @BeforeAll
@@ -114,6 +116,7 @@ abstract class AbstractWorkspaceProvisioningIT {
         firstAdminCreator = mock(FirstAdminCreator.class);
         invitationJobQueue = mock(InvitationJobQueue.class);
         tenantContext = new ThreadLocalTenantContext(id -> registry.findById(id).isPresent());
+        publishedEvents = new CopyOnWriteArrayList<>();
 
         service = new WorkspaceProvisioningService(
                 dbProvisioner,
@@ -125,7 +128,8 @@ abstract class AbstractWorkspaceProvisioningIT {
                 firstAdminCreator,
                 invitationJobQueue,
                 tenantContext,
-                new DataSourceTransactionManager(registryDataSource));
+                new DataSourceTransactionManager(registryDataSource),
+                publishedEvents::add);
     }
 
     @AfterEach
