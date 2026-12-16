@@ -22,6 +22,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.identity.exception.ScopeAccessDeniedException;
@@ -178,6 +180,42 @@ class SolutionUseServiceTest {
         assertThat(service.publishedTitle(ACCOUNT_ID, PUBLIC_ID)).isEmpty();
         assertThat(service.publishedTitle(ACCOUNT_ID, TICKET_ID)).isEmpty();
         verify(access).mayOpen(ACCOUNT_ID, ticket);
+    }
+
+    @Test
+    void recordsAutomaticUseWithStoredIdAndCurrentTime_AC_014_3() {
+        when(tickets.findForReviewDetail(PUBLIC_ID)).thenReturn(Optional.of(ticket));
+        when(ticket.getId()).thenReturn(TICKET_ID);
+
+        service.recordAutomaticUse(ISSUE_KEY, PUBLIC_ID);
+
+        verify(uses).insertAutomaticUse(ISSUE_KEY, TICKET_ID, NOW);
+        verifyNoInteractions(access);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void skipsAutomaticUseWhenTicketNoLongerExistsAndLogsIdsOnly_AC_014_3(CapturedOutput output) {
+        service.recordAutomaticUse(ISSUE_KEY, PUBLIC_ID);
+
+        verifyNoInteractions(access, uses);
+        assertThat(output.getAll()).contains(ISSUE_KEY, PUBLIC_ID.toString());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   ", "KEY-123456789012345678901234567890123456789012345678"})
+    void ignoresMissingBlankOrTooLongIssueKeyOnAutomaticUse_AC_014_3(String issueKey) {
+        service.recordAutomaticUse(issueKey, PUBLIC_ID);
+
+        verifyNoInteractions(tickets, access, uses);
+    }
+
+    @Test
+    void ignoresNullBestTicketIdOnAutomaticUse_AC_014_3() {
+        service.recordAutomaticUse(ISSUE_KEY, null);
+
+        verifyNoInteractions(tickets, access, uses);
     }
 
     private void foundTicket(TicketStatus status) {

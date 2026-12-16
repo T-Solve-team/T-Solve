@@ -9,4 +9,10 @@ import vn.tsolve.platform.dto.WorkspaceSummary;
 public interface WorkspaceProvisioning {
 
     WorkspaceSummary create(String siteName, String adminEmail, String googleDomain, String companyName);
+
+    /** Active to Suspended (AC-013.7); refuses an unknown site or one already Suspended with a rule on {@code siteName}. */
+    void suspend(String siteName);
+
+    /** Suspended to Active (AC-013.8); refuses an unknown site or one already Active with a rule on {@code siteName}. */
+    void reactivate(String siteName);
 }

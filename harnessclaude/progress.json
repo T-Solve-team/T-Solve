@@ -354,11 +354,11 @@
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
-        "solution-uses-tracker": "pending",
+        "solution-uses-tracker": "passing",
         "solution-form-scope": "evaluating",
         "solution-scope-correction": "evaluating"
       },
-      "lastUpdated": "2026-12-16T10:33:14.952Z",
+      "lastUpdated": "2026-12-16T18:19:50.065Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
@@ -579,9 +579,10 @@
         "tenant-audit-log": "passing",
         "issue-assist-figures": "passing",
         "dashboard-read-model": "passing",
-        "dashboard-formulas-ui": "passing"
+        "dashboard-formulas-ui": "passing",
+        "outcomes-update-source": "passing"
       },
-      "lastUpdated": "2026-12-13T08:51:33.104Z",
+      "lastUpdated": "2026-12-16T11:35:14.941Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -613,7 +614,7 @@
         "tenant-routing": "passing",
         "provisioning-core": "passing",
         "invitation-job-queue": "passing",
-        "ops-script": "pending",
+        "ops-script": "passing",
         "signed-url-route": "pending",
         "jira-site-link": "evaluating",
         "forge-token": "pending",
@@ -649,7 +650,7 @@
         "new-server-bootstrap": "passing",
         "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-15T16:23:52.679Z",
+      "lastUpdated": "2026-12-16T14:16:07.428Z",
       "branch": "feat/platform",
       "repos": [
         "default"

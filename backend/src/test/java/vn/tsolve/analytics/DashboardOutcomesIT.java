@@ -118,6 +118,50 @@ class DashboardOutcomesIT {
     }
 
     @Test
+    void countsReviewDecisionsOfUpdateTicketsAndNoImport_AC_004_8_BUG_460() {
+        UUID rejectedUpdate = insertTicket(app, false, "UPDATE", "REJECTED", START);
+        insertDecision(rejectedUpdate, "REJECTED", "2026-11-02T00:00:00Z");
+        UUID reviewedUpdate = insertTicket(app, false, "UPDATE", "PUBLISHED", START);
+        insertDecision(reviewedUpdate, "CHANGES_REQUESTED", "2026-11-02T17:00:00Z");
+        insertDecision(reviewedUpdate, "APPROVED", LAST);
+        insertTicket(appLower, false, "MANUAL", "PUBLISHED", START);
+
+        var result = dashboard(Role.ADMIN, null, null).outcomes();
+        assertThat(result)
+                .isEqualTo(new Outcomes(
+                        2,
+                        1,
+                        1,
+                        0.5,
+                        0,
+                        0,
+                        0,
+                        List.of(
+                                new DayOutcome(LocalDate.of(2026, 11, 1), 1, 0, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 2), 0, 1, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 3), 1, 0, 1)),
+                        List.of(
+                                new ProjectOutcome(app, "APP", 1, 1, 1),
+                                new ProjectOutcome(appLower, "app", 1, 0, 0))));
+
+        var appProject = dashboard(Role.ADMIN, null, app).outcomes();
+        assertThat(appProject)
+                .isEqualTo(new Outcomes(
+                        1,
+                        1,
+                        1,
+                        1.0 / 3,
+                        0,
+                        0,
+                        0,
+                        List.of(
+                                new DayOutcome(LocalDate.of(2026, 11, 1), 0, 0, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 2), 0, 1, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 3), 1, 0, 1)),
+                        List.of(new ProjectOutcome(app, "APP", 1, 1, 1))));
+    }
+
+    @Test
     void countsAnImportedTicketOnceWithItsApproveDecisionInTheOneTable_AC_010_5() {
         UUID reviewed = insertTicket(app, false, "SOLUTION_FORM", "PUBLISHED", OLD);
         insertDecision(reviewed, "APPROVED", START);

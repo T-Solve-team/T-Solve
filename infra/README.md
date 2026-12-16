@@ -15,6 +15,7 @@ backend (web), the worker and the web app. Ollama and Docling run on a separate 
 | `scripts/garage-init.sh` | idempotently makes the node layout, the private bucket and its read/write key (`garage-init`) |
 | `scripts/registry-adopt-workspace.sh` | adopts the existing Workspace into the Tenant Registry |
 | `scripts/seed-first-admin.sh` | creates the first admin Account |
+| `ops/workspace.sh` | creates, suspends and reactivates a company Workspace (section 15) |
 
 Hosts (all under `TSOLVE_DOMAIN`): `<slug>.<domain>` (company site and `/api`), `admin.<domain>` (Platform Console and
 `/api`), `login.<domain>` (Keycloak, `/admin` blocked), `api.<domain>` (Jira app and health only).
@@ -421,9 +422,8 @@ The realm import runs with `IGNORE_EXISTING`: a realm that already exists in the
 dc restart keycloak
 ```
 
-Deleting a realm deletes its users and sessions. This stack has no company provisioning (the web process runs without
-the `ops` profile): a new company means editing the env file, the realm file and the Caddy hosts by hand, and this
-stack serves one Workspace (adopted into the Registry with `infra/scripts/registry-adopt-workspace.sh`).
+Deleting a realm deletes its users and sessions, and also the Organization and identity provider of every company the
+ops script created (section 15): the file does not bring those back.
 
 ## 11. Logs and housekeeping
 
@@ -692,13 +692,64 @@ Compose may warn about orphan containers (the other services): leave them.
 Rights that `garage-init` already removed do not come back with this: restore them by hand from
 `/srv/tsolve/staging/garage/before-switch.txt`.
 
+## 15. Company Workspaces: create, suspend, reactivate
+
+`infra/ops/workspace.sh` starts the one-off `ops` service (the backend image with the `ops` profile) and passes its
+arguments on. Run it on the VPS from the repo folder, with the stack up; it uses `compose.staging.yml` and
+`/srv/tsolve/staging/.env` (or `TSOLVE_ENV_FILE`), and the image CD built last.
+
+```bash
+infra/ops/workspace.sh create --site acme --admin-email admin@acme.test --google-domain acme.test --company-name "Acme Ltd"
+infra/ops/workspace.sh suspend --site acme
+infra/ops/workspace.sh reactivate --site acme
+```
+
+`create` prints the company's address and queues the invitation email, which the worker sends. Exit code 0 means done,
+1 refused or failed (the output names the rule or the step), 2 wrong usage. The new host also needs a DNS record and an
+entry in `TSOLVE_SITE_HOSTS`, then `dc up -d --no-deps --force-recreate caddy`.
+
+### Orphan databases
+
+A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry
+row (`tenant_workspace`) names. Make sure no `create` is running, then list this environment's Workspace databases
+(those starting with `TENANT_DB_NAME_PREFIX`) that are not in its Registry (locally, write `docker compose` for `dc` and
+set `TSOLVE_ENV_FILE=.env`, which must then set `TENANT_DB_NAME_PREFIX`):
+
+```bash
+prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
+dc exec -T -e PREFIX="$prefix" db sh -s <<'EOF'
+set -eu
+: "${PREFIX:?TENANT_DB_NAME_PREFIX is not in the env file}"
+registered="$(psql -X -Atq -U postgres -d "$REGISTRY_DB_NAME" -c 'SELECT db_name FROM tenant_workspace')"
+echo "SELECT datname FROM pg_database WHERE starts_with(datname, :'p')" |
+  psql -X -Atq -U postgres -d postgres -v p="$PREFIX" |
+  grep -Fxv -e "$registered" || true
+EOF
+```
+
+Drop one by hand; its role has the same name. This cannot be undone. Put the name from the list above in `name=`; the
+command refuses a name without this environment's prefix or one the Registry holds:
+
+```bash
+prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
+dc exec -T -e PREFIX="$prefix" -e name="<name>" db sh -s <<'EOF'
+set -eu
+: "${PREFIX:?TENANT_DB_NAME_PREFIX is not in the env file}"
+case "$name" in "$PREFIX"*) ;; *) echo "refused: $name does not start with $PREFIX" >&2; exit 1 ;; esac
+held="$(echo "SELECT 1 FROM tenant_workspace WHERE db_name = :'n'" |
+  psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d "$REGISTRY_DB_NAME" -v n="$name")"
+[ -z "$held" ] || { echo "refused: the Registry holds $name" >&2; exit 1; }
+echo 'DROP DATABASE :"n" WITH (FORCE); DROP ROLE IF EXISTS :"n";' | psql -X -U postgres -d postgres -v n="$name"
+EOF
+```
+
 ---
 
 ## Local development (data plane)
 
 The local data plane (PostgreSQL, Redis, Garage) lives in `docker-compose.yml` (no published port on `db`, `redis` or
-`garage`) plus `compose.host-dev.yml` (publishes `127.0.0.1:5432`, `:6379` and the Garage S3 port `:3900` for a backend
-running on the host; never the Garage admin or RPC port). `.env.example` turns `compose.host-dev.yml` on by default through
+`garage`) plus `compose.host-dev.yml` (publishes `127.0.0.1:5432` (or `DB_PORT`), `:6379` and the Garage S3 port
+`:3900` for a backend running on the host; never the Garage admin or RPC port). `.env.example` turns `compose.host-dev.yml` on by default through
 `COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml` and `COMPOSE_PATH_SEPARATOR=:` (the same two lines work on Windows
 and elsewhere). Remove `compose.host-dev.yml` from `COMPOSE_FILE` when every service runs inside Docker.
 
@@ -730,6 +781,33 @@ docker compose ps -a redis garage garage-init
 docker compose logs garage-init
 docker compose exec garage /garage bucket info tsolve-files      # your FILE_STORAGE_BUCKET
 ```
+
+### Company Workspaces (the ops script)
+
+`.env` needs the Registry, Jobs, `TENANT_DB_HOST`, `CATALOG_SECRET_KEY` and sign-in values of `.env.example`, with
+`TSOLVE_SITE_ORIGIN_TEMPLATE=http://{slug}.localhost:8080`. From the repo root, in Git Bash on Windows:
+
+```bash
+docker compose up -d db db-init redis keycloak fake-google
+docker compose --profile ops build ops      # again after every backend change
+TSOLVE_COMPOSE_FILE=docker-compose.yml TSOLVE_ENV_FILE=.env infra/ops/workspace.sh create --site acme \
+  --admin-email admin@acme.test --google-domain acme.test --company-name "Acme Ltd"
+```
+
+`suspend --site acme` and `reactivate --site acme` run the same way. Locally `create` makes no Keycloak Organization:
+the `ops` container cannot reach Keycloak at `localhost:8180`, so its Keycloak and Google secrets are left empty.
+
+The invitation email is sent by the worker, which runs on the host and needs the file storage:
+
+```bash
+docker compose up -d garage garage-init
+cd backend && SPRING_PROFILES_ACTIVE=worker SERVER_PORT=8090 mvn spring-boot:run
+```
+
+It reads the mail settings of `.env`: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`,
+`SPRING_MAIL_PASSWORD`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE`,
+`SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_CHECKSERVERIDENTITY` and
+`TSOLVE_SMTP_FROM` (see `.env.example`). Without a host, no mail is sent.
 
 ### One-time reset for an existing local volume
 
