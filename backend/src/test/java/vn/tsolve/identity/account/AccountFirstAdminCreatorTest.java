@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.security.Role;
@@ -98,7 +99,17 @@ class AccountFirstAdminCreatorTest {
     }
 
     static Stream<String> invalidEmails() {
-        return Stream.of(null, "", "   ", "lan.tran", "lan@", "@company.example", "a".repeat(250) + "@x.io");
+        return Stream.of(
+                null,
+                "",
+                "   ",
+                "lan.tran",
+                "lan@",
+                "@company.example",
+                "a".repeat(250) + "@x.io",
+                "lan tran@company.example",
+                "lan@company",
+                "a@b@c.io");
     }
 
     @ParameterizedTest(name = "AC-010.4 refuses [{0}]")
@@ -136,6 +147,29 @@ class AccountFirstAdminCreatorTest {
 
         verify(accounts, never()).save(any());
         verify(accounts, never()).saveAndFlush(any());
+        verifyNoInteractions(roles);
+    }
+
+    @Test
+    @DisplayName("AC-010.5 turns a lost race on uq_app_user_email into MSG11 on email, without the email or the detail")
+    void turnsALostRaceIntoTheDuplicateRefusal_AC_010_5() {
+        when(accounts.findByEmail(LOWER)).thenReturn(Optional.empty());
+        String detail = "could not execute statement; ERROR: duplicate key value violates unique constraint "
+                + "\"uq_app_user_email\" Detail: Key (email)=(" + LOWER + ") already exists.";
+        when(accounts.save(any(Account.class))).thenThrow(new DataIntegrityViolationException(detail));
+        when(accounts.saveAndFlush(any(Account.class))).thenThrow(new DataIntegrityViolationException(detail));
+
+        assertThatThrownBy(() -> creator.createFirstAdmin(ACME, EMAIL))
+                .isExactlyInstanceOf(BusinessRuleException.class)
+                .satisfies(thrown -> {
+                    BusinessRuleException refusal = (BusinessRuleException) thrown;
+                    assertThat(refusal.getField()).isEqualTo("email");
+                    assertThat(refusal.getCode()).isEqualTo("MSG11");
+                    assertThat(refusal.getMessage().toLowerCase()).doesNotContain("company.example");
+                    assertThat(refusal.getParams().toString().toLowerCase()).doesNotContain("company.example");
+                    assertThat(refusal.getCause()).isNull();
+                });
+
         verifyNoInteractions(roles);
     }
 
