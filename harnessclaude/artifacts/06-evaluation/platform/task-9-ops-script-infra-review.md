@@ -109,7 +109,7 @@ None.
   aborts before the drop.
 
 ## Test Report (attempt 2)
-`task-9b-ops-script-test-report.md`, section "Attempt 2". `KeycloakAdminClientTest` 7/7, BUILD SUCCESS. The static
+`task-9-ops-script-infra-test-report.md`, section "Attempt 2". `KeycloakAdminClientTest` 7/7, BUILD SUCCESS. The static
 test passed 19/19. Trace: 26/31, with AC-013.22 covered. CI: none on the fixed head, because the PR conflicts (S3).
 
 **Proposed status** (no `sdd.ts` change made): `ops-script` → `passing` once CI on #578 is green after the merge of
@@ -156,7 +156,7 @@ has to choose where it goes. The runbook's orphan listing also needs narrowing b
 
 ## Traceability
 `bun harnessclaude/hooks/sdd.ts trace platform STORY-013`: 26/31. Every 9b criterion (AC-013.1 – .4, .7, .11 – .13,
-.22) has a test. ✗ AC-013.29 – .31 belong to Tasks 28 and 29. Full list in `task-9b-ops-script-test-report.md`.
+.22) has a test. ✗ AC-013.29 – .31 belong to Tasks 28 and 29. Full list in `task-9-ops-script-infra-test-report.md`.
 
 ## Issues
 
@@ -210,7 +210,7 @@ has to choose where it goes. The runbook's orphan listing also needs narrowing b
 - Tampering / elevation: the README drop command can remove a live database if an operator picks a wrong name (S1, N1). No other mutation path.
 
 ## Test Report
-`task-9b-ops-script-test-report.md`. The static test passed 19/19 (shellcheck clean). Trace: every 9b criterion is
+`task-9-ops-script-infra-test-report.md`. The static test passed 19/19 (shellcheck clean). Trace: every 9b criterion is
 covered. CI #578: infra, frontend and gitleaks pass, backend pending. The walkthrough and the README commands were
 not run.
 
