@@ -1631,8 +1631,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "54e2c714acdbf8272ad14d2840bb23f6bf5203549856a4a264b2300cd067d821",
-    "approvedAt": "2026-12-11T05:00:10.288Z",
+    "specHash": "e51ac374561cbb886212ce7bf80749e43effa695db18c78e99116e99723a42c9",
+    "approvedAt": "2026-12-15T19:54:53.401Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1743,10 +1743,14 @@
       "AC-010.7": "WHEN the database schema is migrated, THE system SHALL have no , , ,  or  table, and THE system SHALL expose no endpoint under .",
       "AC-011.1": "THE system SHALL store on every Ticket a Solution scope of DEPARTMENT, COMPANY or PROJECT; WHEN the schema is migrated, every existing Ticket SHALL get DEPARTMENT (D52).",
       "AC-011.2": "WHEN a Jira pull reads an issue, THE system SHALL store on its preview row whether the issue has a Jira security level.",
-      "AC-011.3": "WHEN Finish saves a row whose issue has a security level, THE system SHALL save the Ticket with scope PROJECT; WHEN it saves any other row, and WHEN a CSV import or a manual entry saves a Ticket, THE system SHALL save it with scope DEPARTMENT.",
-      "AC-011.4": "IF a request would change the scope of a Ticket whose scope is PROJECT because of a security level, THEN THE system SHALL reject it with HTTP 409 (MSG06) and change nothing.",
+      "AC-011.3": "WHEN Finish saves a row whose issue has a security level, THE system SHALL save the Ticket with scope PROJECT; WHEN it saves any other row, and WHEN a CSV import or a manual entry saves a Ticket, THE system SHALL save it with scope DEPARTMENT; WHEN a Solution Form submission creates a Ticket, THE system SHALL save it with the scope the submission carries, PROJECT or DEPARTMENT (jira-app AC-004.16, AC-004.17; D56).",
+      "AC-011.4": "IF a request would change the scope of a Ticket whose scope is PROJECT, THEN THE system SHALL reject it with HTTP 409 (MSG06) and change nothing.",
       "AC-011.5": "WHEN the system returns a Ticket Detail, THE system SHALL include its scope.",
       "AC-011.6": "WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope as \"Department\", \"Whole company\" or \"This Project only\".",
+      "AC-011.7": "WHEN a Solution Form Ticket is resubmitted with scope PROJECT, THE system SHALL change its scope to PROJECT in the same transaction as the resubmission; WHEN it is resubmitted with scope DEPARTMENT, THE system SHALL keep the scope it has.",
+      "AC-011.8": "WHEN the correction of D57 runs for a Workspace, THE system SHALL read from Jira the security level of the issue of every Ticket of source Solution Form or Jira import whose scope is not PROJECT, and SHALL set to PROJECT the scope of each Ticket whose issue has one and of every other version with the same Ticket ID, whatever their status and also when the scope is COMPANY.",
+      "AC-011.9": "IF the correction cannot read an issue, THEN THE system SHALL leave its Tickets unchanged, continue with the next issue, and list the issue key in the result of the run for the Project Managers to check.",
+      "AC-011.10": "IF the correction runs again for a Workspace, THEN THE system SHALL change only Tickets whose scope is not PROJECT yet, and SHALL never widen a scope.",
       "AC-012.1": "WHEN a Ticket Resolver or Project Manager who may open a Published Ticket (AC-008.1) reports it as outdated or wrong with a reason, THE system SHALL, in one transaction, store the report with the caller, the time and the reason, change the Ticket to Needs update, store one decision NEEDS_UPDATE with the caller and the reason, and return HTTP 201 (D53).",
       "AC-012.2": "IF the reason is missing, blank after trimming or longer than 1,000 characters, THEN THE system SHALL reject the report with HTTP 400 (MSG01 or MSG02) and change nothing.",
       "AC-012.3": "IF the Ticket is not Published, THEN THE system SHALL reject the report with HTTP 409 (MSG06) and change nothing; IF the caller may not open it, THEN with HTTP 403 (MSG08); IF no Ticket has that id, THEN with HTTP 404 (MSG04).",
@@ -1782,8 +1786,8 @@
     }
   },
   "jira-app": {
-    "specHash": "54d1e889f8fa5e2f65f1674316722f066e5d524f61aa0fa023f5fdd91d53cab3",
-    "approvedAt": "2026-12-14T02:42:20.855Z",
+    "specHash": "df8ae63b0bea704e3545972932de1a818e99d20690ad5feabc1c6f0a7c1f67b0",
+    "approvedAt": "2026-12-15T20:02:50.759Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1804,6 +1808,9 @@
       "AC-004.13": "IF  or  fails or does not answer, THEN THE server SHALL submit as if it had returned nothing; neither blocks Finish.",
       "AC-004.14": "WHILE the Solution Form is open for a Resolver member, THE Jira App SHALL offer \"Solved with an existing Solution\" with the issue's suggested Solution (triage ) or the merge candidate of AC-004.11; WHEN the user confirms one, THE server SHALL record the use through ticket-repository  (ticket-repository AC-014.1), delete the user's Draft for the issue, create no Solution Form ticket, and THE Jira App SHALL close the form and show the flag  (a Jira App text, decision 08/12).",
       "AC-004.15": "IF the chosen Solution is no longer Published or in Needs update, or the user may not open it (ticket-repository AC-014.2), THEN THE server SHALL answer 409 MSG06 or 403 MSG08, THE Jira App SHALL show the message and keep the form open, and nothing SHALL change.",
+      "AC-004.16": "WHEN the user clicks Finish with a valid Solution, THE server SHALL read from Jira, with the Workspace's service account, whether the issue has a security level, and SHALL create the ticket with scope PROJECT when it has one and DEPARTMENT when it has none (ticket-repository AC-011.3, D56); it SHALL take no security level or scope from the Jira App's request.",
+      "AC-004.17": "IF Jira does not answer within 5 seconds, answers an error, or does not let the service account read the issue, THEN THE server SHALL create the ticket with scope PROJECT, SHALL log the issue key and the error type only, and SHALL not block Finish.",
+      "AC-004.18": "WHEN the server reads the security level, THE server SHALL do so outside any database transaction.",
       "AC-005.1": "WHEN the user closes the form (its Close button or the dialog's close control), THE server SHALL store the five sections as the user's only Solution Form Draft for the issue, without validation and without creating a ticket, and THE Jira App SHALL close the form and show the flag \"Saved as draft\" (a Jira App label, not an SRS message — user, 2026-11-14).",
       "AC-005.2": "WHEN the form opens and the user has a Draft for the issue, THE Jira App SHALL fill the sections from the Draft instead of the issue text.",
       "AC-005.3": "THE server SHALL show a Draft only to its creator.",
@@ -1866,6 +1873,7 @@
       "AC-012.5": "IF at Finish the ticket is no longer resubmittable (for example it expired meanwhile), THEN THE server SHALL change nothing and answer 409 MSG06, and THE Jira App SHALL show MSG06 and keep the form open with its content.",
       "AC-012.6": "WHEN the user closes the resubmission form, THE server SHALL store the five sections as the user's Draft for the issue as in AC-005.1, the ticket SHALL stay in Changes requested, and THE Jira App SHALL show the flag \"Saved as draft\".",
       "AC-012.7": "THE resubmission form SHALL check, rewrite and retry as the first submission does (AC-002.3, AC-002.4, AC-004.4, STORY-007).",
+      "AC-012.8": "WHEN the user clicks Finish on the resubmission form, THE server SHALL read the issue's security level again as in AC-004.16 and AC-004.17 and SHALL pass the resulting scope with the resubmission; a resubmission only narrows the ticket's scope to PROJECT and never widens it (ticket-repository AC-011.7).",
       "AC-013.1": "THE manifest SHALL declare a scheduled trigger with interval  and a trigger on the app's install and",
       "AC-013.2": "THE manifest SHALL request the scopes , ,  and",
       "AC-013.3": "WHEN the backend answers the token call with an error, THE Jira App SHALL do nothing else; the next run",

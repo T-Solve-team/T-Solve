@@ -1,7 +1,7 @@
 ---
 module: ticket-repository
 date: 2026-11-07
-total_tasks: 38
+total_tasks: 43
 owner: Dev
 ---
 
@@ -745,3 +745,44 @@ tracker publishes the event (tracker TR8; proposed shared change of this pull re
 - Test: `TT/assist/SolutionUseTrackerListenerIT.java` (AC-014.3: stored once, an existing Resolver use kept, other outcomes ignored)
 **Dependencies:** Task 40; tracker `IssueClosedEvent`
 **Estimated size:** small
+
+---
+
+# Solution Form tickets follow the issue's security level (BUG-480, KAN-537, Change 2026-12-16 of the spec)
+
+Design: master design section "Change 2026-12-16" (decisions V1–V5, edge cases W1–W8). Branch
+`fix/KAN-537-jira-app-solution-security-level`. Order: Task 42 → jira-app Task 42 → Task 43.
+
+---
+
+## Task 42: Read an issue's security level; the submission carries the scope
+
+**Story:** STORY-011
+**Feature:** solution-form-scope
+**Description:** The port `IssueSecurityLevels` and its REST client (V1, V2), and `SolutionScope solutionScope` in
+`SolutionFormSubmission`, written by the insert and only narrowed by the resubmit `UPDATE` (V3; AC-011.3, AC-011.7).
+Until jira-app Task 42, `JiraAppSolutionServiceImpl` passes DEPARTMENT, which is today's behaviour.
+**Files:**
+- Create: `T/service/IssueSecurityLevels.java`, `T/client/JiraRestIssueSecurityLevels.java`
+- Modify: `T/dto/SolutionFormSubmission.java`, `T/repository/TicketRepository.java` (`insertSolutionFormTicket`, `resubmitSolutionFormTicket`), `T/service/impl/SolutionFormTicketServiceImpl.java`, `backend/src/main/java/vn/tsolve/jiraapp/service/impl/JiraAppSolutionServiceImpl.java`
+- Test: `TT/client/JiraRestIssueSecurityLevelsTest.java` (level, no level, 401 / 403 / 404 / 429 / 5xx, timeout, no account, body without `fields`, bad key never sent, no token in the log), `TT/assist/SubmittedSolutionScopeIT.java` (AC-011.3 PROJECT and DEPARTMENT stored; AC-011.4 a PROJECT Solution Form ticket is not widened by an approval for the whole company; AC-011.7 narrowed, and W2 never widened), and the callers of the changed signatures: `SolutionFormTicketServiceImplTest`, `SolutionFormTicketIT`, `TicketIdTakenIT`, `NotificationSenderPortsIT`, `JiraAppSolutionServiceImplTest`
+**Dependencies:** Task 34
+**Estimated size:** medium
+
+---
+
+## Task 43: Correct the scope of the stored tickets once
+
+**Story:** STORY-011
+**Feature:** solution-scope-correction
+**Description:** The worker job of V4 and V5: for each active Workspace, the Solution Form and Jira-imported tickets
+whose issue has a security level become PROJECT with every version of their chain (AC-011.8); an unreadable issue is
+listed and left unchanged (AC-011.9); a second run changes nothing more (AC-011.10). Off unless
+`TICKET_SCOPE_CORRECTION_ENABLED=true`. After the deployment: set it for one start of the worker, pass the listed keys
+to the Project Managers, then unset it.
+**Files:**
+- Create: `T/dto/SolutionScopeCorrectionRequest.java`, `T/service/impl/SolutionScopeCorrection.java`, `T/service/impl/SolutionScopeCorrectionHandler.java`, `T/service/impl/SolutionScopeCorrectionRegistration.java`
+- Modify: `T/repository/TicketRepository.java`, `.env.example`
+- Test: `TT/assist/SolutionScopeCorrectionIT.java` (AC-011.8 with W3, W4, W5; AC-011.9 with W6 and the next issue still read; AC-011.10), `TT/service/impl/SolutionScopeCorrectionHandlerTest.java` (inactive Workspace skipped; the log holds keys and counts only), `TT/service/impl/SolutionScopeCorrectionRegistrationTest.java` (off by default; one job per active Workspace when on)
+**Dependencies:** Task 42
+**Estimated size:** medium

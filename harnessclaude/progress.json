@@ -353,9 +353,11 @@
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
-        "solution-uses-tracker": "pending"
+        "solution-uses-tracker": "pending",
+        "solution-form-scope": "in-progress",
+        "solution-scope-correction": "pending"
       },
-      "lastUpdated": "2026-12-10T18:56:10.402Z",
+      "lastUpdated": "2026-12-15T20:07:25.895Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
@@ -547,9 +549,10 @@
         "retire-account-page": "evaluating",
         "ask-conversation-link-backend": "evaluating",
         "ask-conversation-link-forge": "evaluating",
-        "ask-log-modal": "evaluating"
+        "ask-log-modal": "evaluating",
+        "finish-security-level": "pending"
       },
-      "lastUpdated": "2026-12-14T06:04:58.740Z",
+      "lastUpdated": "2026-12-15T20:05:42.590Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
