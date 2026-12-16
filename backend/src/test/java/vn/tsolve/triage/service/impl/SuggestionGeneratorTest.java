@@ -327,7 +327,7 @@ class SuggestionGeneratorTest {
     }
 
     @Test
-    void AC_005_15_leavesLowerRankedRestrictedTicketsOutOfThePromptAndSources_BUG_477() {
+    void AC_005_15_leavesLowerRankedRestrictedTicketsOutOfThePromptAndSources_BUG_485() {
         var open = ticket(0.92);
         var restricted = ticket(0.85, "PROJECT");
         var company = ticket(0.8, "COMPANY");
@@ -349,7 +349,7 @@ class SuggestionGeneratorTest {
     }
 
     @Test
-    void AC_005_15_dismissableDuplicateHoldsNoRestrictedSource_BUG_477() {
+    void AC_005_15_dismissableDuplicateHoldsNoRestrictedSource_BUG_485() {
         var open = ticket(0.92);
         hits(open, ticket(0.85, "PROJECT"));
         duplicate(0.9);

@@ -446,10 +446,10 @@ public record OpenableTicket(UUID ticketId, String title) {}          // triage/
   below the threshold, and the Tickets at or above the threshold are a prefix of the same list, so the kept set is the
   one AC-005.4 asks for. Alternatives: two calls (one at 0, limit 1; one at the threshold); a new search method.
   Rationale: one query, no change to search's contract.
-- **Restricted Tickets leave the sources here, not in search (AC-005.15, BUG-477).** `nearestInProjectDepartment` still
+- **Restricted Tickets leave the sources here, not in search (AC-005.15, BUG-485).** `nearestInProjectDepartment` still
   returns PROJECT-scope Tickets, because step 7 needs the best one to classify RESTRICTED_SOURCE. The filter runs after
   the limit of 5, so a dropped Ticket is not replaced by the sixth nearest one.
-- **The text built from a restricted Ticket (AC-009.12, BUG-478).** `buildDetail` returns a null suggested solution when
+- **The text built from a restricted Ticket (AC-009.12, BUG-486).** `buildDetail` returns a null suggested solution when
   `hasProjectScopeTicket(ticket source ids)` is true and the viewer is neither a Resolver nor a Project Manager of the
   Project (`ProjectRoles`). The scope is read from `ticket` at request time, so results stored before AC-005.15 are
   covered without a migration. Alternative: hide it whenever a source is not openable; rejected, an Employee can open

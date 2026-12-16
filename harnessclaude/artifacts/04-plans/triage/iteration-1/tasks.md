@@ -335,7 +335,7 @@ time; no description, Reporter or source (AC-011.3). The duplicate check (AC-007
 **Estimated size:** small
 **Verification:** `bun harnessclaude/hooks/sdd.ts trace triage STORY-011`; CI on the PR.
 
-## Task 14: Keep restricted Solutions out of the answer (BUG-477, BUG-478)
+## Task 14: Keep restricted Solutions out of the answer (BUG-485, BUG-486)
 
 **Story:** STORY-005, STORY-009
 **Feature:** restricted-sources

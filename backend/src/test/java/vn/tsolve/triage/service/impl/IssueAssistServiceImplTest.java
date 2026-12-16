@@ -210,7 +210,7 @@ class IssueAssistServiceImplTest {
     }
 
     @Test
-    void hidesTheSolutionBuiltFromARestrictedTicketFromTheReporter_AC_009_12_BUG_478() {
+    void hidesTheSolutionBuiltFromARestrictedTicketFromTheReporter_AC_009_12_BUG_486() {
         detailRow();
         when(repository.hasProjectScopeTicket(Set.of(OPEN_TICKET, RESTRICTED_TICKET)))
                 .thenReturn(true);
