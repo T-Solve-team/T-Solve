@@ -711,22 +711,36 @@ entry in `TSOLVE_SITE_HOSTS`, then `dc up -d --no-deps --force-recreate caddy`.
 ### Orphan databases
 
 A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry
-row (`tenant_workspace`) names. Make sure no `create` is running, then list the Workspace databases that are not in the
-Registry (locally, write `docker compose` for `dc`):
+row (`tenant_workspace`) names. Make sure no `create` is running, then list this environment's Workspace databases
+(those starting with `TENANT_DB_NAME_PREFIX`) that are not in its Registry (locally, write `docker compose` for `dc` and
+set `TSOLVE_ENV_FILE=.env`, which must then set `TENANT_DB_NAME_PREFIX`):
 
 ```bash
-dc exec -T db sh -s <<'EOF'
+prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
+dc exec -T -e PREFIX="$prefix" db sh -s <<'EOF'
 set -eu
+: "${PREFIX:?TENANT_DB_NAME_PREFIX is not in the env file}"
 registered="$(psql -X -Atq -U postgres -d "$REGISTRY_DB_NAME" -c 'SELECT db_name FROM tenant_workspace')"
-psql -X -Atq -U postgres -d postgres -c "SELECT datname FROM pg_database WHERE datname LIKE 'tsolve\_%\_ws\_%'" |
+echo "SELECT datname FROM pg_database WHERE starts_with(datname, :'p')" |
+  psql -X -Atq -U postgres -d postgres -v p="$PREFIX" |
   grep -Fxv -e "$registered" || true
 EOF
 ```
 
-Drop one by hand; its role has the same name. This cannot be undone, so take only a name from the list above:
+Drop one by hand; its role has the same name. This cannot be undone. Put the name from the list above in `name=`; the
+command refuses a name without this environment's prefix or one the Registry holds:
 
 ```bash
-dc exec db psql -U postgres -c 'DROP DATABASE "<name>" WITH (FORCE)' -c 'DROP ROLE IF EXISTS "<name>"'
+prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
+dc exec -T -e PREFIX="$prefix" -e name="<name>" db sh -s <<'EOF'
+set -eu
+: "${PREFIX:?TENANT_DB_NAME_PREFIX is not in the env file}"
+case "$name" in "$PREFIX"*) ;; *) echo "refused: $name does not start with $PREFIX" >&2; exit 1 ;; esac
+held="$(echo "SELECT 1 FROM tenant_workspace WHERE db_name = :'n'" |
+  psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d "$REGISTRY_DB_NAME" -v n="$name")"
+[ -z "$held" ] || { echo "refused: the Registry holds $name" >&2; exit 1; }
+echo 'DROP DATABASE :"n" WITH (FORCE); DROP ROLE IF EXISTS :"n";' | psql -X -U postgres -d postgres -v n="$name"
+EOF
 ```
 
 ---
