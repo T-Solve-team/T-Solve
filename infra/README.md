@@ -748,8 +748,8 @@ EOF
 ## Local development (data plane)
 
 The local data plane (PostgreSQL, Redis, Garage) lives in `docker-compose.yml` (no published port on `db`, `redis` or
-`garage`) plus `compose.host-dev.yml` (publishes `127.0.0.1:5432`, `:6379` and the Garage S3 port `:3900` for a backend
-running on the host; never the Garage admin or RPC port). `.env.example` turns `compose.host-dev.yml` on by default through
+`garage`) plus `compose.host-dev.yml` (publishes `127.0.0.1:5432` (or `DB_PORT`), `:6379` and the Garage S3 port
+`:3900` for a backend running on the host; never the Garage admin or RPC port). `.env.example` turns `compose.host-dev.yml` on by default through
 `COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml` and `COMPOSE_PATH_SEPARATOR=:` (the same two lines work on Windows
 and elsewhere). Remove `compose.host-dev.yml` from `COMPOSE_FILE` when every service runs inside Docker.
 
@@ -797,9 +797,10 @@ TSOLVE_COMPOSE_FILE=docker-compose.yml TSOLVE_ENV_FILE=.env infra/ops/workspace.
 `suspend --site acme` and `reactivate --site acme` run the same way. Locally `create` makes no Keycloak Organization:
 the `ops` container cannot reach Keycloak at `localhost:8180`, so its Keycloak and Google secrets are left empty.
 
-The invitation email is sent by the worker, which runs on the host:
+The invitation email is sent by the worker, which runs on the host and needs the file storage:
 
 ```bash
+docker compose up -d garage garage-init
 cd backend && SPRING_PROFILES_ACTIVE=worker SERVER_PORT=8090 mvn spring-boot:run
 ```
 

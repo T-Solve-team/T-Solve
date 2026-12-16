@@ -3475,3 +3475,6 @@
 {"ts":"2026-12-16T11:35:14.792Z","type":"feature-status","module":"dashboard-audit","feature":"outcomes-update-source","from":"evaluating","to":"passing"}
 {"ts":"2026-12-16T11:35:14.867Z","type":"module-status","module":"dashboard-audit","from":"implementing","to":"evaluating"}
 {"ts":"2026-12-16T11:35:14.943Z","type":"module-status","module":"dashboard-audit","from":"evaluating","to":"completed"}
+{"ts":"2026-12-16T14:16:06.732Z","type":"feature-status","module":"platform","feature":"ops-script","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T14:16:07.037Z","type":"feature-status","module":"platform","feature":"ops-script","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T14:16:07.430Z","type":"feature-status","module":"platform","feature":"ops-script","from":"evaluating","to":"passing"}

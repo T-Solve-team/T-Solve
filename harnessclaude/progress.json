@@ -611,7 +611,7 @@
         "tenant-routing": "passing",
         "provisioning-core": "passing",
         "invitation-job-queue": "passing",
-        "ops-script": "pending",
+        "ops-script": "passing",
         "signed-url-route": "pending",
         "jira-site-link": "evaluating",
         "forge-token": "pending",
@@ -647,7 +647,7 @@
         "new-server-bootstrap": "passing",
         "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-15T16:23:52.679Z",
+      "lastUpdated": "2026-12-16T14:16:07.428Z",
       "branch": "feat/platform",
       "repos": [
         "default"
