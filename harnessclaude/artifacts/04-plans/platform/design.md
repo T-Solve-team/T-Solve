@@ -941,8 +941,8 @@ High row into a task.
 | 110 | STORY-016 | Environment | `PLATFORM_OPERATOR_EMAILS` empty | Medium | Nobody signs in through `tsolve-ops`; the Grafana admin is the break-glass account on the server | grafana-sso.test.sh (T33) |
 | 111 | STORY-016 | Integration | Another module's metric is not published yet | Low | The panel shows "No data"; its alert never fires | grafana-dashboard.test.sh (T33) |
 | 112 | STORY-016 | State transitions | A Workspace that never synchronised (no success timestamp) | Medium | No stale-sync alert; the Console shows the missing synchronisation | tenant-test.yml (T34) |
-| 113 | STORY-016 | State transitions | A Workspace suspended while its alert fires | Medium | The alert resolves | tenant-test.yml (T34) |
-| 114 | STORY-016 | Timing | Gauge refresh every 15 minutes, pending period 15 minutes | Medium | The alert needs two readings above the threshold; the pending period is never shorter than the refresh interval (checked at container start) | tenant-test.yml (T34) |
+| 113 | STORY-016 | State transitions | A Workspace suspended while its alert fires | Medium | The alert resolves, at the latest one gauge refresh (15 minutes) later | tenant-test.yml (T34) |
+| 114 | STORY-016 | Timing | Gauge refresh every 15 minutes, wait of 15 minutes in the recording rule | Medium | The minimum wait is the refresh interval (a lower value is raised to it at container start, with a warning), so one reading held a full 15 minutes can fire | tenant-test.yml (T34) |
 | 115 | STORY-017 | Timing | The Workspace is reactivated between preflight and finish | High | `restore-finish` checks the status again and refuses; the Operator suspends and re-runs | RestoreOpsIT (T35) |
 | 116 | STORY-017 | Data integrity | The snapshot is older than the current tenant changelog | Medium | `restore-finish` applies the changelog before the Workspace can be reactivated | RestoreOpsIT (T35) |
 | 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | RestoreOpsIT (T35) |
@@ -1160,15 +1160,20 @@ Caddy basic authentication until Task 33 (D5).
 
 ### Tenant alerts (Task 34; AC-016.12 – AC-016.14)
 
-Recording rules (thresholds written from `.env` at container start):
+Recording rules in `infra/monitoring/rules/tenant.yml`. The committed file holds the defaults 24 (hours), 100 (jobs)
+and 15 (minutes); `infra/monitoring/tenant-rules.sh` rewrites them from `.env` when Prometheus starts. Compose gives
+the defaults, so `.env` need not have the names. A bad value falls back to the default, and minutes below the gauge
+refresh interval are raised to it, both with a warning.
 - `tsolve:workspace_sync_stale` = `(time() - tsolve_jira_sync_last_success_timestamp_seconds) > ALERT_STALE_SYNC_HOURS*3600`
   `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`;
 - `tsolve:workspace_jobs_piling` = `tsolve_workspace_jobs_waiting > ALERT_JOBS_WAITING`
-  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`.
+  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`, held for `ALERT_JOBS_WAITING_MINUTES` (the wait is in
+  this recording rule).
 
-Grafana alerts "Workspace not synchronising" and "Workspace jobs piling up" (pending `ALERT_JOBS_WAITING_MINUTES`) fire
-on those series and resolve when the series ends. The join with `status="ACTIVE"` is what keeps a Suspended Workspace
-silent (AC-016.14).
+Grafana alerts "Workspace not synchronising" and "Workspace jobs piling up" (`for` = 0s), in
+`infra/monitoring/alerts.yml`, fire on those series and resolve when the series ends. The join with `status="ACTIVE"`
+is what keeps a Suspended Workspace silent (AC-016.14). Accepted lag: after a suspension an alert can still fire for up
+to one gauge refresh (15 minutes), until `tsolve_workspace_info` shows the new status.
 
 ### Restore one Workspace (Task 35; AC-017.1 – AC-017.8)
 
@@ -1218,7 +1223,7 @@ backend/src/main/java/vn/tsolve/
 backend/src/main/resources/db/changelog/catalog/C003-registry-company-name.sql
 infra/monitoring/dashboards/tenant-load.json, grafana-oauth.sh
 infra/monitoring/rules/services.yml, services-test.yml, tenant.yml, tenant-test.yml
-infra/monitoring/alerts/tenant-alerts.yml
+infra/monitoring/alerts.yml, tenant-rules.sh
 infra/ops/restore-workspace.sh
 docs/runbooks/restore-workspace.md, grafana-operators.md
 ```

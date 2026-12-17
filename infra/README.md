@@ -576,6 +576,11 @@ replaces it; it needs a DNS record like the other hosts.
      both set together. A half-set pair makes `db-init` exit 1, which keeps keycloak, backend and worker from starting
      on a plain `dc up` (CD uses `--no-deps`, so it is not affected). The monitoring `compose up` does not reject it:
      Alloy then falls back to the superuser pair. Both empty or both set.
+
+   The Workspace alert thresholds are optional (commented in the example, so `deploy.sh` does not require them):
+   `ALERT_STALE_SYNC_HOURS` (default 24), `ALERT_JOBS_WAITING` (default 100) and `ALERT_JOBS_WAITING_MINUTES`
+   (default 15, never shorter than `TENANT_METRICS_INTERVAL_MINUTES`). To apply a change, run `compose up -d` for the
+   monitoring overlay (the command of step 2); CD does not.
 2. **Start the monitoring stack** on the VPS, after the deploy, in `/srv/tsolve/src`. CD does not start or update these
    services: run the same command again after a change to `compose.monitoring.yml` or `monitoring/`.
 
@@ -628,6 +633,11 @@ replaces it; it needs a DNS record like the other hosts.
    - Garage: Alloy always scrapes `garage:3903`, so "Garage unreachable" fires as soon as step 2 runs against a Garage
      without that admin API. Run step 2 after the switch in section 14; then `dc stop garage` fires it once.
    - Nightly backup: silent until Task 24 writes `tsolve_backup_last_run_success`.
+   - Workspace jobs waiting: make more than `ALERT_JOBS_WAITING` jobs wait in one Active Workspace (lower it first, as
+     below, if needed); wait `ALERT_JOBS_WAITING_MINUTES` plus one metrics refresh for one firing message; let the jobs
+     drain and wait for the resolved message.
+   - Workspace stale sync: set `ALERT_STALE_SYNC_HOURS` low in `.env`, run `up -d` (step 2), see the firing message;
+     restore the value, run `up -d` again and see the resolved message.
 
 ## 14. Garage: the one-time switch to `compose.staging.yml` (KAN-249)
 
