@@ -402,3 +402,6 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | in-progress | artifacts/05-implementation/platform/task-34-tenant-alerts.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-28-resend-invitation-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-28-resend-invitation-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-29-ops-operator-audit.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-29-ops-operator-audit-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-29-ops-operator-audit-test-report.md |

@@ -721,6 +721,11 @@ infra/ops/workspace.sh resend-invitation --site acme
 1 refused or failed (the output names the rule or the step), 2 wrong usage. The new host also needs a DNS record and an
 entry in `TSOLVE_SITE_HOSTS`, then `dc up -d --no-deps --force-recreate caddy`.
 
+Each command that names a site writes one Operator Audit entry. If the entry cannot be written, the command keeps its
+result but exits 1: the output says the action is not in the Operator Audit, so read it before you run the command
+again. The `ops` profile refuses a command without `TSOLVE_OPS_ACTOR`, which `workspace.sh` sets to the OS user. On the
+VPS that is the shared `deploy` user, so an entry does not name a person (accepted limit).
+
 ### Orphan databases
 
 A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry

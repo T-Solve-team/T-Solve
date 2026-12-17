@@ -55,6 +55,7 @@ import vn.tsolve.platform.registry.PasswordCipher;
 import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.registry.RegistryRepository.NewWorkspace;
 import vn.tsolve.platform.service.FirstAdminCreator;
+import vn.tsolve.platform.service.OperatorAuditTrail;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
 import vn.tsolve.platform.service.impl.JobRunrInvitationJobQueue;
 import vn.tsolve.platform.service.impl.WorkspaceProvisioningService;
@@ -68,8 +69,8 @@ import vn.tsolve.worker.config.WebJobsConfiguration;
  * real one is {@code identity}'s). One context serves the whole class; the runner is built per test with an exit seam,
  * so no test calls {@code System.exit}.
  *
- * <p>The runner is {@code new OpsRunner(WorkspaceProvisioning, Environment, IntConsumer)}: the arguments are the
- * {@code SOURCE} arguments ({@code --site acme} is two tokens), and the site address comes from
+ * <p>The runner is {@code new OpsRunner(WorkspaceProvisioning, OperatorAuditTrail, Environment, IntConsumer)}: the
+ * arguments are the {@code SOURCE} arguments ({@code --site acme} is two tokens), and the site address comes from
  * {@code TSOLVE_SITE_ORIGIN_TEMPLATE} in the environment.
  */
 @ExtendWith(OutputCaptureExtension.class)
@@ -115,6 +116,7 @@ class OpsRunnerIT {
         variables.put("JOBS_DB_PASSWORD", PostgresTestBase.JOBS_PASSWORD);
         variables.put("TSOLVE_WORKER_WEB_JOBS_ENABLED", "true");
         variables.put("TSOLVE_SITE_ORIGIN_TEMPLATE", "https://{slug}.localhost");
+        variables.put("TSOLVE_OPS_ACTOR", "it-tester");
 
         ApplicationContextRunner runner = RoutingRunner.routing(variables)
                 .withPropertyValues("tsolve.registry.liquibase.enabled=true")
@@ -128,6 +130,7 @@ class OpsRunnerIT {
                         OpsProvisioningConfig.class,
                         OpsRunner.class)
                 .withBean(FirstAdminCreator.class, () -> ADMIN)
+                .withBean(OperatorAuditTrail.class, () -> mock(OperatorAuditTrail.class))
                 .withBean(WorkspaceSignInProvisioner.class, () -> mock(WorkspaceSignInProvisioner.class))
                 .withBean(EventRecorder.class, () -> EVENTS);
 
@@ -621,7 +624,11 @@ class OpsRunnerIT {
     /** Runs the runner once over the given source arguments and returns the one exit code it asked for. */
     private static int ops(String... args) {
         List<Integer> exits = new ArrayList<>();
-        new OpsRunner(context.getBean(WorkspaceProvisioning.class), context.getEnvironment(), exits::add)
+        new OpsRunner(
+                        context.getBean(WorkspaceProvisioning.class),
+                        context.getBean(OperatorAuditTrail.class),
+                        context.getEnvironment(),
+                        exits::add)
                 .run(new DefaultApplicationArguments(args));
         assertThat(exits).as("the runner exits exactly once").hasSize(1);
         return exits.getFirst();

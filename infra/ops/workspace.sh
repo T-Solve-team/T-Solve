@@ -25,4 +25,5 @@ if ! grep -Eq "^DB_MIGRATION_PASSWORD=[\"']?[^\"'[:space:]]" "$TSOLVE_ENV_FILE";
 fi
 
 # --no-deps: never create or recreate the running db (locally it would drop the ports of compose.host-dev.yml)
-exec docker compose -f "$compose_file" --env-file "$TSOLVE_ENV_FILE" run --rm -T --no-deps ops "$@"
+exec docker compose -f "$compose_file" --env-file "$TSOLVE_ENV_FILE" run --rm -T --no-deps \
+    -e TSOLVE_OPS_ACTOR="$(id -un)" ops "$@" # who ran it, for the Operator Audit
