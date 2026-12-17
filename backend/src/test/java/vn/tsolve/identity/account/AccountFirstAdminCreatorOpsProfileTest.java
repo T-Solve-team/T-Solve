@@ -10,6 +10,7 @@ import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.platform.config.ProvisioningPortsCheck;
 import vn.tsolve.platform.service.FirstAdminCreator;
 import vn.tsolve.platform.service.InvitationJobQueue;
+import vn.tsolve.platform.service.OperatorAuditTrail;
 
 /**
  * Task 14a (KAN-247): AC-010.8, the real {@link AccountFirstAdminCreator} is the {@link FirstAdminCreator} the
@@ -26,6 +27,7 @@ class AccountFirstAdminCreatorOpsProfileTest {
                 .withBean(AccountRepository.class, () -> mock(AccountRepository.class))
                 .withBean(AccountRoleRepository.class, () -> mock(AccountRoleRepository.class))
                 .withBean(InvitationJobQueue.class, () -> mock(InvitationJobQueue.class))
+                .withBean(OperatorAuditTrail.class, () -> mock(OperatorAuditTrail.class))
                 .withPropertyValues("spring.profiles.active=ops")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
