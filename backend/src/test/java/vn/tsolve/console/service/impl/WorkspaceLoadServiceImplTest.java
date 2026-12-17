@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -329,6 +330,24 @@ class WorkspaceLoadServiceImplTest {
         if (outage == Outage.NO_URL) {
             assertThat(prometheus.queries).isEmpty();
         }
+    }
+
+    @Test
+    void givesUpWhenTheQueriesTogetherPassTheLimit_E10() {
+        prometheus.load("bluefin").requestsPerMinute = 1.0;
+        RestClient.Builder builder = new ConsoleRestClients().prometheusRestClientBuilder(properties);
+        MockRestServiceServer.bindTo(builder)
+                .ignoreExpectOrder(true)
+                .build()
+                .expect(ExpectedCount.manyTimes(), request -> {})
+                .andRespond(request -> {
+                    // each query is well within the limit; the nine together are not
+                    LockSupport.parkNanos(Duration.ofMillis(100).toNanos());
+                    return prometheus.createResponse(request);
+                });
+        var reader = new PrometheusLoadReader(builder, properties, Duration.ofMillis(300));
+
+        assertThat(reader.read(NOW)).isEmpty();
     }
 
     @Test

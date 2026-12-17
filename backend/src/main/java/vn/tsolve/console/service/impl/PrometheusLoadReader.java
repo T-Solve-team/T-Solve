@@ -10,6 +10,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -38,10 +42,19 @@ public class PrometheusLoadReader {
     private static final String SYNC_FAILURE =
             "max by (workspace, sync) (tsolve_jira_sync_last_failure_timestamp_seconds)";
 
+    /** For all the queries together (E10); each one alone is bounded by the client. */
+    private static final Duration TOTAL_LIMIT = Duration.ofSeconds(5);
+
     private final RestClient client;
     private final boolean configured;
+    private final Duration limit;
 
     public PrometheusLoadReader(RestClient.Builder builder, ConsoleProperties properties) {
+        this(builder, properties, TOTAL_LIMIT);
+    }
+
+    PrometheusLoadReader(RestClient.Builder builder, ConsoleProperties properties, Duration limit) {
+        this.limit = limit;
         this.client = builder.build();
         this.configured = properties.prometheusUrl() != null
                 && !properties.prometheusUrl().isBlank();
@@ -69,13 +82,25 @@ public class PrometheusLoadReader {
         if (!configured) {
             return Optional.empty();
         }
+        var task = new FutureTask<>(() -> readAll(now));
+        Thread.ofVirtual().start(task);
         try {
-            return Optional.of(readAll(now));
-        } catch (RuntimeException e) {
-            // Type only: a message can hold the Prometheus URL or its error text.
-            log.warn("Load figures unavailable; cause={}", e.getClass().getSimpleName());
-            return Optional.empty();
+            return Optional.of(task.get(limit.toMillis(), TimeUnit.MILLISECONDS));
+        } catch (ExecutionException e) {
+            unavailable(e.getCause());
+        } catch (TimeoutException e) {
+            unavailable(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            unavailable(e);
         }
+        task.cancel(true);
+        return Optional.empty();
+    }
+
+    // Type only: a message can hold the Prometheus URL or its error text.
+    private static void unavailable(Throwable cause) {
+        log.warn("Load figures unavailable; cause={}", cause.getClass().getSimpleName());
     }
 
     private Map<String, Figures> readAll(Instant now) {
@@ -141,6 +166,10 @@ public class PrometheusLoadReader {
     }
 
     private List<Sample> query(String promql) {
+        // The HTTP client ignores interrupts, so a read given up on stops before its next query.
+        if (Thread.currentThread().isInterrupted()) {
+            throw new IllegalStateException("The load read was given up");
+        }
         var form = new LinkedMultiValueMap<String, String>();
         form.add("query", promql);
         JsonNode body = client.post()
