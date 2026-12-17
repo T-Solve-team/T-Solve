@@ -19,13 +19,18 @@ export const SYNC_POLL_INTERVAL_MS = 2_000;
 /** Maximum wait before reloading the site projects list after activation (AC-014.10). */
 export const SYNC_TIMEOUT_MS = 60_000;
 
-function replaceRow(list: SiteProjectList | undefined, updated: SiteProjectRow) {
+/** Swaps in the row the server returned, keeping the Jira name and category it does not send back. */
+export function replaceRow(list: SiteProjectList | undefined, updated: SiteProjectRow) {
   if (!list) return list;
   return {
     projects: list.projects.map((row) =>
       row.jiraProjectKey === updated.jiraProjectKey ||
       (updated.projectId !== null && row.projectId === updated.projectId)
-        ? updated
+        ? {
+            ...updated,
+            name: updated.name ?? row.name,
+            categoryName: updated.categoryName ?? row.categoryName,
+          }
         : row,
     ),
   };
