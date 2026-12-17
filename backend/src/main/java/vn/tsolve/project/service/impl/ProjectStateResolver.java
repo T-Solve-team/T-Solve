@@ -75,6 +75,16 @@ public class ProjectStateResolver {
         return Optional.empty();
     }
 
+    /** Full names of the Project's Active Project Managers, sorted ignoring case (AC-001.1, AC-013.2, AC-017.1). */
+    public List<String> projectManagerNames(UUID projectId) {
+        return people.projectManagers(projectId).stream()
+                .map(this::personOrMissing)
+                .map(PersonDepartment::fullName)
+                .filter(name -> name != null && !name.isBlank())
+                .sorted(CI_NAME.thenComparing(EXACT_NAME))
+                .toList();
+    }
+
     private PersonDepartment personOrMissing(UUID accountId) {
         return people.departmentOf(accountId).orElseGet(() -> new PersonDepartment(accountId, null, null, null));
     }

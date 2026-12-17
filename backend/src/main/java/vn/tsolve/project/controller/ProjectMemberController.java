@@ -39,18 +39,18 @@ public class ProjectMemberController {
 
     @GetMapping
     @Operation(operationId = "getProject", summary = "Project Detail header")
-    @ApiResponse(responseCode = "403", description = "Not the Project Manager of this Project")
+    @ApiResponse(responseCode = "403", description = "Not a Project Manager of this Project or an Active Admin")
     @ApiResponse(responseCode = "404", description = "Unknown Project")
-    @PreAuthorize("hasRole('" + Roles.PROJECT_MANAGER + "')")
+    @PreAuthorize("hasAnyRole('" + Roles.PROJECT_MANAGER + "', '" + Roles.ADMIN + "')")
     public ResponseEntity<ProjectSummaryResponse> getProject(@PathVariable UUID projectId) {
         return ResponseEntity.ok(service.getProject(projectId));
     }
 
     @GetMapping("/members")
     @Operation(operationId = "listProjectMembers", summary = "Members of a Project")
-    @ApiResponse(responseCode = "403", description = "Not the Project Manager of this Project")
+    @ApiResponse(responseCode = "403", description = "Not a Project Manager of this Project or an Active Admin")
     @ApiResponse(responseCode = "404", description = "Unknown Project")
-    @PreAuthorize("hasRole('" + Roles.PROJECT_MANAGER + "')")
+    @PreAuthorize("hasAnyRole('" + Roles.PROJECT_MANAGER + "', '" + Roles.ADMIN + "')")
     public ResponseEntity<List<ProjectMemberResponse>> listProjectMembers(@PathVariable UUID projectId) {
         return ResponseEntity.ok(service.listMembers(projectId));
     }

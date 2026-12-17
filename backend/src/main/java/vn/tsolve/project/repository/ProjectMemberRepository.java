@@ -16,7 +16,6 @@ import org.springframework.stereotype.Repository;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.project.dto.MemberCandidateResponse;
 import vn.tsolve.project.dto.ProjectMemberResponse;
-import vn.tsolve.project.dto.ProjectSummaryResponse;
 import vn.tsolve.project.entity.ProjectStatus;
 
 @Repository
@@ -36,24 +35,20 @@ public class ProjectMemberRepository {
         this.jdbc = jdbc;
     }
 
-    public Optional<ProjectSummaryResponse> findProject(UUID projectId) {
+    public record ProjectHeader(UUID id, String jiraProjectKey, ProjectStatus status) {}
+
+    public Optional<ProjectHeader> findProject(UUID projectId) {
         return jdbc
                 .query(
                         """
-                        SELECT p.public_id, p.jira_project_key, d.name AS department_name, u.full_name, p.status
+                        SELECT p.public_id, p.jira_project_key, p.status
                         FROM project p
-                        LEFT JOIN department d ON d.department_id = p.department_id
-                        LEFT JOIN project_membership m
-                            ON m.project_id = p.public_id AND m.role_in_project = 'PROJECT_MANAGER'
-                        LEFT JOIN app_user u ON u.id = m.user_id
                         WHERE p.public_id = :project
                         """,
                         Map.of("project", projectId),
-                        (rs, row) -> new ProjectSummaryResponse(
+                        (rs, row) -> new ProjectHeader(
                                 rs.getObject("public_id", UUID.class),
                                 rs.getString("jira_project_key"),
-                                rs.getString("department_name"),
-                                rs.getString("full_name"),
                                 ProjectStatus.valueOf(rs.getString("status"))))
                 .stream()
                 .findFirst();

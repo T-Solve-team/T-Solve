@@ -87,6 +87,8 @@ class ProjectMembersIT {
     private static final UUID PM_ONLY = new UUID(128, 410);
     private static final UUID EMPLOYEE = new UUID(128, 411);
     private static final UUID BETA_RESOLVER = new UUID(128, 412);
+    private static final UUID ADMIN_USER = UUID.fromString("00000000-0000-0080-0000-000000000413");
+    private static final String ADMIN_ID = "00000000-0000-0080-0000-000000000413";
 
     @Autowired
     private MockMvc mvc;
@@ -130,6 +132,7 @@ class ProjectMembersIT {
         user(db, INACTIVE, "Ivy Inactive", "ivy", "DEACTIVATED", "TICKET_RESOLVER");
         user(db, PM_ONLY, "Paul Manager", "paul", "ACTIVE", "PROJECT_MANAGER");
         user(db, EMPLOYEE, "Eve Employee", "eve", "ACTIVE");
+        user(db, ADMIN_USER, "Ada Admin", "admin", "ACTIVE", "ADMIN");
         membership(PM, PROJECT, "PROJECT_MANAGER");
         membership(PM, REMOVED, "PROJECT_MANAGER");
         membership(OTHER_PM, OTHER, "PROJECT_MANAGER");
@@ -147,11 +150,59 @@ class ProjectMembersIT {
                 .andExpect(jsonPath("$.id").value(PROJECT.toString()))
                 .andExpect(jsonPath("$.jiraProjectKey").value("K128A"))
                 .andExpect(jsonPath("$.departmentName").value("KAN128 Dept"))
-                .andExpect(jsonPath("$.projectManagerName").value("Zed Manager"))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.projectManagers[0]").value("Zed Manager"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.state").value("ACTIVE"))
+                .andExpect(jsonPath("$.waitingReason").isEmpty());
         perform(get("/api/v1/projects/" + REMOVED))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("REMOVED"));
+                .andExpect(jsonPath("$.status").value("REMOVED"))
+                .andExpect(jsonPath("$.state").value("REMOVED"));
+    }
+
+    @Test
+    @WithTSolveUser(id = ADMIN_ID, roles = Role.ADMIN)
+    void allowsActiveAdminToReadProjectDetailAndMembers_AC_001_1_AC_001_2() throws Exception {
+        perform(get("/api/v1/projects/" + PROJECT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(PROJECT.toString()))
+                .andExpect(jsonPath("$.projectManagers[0]").value("Zed Manager"))
+                .andExpect(jsonPath("$.state").value("ACTIVE"));
+        perform(get("/api/v1/projects/" + PROJECT + "/members"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4));
+    }
+
+    @Test
+    @WithTSolveUser(id = ADMIN_ID, roles = Role.ADMIN)
+    void refusesDeactivatedAdminOnProjectDetailAndMembers_AC_001_3() throws Exception {
+        db.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", ADMIN_USER);
+        perform(get("/api/v1/projects/" + PROJECT))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        perform(get("/api/v1/projects/" + PROJECT + "/members"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+    }
+
+    @Test
+    @WithTSolveUser(id = ADMIN_ID, roles = Role.ADMIN)
+    void returnsWaitingStateAndReasonWhenDepartmentIsNull_AC_001_1() throws Exception {
+        db.update("UPDATE project SET department_id = NULL WHERE public_id = ?", PROJECT);
+        perform(get("/api/v1/projects/" + PROJECT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.departmentName").isEmpty())
+                .andExpect(jsonPath("$.state").value("WAITING_TO_COMPLETE"))
+                .andExpect(jsonPath("$.waitingReason.code").value("PROJECT_MANAGER_WITHOUT_DEPARTMENT"))
+                .andExpect(jsonPath("$.waitingReason.people[0].fullName").value("Zed Manager"));
+    }
+
+    @Test
+    @WithTSolveUser(id = ADMIN_ID, roles = Role.ADMIN)
+    void answersNotFoundForAdminOnUnknownProject_AC_001_4() throws Exception {
+        UUID unknown = UUID.randomUUID();
+        perform(get("/api/v1/projects/" + unknown)).andExpect(status().isNotFound());
+        perform(get("/api/v1/projects/" + unknown + "/members")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -190,8 +241,9 @@ class ProjectMembersIT {
         db.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", PM);
         expectForbiddenEverywhere(PROJECT);
         db.update("UPDATE app_user SET status = 'ACTIVE' WHERE id = ?", PM);
-        db.update("DELETE FROM user_role WHERE user_id = ?", PM);
-        expectForbiddenEverywhere(PROJECT);
+        db.update("DELETE FROM project_membership WHERE user_id = ? AND project_id = ?", PM, PROJECT);
+        perform(get("/api/v1/projects/" + PROJECT)).andExpect(status().isForbidden());
+        perform(get("/api/v1/projects/" + PROJECT + "/members")).andExpect(status().isForbidden());
     }
 
     @Test
