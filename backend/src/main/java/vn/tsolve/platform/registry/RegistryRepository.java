@@ -170,6 +170,15 @@ public class RegistryRepository {
                 .update();
     }
 
+    /** Empty when the Workspace has no recorded first Admin (AC-013.28). */
+    public Optional<UUID> findFirstAdminAccountId(UUID workspaceId) {
+        return jdbc.sql("SELECT first_admin_account_id FROM tenant_workspace "
+                        + "WHERE workspace_id = ? AND first_admin_account_id IS NOT NULL")
+                .param(workspaceId)
+                .query((rs, rowNum) -> rs.getObject("first_admin_account_id", UUID.class))
+                .optional();
+    }
+
     /**
      * Moves one Workspace from {@code from} to {@code to}; empty when no row matched (unknown site, or not in
      * {@code from}), so of two concurrent callers exactly one gets the id.
