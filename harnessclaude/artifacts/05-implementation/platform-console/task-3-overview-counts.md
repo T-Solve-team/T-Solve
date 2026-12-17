@@ -31,3 +31,10 @@ Low: the slow-Prometheus limit above.
 ## Proposed commits (not made)
 1. `test(platform-console): pin the overview counts (KAN-551)` (the 4 test files)
 2. `feat(platform-console): add the overview counts (KAN-551)` (the rest), body `STORY-006`
+
+## Hand-off (KAN-551 PR a bookkeeping)
+- done: Tasks 3 + 4 (console overview counts, workspace load API); 5 s total limit on Prometheus reads
+- open: Tasks 6 + 7 (suspend, reactivate, resend; real `version` / `adminSignedIn`; PromQL staging check)
+- next: PR b
+- branch: feat/KAN-551-platform-console-monitoring-api
+- PR #602 ready to merge once CI is green
