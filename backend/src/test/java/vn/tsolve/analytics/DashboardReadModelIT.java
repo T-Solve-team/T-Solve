@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import liquibase.integration.spring.SpringLiquibase;
@@ -57,6 +58,10 @@ class DashboardReadModelIT {
     private static DashboardRepository dashboard;
 
     private final TrackerIssueHistory tracker = mock(TrackerIssueHistory.class);
+    private final String suffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+    private final String appKey = "APP" + suffix;
+    private final String opsKey = "OPS" + suffix;
+    private final String pausedKey = "PAUSED" + suffix;
     private long department;
     private UUID project;
 
@@ -88,22 +93,28 @@ class DashboardReadModelIT {
         jdbc.update("delete from chat_session");
         jdbc.update("delete from chatbot_answer");
         department = department();
-        project = project("APP", "ACTIVE");
-        project("PAUSED", "REMOVED");
+        project = project(appKey, "ACTIVE");
+        project(pausedKey, "REMOVED");
     }
 
     @AfterEach
     void removeTestProjects() {
+        String testProjects = "select public_id from project where department_id = ?";
+        jdbc.update("delete from dashboard_issue where project_id in (" + testProjects + ")", department);
+        jdbc.update("delete from dashboard_job_run where project_id in (" + testProjects + ")", department);
+        jdbc.update("delete from chatbot_answer where project_id in (" + testProjects + ")", department);
         jdbc.update("delete from project where department_id = ?", department);
     }
 
     @Test
     void persistsIssuesAndDayWatermarkAndReplacesTheSameIssueAfterReopen_AC_007_2_BUG_511() {
-        when(tracker.issues(eq("APP"), any()))
-                .thenReturn(List.of(new Issue("APP-1", FIRST_QUESTION, LAST_QUESTION, "done", null, "test-reporter")));
+        when(tracker.issues(eq(appKey), any()))
+                .thenReturn(List.of(
+                        new Issue(appKey + "-1", FIRST_QUESTION, LAST_QUESTION, "done", null, "test-reporter")));
         run(FIRST_RUN);
-        verify(tracker, never()).issues(eq("PAUSED"), any());
-        assertThat(jdbc.queryForObject("select status from project where jira_project_key = 'PAUSED'", String.class))
+        verify(tracker, never()).issues(eq(pausedKey), any());
+        assertThat(jdbc.queryForObject(
+                        "select status from project where jira_project_key = ?", String.class, pausedKey))
                 .isEqualTo("REMOVED");
         assertThat(dashboard.findFreshness()).isEqualTo(new Freshness(FIRST_RUN, false));
         assertThat(dashboard.findCountedThrough()).hasValue(LocalDate.of(2026, 11, 4));
@@ -112,11 +123,11 @@ class DashboardReadModelIT {
         assertThat(jdbc.queryForObject("select reporter_account_id from dashboard_issue", String.class))
                 .isEqualTo("test-reporter");
 
-        when(tracker.issues("APP", FIRST_RUN))
-                .thenReturn(List.of(
-                        new Issue("APP-1", FIRST_QUESTION, LAST_QUESTION, "in-progress", NEXT_RUN, "test-reporter")));
+        when(tracker.issues(appKey, FIRST_RUN))
+                .thenReturn(List.of(new Issue(
+                        appKey + "-1", FIRST_QUESTION, LAST_QUESTION, "in-progress", NEXT_RUN, "test-reporter")));
         run(NEXT_RUN);
-        verify(tracker).issues("APP", FIRST_RUN);
+        verify(tracker).issues(appKey, FIRST_RUN);
         assertThat(jdbc.queryForObject("select count(*) from dashboard_issue", Long.class))
                 .isEqualTo(1);
         assertThat(dashboard.findResolvedIssues(List.of(project), FIRST_QUESTION, NEXT_RUN))
@@ -138,16 +149,16 @@ class DashboardReadModelIT {
         message(session(unlinked), unlinked, FIRST_QUESTION, "NO_SOURCE", "HELPFUL");
         message(session(unlinked), unlinked, FIRST_QUESTION, "ANSWERED", null);
         message(session(unlinked), unlinked, FIRST_QUESTION, "GREETING", null);
-        when(tracker.issues(eq("APP"), any()))
+        when(tracker.issues(eq(appKey), any()))
                 .thenReturn(List.of(
                         new Issue(
-                                "APP-1",
+                                appKey + "-1",
                                 LAST_QUESTION.plusSeconds(3 * 86400),
                                 null,
                                 "in-progress",
                                 null,
                                 "linked-reporter"),
-                        new Issue("APP-2", LAST_QUESTION, null, "in-progress", null, "someone-else")));
+                        new Issue(appKey + "-2", LAST_QUESTION, null, "in-progress", null, "someone-else")));
 
         run(FIRST_RUN);
 
@@ -178,16 +189,17 @@ class DashboardReadModelIT {
 
     @Test
     void keepsFailedProjectRowsAndPublishesOnlyCompleteRefreshes_AC_007_8() {
-        UUID other = project("OPS", "ACTIVE");
-        when(tracker.issues(eq("APP"), any()))
-                .thenReturn(List.of(new Issue("APP-1", FIRST_QUESTION, LAST_QUESTION, "done", null, null)));
-        when(tracker.issues(eq("OPS"), any()))
-                .thenReturn(List.of(new Issue("OPS-1", FIRST_QUESTION, LAST_QUESTION, "done", null, null)));
+        UUID other = project(opsKey, "ACTIVE");
+        when(tracker.issues(eq(appKey), any()))
+                .thenReturn(List.of(new Issue(appKey + "-1", FIRST_QUESTION, LAST_QUESTION, "done", null, null)));
+        when(tracker.issues(eq(opsKey), any()))
+                .thenReturn(List.of(new Issue(opsKey + "-1", FIRST_QUESTION, LAST_QUESTION, "done", null, null)));
         run(FIRST_RUN);
 
-        when(tracker.issues("APP", FIRST_RUN)).thenThrow(new IllegalStateException("bad page"));
-        when(tracker.issues("OPS", FIRST_RUN))
-                .thenReturn(List.of(new Issue("OPS-1", FIRST_QUESTION, LAST_QUESTION, "in-progress", null, null)));
+        when(tracker.issues(appKey, FIRST_RUN)).thenThrow(new IllegalStateException("bad page"));
+        when(tracker.issues(opsKey, FIRST_RUN))
+                .thenReturn(
+                        List.of(new Issue(opsKey + "-1", FIRST_QUESTION, LAST_QUESTION, "in-progress", null, null)));
         run(NEXT_RUN);
 
         assertThat(dashboard.findFreshness()).isEqualTo(new Freshness(FIRST_RUN, true));
@@ -195,14 +207,14 @@ class DashboardReadModelIT {
                 .extracting(DashboardRepository.ResolvedIssue::projectId)
                 .containsExactlyInAnyOrder(project, other);
         assertThat(jdbc.queryForObject(
-                        "select resolved_at from dashboard_issue where issue_key = 'OPS-1'", Timestamp.class))
+                        "select resolved_at from dashboard_issue where issue_key = ?", Timestamp.class, opsKey + "-1"))
                 .isNull();
         assertThat(dashboard.findCountedThrough()).hasValue(LocalDate.of(2026, 11, 4));
-        doReturn(List.of()).when(tracker).issues("APP", FIRST_RUN);
-        when(tracker.issues("OPS", NEXT_RUN)).thenReturn(List.of());
+        doReturn(List.of()).when(tracker).issues(appKey, FIRST_RUN);
+        when(tracker.issues(opsKey, NEXT_RUN)).thenReturn(List.of());
         run(THIRD_RUN);
-        verify(tracker, times(2)).issues("APP", FIRST_RUN);
-        verify(tracker).issues("OPS", NEXT_RUN);
+        verify(tracker, times(2)).issues(appKey, FIRST_RUN);
+        verify(tracker).issues(opsKey, NEXT_RUN);
         assertThat(dashboard.findFreshness()).isEqualTo(new Freshness(THIRD_RUN, false));
         assertThat(dashboard.findResolvedIssues(List.of(project, other), FIRST_QUESTION, THIRD_RUN))
                 .extracting(DashboardRepository.ResolvedIssue::projectId)
@@ -211,8 +223,8 @@ class DashboardReadModelIT {
 
     @Test
     void rollsBackIssueWritesAndDayCountsOnWholeRunFailure_AC_007_8() {
-        when(tracker.issues(eq("APP"), any()))
-                .thenReturn(List.of(new Issue("APP-1", FIRST_QUESTION, LAST_QUESTION, "done", null, null)));
+        when(tracker.issues(eq(appKey), any()))
+                .thenReturn(List.of(new Issue(appKey + "-1", FIRST_QUESTION, LAST_QUESTION, "done", null, null)));
         var broken = new DashboardReadModelRepository(namedJdbc) {
             @Override
             public void countChatbotDay(LocalDate day, Instant start, Instant end) {
@@ -232,16 +244,16 @@ class DashboardReadModelIT {
 
     @Test
     void storesOnlyReadModelFieldsAndLogsNoReporterOrJiraBody_AC_007_9(CapturedOutput output) {
-        when(tracker.issues(eq("APP"), any()))
+        when(tracker.issues(eq(appKey), any()))
                 .thenReturn(List.of(
-                        new Issue("APP-1", FIRST_QUESTION, null, "in-progress", null, "private-reporter-value")));
+                        new Issue(appKey + "-1", FIRST_QUESTION, null, "in-progress", null, "private-reporter-value")));
         run(FIRST_RUN);
-        when(tracker.issues("APP", FIRST_RUN))
+        when(tracker.issues(appKey, FIRST_RUN))
                 .thenThrow(new RestClientResponseException(
                         "private Jira question", 503, "private status", null, null, null));
         run(NEXT_RUN);
         assertThat(output.getAll())
-                .contains("Dashboard Project APP failed with HTTP 503")
+                .contains("Dashboard Project " + appKey + " failed with HTTP 503")
                 .doesNotContain("private-reporter-value", "private Jira question", "private status");
         var columns = jdbc.queryForList("""
                 select column_name from information_schema.columns
