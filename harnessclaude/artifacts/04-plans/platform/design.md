@@ -1051,8 +1051,9 @@ Workspace with its Admin's consent (STORY-017). Tasks: iteration 2, Tasks 27–3
   backup and monitoring (Tasks 7–9, 12, 24, 25 pending). So the WP-11 parts of STORY-013 go into those tasks instead of
   new ones (D1).
 - No metrics: no Prometheus registry in `pom.xml`, `management.endpoints.web.exposure` = `health,info`, no Prometheus,
-  Alloy or Grafana; `realm-tsolve-ops.json` holds only the `tsolve-console` client. The worker runs the same image on
-  port 8080 on the stack network, so Prometheus can scrape it like the web process.
+  Alloy or Grafana; `realm-tsolve-ops.json` holds the `tsolve-console` and `grafana` clients (`grafana` since #434, in
+  the dev and the staging realm file). The worker runs the same image on port 8080 on the stack network, so Prometheus
+  can scrape it like the web process.
 - Ports owed by other modules, none in their specs yet (proposals given to the user on 06/12): `identity`
   `hasSignedIn`, `tsolve_active_users_24h`, the users sync metrics, the Grafana client review; `dashboard-audit`
   `TenantAuditLog`; `platform-console` `OperatorAuditTrail` and the dashboard link through
@@ -1151,12 +1152,14 @@ Caddy basic authentication until Task 33 (D5).
   (database + objects), last synchronisation age and result per `sync`. A metric not published yet shows "No data".
 - `GRAFANA_TENANT_DASHBOARD_URL` = `https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; the Console only
   replaces `{siteName}`.
-- Sign-in: generic OAuth against the realm `tsolve-ops`, client `grafana` (confidential; added to
-  `realm-tsolve-ops.json` by this task, reviewed by the identity owner, D6). `infra/monitoring/grafana-oauth.sh` builds
+- Sign-in: generic OAuth against the realm `tsolve-ops`, client `grafana` (confidential; it already exists (#434) in
+  `realm-tsolve-ops.json` and the staging realm file, so no realm file changes, D6). Its secret
+  `GRAFANA_OIDC_CLIENT_SECRET` is passed to `keycloak` and `grafana`. `infra/monitoring/grafana-oauth.sh` builds
   `role_attribute_path` from `PLATFORM_OPERATOR_EMAILS` at container start (`contains([...], email) && 'Viewer'`),
   with `role_attribute_strict = true` and `email_verified` required, so any other email gets no role and is refused;
-  login form and anonymous access off; the basic authentication removed. The Grafana admin account stays for
-  break-glass on the server only.
+  anonymous access off; login form off (`GRAFANA_DISABLE_LOGIN_FORM`, default true). The Caddy basic authentication
+  stays in this task; a follow-up PR removes it after the sign-in is seen working on staging (D5). The Grafana admin
+  account stays for break-glass on the server only.
 
 ### Tenant alerts (Task 34; AC-016.12 – AC-016.14)
 
@@ -1202,7 +1205,7 @@ leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says
 | D3 | The Registry user gets `pg_read_all_stats` and reads `pg_database_size` | The owner (migration) connection | User, 06/12 (3A); the user stays neither superuser nor `BYPASSRLS` |
 | D4 | Restore: the shell runs `restic`, `pg_restore`, the bucket copy; the `ops` profile runs the checks, the migration and the audit entries | All in Java with a PostgreSQL client in the backend image | User, 06/12 (4A) |
 | D5 | Grafana keeps the Caddy basic authentication from Task 25 until Task 33 replaces it | Grafana not public until Task 33 | User, 06/12 (5A) |
-| D6 | Task 33 adds the `grafana` client to `realm-tsolve-ops.json`; the identity owner reviews it | An `identity` task | User, 06/12 (6A) |
+| D6 | The `grafana` client of `realm-tsolve-ops.json` already exists (#434); Task 33 changes no realm file | An `identity` task | User, 06/12 (6A) |
 | D7 | Alert conditions are recording rules tested with `promtool test rules`; Grafana alerts fire on them | Grafana alerts only, checked by one live fire | User, 06/12 (7A), with one live fire per alert on staging as the final check |
 | D8 | WP-11 tasks in `iteration-2/tasks.md`, numbered from 27 | A new `iteration-3/` folder | User, 06/12 (8A) |
 | D9 | Lanes, priority and PR split as in `iteration-2/tasks.md` (WP-11 header) | — | User, 06/12 (9A) |
