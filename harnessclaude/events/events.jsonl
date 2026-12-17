@@ -3535,3 +3535,6 @@
 {"ts":"2026-12-17T18:05:20.798Z","type":"spec-approved","module":"ticket-repository","specHash":"e9ababcc41f552a3e803765c37ac4e2c1c51a7d1f87e3b51ec8974e26b891d4a"}
 {"ts":"2026-12-17T18:33:09.307Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"375fc26e3e6450dbb5a0de8b2b277c447a40b405"}
 {"ts":"2026-12-17T18:33:09.672Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T18:56:32.455Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-web","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T19:53:07.452Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"10576ce405089cd83e8843799dc4fa74b0cb8e54"}
+{"ts":"2026-12-17T19:53:08.087Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-web","from":"in-progress","to":"evaluating"}

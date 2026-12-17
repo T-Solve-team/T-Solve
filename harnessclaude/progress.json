@@ -356,15 +356,15 @@
         "solution-uses": "passing",
         "solution-uses-tracker": "passing",
         "update-resubmit-api": "evaluating",
-        "update-resubmit-web": "pending"
+        "update-resubmit-web": "evaluating"
       },
-      "lastUpdated": "2026-12-17T18:33:09.670Z",
+      "lastUpdated": "2026-12-17T19:53:08.084Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "375fc26e3e6450dbb5a0de8b2b277c447a40b405"
+        "default": "10576ce405089cd83e8843799dc4fa74b0cb8e54"
       }
     },
     "search": {
