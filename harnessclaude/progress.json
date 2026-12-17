@@ -261,10 +261,10 @@
         "jira-integration-admin-ui": "passing",
         "project-detail-readonly-ui": "passing",
         "project-settings-tab": "passing",
-        "project-retired-code-removal": "pending",
+        "project-retired-code-removal": "passing",
         "project-sync-metrics": "pending"
       },
-      "lastUpdated": "2026-12-17T12:04:24.956Z",
+      "lastUpdated": "2026-12-17T12:49:25.148Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -640,14 +640,14 @@
         "base-domain-host": "passing",
         "tenant-metrics-tag": "passing",
         "workspace-gauges": "passing",
-        "grafana-tenant-dashboard": "pending",
+        "grafana-tenant-dashboard": "passing",
         "tenant-alerts": "evaluating",
         "workspace-restore": "pending",
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing",
         "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-17T07:58:40.122Z",
+      "lastUpdated": "2026-12-17T14:39:25.141Z",
       "branch": "feat/platform",
       "repos": [
         "default"
