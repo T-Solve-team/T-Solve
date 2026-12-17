@@ -13,7 +13,6 @@ export function AccountSection({ session }: AccountSectionProps) {
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function handleLogOut() {
-    if (loggingOut) return;
     setLoggingOut(true);
     await signOut();
     await navigate(paths.login, { replace: true });
