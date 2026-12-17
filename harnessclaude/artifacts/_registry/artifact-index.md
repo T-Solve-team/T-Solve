@@ -405,6 +405,8 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-29-ops-operator-audit.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-29-ops-operator-audit-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-29-ops-operator-audit-test-report.md |
+| — | review | identity | fail | artifacts/06-evaluation/identity/quick-bug-509-jira-sync-audit-review.md |
+| — | test-report | identity | fail | artifacts/06-evaluation/identity/quick-bug-509-jira-sync-audit-test-report.md |
 | — | session-log | platform-console | passing | artifacts/05-implementation/platform-console/task-3-overview-counts.md |
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-3-console-overview-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-3-console-overview-test-report.md |
