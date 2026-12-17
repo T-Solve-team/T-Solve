@@ -39,9 +39,13 @@ class WebJobsConfigurationTest {
             .withBean(WorkspaceCatalog.class, () -> new FixedWorkspaceCatalog(Map.of(A, WorkspaceStatus.ACTIVE)))
             .withBean(ThreadLocalTenantContext.class, () -> new ThreadLocalTenantContext(id -> true));
 
-    @Test
-    void registersNothingWithoutTheFlag_BUG_342() {
-        staging.withPropertyValues(OUTBOX, JOBS).run(context -> {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void registersNothingWithoutTheFlagOrWithTheFullWorker_BUG_342(boolean fullWorker) {
+        var properties = fullWorker
+                ? new String[] {OUTBOX, WEB_JOBS, "tsolve.worker.enabled=true", JOBS}
+                : new String[] {OUTBOX, JOBS};
+        staging.withPropertyValues(properties).run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(WebJobQueue.class);
         });
@@ -69,11 +73,5 @@ class WebJobsConfigurationTest {
             // Refused before the Jobs database (jobs.invalid, unreachable) is touched.
             assertThatThrownBy(() -> jobs.enqueue("tracker.suggestion", A)).isInstanceOf(NoTenantException.class);
         });
-    }
-
-    @Test
-    void backsOffWhenTheFullWorkerIsEnabled_BUG_342() {
-        staging.withPropertyValues(OUTBOX, WEB_JOBS, "tsolve.worker.enabled=true", JOBS)
-                .run(context -> assertThat(context).doesNotHaveBean(WebJobQueue.class));
     }
 }
