@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -174,20 +174,35 @@ describe('UpdateSolutionButton', () => {
     ).toBeInTheDocument();
   });
 
-  it('AC-013.13 hides Update Solution when an open new version exists', async () => {
-    showTicket(
-      { authorId: TR_USER_ID, versions: versionsWithNewer('PENDING_REVIEW') },
-      { role: 'TICKET_RESOLVER' },
-    );
-
-    await screen.findByText('Client certificate expired', {}, TIMEOUT);
-    expect(screen.queryByRole('button', { name: 'Update Solution' })).not.toBeInTheDocument();
+  it('AC-013.13 hides Update Solution for every open new version status', async () => {
+    const open: TicketStatus[] = ['DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED'];
+    for (const newer of open) {
+      showTicket(
+        { authorId: TR_USER_ID, versions: versionsWithNewer(newer) },
+        { role: 'TICKET_RESOLVER' },
+      );
+      await screen.findByText('Client certificate expired', {}, TIMEOUT);
+      expect(screen.queryByRole('button', { name: 'Update Solution' })).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
-  it('AC-013.13 hides Update Solution when the Ticket is not in Needs update', async () => {
-    showTicket({ status: 'PUBLISHED', authorId: TR_USER_ID }, { role: 'TICKET_RESOLVER' });
-    await screen.findByText('Client certificate expired', {}, TIMEOUT);
-    expect(screen.queryByRole('button', { name: 'Update Solution' })).not.toBeInTheDocument();
+  it('AC-013.13 hides Update Solution for every status except Needs update', async () => {
+    const hidden: TicketStatus[] = [
+      'PUBLISHED',
+      'UNPUBLISHED',
+      'PENDING_REVIEW',
+      'REJECTED',
+      'DRAFT',
+      'CHANGES_REQUESTED',
+      'EXPIRED',
+    ];
+    for (const status of hidden) {
+      showTicket({ status, authorId: TR_USER_ID }, { role: 'TICKET_RESOLVER' });
+      await screen.findByText('Client certificate expired', {}, TIMEOUT);
+      expect(screen.queryByRole('button', { name: 'Update Solution' })).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it.each<[string, Partial<ReviewTicketDetail>, Role]>([
@@ -221,12 +236,16 @@ describe('UpdateSolutionButton', () => {
 
     renderApp(`/tickets/${OLD_ID}`, { role: 'PROJECT_MANAGER' });
     const button = await screen.findByRole('button', { name: 'Update Solution' }, TIMEOUT);
+    const toasts = () => document.querySelectorAll('.ant-message-notice').length;
+    const toastsBefore = toasts();
     await user.click(button);
     await waitFor(() => expect(calls).toBe(1));
-    // A 401 is left to the session handler: the button reports no message of its own.
-
+    // A 401 is left to the session handler: the button adds no message toast.
     await waitFor(() => expect(button).toBeEnabled());
+    expect(toasts()).toBe(toastsBefore);
+
     await user.click(button);
+    await waitFor(() => expect(calls).toBe(2));
 
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     await waitFor(() =>

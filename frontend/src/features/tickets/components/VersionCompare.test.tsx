@@ -189,16 +189,21 @@ describe('VersionList and VersionCompare', () => {
         params.ticketId === V2_ID && v2Fails ? problem(500, 'MSG06') : undefined,
       ),
     );
+    const retry = async () => {
+      const button = await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT);
+      await waitFor(() => expect(within(card).queryByText('Loading ...')).not.toBeInTheDocument());
+      await user.click(button);
+    };
     await chooseVersion(user, card, 'Base version', 'Version 2');
-    await user.click(await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT));
+    await retry();
     expect(await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT)).toBeEnabled();
     await chooseVersion(user, card, 'Base version', 'Version 1');
     await waitFor(() => expect(compare).toHaveTextContent('Old token expired'), TIMEOUT);
 
     await chooseVersion(user, card, 'Compared version', 'Version 2');
-    await user.click(await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT));
+    await retry();
     v2Fails = false;
-    await user.click(await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT));
+    await retry();
     await waitFor(() => expect(compare).toHaveTextContent('Signing key expired'), TIMEOUT);
 
     // A section that the compared version leaves empty shows a dash.

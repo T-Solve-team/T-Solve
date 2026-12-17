@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import type { ReviewTicketDetail, TicketDraftRequest } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
@@ -114,6 +114,13 @@ function makeDraftTicket(overrides: Partial<ReviewTicketDetail> = {}): ReviewTic
   };
 }
 
+/** Message toasts with `text`; they never expire in jsdom, so this only grows. */
+function toastsWith(text: string): number {
+  return Array.from(document.querySelectorAll('.ant-message-notice')).filter((toast) =>
+    toast.textContent?.includes(text),
+  ).length;
+}
+
 function openEditor(
   overrides: Partial<ReviewTicketDetail> = {},
   options: {
@@ -122,10 +129,10 @@ function openEditor(
     draftBody?: (draft: ReviewTicketDetail) => object;
     /** Answers the old Ticket's detail instead of the stored old Ticket (undefined = the stored one). */
     oldAnswer?: () => Response | undefined;
-    /** Milliseconds the abandon request takes, so a test can act while it is pending. */
-    abandonDelayMs?: number;
-    /** Milliseconds a save takes, so a test can act while it is pending. */
-    saveDelayMs?: number;
+    /** The abandon request waits for this promise, so a test can act while it is pending. */
+    holdAbandon?: Promise<void>;
+    /** A save waits for this promise, so a test can act while it is pending. */
+    holdSave?: Promise<void>;
   } = {},
 ) {
   let oldTicket = makeOldTicket();
@@ -144,7 +151,7 @@ function openEditor(
     }),
     http.put('*/api/v1/tickets/:ticketId/draft', async ({ request }) => {
       const body = (await request.json()) as TicketDraftRequest;
-      if (options.saveDelayMs) await delay(options.saveDelayMs);
+      await options.holdSave;
       savedBodies.push(body);
       draft = {
         ...draft,
@@ -171,7 +178,7 @@ function openEditor(
       return new HttpResponse(null, { status: 204 });
     }),
     http.delete('*/api/v1/tickets/:ticketId/draft', async () => {
-      if (options.abandonDelayMs) await delay(options.abandonDelayMs);
+      await options.holdAbandon;
       abandonedCount += 1;
       oldTicket = { ...oldTicket, status: 'NEEDS_UPDATE' };
       return new HttpResponse(null, { status: 204 });
@@ -190,7 +197,11 @@ function openEditor(
 describe('TicketDraftEditorPage', () => {
   it('AC-013.13 AC-013.14 renders the copied Draft fields and old reports, blocks an over-long title, saves without required sections, checks them on Submit and shows the Ticket as Pending review', async () => {
     const user = userEvent.setup();
-    const { router, savedBodies, getSubmittedCount } = openEditor({}, { saveDelayMs: 150 });
+    let releaseSave = () => {};
+    const holdSave = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    const { router, savedBodies, getSubmittedCount } = openEditor({}, { holdSave });
 
     const title = await screen.findByLabelText('Title', {}, TIMEOUT);
     expect(title).toHaveValue('VPN certificate renewal');
@@ -232,11 +243,10 @@ describe('TicketDraftEditorPage', () => {
     await user.clear(rootCause);
     await user.clear(title);
     await user.type(title, 'VPN certificate renewal v2');
-    await act(async () => {
-      save.click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      save.click();
-    });
+    await user.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    await user.click(save);
+    releaseSave();
 
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     await waitFor(() => expect(submit).toBeEnabled());
@@ -324,7 +334,7 @@ describe('TicketDraftEditorPage', () => {
     await idle();
     await user.click(save);
     await waitFor(() => expect(puts).toBe(2));
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(toastsWith(msg('MSG06'))).toBe(1));
 
     await idle();
     await user.click(submit);
@@ -335,7 +345,7 @@ describe('TicketDraftEditorPage', () => {
     // The Draft is saved, then Submit answers 409 MSG06: a toast, and the editor stays.
     server.use(http.post('*/api/v1/tickets/:ticketId/submit', () => problem(409, 'MSG06')));
     await user.click(submit);
-    await waitFor(() => expect(screen.getAllByText(msg('MSG06'))).toHaveLength(2));
+    await waitFor(() => expect(toastsWith(msg('MSG06'))).toBe(2));
     expect(getSubmittedCount()).toBe(0);
     expect(savedBodies).toHaveLength(1);
     expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}/edit`);
@@ -348,7 +358,11 @@ describe('TicketDraftEditorPage', () => {
 
   it('AC-013.14 sends nothing when Abandon is cancelled, then abandons once after confirmation, keeps the dialog while it runs and returns to the old Ticket', async () => {
     const user = userEvent.setup();
-    const { router, getAbandonedCount } = openEditor({}, { abandonDelayMs: 200 });
+    let releaseAbandon = () => {};
+    const holdAbandon = new Promise<void>((resolve) => {
+      releaseAbandon = resolve;
+    });
+    const { router, getAbandonedCount } = openEditor({}, { holdAbandon });
 
     await user.click(await screen.findByRole('button', { name: 'Abandon' }, TIMEOUT));
     const cancelled = await screen.findByRole('dialog');
@@ -365,6 +379,13 @@ describe('TicketDraftEditorPage', () => {
       ok.click();
       ok.click();
     });
+    // While the request is held, Cancel and Escape leave the dialog open (antd ignores them).
+    await waitFor(() => expect(ok).toHaveClass('ant-btn-loading'));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    expect(dialog).not.toHaveClass('ant-zoom-leave');
+    expect(getAbandonedCount()).toBe(0);
+    releaseAbandon();
 
     await waitFor(() => expect(getAbandonedCount()).toBe(1));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/tickets/${OLD_ID}`));

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -18,6 +18,8 @@ function showTicket(
     role?: Role;
     nextStatus?: TicketStatus;
     reports?: TicketReport[];
+    /** The report request waits for this promise, so a test can act while it is pending. */
+    hold?: Promise<void>;
   } = {},
 ) {
   let currentStatus = status;
@@ -54,6 +56,7 @@ function showTicket(
     http.post('*/api/v1/tickets/:ticketId/reports', async ({ request }) => {
       const body = (await request.json()) as { reason: string };
       sent.push({ url: new URL(request.url).pathname, body });
+      await options.hold;
       currentStatus = options.nextStatus ?? 'NEEDS_UPDATE';
       currentReports = [
         {
@@ -73,7 +76,11 @@ function showTicket(
 describe('ReportOutdatedButton', () => {
   it('AC-012.7 sends nothing when cancelled, then validates the reason, sends the report and shows the Ticket in Needs update', async () => {
     const user = userEvent.setup();
-    const sent = showTicket('PUBLISHED');
+    let releaseReport = () => {};
+    const hold = new Promise<void>((resolve) => {
+      releaseReport = resolve;
+    });
+    const sent = showTicket('PUBLISHED', { hold });
 
     await user.click(
       await screen.findByRole('button', { name: 'Report outdated or wrong' }, TIMEOUT),
@@ -96,7 +103,22 @@ describe('ReportOutdatedButton', () => {
     expect(sent).toEqual([]);
 
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'API changed in v3');
-    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+    // Two clicks at the same time send one report.
+    const sendNow = within(dialog).getByRole('button', { name: 'Send' });
+    act(() => {
+      sendNow.click();
+      sendNow.click();
+    });
+
+    // While the report is pending, Cancel and Escape leave the dialog open (antd ignores them).
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    expect(dialog).not.toHaveClass('ant-zoom-leave');
+    releaseReport();
+    expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveValue(
+      'API changed in v3',
+    );
 
     expect(
       await screen.findByText('This Solution may be outdated or wrong', {}, TIMEOUT),
@@ -170,18 +192,22 @@ describe('ReportOutdatedButton', () => {
     const send = within(dialog).getByRole('button', { name: 'Send' });
 
     await user.click(send);
+    await waitFor(() => expect(calls).toBe(1));
     expect(
       await within(dialog).findByText(msg('MSG01', { field_name: 'Reason' })),
     ).toBeInTheDocument();
-    expect(calls).toBe(1);
-
-    // A 401 is left to the session handler: no message of the dialog's own, the dialog stays.
     await waitFor(() => expect(send).toBeEnabled());
+
+    // A 401 is left to the session handler: the dialog adds no message toast, the dialog stays.
+    const toasts = () => document.querySelectorAll('.ant-message-notice').length;
+    const toastsBefore = toasts();
     await user.click(send);
     await waitFor(() => expect(calls).toBe(2));
-
     await waitFor(() => expect(send).toBeEnabled());
+    expect(toasts()).toBe(toastsBefore);
+
     await user.click(send);
+    await waitFor(() => expect(calls).toBe(3));
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(
       await screen.findByText('This Solution may be outdated or wrong', {}, TIMEOUT),
@@ -191,11 +217,23 @@ describe('ReportOutdatedButton', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('AC-012.7 hides the button when the Ticket is not Published', async () => {
-    showTicket('UNPUBLISHED');
-    await screen.findByText('Refresh token', {}, TIMEOUT);
-    expect(
-      screen.queryByRole('button', { name: 'Report outdated or wrong' }),
-    ).not.toBeInTheDocument();
+  it('AC-012.7 hides the button for every status except Published', async () => {
+    const hidden: TicketStatus[] = [
+      'NEEDS_UPDATE',
+      'UNPUBLISHED',
+      'PENDING_REVIEW',
+      'REJECTED',
+      'DRAFT',
+      'CHANGES_REQUESTED',
+      'EXPIRED',
+    ];
+    for (const status of hidden) {
+      showTicket(status);
+      await screen.findByText('Refresh token', {}, TIMEOUT);
+      expect(
+        screen.queryByRole('button', { name: 'Report outdated or wrong' }),
+      ).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -113,19 +113,33 @@ describe('TicketPublicationActions', () => {
     expect(await screen.findByRole('button', { name: 'Unpublish' }, TIMEOUT)).toBeInTheDocument();
   });
 
-  it.each<[string, Parameters<typeof showTicket>]>([
-    ['a Ticket Resolver', ['PUBLISHED', { role: 'TICKET_RESOLVER' }]],
-    ['the Project Manager of another Project', ['PUBLISHED', { projectId: OTHER_PROJECT }]],
-    ['a Pending review ticket', ['PENDING_REVIEW', {}]],
-    [
-      'an Unpublished ticket with an open newer version (AC_009_2)',
-      ['UNPUBLISHED', { versions: [{ version: 2, status: 'DRAFT' }] }],
-    ],
-  ])('AC-009.8 AC-009.9 shows no button for %s', async (_case, args) => {
-    showTicket(...args);
-    await screen.findByText('Refresh token', {}, TIMEOUT);
-    expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Re-publish' })).not.toBeInTheDocument();
+  it('AC-009.8 AC-009.9 shows no button for a Ticket Resolver, another Project, other statuses or an open newer version', async () => {
+    const otherStatuses: TicketStatus[] = [
+      'NEEDS_UPDATE',
+      'PENDING_REVIEW',
+      'REJECTED',
+      'DRAFT',
+      'CHANGES_REQUESTED',
+      'EXPIRED',
+    ];
+    const openNewer: TicketStatus[] = ['DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED'];
+    const cases: Parameters<typeof showTicket>[] = [
+      ['PUBLISHED', { role: 'TICKET_RESOLVER' }],
+      ['PUBLISHED', { projectId: OTHER_PROJECT }],
+      ...otherStatuses.map((status): Parameters<typeof showTicket> => [status, {}]),
+      // AC_009_2: Re-publish is refused while a newer version is open.
+      ...openNewer.map((status): Parameters<typeof showTicket> => [
+        'UNPUBLISHED',
+        { versions: [{ version: 2, status }] },
+      ]),
+    ];
+    for (const args of cases) {
+      showTicket(...args);
+      await screen.findByText('Refresh token', {}, TIMEOUT);
+      expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Re-publish' })).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it('AC-009.10 shows the error and reloads the detail when the request is rejected', async () => {

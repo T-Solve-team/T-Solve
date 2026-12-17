@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import type { ReviewTicketDetail } from '@/shared/api';
@@ -39,19 +39,23 @@ function showTicket(overrides: Partial<ReviewTicketDetail> = {}) {
 
 describe('TicketDetailPage', () => {
   it('AC-008.8 AC-008.9 AC-011.6 shows Department, resolved date, a safe source link and the Solution scope, without a review due date when Published', async () => {
-    const sourceLink = 'https://example.test/ticket';
-    showTicket({ sourceLink, solutionScope: 'COMPANY' });
-    expect(await screen.findByText('Customer Support', {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByText(formatDate('2026-11-14'))).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: sourceLink });
-    expect(link).toHaveAttribute('href', sourceLink);
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(screen.getByText('Refresh token')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-    expect(screen.getByText('Solution scope').closest('tr')).toHaveTextContent('Whole company');
-    expect(screen.queryByText('Review due date')).not.toBeInTheDocument();
-    expect(screen.queryByText(formatDateTime(reviewDueDate))).not.toBeInTheDocument();
+    for (const sourceLink of ['https://example.test/ticket', 'http://example.test/ticket']) {
+      showTicket({ sourceLink, solutionScope: 'COMPANY' });
+      expect(
+        await screen.findByText('Customer Support', {}, { timeout: 5000 }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(formatDate('2026-11-14'))).toBeInTheDocument();
+      const link = screen.getByRole('link', { name: sourceLink });
+      expect(link).toHaveAttribute('href', sourceLink);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(screen.getByText('Refresh token')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+      expect(screen.getByText('Solution scope').closest('tr')).toHaveTextContent('Whole company');
+      expect(screen.queryByText('Review due date')).not.toBeInTheDocument();
+      expect(screen.queryByText(formatDateTime(reviewDueDate))).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it.each(['javascript:alert(1)', 'invalid'])(
