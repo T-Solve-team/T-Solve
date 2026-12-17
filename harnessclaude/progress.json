@@ -299,9 +299,15 @@
         "wiki-preview-file": "passing",
         "wiki-text-cleaning": "passing",
         "wiki-passage-cleaning": "passing",
-        "wiki-viewable-title": "passing"
+        "wiki-viewable-title": "passing",
+        "wiki-confluence-schema": "pending",
+        "wiki-confluence-client": "pending",
+        "wiki-confluence-link-api": "pending",
+        "wiki-confluence-sync": "pending",
+        "wiki-confluence-read-only": "pending",
+        "wiki-confluence-ui": "pending"
       },
-      "lastUpdated": "2026-12-15T11:55:57.225Z",
+      "lastUpdated": "2026-12-17T19:59:20.518Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
