@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import type { ReviewTicketDetail, TicketVersionSummary } from '@/shared/api';
+import { problem } from '@/shared/api/mocks';
 import { renderApp } from '@/test/render';
 
 const V1_ID = '00000000-0037-4000-8000-000000000201';
@@ -115,6 +116,25 @@ function mockChain(versions: TicketVersionSummary[]) {
   );
 }
 
+/** Picks `label` in the select named `name`; antd's role="option" nodes are hidden a11y copies, so click the visible item. */
+async function chooseVersion(
+  user: ReturnType<typeof userEvent.setup>,
+  card: HTMLElement,
+  name: string,
+  label: string,
+) {
+  await user.click(within(card).getByRole('combobox', { name }));
+  // A dropdown that was just closed stays in the DOM while it animates out; use the open one.
+  const option = await waitFor(() => {
+    const el = document.querySelector(
+      `.ant-select-dropdown:not(.ant-select-dropdown-hidden):not(.ant-slide-up-leave) .ant-select-item-option[title="${label}"]`,
+    );
+    if (!(el instanceof HTMLElement)) throw new Error(`no option ${label}`);
+    return el;
+  });
+  await user.click(option);
+}
+
 describe('VersionList and VersionCompare', () => {
   it('AC-013.15 lists versions and shows side-by-side Solution diff with changed text marked', async () => {
     const user = userEvent.setup();
@@ -149,17 +169,7 @@ describe('VersionList and VersionCompare', () => {
     );
 
     // Choosing Version 1 as the base version updates the side-by-side diff to v1 vs v3.
-    const baseSelect = within(card).getByRole('combobox', { name: 'Base version' });
-    await user.click(baseSelect);
-    // antd's role="option" nodes are hidden a11y copies; click the visible item (as MySolutionsSection.test does).
-    const option = await waitFor(() => {
-      const el = screen
-        .getAllByTitle('Version 1')
-        .find((e) => e.classList.contains('ant-select-item-option'));
-      if (!el) throw new Error('no option Version 1');
-      return el;
-    });
-    await user.click(option);
+    await chooseVersion(user, card, 'Base version', 'Version 1');
 
     await waitFor(() => {
       expect(compare).toHaveTextContent('Old token expired');
@@ -170,6 +180,34 @@ describe('VersionList and VersionCompare', () => {
     expect(removedAfter).toContain('Old');
     expect(removedAfter).toContain('token');
     expect(removedAfter).toContain('Refresh');
+
+    // A version that fails to load shows its error with Try again, on either side; retrying after it recovers
+    // shows the diff again.
+    let v2Fails = true;
+    server.use(
+      http.get('*/api/v1/tickets/:ticketId', ({ params }) =>
+        params.ticketId === V2_ID && v2Fails ? problem(500, 'MSG06') : undefined,
+      ),
+    );
+    await chooseVersion(user, card, 'Base version', 'Version 2');
+    await user.click(await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT));
+    expect(await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT)).toBeEnabled();
+    await chooseVersion(user, card, 'Base version', 'Version 1');
+    await waitFor(() => expect(compare).toHaveTextContent('Old token expired'), TIMEOUT);
+
+    await chooseVersion(user, card, 'Compared version', 'Version 2');
+    await user.click(await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT));
+    v2Fails = false;
+    await user.click(await within(card).findByRole('button', { name: 'Try again' }, TIMEOUT));
+    await waitFor(() => expect(compare).toHaveTextContent('Signing key expired'), TIMEOUT);
+
+    // A section that the compared version leaves empty shows a dash.
+    await chooseVersion(user, card, 'Base version', 'Version 2');
+    await chooseVersion(user, card, 'Compared version', 'Version 1');
+    await waitFor(() => expect(compare).toHaveTextContent('Refresh the auth token'), TIMEOUT);
+    expect(within(compare).getByText('Workaround').closest('.ant-flex')).toHaveTextContent(
+      'WorkaroundRe-login once—',
+    );
   });
 
   it('AC-013.15 hides the Versions section when only one version is visible', async () => {

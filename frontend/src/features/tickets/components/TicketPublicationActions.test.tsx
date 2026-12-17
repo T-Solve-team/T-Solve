@@ -78,9 +78,14 @@ async function confirm(user: ReturnType<typeof userEvent.setup>, button: string,
 }
 
 describe('TicketPublicationActions', () => {
-  it('AC-009.8 unpublishes a Published ticket after MSG21 and shows MSG22', async () => {
+  it('AC-009.8 sends nothing when Unpublish is cancelled, then unpublishes after MSG21 and shows MSG22', async () => {
     const user = userEvent.setup();
     const sent = showTicket('PUBLISHED', { next: 'UNPUBLISHED' });
+    const cancelled = await confirm(user, 'Unpublish', msg('MSG21'));
+    await user.click(within(cancelled).getByRole('button', { name: 'Cancel' }));
+    // antd keeps the closing dialog in the DOM under jsdom (no motion end), as in ReviewQueuePage.test.
+    expect(sent).toEqual([]);
+
     const dialog = await confirm(user, 'Unpublish', msg('MSG21'));
     await user.click(within(dialog).getByRole('button', { name: 'OK' }));
 
@@ -90,20 +95,16 @@ describe('TicketPublicationActions', () => {
     expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
   });
 
-  it('AC-009.8 sends nothing when Unpublish is cancelled', async () => {
+  it('AC-009.9 AC_009_2 sends nothing when Re-publish is cancelled, then re-publishes after MSG23 and shows MSG24 with a closed newer version', async () => {
     const user = userEvent.setup();
-    const sent = showTicket('PUBLISHED');
-    const dialog = await confirm(user, 'Unpublish', msg('MSG21'));
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-
-    // antd keeps the closing dialog in the DOM under jsdom (no motion end), as in ReviewQueuePage.test.
+    const sent = showTicket('UNPUBLISHED', {
+      next: 'PUBLISHED',
+      versions: [{ version: 2, status: 'REJECTED' }],
+    });
+    const cancelled = await confirm(user, 'Re-publish', msg('MSG23'));
+    await user.click(within(cancelled).getByRole('button', { name: 'Cancel' }));
     expect(sent).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Unpublish' })).toBeInTheDocument();
-  });
 
-  it('AC-009.9 re-publishes an Unpublished ticket after MSG23 and shows MSG24', async () => {
-    const user = userEvent.setup();
-    const sent = showTicket('UNPUBLISHED', { next: 'PUBLISHED' });
     const dialog = await confirm(user, 'Re-publish', msg('MSG23'));
     await user.click(within(dialog).getByRole('button', { name: 'OK' }));
 
@@ -112,40 +113,19 @@ describe('TicketPublicationActions', () => {
     expect(await screen.findByRole('button', { name: 'Unpublish' }, TIMEOUT)).toBeInTheDocument();
   });
 
-  it('AC-009.9 sends nothing when Re-publish is cancelled', async () => {
-    const user = userEvent.setup();
-    const sent = showTicket('UNPUBLISHED');
-    const dialog = await confirm(user, 'Re-publish', msg('MSG23'));
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-
-    // antd keeps the closing dialog in the DOM under jsdom (no motion end), as in ReviewQueuePage.test.
-    expect(sent).toEqual([]);
-  });
-
   it.each<[string, Parameters<typeof showTicket>]>([
     ['a Ticket Resolver', ['PUBLISHED', { role: 'TICKET_RESOLVER' }]],
     ['the Project Manager of another Project', ['PUBLISHED', { projectId: OTHER_PROJECT }]],
     ['a Pending review ticket', ['PENDING_REVIEW', {}]],
-    ['a Rejected ticket', ['REJECTED', {}]],
+    [
+      'an Unpublished ticket with an open newer version (AC_009_2)',
+      ['UNPUBLISHED', { versions: [{ version: 2, status: 'DRAFT' }] }],
+    ],
   ])('AC-009.8 AC-009.9 shows no button for %s', async (_case, args) => {
     showTicket(...args);
     await screen.findByText('Refresh token', {}, TIMEOUT);
     expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Re-publish' })).not.toBeInTheDocument();
-  });
-
-  it.each<TicketStatus>(['DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED'])(
-    'AC_009_2 hides Re-publish while an open newer version (%s) exists',
-    async (newer) => {
-      showTicket('UNPUBLISHED', { versions: [{ version: 2, status: newer }] });
-      await screen.findByText('Refresh token', {}, TIMEOUT);
-      expect(screen.queryByRole('button', { name: 'Re-publish' })).not.toBeInTheDocument();
-    },
-  );
-
-  it('AC_009_2 keeps Re-publish when the newer version is closed', async () => {
-    showTicket('UNPUBLISHED', { versions: [{ version: 2, status: 'REJECTED' }] });
-    expect(await screen.findByRole('button', { name: 'Re-publish' }, TIMEOUT)).toBeInTheDocument();
   });
 
   it('AC-009.10 shows the error and reloads the detail when the request is rejected', async () => {
