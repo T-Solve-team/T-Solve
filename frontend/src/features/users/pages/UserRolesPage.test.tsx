@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -51,17 +51,6 @@ describe('User Detail roles and assignments', () => {
     expect((await getUserDetail(account(3))).roles).toContain('ADMIN');
   });
 
-  it('AC-014.2 lets the Admin edit the Department of a manual Account but not its derived roles', async () => {
-    renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
-    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    const form = within(screen.getByRole('form', { name: 'User roles' }));
-    expect(screen.queryByText('From Jira')).not.toBeInTheDocument();
-    expect(form.getByRole('combobox', { name: 'Department' })).toBeEnabled();
-    expect(form.getByRole('checkbox', { name: 'Project Manager' })).toBeDisabled();
-    expect(form.getByRole('checkbox', { name: 'Ticket Resolver' })).toBeDisabled();
-    expect(form.getByRole('checkbox', { name: 'Admin' })).toBeEnabled();
-  });
-
   it('AC-014.3 shows the conflict, hand-over and removal marks on User Detail', async () => {
     const target = makeJira(11);
     target.departmentConflict = true;
@@ -75,24 +64,19 @@ describe('User Detail roles and assignments', () => {
     }
   });
 
-  it('AC-014.3 shows no mark for an Account without a conflict, hand-over or removal', async () => {
-    renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
+  it('AC-014.2 AC-014.3 AC-014.4 AC-014.5 labels a manual Account "Added by hand" with an editable Department and no marks, then shows the synchronised fields read-only after a sync takeover', async () => {
+    const { queryClient } = renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
+    const form = within(screen.getByRole('form', { name: 'User roles' }));
+    expect(screen.queryByText('From Jira')).not.toBeInTheDocument();
+    expect(form.getByRole('combobox', { name: 'Department' })).toBeEnabled();
+    expect(form.getByRole('checkbox', { name: 'Project Manager' })).toBeDisabled();
+    expect(form.getByRole('checkbox', { name: 'Ticket Resolver' })).toBeDisabled();
+    expect(form.getByRole('checkbox', { name: 'Admin' })).toBeEnabled();
     for (const mark of ['Department conflict', 'Hand-over open', 'Removed from Jira']) {
       expect(screen.queryByText(mark)).not.toBeInTheDocument();
     }
-  });
-
-  it('AC-014.4 labels a manual Account "Added by hand" on User Detail', async () => {
-    renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
-    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
     expect(screen.getByText('Added by hand')).toBeInTheDocument();
-  });
-
-  it('AC-014.5 shows the synchronised fields read-only after a sync takeover', async () => {
-    const { queryClient } = renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
-    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    expect(screen.getByRole('combobox', { name: 'Department' })).toBeEnabled();
     makeJira(2);
     await act(async () => {
       await queryClient.refetchQueries({ queryKey: getGetUserDetailQueryKey(account(2)) });
@@ -136,6 +120,32 @@ describe('User Detail roles and assignments', () => {
     expect(screen.getByRole('combobox', { name: 'Department' })).toBeInTheDocument();
     expect(screen.getAllByText('IT Knowledge').length).toBeGreaterThan(0);
     expect(screen.getByRole('combobox', { name: 'Spaces' })).toBeInTheDocument();
+  });
+
+  it('AC-007.1 retries failed Department and Space lookups before the edit form and shows an empty state when they list nothing', async () => {
+    let departmentsFail = true;
+    let optionsFail = true;
+    server.use(
+      http.get('*/api/v1/users/departments', () =>
+        departmentsFail ? problem(500) : HttpResponse.json([]),
+      ),
+      // A different message tells the two failures apart.
+      http.get('*/api/v1/users/creation-options', () =>
+        optionsFail
+          ? problem(500, 'MSG04')
+          : HttpResponse.json({ companyDomain: 'company.example', spaces: [] }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(`/users/${account(3)}`, { role: 'ADMIN' });
+    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG06'));
+    departmentsFail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(msg('MSG04')));
+    optionsFail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    const form = within(await screen.findByRole('form', { name: 'User roles' }));
+    expect(form.getAllByText(msg('MSG04'))).toHaveLength(2);
   });
 
   it('AC-007.2 saves a valid UUID Department retaining Employee', async () => {
@@ -290,7 +300,12 @@ describe('User Detail roles and assignments', () => {
     expect((await getUserDetail(account(3))).roles).toContain('KNOWLEDGE_MANAGER');
     expect(queryClient.isMutating()).toBe(0);
     server.resetHandlers();
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    // Two clicks before React re-renders: the second one must not start a second lookup.
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    act(() => {
+      retry.click();
+      retry.click();
+    });
     const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
     expect(
       await within(dialog).findByRole('combobox', { name: 'IT Knowledge' }),
@@ -315,40 +330,37 @@ describe('User Detail roles and assignments', () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
-  it('AC-007.3 / AC-009.2 hands over a Space successfully when removing Knowledge Manager', async () => {
-    const user = userEvent.setup();
-    const { queryClient } = renderApp(`/users/${account(3)}`, { role: 'ADMIN' });
-    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    await user.click(screen.getByRole('checkbox', { name: 'Knowledge Manager' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
-    await user.click(await within(dialog).findByRole('combobox', { name: 'IT Knowledge' }));
-    await user.click(await screen.findByRole('option', { name: /Võ Thanh Tâm/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    const after = await getUserDetail(account(3));
-    expect(after.roles).not.toContain('KNOWLEDGE_MANAGER');
-    expect(after.managedSpaces).toEqual([]);
-    expect((await getUserDetail(account(7))).managedSpaces.map((space) => space.name)).toContain(
-      'IT Knowledge',
-    );
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-  });
-
-  it('AC-009.2 / AC-009.6 preserves roles and Space ownership on cancellation and retries failed handover', async () => {
+  it('AC-007.3 AC-009.2 AC-009.6 preserves roles and Space ownership on cancellation, retries a failed handover and hands the Space over once', async () => {
+    const target = store.users.find((item) => item.id === account(3));
+    if (!target) throw new Error('Missing fixture');
+    // An Account without a name is shown by its email.
+    target.fullName = null;
     const user = userEvent.setup();
     const { queryClient } = renderApp(`/users/${account(3)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
     await user.click(screen.getByRole('checkbox', { name: 'Knowledge Manager' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     let dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
+    expect(dialog).toHaveTextContent(target.email);
     await within(dialog).findByRole('combobox', { name: 'IT Knowledge' });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect((await getUserDetail(account(3))).roles).toContain('KNOWLEDGE_MANAGER');
     expect(store.spaceHistory).toEqual([]);
     let fails = true;
-    server.use(http.put('*/api/v1/users/:userId', () => (fails ? problem(500) : undefined)));
+    let calls = 0;
+    let finish: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    server.use(
+      http.put('*/api/v1/users/:userId', async () => {
+        calls++;
+        if (fails) return problem(500);
+        await pending;
+        return undefined;
+      }),
+    );
     await user.click(screen.getByRole('button', { name: 'Save' }));
     dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
     await user.click(await within(dialog).findByRole('combobox', { name: 'IT Knowledge' }));
@@ -359,10 +371,26 @@ describe('User Detail roles and assignments', () => {
     expect(store.spaceHistory).toEqual([]);
     expect((await getUserDetail(account(3))).roles).toContain('KNOWLEDGE_MANAGER');
     fails = false;
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    try {
+      await user.dblClick(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(calls).toBe(2));
+      // Escape cannot close the popup while the request runs.
+      fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape', keyCode: 27 });
+      expect(
+        screen.getByRole('dialog', { name: 'Hand Over Responsibilities' }),
+      ).toBeInTheDocument();
+    } finally {
+      finish?.();
+    }
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect((await getUserDetail(account(3))).roles).not.toContain('KNOWLEDGE_MANAGER');
+    expect(calls).toBe(2);
+    const after = await getUserDetail(account(3));
+    expect(after.roles).not.toContain('KNOWLEDGE_MANAGER');
+    expect(after.managedSpaces).toEqual([]);
     expect(store.spaceHistory).toHaveLength(1);
+    expect((await getUserDetail(account(7))).managedSpaces.map((space) => space.name)).toContain(
+      'IT Knowledge',
+    );
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
@@ -425,7 +453,7 @@ describe('User Detail roles and assignments', () => {
     expect((await getUserDetail(account(3))).roles).toContain('KNOWLEDGE_MANAGER');
   });
 
-  it('AC-007.7 disables role controls and sends one update while saving (BUG-028)', async () => {
+  it('AC-007.7 disables role controls, sends one update while saving, retains edits on a failed save and resets only on Cancel (BUG-028)', async () => {
     let finish: (() => void) | undefined;
     let calls = 0;
     const pending = new Promise<void>((resolve) => {
@@ -445,7 +473,10 @@ describe('User Detail roles and assignments', () => {
     await user.click(admin);
     const save = screen.getByRole('button', { name: 'Save' });
     try {
-      await user.dblClick(save);
+      // Two submits before React re-renders: the second one must not send a second update.
+      const form = screen.getByRole('form', { name: 'User roles' });
+      fireEvent.submit(form);
+      fireEvent.submit(form);
       await waitFor(() => expect(save).toBeDisabled());
       expect(calls).toBe(1);
       expect(save).toHaveAccessibleName('Save');
@@ -456,19 +487,8 @@ describe('User Detail roles and assignments', () => {
     }
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     await waitFor(() => expect(save).toBeEnabled());
+    // A failed save retains the edits; only Cancel resets them.
     expect(admin).toBeChecked();
-  });
-
-  it('AC-007.7 retains edits on a failed save, permits retry and resets only on Cancel', async () => {
-    server.use(http.put('*/api/v1/users/:userId', () => problem(500)));
-    const user = userEvent.setup();
-    renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
-    await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    await user.click(screen.getByRole('checkbox', { name: 'Admin' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Admin' })).toBeChecked();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Admin' })).not.toBeChecked());
   });
