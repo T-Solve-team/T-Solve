@@ -21,9 +21,9 @@ import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
 
 /**
- * The operations runner of the {@code ops} profile (STORY-013): {@code create}, {@code suspend} and {@code reactivate}
- * and nothing else. It prints the address or the rule that refused, never a password or an email, and asks for exactly
- * one exit code.
+ * The operations runner of the {@code ops} profile (STORY-013): {@code create}, {@code suspend}, {@code reactivate} and
+ * {@code resend-invitation} and nothing else. It prints the address or the rule that refused, never a password or an
+ * email, and asks for exactly one exit code.
  */
 @Component
 @Profile("ops")
@@ -38,9 +38,11 @@ public class OpsRunner implements ApplicationRunner {
     private static final Map<String, List<String>> OPTIONS = Map.of(
             "create", List.of(SITE, ADMIN_EMAIL, GOOGLE_DOMAIN, COMPANY_NAME),
             "suspend", List.of(SITE),
-            "reactivate", List.of(SITE));
+            "reactivate", List.of(SITE),
+            "resend-invitation", List.of(SITE));
     private static final String USAGE = "Usage: create --site <name> --admin-email <email> --google-domain <domain> "
-            + "--company-name <name> | suspend --site <name> | reactivate --site <name>";
+            + "--company-name <name> | suspend --site <name> | reactivate --site <name> "
+            + "| resend-invitation --site <name>";
     private static final int EXIT_FAILED = 1;
     private static final int EXIT_USAGE = 2;
 
@@ -89,26 +91,38 @@ public class OpsRunner implements ApplicationRunner {
                     provisioning.suspend(options.get(SITE));
                     LOG.info("Workspace suspended.");
                 }
-                default -> {
+                case "reactivate" -> {
                     if (!options.containsKey(SITE)) {
                         return usage();
                     }
                     provisioning.reactivate(options.get(SITE));
                     LOG.info("Workspace reactivated.");
                 }
+                case "resend-invitation" -> {
+                    if (!options.containsKey(SITE)) {
+                        return usage();
+                    }
+                    provisioning.resendFirstAdminInvitation(options.get(SITE));
+                    LOG.info("Invitation queued.");
+                }
+                default -> {
+                    return usage();
+                }
             }
             return 0;
         } catch (WorkspaceRuleException refusal) {
             LOG.error("Refused: {}{}", refusal.getRule(), undoNote(refusal, ""));
-        } catch (IllegalStateException failure) {
-            // Only the step: the message and cause of a failed step can name an email or a connection.
-            Matcher step = STEP.matcher(String.valueOf(failure.getMessage()));
-            LOG.error(
-                    "Provisioning failed at step {}.{}",
-                    step.find() ? step.group(1) : "unknown",
-                    undoNote(failure, " Everything was undone."));
         } catch (RuntimeException failure) {
-            LOG.error("The command failed: {}", failure.getClass().getSimpleName());
+            if (failure instanceof IllegalStateException && "create".equals(command)) {
+                // Only the step: the message and cause of a failed step can name an email or a connection.
+                Matcher step = STEP.matcher(String.valueOf(failure.getMessage()));
+                LOG.error(
+                        "Provisioning failed at step {}.{}",
+                        step.find() ? step.group(1) : "unknown",
+                        undoNote(failure, " Everything was undone."));
+            } else {
+                LOG.error("The command failed: {}", failure.getClass().getSimpleName());
+            }
         }
         return EXIT_FAILED;
     }

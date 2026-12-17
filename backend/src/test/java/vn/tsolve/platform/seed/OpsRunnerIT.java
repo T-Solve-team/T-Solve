@@ -414,12 +414,104 @@ class OpsRunnerIT {
                         "no Workspace"));
     }
 
+    // --- resend the first-Admin invitation ------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("AC-013.27 AC-013.13 edge 62 edge 96 resend-invitation exits 0 and queues one job per run")
+    void resendInvitationExitsZeroAndQueuesOneJobPerRun_AC_013_27_AC_013_13_edge_62_edge_96(CapturedOutput output)
+            throws Exception {
+        UUID workspaceId = seed("acme", WorkspaceStatus.ACTIVE, "admin@acme.test", "acme.test");
+        UUID accountId = UUID.randomUUID();
+        context.getBean(RegistryRepository.class).updateFirstAdminAccountId(workspaceId, accountId);
+        Map<String, Object> rowBefore = fullRegistryRowOf("acme");
+        long jobsBefore = jobsCount();
+
+        for (int run = 1; run <= 2; run++) {
+            int printedBefore = output.getAll().length();
+
+            assertThat(ops("resend-invitation", "--site", "acme")).isZero();
+
+            assertThat(output.getAll().substring(printedBefore))
+                    .containsIgnoringCase("invitation queued")
+                    .doesNotContainIgnoringCase("admin@acme.test");
+            assertThat(jobsCount()).isEqualTo(jobsBefore + run);
+        }
+
+        List<Map<String, Object>> jobs = jobsJdbc()
+                .queryForList(
+                        "select state, jobasjson from jobrunr_jobs where jobasjson like ?", "%" + workspaceId + "%");
+        assertThat(jobs).hasSize(2).allSatisfy(job -> {
+            assertThat(job.get("state")).isEqualTo("ENQUEUED");
+            assertThat((String) job.get("jobasjson"))
+                    .contains(accountId.toString())
+                    .doesNotContainIgnoringCase("admin@acme.test");
+        });
+        assertThat(fullRegistryRowOf("acme")).isEqualTo(rowBefore);
+        assertThat(ADMIN.asked).containsOnly(new SignInQuestion(workspaceId, accountId));
+        assertThat(ADMIN.emails).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("resendRefusals")
+    @DisplayName("AC-013.28 each resend refusal exits non-zero, says why and queues nothing")
+    void resendRefusalsExitNonZeroAndQueueNothing_AC_013_28(
+            String label,
+            boolean recordedAdmin,
+            boolean signedIn,
+            String site,
+            String messageFragment,
+            CapturedOutput output)
+            throws Exception {
+        UUID workspaceId = seed("acme", WorkspaceStatus.ACTIVE, "admin@acme.test", "acme.test");
+        if (recordedAdmin) {
+            context.getBean(RegistryRepository.class).updateFirstAdminAccountId(workspaceId, UUID.randomUUID());
+        }
+        ADMIN.signedIn = signedIn;
+        long jobsBefore = jobsCount();
+        int printedBefore = output.getAll().length();
+
+        int exit = ops("resend-invitation", "--site", site);
+
+        assertThat(exit).isEqualTo(1);
+        assertThat(output.getAll().substring(printedBefore))
+                .containsIgnoringCase(messageFragment)
+                .doesNotContainIgnoringCase("admin@acme.test");
+        assertThat(jobsCount()).isEqualTo(jobsBefore);
+    }
+
+    @Test
+    @DisplayName("BUG-508 AC-013.28 a resend that fails with IllegalStateException is not reported as a create step")
+    void aFailedResendDoesNotSayProvisioningFailed_BUG_508(CapturedOutput output) throws Exception {
+        UUID workspaceId = seed("acme", WorkspaceStatus.ACTIVE, "admin@acme.test", "acme.test");
+        context.getBean(RegistryRepository.class).updateFirstAdminAccountId(workspaceId, UUID.randomUUID());
+        ADMIN.signInFailure = new IllegalStateException("no such Account in the Workspace (test)");
+        long jobsBefore = jobsCount();
+        int printedBefore = output.getAll().length();
+
+        int exit = ops("resend-invitation", "--site", "acme");
+
+        assertThat(exit).isEqualTo(1);
+        assertThat(output.getAll().substring(printedBefore))
+                .contains("The command failed: IllegalStateException")
+                .doesNotContain("Provisioning failed")
+                .doesNotContain("Everything was undone")
+                .doesNotContain("no such Account");
+        assertThat(jobsCount()).isEqualTo(jobsBefore);
+    }
+
+    static Stream<Arguments> resendRefusals() {
+        return Stream.of(
+                Arguments.of("the first Admin has signed in", true, true, "acme", "already signed in"),
+                Arguments.of("unknown site", true, false, "nobody", "no Workspace"),
+                Arguments.of("no recorded first Admin", false, false, "acme", "no first Admin recorded"));
+    }
+
     // --- what the runner does not offer ---------------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("notOffered")
-    @DisplayName("AC-013.10 AC-013.1 no command deletes, renames or reads, and only the four options exist: the "
-            + "usage lists create, suspend and reactivate")
+    @DisplayName("AC-013.10 AC-013.1 AC-013.27 no command deletes, renames or reads, and only the four options exist: "
+            + "the usage lists create, suspend, reactivate and resend-invitation")
     void offersNoCommandThatDeletesRenamesOrReadsTenantData_AC_013_10_AC_013_1(
             String label, String[] args, CapturedOutput output) throws Exception {
         Set<String> databasesBefore = Set.copyOf(databaseNames());
@@ -435,10 +527,11 @@ class OpsRunnerIT {
                 .containsIgnoringCase("usage")
                 .contains("create")
                 .contains("suspend")
-                .contains("reactivate");
+                .contains("reactivate")
+                .contains("resend-invitation");
         if (args.length == 0) {
-            // With no command the usage is all that is printed: it offers nothing beyond the three commands.
-            assertThat(printed).doesNotContainPattern(Pattern.compile("\\b(delete|rename|drop|sql|read|resend)\\b"));
+            // With no command the usage is all that is printed: it offers nothing beyond the four commands.
+            assertThat(printed).doesNotContainPattern(Pattern.compile("\\b(delete|rename|drop|sql|read)\\b"));
         }
         assertNothingCreated(databasesBefore, jobsBefore);
         assertThat(WorkspaceProvisioning.class.getMethods())
@@ -453,6 +546,13 @@ class OpsRunnerIT {
                 Arguments.of("read", new String[] {"read", "--site", "taken"}),
                 Arguments.of("sql", new String[] {"sql", "--site", "taken"}),
                 Arguments.of("no command", new String[] {}),
+                Arguments.of("resend-invitation with no --site", new String[] {"resend-invitation"}),
+                Arguments.of(
+                        "resend-invitation with --admin-email",
+                        new String[] {"resend-invitation", "--site", "taken", "--admin-email", "x@y.test"}),
+                Arguments.of(
+                        "resend-invitation with --site twice",
+                        new String[] {"resend-invitation", "--site", "a", "--site", "b"}),
                 Arguments.of(
                         "create with an unknown option --domain",
                         withExtra(create("newco", "new@newco.test", "newco.test", "New Co"), "--domain", "x.test")),
@@ -607,6 +707,11 @@ class OpsRunnerIT {
                         site);
     }
 
+    private static Map<String, Object> fullRegistryRowOf(String site) {
+        return new JdbcTemplate(registryDataSource())
+                .queryForMap("select * from tenant_workspace where site_name = ?", site);
+    }
+
     private static List<String> databaseNames() {
         return names("SELECT datname FROM pg_database WHERE datname LIKE ? ORDER BY datname");
     }
@@ -636,10 +741,16 @@ class OpsRunnerIT {
 
         final List<String> emails = new CopyOnWriteArrayList<>();
         volatile RuntimeException failure;
+        final List<SignInQuestion> asked = new CopyOnWriteArrayList<>();
+        volatile boolean signedIn;
+        volatile RuntimeException signInFailure;
 
         void reset() {
             emails.clear();
             failure = null;
+            asked.clear();
+            signedIn = false;
+            signInFailure = null;
         }
 
         @Override
@@ -653,9 +764,15 @@ class OpsRunnerIT {
 
         @Override
         public boolean hasSignedIn(UUID workspaceId, UUID accountId) {
-            return false;
+            asked.add(new SignInQuestion(workspaceId, accountId));
+            if (signInFailure != null) {
+                throw signInFailure;
+            }
+            return signedIn;
         }
     }
+
+    record SignInQuestion(UUID workspaceId, UUID accountId) {}
 
     /** Records the two events the ops process publishes in its own context. */
     static final class EventRecorder {

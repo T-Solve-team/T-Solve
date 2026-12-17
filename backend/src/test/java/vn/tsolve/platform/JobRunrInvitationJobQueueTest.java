@@ -63,6 +63,25 @@ class JobRunrInvitationJobQueueTest {
     }
 
     @Test
+    @DisplayName("edge 96 AC-013.27 two calls for the same pair store two jobs, each with the Account id only")
+    void twoCallsForTheSamePairStoreTwoJobs_edge_96() {
+        TenantContext tenantContext = new ThreadLocalTenantContext(WORKSPACE_A::equals);
+        List<RecordedJob> recorded = new ArrayList<>();
+        WebJobQueue webJobQueue = (type, recordId) -> {
+            recorded.add(new RecordedJob(type, recordId, tenantContext.currentWorkspaceId()));
+            return UUID.randomUUID();
+        };
+        JobRunrInvitationJobQueue queue = new JobRunrInvitationJobQueue(webJobQueue, tenantContext);
+
+        queue.queueFirstAdminInvitation(WORKSPACE_A, ACCOUNT_1);
+        queue.queueFirstAdminInvitation(WORKSPACE_A, ACCOUNT_1);
+
+        RecordedJob job = new RecordedJob("platform.first-admin-invitation", ACCOUNT_1, Optional.of(WORKSPACE_A));
+        assertThat(recorded).containsExactly(job, job);
+        assertThat(tenantContext.currentWorkspaceId()).isEmpty();
+    }
+
+    @Test
     @DisplayName("AC-013.18 a WebJobQueue failure reaches the caller and the binding is released")
     void propagatesWebJobQueueFailureAndReleasesBinding_AC_013_18() {
         TenantContext tenantContext = new ThreadLocalTenantContext(WORKSPACE_A::equals);

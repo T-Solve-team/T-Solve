@@ -5,6 +5,7 @@
 #   infra/ops/workspace.sh create --site <name> --admin-email <email> --google-domain <domain> --company-name <name>
 #   infra/ops/workspace.sh suspend --site <name>
 #   infra/ops/workspace.sh reactivate --site <name>
+#   infra/ops/workspace.sh resend-invitation --site <name>
 #
 # Staging by default; locally set TSOLVE_COMPOSE_FILE and TSOLVE_ENV_FILE (infra/README.md). The image's HEALTHCHECK
 # is switched off for `ops` in both compose files.

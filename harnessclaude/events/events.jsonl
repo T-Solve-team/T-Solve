@@ -3481,3 +3481,6 @@
 {"ts":"2026-12-16T18:19:49.915Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T18:19:49.992Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-16T18:19:50.067Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T03:34:45.133Z","type":"feature-status","module":"platform","feature":"resend-invitation","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T03:34:45.413Z","type":"feature-status","module":"platform","feature":"resend-invitation","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T03:34:45.686Z","type":"feature-status","module":"platform","feature":"resend-invitation","from":"evaluating","to":"passing"}

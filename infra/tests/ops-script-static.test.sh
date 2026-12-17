@@ -385,7 +385,7 @@ fi
 check "edge 59 runbook lists and drops orphan databases" "${problems[@]+"${problems[@]}"}"
 
 problems=()
-for command in create suspend reactivate; do
+for command in create suspend reactivate resend-invitation; do
   grep -qE "workspace\.sh +$command\b" "$README" || problems+=("no 'workspace.sh $command' line")
 done
 grep -qE 'TSOLVE_COMPOSE_FILE="?[^ <]*docker-compose\.yml' "$README" ||
