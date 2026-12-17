@@ -3532,3 +3532,6 @@
 {"ts":"2026-12-17T19:59:20.468Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-sync","from":null,"to":"pending"}
 {"ts":"2026-12-17T19:59:20.493Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-read-only","from":null,"to":"pending"}
 {"ts":"2026-12-17T19:59:20.518Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-ui","from":null,"to":"pending"}
+{"ts":"2026-12-17T20:00:43.237Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-schema","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T20:43:22.887Z","type":"commit-recorded","module":"wiki","repo":"default","sha":"2aaf4e000403c9e7f4e96f9d5077d49c36e113c9"}
+{"ts":"2026-12-17T20:43:35.633Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-schema","from":"in-progress","to":"evaluating"}
