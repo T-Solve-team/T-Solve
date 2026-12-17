@@ -90,7 +90,7 @@ DETAIL=""
 for service in backend worker; do
   BLANKED="$(yq_of infra/compose.staging.yml ".services.$service.environment
     | to_entries | .[] | select(.value == \"\") | .key")"
-  for secret in GRAFANA_ADMIN_PASSWORD GRAFANA_BASIC_AUTH_HASH GRAFANA_ALERT_WEBHOOK_URL; do
+  for secret in GRAFANA_ADMIN_PASSWORD GRAFANA_BASIC_AUTH_HASH GRAFANA_ALERT_WEBHOOK_URL GRAFANA_OIDC_CLIENT_SECRET; do
     grep -qx "$secret" <<<"$BLANKED" || DETAIL+=" [$service: $secret is not set to \"\"]"
   done
 done
@@ -256,7 +256,7 @@ alloy_pg() { # alloy_pg MONITOR_USER MONITOR_PASSWORD
   local rendered
   rendered="$(env PG_MONITOR_USER="$1" PG_MONITOR_PASSWORD="$2" POSTGRES_PASSWORD=super-secret REDIS_PASSWORD=x \
     JOBS_DB_USER=x JOBS_DB_PASSWORD=x GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x \
-    TSOLVE_DOMAIN=tsolve.example \
+    TSOLVE_DOMAIN=tsolve.example GRAFANA_OIDC_CLIENT_SECRET=x \
     docker compose -f "$COMPOSE" config 2>&1)" || {
     echo "compose-failed: ${rendered:0:200}"
     return
@@ -559,7 +559,7 @@ fi
 COMPOSE_ERR="$(mktemp)"
 RENDERED_COMPOSE="$(env POSTGRES_PASSWORD=x REDIS_PASSWORD=x JOBS_DB_USER=x JOBS_DB_PASSWORD=x \
   GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x TSOLVE_DOMAIN=tsolve.example \
-  PG_MONITOR_USER= PG_MONITOR_PASSWORD= \
+  PG_MONITOR_USER= PG_MONITOR_PASSWORD= GRAFANA_OIDC_CLIENT_SECRET=x \
   docker compose -f "$COMPOSE" config 2>"$COMPOSE_ERR")" || {
   DETAIL+=" [docker compose config failed: $(head -c 200 "$COMPOSE_ERR")]"
   RENDERED_COMPOSE=""
@@ -894,7 +894,8 @@ prometheus_env() {
   rendered="$(env -u ALERT_STALE_SYNC_HOURS -u ALERT_JOBS_WAITING -u ALERT_JOBS_WAITING_MINUTES \
     -u TENANT_METRICS_INTERVAL_MINUTES POSTGRES_PASSWORD=x REDIS_PASSWORD=x JOBS_DB_USER=x JOBS_DB_PASSWORD=x \
     GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x TSOLVE_DOMAIN=tsolve.example \
-    PG_MONITOR_USER= PG_MONITOR_PASSWORD= "$@" docker compose -f "$COMPOSE" config 2>/dev/null)" || {
+    PG_MONITOR_USER= PG_MONITOR_PASSWORD= GRAFANA_OIDC_CLIENT_SECRET=x "$@" \
+    docker compose -f "$COMPOSE" config 2>/dev/null)" || {
     echo compose-failed
     return
   }
