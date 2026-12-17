@@ -3478,3 +3478,17 @@
 {"ts":"2026-12-16T14:16:06.732Z","type":"feature-status","module":"platform","feature":"ops-script","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T14:16:07.037Z","type":"feature-status","module":"platform","feature":"ops-script","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-16T14:16:07.430Z","type":"feature-status","module":"platform","feature":"ops-script","from":"evaluating","to":"passing"}
+{"ts":"2026-12-16T18:19:49.915Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T18:19:49.992Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T18:19:50.067Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T04:14:31.026Z","type":"feature-status","module":"platform","feature":"tenant-alerts","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T04:14:31.305Z","type":"feature-status","module":"platform","feature":"tenant-alerts","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T03:34:45.133Z","type":"feature-status","module":"platform","feature":"resend-invitation","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T03:34:45.413Z","type":"feature-status","module":"platform","feature":"resend-invitation","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T03:34:45.686Z","type":"feature-status","module":"platform","feature":"resend-invitation","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T04:17:03.304Z","type":"feature-status","module":"platform","feature":"tenant-alerts","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T04:17:05.761Z","type":"feature-status","module":"platform","feature":"tenant-alerts","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T07:58:00.908Z","type":"spec-approved","module":"platform","specHash":"be0343335709a8f1e3278f22101f3472c3cb9038525cc711f315d36986952a29"}
+{"ts":"2026-12-17T07:58:39.652Z","type":"feature-status","module":"platform","feature":"ops-operator-audit","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T07:58:39.889Z","type":"feature-status","module":"platform","feature":"ops-operator-audit","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T07:58:40.124Z","type":"feature-status","module":"platform","feature":"ops-operator-audit","from":"evaluating","to":"passing"}

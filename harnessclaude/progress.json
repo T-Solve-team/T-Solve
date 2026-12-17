@@ -354,9 +354,9 @@
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
-        "solution-uses-tracker": "pending"
+        "solution-uses-tracker": "passing"
       },
-      "lastUpdated": "2026-12-10T18:56:10.402Z",
+      "lastUpdated": "2026-12-16T18:19:50.065Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
@@ -635,19 +635,19 @@
         "startup-migrator": "passing",
         "provisioning-rules": "passing",
         "catalog-company-name": "passing",
-        "resend-invitation": "pending",
-        "ops-operator-audit": "pending",
+        "resend-invitation": "passing",
+        "ops-operator-audit": "passing",
         "base-domain-host": "passing",
         "tenant-metrics-tag": "passing",
         "workspace-gauges": "passing",
         "grafana-tenant-dashboard": "pending",
-        "tenant-alerts": "pending",
+        "tenant-alerts": "evaluating",
         "workspace-restore": "pending",
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing",
         "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-16T14:16:07.428Z",
+      "lastUpdated": "2026-12-17T07:58:40.122Z",
       "branch": "feat/platform",
       "repos": [
         "default"

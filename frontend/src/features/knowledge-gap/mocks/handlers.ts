@@ -215,9 +215,7 @@ export const handlers: HttpHandler[] = [
     const byId = new Map<string, KnowledgeGapDepartment>();
     const isKm = user.roles.includes('KNOWLEDGE_MANAGER');
     if (isKm) {
-      for (const department of MOCK_DEPARTMENTS) {
-        if (department.id) byId.set(department.id, { ...department });
-      }
+      for (const department of MOCK_DEPARTMENTS) byId.set(department.id, { ...department });
     }
     for (const project of user.projects) {
       if (project.roleInProject === 'PROJECT_MANAGER') {
@@ -244,10 +242,10 @@ export const handlers: HttpHandler[] = [
     const matches = MOCK_ASSIGNEES.filter(
       (assignee) =>
         !q ||
-        (assignee.fullName ?? '').toLowerCase().includes(q) ||
+        assignee.fullName.toLowerCase().includes(q) ||
         assignee.email.toLowerCase().includes(q),
     )
-      .sort((a, b) => (a.fullName ?? a.email).localeCompare(b.fullName ?? b.email))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName))
       .slice(0, 20)
       .map((assignee) => ({ ...assignee }));
     return getResponse([getSearchKnowledgeGapAssigneesMockHandler(matches)], request);
@@ -300,7 +298,7 @@ export const handlers: HttpHandler[] = [
       const assignee = MOCK_ASSIGNEES.find((item) => item.id === assigneeId);
       if (!assignee) return problem(400, 'MSG06');
 
-      gap.assignee = { id: assignee.id, name: assignee.fullName ?? assignee.email };
+      gap.assignee = { id: assignee.id, name: assignee.fullName };
       gap.dueDate = dueDate;
       gap.overdue = isOverdue(gap);
       return getResponse([getAssignKnowledgeGapMockHandler(toDetail(gap))], request);

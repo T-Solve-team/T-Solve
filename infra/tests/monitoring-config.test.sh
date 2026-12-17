@@ -175,7 +175,7 @@ if [[ ! -f "$ALERTS" ]]; then
 else
   DETAIL=""
   RECORDED=""
-  for file in "$RULES_DIR/infra.yml" "$RULES_DIR/services.yml"; do
+  for file in "$RULES_DIR/infra.yml" "$RULES_DIR/services.yml" "$RULES_DIR/tenant.yml"; do
     if [[ -f "$file" ]]; then
       RECORDED+="$(yq_of "$file" '.groups[].rules[] | .record')"$'\n'
     else
@@ -186,6 +186,8 @@ else
   RULES="$(yq_of "$ALERTS" '.groups[].rules[] | [.title, (.for // "0s"), .noDataState, (.labels.service // ""),
     ([.data[].model.expr | select(. != null)] | join(" ")), (.annotations.summary // "")] | join("|")')"
   EXPECTED="tsolve:redis_down tsolve:jobs_db_down tsolve:garage_down tsolve:backup_failed tsolve:redis_memory_high tsolve:service_down"
+  # KAN-525: the Workspace alerts name a Workspace, not a service, so they carry no labels.service
+  EXPECTED+=" tsolve:workspace_sync_stale tsolve:workspace_jobs_piling"
   for series in $EXPECTED; do
     grep -qx "$series" <<<"$RECORDED" || DETAIL+=" [no recording rule '$series' in $RULES_DIR]"
     LINE="$(awk -F'|' -v s="$series" '{ n = split($5, parts, /[^a-z_:]+/); for (i = 1; i <= n; i++) if (parts[i] == s) { print; exit } }' <<<"$RULES")"
@@ -201,7 +203,7 @@ else
       # the service name comes from the series, so the query keeps the label and the text prints it
       grep -qE 'by *\( *service *\)' <<<"$query" || DETAIL+=" [$title: the query does not keep the service label (by (service)): '$query']"
       grep -q 'labels.service' <<<"$summary" || DETAIL+=" [$title: the summary does not print \$labels.service: '$summary']"
-    else
+    elif [[ "$series" != tsolve:workspace_* ]]; then
       [[ -n "$service" ]] || DETAIL+=" [$title: no labels.service]"
     fi
   done
@@ -826,6 +828,235 @@ else
   ! grep -qF 'bob' <<<"$KC_LINES" || DETAIL+=" [keycloak entry leaked the encoded email (bob%40acme.example)]"
   ! grep -qF 'bob' <<<"$CADDY_LINES" || DETAIL+=" [caddy entry leaked the encoded email (bob%40acme.example)]"
 fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# ====================================================================================================================
+# KAN-525 Task 34: Workspace alerts (AC-016.12 to AC-016.14)
+# ====================================================================================================================
+TENANT_RULES="$RULES_DIR/tenant.yml"
+# The render script. Interface: `sh tenant-rules.sh <committed rules> <output rules>`, POSIX sh (it runs in the
+# Prometheus image), thresholds from the environment, warnings on stderr or stdout, exit 0.
+RENDER=infra/monitoring/tenant-rules.sh
+PROMETHEUS_IMAGE=prom/prometheus:v3.5.0
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.12 AC-016.13 Prometheus loads and mounts the tenant rules"
+DETAIL=""
+[[ -f "$TENANT_RULES" ]] || DETAIL+=" [$TENANT_RULES does not exist]"
+LOADED="$(yq_of "$PROMETHEUS" '.rule_files[]')"
+grep -qE '(^|/)tenant\.yml$' <<<"$LOADED" || DETAIL+=" [prometheus.yml rule_files lacks tenant.yml: '${LOADED//$'\n'/ }']"
+MOUNTS="$(yq_of "$COMPOSE" '.services.prometheus.volumes[]')"
+grep -qE '^\./monitoring/rules/tenant\.yml:' <<<"$MOUNTS" ||
+  DETAIL+=" [compose.monitoring.yml: prometheus does not mount ./monitoring/rules/tenant.yml]"
+grep -qE '^\./monitoring/tenant-rules\.sh:' <<<"$MOUNTS" ||
+  DETAIL+=" [compose.monitoring.yml: prometheus does not mount ./monitoring/tenant-rules.sh]"
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# tenant_alert_check TITLE SERIES LABEL...: the Grafana rule TITLE queries SERIES, keeps the labels and prints them.
+tenant_alert_check() {
+  local title="$1" series="$2" rule query summary label
+  shift 2
+  DETAIL=""
+  rule=".groups[].rules[] | select(.title == \"$title\")"
+  if [[ -z "$(yq_of "$ALERTS" "$rule | .title")" ]]; then
+    DETAIL+=" [no Grafana rule with the title '$title' in $ALERTS]"
+    return
+  fi
+  query="$(yq_of "$ALERTS" "$rule | .data[].model.expr | select(. != null)")"
+  summary="$(yq_of "$ALERTS" "$rule | .annotations.summary // \"\"")"
+  [[ "$query" == *"$series"* ]] || DETAIL+=" [no query on $series: '$query']"
+  ! grep -qE '(^|[^a-z_])count *(\(|by|without)' <<<"$query" ||
+    DETAIL+=" [the query counts the series, so the value is lost: '$query']"
+  for label in "$@"; do
+    if grep -qE '(^|[^a-z_])(sum|max|min|avg|group)([^a-z_]|$)' <<<"$query"; then
+      grep -qE "by *\([^)]*$label" <<<"$query" || DETAIL+=" [the query drops the label $label: '$query']"
+    fi
+    grep -qE "\\\$labels\.$label" <<<"$summary" || DETAIL+=" [the summary does not print \$labels.$label: '$summary']"
+  done
+  grep -qE '\$values?([^a-z]|$)' <<<"$summary" || DETAIL+=" [the summary does not print the value: '$summary']"
+}
+
+NAME='AC-016.12 the alert "Workspace not synchronising" names the site, the sync and the age'
+tenant_alert_check "Workspace not synchronising" tsolve:workspace_sync_stale workspace sync
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+NAME='AC-016.13 the alert "Workspace jobs piling up" names the site and the number'
+tenant_alert_check "Workspace jobs piling up" tsolve:workspace_jobs_piling workspace
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.12 AC-016.13 compose gives the thresholds defaults 24, 100, 15 and lets .env override them"
+DETAIL=""
+# prometheus_env [NAME=VALUE...]: "stale|jobs|minutes|interval" of the rendered prometheus environment
+prometheus_env() {
+  local rendered
+  rendered="$(env -u ALERT_STALE_SYNC_HOURS -u ALERT_JOBS_WAITING -u ALERT_JOBS_WAITING_MINUTES \
+    -u TENANT_METRICS_INTERVAL_MINUTES POSTGRES_PASSWORD=x REDIS_PASSWORD=x JOBS_DB_USER=x JOBS_DB_PASSWORD=x \
+    GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x TSOLVE_DOMAIN=tsolve.example \
+    PG_MONITOR_USER= PG_MONITOR_PASSWORD= "$@" docker compose -f "$COMPOSE" config 2>/dev/null)" || {
+    echo compose-failed
+    return
+  }
+  printf '%s\n' "$rendered" | docker run --rm -i "$YQ_IMAGE" '.services.prometheus.environment as $e
+    | [$e.ALERT_STALE_SYNC_HOURS // "unset", $e.ALERT_JOBS_WAITING // "unset",
+       $e.ALERT_JOBS_WAITING_MINUTES // "unset", $e.TENANT_METRICS_INTERVAL_MINUTES // "unset"] | join("|")' |
+    tr -d '\r'
+}
+GOT="$(prometheus_env)"
+[[ "$GOT" == "24|100|15|"* ]] || DETAIL+=" [all unset: expected '24|100|15|...', got '$GOT']"
+GOT="$(prometheus_env ALERT_STALE_SYNC_HOURS=1 ALERT_JOBS_WAITING=5 ALERT_JOBS_WAITING_MINUTES=20 \
+  TENANT_METRICS_INTERVAL_MINUTES=7)"
+[[ "$GOT" == "1|5|20|7" ]] || DETAIL+=" [all set: expected '1|5|20|7', got '$GOT']"
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.13 .env.example lists the three ALERT_ names, infra/staging.env.example only as comments"
+DETAIL=""
+for var in ALERT_STALE_SYNC_HOURS ALERT_JOBS_WAITING ALERT_JOBS_WAITING_MINUTES; do
+  tr -d '\r' <.env.example | grep -q "^$var=" || DETAIL+=" [.env.example: no '$var=' line]"
+  # deploy.sh requires every uncommented name of the staging example in the server's .env; compose has the defaults
+  tr -d '\r' <infra/staging.env.example | grep -qE "^#[[:space:]]*$var=" ||
+    DETAIL+=" [infra/staging.env.example: no commented '# $var=' line]"
+  ! tr -d '\r' <infra/staging.env.example | grep -qE "^[[:space:]]*$var=" ||
+    DETAIL+=" [infra/staging.env.example: '$var=' is not commented out, so CD would require it in the server .env]"
+done
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# render_check HOURS JOBS MINUTES INTERVAL WANT_HOURS WANT_JOBS WANT_MINUTES
+# Runs the render script with the four values in a throwaway Prometheus container, checks the output with promtool and
+# then tests its behaviour against the WANT_ thresholds, whatever way the script writes them. Sets RENDER_DETAIL to the
+# problems and RENDER_OUT to everything the script printed.
+render_check() {
+  local hours="$1" jobs="$2" minutes="$3" interval="$4" want_hours="$5" want_jobs="$6" want_minutes="$7"
+  RENDER_DETAIL=""
+  RENDER_OUT=""
+  if [[ ! -f "$RENDER" || ! -f "$TENANT_RULES" ]]; then
+    [[ -f "$RENDER" ]] || RENDER_DETAIL+=" [$RENDER does not exist]"
+    [[ -f "$TENANT_RULES" ]] || RENDER_DETAIL+=" [$TENANT_RULES does not exist]"
+    return
+  fi
+  local dir="$SAMPLE_TMP/render" now=$((want_minutes * 60 + 300)) threshold=$((want_hours * 3600)) out
+  rm -rf "$dir" && mkdir -p "$dir"
+  tr -d '\r' <"$RENDER" >"$dir/tenant-rules.sh"
+  tr -d '\r' <"$TENANT_RULES" >"$dir/tenant.yml"
+  # jobs are high from 5m on, so "now" is exactly WANT_MINUTES later; the two sync ages sit 100 s around the threshold
+  cat >"$dir/render-test.yml" <<EOF
+rule_files:
+  - out.yml
+evaluation_interval: 15s
+tests:
+  - name: rendered thresholds
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="over", status="ACTIVE"}'
+        values: '1x600'
+      - series: 'tsolve_workspace_info{workspace="under", status="ACTIVE"}'
+        values: '1x600'
+      - series: 'tsolve_workspace_jobs_waiting{workspace="over"}'
+        values: '0x19 $((want_jobs + 1))x500'
+      - series: 'tsolve_workspace_jobs_waiting{workspace="under"}'
+        values: '0x19 ${want_jobs}x500'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="over", sync="users"}'
+        values: '$((now - threshold - 100))x600'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="under", sync="users"}'
+        values: '$((now - threshold + 100))x600'
+    promql_expr_test:
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: $((want_minutes + 4))m
+        exp_samples: []
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: $((want_minutes + 5))m
+        exp_samples:
+          - labels: '{workspace="over"}'
+            value: $((want_jobs + 1))
+      - expr: sum by (workspace) (tsolve:workspace_sync_stale)
+        eval_time: ${now}s
+        exp_samples:
+          - labels: '{workspace="over"}'
+            value: $((threshold + 100))
+EOF
+  out="$(tar -cf - -C "$dir" . | docker run --rm -i --entrypoint sh \
+    -e "ALERT_STALE_SYNC_HOURS=$hours" -e "ALERT_JOBS_WAITING=$jobs" -e "ALERT_JOBS_WAITING_MINUTES=$minutes" \
+    -e "TENANT_METRICS_INTERVAL_MINUTES=$interval" "$PROMETHEUS_IMAGE" -c '
+      mkdir /tmp/t && cd /tmp/t && tar -xf - || exit 1
+      sh tenant-rules.sh tenant.yml out.yml 2>&1; echo "render-exit=$?"
+      echo "--- promtool"
+      promtool check rules out.yml >check.log 2>&1 && echo check-ok || cat check.log
+      promtool test rules render-test.yml >test.log 2>&1 && echo test-ok || cat test.log' 2>&1 | tr -d '\r')"
+  RENDER_OUT="$(sed -n '/^render-exit=/q;p' <<<"$out")"
+  grep -qx 'render-exit=0' <<<"$out" || RENDER_DETAIL+=" [the script failed: ${RENDER_OUT:0:200}]"
+  grep -qx 'check-ok' <<<"$out" || RENDER_DETAIL+=" [promtool check rules fails on the output]"
+  grep -qx 'test-ok' <<<"$out" ||
+    RENDER_DETAIL+=" [the output does not apply ${want_hours} h, ${want_jobs} jobs, ${want_minutes} min: $(sed -n '/^--- promtool/,$p' <<<"$out" | tr '\n' ' ' | head -c 400)]"
+}
+
+# warned VARIABLE: RENDER_OUT has a warning line that names VARIABLE (not a longer name that starts with it)
+warned() { grep -i 'warn' <<<"$RENDER_OUT" | grep -qE "$1([^A-Z_]|\$)"; }
+
+NAME="AC-016.12 AC-016.13 the render script writes the .env thresholds into the rules"
+render_check 1 5 20 "" 1 5 20
+if [[ -z "$RENDER_DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$RENDER_DETAIL"; fi
+
+NAME="edge 114 minutes shorter than the refresh interval are raised to it, with a warning"
+DETAIL=""
+# empty interval = 15
+render_check 24 100 5 "" 24 100 15
+DETAIL+="$RENDER_DETAIL"
+[[ -n "$RENDER_DETAIL" ]] || warned ALERT_JOBS_WAITING_MINUTES ||
+  DETAIL+=" [5 < 15: no warning naming ALERT_JOBS_WAITING_MINUTES: '$RENDER_OUT']"
+render_check 24 100 15 30 24 100 30
+DETAIL+="$RENDER_DETAIL"
+[[ -n "$RENDER_DETAIL" ]] || warned ALERT_JOBS_WAITING_MINUTES ||
+  DETAIL+=" [15 < 30: no warning naming ALERT_JOBS_WAITING_MINUTES: '$RENDER_OUT']"
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+NAME="edge 114 an empty or non-numeric threshold falls back to the default, with a warning"
+DETAIL=""
+for value in "" abc; do
+  render_check "$value" "$value" "$value" "" 24 100 15
+  DETAIL+="$RENDER_DETAIL"
+  [[ -z "$RENDER_DETAIL" ]] || continue
+  for var in ALERT_STALE_SYNC_HOURS ALERT_JOBS_WAITING ALERT_JOBS_WAITING_MINUTES; do
+    warned "$var" || DETAIL+=" ['$value': no warning naming $var: '$RENDER_OUT']"
+  done
+done
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+NAME="edge 114 a refresh interval below 1 counts as 15 and the rules stay valid"
+DETAIL=""
+# with minutes 0 too, an interval taken as 0 would write the range [0m], which Prometheus rejects
+for minutes in 5 0; do
+  render_check 24 100 "$minutes" 0 24 100 15
+  DETAIL+="${RENDER_DETAIL:+ (minutes=$minutes, interval=0)$RENDER_DETAIL}"
+done
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+NAME="edge 114 a threshold or interval with too many digits falls back to the default, with a warning"
+DETAIL=""
+HUGE=99999999999999999999 # does not fit in a shell's 64-bit integer
+render_check "$HUGE" "$HUGE" "$HUGE" "" 24 100 15
+DETAIL+="${RENDER_DETAIL:+ (thresholds)$RENDER_DETAIL}"
+if [[ -z "$RENDER_DETAIL" ]]; then
+  for var in ALERT_STALE_SYNC_HOURS ALERT_JOBS_WAITING ALERT_JOBS_WAITING_MINUTES; do
+    warned "$var" || DETAIL+=" [no warning naming $var: '$RENDER_OUT']"
+  done
+fi
+render_check 24 100 5 "$HUGE" 24 100 15
+DETAIL+="${RENDER_DETAIL:+ (interval)$RENDER_DETAIL}"
+[[ -n "$RENDER_DETAIL" ]] || warned TENANT_METRICS_INTERVAL_MINUTES ||
+  DETAIL+=" [no warning naming TENANT_METRICS_INTERVAL_MINUTES: '$RENDER_OUT']"
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+NAME="edge 114 leading zeros are read as decimal, never octal"
+DETAIL=""
+render_check 024 0100 020 "" 24 100 20
+DETAIL+="$RENDER_DETAIL"
+render_check 24 100 15 030 24 100 30
+DETAIL+="${RENDER_DETAIL:+ (interval)$RENDER_DETAIL}"
+render_check 00 000 15 00 0 0 15
+DETAIL+="${RENDER_DETAIL:+ (all zeros)$RENDER_DETAIL}"
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 if [[ "$FAILURES" -ne 0 ]]; then

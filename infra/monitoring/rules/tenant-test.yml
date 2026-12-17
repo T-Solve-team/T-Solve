@@ -1,0 +1,281 @@
+# KAN-525 Task 34 (platform AC-016.12 to AC-016.14): promtool tests of the recording rules in tenant.yml, with the
+# default thresholds (24 hours, 100 jobs, 15 minutes). Run from the repository root:
+#   MSYS_NO_PATHCONV=1 docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 \
+#     test rules /m/rules/tenant-test.yml
+#
+# Contract: tsolve:workspace_sync_stale keeps the labels `workspace` and `sync`, its value is the age in seconds;
+# tsolve:workspace_jobs_piling keeps `workspace`, its value is the number of jobs waiting. The wait of 15 minutes is in
+# the recording rule (Grafana adds no pending period). Both are recorded for Active Workspaces only.
+# promtool's clock starts at 0, so "last success N seconds old at time t" is a timestamp gauge of value t - N.
+# Every "nothing recorded" case has a positive control, so a missing rule cannot pass.
+rule_files:
+  - tenant.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: AC-016.12 last success 25 h old in an Active Workspace is recorded, naming workspace, sync and age
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE", job="backend", instance="backend:8080"}'
+        values: '1x80'
+      # 25 h (90000 s) old at 10m
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="acme", sync="users", job="backend", instance="backend:8080"}'
+        values: '-89400x80'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{workspace="acme", sync="users"}'
+            value: 90000
+
+  - name: AC-016.12 last success 23 h old records nothing
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="fresh", status="ACTIVE"}'
+        values: '1x80'
+      - series: 'tsolve_workspace_info{workspace="old", status="ACTIVE"}'
+        values: '1x80'
+      # 23 h (82800 s) old at 10m
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="fresh", sync="users"}'
+        values: '-82200x80'
+      # control: 25 h
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="old", sync="users"}'
+        values: '-89400x80'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{workspace="old", sync="users"}'
+            value: 90000
+
+  - name: AC-016.12 the projects sync is judged on its own
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE"}'
+        values: '1x80'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="acme", sync="users"}'
+        values: '0x80'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="acme", sync="projects"}'
+        values: '-89400x80'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{workspace="acme", sync="projects"}'
+            value: 90000
+
+  - name: AC-016.12 a new successful sync ends the series
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE"}'
+        values: '1x80'
+      # stale until 9m45s, a success at 10m
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="acme", sync="users"}'
+        values: '-89400x39 600x40'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{workspace="acme", sync="users"}'
+            value: 89700
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 12m
+        exp_samples: []
+
+  - name: edge 112 a Workspace with no success timestamp records nothing
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="never", status="ACTIVE"}'
+        values: '1x80'
+      - series: 'tsolve_jira_sync_last_failure_timestamp_seconds{workspace="never", sync="users"}'
+        values: '-89400x80'
+      # control: a stale neighbour
+      - series: 'tsolve_workspace_info{workspace="old", status="ACTIVE"}'
+        values: '1x80'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="old", sync="users"}'
+        values: '-89400x80'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{workspace="old", sync="users"}'
+            value: 90000
+
+  - name: AC-016.13 101 jobs waiting for 15 minutes is recorded, naming the Workspace and 101
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE", job="backend", instance="backend:8080"}'
+        values: '1x160'
+      # 0 until 4m45s, 101 from 5m on
+      - series: 'tsolve_workspace_jobs_waiting{workspace="acme", job="backend", instance="backend:8080"}'
+        values: '0x19 101x140'
+    promql_expr_test:
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{workspace="acme"}'
+            value: 101
+
+  - name: AC-016.13 101 jobs waiting for 14 minutes records nothing
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE"}'
+        values: '1x160'
+      - series: 'tsolve_workspace_jobs_waiting{workspace="acme"}'
+        values: '0x19 101x140'
+    promql_expr_test:
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 19m
+        exp_samples: []
+      # control: the same series one minute later
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{workspace="acme"}'
+            value: 101
+
+  - name: AC-016.13 100 jobs waiting for 30 minutes records nothing
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="limit", status="ACTIVE"}'
+        values: '1x160'
+      - series: 'tsolve_workspace_info{workspace="over", status="ACTIVE"}'
+        values: '1x160'
+      - series: 'tsolve_workspace_jobs_waiting{workspace="limit"}'
+        values: '100x160'
+      # control
+      - series: 'tsolve_workspace_jobs_waiting{workspace="over"}'
+        values: '101x160'
+    promql_expr_test:
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 30m
+        exp_samples:
+          - labels: '{workspace="over"}'
+            value: 101
+
+  - name: AC-016.13 a dip to 100 restarts the 15 minutes
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE"}'
+        values: '1x160'
+      # 101 from 5m, 100 at 15m only, 101 again from 15m15s
+      - series: 'tsolve_workspace_jobs_waiting{workspace="acme"}'
+        values: '0x19 101x39 100 101x90'
+    promql_expr_test:
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 20m
+        exp_samples: []
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 29m
+        exp_samples: []
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 31m
+        exp_samples:
+          - labels: '{workspace="acme"}'
+            value: 101
+
+  - name: AC-016.14 a Suspended Workspace records neither series
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="suspended", status="SUSPENDED"}'
+        values: '1x160'
+      - series: 'tsolve_workspace_info{workspace="active", status="ACTIVE"}'
+        values: '1x160'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="suspended", sync="users"}'
+        values: '-88800x160'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="active", sync="users"}'
+        values: '-88800x160'
+      - series: 'tsolve_workspace_jobs_waiting{workspace="suspended"}'
+        values: '500x160'
+      - series: 'tsolve_workspace_jobs_waiting{workspace="active"}'
+        values: '500x160'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{workspace="active", sync="users"}'
+            value: 90000
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{workspace="active"}'
+            value: 500
+
+  - name: AC-016.14 the series ends once the jobs drain
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE"}'
+        values: '1x160'
+      # 101 until 20m, 0 from 20m15s
+      - series: 'tsolve_workspace_jobs_waiting{workspace="acme"}'
+        values: '101x80 0x60'
+    promql_expr_test:
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{workspace="acme"}'
+            value: 101
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 21m
+        exp_samples: []
+
+  - name: edge 113 suspending a Workspace while both conditions hold ends both series
+    interval: 15s
+    input_series:
+      # Active until 20m, then the ACTIVE info series goes stale and the SUSPENDED one appears
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE"}'
+        values: '1x80 stale'
+      - series: 'tsolve_workspace_info{workspace="acme", status="SUSPENDED"}'
+        values: '_x80 1x60'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="acme", sync="users"}'
+        values: '-88800x160'
+      - series: 'tsolve_workspace_jobs_waiting{workspace="acme"}'
+        values: '101x160'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{workspace="acme", sync="users"}'
+            value: 90000
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{workspace="acme"}'
+            value: 101
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 22m
+        exp_samples: []
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 22m
+        exp_samples: []
+
+  - name: edge 114 one high reading held shorter than the refresh records nothing
+    interval: 15s
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="spike", status="ACTIVE"}'
+        values: '1x160'
+      - series: 'tsolve_workspace_info{workspace="steady", status="ACTIVE"}'
+        values: '1x160'
+      # high from 5m to 18m45s only (the next reading, at 19m, is low again)
+      - series: 'tsolve_workspace_jobs_waiting{workspace="spike"}'
+        values: '0x19 101x55 0x80'
+      # control
+      - series: 'tsolve_workspace_jobs_waiting{workspace="steady"}'
+        values: '101x160'
+    promql_expr_test:
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 19m
+        exp_samples:
+          - labels: '{workspace="steady"}'
+            value: 101
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{workspace="steady"}'
+            value: 101
+      - expr: sum by (workspace) (tsolve:workspace_jobs_piling)
+        eval_time: 25m
+        exp_samples:
+          - labels: '{workspace="steady"}'
+            value: 101

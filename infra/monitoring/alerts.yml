@@ -214,6 +214,74 @@ groups:
         labels:
           severity: critical
 
+      # AC-016.12 to AC-016.14: one alert per Workspace, resolved when its series ends. The thresholds and the wait are in
+      # the recording rules (rules/tenant.yml); the value is the age in seconds, or the number of jobs waiting.
+      - uid: tsolve-workspace-sync-stale
+        title: Workspace not synchronising
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: max by (workspace, sync) (tsolve:workspace_sync_stale)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "{{ $labels.workspace }}: {{ $labels.sync }} not synchronised for {{ with $values.A }}{{ humanizeDuration .Value }}{{ end }}."
+        labels:
+          severity: warning
+
+      - uid: tsolve-workspace-jobs-piling
+        title: Workspace jobs piling up
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: max by (workspace) (tsolve:workspace_jobs_piling)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "{{ $labels.workspace }}: {{ $values.A.Value }} jobs waiting."
+        labels:
+          severity: warning
+
 contactPoints:
   - orgId: 1
     name: tsolve-discord

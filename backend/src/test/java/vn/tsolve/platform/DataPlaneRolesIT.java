@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
@@ -37,9 +38,12 @@ class DataPlaneRolesIT {
             "template1",
             "postgres");
 
+    private static final Pattern WORKSPACE_ROLE_NAME = Pattern.compile("[a-z][a-z0-9_]*_[0-9a-f]{32}");
+
     @Test
-    @DisplayName("AC-001.32 the owner role and the four users have only their own attributes")
-    void ac001_32_ownerRoleAndFourUsersHaveOnlyTheirOwnAttributes() throws SQLException {
+    @DisplayName(
+            "AC-001.32 BUG-502 the owner role and the four users have only their own attributes, whatever Workspaces exist")
+    void ac001_32_ownerRoleAndFourUsersHaveOnlyTheirOwnAttributes_BUG_502() throws SQLException {
         try (Connection conn = PostgresTestBase.superuserConnection("postgres")) {
             RoleAttributes owner = readRoleAttributes(conn, PostgresTestBase.OWNER_USER);
             assertThat(owner)
@@ -51,7 +55,14 @@ class DataPlaneRolesIT {
             assertThat(owner.superUser()).isFalse();
             assertThat(owner.bypassRls()).isFalse();
             assertThat(owner.replication()).isFalse();
-            assertThat(owner.memberCount()).isZero();
+            // BUG_502: TenantDatabaseProvisioner grants each Workspace runtime role to the owner (DROP DATABASE ...
+            // WITH (FORCE) needs it), and another IT in this JVM may have provisioned a Workspace first. Only those
+            // grants are allowed: a role named <prefix><32 hex>, plain LOGIN, with a same-named database the owner
+            // owns.
+            assertThat(readMemberships(conn, PostgresTestBase.OWNER_USER))
+                    .as("owner role memberships other than Workspace runtime roles (BUG_502)")
+                    .filteredOn(membership -> !isWorkspaceRuntimeRole(membership))
+                    .isEmpty();
 
             for (RoleUser user : SERVICE_USERS) {
                 RoleAttributes attrs = readRoleAttributes(conn, user.name());
@@ -453,6 +464,43 @@ class DataPlaneRolesIT {
         }
     }
 
+    /** The roles {@code member} is a direct member of, each with the facts that tell a Workspace runtime role. */
+    private static List<Membership> readMemberships(Connection conn, String member) throws SQLException {
+        String sql = """
+                SELECT g.rolname, g.rolcanlogin, g.rolsuper, g.rolbypassrls, g.rolcreatedb, g.rolcreaterole,
+                       g.rolreplication, pg_get_userbyid(d.datdba)
+                FROM pg_auth_members m
+                JOIN pg_roles g ON g.oid = m.roleid
+                JOIN pg_roles u ON u.oid = m.member
+                LEFT JOIN pg_database d ON d.datname = g.rolname
+                WHERE u.rolname = ?
+                ORDER BY g.rolname
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, member);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Membership> memberships = new ArrayList<>();
+                while (rs.next()) {
+                    boolean plainLogin = rs.getBoolean(2)
+                            && !rs.getBoolean(3)
+                            && !rs.getBoolean(4)
+                            && !rs.getBoolean(5)
+                            && !rs.getBoolean(6)
+                            && !rs.getBoolean(7);
+                    memberships.add(new Membership(rs.getString(1), plainLogin, rs.getString(8)));
+                }
+                return memberships;
+            }
+        }
+    }
+
+    /** The naming and shape {@code TenantDatabaseProvisioner.createDatabase} gives a Workspace runtime role. */
+    private static boolean isWorkspaceRuntimeRole(Membership membership) {
+        return WORKSPACE_ROLE_NAME.matcher(membership.role()).matches()
+                && membership.plainLogin()
+                && PostgresTestBase.OWNER_USER.equals(membership.sameNamedDatabaseOwner());
+    }
+
     private static String readDatabaseOwner(Connection conn, String dbName) throws SQLException {
         try (PreparedStatement ps =
                 conn.prepareStatement("SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = ?")) {
@@ -472,4 +520,6 @@ class DataPlaneRolesIT {
             boolean replication,
             int memberCount,
             boolean hasReadAllStats) {}
+
+    private record Membership(String role, boolean plainLogin, String sameNamedDatabaseOwner) {}
 }
