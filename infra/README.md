@@ -15,7 +15,7 @@ backend (web), the worker and the web app. Ollama and Docling run on a separate 
 | `scripts/garage-init.sh` | idempotently makes the node layout, the private bucket and its read/write key (`garage-init`) |
 | `scripts/registry-adopt-workspace.sh` | adopts the existing Workspace into the Tenant Registry |
 | `scripts/seed-first-admin.sh` | creates the first admin Account |
-| `ops/workspace.sh` | creates, suspends and reactivates a company Workspace (section 15) |
+| `ops/workspace.sh` | creates, suspends and reactivates a company Workspace, and resends the first-Admin invitation (section 15) |
 
 Hosts (all under `TSOLVE_DOMAIN`): `<slug>.<domain>` (company site and `/api`), `admin.<domain>` (Platform Console and
 `/api`), `login.<domain>` (Keycloak, `/admin` blocked), `api.<domain>` (Jira app and health only).
@@ -712,7 +712,10 @@ arguments on. Run it on the VPS from the repo folder, with the stack up; it uses
 infra/ops/workspace.sh create --site acme --admin-email admin@acme.test --google-domain acme.test --company-name "Acme Ltd"
 infra/ops/workspace.sh suspend --site acme
 infra/ops/workspace.sh reactivate --site acme
+infra/ops/workspace.sh resend-invitation --site acme
 ```
+
+`resend-invitation` queues the first Admin's invitation email again; it is refused once that Admin has signed in.
 
 `create` prints the company's address and queues the invitation email, which the worker sends. Exit code 0 means done,
 1 refused or failed (the output names the rule or the step), 2 wrong usage. The new host also needs a DNS record and an
@@ -804,7 +807,7 @@ TSOLVE_COMPOSE_FILE=docker-compose.yml TSOLVE_ENV_FILE=.env infra/ops/workspace.
   --admin-email admin@acme.test --google-domain acme.test --company-name "Acme Ltd"
 ```
 
-`suspend --site acme` and `reactivate --site acme` run the same way. Locally `create` makes no Keycloak Organization:
+`suspend --site acme`, `reactivate --site acme` and `resend-invitation --site acme` run the same way. Locally `create` makes no Keycloak Organization:
 the `ops` container cannot reach Keycloak at `localhost:8180`, so its Keycloak and Google secrets are left empty.
 
 The invitation email is sent by the worker, which runs on the host and needs the file storage:

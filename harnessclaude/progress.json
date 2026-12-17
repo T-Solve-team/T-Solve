@@ -635,7 +635,7 @@
         "startup-migrator": "passing",
         "provisioning-rules": "passing",
         "catalog-company-name": "passing",
-        "resend-invitation": "pending",
+        "resend-invitation": "passing",
         "ops-operator-audit": "pending",
         "base-domain-host": "passing",
         "tenant-metrics-tag": "passing",
@@ -647,7 +647,7 @@
         "new-server-bootstrap": "passing",
         "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-17T04:14:31.304Z",
+      "lastUpdated": "2026-12-17T04:17:05.759Z",
       "branch": "feat/platform",
       "repos": [
         "default"
