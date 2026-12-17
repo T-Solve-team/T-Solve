@@ -3523,3 +3523,5 @@
 {"ts":"2026-12-17T14:51:37.785Z","type":"feature-status","module":"triage","feature":"knowledge-gap-event","from":"evaluating","to":"passing"}
 {"ts":"2026-12-17T14:51:38.421Z","type":"module-status","module":"triage","from":"implementing","to":"evaluating"}
 {"ts":"2026-12-17T14:51:39.118Z","type":"module-status","module":"triage","from":"evaluating","to":"completed"}
+{"ts":"2026-12-17T14:56:18.822Z","type":"quick-opened","what":"Fix BUG-513: log the exception class and issue key when suggestion generation fails","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T15:04:21.933Z","type":"quick-closed","what":"Fix BUG-513: log the exception class and issue key when suggestion generation fails","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
