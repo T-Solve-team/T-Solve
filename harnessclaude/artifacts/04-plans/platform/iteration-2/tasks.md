@@ -462,22 +462,26 @@ the Workspace and see no alert.
 **Description:** Prometheus recording rules in `infra/monitoring/rules/tenant.yml` (D7): `tsolve:workspace_sync_stale`
 (per `workspace` and `sync`, the age of `tsolve_jira_sync_last_success_timestamp_seconds` above
 `ALERT_STALE_SYNC_HOURS`, joined with `tsolve_workspace_info{status="ACTIVE"}`), `tsolve:workspace_jobs_piling`
-(`tsolve_workspace_jobs_waiting` above `ALERT_JOBS_WAITING`, same join). Grafana-managed alerts "Workspace not
-synchronising" (labels: site name, sync, age) and "Workspace jobs piling up" (site name, number; pending period
-`ALERT_JOBS_WAITING_MINUTES`) on the recording-rule series, to the channel of KAN-20, resolving when the series is gone.
-The thresholds come from `.env` and are written into the rules file at container start.
+(`tsolve_workspace_jobs_waiting` above `ALERT_JOBS_WAITING`, same join, held for `ALERT_JOBS_WAITING_MINUTES` in the
+rule). Grafana-managed alerts in `infra/monitoring/alerts.yml`, "Workspace not
+synchronising" (labels: site name, sync, age) and "Workspace jobs piling up" (site name, number; `for` = 0s) on
+the recording-rule series, to the channel of KAN-20, resolving when the series is gone. The committed rules file holds
+the defaults 24, 100, 15; `infra/monitoring/tenant-rules.sh` rewrites them from `.env` when Prometheus starts (compose
+gives the defaults; a bad value falls back to the default and minutes below the gauge refresh interval are raised to it,
+with a warning).
 **Edge rows:** #112 (a Workspace never synchronised: no success timestamp → no alert; the Console shows it), #113 (the
-Workspace is suspended while an alert fires → resolves), #114 (the gauge refresh of Task 32 is slower than the pending
-period: the 15-minute pending period spans at least one refresh).
+Workspace is suspended while an alert fires → resolves), #114 (the gauge refresh of Task 32 against the wait in the
+recording rule: the 15-minute wait spans at least one refresh).
 **Tests (about 8 checks):** `promtool test rules infra/monitoring/rules/tenant-test.yml`: stale 25 h → fires, 23 h → not
 (AC_016_12); 101 waiting for 15 minutes → fires, for 14 → not (AC_016_13); Suspended → none, condition gone → resolved
 (AC_016_14); `infra/tests/monitoring.test.sh` on staging: the jobs alert fires once on the channel with test jobs and
 resolves (DoD).
 **Files:**
 - Create: `infra/monitoring/rules/tenant.yml`, `infra/monitoring/rules/tenant-test.yml`,
-  `infra/monitoring/alerts/tenant-alerts.yml`
-- Modify: `infra/compose.monitoring.yml`, `.env.example`
-- Test: `infra/tests/monitoring.test.sh`
+  `infra/monitoring/tenant-rules.sh`
+- Modify: `infra/compose.monitoring.yml`, `infra/monitoring/alerts.yml`, `infra/monitoring/prometheus.yml`,
+  `.env.example`, `infra/staging.env.example`, `.github/workflows/ci.yml`
+- Test: `infra/tests/monitoring.test.sh`, `infra/tests/monitoring-config.test.sh`
 **Dependencies:** Tasks 25, 32; the sync metrics of `identity` and `project-integration` for AC-016.12 to fire on real data.
 **Estimated size:** small
 **Done when:** the `promtool` tests pass and the jobs alert has fired once on staging.
