@@ -27,8 +27,8 @@ import vn.tsolve.identity.TwoTenantDatabases;
 class ProjectDoneStatusesMigrationIT {
 
     @Test
-    @DisplayName("AC-005.19 converts legacy Done statuses to singleton strings without changing other data")
-    void preservesLegacyRows_AC_005_19() throws Throwable {
+    @DisplayName("Changeset 036 converts legacy Done statuses to singleton strings without changing other data")
+    void preservesLegacyRows_changeset036() throws Throwable {
         List<String> sql = readChangeset();
         withScratchSchema(connection -> {
             List<Map<String, Object>> before = snapshot(connection);
@@ -80,8 +80,8 @@ class ProjectDoneStatusesMigrationIT {
     }
 
     @Test
-    @DisplayName("AC-005.19 includes changeset 036 exactly once and after 026 in the master changelog")
-    void includesChangesetOnceAfter026_AC_005_19() throws Exception {
+    @DisplayName("Changeset 036 is included exactly once and after 026 in the master changelog")
+    void includesChangesetOnceAfter026_changeset036() throws Exception {
         URL url = getClass().getClassLoader().getResource("db/changelog/db.changelog-master.xml");
         assertThat(url).as("master changelog resource").isNotNull();
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
@@ -102,8 +102,8 @@ class ProjectDoneStatusesMigrationIT {
     }
 
     @Test
-    @DisplayName("AC-005.20 leaves review ranges nullable without a CHECK, default or backfill")
-    void preservesUnrestrictedReviewRanges_AC_005_20() throws Throwable {
+    @DisplayName("Changeset 036 leaves review ranges nullable without a CHECK, default or backfill")
+    void preservesUnrestrictedReviewRanges_changeset036() throws Throwable {
         List<String> sql = readChangeset();
         withScratchSchema(connection -> {
             List<Map<String, Object>> before = snapshot(connection);
@@ -165,8 +165,8 @@ class ProjectDoneStatusesMigrationIT {
     }
 
     @Test
-    @DisplayName("AC-005.19 restores exact legacy VARCHAR values on rollback and singleton arrays on reapply")
-    void rollsBackAndReapplies_AC_005_19() throws Throwable {
+    @DisplayName("Changeset 036 restores exact legacy VARCHAR values on rollback and singleton arrays on reapply")
+    void rollsBackAndReapplies_changeset036() throws Throwable {
         List<String> sql = readChangeset();
         withScratchSchema(connection -> {
             List<Map<String, Object>> legacy = snapshot(connection);
@@ -193,8 +193,8 @@ class ProjectDoneStatusesMigrationIT {
     }
 
     @Test
-    @DisplayName("AC-005.19 rollback of several Done statuses retains only element zero")
-    void documentsLossyRollback_AC_005_19() throws Throwable {
+    @DisplayName("Changeset 036 rollback of several Done statuses retains only element zero")
+    void documentsLossyRollback_changeset036() throws Throwable {
         // Rollback keeps element zero only, so it is for development / scratch databases.
         List<String> sql = readChangeset();
         withScratchSchema(connection -> {
