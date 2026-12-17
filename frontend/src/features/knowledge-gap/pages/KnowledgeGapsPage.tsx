@@ -31,10 +31,9 @@ function parsePage(value: string | null): number {
 }
 
 function hasDepartmentOption(
-  departments: readonly KnowledgeGapDepartment[] | undefined,
+  departments: readonly KnowledgeGapDepartment[],
   departmentId: string,
 ): boolean {
-  if (!departments) return false;
   return departments.some((department) => (department.id ?? NO_DEPARTMENT) === departmentId);
 }
 
