@@ -64,6 +64,15 @@ class WebJobsConfigurationTest {
         });
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "   "})
+    void refusesToStartWithoutAJobsDatabaseUrl_BUG_342(String url) {
+        staging.withPropertyValues(WEB_JOBS, "tsolve.worker.jdbc-url=" + url).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("JOBS_DB_URL");
+        });
+    }
+
     @Test
     @DisplayName(
             "AC-002.16 enqueue with nothing bound throws NoTenantException before any JobRunr runtime is created, even with one Active Workspace in the catalog")
