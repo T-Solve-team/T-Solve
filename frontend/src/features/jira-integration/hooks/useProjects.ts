@@ -1,6 +1,6 @@
-import { useListProjects } from '@/shared/api';
+import { useListMyProjects } from '@/shared/api';
 
-/** The caller's own Department and its Active and Removed Projects, in the server's order (screen 3.1). */
+/** Every Project of which the signed-in Project Manager is a Project Manager, ordered by key (AC-017.1). */
 export function useProjects() {
-  return useListProjects();
+  return useListMyProjects();
 }

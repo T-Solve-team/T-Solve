@@ -37,16 +37,29 @@ import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.service.JiraAccountLinkLookup;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.dto.AddProjectMembersRequest;
+import vn.tsolve.project.dto.MyProjectRow;
+import vn.tsolve.project.dto.PersonDepartment;
 import vn.tsolve.project.dto.ProjectMemberResponse;
+import vn.tsolve.project.dto.ProjectState;
 import vn.tsolve.project.dto.ProjectSummaryResponse;
+import vn.tsolve.project.dto.WaitingReasonCode;
+import vn.tsolve.project.dto.WaitingReasonResponse;
 import vn.tsolve.project.entity.ProjectStatus;
+import vn.tsolve.project.exception.ProjectAccessDeniedException;
 import vn.tsolve.project.repository.ProjectMemberRepository;
+import vn.tsolve.project.repository.ProjectMemberRepository.ProjectHeader;
+import vn.tsolve.project.repository.ProjectSettingsRepository;
+import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
+import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
+import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.service.TrackerProjectService;
 
 @ExtendWith(MockitoExtension.class)
 class ProjectMemberServiceImplTest {
     private static final UUID CALLER = UUID.randomUUID();
     private static final UUID PROJECT = UUID.randomUUID();
+    private static final UUID OTHER_PROJECT = UUID.randomUUID();
+    private static final UUID DEPT = UUID.randomUUID();
     private static final UUID A = UUID.randomUUID();
     private static final UUID B = UUID.randomUUID();
 
@@ -65,11 +78,19 @@ class ProjectMemberServiceImplTest {
     @Mock
     private JiraAccountLinkLookup links;
 
+    @Mock
+    private ProjectSettingsRepository settingsRepository;
+
+    @Mock
+    private ProjectPeople people;
+
     private ProjectMemberServiceImpl service;
 
     @BeforeEach
     void setup() {
-        service = new ProjectMemberServiceImpl(repository, audit, scope, tracker, links);
+        ProjectStateResolver stateResolver = new ProjectStateResolver(people);
+        service = new ProjectMemberServiceImpl(
+                repository, audit, scope, tracker, links, settingsRepository, people, stateResolver);
         var user = new TSolveUser(CALLER, "pm@example.test", "PM", Set.of(Role.PROJECT_MANAGER));
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
@@ -81,27 +102,81 @@ class ProjectMemberServiceImplTest {
     }
 
     private void project(ProjectStatus status, boolean manager) {
-        when(repository.findProject(PROJECT))
-                .thenReturn(Optional.of(new ProjectSummaryResponse(PROJECT, "KEY", "Dept", "PM", status)));
+        when(repository.findProject(PROJECT)).thenReturn(Optional.of(new ProjectHeader(PROJECT, "KEY", status)));
         when(repository.isManager(CALLER, PROJECT)).thenReturn(manager);
     }
 
-    @Test
-    void answersNotFoundBeforeManagerCheck_AC_001_4() {
-        when(repository.findProject(PROJECT)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.listMembers(PROJECT))
-                .isInstanceOfSatisfying(
-                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
-        verify(repository, never()).isManager(any(), any());
+    private ProjectDetailRow detailRow(UUID projectId, String key, ProjectStatus status, UUID deptId, String deptName) {
+        ProjectSettingsRow row = new ProjectSettingsRow(
+                projectId, status, deptId, true, null, false, 8, 16, null, null, null, null, null);
+        return new ProjectDetailRow(row, key, deptName, 3);
     }
 
     @Test
-    void refusesCallerTheManagerQueryRejects_AC_001_3() {
-        // The query itself (Active account, PM role, PM membership row) is proven against a database in the IT.
+    void answersNotFoundBeforeAccessCheck_AC_001_4() {
+        when(settingsRepository.findDetailByProjectId(PROJECT)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getProject(PROJECT))
+                .isInstanceOfSatisfying(
+                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
+        assertThatThrownBy(() -> service.listMembers(PROJECT))
+                .isInstanceOfSatisfying(
+                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
+        verifyNoInteractions(people);
+    }
+
+    @Test
+    void returnsProjectDetailForProjectManagerAndActiveAdminWithMultipleManagersAndState_AC_001_1() {
+        when(settingsRepository.findDetailByProjectId(PROJECT))
+                .thenReturn(Optional.of(detailRow(PROJECT, "KEY", ProjectStatus.ACTIVE, null, null)));
+        when(people.isProjectManager(CALLER, PROJECT)).thenReturn(false);
+        when(settingsRepository.isActiveAdmin(CALLER)).thenReturn(true);
+        when(people.projectManagers(PROJECT)).thenReturn(Set.of(B, A));
+        when(people.departmentOf(A)).thenReturn(Optional.of(new PersonDepartment(A, "Alice", null, null)));
+        when(people.departmentOf(B)).thenReturn(Optional.of(new PersonDepartment(B, "Bob", DEPT, "Ops")));
+
+        ProjectSummaryResponse result = service.getProject(PROJECT);
+
+        assertThat(result)
+                .isEqualTo(new ProjectSummaryResponse(
+                        PROJECT,
+                        "KEY",
+                        null,
+                        null,
+                        List.of("Alice", "Bob"),
+                        ProjectStatus.ACTIVE,
+                        ProjectState.WAITING_TO_COMPLETE,
+                        new WaitingReasonResponse(
+                                WaitingReasonCode.PROJECT_MANAGER_WITHOUT_DEPARTMENT,
+                                List.of(new WaitingReasonResponse.Person("Alice", null)))));
+    }
+
+    @Test
+    void allowsAdminWhoIsAlsoProjectManagerOnce_AC_001_1_W_E11() {
+        when(settingsRepository.findDetailByProjectId(PROJECT))
+                .thenReturn(Optional.of(detailRow(PROJECT, "KEY", ProjectStatus.ACTIVE, DEPT, "Ops")));
+        when(people.isProjectManager(CALLER, PROJECT)).thenReturn(true);
+        when(people.projectManagers(PROJECT)).thenReturn(Set.of(CALLER));
+        when(people.departmentOf(CALLER)).thenReturn(Optional.of(new PersonDepartment(CALLER, "PM", DEPT, "Ops")));
+
+        ProjectSummaryResponse result = service.getProject(PROJECT);
+
+        assertThat(result.state()).isEqualTo(ProjectState.ACTIVE);
+        assertThat(result.projectManagers()).containsExactly("PM");
+        assertThat(result.waitingReason()).isNull();
+        verify(settingsRepository, never()).isActiveAdmin(any());
+    }
+
+    @Test
+    void refusesCallerNeitherProjectManagerNorActiveAdmin_AC_001_3() {
+        when(settingsRepository.findDetailByProjectId(PROJECT))
+                .thenReturn(Optional.of(detailRow(PROJECT, "KEY", ProjectStatus.ACTIVE, DEPT, "Ops")));
+        when(people.isProjectManager(CALLER, PROJECT)).thenReturn(false);
+        when(settingsRepository.isActiveAdmin(CALLER)).thenReturn(false);
         project(ProjectStatus.ACTIVE, false);
 
         assertThatThrownBy(() -> service.getProject(PROJECT)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.listMembers(PROJECT)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.addMembers(PROJECT, new AddProjectMembersRequest(List.of(A))))
                 .isInstanceOf(AccessDeniedException.class);
         verify(repository, never()).addMembers(any(), any());
@@ -111,11 +186,48 @@ class ProjectMemberServiceImplTest {
     @Test
     void refusesSignedOutCaller_AC_001_3() {
         SecurityContextHolder.clearContext();
-        when(repository.findProject(PROJECT))
-                .thenReturn(
-                        Optional.of(new ProjectSummaryResponse(PROJECT, "KEY", "Dept", "PM", ProjectStatus.ACTIVE)));
+        when(settingsRepository.findDetailByProjectId(PROJECT))
+                .thenReturn(Optional.of(detailRow(PROJECT, "KEY", ProjectStatus.ACTIVE, DEPT, "Ops")));
 
         assertThatThrownBy(() -> service.getProject(PROJECT)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void listsOnlyManagedProjectsWithManagersResolverCountStateAndReason_AC_017_1() {
+        when(settingsRepository.isActiveProjectManager(CALLER)).thenReturn(true);
+        when(settingsRepository.findAllDetails())
+                .thenReturn(List.of(
+                        detailRow(PROJECT, "ALP", ProjectStatus.ACTIVE, DEPT, "Ops"),
+                        detailRow(OTHER_PROJECT, "OTH", ProjectStatus.ACTIVE, DEPT, "Ops")));
+        when(people.isProjectManager(CALLER, PROJECT)).thenReturn(true);
+        when(people.isProjectManager(CALLER, OTHER_PROJECT)).thenReturn(false);
+        when(people.projectManagers(PROJECT)).thenReturn(Set.of(CALLER, A));
+        when(people.departmentOf(CALLER)).thenReturn(Optional.of(new PersonDepartment(CALLER, "Zed", DEPT, "Ops")));
+        when(people.departmentOf(A)).thenReturn(Optional.of(new PersonDepartment(A, "Alice", DEPT, "Ops")));
+        when(people.resolvers(PROJECT)).thenReturn(Set.of(A, B));
+
+        List<MyProjectRow> rows = service.listMyProjects();
+
+        assertThat(rows)
+                .containsExactly(new MyProjectRow(
+                        PROJECT,
+                        "ALP",
+                        "Ops",
+                        List.of("Alice", "Zed"),
+                        2,
+                        ProjectStatus.ACTIVE,
+                        ProjectState.ACTIVE,
+                        null));
+        verifyNoInteractions(tracker, audit);
+    }
+
+    @Test
+    void refusesListMyProjectsWhenCallerIsNotActiveProjectManager_AC_017_2() {
+        when(settingsRepository.isActiveProjectManager(CALLER)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.listMyProjects()).isInstanceOf(ProjectAccessDeniedException.class);
+        verify(settingsRepository, never()).findAllDetails();
+        verifyNoInteractions(tracker);
     }
 
     @Test
@@ -179,8 +291,8 @@ class ProjectMemberServiceImplTest {
         verifyNoInteractions(audit);
     }
 
-    private static ProjectSummaryResponse summary(ProjectStatus status) {
-        return new ProjectSummaryResponse(PROJECT, "KEY", "Dept", "PM", status);
+    private static ProjectHeader summary(ProjectStatus status) {
+        return new ProjectHeader(PROJECT, "KEY", status);
     }
 
     @Test

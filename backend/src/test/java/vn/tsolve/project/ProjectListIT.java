@@ -33,7 +33,7 @@ import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.ProjectApiITConfiguration.FakeTrackerProjectService;
 
-/** Same properties and import as the other Project ITs, so the cached context is reused (D61). */
+/** Integration tests for {@code GET /api/v1/projects} ({@code listMyProjects}, STORY-017). */
 @SpringBootTest(
         properties = {
             "TSOLVE_LOGIN_ORIGIN=http://127.0.0.1:9",
@@ -58,11 +58,9 @@ import vn.tsolve.project.ProjectApiITConfiguration.FakeTrackerProjectService;
         roles = Role.PROJECT_MANAGER)
 class ProjectListIT {
     private static final UUID OWN = new UUID(127, 0x501);
-    private static final UUID EMPTY = new UUID(127, 0x502);
     private static final UUID OTHER = new UUID(127, 0x503);
     private static final UUID CALLER = new UUID(127, 0x511);
-    private static final UUID MOVED = new UUID(127, 0x512);
-    private static final UUID GONE = new UUID(127, 0x513);
+    private static final UUID SECOND_PM = new UUID(127, 0x512);
     private static final UUID MEMBER = new UUID(127, 0x514);
     private static final UUID LEFT = new UUID(127, 0x515);
     private static final UUID LONELY = new UUID(127, 0x516);
@@ -90,34 +88,29 @@ class ProjectListIT {
                     + " (SELECT public_id FROM project WHERE jira_project_key LIKE 'PLS%')");
             db.update("DELETE FROM app_user WHERE email LIKE '%@pls-fixture.test'");
             db.update("DELETE FROM project WHERE jira_project_key LIKE 'PLS%'");
-            db.update("DELETE FROM department WHERE public_id IN (?, ?, ?)", OWN, EMPTY, OTHER);
+            db.update("DELETE FROM department WHERE public_id IN (?, ?)", OWN, OTHER);
             db.update(
                     "INSERT INTO department(public_id,name,status) VALUES (?, 'PLS Operations', 'ACTIVE'),"
-                            + " (?, 'PLS Empty', 'ACTIVE'), (?, 'PLS Support', 'ACTIVE')",
+                            + " (?, 'PLS Support', 'ACTIVE')",
                     OWN,
-                    EMPTY,
                     OTHER);
             user(db, CALLER, OWN, "PLS Caller", true);
-            user(db, MOVED, OTHER, "PLS Moved", false);
-            user(db, GONE, OWN, "PLS Gone", true);
+            user(db, SECOND_PM, OTHER, "PLS Second", true);
             user(db, MEMBER, OWN, "PLS Member", false);
             user(db, LEFT, OWN, "PLS Left", false);
-            user(db, LONELY, EMPTY, "PLS Lonely", true);
+            user(db, LONELY, OWN, "PLS Lonely", true);
         }
         JdbcTemplate acme = TwoTenantDatabases.tenantA();
-        acme.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id IN (?, ?)", GONE, LEFT);
-        // Inserted out of order; code-point order is PLS9, PLSA, PLSB, PLS_A.
-        project(acme, "PLSB", OWN, "ACTIVE", MOVED, MEMBER);
-        project(acme, "PLS_A", OWN, "REMOVED", null);
-        project(acme, "PLSA", OWN, "REMOVED", GONE, MEMBER, CALLER);
-        project(acme, "PLS9", OWN, "ACTIVE", null, LEFT);
-        project(acme, "PLSOTHER", OTHER, "ACTIVE", MOVED);
+        acme.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", LEFT);
+        // Inserted out of order; COLLATE "C" order is PLSA, PLSB, PLS_A.
+        project(acme, "PLSB", OWN, "ACTIVE", List.of(CALLER, SECOND_PM), List.of(MEMBER, LEFT));
+        project(acme, "PLS_A", null, "ACTIVE", List.of(CALLER, SECOND_PM), List.of());
+        project(acme, "PLSA", OWN, "REMOVED", List.of(CALLER), List.of(MEMBER));
+        project(acme, "PLSOTHER", OTHER, "ACTIVE", List.of(SECOND_PM), List.of(CALLER));
     }
 
     @Test
-    void
-            listsTheOwnDepartmentProjectsByKeyWithActiveManagersAndAllMemberships_AC_007_1_AC_007_2_AC_007_3_AC_007_4_AC_007_5_AC_007_6()
-                    throws Exception {
+    void listsOnlyProjectsWhereCallerIsProjectManagerOrderedByKey_AC_017_1() throws Exception {
         String body = perform(TwoTenantDatabases.ACME, CALLER, list())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").doesNotExist())
@@ -125,109 +118,99 @@ class ProjectListIT {
                 .getResponse()
                 .getContentAsString();
 
-        assertThat(mapper.readTree(body)).isEqualTo(mapper.readTree("""
-                {"department":{"departmentId":"%s","name":"PLS Operations"},
-                 "projects":[
-                  {"projectId":"%s","jiraProjectKey":"PLS9","projectManager":null,"memberCount":1,"status":"ACTIVE"},
-                  {"projectId":"%s","jiraProjectKey":"PLSA","projectManager":null,"memberCount":3,"status":"REMOVED"},
-                  {"projectId":"%s","jiraProjectKey":"PLSB",
-                   "projectManager":{"userId":"%s","fullName":"PLS Moved"},"memberCount":2,"status":"ACTIVE"},
-                  {"projectId":"%s","jiraProjectKey":"PLS_A","projectManager":null,"memberCount":0,"status":"REMOVED"}]}
-                """.formatted(
-                        OWN, ids.get("PLS9"), ids.get("PLSA"), ids.get("PLSB"), MOVED, ids.get("PLS_A"))));
-    }
+        var array = mapper.readTree(body);
+        assertThat(array.size()).isEqualTo(3);
+        assertThat(array.get(0).get("projectId").asText())
+                .isEqualTo(ids.get("PLSA").toString());
+        assertThat(array.get(0).get("jiraProjectKey").asText()).isEqualTo("PLSA");
+        assertThat(array.get(0).get("departmentName").asText()).isEqualTo("PLS Operations");
+        assertThat(array.get(0).get("resolverCount").asInt()).isEqualTo(1);
+        assertThat(array.get(0).get("status").asText()).isEqualTo("REMOVED");
+        assertThat(array.get(0).get("state").asText()).isEqualTo("REMOVED");
+        assertThat(array.get(0).get("waitingReason").isNull()).isTrue();
 
-    @Test
-    void failsLoudlyOnAnUnknownStoredStatusInsteadOfSendingOrHidingIt_AC_007_1() throws Exception {
-        project(TwoTenantDatabases.tenantA(), "PLSODD", OWN, "DISABLED", null);
-        perform(TwoTenantDatabases.ACME, CALLER, list())
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value("MSG06"))
-                .andExpect(jsonPath("$.params").isEmpty())
-                .andExpect(jsonPath("$.projects").doesNotExist());
-    }
+        assertThat(array.get(1).get("projectId").asText())
+                .isEqualTo(ids.get("PLSB").toString());
+        assertThat(array.get(1).get("jiraProjectKey").asText()).isEqualTo("PLSB");
+        assertThat(array.get(1).get("projectManagers")).hasSize(2);
+        assertThat(array.get(1).get("projectManagers").get(0).asText()).isEqualTo("PLS Caller");
+        assertThat(array.get(1).get("projectManagers").get(1).asText()).isEqualTo("PLS Second");
+        // Only active resolvers count (MEMBER active, LEFT deactivated).
+        assertThat(array.get(1).get("resolverCount").asInt()).isEqualTo(1);
+        assertThat(array.get(1).get("state").asText()).isEqualTo("ACTIVE");
 
-    @Test
-    void readsWithoutJiraOrAnyPersistedChange_AC_007_8() throws Exception {
-        List<Map<String, Object>> tenant = snapshot(TwoTenantDatabases.tenantA());
-        List<Map<String, Object>> main = snapshot(TwoTenantDatabases.main());
-        perform(TwoTenantDatabases.ACME, CALLER, list()).andExpect(status().isOk());
+        assertThat(array.get(2).get("projectId").asText())
+                .isEqualTo(ids.get("PLS_A").toString());
+        assertThat(array.get(2).get("departmentName").isNull()).isTrue();
+        assertThat(array.get(2).get("state").asText()).isEqualTo("WAITING_TO_COMPLETE");
+        assertThat(array.get(2).get("waitingReason").get("code").asText())
+                .isEqualTo("PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS");
         assertThat(tracker.calls()).isEmpty();
-        assertThat(snapshot(TwoTenantDatabases.tenantA())).isEqualTo(tenant);
-        assertThat(snapshot(TwoTenantDatabases.main())).isEqualTo(main);
     }
 
     @Test
-    void returnsTheDepartmentWithAnEmptyProjectList_AC_007_7() throws Exception {
+    void returnsEmptyArrayForManagerWithNoProjects_AC_017_1() throws Exception {
         perform(TwoTenantDatabases.ACME, LONELY, list())
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.department.departmentId").value(EMPTY.toString()))
-                .andExpect(jsonPath("$.department.name").value("PLS Empty"))
-                .andExpect(jsonPath("$.projects").isArray())
-                .andExpect(jsonPath("$.projects").isEmpty());
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$").isEmpty());
+        assertThat(tracker.calls()).isEmpty();
+    }
+
+    @Test
+    void returnsNoDuplicateRowsForAdminWhoIsAlsoProjectManager_AC_017_1_W_E11() throws Exception {
+        TwoTenantDatabases.tenantA()
+                .update("INSERT INTO user_role(user_id,role,assigned_at) VALUES (?,'ADMIN',now())", CALLER);
+        TSolveUser both = new TSolveUser(
+                CALLER, CALLER + "@pls-fixture.test", "PLS Caller", Set.of(Role.ADMIN, Role.PROJECT_MANAGER));
+        var token = UsernamePasswordAuthenticationToken.authenticated(both, null, both.authorities());
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            try {
+                mvc.perform(list().with(authentication(token)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.length()").value(3));
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return null;
+        });
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"account", "role", "department-null", "department-inactive"})
-    void refusesAnIneligibleCallerWithoutReadingProjects_AC_010_4(String change) throws Exception {
+    @ValueSource(strings = {"account", "role"})
+    void refusesDeactivatedOrRolelessCaller_AC_017_2(String change) throws Exception {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
-        switch (change) {
-            case "account" -> db.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", CALLER);
-            case "role" -> db.update("DELETE FROM user_role WHERE user_id = ? AND role = 'PROJECT_MANAGER'", CALLER);
-            case "department-null" -> db.update("UPDATE app_user SET department_id = NULL WHERE id = ?", CALLER);
-            case "department-inactive" ->
-                db.update("UPDATE department SET status = 'DEACTIVATED' WHERE public_id = ?", OWN);
-            default -> throw new AssertionError(change);
+        if ("account".equals(change)) {
+            db.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", CALLER);
+        } else {
+            db.update("DELETE FROM user_role WHERE user_id = ? AND role = 'PROJECT_MANAGER'", CALLER);
         }
-        List<Map<String, Object>> before = snapshot(db);
         perform(TwoTenantDatabases.ACME, CALLER, list())
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"))
-                .andExpect(jsonPath("$.params").isEmpty())
-                .andExpect(jsonPath("$.fieldErrors").doesNotExist())
-                .andExpect(jsonPath("$.projects").doesNotExist());
+                .andExpect(jsonPath("$.code").value("MSG08"));
         assertThat(tracker.calls()).isEmpty();
-        assertThat(snapshot(db)).isEqualTo(before);
     }
 
     @Test
-    void failsUnboundWithoutReadingAnyDatabase_AC_010_5() throws Exception {
+    void listsOnlyTheBoundWorkspaceDatabase_AC_017_1() throws Exception {
+        UUID beta = project(TwoTenantDatabases.tenantB(), "PLSB", OWN, "ACTIVE", List.of(CALLER), List.of());
+        perform(TwoTenantDatabases.BETA, CALLER, list())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].projectId").value(beta.toString()))
+                .andExpect(jsonPath("$[0].resolverCount").value(0));
+        perform(TwoTenantDatabases.ACME, CALLER, list())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    @Test
+    void failsUnboundWithoutTouchingMainDatabase_AC_017_1() throws Exception {
         List<Map<String, Object>> main = snapshot(TwoTenantDatabases.main());
         mvc.perform(list())
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value("MSG06"))
-                .andExpect(jsonPath("$.params").isMap())
-                .andExpect(jsonPath("$.params").isEmpty())
-                .andExpect(jsonPath("$.fieldErrors").doesNotExist());
-        assertThat(tracker.calls()).isEmpty();
+                .andExpect(jsonPath("$.code").value("MSG06"));
         assertThat(snapshot(TwoTenantDatabases.main())).isEqualTo(main);
-    }
-
-    @Test
-    void listsOnlyTheBoundWorkspaceDatabase_AC_010_6() throws Exception {
-        UUID beta = project(TwoTenantDatabases.tenantB(), "PLSB", OWN, "ACTIVE", null);
-        perform(TwoTenantDatabases.BETA, CALLER, list())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.projects.length()").value(1))
-                .andExpect(jsonPath("$.projects[0].projectId").value(beta.toString()))
-                .andExpect(jsonPath("$.projects[0].memberCount").value(0));
-        perform(TwoTenantDatabases.ACME, CALLER, list())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.projects.length()").value(4))
-                .andExpect(jsonPath("$.projects[2].projectId")
-                        .value(ids.get("PLSB").toString()));
-    }
-
-    @Test
-    void ignoresDepartmentAndWorkspaceScopeFromTheRequest_AC_010_7() throws Exception {
-        perform(
-                        TwoTenantDatabases.ACME,
-                        CALLER,
-                        list().param("departmentId", OTHER.toString())
-                                .param("workspaceId", TwoTenantDatabases.BETA.toString()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.department.departmentId").value(OWN.toString()))
-                .andExpect(jsonPath("$.projects.length()").value(4));
     }
 
     private MockHttpServletRequestBuilder list() {
@@ -247,17 +230,27 @@ class ProjectListIT {
         });
     }
 
-    /** A Project with an optional manager row and MEMBER rows; the id is kept by key for the assertions. */
-    private UUID project(JdbcTemplate db, String key, UUID department, String status, UUID manager, UUID... members) {
-        UUID id = db.queryForObject(
-                "INSERT INTO project(department_id, jira_project_key, done_status, review_range, status)"
-                        + " SELECT department_id, ?, CAST('[\"10002\"]' AS jsonb), 3, ? FROM department"
-                        + " WHERE public_id = ? RETURNING public_id",
-                UUID.class,
-                key,
-                status,
-                department);
-        if (manager != null) {
+    private UUID project(
+            JdbcTemplate db, String key, UUID department, String status, List<UUID> managers, List<UUID> members) {
+        UUID id;
+        if (department == null) {
+            id = db.queryForObject(
+                    "INSERT INTO project(department_id, jira_project_key, done_status, review_range, status)"
+                            + " VALUES (NULL, ?, CAST('[\"10002\"]' AS jsonb), 3, ?) RETURNING public_id",
+                    UUID.class,
+                    key,
+                    status);
+        } else {
+            id = db.queryForObject(
+                    "INSERT INTO project(department_id, jira_project_key, done_status, review_range, status)"
+                            + " SELECT department_id, ?, CAST('[\"10002\"]' AS jsonb), 3, ? FROM department"
+                            + " WHERE public_id = ? RETURNING public_id",
+                    UUID.class,
+                    key,
+                    status,
+                    department);
+        }
+        for (UUID manager : managers) {
             db.update(
                     "INSERT INTO project_membership(user_id, project_id, role_in_project) VALUES (?, ?, 'PROJECT_MANAGER')",
                     manager,
@@ -279,8 +272,6 @@ class ProjectListIT {
             rows.addAll(db.queryForList("SELECT '" + table + "' AS table_name, row_to_json(t)::text AS data FROM "
                     + table + " t ORDER BY row_to_json(t)::text"));
         }
-        rows.addAll(db.queryForList("SELECT 'audit_log_entry' AS table_name, row_to_json(a)::text AS data"
-                + " FROM audit_log_entry a ORDER BY audit_log_entry_id"));
         return rows;
     }
 

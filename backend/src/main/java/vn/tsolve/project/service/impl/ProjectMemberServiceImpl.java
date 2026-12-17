@@ -27,12 +27,20 @@ import vn.tsolve.project.dto.JiraRolePeopleResponse;
 import vn.tsolve.project.dto.JiraRolePersonResponse;
 import vn.tsolve.project.dto.JiraRolePersonResponse.Status;
 import vn.tsolve.project.dto.MemberCandidateResponse;
+import vn.tsolve.project.dto.MyProjectRow;
 import vn.tsolve.project.dto.ProjectMemberResponse;
+import vn.tsolve.project.dto.ProjectState;
 import vn.tsolve.project.dto.ProjectSummaryResponse;
+import vn.tsolve.project.dto.WaitingReasonResponse;
 import vn.tsolve.project.entity.ProjectStatus;
+import vn.tsolve.project.exception.ProjectAccessDeniedException;
 import vn.tsolve.project.exception.ProjectTrackerUnavailableException;
 import vn.tsolve.project.repository.ProjectMemberRepository;
+import vn.tsolve.project.repository.ProjectMemberRepository.ProjectHeader;
+import vn.tsolve.project.repository.ProjectSettingsRepository;
+import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.service.ProjectMemberService;
+import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.service.TrackerProjectService;
 
@@ -48,18 +56,27 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     private final TenantScope scope;
     private final TrackerProjectService tracker;
     private final JiraAccountLinkLookup links;
+    private final ProjectSettingsRepository settingsRepository;
+    private final ProjectPeople people;
+    private final ProjectStateResolver stateResolver;
 
     public ProjectMemberServiceImpl(
             ProjectMemberRepository repository,
             AuditService audit,
             TenantScope scope,
             TrackerProjectService tracker,
-            JiraAccountLinkLookup links) {
+            JiraAccountLinkLookup links,
+            ProjectSettingsRepository settingsRepository,
+            ProjectPeople people,
+            ProjectStateResolver stateResolver) {
         this.repository = repository;
         this.audit = audit;
         this.scope = scope;
         this.tracker = tracker;
         this.links = links;
+        this.settingsRepository = settingsRepository;
+        this.people = people;
+        this.stateResolver = stateResolver;
     }
 
     // No transaction: the Jira read runs between the refusal checks and the local reads (AGENTS.md §4).
@@ -113,14 +130,41 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<MyProjectRow> listMyProjects() {
+        scope.currentWorkspaceId();
+        UUID caller = TSolveUser.current().map(TSolveUser::id).orElseThrow(ProjectAccessDeniedException::new);
+        if (!settingsRepository.isActiveProjectManager(caller)) {
+            throw new ProjectAccessDeniedException();
+        }
+        return settingsRepository.findAllDetails().stream()
+                .filter(detail ->
+                        people.isProjectManager(caller, detail.settings().projectId()))
+                .map(this::toMyProjectRow)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public ProjectSummaryResponse getProject(UUID projectId) {
-        return requireManagedProject(projectId);
+        ProjectDetailRow detail = requireReadableProject(projectId);
+        ProjectState state = stateResolver.state(detail.settings());
+        WaitingReasonResponse waitingReason = WaitingReasonResponse.from(
+                stateResolver.waitingReason(detail.settings()).orElse(null));
+        return new ProjectSummaryResponse(
+                detail.settings().projectId(),
+                detail.jiraProjectKey(),
+                null,
+                detail.departmentName(),
+                stateResolver.projectManagerNames(detail.settings().projectId()),
+                detail.settings().status(),
+                state,
+                waitingReason);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ProjectMemberResponse> listMembers(UUID projectId) {
-        requireManagedProject(projectId);
+        requireReadableProject(projectId);
         return repository.members(projectId);
     }
 
@@ -142,7 +186,7 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     @Override
     @Transactional
     public List<ProjectMemberResponse> addMembers(UUID projectId, AddProjectMembersRequest request) {
-        ProjectSummaryResponse project = requireManagedProject(projectId);
+        ProjectHeader project = requireManagedProject(projectId);
         List<UUID> userIds = request.userIds();
         if (new HashSet<>(userIds).size() != userIds.size()) {
             throw new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG06", Map.of(), "userIds");
@@ -169,7 +213,7 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     @Override
     @Transactional
     public List<ProjectMemberResponse> removeMember(UUID projectId, UUID userId) {
-        ProjectSummaryResponse project = requireManagedProject(projectId);
+        ProjectHeader project = requireManagedProject(projectId);
         // Design D14: one delete covers "not a member", "already removed" and "the Project Manager's row".
         if (project.status() == ProjectStatus.REMOVED) {
             throw new BusinessRuleException("MSG06", Map.of());
@@ -185,10 +229,41 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
         return repository.members(projectId);
     }
 
+    private MyProjectRow toMyProjectRow(ProjectDetailRow detail) {
+        UUID projectId = detail.settings().projectId();
+        ProjectState state = stateResolver.state(detail.settings());
+        WaitingReasonResponse waitingReason = WaitingReasonResponse.from(
+                stateResolver.waitingReason(detail.settings()).orElse(null));
+        return new MyProjectRow(
+                projectId,
+                detail.jiraProjectKey(),
+                detail.departmentName(),
+                stateResolver.projectManagerNames(projectId),
+                people.resolvers(projectId).size(),
+                detail.settings().status(),
+                state,
+                waitingReason);
+    }
+
+    // AC-001.3, AC-001.4: unknown Project is 404 before access check answers 403; allows PM of Project or Active Admin.
+    private ProjectDetailRow requireReadableProject(UUID projectId) {
+        scope.currentWorkspaceId();
+        ProjectDetailRow project = settingsRepository
+                .findDetailByProjectId(projectId)
+                .orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
+        UUID caller = TSolveUser.current()
+                .map(TSolveUser::id)
+                .orElseThrow(() -> new AccessDeniedException("No signed-in user"));
+        if (!people.isProjectManager(caller, projectId) && !settingsRepository.isActiveAdmin(caller)) {
+            throw new AccessDeniedException("Not a Project Manager of this Project or an Active Admin");
+        }
+        return project;
+    }
+
     // Design D4: an unknown Project is 404 before the manager check answers 403.
-    private ProjectSummaryResponse requireManagedProject(UUID projectId) {
+    private ProjectHeader requireManagedProject(UUID projectId) {
         scope.currentWorkspaceId(); // throws when no Workspace is bound, before any read
-        ProjectSummaryResponse project =
+        ProjectHeader project =
                 repository.findProject(projectId).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
         UUID caller = TSolveUser.current()
                 .map(TSolveUser::id)

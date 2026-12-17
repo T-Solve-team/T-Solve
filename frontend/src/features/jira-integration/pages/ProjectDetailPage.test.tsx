@@ -1,119 +1,112 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { http } from 'msw';
 import { server } from '@/mocks/server';
+import { getGetProjectMockHandler } from '@/shared/api/generated/projects/projects.msw';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { renderApp } from '@/test/render';
-import { initialMembers, ITNET_ID, ITSUP_ID } from '../mocks/data';
+import { ITNET_ID, ITSUP_ID, LEGACY_ID, WAIT_ID } from '../mocks/data';
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000999';
 
-/** Records the path of every remove request of this test. */
-function recordRemoves() {
-  const removes: string[] = [];
-  server.events.on('request:start', ({ request }) => {
-    if (request.method === 'DELETE') removes.push(new URL(request.url).pathname);
-  });
-  return removes;
-}
-
-/** Serves the members of `projectId` with one more MEMBER, Lan without her full name. */
-function withNamelessMember(projectId: string) {
-  const [manager] = initialMembers()[projectId] ?? [];
-  const lan = initialMembers()[ITSUP_ID]?.[1];
-  server.use(
-    http.get('*/api/v1/projects/:projectId/members', () =>
-      HttpResponse.json([manager, { ...lan, fullName: null }]),
-    ),
-  );
-}
-
-async function clickRemove(name = 'Trần Thị Lan') {
-  const user = userEvent.setup();
-  const table = await openMembers();
-  await user.click(within(table).getByRole('button', { name: `Remove ${name}` }));
-  const dialog = await screen.findByRole('dialog');
-  return { user, table, dialog };
-}
-
-async function openMembers(projectId = ITSUP_ID) {
-  renderApp(paths.projectDetail(projectId), { role: 'PROJECT_MANAGER' });
+async function openMembers(
+  projectId = ITSUP_ID,
+  role: 'PROJECT_MANAGER' | 'ADMIN' = 'PROJECT_MANAGER',
+) {
+  renderApp(paths.projectDetail(projectId), { role });
   return screen.findByRole('table', { name: 'Members' }, { timeout: 5000 });
 }
 
 describe('ProjectDetailPage', () => {
-  it('shows only the MSG07 dialog when removing a member answers 401 (BUG-124)', async () => {
-    server.use(http.delete('*/api/v1/projects/:projectId/members/:userId', () => problem(401)));
-    const user = userEvent.setup();
-    const { queryClient } = renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
-    const table = await screen.findByRole('table', { name: 'Members' }, { timeout: 5000 });
-    await user.click(within(table).getByRole('button', { name: 'Remove Trần Thị Lan' }));
-    const confirm = await screen.findByRole('dialog');
-    await user.click(within(confirm).getByRole('button', { name: 'Remove' }));
-    await screen.findAllByText(msg('MSG07'));
-    try {
-      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-      expect(
-        screen.getAllByRole('dialog').filter((el) => el.textContent?.includes(msg('MSG07'))),
-      ).toHaveLength(1);
-      expect(
-        screen.getAllByText(msg('MSG07')).filter((el) => !el.closest('[role="dialog"]')),
-      ).toHaveLength(0);
-      expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-    } finally {
-      const expired = screen
-        .queryAllByRole('dialog')
-        .find((el) => el.textContent?.includes(msg('MSG07')));
-      if (expired) await user.click(within(expired).getByRole('button', { name: 'OK' }));
-    }
+  beforeAll(async () => {
+    await import('./ProjectDetailPage');
   });
 
-  it('AC-001.5 AC-001.7 AC-003.6 AC-002.9 shows the header, the Members tab, Remove on Member rows only and Add member while Active', async () => {
+  afterEach(() => {
+    server.events.removeAllListeners();
+  });
+
+  it('AC-001.5 AC-001.7 shows the header, two tabs (Members and Settings), and read-only From Jira Members for a PM', async () => {
     const table = await openMembers();
-    expect(screen.getByText('ITSUP')).toBeInTheDocument();
+    expect(screen.getByText('ITSUP — IT Support')).toBeInTheDocument();
     expect(screen.getByText('IT')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
-    const managerLabel = screen.getByText('Project Manager', {
+    const managersLabel = screen.getByText('Project Managers', {
       selector: '.ant-descriptions-item-label',
     });
-    expect(managerLabel.closest('.ant-descriptions-item')).toHaveTextContent('Đỗ Minh Quân');
+    expect(managersLabel.closest('.ant-descriptions-item')).toHaveTextContent('Đỗ Minh Quân');
+
     expect(screen.getByRole('tab', { name: 'Members' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByText('From Jira')).toBeInTheDocument();
+
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Full name', 'Email', 'Role', 'Added on', '']);
+    expect(headers).toEqual(['Full name', 'Email', 'Role', 'Added on']);
+
     const lan = within(table).getByRole('row', { name: /Trần Thị Lan/ });
     // 2026-10-01T18:30:00Z is 2 October in Vietnam (UTC+7).
     expect(within(lan).getByText('02/10/2026')).toBeInTheDocument();
     expect(within(lan).getByText('lan.tran@company.example')).toBeInTheDocument();
     expect(within(lan).getByText('Member')).toBeInTheDocument();
-    expect(within(lan).getByRole('button', { name: 'Remove Trần Thị Lan' })).toBeInTheDocument();
+
     const manager = within(table).getByRole('row', { name: /quan.do@company.example/ });
     expect(within(manager).getByText('Project Manager')).toBeInTheDocument();
-    expect(within(manager).queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add member' })).toBeInTheDocument();
+
+    expect(screen.queryByRole('button', { name: 'Add member' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
   });
 
-  it('AC-015.2 renders an empty Department and Project Manager when the names are null', async () => {
+  it('AC-001.5 allows an Admin to open Project Detail and shows key alone when jiraProjectName is null', async () => {
+    await openMembers(LEGACY_ID, 'ADMIN');
+    expect(screen.getByText('LEGACY')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Members' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Settings' })).toBeInTheDocument();
+  });
+
+  it('AC-001.5 AC-015.6 shows several Project Managers, nullable Department and Waiting to complete reason in the header', async () => {
     server.use(
-      http.get('*/api/v1/projects/:projectId', () =>
-        HttpResponse.json({
-          id: ITSUP_ID,
-          jiraProjectKey: 'ITSUP',
-          departmentName: null,
-          projectManagerName: null,
-          status: 'ACTIVE',
-        }),
-      ),
+      getGetProjectMockHandler({
+        id: WAIT_ID,
+        jiraProjectKey: 'WAIT',
+        jiraProjectName: 'Waiting board',
+        departmentName: null,
+        projectManagers: ['Đỗ Minh Quân', 'Võ Thanh Tâm'],
+        status: 'ACTIVE',
+        state: 'WAITING_TO_COMPLETE',
+        waitingReason: {
+          code: 'PROJECT_MANAGER_WITHOUT_DEPARTMENT',
+          people: [{ fullName: 'Đỗ Minh Quân', departmentName: null }],
+        },
+      }),
     );
-    await openMembers();
-    expect(screen.getByText('ITSUP')).toBeInTheDocument();
-    for (const label of ['Department', 'Project Manager']) {
-      const cell = screen.getByText(label, { selector: '.ant-descriptions-item-label' });
-      expect(cell.closest('.ant-descriptions-item')).toHaveTextContent(new RegExp(`^${label}$`));
-    }
+
+    await openMembers(WAIT_ID);
+    expect(screen.getByText('WAIT — Waiting board')).toBeInTheDocument();
+    const managersLabel = screen.getByText('Project Managers', {
+      selector: '.ant-descriptions-item-label',
+    });
+    expect(managersLabel.closest('.ant-descriptions-item')).toHaveTextContent(
+      'Đỗ Minh Quân, Võ Thanh Tâm',
+    );
+    const deptLabel = screen.getByText('Department', {
+      selector: '.ant-descriptions-item-label',
+    });
+    expect(deptLabel.closest('.ant-descriptions-item')).toHaveTextContent(/^Department$/);
+    expect(screen.getByText('Waiting to complete')).toBeInTheDocument();
+    const missingDeptText = msg('MSG_NEW_PI_10', { user_name: 'Đỗ Minh Quân' });
+    expect(screen.getByText(missingDeptText)).toBeInTheDocument();
+  });
+
+  it('AC-001.5 AC-001.7 shows Removed state on a Removed Project with read-only Members tab', async () => {
+    const table = await openMembers(ITNET_ID);
+    expect(screen.getByText('Removed')).toBeInTheDocument();
+    expect(screen.getByText('From Jira')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add member' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
   });
 
   it('AC-001.6 shows MSG08 in place of the screen when the backend answers 403', async () => {
@@ -139,95 +132,5 @@ describe('ProjectDetailPage', () => {
     expect(screen.queryByRole('table', { name: 'Members' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('table', { name: 'Members' })).toBeInTheDocument();
-  });
-
-  afterEach(() => server.events.removeAllListeners());
-
-  it('AC-003.6 AC-002.9 shows no Remove button and no Add member while the Project is Removed', async () => {
-    withNamelessMember(ITNET_ID);
-    const table = await openMembers(ITNET_ID);
-    expect(screen.getByText('Removed')).toBeInTheDocument();
-    expect(
-      within(table).getByRole('row', { name: /lan.tran@company.example/ }),
-    ).toBeInTheDocument();
-    expect(within(table).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add member' })).not.toBeInTheDocument();
-  });
-
-  it('AC-003.7 AC-003.10 asks MSG55 with the full name and the Jira key, and Cancel sends nothing', async () => {
-    const removes = recordRemoves();
-    const { user, table, dialog } = await clickRemove();
-    expect(dialog).toHaveTextContent(
-      msg('MSG55', { user_name: 'Trần Thị Lan', project_key: 'ITSUP' }),
-    );
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(removes).toEqual([]);
-    expect(within(table).getByRole('row', { name: /Trần Thị Lan/ })).toBeInTheDocument();
-  });
-
-  it('AC-003.7 uses the email in MSG55 when the member has no full name', async () => {
-    withNamelessMember(ITSUP_ID);
-    const { dialog } = await clickRemove('lan.tran@company.example');
-    expect(dialog).toHaveTextContent(
-      msg('MSG55', { user_name: 'lan.tran@company.example', project_key: 'ITSUP' }),
-    );
-  });
-
-  it('AC-003.8 removes after the confirm, shows MSG05 and the returned list, and offers the member again in Add member', async () => {
-    const user = userEvent.setup();
-    const removes = recordRemoves();
-    const { queryClient } = renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
-    // The test client has no staleTime; use the app's 30 s so the reopened popup would reuse a stale cache.
-    queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } });
-    const table = await screen.findByRole('table', { name: 'Members' }, { timeout: 5000 });
-    await user.click(screen.getByRole('button', { name: 'Add member' }));
-    const popup = await screen.findByRole('dialog', { name: 'Add member' });
-    await user.click(within(popup).getByRole('tab', { name: 'Search' })); // opens on From Jira (AC-011.6)
-    await within(popup).findByRole('row', { name: /Phạm Quốc Bảo/ });
-    expect(within(popup).queryByRole('row', { name: /Trần Thị Lan/ })).not.toBeInTheDocument();
-    await user.click(within(popup).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Add member' })).not.toBeInTheDocument(),
-    );
-
-    await user.click(within(table).getByRole('button', { name: 'Remove Trần Thị Lan' }));
-    const confirm = await screen.findByRole('dialog');
-    await user.click(within(confirm).getByRole('button', { name: 'Remove' }));
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    await waitFor(() =>
-      expect(within(table).queryByRole('row', { name: /Trần Thị Lan/ })).not.toBeInTheDocument(),
-    );
-    expect(removes).toEqual([
-      `/api/v1/projects/${ITSUP_ID}/members/00000000-0000-4000-8000-000000000002`,
-    ]);
-
-    await user.click(screen.getByRole('button', { name: 'Add member' }));
-    // The closed confirm dialog stays mounted and shares the dialog name id, so find the popup by its table.
-    await user.click(await screen.findByRole('tab', { name: 'Search' })); // opens on From Jira (AC-011.6)
-    const candidates = await screen.findByRole('table', { name: 'Member candidates' });
-    expect(
-      await within(candidates).findByRole('row', { name: /Trần Thị Lan/ }),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-003.9 ignores Cancel while the remove runs, then shows MSG06 and keeps the list on 409', async () => {
-    let answer: (response: Response) => void = () => undefined;
-    server.use(
-      http.delete(
-        '*/api/v1/projects/:projectId/members/:userId',
-        () =>
-          new Promise<Response>((resolve) => {
-            answer = resolve;
-          }),
-      ),
-    );
-    const { user, table, dialog } = await clickRemove();
-    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await user.keyboard('{Escape}');
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    answer(problem(409, 'MSG06'));
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(within(table).getByRole('row', { name: /Trần Thị Lan/ })).toBeInTheDocument();
   });
 });

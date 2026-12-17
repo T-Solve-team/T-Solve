@@ -7,10 +7,16 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 
-export type ProjectSummaryResponseStatus =
-  (typeof ProjectSummaryResponseStatus)[keyof typeof ProjectSummaryResponseStatus];
-
-export const ProjectSummaryResponseStatus = {
-  ACTIVE: 'ACTIVE',
-  REMOVED: 'REMOVED',
-} as const;
+export interface ProjectAutoCloseSettings {
+  enabled: boolean;
+  /**
+   * @minimum 2
+   * @maximum 40
+   */
+  reminderHours: number;
+  /**
+   * @minimum 1
+   * @maximum 40
+   */
+  closeHours: number;
+}

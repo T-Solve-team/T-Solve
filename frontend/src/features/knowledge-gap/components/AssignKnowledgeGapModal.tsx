@@ -40,8 +40,11 @@ function todayInWorkspaceZone(now = new Date()): string {
     month: '2-digit',
     day: '2-digit',
   }).formatToParts(now);
-  const part = (name: string) => parts.find((item) => item.type === name)?.value ?? '';
-  return `${part('year')}-${part('month')}-${part('day')}`;
+  // formatToParts always returns the year, month and day parts asked for above.
+  const { year, month, day } = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  ) as Record<'year' | 'month' | 'day', string>;
+  return `${year}-${month}-${day}`;
 }
 
 function assigneeLabel(assignee: KnowledgeGapAssignee): string {
@@ -56,8 +59,8 @@ const DUE_DATE_RULES: FormRule[] = [
   },
   {
     validator: (_rule, value: Dayjs | null | undefined) => {
-      if (!value) return Promise.resolve();
-      return value.format('YYYY-MM-DD') < todayInWorkspaceZone()
+      // An empty Due date is the required rule's error, not this one's.
+      return value?.isBefore(dayjs(todayInWorkspaceZone()), 'day')
         ? Promise.reject(new Error(msg('MSG_NEW_KG_1')))
         : Promise.resolve();
     },
@@ -144,9 +147,7 @@ export function AssignKnowledgeGapModal({ gap, isOpen, onClose }: AssignKnowledg
       okText="Save"
       isSubmitting={assign.isPending}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) resetAndClose();
-      }}
+      onCancel={resetAndClose} // antd ignores Cancel and Escape while isSubmitting (confirmLoading)
     >
       <Flex vertical gap="middle">
         {assignees.isError && (

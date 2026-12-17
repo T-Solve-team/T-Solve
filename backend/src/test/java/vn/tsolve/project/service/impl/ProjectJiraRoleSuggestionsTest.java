@@ -35,11 +35,13 @@ import vn.tsolve.project.dto.JiraProjectRoleResponse;
 import vn.tsolve.project.dto.JiraRolePeopleResponse;
 import vn.tsolve.project.dto.JiraRolePersonResponse;
 import vn.tsolve.project.dto.JiraRolePersonResponse.Status;
-import vn.tsolve.project.dto.ProjectSummaryResponse;
 import vn.tsolve.project.entity.ProjectStatus;
 import vn.tsolve.project.exception.ProjectTrackerUnavailableException;
 import vn.tsolve.project.repository.ProjectMemberRepository;
 import vn.tsolve.project.repository.ProjectMemberRepository.MemberState;
+import vn.tsolve.project.repository.ProjectMemberRepository.ProjectHeader;
+import vn.tsolve.project.repository.ProjectSettingsRepository;
+import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.dto.TrackerRoleActors.Person;
@@ -70,11 +72,18 @@ class ProjectJiraRoleSuggestionsTest {
     @Mock
     private JiraAccountLinkLookup links;
 
+    @Mock
+    private ProjectSettingsRepository settingsRepository;
+
+    @Mock
+    private ProjectPeople people;
+
     private ProjectMemberServiceImpl service;
 
     @BeforeEach
     void setup() {
-        service = new ProjectMemberServiceImpl(repository, audit, scope, tracker, links);
+        service = new ProjectMemberServiceImpl(
+                repository, audit, scope, tracker, links, settingsRepository, people, new ProjectStateResolver(people));
         var user = new TSolveUser(CALLER, "pm@example.test", "PM", Set.of(Role.PROJECT_MANAGER));
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
@@ -87,7 +96,7 @@ class ProjectJiraRoleSuggestionsTest {
 
     private void managedProject() {
         when(repository.findProject(PROJECT))
-                .thenReturn(Optional.of(new ProjectSummaryResponse(PROJECT, "DP", "IT", "PM", ProjectStatus.ACTIVE)));
+                .thenReturn(Optional.of(new ProjectHeader(PROJECT, "DP", ProjectStatus.ACTIVE)));
         when(repository.isManager(CALLER, PROJECT)).thenReturn(true);
     }
 
@@ -182,7 +191,7 @@ class ProjectJiraRoleSuggestionsTest {
     @Test
     void refusesAnotherCallerAndAnUnknownProjectBeforeAnyJiraCall_AC_011_5() {
         when(repository.findProject(PROJECT))
-                .thenReturn(Optional.of(new ProjectSummaryResponse(PROJECT, "DP", "IT", "PM", ProjectStatus.ACTIVE)));
+                .thenReturn(Optional.of(new ProjectHeader(PROJECT, "DP", ProjectStatus.ACTIVE)));
         when(repository.isManager(CALLER, PROJECT)).thenReturn(false);
         assertThatThrownBy(() -> service.jiraRoles(PROJECT)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.jiraRolePeople(PROJECT, 10015)).isInstanceOf(AccessDeniedException.class);

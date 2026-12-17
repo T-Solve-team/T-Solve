@@ -1,5 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { getListProjectsQueryKey, useCreateProject, useTestProjectConnection } from '@/shared/api';
+import {
+  getListMyProjectsQueryKey,
+  useCreateProject,
+  useTestProjectConnection,
+} from '@/shared/api';
 import { showMessage } from '@/shared/messages';
 
 /**
@@ -20,6 +24,6 @@ export function useProjectsSaved() {
   const queryClient = useQueryClient();
   return () => {
     showMessage('MSG05');
-    void queryClient.invalidateQueries({ queryKey: getListProjectsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListMyProjectsQueryKey() });
   };
 }
