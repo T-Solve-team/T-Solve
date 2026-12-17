@@ -14,7 +14,8 @@ type MessageDefinition = {
  *
  * type = how Report3 says it is shown: field (red text under the field or the upload area) · inline (in the
  * page, a table row, a preview row or a chat answer) · toast · confirm (confirm dialog) · tooltip.
- * Left out: the Jira App's messages (tracker panel, tracker comment); the Retired codes (Context "Retired");
+ * Left out: the Jira App's messages (tracker panel, tracker comment) except MSG64, which Ticket Detail shows too
+ * (ticket-repository AC-013.18); the Retired codes (Context "Retired");
  * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG128-MSG132
  * and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
  * never empty); MSG58 and MSG79 (decision D3: the Hand Over popup with MSG_NEW_2 replaces them).
@@ -171,6 +172,11 @@ export const MESSAGES = {
     text: 'Please enter a valid site address, e.g. https://company.atlassian.net.',
   },
   MSG62: { type: 'inline', text: 'Sign in to T-Solve to use the T-Solve panel.' },
+  // Jira App banner reused on the web: Ticket Detail of a new version in Changes requested (ticket-repository AC-013.18).
+  MSG64: {
+    type: 'inline',
+    text: 'Changes requested by {manager_name}: "{comment}". Update the solution and resubmit.',
+  },
   MSG65: { type: 'inline', text: 'Solution submitted – awaiting review.' },
   MSG66: {
     type: 'toast',

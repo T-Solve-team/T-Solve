@@ -6,6 +6,7 @@ import { ReviewTicketDetail } from '@/features/review';
 import { NeedsUpdateWarning } from '../components/NeedsUpdateWarning';
 import { ReplacedByNotice } from '../components/ReplacedByNotice';
 import { ReportOutdatedButton } from '../components/ReportOutdatedButton';
+import { ResubmitVersionButton } from '../components/ResubmitVersionButton';
 import { SolutionScopeTag } from '../components/SolutionScopeTag';
 import { TicketPublicationActions } from '../components/TicketPublicationActions';
 import { UpdateSolutionButton } from '../components/UpdateSolutionButton';
@@ -17,6 +18,7 @@ export function TicketDetailPage() {
     <Flex vertical gap="large">
       <ReplacedByNotice key={`replaced-by-${ticketId}`} ticketId={ticketId} />
       <NeedsUpdateWarning key={`needs-update-${ticketId}`} ticketId={ticketId} />
+      <ResubmitVersionButton key={`resubmit-${ticketId}`} ticketId={ticketId} />
       <Flex gap="small" wrap>
         <TicketPublicationActions key={ticketId} ticketId={ticketId} />
         <UpdateSolutionButton key={`update-${ticketId}`} ticketId={ticketId} />

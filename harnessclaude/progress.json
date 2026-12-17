@@ -354,15 +354,17 @@
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
-        "solution-uses-tracker": "passing"
+        "solution-uses-tracker": "passing",
+        "update-resubmit-api": "evaluating",
+        "update-resubmit-web": "evaluating"
       },
-      "lastUpdated": "2026-12-16T18:19:50.065Z",
+      "lastUpdated": "2026-12-17T19:53:08.084Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "0a57c441c66ed0ca86591adb92e2aed9f108af25"
+        "default": "10576ce405089cd83e8843799dc4fa74b0cb8e54"
       }
     },
     "search": {
@@ -823,15 +825,16 @@
         "review-needs-update-api": "passing",
         "review-needs-update-tab": "passing",
         "review-tabs": "passing",
-        "jira-feedback-member-codes": "evaluating"
+        "jira-feedback-member-codes": "evaluating",
+        "update-version-email-no-jira": "evaluating"
       },
-      "lastUpdated": "2026-12-14T05:02:33.897Z",
+      "lastUpdated": "2026-12-17T20:35:03.923Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "980c5116550bcd8d7e7ce1a54b0cf2940d6607ca"
+        "default": "b68f167ddf4687b2577b00cc39847f94188ed418"
       }
     },
     "notification": {
