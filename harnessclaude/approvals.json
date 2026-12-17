@@ -1631,8 +1631,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "855b5124d714730c9f532f54881d37651af78186c13d58807301574a05176bdc",
-    "approvedAt": "2026-12-17T17:49:08.970Z",
+    "specHash": "e9ababcc41f552a3e803765c37ac4e2c1c51a7d1f87e3b51ec8974e26b891d4a",
+    "approvedAt": "2026-12-17T18:05:20.794Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1759,7 +1759,7 @@
       "AC-013.2": "WHEN a Jira pull, a CSV import or a manual entry checks whether a Ticket ID is taken, THE system SHALL count a Ticket ID as taken when any version of any Ticket has it (D45).",
       "AC-013.3": "WHEN a person allowed by D47 starts Update Solution on a Ticket in Needs update, THE system SHALL, in one transaction, create a new Ticket with a new id, status Draft, source Update, version = the old version + 1,  = the old Ticket, the fields of D48 copied from the old Ticket and the caller as writer; change the old Ticket to Unpublished; store one decision UNPUBLISH on the old Ticket with the caller; and return the new Ticket's id.",
       "AC-013.4": "IF the old Ticket is not in Needs update, or already has an open new version (D49), THEN THE system SHALL reject the start with HTTP 409 (MSG06) and change nothing; IF the caller is not allowed by D47, THEN with HTTP 403 (MSG08); IF no Ticket has that id, THEN with HTTP 404 (MSG04).",
-      "AC-013.5": "WHEN the writer of an editable new version saves it, THE system SHALL store its title, description, resolved date and Solution sections without checking required sections, and keep its status (Draft or Changes requested).",
+      "AC-013.5": "WHEN the writer of an editable new version saves it, THE system SHALL store its title, description, resolved date and Solution sections and keep its status (Draft or Changes requested); THE system SHALL check required sections only for a version in Changes requested: IF its Root cause or Resolution steps would be empty, THEN THE system SHALL answer HTTP 400 with MSG01 for each empty one and store nothing (the schema requires both outside Draft).",
       "AC-013.6": "WHEN the writer of an editable new version submits it, THE system SHALL check it as a Solution (Root cause and Resolution steps required, at most 10,000 characters in all; MSG01, MSG02), change it to Pending review with a new Review Queue entry time and the review due date of its Project as for a Solution Form submission, clear its change request comment, and publish nothing.",
       "AC-013.7": "WHEN the writer of a Draft, or a Project Manager of its Project, abandons it, THE system SHALL, in one transaction, delete the Draft and change the old Ticket from Unpublished to Needs update (D50).",
       "AC-013.8": "WHEN a new version is Rejected, THE system SHALL, in the same transaction, change the Ticket it replaces from Unpublished to Needs update (D50).",

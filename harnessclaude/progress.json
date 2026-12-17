@@ -355,16 +355,16 @@
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
         "solution-uses-tracker": "passing",
-        "update-resubmit-api": "pending",
+        "update-resubmit-api": "evaluating",
         "update-resubmit-web": "pending"
       },
-      "lastUpdated": "2026-12-17T17:53:56.998Z",
+      "lastUpdated": "2026-12-17T18:33:09.670Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "0a57c441c66ed0ca86591adb92e2aed9f108af25"
+        "default": "375fc26e3e6450dbb5a0de8b2b277c447a40b405"
       }
     },
     "search": {

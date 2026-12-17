@@ -3531,3 +3531,7 @@
 {"ts":"2026-12-17T17:53:56.685Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-api","from":null,"to":"pending"}
 {"ts":"2026-12-17T17:53:57.000Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-web","from":null,"to":"pending"}
 {"ts":"2026-12-17T17:53:57.309Z","type":"feature-status","module":"ticket-review","feature":"update-version-email-no-jira","from":null,"to":"pending"}
+{"ts":"2026-12-17T17:55:07.608Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T18:05:20.798Z","type":"spec-approved","module":"ticket-repository","specHash":"e9ababcc41f552a3e803765c37ac4e2c1c51a7d1f87e3b51ec8974e26b891d4a"}
+{"ts":"2026-12-17T18:33:09.307Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"375fc26e3e6450dbb5a0de8b2b277c447a40b405"}
+{"ts":"2026-12-17T18:33:09.672Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-api","from":"in-progress","to":"evaluating"}
