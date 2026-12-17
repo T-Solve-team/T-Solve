@@ -826,15 +826,15 @@
         "review-needs-update-tab": "passing",
         "review-tabs": "passing",
         "jira-feedback-member-codes": "evaluating",
-        "update-version-email-no-jira": "pending"
+        "update-version-email-no-jira": "evaluating"
       },
-      "lastUpdated": "2026-12-17T17:53:57.307Z",
+      "lastUpdated": "2026-12-17T20:35:03.923Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "980c5116550bcd8d7e7ce1a54b0cf2940d6607ca"
+        "default": "b68f167ddf4687b2577b00cc39847f94188ed418"
       }
     },
     "notification": {
