@@ -7,7 +7,6 @@
 #   TSOLVE_SITE_HOSTS   company site hosts, space-separated (or comma + space), e.g. "acme.tsolve.io.vn beta.tsolve.io.vn".
 #                       A comma without a space ("a.x,b.x") is rejected by Caddy: compose must use spaces.
 #   ACME_EMAIL          optional, Let's Encrypt contact (empty = none)
-#   GRAFANA_BASIC_AUTH_HASH  bcrypt hash (`caddy hash-password`) of the password of user `admin` on grafana.<base>
 #
 # Compose upstreams: backend:8080, web:8080, keycloak:8080, grafana:3000.
 #
@@ -172,21 +171,15 @@ www.{$TSOLVE_DOMAIN} {
 	}
 }
 
-# ---- grafana: basic authentication until the tsolve-ops sign-in replaces it (Task 33) ----
+# ---- grafana: Grafana signs people in itself, through the realm tsolve-ops ----
 
 grafana.{$TSOLVE_DOMAIN} {
 	import common
 
-	# Inside `handle`, so the 404 for /actuator/prometheus above is not behind the login (as on every host). The hash comes
-	# from the environment; compose.staging.yml gives it an unusable non-empty default, so an unset hash keeps the host closed
-	# (an empty value makes `basic_auth` invalid and stops Caddy).
 	handle {
-		basic_auth {
-			admin {$GRAFANA_BASIC_AUTH_HASH}
-		}
 		reverse_proxy grafana:3000 {
 			import proxy_headers
-			# Grafana would treat the basic-auth header as its own login and refuse it
+			# a password or token sent from outside never reaches Grafana
 			header_up -Authorization
 		}
 	}
