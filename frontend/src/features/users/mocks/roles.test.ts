@@ -46,9 +46,10 @@ describe('Workspace role and assignment contract', () => {
   });
 
   it.each([
+    undefined,
     null,
-    {},
     { roles: 'ADMIN', departmentId: null, spaceIds: [] },
+    { roles: [], departmentId: null, spaceIds: [], spaceHandovers: 'bad' },
     { roles: ['OWNER'], departmentId: null, spaceIds: [] },
     { roles: ['PROJECT_MANAGER'], departmentId: null, spaceIds: [] },
     { roles: [], departmentId: 'foreign', spaceIds: [] },
@@ -101,6 +102,11 @@ describe('Workspace role and assignment contract', () => {
     });
     expect(same.department).toEqual(before.department);
     expect(same.roles).toContain('ADMIN');
+    // No Department on either side is the same value.
+    target.department = null;
+    expect(
+      (await updateUserRoles(id(2), { roles: [], departmentId: null, spaceIds: [] })).department,
+    ).toBeNull();
     target.source = 'T_SOLVE';
     expect(
       (await updateUserRoles(id(2), { roles: [], departmentId: IT, spaceIds: [] })).department,
@@ -258,6 +264,29 @@ describe('Workspace role and assignment contract', () => {
     const resolver = await getMe();
     expect(resolver.department).toBeNull();
     expect(resolver.departments).toEqual([{ departmentId: IT, name: 'IT' }]);
+    setDevUser('admin');
+    // The Jira sync, not this request, grants Project Manager and changes Project assignments: the fixtures
+    // change directly.
+    const lead = store.users.find((item) => item.id === id(4));
+    const [managed, member, , archived] = store.projects;
+    if (!lead || !managed || !member || !archived) throw new Error('Missing fixture');
+    lead.roles = ['EMPLOYEE', 'TICKET_RESOLVER', 'PROJECT_MANAGER'];
+    managed.managerId = id(4);
+    member.managerId = id(9);
+    archived.memberIds = [id(5)];
+    await updateUserRoles(id(4), {
+      roles: ['TICKET_RESOLVER', 'PROJECT_MANAGER'],
+      departmentId: IT,
+      spaceIds: [],
+    });
+    setDevUser('tr');
+    const leadSession = await getMe();
+    expect(leadSession.department).toEqual({ departmentId: IT, name: 'IT' });
+    const roleIn = (projectId: string) =>
+      leadSession.projects.find((project) => project.projectId === projectId)?.roleInProject;
+    expect(roleIn(managed.projectId)).toBe('PROJECT_MANAGER');
+    expect(roleIn(member.projectId)).toBe('MEMBER');
+    expect(roleIn(archived.projectId)).toBeUndefined();
     setDevUser('admin');
     // The Jira sync, not this request, grants Project Manager: the fixture gets the role directly.
     const manager = store.users.find((item) => item.id === id(2));

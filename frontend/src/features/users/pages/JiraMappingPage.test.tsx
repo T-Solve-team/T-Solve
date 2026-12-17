@@ -116,6 +116,7 @@ describe('Jira mapping', () => {
     };
     let current = previous;
     let posts = 0;
+    let startFails = true;
     let queuedStatusReads = 0;
     server.use(
       http.get(syncUrl, () => {
@@ -123,6 +124,7 @@ describe('Jira mapping', () => {
         return HttpResponse.json(current);
       }),
       http.post(syncUrl, () => {
+        if (startFails) return problem(500);
         posts += 1;
         return new HttpResponse(null, { status: 202 });
       }),
@@ -133,8 +135,13 @@ describe('Jira mapping', () => {
     expect(await within(panel).findByText('Succeeded')).toBeInTheDocument();
     await choose(user, 'Team Leads', 'Resolver');
 
+    // A refused start is shown, then the next one is accepted.
     await user.click(within(panel).getByRole('button', { name: 'Sync now' }));
-    expect(posts).toBe(1);
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(msg('MSG06'));
+    startFails = false;
+    await user.click(within(panel).getByRole('button', { name: 'Sync now' }));
+    await waitFor(() => expect(posts).toBe(1));
+    await waitFor(() => expect(within(panel).queryByRole('alert')).not.toBeInTheDocument());
     // While the accepted run is queued the previous result stays on screen.
     await waitFor(() => expect(queuedStatusReads).toBeGreaterThan(0));
     expect(within(panel).getByText('Succeeded')).toBeInTheDocument();
@@ -167,6 +174,9 @@ describe('Jira mapping', () => {
     let failStatus = false;
     server.use(
       http.get(syncUrl, () => (failStatus ? problem(503, 'MSG06') : HttpResponse.json(run))),
+      // No Jira project category: that section shows an empty state.
+      http.get(mappingUrl, () => HttpResponse.json({ ...stored, categories: [] })),
+      http.get(`${mappingUrl}/options`, () => HttpResponse.json({ ...options, categories: [] })),
     );
     const user = userEvent.setup();
     renderApp('/users/jira-mapping', { role: 'ADMIN' });
@@ -174,6 +184,7 @@ describe('Jira mapping', () => {
 
     // Before the first run: no status, no times, an empty state.
     expect(await within(panel).findByText(msg('MSG04'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText(msg('MSG04'))).toHaveLength(2));
     expect(within(panel).queryByText('Running')).not.toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Sync now' })).toBeEnabled();
 
@@ -216,10 +227,18 @@ describe('Jira mapping', () => {
   });
 
   it('leavesStoredMappingReadOnlyAndRetries_AC_012_10', async () => {
-    server.use(http.get(`${mappingUrl}/options`, () => problem(503, 'MSG06'), { once: true }));
+    server.use(
+      http.get(mappingUrl, () => problem(503, 'MSG06'), { once: true }),
+      http.get(`${mappingUrl}/options`, () => problem(503, 'MSG06'), { once: true }),
+    );
     const user = userEvent.setup();
     renderApp('/users/jira-mapping', { role: 'ADMIN' });
-    expect(await screen.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
+    // Both lookups fail: nothing is shown to edit. Retrying the stored mapping alone leaves it read-only.
+    expect(await screen.findAllByText(msg('MSG06'), {}, { timeout: 5000 })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    const retryMapping = screen.getAllByRole('button', { name: 'Try again' }).at(0);
+    if (!retryMapping) throw new Error('No retry button');
+    await user.click(retryMapping);
     expect(await screen.findByText('Team Leads', { exact: true })).toBeInTheDocument();
     for (const value of ['Project Manager', 'it-support', 'IT', 'Internal', 'HR']) {
       expect(screen.getByText(value, { exact: true })).toBeInTheDocument();
