@@ -241,9 +241,22 @@ public class Ticket {
         return t;
     }
 
-    /** Stores what the writer typed in a Draft without checking required sections (AC-013.5); empty text is null. */
+    /**
+     * A new version its writer may still save and submit: source Update, in Draft or sent back by Request Changes
+     * (ticket-repository D56).
+     */
+    public boolean isEditableNewVersion() {
+        return source == TicketSource.UPDATE
+                && replacesTicketId != null
+                && (status == TicketStatus.DRAFT || status == TicketStatus.CHANGES_REQUESTED);
+    }
+
+    /**
+     * Stores what the writer typed in an editable new version without checking required sections and keeps its
+     * status (AC-013.5); empty text is null.
+     */
     public void editDraft(String newTitle, String newDescription, LocalDate newResolvedDate, Solution solution) {
-        if (status != TicketStatus.DRAFT) {
+        if (!isEditableNewVersion()) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         if (newTitle != null && !newTitle.isBlank()) {
