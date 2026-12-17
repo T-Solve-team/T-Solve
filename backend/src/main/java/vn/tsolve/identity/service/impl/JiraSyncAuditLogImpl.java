@@ -1,4 +1,4 @@
-package vn.tsolve.common.audit.impl;
+package vn.tsolve.identity.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.identity.service.JiraSyncAuditLog;
 import vn.tsolve.identity.signin.port.TenantScope;
 
-/** Writes directly: {@link AuditServiceImpl} needs a signed-in user, which the sync worker does not have. */
+/** Writes directly: {@code AuditServiceImpl} needs a signed-in user, which the sync worker does not have. */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 public class JiraSyncAuditLogImpl implements JiraSyncAuditLog {
