@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import vn.tsolve.wiki.dto.WikiConfluenceLink;
 import vn.tsolve.wiki.dto.WikiPermissionCandidates;
 import vn.tsolve.wiki.dto.WikiSpaceSettings;
 import vn.tsolve.wiki.repository.AccessRepository.AccessSql;
@@ -49,7 +50,8 @@ public class WikiPermissionRepository {
                                 row.getString("department_name"),
                                 true),
                         List.of(),
-                        List.of()));
+                        List.of(),
+                        null));
         return new WikiSpaceSettings(
                 header.spaceId(),
                 header.name(),
@@ -57,7 +59,30 @@ public class WikiPermissionRepository {
                 listKnowledgeManagers(spaceId),
                 header.ownDepartment(),
                 listDepartments(spaceId),
-                listUsers(spaceId));
+                listUsers(spaceId),
+                findConfluenceLink(spaceId).orElse(null));
+    }
+
+    public Optional<WikiConfluenceLink> findConfluenceLink(long spaceId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT l.space_key, l.account_email, l.linked_at, actor.full_name AS linked_by,
+                               l.last_sync_at, l.last_sync_result, l.last_sync_error_code
+                        FROM wiki_confluence_link l JOIN app_user actor ON actor.id = l.linked_by
+                        WHERE l.space_id = :spaceId
+                        """,
+                        Map.of("spaceId", spaceId),
+                        (row, index) -> new WikiConfluenceLink(
+                                row.getString("space_key"),
+                                row.getString("account_email"),
+                                instant(row.getTimestamp("linked_at")),
+                                row.getString("linked_by"),
+                                instant(row.getTimestamp("last_sync_at")),
+                                row.getString("last_sync_result"),
+                                row.getString("last_sync_error_code")))
+                .stream()
+                .findFirst();
     }
 
     private List<String> listKnowledgeManagers(long spaceId) {
@@ -202,4 +227,8 @@ public class WikiPermissionRepository {
     }
 
     public record Permission(UUID spaceId, String granteeType, UUID granteeId) {}
+
+    private static Instant instant(Timestamp value) {
+        return value == null ? null : value.toInstant();
+    }
 }

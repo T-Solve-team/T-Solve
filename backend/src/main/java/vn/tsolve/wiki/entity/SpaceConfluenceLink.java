@@ -14,7 +14,7 @@ import java.util.UUID;
 /** The Confluence space a Wiki Space reads its pages from (STORY-009). The token is stored encrypted only. */
 @Entity
 @Table(name = "wiki_confluence_link")
-public class WikiConfluenceLink {
+public class SpaceConfluenceLink {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "wiki_confluence_link_id")
@@ -61,9 +61,9 @@ public class WikiConfluenceLink {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    protected WikiConfluenceLink() {}
+    protected SpaceConfluenceLink() {}
 
-    public WikiConfluenceLink(
+    public SpaceConfluenceLink(
             long spaceId, String spaceKey, String accountEmail, String apiTokenEncrypted, UUID linkedBy, Instant now) {
         this.spaceId = spaceId;
         this.spaceKey = spaceKey;

@@ -1,0 +1,156 @@
+package vn.tsolve.wiki.service.impl;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import vn.tsolve.common.audit.AuditAction;
+import vn.tsolve.common.audit.AuditService;
+import vn.tsolve.common.exception.BusinessRuleException;
+import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.wiki.dto.LinkWikiConfluenceRequest;
+import vn.tsolve.wiki.dto.ReplaceWikiConfluenceCredentialRequest;
+import vn.tsolve.wiki.dto.WikiConfluenceLink;
+import vn.tsolve.wiki.entity.SpaceConfluenceLink;
+import vn.tsolve.wiki.exception.ConfluenceException;
+import vn.tsolve.wiki.repository.AccessRepository;
+import vn.tsolve.wiki.repository.SpaceConfluenceLinkRepository;
+import vn.tsolve.wiki.repository.WikiPermissionRepository;
+import vn.tsolve.wiki.service.ConfluenceClient;
+import vn.tsolve.wiki.service.WikiConfluenceService;
+import vn.tsolve.workspace.crypto.TokenCipher;
+
+/**
+ * Links, re-credentials and unlinks a Space (AC-009.2 to AC-009.4, AC-009.15 to AC-009.17, AC-009.22). Confluence is
+ * called before any transaction opens; the checks are repeated under the Space's row lock before writing.
+ */
+@Service
+public class WikiConfluenceServiceImpl implements WikiConfluenceService {
+    private final AccessRepository access;
+    private final SpaceConfluenceLinkRepository links;
+    private final WikiPermissionRepository views;
+    private final ConfluenceClient confluence;
+    private final JiraServiceAccount jiraAccount;
+    private final TokenCipher cipher;
+    private final ObjectProvider<TenantContext> tenantContext;
+    private final AuditService audit;
+    private final TransactionTemplate transaction;
+
+    public WikiConfluenceServiceImpl(
+            AccessRepository access,
+            SpaceConfluenceLinkRepository links,
+            WikiPermissionRepository views,
+            ConfluenceClient confluence,
+            JiraServiceAccount jiraAccount,
+            TokenCipher cipher,
+            ObjectProvider<TenantContext> tenantContext,
+            AuditService audit,
+            PlatformTransactionManager transactions) {
+        this.access = access;
+        this.links = links;
+        this.views = views;
+        this.confluence = confluence;
+        this.jiraAccount = jiraAccount;
+        this.cipher = cipher;
+        this.tenantContext = tenantContext;
+        this.audit = audit;
+        this.transaction = new TransactionTemplate(transactions);
+    }
+
+    @Override
+    public WikiConfluenceLink link(UUID userId, UUID spaceId, LinkWikiConfluenceRequest request) {
+        long space = requireManager(userId, spaceId);
+        String key = request.spaceKey().strip();
+        requireLinkable(space, key);
+        confluence.readSpace(account(request.email(), request.apiToken()), key);
+        try {
+            transaction.executeWithoutResult(status -> {
+                access.lockActiveSpace(spaceId).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+                requireLinkable(space, key);
+                links.saveAndFlush(new SpaceConfluenceLink(
+                        space, key, request.email().strip(), encrypt(request.apiToken()), userId, Instant.now()));
+                record(spaceId, "LINK", key);
+            });
+        } catch (DataIntegrityViolationException concurrentLink) {
+            throw conflict();
+        }
+        return view(space);
+    }
+
+    @Override
+    public WikiConfluenceLink replaceCredential(
+            UUID userId, UUID spaceId, ReplaceWikiConfluenceCredentialRequest request) {
+        long space = requireManager(userId, spaceId);
+        String key = links.findBySpaceId(space)
+                .orElseThrow(WikiConfluenceServiceImpl::spaceNotFound)
+                .getSpaceKey();
+        confluence.readSpace(account(request.email(), request.apiToken()), key);
+        transaction.executeWithoutResult(status -> {
+            var link = links.findBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+            link.replaceCredential(request.email().strip(), encrypt(request.apiToken()), Instant.now());
+            record(spaceId, "CREDENTIAL", link.getSpaceKey());
+        });
+        return view(space);
+    }
+
+    @Override
+    public void unlink(UUID userId, UUID spaceId) {
+        long space = requireManager(userId, spaceId);
+        transaction.executeWithoutResult(status -> {
+            access.lockActiveSpace(spaceId).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+            var link = links.findBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+            links.deleteDocumentsOfSpace(space);
+            links.delete(link);
+            record(spaceId, "UNLINK", link.getSpaceKey());
+        });
+    }
+
+    private long requireManager(UUID userId, UUID spaceId) {
+        long space = access.findActiveSpace(spaceId).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+        if (!access.managesSpace(userId, space)) throw new AccessDeniedException("MSG08");
+        return space;
+    }
+
+    private void requireLinkable(long space, String key) {
+        if (links.findBySpaceId(space).isPresent() || links.existsBySpaceKey(key) || links.spaceHoldsContent(space)) {
+            throw conflict();
+        }
+    }
+
+    private ConfluenceClient.Account account(String email, String apiToken) {
+        var site = jiraAccount.current().orElseThrow(() -> new ConfluenceException("NO_SITE", 0));
+        return new ConfluenceClient.Account(site.siteUrl(), email.strip(), apiToken.strip());
+    }
+
+    private String encrypt(String apiToken) {
+        return cipher.encrypt(tenantContext.getObject().requireWorkspaceId(), apiToken.strip());
+    }
+
+    private WikiConfluenceLink view(long space) {
+        return views.findConfluenceLink(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+    }
+
+    private void record(UUID spaceId, String operation, String key) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put("operation", operation);
+        details.put("source", "CONFLUENCE");
+        details.put("spaceKey", key);
+        audit.record(AuditAction.KNOWLEDGE_SOURCE_CHANGE, "WIKI_SPACE", spaceId, details);
+    }
+
+    private static BusinessRuleException conflict() {
+        return new BusinessRuleException("MSG06", Map.of());
+    }
+
+    private static NotFoundException spaceNotFound() {
+        return new NotFoundException("MSG04", Map.of());
+    }
+}

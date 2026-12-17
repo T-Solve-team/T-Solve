@@ -16,8 +16,11 @@ import type {
   CreateWikiFolderRequest,
   ExtractWikiUploadsBody,
   GrantWikiPermissionsRequest,
+  LinkWikiConfluenceRequest,
   PublishWikiDocumentsBody,
+  ReplaceWikiConfluenceCredentialRequest,
   UpdateWikiFolderRequest,
+  WikiConfluenceLink,
   WikiDocumentDetail,
   WikiDocumentRef,
   WikiDocumentSummary,
@@ -67,6 +70,27 @@ export const getGetWikiSpaceSettingsResponseMock = (
     grantedBy: faker.string.alpha({ length: { min: 10, max: 20 } }),
     grantedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
   })),
+  confluence: faker.helpers.arrayElement([
+    {
+      spaceKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      email: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      linkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      linkedBy: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      lastSyncAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + 'Z',
+        null,
+      ]),
+      lastSyncResult: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(['SUCCEEDED', 'FAILED'] as const),
+        null,
+      ]),
+      lastSyncErrorCode: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+    },
+    null,
+  ]),
   ...overrideResponse,
 });
 
@@ -88,6 +112,50 @@ export const getListWikiPermissionCandidatesResponseMock = (
       null,
     ]),
   })),
+  ...overrideResponse,
+});
+
+export const getLinkWikiSpaceToConfluenceResponseMock = (
+  overrideResponse: Partial<Extract<WikiConfluenceLink, object>> = {},
+): WikiConfluenceLink => ({
+  spaceKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  email: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  linkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+  linkedBy: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  lastSyncAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + 'Z',
+    null,
+  ]),
+  lastSyncResult: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(['SUCCEEDED', 'FAILED'] as const),
+    null,
+  ]),
+  lastSyncErrorCode: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  ...overrideResponse,
+});
+
+export const getReplaceWikiConfluenceCredentialResponseMock = (
+  overrideResponse: Partial<Extract<WikiConfluenceLink, object>> = {},
+): WikiConfluenceLink => ({
+  spaceKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  email: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  linkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+  linkedBy: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  lastSyncAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + 'Z',
+    null,
+  ]),
+  lastSyncResult: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(['SUCCEEDED', 'FAILED'] as const),
+    null,
+  ]),
+  lastSyncErrorCode: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
   ...overrideResponse,
 });
 
@@ -332,6 +400,81 @@ export const getGrantWikiPermissionsMockHandler = (
       }
 
       return new HttpResponse(null, { status: 201 });
+    },
+    options,
+  );
+};
+
+export const getLinkWikiSpaceToConfluenceMockHandler = (
+  overrideResponse?:
+    | WikiConfluenceLink
+    | ((
+        info: Parameters<HttpResponseResolver<{ spaceId: string }, LinkWikiConfluenceRequest>>[0],
+      ) => Promise<WikiConfluenceLink> | WikiConfluenceLink),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put<{ spaceId: string }, LinkWikiConfluenceRequest>(
+    '*/api/v1/wiki/spaces/:spaceId/confluence-link',
+    async (
+      info: Parameters<HttpResponseResolver<{ spaceId: string }, LinkWikiConfluenceRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getLinkWikiSpaceToConfluenceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUnlinkWikiSpaceFromConfluenceMockHandler = (
+  overrideResponse?:
+    | void
+    | ((info: Parameters<HttpResponseResolver<{ spaceId: string }>>[0]) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete<{ spaceId: string }>(
+    '*/api/v1/wiki/spaces/:spaceId/confluence-link',
+    async (info: Parameters<HttpResponseResolver<{ spaceId: string }>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getReplaceWikiConfluenceCredentialMockHandler = (
+  overrideResponse?:
+    | WikiConfluenceLink
+    | ((
+        info: Parameters<
+          HttpResponseResolver<{ spaceId: string }, ReplaceWikiConfluenceCredentialRequest>
+        >[0],
+      ) => Promise<WikiConfluenceLink> | WikiConfluenceLink),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put<{ spaceId: string }, ReplaceWikiConfluenceCredentialRequest>(
+    '*/api/v1/wiki/spaces/:spaceId/confluence-link/credential',
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ spaceId: string }, ReplaceWikiConfluenceCredentialRequest>
+      >[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReplaceWikiConfluenceCredentialResponseMock(),
+        { status: 200 },
+      );
     },
     options,
   );
@@ -736,6 +879,9 @@ export const getWikiMock = () => [
   getGetWikiSpaceSettingsMockHandler(),
   getListWikiPermissionCandidatesMockHandler(),
   getGrantWikiPermissionsMockHandler(),
+  getLinkWikiSpaceToConfluenceMockHandler(),
+  getUnlinkWikiSpaceFromConfluenceMockHandler(),
+  getReplaceWikiConfluenceCredentialMockHandler(),
   getRevokeWikiPermissionMockHandler(),
   getListWikiSpacesMockHandler(),
   getListCompanyWideDocumentsMockHandler(),

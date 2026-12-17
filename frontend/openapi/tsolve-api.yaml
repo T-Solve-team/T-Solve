@@ -122,6 +122,88 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/wiki/spaces/{spaceId}/confluence-link:
+    put:
+      tags: [wiki]
+      operationId: linkWikiSpaceToConfluence
+      summary: Link an empty managed Space to one Confluence space (STORY-009).
+      description: >
+        Checks that the account can read the Confluence space on the Workspace's Atlassian site, stores the link with the
+        API token encrypted, and queues a first synchronisation. 400 MSG01 or MSG02 on a field; 409 MSG06 when the Space
+        is not empty or already linked, or another Space is linked to that Confluence space; 502 MSG50 when no site is
+        bound, Confluence does not answer, rejects the account or the space cannot be read. The token is never returned.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LinkWikiConfluenceRequest' }
+      responses:
+        '200':
+          description: The stored link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WikiConfluenceLink' }
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [wiki]
+      operationId: unlinkWikiSpaceFromConfluence
+      summary: Unlink a Space; every document of the Space and its passages are deleted (no trash).
+      description: 404 MSG04 when the Space is not linked.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204':
+          description: Unlinked; no response body.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/wiki/spaces/{spaceId}/confluence-link/credential:
+    put:
+      tags: [wiki]
+      operationId: replaceWikiConfluenceCredential
+      summary: Replace the email and API token of a linked Space.
+      description: >
+        Validated as for linking (400 MSG01 or MSG02, 502 MSG50); on failure the stored account is kept. 404 MSG04 when
+        the Space is not linked.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplaceWikiConfluenceCredentialRequest' }
+      responses:
+        '200':
+          description: The link with the new account email.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WikiConfluenceLink' }
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/Problem'
   /api/v1/wiki/permissions/{permissionId}:
     delete:
       tags: [wiki]
@@ -4760,7 +4842,7 @@ components:
   schemas:
     WikiSpaceSettings:
       type: object
-      required: [spaceId, name, departmentName, knowledgeManagers, ownDepartment, departments, users]
+      required: [spaceId, name, departmentName, knowledgeManagers, ownDepartment, departments, users, confluence]
       properties:
         spaceId: { type: string, format: uuid }
         name: { type: string }
@@ -4801,6 +4883,39 @@ components:
               active: { type: boolean }
               grantedBy: { type: string, description: Granting user's full name. }
               grantedAt: { type: string, format: date-time }
+        confluence:
+          description: The Confluence link; null when the Space is not linked (AC-009.13).
+          anyOf:
+            - $ref: '#/components/schemas/WikiConfluenceLink'
+            - type: 'null'
+    WikiConfluenceLink:
+      type: object
+      required: [spaceKey, email, linkedAt, linkedBy, lastSyncAt, lastSyncResult, lastSyncErrorCode]
+      properties:
+        spaceKey: { type: string }
+        email: { type: string, description: The Confluence account email; the API token is never returned. }
+        linkedAt: { type: string, format: date-time }
+        linkedBy: { type: string, description: Full name of the Knowledge Manager who linked the Space. }
+        lastSyncAt: { type: [string, 'null'], format: date-time }
+        lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null] }
+        lastSyncErrorCode:
+          type: [string, 'null']
+          description: >
+            For a failed synchronisation only: NO_SITE, UNAUTHORIZED, FORBIDDEN, UNREACHABLE, PAGE_UNREADABLE or
+            TOO_MANY_PAGES.
+    LinkWikiConfluenceRequest:
+      type: object
+      required: [spaceKey, email, apiToken]
+      properties:
+        spaceKey: { type: string, maxLength: 255 }
+        email: { type: string, maxLength: 255 }
+        apiToken: { type: string, maxLength: 1000, writeOnly: true }
+    ReplaceWikiConfluenceCredentialRequest:
+      type: object
+      required: [email, apiToken]
+      properties:
+        email: { type: string, maxLength: 255 }
+        apiToken: { type: string, maxLength: 1000, writeOnly: true }
     WikiPermissionCandidates:
       type: object
       required: [departments, users]

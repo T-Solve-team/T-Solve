@@ -364,6 +364,7 @@ export const handlers: HttpHandler[] = [
           users: [...(permissionState.get(spaceId)?.users ?? [])].sort((a, b) =>
             a.fullName.localeCompare(b.fullName),
           ),
+          confluence: null,
         }),
       ],
       request,

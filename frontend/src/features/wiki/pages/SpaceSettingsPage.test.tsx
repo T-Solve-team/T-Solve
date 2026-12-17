@@ -44,6 +44,7 @@ const settings: WikiSpaceSettings = {
       grantedAt: DATE,
     },
   ],
+  confluence: null,
 };
 const candidates = {
   departments: [{ departmentId: DEPARTMENT, name: 'HR' }],
