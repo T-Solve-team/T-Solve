@@ -397,3 +397,6 @@ Master registry of all artifacts in this workspace.
 | — | review | identity | pass | artifacts/06-evaluation/identity/task-14a-first-admin-creator-review.md |
 | — | test-report | identity | pass | artifacts/06-evaluation/identity/task-14a-first-admin-creator-test-report.md |
 | — | session-log | platform | pending | artifacts/05-implementation/platform/task-25-platform-monitoring.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-34-tenant-alerts-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-34-tenant-alerts-test-report.md |
+| — | session-log | platform | in-progress | artifacts/05-implementation/platform/task-34-tenant-alerts.md |
