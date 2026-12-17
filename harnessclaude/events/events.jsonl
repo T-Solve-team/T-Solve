@@ -3526,3 +3526,8 @@
 {"ts":"2026-12-17T12:49:25.018Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T12:49:25.085Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T12:49:25.149Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T17:49:08.975Z","type":"spec-approved","module":"ticket-repository","specHash":"855b5124d714730c9f532f54881d37651af78186c13d58807301574a05176bdc"}
+{"ts":"2026-12-17T17:49:15.811Z","type":"spec-approved","module":"ticket-review","specHash":"40248bd9c222e59de7178e28364c581239515a7440b4e0c490080a51b570683e"}
+{"ts":"2026-12-17T17:53:56.685Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-api","from":null,"to":"pending"}
+{"ts":"2026-12-17T17:53:57.000Z","type":"feature-status","module":"ticket-repository","feature":"update-resubmit-web","from":null,"to":"pending"}
+{"ts":"2026-12-17T17:53:57.309Z","type":"feature-status","module":"ticket-review","feature":"update-version-email-no-jira","from":null,"to":"pending"}

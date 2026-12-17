@@ -354,9 +354,11 @@
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
-        "solution-uses-tracker": "passing"
+        "solution-uses-tracker": "passing",
+        "update-resubmit-api": "pending",
+        "update-resubmit-web": "pending"
       },
-      "lastUpdated": "2026-12-16T18:19:50.065Z",
+      "lastUpdated": "2026-12-17T17:53:56.998Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
@@ -823,9 +825,10 @@
         "review-needs-update-api": "passing",
         "review-needs-update-tab": "passing",
         "review-tabs": "passing",
-        "jira-feedback-member-codes": "evaluating"
+        "jira-feedback-member-codes": "evaluating",
+        "update-version-email-no-jira": "pending"
       },
-      "lastUpdated": "2026-12-14T05:02:33.897Z",
+      "lastUpdated": "2026-12-17T17:53:57.307Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
