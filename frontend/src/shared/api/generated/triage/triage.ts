@@ -32,6 +32,7 @@ import type {
   SuggestionAccuracy,
   SuggestionResultDetail,
   SuggestionResultPage,
+  SuggestionResultProject,
   WrongMarkRequest,
 } from '../model';
 
@@ -205,6 +206,134 @@ export function useGetSuggestionResults<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetSuggestionResultsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetSuggestionResultProjectsUrl = () => {
+  return `/api/v1/suggestion-results/projects`;
+};
+
+/**
+ * @summary Managed Projects available in Suggestion History, ordered by Jira project key.
+ */
+export const getSuggestionResultProjects = async (
+  options?: Parameters<typeof http>[1],
+): Promise<SuggestionResultProject[]> => {
+  return http<SuggestionResultProject[]>(getGetSuggestionResultProjectsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetSuggestionResultProjectsQueryKey = () => {
+  return [`/api/v1/suggestion-results/projects`] as const;
+};
+
+export const getGetSuggestionResultProjectsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSuggestionResultProjectsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSuggestionResultProjects>>> = ({
+    signal,
+  }) => getSuggestionResultProjects({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSuggestionResultProjectsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSuggestionResultProjects>>
+>;
+export type GetSuggestionResultProjectsQueryError = ErrorType<ProblemResponse>;
+
+export function useGetSuggestionResultProjects<
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+          TError,
+          Awaited<ReturnType<typeof getSuggestionResultProjects>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSuggestionResultProjects<
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+          TError,
+          Awaited<ReturnType<typeof getSuggestionResultProjects>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSuggestionResultProjects<
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Managed Projects available in Suggestion History, ordered by Jira project key.
+ */
+
+export function useGetSuggestionResultProjects<
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSuggestionResultProjectsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
