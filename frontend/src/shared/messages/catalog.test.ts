@@ -23,6 +23,8 @@ const JIRA_APP_ONLY = [
   'Banner (tracker panel)',
   'Tracker comment',
 ];
+/** Jira App messages the web shows too: MSG64 on Ticket Detail of a new version (ticket-repository AC-013.18). */
+const ON_WEB_TOO = ['MSG64'];
 /** D2 (no empty Solution) and D3 (the Hand Over popup replaces the confirm dialogs). */
 const LEFT_OUT = ['MSG20', 'MSG70', 'MSG58', 'MSG79'];
 /** AC-006.3: codes the catalog holds that report3-messages.json does not; System_Messages will number them. */
@@ -94,7 +96,7 @@ describe('message catalog', () => {
     const retired = Object.entries(report3).filter(([, message]) => isRetired(message));
     const platform = Object.keys(report3).filter(isPlatformConsole);
     for (const code of [
-      ...jiraApp.map(([c]) => c),
+      ...jiraApp.map(([c]) => c).filter((c) => !ON_WEB_TOO.includes(c)),
       ...LEFT_OUT,
       ...retired.map(([c]) => c),
       ...platform,
@@ -126,6 +128,10 @@ describe('message catalog', () => {
   it('AC-006.8 keeps the {google_domain} placeholder of MSG122 and MSG134 for the caller to fill', () => {
     expect(entry('MSG122')?.text).toContain('{google_domain}');
     expect(entry('MSG134')?.text).toContain('{google_domain}');
+  });
+
+  it('AC-013.18 holds the Jira App banner MSG64 as an inline message with the Report3 text', () => {
+    expect(entry('MSG64')).toEqual({ type: 'inline', text: report3.MSG64?.text });
   });
 
   it('AC-006.1 holds no Retired code (MSG73, edge 20)', () => {
@@ -305,6 +311,7 @@ describe('message catalog', () => {
   it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
+      ...ON_WEB_TOO,
       'MSG_NEW_2',
       'MSG_NEW_3',
       'MSG_NEW_4',
