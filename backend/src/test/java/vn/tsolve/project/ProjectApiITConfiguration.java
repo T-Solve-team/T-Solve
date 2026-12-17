@@ -25,7 +25,7 @@ import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.service.TrackerProjectService;
 
-/** Shares one context for all Project ITs; the Jira double asserts no active transaction (AC-005.18, D61). */
+/** Shares one context for all Project ITs; the Jira double asserts no active transaction (D61, backend AGENTS.md section 4). */
 @TestConfiguration(proxyBeanMethods = false)
 @Import(TwoTenantDatabases.class)
 public class ProjectApiITConfiguration {

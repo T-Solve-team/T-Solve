@@ -3520,3 +3520,6 @@
 {"ts":"2026-12-17T12:04:24.833Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T12:04:24.884Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T12:04:24.957Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T12:49:25.018Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T12:49:25.085Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T12:49:25.149Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"evaluating","to":"passing"}
