@@ -301,19 +301,19 @@
         "wiki-passage-cleaning": "passing",
         "wiki-viewable-title": "passing",
         "wiki-confluence-schema": "evaluating",
-        "wiki-confluence-client": "pending",
+        "wiki-confluence-client": "evaluating",
         "wiki-confluence-link-api": "pending",
         "wiki-confluence-sync": "pending",
         "wiki-confluence-read-only": "pending",
         "wiki-confluence-ui": "pending"
       },
-      "lastUpdated": "2026-12-17T20:43:35.632Z",
+      "lastUpdated": "2026-12-17T21:26:23.471Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "2aaf4e000403c9e7f4e96f9d5077d49c36e113c9"
+        "default": "7fc3c9d7c601ac6b2af8f70ff3dc380fc585b3ea"
       }
     },
     "ticket-repository": {
