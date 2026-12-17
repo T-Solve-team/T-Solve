@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -86,19 +87,24 @@ class DashboardReadModelIT {
         jdbc.update("delete from chat_message");
         jdbc.update("delete from chat_session");
         jdbc.update("delete from chatbot_answer");
-        jdbc.update("update project set status = 'INACTIVE' where status = 'ACTIVE'");
         department = department();
-        project = project(department, "APP");
-        project(department, "PAUSED");
-        jdbc.update("update project set status = 'INACTIVE' where jira_project_key <> 'APP'");
+        project = project("APP", "ACTIVE");
+        project("PAUSED", "REMOVED");
+    }
+
+    @AfterEach
+    void removeTestProjects() {
+        jdbc.update("delete from project where department_id = ?", department);
     }
 
     @Test
-    void persistsIssuesAndDayWatermarkAndReplacesTheSameIssueAfterReopen_AC_007_2() {
+    void persistsIssuesAndDayWatermarkAndReplacesTheSameIssueAfterReopen_AC_007_2_BUG_511() {
         when(tracker.issues(eq("APP"), any()))
                 .thenReturn(List.of(new Issue("APP-1", FIRST_QUESTION, LAST_QUESTION, "done", null, "test-reporter")));
         run(FIRST_RUN);
         verify(tracker, never()).issues(eq("PAUSED"), any());
+        assertThat(jdbc.queryForObject("select status from project where jira_project_key = 'PAUSED'", String.class))
+                .isEqualTo("REMOVED");
         assertThat(dashboard.findFreshness()).isEqualTo(new Freshness(FIRST_RUN, false));
         assertThat(dashboard.findCountedThrough()).hasValue(LocalDate.of(2026, 11, 4));
         assertThat(dashboard.findResolvedIssues(List.of(project), FIRST_QUESTION, FIRST_RUN))
@@ -172,7 +178,7 @@ class DashboardReadModelIT {
 
     @Test
     void keepsFailedProjectRowsAndPublishesOnlyCompleteRefreshes_AC_007_8() {
-        UUID other = project(department, "OPS");
+        UUID other = project("OPS", "ACTIVE");
         when(tracker.issues(eq("APP"), any()))
                 .thenReturn(List.of(new Issue("APP-1", FIRST_QUESTION, LAST_QUESTION, "done", null, null)));
         when(tracker.issues(eq("OPS"), any()))
@@ -265,12 +271,11 @@ class DashboardReadModelIT {
                 UUID.randomUUID().toString());
     }
 
-    private UUID project(long owner, String key) {
+    private UUID project(String key, String status) {
         return jdbc.queryForObject("""
-                insert into project (department_id, jira_project_key, status) values (?, ?, 'ACTIVE')
-                on conflict (jira_project_key) do update set department_id = excluded.department_id, status = 'ACTIVE'
+                insert into project (department_id, jira_project_key, status) values (?, ?, ?)
                 returning public_id
-                """, UUID.class, owner, key);
+                """, UUID.class, department, key, status);
     }
 
     private UUID user(long owner) {
