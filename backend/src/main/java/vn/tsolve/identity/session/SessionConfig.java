@@ -51,7 +51,10 @@ class SessionConfig {
     @Bean
     ConsolePaths consolePaths() {
         return ConsolePaths.of(
-                "POST /api/v1/auth/logout", "GET /api/v1/console/audit", "GET /api/v1/console/workspaces");
+                "POST /api/v1/auth/logout",
+                "GET /api/v1/console/audit",
+                "GET /api/v1/console/overview",
+                "GET /api/v1/console/workspaces");
     }
 
     @Bean
