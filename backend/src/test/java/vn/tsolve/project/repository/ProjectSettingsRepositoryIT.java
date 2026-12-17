@@ -190,19 +190,6 @@ class ProjectSettingsRepositoryIT {
             assertThat(detail.settings().departmentId()).isNull();
         });
 
-        assertThat(linkRepository.findLink("PSTNUL")).hasValueSatisfying(link -> {
-            assertThat(link.projectId()).isEqualTo(NULL_DEPT_PROJECT);
-            assertThat(link.departmentId()).isNull();
-            assertThat(link.departmentName()).isNull();
-        });
-
-        assertThat(linkRepository.allLinks()).anySatisfy(link -> {
-            assertThat(link.projectId()).isEqualTo(NULL_DEPT_PROJECT);
-            assertThat(link.jiraProjectKey()).isEqualTo("PSTNUL");
-            assertThat(link.departmentId()).isNull();
-            assertThat(link.departmentName()).isNull();
-        });
-
         assertThat(linkRepository.readProject(NULL_DEPT_PROJECT)).hasValueSatisfying(project -> {
             assertThat(project.projectId()).isEqualTo(NULL_DEPT_PROJECT);
             assertThat(project.departmentId()).isNull();

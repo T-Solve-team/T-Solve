@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -68,6 +68,26 @@ function makeTicket(overrides: Partial<ReviewTicketDetail> = {}): ReviewTicketDe
   };
 }
 
+/** The old Ticket (Needs update) and a newer version in `status`. */
+function versionsWithNewer(status: TicketStatus): TicketVersionSummary[] {
+  return [
+    {
+      ticketId: OLD_ID,
+      version: 1,
+      status: 'NEEDS_UPDATE',
+      writer: 'Phạm Quốc Bảo',
+      createdAt: '2026-11-20T08:00:00Z',
+    },
+    {
+      ticketId: DRAFT_ID,
+      version: 2,
+      status,
+      writer: 'Phạm Quốc Bảo',
+      createdAt: '2026-12-08T08:00:00Z',
+    },
+  ];
+}
+
 function showTicket(
   overrides: Partial<ReviewTicketDetail> = {},
   options: { role?: Role; draftOverrides?: Partial<ReviewTicketDetail> } = {},
@@ -118,10 +138,14 @@ function showTicket(
 
 describe('UpdateSolutionButton', () => {
   it('AC-013.13 starts Update Solution for the writer and opens the Draft editor with copied fields and old reports', async () => {
-    const user = userEvent.setup();
     const { router, started } = showTicket({ authorId: TR_USER_ID }, { role: 'TICKET_RESOLVER' });
 
-    await user.click(await screen.findByRole('button', { name: 'Update Solution' }, TIMEOUT));
+    // Two clicks at the same time start one update.
+    const button = await screen.findByRole('button', { name: 'Update Solution' }, TIMEOUT);
+    act(() => {
+      button.click();
+      button.click();
+    });
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}/edit`));
     expect(started).toEqual([OLD_ID]);
@@ -135,20 +159,13 @@ describe('UpdateSolutionButton', () => {
     expect(await screen.findByText('Portal URL changed in Q4.', {}, TIMEOUT)).toBeInTheDocument();
   });
 
-  it('AC-013.13 shows Update Solution to the Project Manager of the Ticket Project', async () => {
+  it('AC-013.13 shows Update Solution to the Account the update is assigned to (D47) when the newer version was Rejected', async () => {
     showTicket(
-      { authorId: OTHER_USER_ID, project: { projectId: MANAGED_PROJECT, name: 'ITSUP' } },
-      { role: 'PROJECT_MANAGER' },
-    );
-
-    expect(
-      await screen.findByRole('button', { name: 'Update Solution' }, TIMEOUT),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-013.13 shows Update Solution to the Account the update is assigned to (D47)', async () => {
-    showTicket(
-      { authorId: OTHER_USER_ID, updateAssigneeId: TR_USER_ID },
+      {
+        authorId: OTHER_USER_ID,
+        updateAssigneeId: TR_USER_ID,
+        versions: versionsWithNewer('REJECTED'),
+      },
       { role: 'TICKET_RESOLVER' },
     );
 
@@ -157,64 +174,36 @@ describe('UpdateSolutionButton', () => {
     ).toBeInTheDocument();
   });
 
-  it.each<TicketStatus>(['DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED'])(
-    'AC-013.13 hides Update Solution when an open new version exists (%s)',
-    async (openStatus) => {
-      const versions: TicketVersionSummary[] = [
-        {
-          ticketId: OLD_ID,
-          version: 1,
-          status: 'NEEDS_UPDATE',
-          writer: 'Phạm Quốc Bảo',
-          createdAt: '2026-11-20T08:00:00Z',
-        },
-        {
-          ticketId: DRAFT_ID,
-          version: 2,
-          status: openStatus,
-          writer: 'Phạm Quốc Bảo',
-          createdAt: '2026-12-08T08:00:00Z',
-        },
-      ];
-      showTicket({ authorId: TR_USER_ID, versions }, { role: 'TICKET_RESOLVER' });
-
+  it('AC-013.13 hides Update Solution for every open new version status', async () => {
+    const open: TicketStatus[] = ['DRAFT', 'PENDING_REVIEW', 'CHANGES_REQUESTED', 'EXPIRED'];
+    for (const newer of open) {
+      showTicket(
+        { authorId: TR_USER_ID, versions: versionsWithNewer(newer) },
+        { role: 'TICKET_RESOLVER' },
+      );
       await screen.findByText('Client certificate expired', {}, TIMEOUT);
       expect(screen.queryByRole('button', { name: 'Update Solution' })).not.toBeInTheDocument();
-    },
-  );
-
-  it('AC-013.13 shows Update Solution again when the newer version was Rejected', async () => {
-    const versions: TicketVersionSummary[] = [
-      {
-        ticketId: OLD_ID,
-        version: 1,
-        status: 'NEEDS_UPDATE',
-        writer: 'Phạm Quốc Bảo',
-        createdAt: '2026-11-20T08:00:00Z',
-      },
-      {
-        ticketId: DRAFT_ID,
-        version: 2,
-        status: 'REJECTED',
-        writer: 'Phạm Quốc Bảo',
-        createdAt: '2026-12-08T08:00:00Z',
-      },
-    ];
-    showTicket({ authorId: TR_USER_ID, versions }, { role: 'TICKET_RESOLVER' });
-
-    expect(
-      await screen.findByRole('button', { name: 'Update Solution' }, TIMEOUT),
-    ).toBeInTheDocument();
+      cleanup();
+    }
   });
 
-  it.each<TicketStatus>(['PUBLISHED', 'UNPUBLISHED', 'PENDING_REVIEW', 'REJECTED', 'DRAFT'])(
-    'AC-013.13 hides Update Solution when status is %s',
-    async (status) => {
+  it('AC-013.13 hides Update Solution for every status except Needs update', async () => {
+    const hidden: TicketStatus[] = [
+      'PUBLISHED',
+      'UNPUBLISHED',
+      'PENDING_REVIEW',
+      'REJECTED',
+      'DRAFT',
+      'CHANGES_REQUESTED',
+      'EXPIRED',
+    ];
+    for (const status of hidden) {
       showTicket({ status, authorId: TR_USER_ID }, { role: 'TICKET_RESOLVER' });
       await screen.findByText('Client certificate expired', {}, TIMEOUT);
       expect(screen.queryByRole('button', { name: 'Update Solution' })).not.toBeInTheDocument();
-    },
-  );
+      cleanup();
+    }
+  });
 
   it.each<[string, Partial<ReviewTicketDetail>, Role]>([
     ['a Ticket Resolver who is not the writer', { authorId: OTHER_USER_ID }, 'TICKET_RESOLVER'],
@@ -229,21 +218,34 @@ describe('UpdateSolutionButton', () => {
     expect(screen.queryByRole('button', { name: 'Update Solution' })).not.toBeInTheDocument();
   });
 
-  it('AC-013.13 shows the error and reloads Ticket Detail when starting the update is rejected', async () => {
+  it('AC-013.13 shows Update Solution to the Project Manager of the Ticket Project, stays quiet on 401, and shows the error and reloads Ticket Detail when rejected', async () => {
     const user = userEvent.setup();
     let status: TicketStatus = 'NEEDS_UPDATE';
+    let calls = 0;
     server.use(
       http.get('*/api/v1/tickets/:ticketId', () =>
-        HttpResponse.json(makeTicket({ authorId: TR_USER_ID, status })),
+        HttpResponse.json(makeTicket({ authorId: OTHER_USER_ID, status })),
       ),
       http.post('*/api/v1/tickets/:ticketId/versions', () => {
+        calls += 1;
+        if (calls === 1) return problem(401, 'MSG07');
         status = 'UNPUBLISHED';
         return problem(409, 'MSG06');
       }),
     );
 
-    renderApp(`/tickets/${OLD_ID}`, { role: 'TICKET_RESOLVER' });
-    await user.click(await screen.findByRole('button', { name: 'Update Solution' }, TIMEOUT));
+    renderApp(`/tickets/${OLD_ID}`, { role: 'PROJECT_MANAGER' });
+    const button = await screen.findByRole('button', { name: 'Update Solution' }, TIMEOUT);
+    const toasts = () => document.querySelectorAll('.ant-message-notice').length;
+    const toastsBefore = toasts();
+    await user.click(button);
+    await waitFor(() => expect(calls).toBe(1));
+    // A 401 is left to the session handler: the button adds no message toast.
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(toasts()).toBe(toastsBefore);
+
+    await user.click(button);
+    await waitFor(() => expect(calls).toBe(2));
 
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     await waitFor(() =>

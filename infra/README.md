@@ -555,15 +555,17 @@ dependency).
 ## 13. Monitoring (Prometheus, Alloy, Grafana, Loki)
 
 `infra/compose.monitoring.yml` overlays `infra/compose.staging.yml` on the same `tsolve` network (no host port is
-published). Grafana shows one provisioned dashboard ("T-Solve platform": backend, worker, PostgreSQL, Redis memory,
-clients and command rate, Garage, Keycloak) and container logs from Loki. Alloy reads the logs through
+published). Grafana shows two provisioned dashboards ("T-Solve platform": backend, worker, PostgreSQL, Redis memory,
+clients and command rate, Garage, Keycloak; "Tenant load": one Workspace's requests, errors, users, jobs, AI calls,
+storage and Jira synchronisation) and container logs from Loki. Alloy reads the logs through
 `docker-socket-proxy`, the only service that mounts `/var/run/docker.sock` (read-only; POST and every write are off).
 The proxy allows CONTAINERS (list, inspect, logs, and also export and archive) and NETWORKS; EVENTS, `_ping` and
 `version` are on by default. Because inspect shows every container's environment, the proxy sits only on the internal
 network `docker-api`, shared with Alloy and nothing else (not on `tsolve`). Caddy and Keycloak logs are kept in Loki
 for 15 days, redacted in Alloy first: no client IP and no query string for Caddy; no email and no token-like value
-(`code`, `session_code`, `code_id`, `state`, access, refresh and id tokens, bearer, JWT) for Keycloak. The public host `grafana.<base>` is served by Caddy behind basic authentication (user `admin`) until Task 33
-replaces it; it needs a DNS record like the other hosts.
+(`code`, `session_code`, `code_id`, `state`, access, refresh and id tokens, bearer, JWT) for Keycloak. The public host `grafana.<base>` needs a DNS record like the other hosts. Operators sign in with Google through the realm
+`tsolve-ops` (only `PLATFORM_OPERATOR_EMAILS`, role Viewer; `docs/runbooks/grafana-operators.md`). Caddy's basic
+authentication (user `admin`) stays in front until a follow-up removes it.
 
 1. **Before merging**, add these names from `infra/staging.env.example` to `/srv/tsolve/staging/.env` (`deploy.sh`
    fails while any name is missing):
@@ -576,6 +578,13 @@ replaces it; it needs a DNS record like the other hosts.
      both set together. A half-set pair makes `db-init` exit 1, which keeps keycloak, backend and worker from starting
      on a plain `dc up` (CD uses `--no-deps`, so it is not affected). The monitoring `compose up` does not reject it:
      Alloy then falls back to the superuser pair. Both empty or both set.
+   - `GRAFANA_OIDC_CLIENT_SECRET` (`openssl rand -hex 32`; must not be empty, compose refuses it). The running realm
+     `tsolve-ops` needs the client `grafana` with the same value: see "The Keycloak client `grafana`" in
+     `docs/runbooks/grafana-operators.md`.
+
+   For the Operator sign-in also check: your email is in `PLATFORM_OPERATOR_EMAILS`; the Google OAuth client has the
+   redirect URI `https://login.<base>/realms/tsolve-ops/broker/google-operators/endpoint`; the consent screen allows the
+   account; DNS resolves `grafana.<base>`.
 
    The Workspace alert thresholds are optional (commented in the example, so `deploy.sh` does not require them):
    `ALERT_STALE_SYNC_HOURS` (default 24), `ALERT_JOBS_WAITING` (default 100) and `ALERT_JOBS_WAITING_MINUTES`
@@ -638,6 +647,18 @@ replaces it; it needs a DNS record like the other hosts.
      drain and wait for the resolved message.
    - Workspace stale sync: set `ALERT_STALE_SYNC_HOURS` low in `.env`, run `up -d` (step 2), see the firing message;
      restore the value, run `up -d` again and see the resolved message.
+
+6. **Check the Operator sign-in once** (after step 2; record the results in the PR):
+   - M1: open the dashboard URL for a Workspace (`https://grafana.<base>/d/tenant-load?var-workspace=<site name>`, the
+     Console's link). After the basic authentication there is no Grafana login form; Google and TOTP sign-in open
+     "Tenant load" on that Workspace with its data over time, and the profile shows the role Viewer.
+   - M2: an account the consent screen allows but that is not in `PLATFORM_OPERATOR_EMAILS` gets a sign-in error, no
+     dashboard and no Grafana user.
+   - M3: `dc stop keycloak`, open the URL in a private window: sign-in fails, no dashboard. `dc start keycloak`; M1 works
+     again.
+   - M4 (optional): empty `PLATFORM_OPERATOR_EMAILS` and recreate Grafana: M1 is refused and the break-glass steps of
+     `docs/runbooks/grafana-operators.md` still get the admin in. Restore the list and recreate again.
+   - M5: a panel without its series (Jira sync of a Workspace with no Jira) shows "No data".
 
 ## 14. Garage: the one-time switch to `compose.staging.yml` (KAN-249)
 
