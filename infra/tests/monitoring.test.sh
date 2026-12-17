@@ -25,6 +25,9 @@ export JOBS_DB_PASSWORD=monitoring-test-only
 export JOBS_DB_NAME=tsolve_test_jobs
 export GARAGE_METRICS_TOKEN=monitoring-test-only-metrics
 export TSOLVE_DOMAIN=tsolve.localhost
+# KAN-525: a 1 minute wait for the jobs alert, so the live case does not take 15 minutes.
+export TENANT_METRICS_INTERVAL_MINUTES=1
+export ALERT_JOBS_WAITING_MINUTES=1
 SINK_URL=http://webhook-sink:8080/hook
 
 NAME_ALERT='AC-014.7 stopping Redis sends "Redis unreachable" to the channel and resolves on restart'
@@ -38,8 +41,12 @@ NAME_GARAGE='review S1 AC-014.8 stopping Garage alerts "Garage unreachable" (its
 NAME_SOURCES='AC-014.6 every target is up, and the dashboard that shows them is provisioned'
 NAME_LOGS='edge 137 a container log line reaches Loki'
 NAME_PROXY='edge 148 BUG-477 a container on tsolve cannot reach the docker socket proxy, which is running'
+# KAN-525
+NAME_PILING='AC-016.13 101 waiting jobs send "Workspace jobs piling up" with the site and 101, and draining resolves it'
+NAME_STALE='AC-016.12 a 25 h old sync sends "Workspace not synchronising" with the site, sync and age'
+NAME_SUSPEND='AC-016.14 edge 113 suspending the Workspace resolves the firing alert'
 
-# Run one case only: MONITORING_ONLY=empty|targets|alert|jobs|memory|worker|garage|sources|logs|proxy bash infra/tests/monitoring.test.sh
+# Run one case only: MONITORING_ONLY=empty|targets|alert|jobs|memory|worker|garage|sources|logs|proxy|tenant bash infra/tests/monitoring.test.sh
 # (the stack still starts; every other case is skipped). Unset runs all of them.
 only() { [[ -z "${MONITORING_ONLY:-}" || "${MONITORING_ONLY}" == "$1" ]]; }
 
@@ -50,7 +57,7 @@ bad() {
   FAILURES=$((FAILURES + 1))
 }
 stop_all() { # the stack could not start: no test can run
-  for name in "$NAME_EMPTY" "$NAME_TARGETS" "$NAME_ALERT" "$NAME_JOBS" "$NAME_MEMORY" "$NAME_WORKER" "$NAME_GARAGE" "$NAME_SOURCES" "$NAME_LOGS" "$NAME_PROXY"; do bad "$name: $1"; done
+  for name in "$NAME_EMPTY" "$NAME_TARGETS" "$NAME_ALERT" "$NAME_JOBS" "$NAME_MEMORY" "$NAME_WORKER" "$NAME_GARAGE" "$NAME_SOURCES" "$NAME_LOGS" "$NAME_PROXY" "$NAME_PILING" "$NAME_STALE" "$NAME_SUSPEND"; do bad "$name: $1"; done
   echo "monitoring: $FAILURES check(s) failed"
   exit 1
 }
@@ -533,6 +540,114 @@ elif proxy_test; then
   pass "$NAME_PROXY"
 else
   bad "$NAME_PROXY"
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# KAN-525 Task 34 (AC-016.12 to AC-016.14). No backend publishes the Workspace gauges here: the samples are pushed by
+# Prometheus remote write, one per probe loop, as the real gauges would keep arriving.
+tenant_quiet() { # tenant_quiet TITLE
+  prepare_alerts || return 1
+  probe <<PY || return 1
+wait_for('the rule "$1" evaluated without error', 120, lambda: rule_evaluated("$1"))
+call(SINK + "/messages", "DELETE")
+PY
+}
+
+piling_test() {
+  tenant_quiet "Workspace jobs piling up" || return 1
+  probe <<'PY'
+TITLE = "Workspace jobs piling up"
+SITE = "acme-jobs"
+
+def send(jobs):
+    push("tsolve_workspace_info", {"workspace": SITE, "status": "ACTIVE"}, 1)
+    push("tsolve_workspace_jobs_waiting", {"workspace": SITE}, jobs)
+
+def firing():
+    send(101)
+    return alert_message(TITLE, "firing", (SITE, "101"))
+
+wait_for('a firing "' + TITLE + '" message naming the site and 101', 300, firing)
+# it fires once: 100 more seconds (beyond the 1 minute group interval) bring no second firing message
+until = time.time() + 100
+while time.time() < until:
+    send(101)
+    time.sleep(3)
+sent = [body for body in call(SINK + "/messages") if TITLE in body and "firing" in body.lower()]
+if len(sent) != 1:
+    sys.exit("     expected exactly one firing message, got " + str(len(sent)) + ": " + str(sent)[:600])
+if "{{" in sent[0] or "$$" in sent[0]:
+    sys.exit("     the message shows the raw template text: " + sent[0][:400])
+call(SINK + "/messages", "DELETE")
+
+def resolved():
+    send(0)
+    return alert_message(TITLE, "resolved", (SITE,))
+
+wait_for('a resolved "' + TITLE + '" message after draining', 420, resolved)
+PY
+}
+
+STALE_HELPERS='
+TITLE = "Workspace not synchronising"
+SITE = "acme-sync"
+
+def send(status):
+    push("tsolve_workspace_info", {"workspace": SITE, "status": status}, 1)
+    push("tsolve_jira_sync_last_success_timestamp_seconds", {"workspace": SITE, "sync": "users"},
+         time.time() - 25 * 3600)
+'
+
+stale_test() {
+  tenant_quiet "Workspace not synchronising" || return 1
+  { printf '%s\n' "$STALE_HELPERS" && cat <<'PY'; } | probe
+import re
+
+def firing():
+    send("ACTIVE")
+    return alert_message(TITLE, "firing", (SITE, "users"))
+
+wait_for('a firing "' + TITLE + '" message naming the site and the sync', 300, firing)
+sent = [body for body in call(SINK + "/messages") if TITLE in body and "firing" in body.lower()][0]
+# 25 hours, in whichever unit the template prints it: 1d 1h, 25h, or about 90000 seconds
+if not re.search(r"1d 1h|\b25 ?h|\b9\d{4}\b|\b9\.\d+e\+0?4", sent):
+    sys.exit("     the message does not give the age (25 h): " + sent[:600])
+if "{{" in sent or "$$" in sent:
+    sys.exit("     the message shows the raw template text: " + sent[:400])
+call(SINK + "/messages", "DELETE")
+PY
+}
+
+suspend_test() {
+  { printf '%s\n' "$STALE_HELPERS" && cat <<'PY'; } | probe
+def resolved():
+    send("SUSPENDED")  # the sync stays stale; the ACTIVE info series stops arriving and ages out after 5 minutes
+    return alert_message(TITLE, "resolved", (SITE,))
+
+wait_for('a resolved "' + TITLE + '" message after suspending', 600, resolved)
+PY
+}
+
+if only tenant; then
+  if piling_test; then
+    pass "$NAME_PILING"
+  else
+    bad "$NAME_PILING"
+    dc logs --tail 20 grafana
+  fi
+  if stale_test; then
+    pass "$NAME_STALE"
+    if suspend_test; then
+      pass "$NAME_SUSPEND"
+    else
+      bad "$NAME_SUSPEND"
+      dc logs --tail 20 grafana
+    fi
+  else
+    bad "$NAME_STALE"
+    bad "$NAME_SUSPEND: no firing alert to resolve (the case above failed)"
+    dc logs --tail 20 grafana
+  fi
 fi
 
 if [[ "$FAILURES" -ne 0 ]]; then
