@@ -261,10 +261,10 @@
         "jira-integration-admin-ui": "passing",
         "project-detail-readonly-ui": "passing",
         "project-settings-tab": "passing",
-        "project-retired-code-removal": "pending",
+        "project-retired-code-removal": "passing",
         "project-sync-metrics": "pending"
       },
-      "lastUpdated": "2026-12-17T12:04:24.956Z",
+      "lastUpdated": "2026-12-17T12:49:25.148Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
