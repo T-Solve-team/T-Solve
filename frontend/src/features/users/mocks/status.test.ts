@@ -14,8 +14,9 @@ const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')
 describe('Workspace account status contract', () => {
   beforeEach(() => setDevUser('admin'));
 
-  it('AC-006.7 retains former-user Space and recipient references only after a successful handover (BUG-030)', async () => {
+  it('AC-006.7 retains former-user Space and recipient references, the account and its Project memberships only after a successful handover (BUG-030)', async () => {
     const spaceId = '00000000-0000-4000-8000-0000000000a1';
+    const before = await getUserDetail(id(3));
     await expect(
       updateUserStatus(id(3), {
         status: 'DEACTIVATED',
@@ -31,11 +32,17 @@ describe('Workspace account status contract', () => {
       spaceHandovers: [{ spaceId, recipientId: id(7) }],
     });
     expect(store.spaceHistory).toEqual([{ spaceId, previousUserId: id(3), recipientId: id(7) }]);
-    expect((await getUserDetail(id(3))).managedSpaces).toEqual([]);
+    const after = await getUserDetail(id(3));
+    expect(after.managedSpaces).toEqual([]);
+    expect(after.id).toBe(before.id);
+    expect(after.email).toBe(before.email);
+    expect(after.projects.map((project) => project.projectId)).toEqual(
+      before.projects.map((project) => project.projectId),
+    );
     expect((await getUserDetail(id(7))).managedSpaces.map((space) => space.spaceId)).toContain(
       spaceId,
     );
-    expect((await getUserDetail(id(3))).id).toBe(id(3));
+    expect((await getUsers()).page.totalElements).toBe(24);
   });
 
   it('AC-006.1 reactivates an account retaining its UUID and list data', async () => {
@@ -44,15 +51,6 @@ describe('Workspace account status contract', () => {
     const after = await updateUserStatus(id(11), { status: 'ACTIVE' });
     expect(after).toEqual({ ...before, status: 'ACTIVE' });
     expect((await getUsers({ q: before.email })).content[0]?.status).toBe('ACTIVE');
-  });
-
-  it('AC-006.3 protects the last Active Admin before the self-deactivation check', async () => {
-    await updateUserStatus(id(8), { status: 'DEACTIVATED' });
-    await expect(updateUserStatus(id(1), { status: 'DEACTIVATED' })).rejects.toMatchObject({
-      status: 409,
-      code: 'MSG56',
-    });
-    expect((await getUserDetail(id(1))).status).toBe('ACTIVE');
   });
 
   it('AC-006.4 rejects ordinary self-deactivation and keeps untouched central sessions intact', async () => {
@@ -67,21 +65,26 @@ describe('Workspace account status contract', () => {
     ]);
   });
 
-  it('AC-006.6 lists the Projects the Account solely manages without recipients and refuses deactivation with MSG_NEW_IDENTITY_2', async () => {
+  it('AC-006.6 AC-006.14 lists the Projects the Account solely manages without recipients and refuses deactivation with MSG_NEW_IDENTITY_2 whatever the current status', async () => {
     const before = await getUserDetail(id(5));
     const options = await getUserHandoverOptions(id(5));
     expect(options.projects.map((item) => item.project.name)).toEqual(['IT Support', 'IT Network']);
     for (const item of options.projects) expect(item.recipients).toEqual([]);
-    await expect(updateUserStatus(id(5), { status: 'DEACTIVATED' })).rejects.toMatchObject({
+    const refused = {
       status: 409,
       code: 'MSG_NEW_IDENTITY_2',
       params: { project_names: 'IT Support, IT Network' },
-    });
+    };
+    await expect(updateUserStatus(id(5), { status: 'DEACTIVATED' })).rejects.toMatchObject(refused);
     expect(await getUserDetail(id(5))).toEqual(before);
     expect(store.projects.filter((project) => project.managerId === id(5))).toHaveLength(3);
+    const target = store.users.find((item) => item.id === id(5));
+    if (!target) throw new Error('Missing fixture');
+    target.status = 'DEACTIVATED';
+    await expect(updateUserStatus(id(5), { status: 'DEACTIVATED' })).rejects.toMatchObject(refused);
   });
 
-  it('AC-006.14 checks MSG56, then MSG112, then MSG_NEW_IDENTITY_2, as the backend does', async () => {
+  it('AC-006.3 AC-006.14 checks MSG56, then MSG112, then MSG_NEW_IDENTITY_2, as the backend does', async () => {
     const project = store.projects[0];
     if (!project) throw new Error('Missing fixture');
     // The signed-in Admin (id 1) solely manages a Project; another Active Admin exists, so MSG56 does not fire.
@@ -96,17 +99,7 @@ describe('Workspace account status contract', () => {
       status: 409,
       code: 'MSG56',
     });
-  });
-
-  it('AC-006.14 refuses a sole Project Manager with MSG_NEW_IDENTITY_2 whatever the current status', async () => {
-    const target = store.users.find((item) => item.id === id(5));
-    if (!target) throw new Error('Missing fixture');
-    target.status = 'DEACTIVATED';
-    await expect(updateUserStatus(id(5), { status: 'DEACTIVATED' })).rejects.toMatchObject({
-      status: 409,
-      code: 'MSG_NEW_IDENTITY_2',
-      params: { project_names: 'IT Support, IT Network' },
-    });
+    expect((await getUserDetail(id(1))).status).toBe('ACTIVE');
   });
 
   it('AC-006.6 never accepts a Project hand-over on the status route', async () => {
@@ -164,7 +157,10 @@ describe('Workspace account status contract', () => {
     ]);
   });
 
-  it('AC-006.5 transfers Space ownership and updates only changed mock sessions', async () => {
+  it('AC-006.5 transfers Space ownership, updates only changed mock sessions and preserves a recipient session role and Department during a status-only handover (BUG-029)', async () => {
+    setDevUser('pm-km');
+    const before = await getMe();
+    setDevUser('admin');
     await updateUserStatus(id(3), {
       status: 'DEACTIVATED',
       spaceHandovers: [{ spaceId: '00000000-0000-4000-8000-0000000000a1', recipientId: id(7) }],
@@ -177,22 +173,11 @@ describe('Workspace account status contract', () => {
     await expect(getMe()).rejects.toMatchObject({ status: 401 });
     await expect(getUsers()).rejects.toMatchObject({ status: 401 });
     setDevUser('pm-km');
-    expect((await getMe()).managedSpaces.map((space) => space.spaceId)).toEqual([
+    const after = await getMe();
+    expect(after.managedSpaces.map((space) => space.spaceId)).toEqual([
       '00000000-0000-4000-8000-0000000000a1',
       '00000000-0000-4000-8000-0000000000a2',
     ]);
-  });
-
-  it('AC-006.5 preserves a recipient session role and Department during a status-only handover (BUG-029)', async () => {
-    setDevUser('pm-km');
-    const before = await getMe();
-    setDevUser('admin');
-    await updateUserStatus(id(3), {
-      status: 'DEACTIVATED',
-      spaceHandovers: [{ spaceId: '00000000-0000-4000-8000-0000000000a1', recipientId: id(7) }],
-    });
-    setDevUser('pm-km');
-    const after = await getMe();
     expect(after.roles).toEqual(before.roles);
     expect(after.department).toEqual(before.department);
     expect(after.user).toEqual(before.user);
@@ -212,25 +197,6 @@ describe('Workspace account status contract', () => {
     await expect(updateUserStatus(id(3), { status: 'DEACTIVATED' })).rejects.toMatchObject({
       code: 'MSG118',
     });
-  });
-
-  it('AC-006.7 retains account and Project memberships after a Space handover', async () => {
-    const before = await getUserDetail(id(3));
-    const options = await getUserHandoverOptions(id(3));
-    await updateUserStatus(id(3), {
-      status: 'DEACTIVATED',
-      spaceHandovers: options.spaces.map((item) => ({
-        spaceId: item.space.spaceId,
-        recipientId: id(7),
-      })),
-    });
-    const after = await getUserDetail(id(3));
-    expect(after.id).toBe(before.id);
-    expect(after.email).toBe(before.email);
-    expect(after.projects.map((project) => project.projectId)).toEqual(
-      before.projects.map((project) => project.projectId),
-    );
-    expect((await getUsers()).page.totalElements).toBe(24);
   });
 
   it('AC-006.8 rejects an invalid second recipient without partial ownership or status changes', async () => {
@@ -271,11 +237,13 @@ describe('Workspace account status contract', () => {
     expect(space).toBeDefined();
     if (!space) return;
     for (const body of [
+      undefined,
       null,
-      {},
       { status: 'REMOVED' },
       { status: 'DEACTIVATED' },
       { status: 'DEACTIVATED', spaceHandovers: 'bad' },
+      // An activation carries no hand-over.
+      { status: 'ACTIVE', spaceHandovers: [{ spaceId: space.spaceId, recipientId: id(7) }] },
       {
         status: 'DEACTIVATED',
         spaceHandovers: [
@@ -297,6 +265,9 @@ describe('Workspace account status contract', () => {
       status: 404,
     });
     await expect(
+      getUserHandoverOptions('20000000-0000-4000-8000-000000000099'),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
       updateUserStatus('20000000-0000-4000-8000-000000000099', { status: 'DEACTIVATED' }),
     ).rejects.toMatchObject({ status: 404 });
   });
@@ -311,5 +282,11 @@ describe('Workspace account status contract', () => {
     });
     setDevUser('employee');
     await expect(getUserHandoverOptions(id(2))).rejects.toMatchObject({ status: 403 });
+    // Reactivation restores the session without touching its roles or Spaces.
+    setDevUser('admin');
+    await updateUserStatus(id(8), { status: 'ACTIVE' });
+    setDevUser('admin-tr');
+    expect((await getMe()).roles).toContain('ADMIN');
+    expect((await getUserDetail(id(2))).id).toBe(id(2));
   });
 });

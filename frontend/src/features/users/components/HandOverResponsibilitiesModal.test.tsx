@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { server } from '@/mocks/server';
@@ -84,6 +84,14 @@ describe('Hand Over Responsibilities recipient refresh', () => {
         await waitFor(() => expect(queryClient.isFetching()).toBeGreaterThan(0));
         expect(confirm).toBeDisabled();
         await user.click(confirm);
+        expect(onSubmit).not.toHaveBeenCalled();
+        // A submit that bypasses the disabled button is refused as well.
+        const form = dialog.querySelector('form');
+        if (!form) throw new Error('No form in the popup');
+        await act(async () => {
+          fireEvent.submit(form);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
         expect(onSubmit).not.toHaveBeenCalled();
         await act(async () => {
           release?.();
