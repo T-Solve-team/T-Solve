@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -14,6 +16,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.project.service.JiraSyncRequests;
 import vn.tsolve.tracker.dto.ChatbotProjectCheck;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
@@ -30,6 +33,12 @@ public class ProjectApiITConfiguration {
     @Primary
     FakeTrackerProjectService fakeTrackerProjectService() {
         return new FakeTrackerProjectService();
+    }
+
+    @Bean
+    @Primary
+    FakeJiraSyncRequests fakeJiraSyncRequests() {
+        return new FakeJiraSyncRequests();
     }
 
     /**
@@ -111,6 +120,37 @@ public class ProjectApiITConfiguration {
         @Override
         public Optional<TrackerRoleActors> roleActors(String projectKey, long roleId) {
             throw new AssertionError("Project ITs never read Jira roles");
+        }
+    }
+
+    /** Records Jira sync requests and asserts they run outside any transaction (after commit, AC-014.4). */
+    public static class FakeJiraSyncRequests implements JiraSyncRequests {
+        private final AtomicInteger calls = new AtomicInteger();
+        private final AtomicReference<RuntimeException> nextFailure = new AtomicReference<>();
+
+        public void reset() {
+            calls.set(0);
+            nextFailure.set(null);
+        }
+
+        public void failWith(RuntimeException failure) {
+            nextFailure.set(failure);
+        }
+
+        public int callCount() {
+            return calls.get();
+        }
+
+        @Override
+        public void requestRun() {
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                throw new AssertionError("JiraSyncRequests.requestRun() called inside a transaction");
+            }
+            calls.incrementAndGet();
+            RuntimeException failure = nextFailure.get();
+            if (failure != null) {
+                throw failure;
+            }
         }
     }
 }

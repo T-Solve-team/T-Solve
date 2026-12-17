@@ -6,25 +6,42 @@ import {
   type DepartmentRef,
   type JiraProject,
   type JiraProjectList,
-  type Project,
-  type ProjectConnectionTest,
-  type ProjectList,
-  type ProjectManagerRef,
-  type ProjectRow,
-  type TrackerStatus,
   type JiraProjectRoleResponse,
   type JiraRolePeopleResponse,
   type JiraRolePersonResponse,
   type MemberCandidateResponse,
+  type MyProjectRow,
+  type Project,
+  type ProjectConnectionTest,
+  type ProjectManagerRef,
   type ProjectMemberResponse,
+  type ProjectRow,
+  type ProjectSettings,
   type ProjectSummaryResponse,
+  type SiteProjectList,
+  type SiteProjectRow,
+  type SuggestionAccuracy,
+  type TrackerStatus,
 } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
-import { initialMembers, JIRA_ROLE_PEOPLE, JIRA_ROLES, PROJECTS, TICKET_RESOLVERS } from './data';
+import type { MsgCode, MsgParams } from '@/shared/messages';
+import {
+  DEFAULT_PROJECT_SETTINGS_DEFAULTS,
+  initialMembers,
+  initialMyProjects,
+  initialProjectSettings,
+  initialSiteProjects,
+  JIRA_ROLE_PEOPLE,
+  JIRA_ROLES,
+  MOCK_SUGGESTION_ACCURACY,
+  PROJECTS,
+  TICKET_RESOLVERS,
+} from './data';
 
 /**
- * MSW mock handlers of the "jira-integration" feature (guideline 10 §5): the Projects of screen 3.1 and the
- * Add project popup's connection test and Save, with the backend's checks in its order (spec STORY-004–007).
+ * MSW mock handlers of the "jira-integration" feature (guideline 10 §5):
+ * Admin site list / activate / deactivate, PM My Projects, Project Detail, members and settings,
+ * plus the retired Add projects / member write mocks kept until Task 26 removes them.
  */
 
 /** Public ids of the seeded Projects. */
@@ -34,7 +51,6 @@ export const MOCK_PROJECT_IDS = {
   SUP: '00000000-0000-4000-8000-0000000003a3',
 } as const;
 
-/** Every mock Project Manager belongs to this Department. */
 const OWN: DepartmentRef = {
   departmentId: '00000000-0000-4000-8000-0000000003d1',
   name: 'IT Operations',
@@ -43,22 +59,19 @@ const SUPPORT: DepartmentRef = {
   departmentId: '00000000-0000-4000-8000-0000000003d2',
   name: 'Customer Support',
 };
-/** The "pm" fixture user (src/mocks/session.ts), so the default mock user reconnects OLD as its previous PM. */
 const QUAN: ProjectManagerRef = {
   userId: '00000000-0000-4000-8000-000000000003',
   fullName: 'Đỗ Minh Quân',
 };
 
-/** Every mock Jira project has these statuses: two Done-category and two other choices. */
 const JIRA_STATUSES: TrackerStatus[] = [
   { id: '10000', name: 'To Do', done: false },
   { id: '10001', name: 'In Progress', done: false },
   { id: '10002', name: 'Done', done: true },
   { id: '10003', name: 'Closed', done: true },
 ];
-/** The key mock Jira does not find, or the service account cannot browse (MSG48). */
 const MISSING_KEY = 'MISSING';
-/** The Jira site's projects the Jira App can see, by key (STORY-012); MISSING fails its connection test. */
+
 export const MOCK_JIRA_PROJECTS: readonly { key: string; name: string }[] = [
   { key: 'HR', name: 'People requests' },
   { key: MISSING_KEY, name: 'Archived board' },
@@ -67,9 +80,11 @@ export const MOCK_JIRA_PROJECTS: readonly { key: string; name: string }[] = [
   { key: 'OPS', name: 'Operations' },
   { key: 'SUP', name: 'Customer support' },
 ];
+
 const KEY_FORMAT = /^[A-Z][A-Z0-9_]*$/;
 const MAX_KEY_LENGTH = 20;
 const MAX_REVIEW_RANGE = 2_147_483_647;
+const ALLOWED_THRESHOLDS = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95];
 
 type MockProject = Omit<ProjectRow, 'projectManager'> & {
   department: DepartmentRef;
@@ -78,7 +93,6 @@ type MockProject = Omit<ProjectRow, 'projectManager'> & {
   reviewRange: number | null;
 };
 
-/** Fresh objects on every call, so a reset never shares state with an earlier test. */
 function seedProjects(): MockProject[] {
   return [
     {
@@ -92,7 +106,6 @@ function seedProjects(): MockProject[] {
       reviewRange: 3,
     },
     {
-      // Removed: its stored '99999' is no longer in Jira, so the prefill keeps only '10003'.
       projectId: MOCK_PROJECT_IDS.OLD,
       jiraProjectKey: 'OLD',
       department: OWN,
@@ -116,8 +129,10 @@ function seedProjects(): MockProject[] {
 }
 
 let members = initialMembers();
+let siteProjects = initialSiteProjects();
+let myProjects = initialMyProjects();
+let projectSettings = initialProjectSettings();
 
-/** Full name ascending ignoring case, without a full name last (spec AC-001.2, AC-002.1). */
 function byName(a: { fullName: string | null }, b: { fullName: string | null }): number {
   if (a.fullName === null || b.fullName === null) return a.fullName === null ? 1 : -1;
   return a.fullName.localeCompare(b.fullName, 'en', { sensitivity: 'base' });
@@ -128,27 +143,41 @@ function sorted(list: ProjectMemberResponse[]): ProjectMemberResponse[] {
   return [...manager, ...list.filter((member) => member.role === 'MEMBER').sort(byName)];
 }
 
-/** Unknown Project → 404 MSG04, like the backend (AC-001.4). */
 const notFound = () => problem(404, 'MSG04');
 
-const store = { projects: seedProjects(), created: 0 };
+const store = { projects: seedProjects(), created: 0, activated: 0 };
 
 /** Restores this feature's mock data to its starting state — called after every test (src/test/setup.ts). */
 export function resetMockData(): void {
   store.projects = seedProjects();
   store.created = 0;
+  store.activated = 0;
   members = initialMembers();
+  siteProjects = initialSiteProjects();
+  myProjects = initialMyProjects();
+  projectSettings = initialProjectSettings();
 }
 
 type Refusal = ReturnType<typeof problem>;
 
-async function projectManager(): Promise<CurrentUser | Refusal> {
+async function currentUser(): Promise<CurrentUser | Refusal> {
   try {
-    const user = await getMe();
-    return user.roles.includes('PROJECT_MANAGER') ? user : problem(403, 'MSG08');
+    return await getMe();
   } catch (error) {
     return isApiError(error) ? problem(error.status, error.code) : problem(401, 'MSG07');
   }
+}
+
+async function adminUser(): Promise<CurrentUser | Refusal> {
+  const user = await currentUser();
+  if (user instanceof Response) return user;
+  return user.roles.includes('ADMIN') ? user : problem(403, 'MSG08');
+}
+
+async function projectManager(): Promise<CurrentUser | Refusal> {
+  const user = await currentUser();
+  if (user instanceof Response) return user;
+  return user.roles.includes('PROJECT_MANAGER') ? user : problem(403, 'MSG08');
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
@@ -162,16 +191,10 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
   }
 }
 
-function fieldError(
-  status: number,
-  field: string,
-  code: 'MSG01' | 'MSG02' | 'MSG44' | 'MSG49',
-  params = {},
-) {
+function fieldError(status: number, field: string, code: MsgCode, params: MsgParams = {}) {
   return problem(status, code, { params, fieldErrors: [{ field, code, params }] });
 }
 
-/** Checks the key like the backend (AC-004.2–AC-004.7) and answers the normalised key or a refusal. */
 function checkKey(raw: unknown, user: CurrentUser): { key: string; held?: MockProject } | Refusal {
   const params = { field_name: 'jiraProjectKey' };
   if (typeof raw !== 'string' || raw.trim() === '')
@@ -200,17 +223,6 @@ function checkKey(raw: unknown, user: CurrentUser): { key: string; held?: MockPr
 const doneDefaults = () => JIRA_STATUSES.filter((s) => s.done).map((s) => s.id);
 const inJira = (id: string) => JIRA_STATUSES.some((s) => s.id === id);
 
-function toRow({
-  projectId,
-  jiraProjectKey,
-  projectManager,
-  memberCount,
-  status,
-}: MockProject): ProjectRow {
-  return { projectId, jiraProjectKey, projectManager, memberCount, status };
-}
-
-/** Checks the Save settings (AC-005.4–AC-005.7, AC-005.16) and answers the unique ids and the range. */
 function checkSettings(body: Record<string, unknown>): { ids: string[]; range: number } | Refusal {
   const { doneStatusIds: ids, reviewRange: range } = body;
   if (ids !== undefined && ids !== null && !Array.isArray(ids)) return problem(400, 'MSG06');
@@ -230,13 +242,238 @@ function checkSettings(body: Record<string, unknown>): { ids: string[]; range: n
   return { ids: [...new Set(ids)], range };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function hasAtMostTwoDecimals(value: number): boolean {
+  return Math.abs(Math.round(value * 100) - value * 100) < 1e-9;
+}
+
+function validateProjectSettingsBody(
+  projectId: string,
+  body: Record<string, unknown>,
+): ProjectSettings | Refusal {
+  const fieldErrors: { field: string; code: MsgCode; params?: MsgParams }[] = [];
+  if (typeof body.assistEnabled !== 'boolean' || !isRecord(body.autoClose)) {
+    return problem(400, 'MSG06');
+  }
+  const autoClose = body.autoClose;
+  if (typeof autoClose.enabled !== 'boolean') return problem(400, 'MSG06');
+
+  const rawThreshold = body.confidenceThreshold ?? null;
+  let confidenceThreshold: number | null = null;
+  if (rawThreshold !== null) {
+    if (
+      typeof rawThreshold !== 'number' ||
+      !ALLOWED_THRESHOLDS.some((t) => Math.abs(t - rawThreshold) < 1e-9)
+    ) {
+      fieldErrors.push({ field: 'confidenceThreshold', code: 'MSG_NEW_PI_1', params: {} });
+    } else {
+      confidenceThreshold = Number(rawThreshold.toFixed(2));
+    }
+  }
+
+  const reminderHours = autoClose.reminderHours;
+  const closeHours = autoClose.closeHours;
+  const validReminder =
+    typeof reminderHours === 'number' &&
+    Number.isInteger(reminderHours) &&
+    reminderHours >= 2 &&
+    reminderHours <= 40;
+  const validClose =
+    typeof closeHours === 'number' &&
+    Number.isInteger(closeHours) &&
+    closeHours >= 1 &&
+    closeHours <= 40;
+  if (!validReminder) {
+    fieldErrors.push({ field: 'autoClose.reminderHours', code: 'MSG_NEW_PI_2', params: {} });
+  }
+  if (!validClose) {
+    fieldErrors.push({ field: 'autoClose.closeHours', code: 'MSG_NEW_PI_2', params: {} });
+  }
+  if (validReminder && validClose && reminderHours + closeHours > 40) {
+    fieldErrors.push({ field: 'autoClose.closeHours', code: 'MSG_NEW_PI_2', params: {} });
+  }
+
+  const rawResolver = body.defaultResolverId ?? null;
+  let defaultResolverId: string | null = null;
+  if (rawResolver !== null) {
+    const resolverIds = new Set(
+      (members[projectId] ?? []).filter((m) => m.role === 'MEMBER').map((m) => m.userId),
+    );
+    if (typeof rawResolver !== 'string' || !resolverIds.has(rawResolver)) {
+      fieldErrors.push({ field: 'defaultResolverId', code: 'MSG_NEW_PI_4', params: {} });
+    } else {
+      defaultResolverId = rawResolver;
+    }
+  }
+
+  const rawNeeds = isRecord(body.needsUpdate) ? body.needsUpdate : {};
+  const rawHelpful = rawNeeds.helpfulRate ?? null;
+  let helpfulRate: number | null = null;
+  if (rawHelpful !== null) {
+    if (
+      typeof rawHelpful !== 'number' ||
+      rawHelpful < 0 ||
+      rawHelpful > 1 ||
+      !hasAtMostTwoDecimals(rawHelpful)
+    ) {
+      fieldErrors.push({
+        field: 'needsUpdate.helpfulRate',
+        code: 'MSG_NEW_PI_3',
+        params: { field_name: 'helpfulRate', min: '0.00', max: '1.00' },
+      });
+    } else {
+      helpfulRate = Number(rawHelpful.toFixed(2));
+    }
+  }
+
+  const checkOptInt = (
+    raw: unknown,
+    field: string,
+    fieldName: string,
+    min: number,
+    max: number,
+  ): number | null => {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < min || raw > max) {
+      fieldErrors.push({
+        field,
+        code: 'MSG_NEW_PI_3',
+        params: { field_name: fieldName, min, max },
+      });
+      return null;
+    }
+    return raw;
+  };
+
+  const minRatings = checkOptInt(
+    rawNeeds.minRatings,
+    'needsUpdate.minRatings',
+    'minRatings',
+    1,
+    100,
+  );
+  const wrongMarks = checkOptInt(
+    rawNeeds.wrongMarks,
+    'needsUpdate.wrongMarks',
+    'wrongMarks',
+    1,
+    100,
+  );
+  const wrongDays = checkOptInt(rawNeeds.wrongDays, 'needsUpdate.wrongDays', 'wrongDays', 1, 365);
+
+  const rawRange = body.reviewRange;
+  let reviewRange = 3;
+  if (rawRange === null || rawRange === undefined) {
+    fieldErrors.push({
+      field: 'reviewRange',
+      code: 'MSG01',
+      params: { field_name: 'reviewRange' },
+    });
+  } else if (
+    typeof rawRange !== 'number' ||
+    !Number.isInteger(rawRange) ||
+    rawRange < 1 ||
+    rawRange > MAX_REVIEW_RANGE
+  ) {
+    fieldErrors.push({ field: 'reviewRange', code: 'MSG44', params: {} });
+  } else {
+    reviewRange = rawRange;
+  }
+
+  if (fieldErrors.length > 0) {
+    const first = fieldErrors[0];
+    return problem(400, first ? first.code : 'MSG06', {
+      params: first?.params,
+      fieldErrors,
+    });
+  }
+
+  return {
+    assistEnabled: body.assistEnabled,
+    confidenceThreshold,
+    autoClose: {
+      enabled: autoClose.enabled,
+      reminderHours: reminderHours as number,
+      closeHours: closeHours as number,
+    },
+    defaultResolverId,
+    needsUpdate: { helpfulRate, minRatings, wrongMarks, wrongDays },
+    reviewRange,
+    defaults: { ...DEFAULT_PROJECT_SETTINGS_DEFAULTS },
+  };
+}
+
+const siteHandlers: HttpHandler[] = [
+  http.get('*/api/v1/projects/site', async () => {
+    await delay(MOCK_DELAY_MS);
+    const admin = await adminUser();
+    if (admin instanceof Response) return admin;
+    const ordered = [...siteProjects].sort((a, b) =>
+      a.jiraProjectKey < b.jiraProjectKey ? -1 : a.jiraProjectKey > b.jiraProjectKey ? 1 : 0,
+    );
+    return HttpResponse.json<SiteProjectList>({ projects: ordered });
+  }),
+
+  http.post('*/api/v1/projects/activations', async ({ request }) => {
+    await delay(MOCK_DELAY_MS);
+    const admin = await adminUser();
+    if (admin instanceof Response) return admin;
+    const body = await readBody(request);
+    if (!body) return problem(400, 'MSG06');
+    const raw = body.jiraProjectKey;
+    if (typeof raw !== 'string' || raw.trim() === '') {
+      return fieldError(400, 'jiraProjectKey', 'MSG01', { field_name: 'jiraProjectKey' });
+    }
+    if (raw.length > MAX_KEY_LENGTH) {
+      return fieldError(400, 'jiraProjectKey', 'MSG02', {
+        field_name: 'jiraProjectKey',
+        max_length: MAX_KEY_LENGTH,
+      });
+    }
+    const key = raw.trim().toUpperCase();
+    const row = siteProjects.find((item) => item.jiraProjectKey === key);
+    if (!row) return problem(409, 'MSG48', { params: { tracker_name: 'Jira' } });
+    if (row.state === 'ACTIVE' || row.state === 'WAITING_TO_COMPLETE') {
+      return problem(409, 'MSG_NEW_PI_7');
+    }
+    if (row.state === 'REMOVED') {
+      row.state = 'ACTIVE';
+      row.waitingReason = null;
+      return HttpResponse.json<SiteProjectRow>(row, { status: 200 });
+    }
+    const projectId = `00000000-0000-4000-8000-${String(0x500 + store.activated).padStart(12, '0')}`;
+    store.activated += 1;
+    row.projectId = projectId;
+    row.state = 'WAITING_TO_COMPLETE';
+    row.waitingReason = { code: 'NO_PROJECT_MANAGER', people: [] };
+    return HttpResponse.json<SiteProjectRow>(row, { status: 201 });
+  }),
+
+  http.post<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/deactivation',
+    async ({ params }) => {
+      await delay(MOCK_DELAY_MS);
+      const admin = await adminUser();
+      if (admin instanceof Response) return admin;
+      const row = siteProjects.find((item) => item.projectId === params.projectId);
+      if (!row) return notFound();
+      if (row.state === 'REMOVED') return problem(409, 'MSG06');
+      row.state = 'REMOVED';
+      row.waitingReason = null;
+      return HttpResponse.json<SiteProjectRow>(row, { status: 200 });
+    },
+  ),
+];
+
 const projectHandlers: HttpHandler[] = [
-  // Before '/api/v1/projects/:projectId', which would also match this path.
+  // Before '/api/v1/projects/:projectId', which would also match these paths.
   http.get('*/api/v1/projects/jira-projects', async () => {
     await delay(MOCK_DELAY_MS);
     const user = await projectManager();
     if (user instanceof Response) return user;
-    // AC-012.2: own Active → THIS_DEPARTMENT, own Removed → REMOVED, any other holder → LINKED.
     const projects = MOCK_JIRA_PROJECTS.map(({ key, name }): JiraProject => {
       const held = store.projects.find((p) => p.jiraProjectKey === key);
       const own = held?.department.departmentId === OWN.departmentId;
@@ -256,10 +493,10 @@ const projectHandlers: HttpHandler[] = [
     await delay(MOCK_DELAY_MS);
     const user = await projectManager();
     if (user instanceof Response) return user;
-    const own = store.projects
-      .filter((p) => p.department.departmentId === OWN.departmentId)
-      .sort((a, b) => (a.jiraProjectKey < b.jiraProjectKey ? -1 : 1));
-    return HttpResponse.json<ProjectList>({ department: OWN, projects: own.map(toRow) });
+    const ordered = [...myProjects].sort((a, b) =>
+      a.jiraProjectKey < b.jiraProjectKey ? -1 : a.jiraProjectKey > b.jiraProjectKey ? 1 : 0,
+    );
+    return HttpResponse.json<MyProjectRow[]>(ordered);
   }),
 
   http.post('*/api/v1/projects/connection-test', async ({ request }) => {
@@ -309,7 +546,6 @@ const projectHandlers: HttpHandler[] = [
     const caller = { userId: user.user.id, fullName: user.user.fullName };
     let projectId: string;
     if (held) {
-      // Reconnect (AC-006.1–AC-006.4): same id and members; a Project without a manager gets the caller.
       projectId = held.projectId;
       if (held.projectManager === null) held.memberCount += 1;
       Object.assign(held, saved, { projectManager: caller });
@@ -323,6 +559,16 @@ const projectHandlers: HttpHandler[] = [
         memberCount: 1,
         ...saved,
       });
+      myProjects.push({
+        projectId,
+        jiraProjectKey: key,
+        departmentName: OWN.name,
+        projectManagers: [caller.fullName],
+        resolverCount: 0,
+        status: 'ACTIVE',
+        state: 'ACTIVE',
+        waitingReason: null,
+      });
     }
     return HttpResponse.json<Project>(
       { projectId, departmentId: OWN.departmentId, ...saved },
@@ -332,23 +578,61 @@ const projectHandlers: HttpHandler[] = [
 ];
 
 const memberHandlers: HttpHandler[] = [
+  http.get<{ projectId: string }>('*/api/v1/projects/:projectId/settings', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const settings = projectSettings[params.projectId];
+    if (!settings) return notFound();
+    return HttpResponse.json<ProjectSettings>(settings);
+  }),
+
+  http.put<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/settings',
+    async ({ params, request }) => {
+      await delay(MOCK_DELAY_MS);
+      const project = PROJECTS.find((item) => item.id === params.projectId);
+      if (!project || !projectSettings[params.projectId]) return notFound();
+      if (project.status === 'REMOVED') return problem(409, 'MSG06');
+      const body = await readBody(request);
+      if (!body) return problem(400, 'MSG06');
+      const validated = validateProjectSettingsBody(params.projectId, body);
+      if (validated instanceof Response) return validated;
+      projectSettings = { ...projectSettings, [params.projectId]: validated };
+      return HttpResponse.json<ProjectSettings>(validated);
+    },
+  ),
+
+  http.get<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/suggestion-accuracy',
+    async ({ params }) => {
+      await delay(MOCK_DELAY_MS);
+      const accuracy = MOCK_SUGGESTION_ACCURACY[params.projectId] ?? {
+        enoughData: false,
+        points: [],
+      };
+      return HttpResponse.json<SuggestionAccuracy>(accuracy);
+    },
+  ),
+
   http.get<{ projectId: string }>('*/api/v1/projects/:projectId', async ({ params }) => {
     await delay(MOCK_DELAY_MS);
     const project = PROJECTS.find((item) => item.id === params.projectId);
     if (!project) return notFound();
     return HttpResponse.json<ProjectSummaryResponse>(project);
   }),
+
   http.get<{ projectId: string }>('*/api/v1/projects/:projectId/members', async ({ params }) => {
     await delay(MOCK_DELAY_MS);
     const list = members[params.projectId];
     if (!list) return notFound();
     return HttpResponse.json<ProjectMemberResponse[]>(sorted(list));
   }),
+
   http.get<{ projectId: string }>('*/api/v1/projects/:projectId/jira-roles', async ({ params }) => {
     await delay(MOCK_DELAY_MS);
     if (!members[params.projectId]) return notFound();
     return HttpResponse.json<JiraProjectRoleResponse[]>(JIRA_ROLES);
   }),
+
   http.get<{ projectId: string; roleId: string }>(
     '*/api/v1/projects/:projectId/jira-roles/:roleId/people',
     async ({ params }) => {
@@ -357,7 +641,6 @@ const memberHandlers: HttpHandler[] = [
       if (!list) return notFound();
       const role = JIRA_ROLE_PEOPLE[Number(params.roleId)];
       if (!role) return problem(503, 'MSG06');
-      // Same status order as the backend (design KAN-367): not linked, member, not Active, not a Ticket Resolver.
       const people = role.people.map((person): JiraRolePersonResponse => {
         const base = { jiraAccountId: person.jiraAccountId, displayName: person.displayName };
         if (person.userId === null) return { ...base, status: 'NOT_LINKED' };
@@ -373,6 +656,7 @@ const memberHandlers: HttpHandler[] = [
       return HttpResponse.json<JiraRolePeopleResponse>({ people, groups: role.groups });
     },
   ),
+
   http.get<{ projectId: string }>(
     '*/api/v1/projects/:projectId/member-candidates',
     async ({ params, request }) => {
@@ -389,6 +673,7 @@ const memberHandlers: HttpHandler[] = [
       return HttpResponse.json<MemberCandidateResponse[]>(candidates.sort(byName).slice(0, 20));
     },
   ),
+
   http.post<{ projectId: string }>(
     '*/api/v1/projects/:projectId/members',
     async ({ params, request }) => {
@@ -423,6 +708,7 @@ const memberHandlers: HttpHandler[] = [
       return HttpResponse.json<ProjectMemberResponse[]>(updated, { status: 201 });
     },
   ),
+
   http.delete<{ projectId: string; userId: string }>(
     '*/api/v1/projects/:projectId/members/:userId',
     async ({ params }) => {
@@ -430,7 +716,6 @@ const memberHandlers: HttpHandler[] = [
       const list = members[params.projectId];
       const project = PROJECTS.find((item) => item.id === params.projectId);
       if (!list || !project) return notFound();
-      // Removed Project, the Project Manager's row or not a member → 409, like the backend (AC-003.3, AC-003.4).
       const isMember = list.some(
         (member) => member.userId === params.userId && member.role === 'MEMBER',
       );
@@ -442,4 +727,4 @@ const memberHandlers: HttpHandler[] = [
   ),
 ];
 
-export const handlers: HttpHandler[] = [...projectHandlers, ...memberHandlers];
+export const handlers: HttpHandler[] = [...siteHandlers, ...projectHandlers, ...memberHandlers];
