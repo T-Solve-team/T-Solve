@@ -432,9 +432,10 @@
         "issue-assist-screen": "passing",
         "suggestion-accuracy": "passing",
         "issue-assist-panel-service": "passing",
-        "knowledge-gap-event": "evaluating"
+        "knowledge-gap-event": "evaluating",
+        "history-project-options": "pending"
       },
-      "lastUpdated": "2026-12-15T14:32:57.127Z",
+      "lastUpdated": "2026-12-17T17:09:03.571Z",
       "branch": "feat/triage",
       "repos": [
         "default"

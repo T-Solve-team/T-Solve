@@ -3526,3 +3526,5 @@
 {"ts":"2026-12-17T12:49:25.018Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T12:49:25.085Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T12:49:25.149Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T17:08:38.994Z","type":"spec-approved","module":"triage","specHash":"4e1325c1279b2c39e0245239a9c5836201c118d4f9beb1dae479b27f6168f338"}
+{"ts":"2026-12-17T17:09:03.573Z","type":"feature-status","module":"triage","feature":"history-project-options","from":null,"to":"pending"}

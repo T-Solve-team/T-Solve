@@ -1496,13 +1496,13 @@
     }
   },
   "triage": {
-    "specHash": "01b61200704fae346ab85d59d0db6b2b0fa8dfc9f8ff7f461d04c37d5defbc20",
-    "approvedAt": "2026-12-15T14:24:24.156Z",
+    "specHash": "4e1325c1279b2c39e0245239a9c5836201c118d4f9beb1dae479b27f6168f338",
+    "approvedAt": "2026-12-17T17:08:38.990Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager opens , THE frontend SHALL show screen 10.1 with columns Issue, Sources, Suggested solution and Reporter's answer, ordered by newest result first.",
       "AC-001.2": "WHEN the list first opens, THE frontend SHALL request page 0, size 20 and newest-first order from the proposed history API without a Project, answer or date filter.",
-      "AC-001.3": "THE Project filter SHALL offer only Projects the signed-in Project Manager manages; THE answer filter SHALL offer All answers, Solved, Not solved and No answer; THE date filter SHALL offer a paired inclusive calendar-day range.",
+      "AC-001.3": "THE Project filter SHALL offer exactly the Projects returned by  (AC-003.7), labelled by their Jira project key, after All managed Projects; THE answer filter SHALL offer All answers, Solved, Not solved and No answer; THE date filter SHALL offer a paired inclusive calendar-day range.",
       "AC-001.4": "WHEN the user changes a filter, THE frontend SHALL combine the selected filters, return to page 1 and retain them in the URL across reload and browser Back navigation.",
       "AC-001.5": "IF the date range in the URL is incomplete, malformed or reversed, THEN THE frontend SHALL show MSG39 beside the date filter and prevent a request with that range.",
       "AC-001.6": "WHEN more than 20 results match, THE frontend SHALL show Total N items and paginate by 20 while retaining the current filters.",
@@ -1526,6 +1526,7 @@
       "AC-003.4": "IF  is not ,  or ,  is negative or  is outside 1..100, THEN THE backend SHALL return 400/MSG06; IF only one of / is given, either is not a calendar date, or  is after , THEN THE backend SHALL return 400/MSG39.",
       "AC-003.5": "THE backend SHALL return for each row the issue key,  built as the Workspace  (without a trailing ) plus  and the key, the Project id and Jira project key, , the Ticket and Wiki source counts from , the reporter answer, and a plain-text excerpt of at most 200 characters of  (null when none was posted).",
       "AC-003.6": "IF the Workspace has no , THEN THE backend SHALL return  as null and still return the row.",
+      "AC-003.7": "WHEN a signed-in user holding PROJECT_MANAGER calls , THE backend SHALL return, ordered by Jira project key, the  and  of exactly the Projects whose results AC-003.1 would return to that user; IF the caller has no session, THEN 401/MSG07; IF the caller lacks PROJECT_MANAGER, THEN 403/MSG08.",
       "AC-004.1": "WHEN a Project Manager calls  for an issue of a Project they manage, THE backend SHALL return the AC-003.5 fields plus the full  and one  entry (, , ) per  item in , and no Ticket source details.",
       "AC-004.2": "IF the issue has no result, belongs to a Project the caller does not manage, or the caller lacks PROJECT_MANAGER, THEN THE backend SHALL return 404/MSG04 without revealing whether a result exists.",
       "AC-004.3": "THE backend SHALL set  from the wiki module's document-access port for the caller; WHILE the wiki module provides no implementation, THE default SHALL answer false for every document.",
