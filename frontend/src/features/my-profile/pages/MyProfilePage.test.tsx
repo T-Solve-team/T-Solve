@@ -311,6 +311,9 @@ describe('MyProfilePage', () => {
           expect(managed.compareDocumentPosition(viewable) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
             Node.DOCUMENT_POSITION_FOLLOWING,
           );
+          // km manages IT Space and can also view it: it is listed in both.
+          if (person.user === 'km')
+            expect(within(viewable).getByText(person.managed)).toBeInTheDocument();
         }
         if (person.user === 'admin-tr') expect(names.some((n) => n.length === 120)).toBe(true);
       } else {
