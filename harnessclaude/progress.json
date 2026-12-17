@@ -417,8 +417,8 @@
       }
     },
     "triage": {
-      "status": "implementing",
-      "currentPhase": "implement",
+      "status": "completed",
+      "currentPhase": "evaluate",
       "features": {
         "suggestion-history": "passing",
         "suggestion-history-contract": "passing",
@@ -432,9 +432,9 @@
         "issue-assist-screen": "passing",
         "suggestion-accuracy": "passing",
         "issue-assist-panel-service": "passing",
-        "knowledge-gap-event": "evaluating"
+        "knowledge-gap-event": "passing"
       },
-      "lastUpdated": "2026-12-15T14:32:57.127Z",
+      "lastUpdated": "2026-12-17T14:51:39.112Z",
       "branch": "feat/triage",
       "repos": [
         "default"
