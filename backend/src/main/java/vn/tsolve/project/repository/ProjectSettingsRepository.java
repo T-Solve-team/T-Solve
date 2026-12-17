@@ -35,6 +35,9 @@ public class ProjectSettingsRepository {
             Integer needsUpdateWrongMarks,
             Integer needsUpdateWrongDays) {}
 
+    public record ProjectDetailRow(
+            ProjectSettingsRow settings, String jiraProjectKey, String departmentName, Integer reviewRange) {}
+
     private static final String SELECT_SETTINGS = """
             SELECT p.public_id, p.status, d.public_id AS department_public_id,
                    p.assist_enabled, p.confidence_threshold,
@@ -46,11 +49,79 @@ public class ProjectSettingsRepository {
             LEFT JOIN department d ON d.department_id = p.department_id
             """;
 
+    private static final String SELECT_DETAIL = """
+            SELECT p.public_id, p.jira_project_key, p.status,
+                   d.public_id AS department_public_id, d.name AS department_name,
+                   p.assist_enabled, p.confidence_threshold,
+                   p.auto_close_enabled, p.auto_close_reminder_hours, p.auto_close_close_hours,
+                   p.default_resolver_id,
+                   p.needs_update_helpful_rate, p.needs_update_min_ratings,
+                   p.needs_update_wrong_marks, p.needs_update_wrong_days,
+                   p.review_range
+            FROM project p
+            LEFT JOIN department d ON d.department_id = p.department_id
+            """;
+
     public Optional<ProjectSettingsRow> findByProjectId(UUID projectId) {
         return jdbc
                 .query(SELECT_SETTINGS + "WHERE p.public_id = :projectId", Map.of("projectId", projectId), this::row)
                 .stream()
                 .findFirst();
+    }
+
+    public List<ProjectDetailRow> findAllDetails() {
+        return jdbc.query(SELECT_DETAIL + "ORDER BY p.jira_project_key COLLATE \"C\"", Map.of(), this::detailRow);
+    }
+
+    public Optional<ProjectDetailRow> findDetailByProjectId(UUID projectId) {
+        return jdbc
+                .query(
+                        SELECT_DETAIL + "WHERE p.public_id = :projectId",
+                        Map.of("projectId", projectId),
+                        this::detailRow)
+                .stream()
+                .findFirst();
+    }
+
+    public Optional<ProjectDetailRow> findDetailByJiraProjectKey(String jiraProjectKey) {
+        return jdbc
+                .query(
+                        SELECT_DETAIL + "WHERE p.jira_project_key = :key",
+                        Map.of("key", jiraProjectKey),
+                        this::detailRow)
+                .stream()
+                .findFirst();
+    }
+
+    /** Whether the account is Active and holds the ADMIN role in the bound Workspace (AC-001.3, AC-013.5, AC-014.9). */
+    public boolean isActiveAdmin(UUID accountId) {
+        return hasActiveRole(accountId, "ADMIN");
+    }
+
+    /** Whether the account is Active and holds the PROJECT_MANAGER role in the bound Workspace (AC-017.2). */
+    public boolean isActiveProjectManager(UUID accountId) {
+        return hasActiveRole(accountId, "PROJECT_MANAGER");
+    }
+
+    private boolean hasActiveRole(UUID accountId, String role) {
+        if (accountId == null) {
+            return false;
+        }
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM app_user u
+                    WHERE u.id = :accountId
+                      AND u.status = 'ACTIVE'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM user_role r
+                          WHERE r.user_id = u.id
+                            AND r.role = :role
+                      )
+                )
+                """, Map.of("accountId", accountId, "role", role), Boolean.class));
     }
 
     public List<ProjectSettingsRow> findActive() {
@@ -118,6 +189,97 @@ public class ProjectSettingsRepository {
                 """, Map.of("projectId", projectId, "expectedResolverId", expectedResolverId));
     }
 
+    /** Locks the Project row {@code FOR UPDATE} inside a write transaction. */
+    public void lockProject(UUID projectId) {
+        jdbc.query(
+                "SELECT public_id FROM project WHERE public_id = :projectId FOR UPDATE",
+                Map.of("projectId", projectId),
+                (rs, rowNum) -> rs.getObject(1, UUID.class));
+    }
+
+    /**
+     * Inserts an activated Project with null Department, P9 defaults and {@code review_range = 3}; empty when another
+     * Project already holds the key (AC-014.1, AC-014.7, W-E1).
+     */
+    public Optional<UUID> insertActivatedProject(String jiraProjectKey) {
+        return jdbc.query("""
+                        INSERT INTO project (department_id, jira_project_key, review_range, status,
+                                assist_enabled, confidence_threshold, auto_close_enabled,
+                                auto_close_reminder_hours, auto_close_close_hours, default_resolver_id,
+                                needs_update_helpful_rate, needs_update_min_ratings,
+                                needs_update_wrong_marks, needs_update_wrong_days)
+                        VALUES (NULL, :key, 3, 'ACTIVE', TRUE, NULL, FALSE, 8, 16, NULL, NULL, NULL, NULL, NULL)
+                        ON CONFLICT (jira_project_key) DO NOTHING
+                        RETURNING public_id
+                        """, Map.of("key", jiraProjectKey), (rs, rowNum) -> rs.getObject(1, UUID.class)).stream()
+                .findFirst();
+    }
+
+    /** Reactivates a Removed Project in place, updating its key to Jira's canonical key (AC-014.2, W-E2). */
+    public int reactivateProject(UUID projectId, String jiraProjectKey) {
+        return jdbc.update("""
+                UPDATE project
+                SET status = 'ACTIVE',
+                    jira_project_key = :key
+                WHERE public_id = :projectId
+                  AND status = 'REMOVED'
+                """, Map.of("projectId", projectId, "key", jiraProjectKey));
+    }
+
+    /** Deactivates an Active Project in place without touching its Solutions, members or settings (AC-016.1). */
+    public int deactivateProject(UUID projectId) {
+        return jdbc.update("""
+                UPDATE project
+                SET status = 'REMOVED'
+                WHERE public_id = :projectId
+                  AND status = 'ACTIVE'
+                """, Map.of("projectId", projectId));
+    }
+
+    public int updateSettings(
+            UUID projectId,
+            boolean assistEnabled,
+            BigDecimal confidenceThreshold,
+            boolean autoCloseEnabled,
+            int autoCloseReminderHours,
+            int autoCloseCloseHours,
+            UUID defaultResolverId,
+            BigDecimal needsUpdateHelpfulRate,
+            Integer needsUpdateMinRatings,
+            Integer needsUpdateWrongMarks,
+            Integer needsUpdateWrongDays,
+            int reviewRange) {
+        return jdbc.update(
+                """
+                UPDATE project
+                SET assist_enabled = :assistEnabled,
+                    confidence_threshold = :confidenceThreshold,
+                    auto_close_enabled = :autoCloseEnabled,
+                    auto_close_reminder_hours = :autoCloseReminderHours,
+                    auto_close_close_hours = :autoCloseCloseHours,
+                    default_resolver_id = :defaultResolverId,
+                    needs_update_helpful_rate = :needsUpdateHelpfulRate,
+                    needs_update_min_ratings = :needsUpdateMinRatings,
+                    needs_update_wrong_marks = :needsUpdateWrongMarks,
+                    needs_update_wrong_days = :needsUpdateWrongDays,
+                    review_range = :reviewRange
+                WHERE public_id = :projectId
+                """,
+                new MapSqlParameterSource()
+                        .addValue("projectId", projectId)
+                        .addValue("assistEnabled", assistEnabled)
+                        .addValue("confidenceThreshold", confidenceThreshold)
+                        .addValue("autoCloseEnabled", autoCloseEnabled)
+                        .addValue("autoCloseReminderHours", autoCloseReminderHours)
+                        .addValue("autoCloseCloseHours", autoCloseCloseHours)
+                        .addValue("defaultResolverId", defaultResolverId)
+                        .addValue("needsUpdateHelpfulRate", needsUpdateHelpfulRate)
+                        .addValue("needsUpdateMinRatings", needsUpdateMinRatings)
+                        .addValue("needsUpdateWrongMarks", needsUpdateWrongMarks)
+                        .addValue("needsUpdateWrongDays", needsUpdateWrongDays)
+                        .addValue("reviewRange", reviewRange));
+    }
+
     public int updateSettings(
             UUID projectId,
             boolean assistEnabled,
@@ -157,6 +319,14 @@ public class ProjectSettingsRepository {
                         .addValue("needsUpdateMinRatings", needsUpdateMinRatings)
                         .addValue("needsUpdateWrongMarks", needsUpdateWrongMarks)
                         .addValue("needsUpdateWrongDays", needsUpdateWrongDays));
+    }
+
+    private ProjectDetailRow detailRow(ResultSet rs, int rowNum) throws SQLException {
+        return new ProjectDetailRow(
+                row(rs, rowNum),
+                rs.getString("jira_project_key"),
+                rs.getString("department_name"),
+                rs.getObject("review_range", Integer.class));
     }
 
     private ProjectSettingsRow row(ResultSet rs, int rowNum) throws SQLException {

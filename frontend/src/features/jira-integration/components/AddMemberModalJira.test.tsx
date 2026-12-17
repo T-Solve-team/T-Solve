@@ -1,20 +1,33 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Button } from 'antd';
 import { http, HttpResponse } from 'msw';
+import { useState } from 'react';
 import { server } from '@/mocks/server';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
-import { paths } from '@/shared/routing';
-import { renderApp } from '@/test/render';
+import { renderWithProviders } from '@/test/render';
 import { ITSUP_ID } from '../mocks/data';
+import { AddMemberModal } from './AddMemberModal';
 import { JIRA_TAB_TEXTS } from './jiraTabTexts';
+
+/** Retired popup harness kept passing until Task 26 removes AddMemberModal. */
+function AddMemberHarness() {
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Add member</Button>
+      {isOpen && <AddMemberModal projectId={ITSUP_ID} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
 
 const BAO = '00000000-0000-4000-8000-000000000301';
 const MAI = '00000000-0000-4000-8000-000000000302';
 
 async function openPopup() {
   const user = userEvent.setup();
-  renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
+  renderWithProviders(<AddMemberHarness />, { role: 'PROJECT_MANAGER' });
   await user.click(await screen.findByRole('button', { name: 'Add member' }, { timeout: 5000 }));
   const dialog = await screen.findByRole('dialog', { name: 'Add member' });
   await within(dialog).findByRole('row', { name: /Bảo Phạm/ });
@@ -92,7 +105,7 @@ describe('AddMemberModal — From Jira', () => {
   it('AC-011.10 shows MSG04 when the project has no Jira role to suggest from', async () => {
     server.use(http.get('*/api/v1/projects/:projectId/jira-roles', () => HttpResponse.json([])));
     const user = userEvent.setup();
-    renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
+    renderWithProviders(<AddMemberHarness />, { role: 'PROJECT_MANAGER' });
     await user.click(await screen.findByRole('button', { name: 'Add member' }, { timeout: 5000 }));
     const dialog = await screen.findByRole('dialog', { name: 'Add member' });
 
@@ -102,7 +115,7 @@ describe('AddMemberModal — From Jira', () => {
   it('AC-011.10 says suggestions are not available and keeps the Search tab working', async () => {
     server.use(http.get('*/api/v1/projects/:projectId/jira-roles', () => problem(503, 'MSG06')));
     const user = userEvent.setup();
-    renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
+    renderWithProviders(<AddMemberHarness />, { role: 'PROJECT_MANAGER' });
     await user.click(await screen.findByRole('button', { name: 'Add member' }, { timeout: 5000 }));
     const dialog = await screen.findByRole('dialog', { name: 'Add member' });
 
