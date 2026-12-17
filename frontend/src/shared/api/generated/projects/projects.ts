@@ -23,20 +23,25 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ActivateProjectRequest,
   AddProjectMembersRequest,
   CreateProjectRequest,
   JiraProjectList,
   JiraProjectRoleResponse,
   JiraRolePeopleResponse,
   MemberCandidateResponse,
+  MyProjectRow,
   ProblemResponse,
   Project,
   ProjectConnectionTest,
   ProjectConnectionTestRequest,
-  ProjectList,
   ProjectMemberResponse,
+  ProjectSettings,
+  ProjectSettingsRequest,
   ProjectSummaryResponse,
   SearchProjectMemberCandidatesParams,
+  SiteProjectList,
+  SiteProjectRow,
 } from '../model';
 
 import { http } from '../../http';
@@ -60,6 +65,228 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getListSiteProjectsUrl = () => {
+  return `/api/v1/projects/site`;
+};
+
+/**
+ * project-integration STORY-013 (AC-013.1 to AC-013.6). Reads Jira projects through the Workspace's Jira App token, joins the Workspace's stored Projects by key, adds Active Projects missing from Jira (notInJira true), computes state and waitingReason, and orders by key with COLLATE "C" ordering. Writes nothing. 401 MSG07; 403 MSG08 for non-Admin or inactive Admin; 503 MSG06 when Jira refuses or is unavailable.
+ * @summary List every Jira project of the Workspace's site with its state in T-Solve (Admin only).
+ */
+export const listSiteProjects = async (
+  options?: Parameters<typeof http>[1],
+): Promise<SiteProjectList> => {
+  return http<SiteProjectList>(getListSiteProjectsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListSiteProjectsQueryKey = () => {
+  return [`/api/v1/projects/site`] as const;
+};
+
+export const getListSiteProjectsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSiteProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSiteProjects>>, TError, TData>>;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListSiteProjectsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listSiteProjects>>> = ({ signal }) =>
+    listSiteProjects({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listSiteProjects>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListSiteProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listSiteProjects>>>;
+export type ListSiteProjectsQueryError = ErrorType<ProblemResponse>;
+
+export function useListSiteProjects<
+  TData = Awaited<ReturnType<typeof listSiteProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSiteProjects>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSiteProjects>>,
+          TError,
+          Awaited<ReturnType<typeof listSiteProjects>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListSiteProjects<
+  TData = Awaited<ReturnType<typeof listSiteProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSiteProjects>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSiteProjects>>,
+          TError,
+          Awaited<ReturnType<typeof listSiteProjects>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListSiteProjects<
+  TData = Awaited<ReturnType<typeof listSiteProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSiteProjects>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List every Jira project of the Workspace's site with its state in T-Solve (Admin only).
+ */
+
+export function useListSiteProjects<
+  TData = Awaited<ReturnType<typeof listSiteProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listSiteProjects>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListSiteProjectsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getActivateProjectUrl = () => {
+  return `/api/v1/projects/activations`;
+};
+
+/**
+ * project-integration STORY-014 (AC-014.1 to AC-014.9). Validates the key, checks Jira outside a transaction, creates the Project with null Department and default settings (201) or reactivates a Removed Project under Jira's canonical key (200), writes one TRACKER_CONFIGURATION_CHANGE audit entry (operation ACTIVATE) in the same transaction, and requests a Jira sync run after commit. 400 MSG01 (blank key) / MSG02 (over 20 characters); 401 MSG07; 403 MSG08; 409 MSG48 (invalid format or Jira NOT_FOUND/DENIED) / MSG_NEW_PI_7 (already Active or lost race); 503 MSG06 (Jira unavailable).
+ * @summary Activate a Jira project in T-Solve or reactivate a Removed one (Admin only).
+ */
+export const activateProject = async (
+  activateProjectRequest: ActivateProjectRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<SiteProjectRow> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<SiteProjectRow>(getActivateProjectUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(activateProjectRequest),
+  });
+};
+
+export const getActivateProjectMutationKey = () => ['activateProject'] as const;
+
+export const getActivateProjectMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof activateProject>>,
+    TError,
+    ActivateProjectMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof activateProject>>,
+  TError,
+  ActivateProjectMutationVariables,
+  TContext
+> => {
+  const mutationKey = getActivateProjectMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof activateProject>>,
+    ActivateProjectMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return activateProject(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ActivateProjectMutationResult = NonNullable<
+  Awaited<ReturnType<typeof activateProject>>
+>;
+export type ActivateProjectMutationBody = ActivateProjectRequest;
+export type ActivateProjectMutationError = ErrorType<ProblemResponse>;
+export type ActivateProjectMutationVariables = { data: ActivateProjectRequest };
+
+/**
+ * @summary Activate a Jira project in T-Solve or reactivate a Removed one (Admin only).
+ */
+export const useActivateProject = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof activateProject>>,
+      TError,
+      ActivateProjectMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof activateProject>>,
+  TError,
+  ActivateProjectMutationVariables,
+  TContext
+> => {
+  return useMutation(getActivateProjectMutationOptions(options), queryClient);
+};
 export const getTestProjectConnectionUrl = () => {
   return `/api/v1/projects/connection-test`;
 };
@@ -386,62 +613,64 @@ export const useCreateProject = <TError = ErrorType<ProblemResponse>, TContext =
 > => {
   return useMutation(getCreateProjectMutationOptions(options), queryClient);
 };
-export const getListProjectsUrl = () => {
+export const getListMyProjectsUrl = () => {
   return `/api/v1/projects`;
 };
 
 /**
- * 200 returns the caller's own Department and all its Active and Removed Projects, sorted by key, including an empty list. 401 MSG07 for anonymous callers. 403 MSG08 for non-Project Managers, inactive callers or missing/inactive own Department. 500 MSG06 for unbound Workspace or unexpected read failure. All errors have empty params and no fieldErrors. No Jira call or write.
- * @summary List own Department Projects (Project Manager only).
+ * project-integration STORY-017 (AC-017.1, AC-017.2). Returns every Project of which the signed-in Project Manager is a Project Manager (identity ProjectRoles), ordered by key with COLLATE "C" ordering, without a Jira call. 401 MSG07 for anonymous callers; 403 MSG08 for callers without an Active PROJECT_MANAGER role.
+ * @summary List Projects managed by the caller (Project Manager only).
  */
-export const listProjects = async (options?: Parameters<typeof http>[1]): Promise<ProjectList> => {
-  return http<ProjectList>(getListProjectsUrl(), {
+export const listMyProjects = async (
+  options?: Parameters<typeof http>[1],
+): Promise<MyProjectRow[]> => {
+  return http<MyProjectRow[]>(getListMyProjectsUrl(), {
     ...options,
     method: 'GET',
   });
 };
 
-export const getListProjectsQueryKey = () => {
+export const getListMyProjectsQueryKey = () => {
   return [`/api/v1/projects`] as const;
 };
 
-export const getListProjectsQueryOptions = <
-  TData = Awaited<ReturnType<typeof listProjects>>,
+export const getListMyProjectsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMyProjects>>,
   TError = ErrorType<ProblemResponse>,
 >(options?: {
-  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>;
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyProjects>>, TError, TData>>;
   request?: SecondParameter<typeof http>;
 }) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getListProjectsQueryKey();
+  const queryKey = queryOptions?.queryKey ?? getListMyProjectsQueryKey();
 
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof listProjects>>> = ({ signal }) =>
-    listProjects({ signal, ...requestOptions });
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyProjects>>> = ({ signal }) =>
+    listMyProjects({ signal, ...requestOptions });
 
   const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
 
   return customOptions as UseQueryOptions<
-    Awaited<ReturnType<typeof listProjects>>,
+    Awaited<ReturnType<typeof listMyProjects>>,
     TError,
     TData
   > & { queryKey: DataTag<QueryKey, TData, TError> };
 };
 
-export type ListProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listProjects>>>;
-export type ListProjectsQueryError = ErrorType<ProblemResponse>;
+export type ListMyProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyProjects>>>;
+export type ListMyProjectsQueryError = ErrorType<ProblemResponse>;
 
-export function useListProjects<
-  TData = Awaited<ReturnType<typeof listProjects>>,
+export function useListMyProjects<
+  TData = Awaited<ReturnType<typeof listMyProjects>>,
   TError = ErrorType<ProblemResponse>,
 >(
   options: {
-    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>> &
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyProjects>>, TError, TData>> &
       Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProjects>>,
+          Awaited<ReturnType<typeof listMyProjects>>,
           TError,
-          Awaited<ReturnType<typeof listProjects>>
+          Awaited<ReturnType<typeof listMyProjects>>
         >,
         'initialData'
       >;
@@ -449,17 +678,17 @@ export function useListProjects<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListProjects<
-  TData = Awaited<ReturnType<typeof listProjects>>,
+export function useListMyProjects<
+  TData = Awaited<ReturnType<typeof listMyProjects>>,
   TError = ErrorType<ProblemResponse>,
 >(
   options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>> &
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyProjects>>, TError, TData>> &
       Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProjects>>,
+          Awaited<ReturnType<typeof listMyProjects>>,
           TError,
-          Awaited<ReturnType<typeof listProjects>>
+          Awaited<ReturnType<typeof listMyProjects>>
         >,
         'initialData'
       >;
@@ -467,31 +696,31 @@ export function useListProjects<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListProjects<
-  TData = Awaited<ReturnType<typeof listProjects>>,
+export function useListMyProjects<
+  TData = Awaited<ReturnType<typeof listMyProjects>>,
   TError = ErrorType<ProblemResponse>,
 >(
   options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>;
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyProjects>>, TError, TData>>;
     request?: SecondParameter<typeof http>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary List own Department Projects (Project Manager only).
+ * @summary List Projects managed by the caller (Project Manager only).
  */
 
-export function useListProjects<
-  TData = Awaited<ReturnType<typeof listProjects>>,
+export function useListMyProjects<
+  TData = Awaited<ReturnType<typeof listMyProjects>>,
   TError = ErrorType<ProblemResponse>,
 >(
   options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>;
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyProjects>>, TError, TData>>;
     request?: SecondParameter<typeof http>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getListProjectsQueryOptions(options);
+  const queryOptions = getListMyProjectsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -626,6 +855,334 @@ export function useGetProject<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getDeactivateProjectUrl = (projectId: string) => {
+  return `/api/v1/projects/${projectId}/deactivation`;
+};
+
+/**
+ * project-integration STORY-016 (AC-016.1, AC-016.2). Marks the Project REMOVED in one transaction with one TRACKER_CONFIGURATION_CHANGE audit entry (operation DEACTIVATE). Makes no Jira call and requests no sync. 401 MSG07; 403 MSG08; 404 MSG04; 409 MSG06 when the Project is already REMOVED.
+ * @summary Deactivate an Active Project while keeping its Solutions, members and settings (Admin only).
+ */
+export const deactivateProject = async (
+  projectId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<SiteProjectRow> => {
+  return http<SiteProjectRow>(getDeactivateProjectUrl(projectId), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getDeactivateProjectMutationKey = () => ['deactivateProject'] as const;
+
+export const getDeactivateProjectMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deactivateProject>>,
+    TError,
+    DeactivateProjectMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deactivateProject>>,
+  TError,
+  DeactivateProjectMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeactivateProjectMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deactivateProject>>,
+    DeactivateProjectMutationVariables
+  > = (props) => {
+    const { projectId } = props ?? {};
+
+    return deactivateProject(projectId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeactivateProjectMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deactivateProject>>
+>;
+
+export type DeactivateProjectMutationError = ErrorType<ProblemResponse>;
+export type DeactivateProjectMutationVariables = { projectId: string };
+
+/**
+ * @summary Deactivate an Active Project while keeping its Solutions, members and settings (Admin only).
+ */
+export const useDeactivateProject = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deactivateProject>>,
+      TError,
+      DeactivateProjectMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deactivateProject>>,
+  TError,
+  DeactivateProjectMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeactivateProjectMutationOptions(options), queryClient);
+};
+export const getGetProjectSettingsUrl = (projectId: string) => {
+  return `/api/v1/projects/${projectId}/settings`;
+};
+
+/**
+ * project-integration STORY-018 to STORY-021 (AC-018.1, AC-018.10). Allowed for any Project Manager of the Project or an Active Admin. 401 MSG07; 403 MSG08; 404 MSG04.
+ * @summary Read a Project's Issue Assist settings and Workspace defaults.
+ */
+export const getProjectSettings = async (
+  projectId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<ProjectSettings> => {
+  return http<ProjectSettings>(getGetProjectSettingsUrl(projectId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetProjectSettingsQueryKey = (projectId: string) => {
+  return [`/api/v1/projects/${projectId}/settings`] as const;
+};
+
+export const getGetProjectSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProjectSettings>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSettings>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetProjectSettingsQueryKey(projectId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectSettings>>> = ({ signal }) =>
+    getProjectSettings(projectId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getProjectSettings>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetProjectSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProjectSettings>>
+>;
+export type GetProjectSettingsQueryError = ErrorType<ProblemResponse>;
+
+export function useGetProjectSettings<
+  TData = Awaited<ReturnType<typeof getProjectSettings>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSettings>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSettings>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetProjectSettings<
+  TData = Awaited<ReturnType<typeof getProjectSettings>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getProjectSettings>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSettings>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetProjectSettings<
+  TData = Awaited<ReturnType<typeof getProjectSettings>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSettings>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read a Project's Issue Assist settings and Workspace defaults.
+ */
+
+export function useGetProjectSettings<
+  TData = Awaited<ReturnType<typeof getProjectSettings>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSettings>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetProjectSettingsQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getUpdateProjectSettingsUrl = (projectId: string) => {
+  return `/api/v1/projects/${projectId}/settings`;
+};
+
+/**
+ * project-integration STORY-018 to STORY-021 (AC-018.2 to AC-018.6, AC-019.2 to AC-019.5, AC-020.2, AC-021.2). Replaces all settings in one transaction with one TRACKER_CONFIGURATION_CHANGE audit entry when anything changed (no audit when unchanged). Defaults in the request are ignored. 400 MSG_NEW_PI_1 (confidenceThreshold), MSG_NEW_PI_2 (autoClose hours), MSG_NEW_PI_3 (needsUpdate thresholds), MSG_NEW_PI_4 (defaultResolverId), MSG01/MSG44 (reviewRange), MSG06 (missing/non-boolean assistEnabled or unreadable body); 401 MSG07; 403 MSG08; 404 MSG04; 409 MSG06 (Removed Project) or MSG_NEW_PI_5 (no Done status in Jira when turning autoClose on); 503 MSG06 (Jira unavailable when turning autoClose on).
+ * @summary Update a Project's Issue Assist settings atomically.
+ */
+export const updateProjectSettings = async (
+  projectId: string,
+  projectSettingsRequest: ProjectSettingsRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<ProjectSettings> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<ProjectSettings>(getUpdateProjectSettingsUrl(projectId), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(projectSettingsRequest),
+  });
+};
+
+export const getUpdateProjectSettingsMutationKey = () => ['updateProjectSettings'] as const;
+
+export const getUpdateProjectSettingsMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateProjectSettings>>,
+    TError,
+    UpdateProjectSettingsMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateProjectSettings>>,
+  TError,
+  UpdateProjectSettingsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateProjectSettingsMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateProjectSettings>>,
+    UpdateProjectSettingsMutationVariables
+  > = (props) => {
+    const { projectId, data } = props ?? {};
+
+    return updateProjectSettings(projectId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateProjectSettingsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateProjectSettings>>
+>;
+export type UpdateProjectSettingsMutationBody = ProjectSettingsRequest;
+export type UpdateProjectSettingsMutationError = ErrorType<ProblemResponse>;
+export type UpdateProjectSettingsMutationVariables = {
+  projectId: string;
+  data: ProjectSettingsRequest;
+};
+
+/**
+ * @summary Update a Project's Issue Assist settings atomically.
+ */
+export const useUpdateProjectSettings = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateProjectSettings>>,
+      TError,
+      UpdateProjectSettingsMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateProjectSettings>>,
+  TError,
+  UpdateProjectSettingsMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateProjectSettingsMutationOptions(options), queryClient);
+};
 export const getListProjectMembersUrl = (projectId: string) => {
   return `/api/v1/projects/${projectId}/members`;
 };

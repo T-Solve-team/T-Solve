@@ -396,6 +396,41 @@ export const MESSAGES = {
     type: 'confirm',
     text: 'Dismiss the possible duplicate {candidate_key}?',
   },
+  /** Provisional keys (project-integration STORY-013..021, KAN-506) until System_Messages numbers them. */
+  MSG_NEW_PI_1: {
+    type: 'field',
+    text: 'The confidence threshold must be from 0.50 to 0.95, in steps of 0.05.',
+  },
+  MSG_NEW_PI_2: {
+    type: 'field',
+    text: 'The reminder needs at least 2 working hours, the closing at least 1, and the two together at most 40.',
+  },
+  MSG_NEW_PI_3: { type: 'field', text: '{field_name} must be from {min} to {max}.' },
+  MSG_NEW_PI_4: {
+    type: 'field',
+    text: 'This person is not a Resolver of this Project. Choose another one.',
+  },
+  MSG_NEW_PI_5: {
+    type: 'inline',
+    text: 'Automatic closing cannot be turned on: the Jira project {project_key} has no status in the Done category.',
+  },
+  MSG_NEW_PI_6: {
+    type: 'confirm',
+    text: 'Deactivate {project_key}? T-Solve stops answering its new Issues. Its Solutions, members and settings are kept.',
+  },
+  MSG_NEW_PI_7: { type: 'inline', text: 'This Jira project is already active in T-Solve.' },
+  MSG_NEW_PI_8: {
+    type: 'inline',
+    text: 'No Project Manager. In Jira, add a person to the project’s role mapped to Project Manager.',
+  },
+  MSG_NEW_PI_9: {
+    type: 'inline',
+    text: 'Its Project Managers belong to different Departments: {people}. In Jira, give the project a category mapped to a Department.',
+  },
+  MSG_NEW_PI_10: {
+    type: 'inline',
+    text: '{user_name} has no Department. In Jira, add {user_name} to a group mapped to a Department, or give the project a mapped category.',
+  },
 } as const satisfies Record<string, MessageDefinition>;
 
 export type MsgCode = keyof typeof MESSAGES;

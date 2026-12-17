@@ -1,12 +1,31 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Button } from 'antd';
 import { http, HttpResponse } from 'msw';
+import { useState } from 'react';
 import { server } from '@/mocks/server';
+import { useListProjectMembers } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
+import { useSession } from '@/shared/auth';
 import { msg } from '@/shared/messages';
-import { paths } from '@/shared/routing';
-import { renderApp } from '@/test/render';
+import { renderWithProviders } from '@/test/render';
 import { ITSUP_ID } from '../mocks/data';
+import { AddMemberModal } from './AddMemberModal';
+import { MembersTable } from './MembersTable';
+
+/** Retired popup harness kept passing until Task 26 removes AddMemberModal. */
+function AddMemberHarness({ projectId }: { projectId: string }) {
+  const [isOpen, setOpen] = useState(false);
+  const members = useListProjectMembers(projectId);
+  useSession(); // the global 401 handler acts only while a session is loaded (BUG-124)
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Add member</Button>
+      {members.data && <MembersTable members={members.data} />}
+      {isOpen && <AddMemberModal projectId={projectId} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
 
 /** Records the `q` of every candidate request and every add request of this test. */
 function recordRequests() {
@@ -22,7 +41,9 @@ function recordRequests() {
 
 async function openPopup() {
   const user = userEvent.setup();
-  const { queryClient } = renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
+  const { queryClient } = renderWithProviders(<AddMemberHarness projectId={ITSUP_ID} />, {
+    role: 'PROJECT_MANAGER',
+  });
   await user.click(await screen.findByRole('button', { name: 'Add member' }, { timeout: 5000 }));
   const dialog = await screen.findByRole('dialog', { name: 'Add member' });
   // The popup opens on "From Jira" (AC-011.6); these tests are about the Search tab (AC-002.10).
@@ -76,7 +97,7 @@ describe('AddMemberModal', () => {
     );
     const requests = recordRequests();
     const user = userEvent.setup();
-    renderApp(paths.projectDetail(ITSUP_ID), { role: 'PROJECT_MANAGER' });
+    renderWithProviders(<AddMemberHarness projectId={ITSUP_ID} />, { role: 'PROJECT_MANAGER' });
     await user.click(await screen.findByRole('button', { name: 'Add member' }, { timeout: 5000 }));
     const dialog = await screen.findByRole('dialog', { name: 'Add member' });
     await user.click(within(dialog).getByRole('tab', { name: 'Search' }));
