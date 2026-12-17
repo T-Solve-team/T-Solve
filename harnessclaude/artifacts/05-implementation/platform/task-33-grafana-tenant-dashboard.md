@@ -9,6 +9,6 @@ Module: platform · Feature: grafana-tenant-dashboard (Task 33) · Stories: AC-0
 - PR: #607
 - done: Grafana basic auth removed, review pass (KAN-584)
 - open: server steps after merge, M3-M5 not confirmed
-- next: commit and PR
+- next: merge and server steps in the PR body
 - branch: fix/KAN-584-platform-grafana-basic-auth
-- PR: not opened
+- PR: #617 ready to merge
