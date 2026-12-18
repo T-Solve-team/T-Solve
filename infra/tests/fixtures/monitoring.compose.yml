@@ -74,6 +74,10 @@ x-stub: &stub
   networks: [tsolve]
 
 services:
+  # Test only: monitoring.test.sh calls Grafana's API with the admin password (production disables basic auth).
+  grafana:
+    environment:
+      GF_AUTH_BASIC_ENABLED: "true"
   backend: *stub
   worker: *stub
   # Keycloak's health endpoints: the management port 9000 and the HTTP port 8080 both answer /health*.

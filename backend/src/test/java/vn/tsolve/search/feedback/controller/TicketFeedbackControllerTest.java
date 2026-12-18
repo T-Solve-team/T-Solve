@@ -15,9 +15,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -52,44 +54,30 @@ class TicketFeedbackControllerTest {
     private TicketFeedbackService feedback;
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"isHelpful\":null}"})
+    @MethodSource("invalidRequests")
     @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsMissingIsHelpful_AC_008_4(String body) throws Exception {
-        mvc.perform(put(PATH)
+    void rejectsInvalidRequestsBeforeCallingTheService_AC_008_4(String path, String body, String code, String field)
+            throws Exception {
+        var result = mvc.perform(put(path)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("isHelpful"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"));
+                .andExpect(jsonPath("$.code").value(code));
+        if (field != null) {
+            result.andExpect(jsonPath("$.fieldErrors[0].field").value(field))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value(code));
+        }
         verifyNoInteractions(feedback);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsLongComment_AC_008_4() throws Exception {
-        mvc.perform(put(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"isHelpful\":true,\"comment\":\"" + "x".repeat(501) + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("comment"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"));
-        verifyNoInteractions(feedback);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsNonUuidTicketId_AC_008_4() throws Exception {
-        mvc.perform(put("/api/v1/tickets/not-a-uuid/feedback")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"isHelpful\":true}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG06"));
-        verifyNoInteractions(feedback);
+    static Stream<Arguments> invalidRequests() {
+        String longComment = "{\"isHelpful\":true,\"comment\":\"" + "x".repeat(501) + "\"}";
+        return Stream.of(
+                Arguments.of(PATH, "{}", "MSG01", "isHelpful"),
+                Arguments.of(PATH, "{\"isHelpful\":null}", "MSG01", "isHelpful"),
+                Arguments.of(PATH, longComment, "MSG02", "comment"),
+                Arguments.of("/api/v1/tickets/not-a-uuid/feedback", "{\"isHelpful\":true}", "MSG06", null));
     }
 
     @Test
@@ -111,32 +99,30 @@ class TicketFeedbackControllerTest {
         verifyNoInteractions(feedback);
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("acceptedRequests")
     @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void ignoresWorkspaceParameter_AC_006_10() throws Exception {
+    void returnsNoBodyAndIgnoresWorkspaceParameter_AC_008_1_AC_006_10(String body, TicketFeedbackRequest expected)
+            throws Exception {
         mvc.perform(put(PATH)
                         .with(csrf())
                         .param("workspaceId", "other-workspace")
                         .header("workspaceId", "other-workspace")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"isHelpful\":false,\"comment\":null}"))
+                        .content(body))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
         ArgumentCaptor<TSolveUser> caller = ArgumentCaptor.forClass(TSolveUser.class);
-        verify(feedback).give(caller.capture(), eq(TICKET), eq(new TicketFeedbackRequest(false, null)));
+        verify(feedback).give(caller.capture(), eq(TICKET), eq(expected));
         assertThat(caller.getValue().id()).isEqualTo(UUID.fromString("00000000-0000-0000-0000-000000000001"));
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void returnsNoBody_AC_008_1() throws Exception {
-        mvc.perform(put(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"isHelpful\":true,\"comment\":\"" + "x".repeat(500) + "\"}"))
-                .andExpect(status().isNoContent())
-                .andExpect(content().string(""));
-        verify(feedback).give(any(), eq(TICKET), eq(new TicketFeedbackRequest(true, "x".repeat(500))));
+    static Stream<Arguments> acceptedRequests() {
+        return Stream.of(
+                Arguments.of("{\"isHelpful\":false,\"comment\":null}", new TicketFeedbackRequest(false, null)),
+                Arguments.of(
+                        "{\"isHelpful\":true,\"comment\":\"" + "x".repeat(500) + "\"}",
+                        new TicketFeedbackRequest(true, "x".repeat(500))));
     }
 
     @Test
