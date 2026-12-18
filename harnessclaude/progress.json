@@ -444,8 +444,8 @@
       }
     },
     "chatbot": {
-      "status": "implementing",
-      "currentPhase": "implement",
+      "status": "completed",
+      "currentPhase": "evaluate",
       "features": {
         "ask-answer": "passing",
         "citations": "passing",
@@ -487,7 +487,7 @@
         "create-issue-ui": "passing",
         "knowledge-gap-signal": "passing"
       },
-      "lastUpdated": "2026-12-11T19:12:42.093Z",
+      "lastUpdated": "2026-12-17T17:39:32.138Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -706,8 +706,8 @@
       }
     },
     "ai": {
-      "status": "implementing",
-      "currentPhase": "implement",
+      "status": "completed",
+      "currentPhase": "evaluate",
       "features": {
         "ollama-clients": "passing",
         "solution-draft": "passing",
@@ -720,7 +720,7 @@
         "batch-ai-fill": "passing",
         "ai-calls-counter": "passing"
       },
-      "lastUpdated": "2026-12-11T15:11:30.739Z",
+      "lastUpdated": "2026-12-17T17:39:31.861Z",
       "branch": "feat/ai",
       "repos": [
         "default"
