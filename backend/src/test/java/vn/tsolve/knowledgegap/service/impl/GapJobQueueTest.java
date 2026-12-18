@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -34,33 +36,27 @@ import vn.tsolve.worker.service.WebJobQueue;
 
 class GapJobQueueTest {
 
-    @Test
-    void workerPathUsesEnqueueFromRequestAndPrefersWorkerOverWeb_AC_001_3() {
+    @ParameterizedTest(name = "worker queue present: {0}")
+    @ValueSource(booleans = {true, false})
+    void usesEnqueueFromRequestOnWorkerAndPrefersWorkerOverWebQueue_AC_001_3(boolean workerPresent) {
         TenantJobService worker = mock(TenantJobService.class);
         WebJobQueue web = mock(WebJobQueue.class);
         UUID signalId = UUID.randomUUID();
         UUID jobId = UUID.randomUUID();
         when(worker.enqueueFromRequest(GapJobQueue.GROUP_JOB_TYPE, signalId)).thenReturn(jobId);
-
-        GapJobQueue queue = new GapJobQueue(provider(TenantJobService.class, worker), provider(WebJobQueue.class, web));
-
-        assertThat(queue.enqueueGrouping(signalId)).isEqualTo(jobId);
-        verify(worker).enqueueFromRequest("knowledge-gap.group", signalId);
-        verify(worker, never()).enqueue(any(), any());
-        verifyNoInteractions(web);
-    }
-
-    @Test
-    void webPathUsesWebJobQueueWhenWorkerIsAbsent_AC_001_3() {
-        WebJobQueue web = mock(WebJobQueue.class);
-        UUID signalId = UUID.randomUUID();
-        UUID jobId = UUID.randomUUID();
         when(web.enqueue(GapJobQueue.GROUP_JOB_TYPE, signalId)).thenReturn(jobId);
 
-        GapJobQueue queue = new GapJobQueue(provider(TenantJobService.class, null), provider(WebJobQueue.class, web));
+        GapJobQueue queue = new GapJobQueue(
+                provider(TenantJobService.class, workerPresent ? worker : null), provider(WebJobQueue.class, web));
 
         assertThat(queue.enqueueGrouping(signalId)).isEqualTo(jobId);
-        verify(web).enqueue("knowledge-gap.group", signalId);
+        if (workerPresent) {
+            verify(worker).enqueueFromRequest("knowledge-gap.group", signalId);
+            verify(worker, never()).enqueue(any(), any());
+            verifyNoInteractions(web);
+        } else {
+            verify(web).enqueue("knowledge-gap.group", signalId);
+        }
     }
 
     @Test

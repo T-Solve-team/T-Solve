@@ -22,9 +22,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
@@ -64,6 +70,7 @@ class GapReopenRuleTest {
 
     private static final String SECRET_TITLE = "Payroll VPN token 987654 resets on sleep";
     private static final String ASSIGNEE_EMAIL = "alice@example.test";
+    private static final KnowledgeGapProperties DEFAULT_PROPERTIES = new KnowledgeGapProperties(0.8, 3, 14);
 
     private KnowledgeGapSignalRepository signals;
     private KnowledgeGapTopicRepository topics;
@@ -73,6 +80,27 @@ class GapReopenRuleTest {
     private ApplicationEventPublisher events;
     private Logger logger;
     private ListAppender<ILoggingEvent> appender;
+
+    /** A closed topic that reopens with an active assignee, and what the reopened event must say. */
+    record ReopenCase(
+            UUID departmentId,
+            GapLinkType linkType,
+            UUID linkId,
+            String linkTitle,
+            List<Duration> signalOffsets,
+            KnowledgeGapProperties properties,
+            Map<UUID, String> departmentNames,
+            boolean portsPresent,
+            String expectedDepartmentName,
+            long newSignals) {}
+
+    /** Why a reopened topic ends up without an assignee and publishes no event. */
+    enum Unassigned {
+        NEVER_ASSIGNED,
+        DEACTIVATED_ACCOUNT,
+        UNKNOWN_ACCOUNT,
+        NO_ACCOUNT_DIRECTORY
+    }
 
     @BeforeEach
     void setUp() {
@@ -97,31 +125,39 @@ class GapReopenRuleTest {
         appender.stop();
     }
 
-    @Test
-    void reopensClosedTopicAtExactReopenDaysBoundaryAndMovesLinkToPreviousLink_AC_006_1() {
-        Instant oldest = CLOSED_AT.plus(Duration.ofDays(1));
-        Instant middle = CLOSED_AT.plus(Duration.ofDays(6));
-        Instant newest = oldest.plus(Duration.ofDays(14));
-
+    @ParameterizedTest
+    @MethodSource("reopenCases")
+    void reopensClosedTopicWithActiveAssigneeMovesLinkToPreviousLinkAndPublishesEvent_AC_006_1_AC_006_2_Edge_26(
+            ReopenCase scenario) {
+        KnowledgeGapProperties props = scenario.properties();
+        List<Instant> times =
+                scenario.signalOffsets().stream().map(CLOSED_AT::plus).toList();
         KnowledgeGapTopic topic = closedTopic(
-                TOPIC_ID, DEPT_A, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE, GapLinkType.SOLUTION, SOLUTION_LINK_ID, "Fix");
-        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, newest);
+                TOPIC_ID,
+                scenario.departmentId(),
+                SECRET_TITLE,
+                ASSIGNEE_ID,
+                DUE_DATE,
+                scenario.linkType(),
+                scenario.linkId(),
+                scenario.linkTitle());
+        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, times.getFirst());
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 3)))
-                .thenReturn(List.of(newest, middle, oldest));
+        when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, props.reopenSignals())))
+                .thenReturn(times);
         when(accountDirectory.findById(ASSIGNEE_ID))
                 .thenReturn(Optional.of(new DirectoryAccount(ASSIGNEE_ID, ASSIGNEE_EMAIL, "Alice Nguyen", true)));
-        when(grouping.countSignalsAfterClose(TOPIC_ID, CLOSED_AT)).thenReturn(3L);
-        when(gapPorts.departmentNames(Set.of(DEPT_A))).thenReturn(Map.of(DEPT_A, "IT Support"));
+        when(grouping.countSignalsAfterClose(TOPIC_ID, CLOSED_AT)).thenReturn(scenario.newSignals());
+        when(gapPorts.departmentNames(Set.of(DEPT_A))).thenReturn(scenario.departmentNames());
 
-        service(new KnowledgeGapProperties(0.8, 3, 14)).group(SIGNAL_ID);
+        service(props, true, scenario.portsPresent()).group(SIGNAL_ID);
 
         assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
         assertThat(topic.isReopened()).isTrue();
         assertThat(topic.getReopenedAt()).isEqualTo(NOW);
-        assertThat(topic.getPreviousLinkType()).isEqualTo(GapLinkType.SOLUTION);
-        assertThat(topic.getPreviousLinkId()).isEqualTo(SOLUTION_LINK_ID);
-        assertThat(topic.getPreviousLinkTitle()).isEqualTo("Fix");
+        assertThat(topic.getPreviousLinkType()).isEqualTo(scenario.linkType());
+        assertThat(topic.getPreviousLinkId()).isEqualTo(scenario.linkId());
+        assertThat(topic.getPreviousLinkTitle()).isEqualTo(scenario.linkTitle());
         assertThat(topic.getLinkType()).isNull();
         assertThat(topic.getLinkId()).isNull();
         assertThat(topic.getLinkTitle()).isNull();
@@ -135,156 +171,54 @@ class GapReopenRuleTest {
         verify(topics).save(topic);
         ArgumentCaptor<KnowledgeGapReopenedEvent> captor = ArgumentCaptor.forClass(KnowledgeGapReopenedEvent.class);
         verify(events).publishEvent(captor.capture());
-        assertThat(captor.getValue())
-                .isEqualTo(new KnowledgeGapReopenedEvent(TOPIC_ID, ASSIGNEE_ID, SECRET_TITLE, "IT Support", 3, NOW));
+        KnowledgeGapReopenedEvent expected = new KnowledgeGapReopenedEvent(
+                TOPIC_ID,
+                ASSIGNEE_ID,
+                SECRET_TITLE,
+                scenario.expectedDepartmentName(),
+                (int) scenario.newSignals(),
+                NOW);
+        assertThat(captor.getValue()).isEqualTo(expected);
+        assertThat(captor.getValue().toString())
+                .contains(TOPIC_ID.toString(), ASSIGNEE_ID.toString())
+                .doesNotContain(SECRET_TITLE);
+        if (scenario.departmentId() == null) {
+            verifyNoInteractions(gapPorts);
+        }
         assertNoSensitiveLogs();
     }
 
-    @Test
-    void reopensWhenFourSignalsSpanTwentyDaysAndThreeNewestFallWithinFourteenDays_Edge_26() {
-        Instant s2 = CLOSED_AT.plus(Duration.ofDays(16));
-        Instant s3 = CLOSED_AT.plus(Duration.ofDays(18));
-        Instant s4 = CLOSED_AT.plus(Duration.ofDays(20));
-
-        KnowledgeGapTopic topic = closedTopic(
-                TOPIC_ID, null, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE, GapLinkType.WIKI_PAGE, WIKI_LINK_ID, "VPN Wiki");
-        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, s4);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 3)))
-                .thenReturn(List.of(s4, s3, s2));
-        when(accountDirectory.findById(ASSIGNEE_ID))
-                .thenReturn(Optional.of(new DirectoryAccount(ASSIGNEE_ID, ASSIGNEE_EMAIL, "Alice Nguyen", true)));
-        when(grouping.countSignalsAfterClose(TOPIC_ID, CLOSED_AT)).thenReturn(4L);
-
-        service(new KnowledgeGapProperties(0.8, 3, 14)).group(SIGNAL_ID);
-
-        assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
-        assertThat(topic.isReopened()).isTrue();
-        assertThat(topic.getReopenedAt()).isEqualTo(NOW);
-        assertThat(topic.getPreviousLinkType()).isEqualTo(GapLinkType.WIKI_PAGE);
-        assertThat(topic.getPreviousLinkId()).isEqualTo(WIKI_LINK_ID);
-        assertThat(topic.getPreviousLinkTitle()).isEqualTo("VPN Wiki");
-        assertThat(topic.getLinkType()).isNull();
-        assertThat(topic.getLinkId()).isNull();
-        assertThat(topic.getLinkTitle()).isNull();
-        assertThat(topic.getAssigneeId()).isEqualTo(ASSIGNEE_ID);
-        assertThat(topic.getDueDate()).isNull();
-
-        verify(topics).save(topic);
-        ArgumentCaptor<KnowledgeGapReopenedEvent> captor = ArgumentCaptor.forClass(KnowledgeGapReopenedEvent.class);
-        verify(events).publishEvent(captor.capture());
-        assertThat(captor.getValue())
-                .isEqualTo(new KnowledgeGapReopenedEvent(TOPIC_ID, ASSIGNEE_ID, SECRET_TITLE, null, 4, NOW));
-        verifyNoInteractions(gapPorts);
-        assertNoSensitiveLogs();
-    }
-
-    @Test
-    void keepsTopicClosedWhileCountsRiseWhenFewerThanReopenSignalsAfterClose_AC_006_4() {
-        Instant s1 = CLOSED_AT.plus(Duration.ofDays(1));
-        Instant s2 = CLOSED_AT.plus(Duration.ofDays(2));
-
-        KnowledgeGapTopic topic = closedTopic(
-                TOPIC_ID, DEPT_A, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE, GapLinkType.SOLUTION, SOLUTION_LINK_ID, "Fix");
-        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, s2);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 3)))
-                .thenReturn(List.of(s2, s1));
-
-        service(new KnowledgeGapProperties(0.8, 3, 14)).group(SIGNAL_ID);
-
-        verify(grouping).assignSignalToTopic(SIGNAL_ID, TOPIC_ID);
-        verify(grouping).updateTopicAfterJoin(TOPIC_ID, s2);
-        assertThat(topic.getStatus()).isEqualTo(GapStatus.CLOSED);
-        assertThat(topic.isReopened()).isFalse();
-        assertThat(topic.getReopenedAt()).isNull();
-        assertThat(topic.getClosedAt()).isEqualTo(CLOSED_AT);
-        assertThat(topic.getLinkId()).isEqualTo(SOLUTION_LINK_ID);
-        assertThat(topic.getPreviousLinkId()).isNull();
-        assertThat(topic.getAssigneeId()).isEqualTo(ASSIGNEE_ID);
-        assertThat(topic.getDueDate()).isEqualTo(DUE_DATE);
-        verify(topics, never()).save(any());
-        verify(grouping, never()).countSignalsAfterClose(any(), any());
-        verifyNoInteractions(accountDirectory, gapPorts, events);
-    }
-
-    @Test
-    void keepsTopicClosedWhileCountsRiseWhenNewestSignalsExceedReopenDaysWindow_AC_006_4() {
-        Instant oldest = CLOSED_AT.plus(Duration.ofDays(1));
-        Instant middle = CLOSED_AT.plus(Duration.ofDays(8));
-        Instant newest = oldest.plus(Duration.ofDays(14)).plusSeconds(1);
-
-        KnowledgeGapTopic topic = closedTopic(
-                TOPIC_ID, DEPT_A, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE, GapLinkType.SOLUTION, SOLUTION_LINK_ID, "Fix");
-        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, newest);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 3)))
-                .thenReturn(List.of(newest, middle, oldest));
-
-        service(new KnowledgeGapProperties(0.8, 3, 14)).group(SIGNAL_ID);
-
-        verify(grouping).assignSignalToTopic(SIGNAL_ID, TOPIC_ID);
-        verify(grouping).updateTopicAfterJoin(TOPIC_ID, newest);
-        assertThat(topic.getStatus()).isEqualTo(GapStatus.CLOSED);
-        assertThat(topic.isReopened()).isFalse();
-        assertThat(topic.getReopenedAt()).isNull();
-        assertThat(topic.getLinkId()).isEqualTo(SOLUTION_LINK_ID);
-        assertThat(topic.getPreviousLinkId()).isNull();
-        verify(topics, never()).save(any());
-        verify(grouping, never()).countSignalsAfterClose(any(), any());
-        verifyNoInteractions(accountDirectory, gapPorts, events);
-    }
-
-    @Test
-    void leavesUnassignedTopicUnassignedWithoutDueDateOrEventOnReopen_AC_006_3() {
+    @ParameterizedTest
+    @EnumSource(Unassigned.class)
+    void unassignsTopicWithoutActiveAssigneeClearsDueDateAndPublishesNoEventOnReopen_AC_006_3_Edge_28(
+            Unassigned reason) {
         Instant s1 = CLOSED_AT.plus(Duration.ofHours(1));
         Instant s2 = CLOSED_AT.plus(Duration.ofHours(2));
         Instant s3 = CLOSED_AT.plus(Duration.ofHours(3));
+        boolean assigned = reason != Unassigned.NEVER_ASSIGNED;
 
         KnowledgeGapTopic topic = closedTopic(
-                TOPIC_ID, DEPT_A, SECRET_TITLE, null, null, GapLinkType.WIKI_PAGE, WIKI_LINK_ID, "SSO Guide");
+                TOPIC_ID,
+                DEPT_A,
+                SECRET_TITLE,
+                assigned ? ASSIGNEE_ID : null,
+                assigned ? DUE_DATE : null,
+                GapLinkType.SOLUTION,
+                SOLUTION_LINK_ID,
+                "Fix");
         stubJoiningSignal(SIGNAL_ID, TOPIC_ID, s3);
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
         when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 3)))
                 .thenReturn(List.of(s3, s2, s1));
+        if (reason == Unassigned.DEACTIVATED_ACCOUNT) {
+            when(accountDirectory.findById(ASSIGNEE_ID))
+                    .thenReturn(Optional.of(new DirectoryAccount(ASSIGNEE_ID, ASSIGNEE_EMAIL, "Former Member", false)));
+        } else if (reason == Unassigned.UNKNOWN_ACCOUNT) {
+            when(accountDirectory.findById(ASSIGNEE_ID)).thenReturn(Optional.empty());
+        }
 
-        service(new KnowledgeGapProperties(0.8, 3, 14)).group(SIGNAL_ID);
-
-        assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
-        assertThat(topic.isReopened()).isTrue();
-        assertThat(topic.getReopenedAt()).isEqualTo(NOW);
-        assertThat(topic.getPreviousLinkType()).isEqualTo(GapLinkType.WIKI_PAGE);
-        assertThat(topic.getPreviousLinkId()).isEqualTo(WIKI_LINK_ID);
-        assertThat(topic.getPreviousLinkTitle()).isEqualTo("SSO Guide");
-        assertThat(topic.getLinkType()).isNull();
-        assertThat(topic.getLinkId()).isNull();
-        assertThat(topic.getLinkTitle()).isNull();
-        assertThat(topic.getAssigneeId()).isNull();
-        assertThat(topic.getDueDate()).isNull();
-        assertThat(topic.getAssignedBy()).isNull();
-        assertThat(topic.getAssignedAt()).isNull();
-        verify(topics).save(topic);
-        verify(grouping, never()).countSignalsAfterClose(any(), any());
-        verifyNoInteractions(accountDirectory, gapPorts, events);
-        assertNoSensitiveLogs();
-    }
-
-    @Test
-    void unassignsDeactivatedAssigneeClearsDueDateAndPublishesNoEventOnReopen_Edge_28() {
-        Instant s1 = CLOSED_AT.plus(Duration.ofHours(1));
-        Instant s2 = CLOSED_AT.plus(Duration.ofHours(2));
-        Instant s3 = CLOSED_AT.plus(Duration.ofHours(3));
-
-        KnowledgeGapTopic topic = closedTopic(
-                TOPIC_ID, DEPT_A, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE, GapLinkType.SOLUTION, SOLUTION_LINK_ID, "Fix");
-        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, s3);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 3)))
-                .thenReturn(List.of(s3, s2, s1));
-        when(accountDirectory.findById(ASSIGNEE_ID))
-                .thenReturn(Optional.of(new DirectoryAccount(ASSIGNEE_ID, ASSIGNEE_EMAIL, "Former Member", false)));
-
-        service(new KnowledgeGapProperties(0.8, 3, 14)).group(SIGNAL_ID);
+        service(DEFAULT_PROPERTIES, reason != Unassigned.NO_ACCOUNT_DIRECTORY, true)
+                .group(SIGNAL_ID);
 
         assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
         assertThat(topic.isReopened()).isTrue();
@@ -301,70 +235,57 @@ class GapReopenRuleTest {
         assertNoSensitiveLogs();
     }
 
-    @Test
-    void unassignsUnknownAssigneeAccountAndPublishesNoEventOnReopen_AC_006_3() {
-        Instant s1 = CLOSED_AT.plus(Duration.ofHours(1));
-        Instant s2 = CLOSED_AT.plus(Duration.ofHours(2));
-        Instant s3 = CLOSED_AT.plus(Duration.ofHours(3));
-
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("topicsThatStayClosed")
+    void keepsTopicClosedWhileCountsRiseWhenReopenRuleIsNotMet_AC_006_4(String label, List<Duration> signalOffsets) {
+        List<Instant> times = signalOffsets.stream().map(CLOSED_AT::plus).toList();
         KnowledgeGapTopic topic = closedTopic(
                 TOPIC_ID, DEPT_A, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE, GapLinkType.SOLUTION, SOLUTION_LINK_ID, "Fix");
-        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, s3);
+        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, times.getFirst());
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
         when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 3)))
-                .thenReturn(List.of(s3, s2, s1));
-        when(accountDirectory.findById(ASSIGNEE_ID)).thenReturn(Optional.empty());
+                .thenReturn(times);
 
-        service(new KnowledgeGapProperties(0.8, 3, 14)).group(SIGNAL_ID);
+        service(DEFAULT_PROPERTIES, true, true).group(SIGNAL_ID);
 
-        assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
-        assertThat(topic.getAssigneeId()).isNull();
-        assertThat(topic.getDueDate()).isNull();
-        assertThat(topic.getAssignedBy()).isNull();
-        assertThat(topic.getAssignedAt()).isNull();
-        verify(topics).save(topic);
-        verifyNoInteractions(gapPorts, events);
+        verify(grouping).assignSignalToTopic(SIGNAL_ID, TOPIC_ID);
+        verify(grouping).updateTopicAfterJoin(TOPIC_ID, times.getFirst());
+        assertThat(topic.getStatus()).isEqualTo(GapStatus.CLOSED);
+        assertThat(topic.isReopened()).isFalse();
+        assertThat(topic.getReopenedAt()).isNull();
+        assertThat(topic.getClosedAt()).isEqualTo(CLOSED_AT);
+        assertThat(topic.getLinkId()).isEqualTo(SOLUTION_LINK_ID);
+        assertThat(topic.getPreviousLinkId()).isNull();
+        assertThat(topic.getAssigneeId()).isEqualTo(ASSIGNEE_ID);
+        assertThat(topic.getDueDate()).isEqualTo(DUE_DATE);
+        verify(topics, never()).save(any());
+        verify(grouping, never()).countSignalsAfterClose(any(), any());
+        verifyNoInteractions(accountDirectory, gapPorts, events);
     }
 
-    @Test
-    void respectsConfiguredReopenSignalsAndReopenDaysSettings_AC_006_1() {
-        Instant s1 = CLOSED_AT.plus(Duration.ofDays(1));
-        Instant s2 = s1.plus(Duration.ofDays(5));
-
-        KnowledgeGapTopic topic =
-                closedTopic(TOPIC_ID, DEPT_A, SECRET_TITLE, null, null, GapLinkType.SOLUTION, SOLUTION_LINK_ID, "Fix");
-        stubJoiningSignal(SIGNAL_ID, TOPIC_ID, s2);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(grouping.findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 2)))
-                .thenReturn(List.of(s2, s1));
-
-        service(new KnowledgeGapProperties(0.8, 2, 5)).group(SIGNAL_ID);
-
-        assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
-        assertThat(topic.getReopenedAt()).isEqualTo(NOW);
-        verify(grouping).findRecentSignalTimesAfterClose(TOPIC_ID, CLOSED_AT, PageRequest.of(0, 2));
-        verify(topics).save(topic);
-    }
-
-    @Test
-    void skipsReopenCheckWhenJoinedTopicIsAlreadyOpen_AC_006_1() {
+    @ParameterizedTest
+    @EnumSource(
+            value = GapStatus.class,
+            names = {"OPEN", "CLOSED"})
+    void skipsReopenCheckWhenJoinedTopicIsOpenOrHasNoCloseTime_AC_006_1(GapStatus status) {
         Instant occurredAt = CLOSED_AT.plus(Duration.ofDays(1));
-        KnowledgeGapTopic openTopic = openTopic(TOPIC_ID, DEPT_A, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE);
+        KnowledgeGapTopic joined = openTopic(TOPIC_ID, DEPT_A, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE);
+        ReflectionTestUtils.setField(joined, "status", status);
         stubJoiningSignal(SIGNAL_ID, TOPIC_ID, occurredAt);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(openTopic));
+        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(joined));
 
-        service(new KnowledgeGapProperties(0.8, 3, 14)).group(SIGNAL_ID);
+        service(DEFAULT_PROPERTIES, true, true).group(SIGNAL_ID);
 
-        assertThat(openTopic.getStatus()).isEqualTo(GapStatus.OPEN);
-        assertThat(openTopic.isReopened()).isFalse();
-        assertThat(openTopic.getDueDate()).isEqualTo(DUE_DATE);
+        assertThat(joined.getStatus()).isEqualTo(status);
+        assertThat(joined.isReopened()).isFalse();
+        assertThat(joined.getDueDate()).isEqualTo(DUE_DATE);
         verify(grouping, never()).findRecentSignalTimesAfterClose(any(), any(), any());
         verify(topics, never()).save(any());
         verifyNoInteractions(accountDirectory, gapPorts, events);
     }
 
     @Test
-    void entityReopenRejectsOpenTopicAndNullTimestampWithoutMutatingState_AC_006_1() {
+    void entityRejectsStateChangesFromTheWrongStatusOrWithNullTimestampWithoutMutatingState_AC_006_1() {
         KnowledgeGapTopic open = openTopic(TOPIC_ID, DEPT_A, SECRET_TITLE, ASSIGNEE_ID, DUE_DATE);
         assertThatThrownBy(() -> open.reopen(NOW, true)).isInstanceOf(IllegalStateException.class);
         assertThat(open.getStatus()).isEqualTo(GapStatus.OPEN);
@@ -378,16 +299,23 @@ class GapReopenRuleTest {
         assertThat(closed.getLinkId()).isEqualTo(SOLUTION_LINK_ID);
         assertThat(closed.getPreviousLinkId()).isNull();
         assertThat(closed.getDueDate()).isEqualTo(DUE_DATE);
+
+        assertThatThrownBy(() -> closed.assign(ASSIGNEE_ID, DUE_DATE, ASSIGNER_ID, NOW))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> closed.moveAssignee(CLOSER_ID, NOW)).isInstanceOf(IllegalStateException.class);
+        assertThat(closed.getAssigneeId()).isEqualTo(ASSIGNEE_ID);
+        assertThat(closed.getAssignedBy()).isEqualTo(ASSIGNER_ID);
     }
 
-    private GapGroupingServiceImpl service(KnowledgeGapProperties properties) {
+    private GapGroupingServiceImpl service(
+            KnowledgeGapProperties properties, boolean directoryPresent, boolean portsPresent) {
         return new GapGroupingServiceImpl(
                 signals,
                 topics,
                 grouping,
                 properties,
-                provider(AccountDirectory.class, accountDirectory),
-                provider(GapPorts.class, gapPorts),
+                provider(AccountDirectory.class, directoryPresent ? accountDirectory : null),
+                provider(GapPorts.class, portsPresent ? gapPorts : null),
                 events,
                 provider(Clock.class, Clock.fixed(NOW, ZoneOffset.UTC)));
     }
@@ -402,6 +330,98 @@ class GapReopenRuleTest {
     private void assertNoSensitiveLogs() {
         assertThat(appender.list).noneSatisfy(event -> assertThat(event.getFormattedMessage())
                 .containsAnyOf(SECRET_TITLE, ASSIGNEE_EMAIL));
+    }
+
+    private static Stream<Arguments> reopenCases() {
+        Duration day = Duration.ofDays(1);
+        return Stream.of(
+                Arguments.of(Named.of(
+                        "exact reopen-days boundary, department named by the port",
+                        new ReopenCase(
+                                DEPT_A,
+                                GapLinkType.SOLUTION,
+                                SOLUTION_LINK_ID,
+                                "Fix",
+                                List.of(day.multipliedBy(15), day.multipliedBy(6), day),
+                                DEFAULT_PROPERTIES,
+                                Map.of(DEPT_A, "IT Support"),
+                                true,
+                                "IT Support",
+                                3))),
+                Arguments.of(Named.of(
+                        "four signals over twenty days, No Department",
+                        new ReopenCase(
+                                null,
+                                GapLinkType.WIKI_PAGE,
+                                WIKI_LINK_ID,
+                                "VPN Wiki",
+                                List.of(day.multipliedBy(20), day.multipliedBy(18), day.multipliedBy(16)),
+                                DEFAULT_PROPERTIES,
+                                Map.of(),
+                                true,
+                                null,
+                                4))),
+                Arguments.of(Named.of(
+                        "department missing from the port",
+                        new ReopenCase(
+                                DEPT_A,
+                                GapLinkType.SOLUTION,
+                                SOLUTION_LINK_ID,
+                                "Fix",
+                                List.of(day.multipliedBy(3), day.multipliedBy(2), day),
+                                DEFAULT_PROPERTIES,
+                                Map.of(),
+                                true,
+                                null,
+                                3))),
+                Arguments.of(Named.of(
+                        "blank department name from the port",
+                        new ReopenCase(
+                                DEPT_A,
+                                GapLinkType.WIKI_PAGE,
+                                WIKI_LINK_ID,
+                                "VPN Wiki",
+                                List.of(day.multipliedBy(3), day.multipliedBy(2), day),
+                                DEFAULT_PROPERTIES,
+                                Map.of(DEPT_A, "   "),
+                                true,
+                                null,
+                                3))),
+                Arguments.of(Named.of(
+                        "no department port registered",
+                        new ReopenCase(
+                                DEPT_A,
+                                GapLinkType.SOLUTION,
+                                SOLUTION_LINK_ID,
+                                "Fix",
+                                List.of(day.multipliedBy(3), day.multipliedBy(2), day),
+                                DEFAULT_PROPERTIES,
+                                Map.of(DEPT_A, "IT Support"),
+                                false,
+                                null,
+                                3))),
+                Arguments.of(Named.of(
+                        "configured two signals within five days",
+                        new ReopenCase(
+                                DEPT_A,
+                                GapLinkType.SOLUTION,
+                                SOLUTION_LINK_ID,
+                                "Fix",
+                                List.of(day.multipliedBy(6), day),
+                                new KnowledgeGapProperties(0.8, 2, 5),
+                                Map.of(DEPT_A, "IT Support"),
+                                true,
+                                "IT Support",
+                                2))));
+    }
+
+    private static Stream<Arguments> topicsThatStayClosed() {
+        Duration day = Duration.ofDays(1);
+        return Stream.of(
+                Arguments.of("fewer than reopenSignals after close", List.of(day.multipliedBy(2), day)),
+                Arguments.of(
+                        "newest signals exceed the reopenDays window",
+                        List.of(day.multipliedBy(15).plusSeconds(1), day.multipliedBy(8), day)));
     }
 
     private static KnowledgeGapSignal signal(UUID signalId, Instant occurredAt) {

@@ -3,7 +3,11 @@ package vn.tsolve.knowledgegap.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class GapVectorsTest {
 
@@ -24,29 +28,28 @@ class GapVectorsTest {
         assertThat(parts).hasSize(1024);
     }
 
-    @Test
-    void rejectsNullAndWrongDimensionVectors_AC_001_6() {
-        assertThat(GapVectors.isValid(null)).isFalse();
-        assertThatThrownBy(() -> GapVectors.literal(null)).isInstanceOf(IllegalArgumentException.class);
-
-        for (int length : new int[] {0, 3, 1023, 1025}) {
-            float[] vector = new float[length];
-            assertThat(GapVectors.isValid(vector)).as("length %d", length).isFalse();
-            assertThatThrownBy(() -> GapVectors.literal(vector))
-                    .as("length %d", length)
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidVectors")
+    void rejectsNullWrongDimensionAndNonFiniteVectors_AC_001_6(String label, float[] vector) {
+        assertThat(GapVectors.isValid(vector)).isFalse();
+        assertThatThrownBy(() -> GapVectors.literal(vector)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test
-    void rejectsNonFiniteVectorComponents_AC_001_6() {
-        for (float invalid : new float[] {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
-            float[] vector = new float[GapVectors.DIMENSIONS];
-            vector[512] = invalid;
-            assertThat(GapVectors.isValid(vector)).as("component %s", invalid).isFalse();
-            assertThatThrownBy(() -> GapVectors.literal(vector))
-                    .as("component %s", invalid)
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
+    private static Stream<Arguments> invalidVectors() {
+        float[] nan = new float[GapVectors.DIMENSIONS];
+        nan[512] = Float.NaN;
+        float[] positiveInfinity = new float[GapVectors.DIMENSIONS];
+        positiveInfinity[512] = Float.POSITIVE_INFINITY;
+        float[] negativeInfinity = new float[GapVectors.DIMENSIONS];
+        negativeInfinity[512] = Float.NEGATIVE_INFINITY;
+        return Stream.of(
+                Arguments.of("null", null),
+                Arguments.of("length 0", new float[0]),
+                Arguments.of("length 3", new float[3]),
+                Arguments.of("length 1023", new float[1023]),
+                Arguments.of("length 1025", new float[1025]),
+                Arguments.of("NaN component", nan),
+                Arguments.of("positive infinity component", positiveInfinity),
+                Arguments.of("negative infinity component", negativeInfinity));
     }
 }
