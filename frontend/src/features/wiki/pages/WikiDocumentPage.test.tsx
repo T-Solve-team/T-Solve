@@ -90,7 +90,7 @@ describe('WikiDocumentPage', () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
-  it('AC-002.19 AC-002.20 AC-002.26 AC-005.13 AC-005.18 shows each document state: failed indexing (KAN-479), In trash, Department and folder, plain text when the file fails (BUG-255), PDF and DOCX viewers (BUG-356, BUG-357), MSG110, an invalid id and a retried error', async () => {
+  it('AC-002.19 AC-002.20 AC-002.26 AC-005.13 AC-005.18 shows each document state: failed indexing (KAN-479), In trash, Department and folder, plain text when the file fails (BUG-255), PDF and DOCX viewers (BUG-356, BUG-357), MSG110, an invalid id without a request (BUG-256) and a retried error', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:vpn');
     URL.revokeObjectURL = vi.fn();
     const uuid = (index: number) => `00000000-0000-4000-8000-00000000c00${index}`;

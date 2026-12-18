@@ -76,7 +76,7 @@ const metadata = (documents: unknown[], extra: Record<string, unknown> = {}) =>
   JSON.stringify({ documents, ...extra });
 
 describe('wiki mock handlers', () => {
-  it('AC-006.14 AC-003.14 AC-003.15 AC-003.16 answers MSG07 without a user and MSG08 / MSG04 to non-managers and unknown targets, validates folder names, parents and levels, moves a sub-tree and keeps a non-empty folder', async () => {
+  it('mock-internal: answers MSG07 without a user and MSG08 / MSG04 to non-managers and unknown targets, validates folder names, parents and levels, moves a sub-tree and keeps a non-empty folder', async () => {
     as(null);
     await expectDenied(401, 'MSG07', () => listWikiSpaces());
     as('km');
@@ -156,7 +156,7 @@ describe('wiki mock handlers', () => {
     expect((await listWikiFolders(IT)).some((folder) => folder.folderId === GUIDES)).toBe(false);
   });
 
-  it('AC-004.19 AC-004.20 AC-004.21 AC-004.22 validates the extracted files and the publish metadata and titles, then publishes with and without a folder', async () => {
+  it('mock-internal: validates the extracted files and the publish metadata and titles, then publishes with and without a folder', async () => {
     as('km');
     const extract = (files: (File | string)[]) =>
       sendForm(`/spaces/${IT}/uploads/extract`, uploadForm(files));
@@ -244,7 +244,7 @@ describe('wiki mock handlers', () => {
     ).toEqual(['Guides']);
   });
 
-  it('AC-002.18 AC-002.25 AC-005.13 AC-005.14 AC-005.15 AC-005.16 AC-006.11 AC-006.12 AC-006.13 searches within viewable documents, guards trash actions by role, renames a restored title again until it is free, and validates grants and revokes', async () => {
+  it('mock-internal: searches within viewable documents, guards trash actions by role, renames a restored title again until it is free, and validates grants and revokes', async () => {
     as('employee');
     await expectDenied(
       400,
