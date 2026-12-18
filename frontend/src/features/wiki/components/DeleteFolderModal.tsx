@@ -27,9 +27,7 @@ export function DeleteFolderModal({ spaceId, folder, onClose, onDeleted }: Delet
       // AC-003.16: MSG87 means the folder is not empty; Delete cannot succeed until the popup reopens.
       isOkDisabled={remove.error?.code === 'MSG87'}
       isSubmitting={remove.isPending}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose}
       onSubmit={() => {
         if (submitting.current) return;
         submitting.current = true;
