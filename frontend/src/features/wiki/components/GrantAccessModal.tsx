@@ -27,16 +27,14 @@ export function GrantAccessModal({ spaceId, onClose }: GrantAccessModalProps) {
       okText="Save"
       isSubmitting={grant.isPending}
       isOkDisabled={!hasSelection || !hasCandidates || candidates.isError || candidates.isPending}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose}
       onSubmit={(values) => {
         if (submitting.current) return;
         submitting.current = true;
         grant.mutate(
           {
             spaceId,
-            data: { departmentIds: values.departmentIds ?? [], userIds: values.userIds ?? [] },
+            data: { departmentIds: values.departmentIds, userIds: values.userIds },
           },
           {
             onSuccess: onClose,

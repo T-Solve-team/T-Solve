@@ -3525,3 +3525,13 @@
 {"ts":"2026-12-17T14:51:39.118Z","type":"module-status","module":"triage","from":"evaluating","to":"completed"}
 {"ts":"2026-12-17T14:56:18.822Z","type":"quick-opened","what":"Fix BUG-513: log the exception class and issue key when suggestion generation fails","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-17T15:04:21.933Z","type":"quick-closed","what":"Fix BUG-513: log the exception class and issue key when suggestion generation fails","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T14:39:24.653Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T14:39:24.877Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T14:39:25.143Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T12:49:25.018Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T12:49:25.085Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T12:49:25.149Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T17:39:27.555Z","type":"module-status","module":"ai","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T17:39:27.931Z","type":"module-status","module":"chatbot","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T17:39:31.862Z","type":"module-status","module":"ai","from":"evaluating","to":"completed"}
+{"ts":"2026-12-17T17:39:32.139Z","type":"module-status","module":"chatbot","from":"evaluating","to":"completed"}

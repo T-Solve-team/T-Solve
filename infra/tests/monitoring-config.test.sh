@@ -90,7 +90,7 @@ DETAIL=""
 for service in backend worker; do
   BLANKED="$(yq_of infra/compose.staging.yml ".services.$service.environment
     | to_entries | .[] | select(.value == \"\") | .key")"
-  for secret in GRAFANA_ADMIN_PASSWORD GRAFANA_BASIC_AUTH_HASH GRAFANA_ALERT_WEBHOOK_URL; do
+  for secret in GRAFANA_ADMIN_PASSWORD GRAFANA_ALERT_WEBHOOK_URL GRAFANA_OIDC_CLIENT_SECRET; do
     grep -qx "$secret" <<<"$BLANKED" || DETAIL+=" [$service: $secret is not set to \"\"]"
   done
 done
@@ -256,7 +256,7 @@ alloy_pg() { # alloy_pg MONITOR_USER MONITOR_PASSWORD
   local rendered
   rendered="$(env PG_MONITOR_USER="$1" PG_MONITOR_PASSWORD="$2" POSTGRES_PASSWORD=super-secret REDIS_PASSWORD=x \
     JOBS_DB_USER=x JOBS_DB_PASSWORD=x GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x \
-    TSOLVE_DOMAIN=tsolve.example \
+    TSOLVE_DOMAIN=tsolve.example GRAFANA_OIDC_CLIENT_SECRET=x \
     docker compose -f "$COMPOSE" config 2>&1)" || {
     echo "compose-failed: ${rendered:0:200}"
     return
@@ -367,21 +367,16 @@ else
 fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 135 no basic-auth hash is committed, and an unset GRAFANA_BASIC_AUTH_HASH cannot stop compose"
+NAME="BUG-482 AC-016.10 production Grafana takes no basic auth and serves no public metrics; no hash is left"
 DETAIL=""
-for file in .env.example infra/staging.env.example; do
-  LINES="$(tr -d '\r' <"$file" | grep '^GRAFANA_BASIC_AUTH_HASH=' || true)"
-  [[ "$LINES" == "GRAFANA_BASIC_AUTH_HASH=" ]] ||
-    DETAIL+=" [$file: expected one empty 'GRAFANA_BASIC_AUTH_HASH=' line, got '${LINES:-none}']"
-done
+BASIC="$(yq_of "$COMPOSE" '.services.grafana.environment.GF_AUTH_BASIC_ENABLED')"
+[[ "$BASIC" == false ]] || DETAIL+=" [compose.monitoring.yml: GF_AUTH_BASIC_ENABLED is '$BASIC', not false]"
+METRICS="$(yq_of "$COMPOSE" '.services.grafana.environment.GF_METRICS_ENABLED')"
+[[ "$METRICS" == false ]] || DETAIL+=" [compose.monitoring.yml: GF_METRICS_ENABLED is '$METRICS', not false]"
+LEFT="$(git grep --untracked -lI 'GRAFANA_BASIC_AUTH_HASH' -- infra/caddy infra/*.yml infra/*.example .env.example || true)"
+[[ -z "$LEFT" ]] || DETAIL+=" [GRAFANA_BASIC_AUTH_HASH is still in: ${LEFT//$'\n'/ }]"
 HASHES="$(git grep --untracked -lIE '\$2[abxy]\$[0-9]{2}\$[./A-Za-z0-9]{20}' -- infra .env.example || true)"
 [[ -z "$HASHES" ]] || DETAIL+=" [a bcrypt hash is committed in: ${HASHES//$'\n'/ }]"
-# Caddy gets the value with a non-empty unusable default: no `:?` (an unset name must not stop compose on CD) and no empty
-# default (an empty value makes Caddy's basic_auth invalid). caddy-hosts.test.sh runs Caddy with that default.
-CADDY_HASH="$(yq_of "$STAGING_COMPOSE" '.services.caddy.environment | to_entries | .[] | select(.key == "GRAFANA_BASIC_AUTH_HASH") | .value')"
-if [[ "$CADDY_HASH" != '${GRAFANA_BASIC_AUTH_HASH:-'?*'}' || "$CADDY_HASH" == *':?'* ]]; then
-  DETAIL+=" [compose.staging.yml: caddy's GRAFANA_BASIC_AUTH_HASH must be \${GRAFANA_BASIC_AUTH_HASH:-<unusable non-empty default>} (no ':?', no empty default), got '$CADDY_HASH']"
-fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -559,7 +554,7 @@ fi
 COMPOSE_ERR="$(mktemp)"
 RENDERED_COMPOSE="$(env POSTGRES_PASSWORD=x REDIS_PASSWORD=x JOBS_DB_USER=x JOBS_DB_PASSWORD=x \
   GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x TSOLVE_DOMAIN=tsolve.example \
-  PG_MONITOR_USER= PG_MONITOR_PASSWORD= \
+  PG_MONITOR_USER= PG_MONITOR_PASSWORD= GRAFANA_OIDC_CLIENT_SECRET=x \
   docker compose -f "$COMPOSE" config 2>"$COMPOSE_ERR")" || {
   DETAIL+=" [docker compose config failed: $(head -c 200 "$COMPOSE_ERR")]"
   RENDERED_COMPOSE=""
@@ -894,7 +889,8 @@ prometheus_env() {
   rendered="$(env -u ALERT_STALE_SYNC_HOURS -u ALERT_JOBS_WAITING -u ALERT_JOBS_WAITING_MINUTES \
     -u TENANT_METRICS_INTERVAL_MINUTES POSTGRES_PASSWORD=x REDIS_PASSWORD=x JOBS_DB_USER=x JOBS_DB_PASSWORD=x \
     GARAGE_METRICS_TOKEN=x GRAFANA_ADMIN_USER=x GRAFANA_ADMIN_PASSWORD=x TSOLVE_DOMAIN=tsolve.example \
-    PG_MONITOR_USER= PG_MONITOR_PASSWORD= "$@" docker compose -f "$COMPOSE" config 2>/dev/null)" || {
+    PG_MONITOR_USER= PG_MONITOR_PASSWORD= GRAFANA_OIDC_CLIENT_SECRET=x "$@" \
+    docker compose -f "$COMPOSE" config 2>/dev/null)" || {
     echo compose-failed
     return
   }

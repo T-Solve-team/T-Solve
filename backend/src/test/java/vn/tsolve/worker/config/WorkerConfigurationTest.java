@@ -59,7 +59,12 @@ class WorkerConfigurationTest {
                     WorkerConfiguration.class, CatalogWorkerTenantService.class, EmailOutboxConfiguration.class);
 
     @Test
-    void registersNoWorkerBeanByDefault_AC_002_12_AC_002_14() {
+    void registersNoWorkerBeanByDefaultNorDisabledPropertiesDuringScan_AC_002_12_BUG_136_AC_002_14() {
+        runner.withUserConfiguration(PropertyScan.class).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(WorkerProperties.class);
+            assertThat(context).doesNotHaveBean(EmailOutboxProperties.class);
+        });
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(JobRunrRuntime.class);
@@ -69,15 +74,6 @@ class WorkerConfigurationTest {
             assertThat(context).doesNotHaveBean(EmailOutboxProperties.class);
             assertThat(context).doesNotHaveBean("workerClock");
             assertThat(context).doesNotHaveBean("jobsLiquibase");
-        });
-    }
-
-    @Test
-    void leavesDisabledWorkerPropertiesUnregisteredDuringApplicationScan_BUG_136_AC_002_14() {
-        runner.withUserConfiguration(PropertyScan.class).run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(WorkerProperties.class);
-            assertThat(context).doesNotHaveBean(EmailOutboxProperties.class);
         });
     }
 
@@ -217,6 +213,14 @@ class WorkerConfigurationTest {
                                 violation.getPropertyPath().toString())
                         .isEqualTo("backoff"));
             }
+            // A missing duration is a @NotNull violation, not a second "greater than zero" one.
+            var missing = new EmailOutboxProperties(null, List.of(), null, 20, null);
+            assertThat(missing.isIntervalPositive()).isTrue();
+            assertThat(missing.isLeasePositive()).isTrue();
+            assertThat(missing.isRetentionPositive()).isTrue();
+            assertThat(validator.validate(missing))
+                    .extracting(violation -> violation.getPropertyPath().toString())
+                    .contains("interval", "lease", "retention");
         }
     }
 

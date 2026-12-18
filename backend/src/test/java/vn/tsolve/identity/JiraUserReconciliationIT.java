@@ -1074,6 +1074,7 @@ class JiraUserReconciliationIT {
         }
 
         @Bean
+        @Primary
         RecordingAudit reconciliationAudit() {
             return new RecordingAudit();
         }
