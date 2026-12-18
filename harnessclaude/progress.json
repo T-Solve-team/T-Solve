@@ -417,8 +417,8 @@
       }
     },
     "triage": {
-      "status": "implementing",
-      "currentPhase": "implement",
+      "status": "completed",
+      "currentPhase": "evaluate",
       "features": {
         "suggestion-history": "passing",
         "suggestion-history-contract": "passing",
@@ -432,7 +432,7 @@
         "issue-assist-screen": "passing",
         "suggestion-accuracy": "passing",
         "issue-assist-panel-service": "passing",
-        "knowledge-gap-event": "evaluating",
+        "knowledge-gap-event": "passing",
         "history-project-options": "evaluating"
       },
       "lastUpdated": "2026-12-17T17:22:16.744Z",
