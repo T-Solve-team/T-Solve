@@ -3520,6 +3520,8 @@
 {"ts":"2026-12-17T12:04:24.833Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T12:04:24.884Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T12:04:24.957Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T15:13:32.719Z","type":"quick-opened","what":"Close BUG-246: confirmed fixed by the user (KAN-578)","files":["docs/bug-log.md"]}
+{"ts":"2026-12-17T15:13:57.536Z","type":"quick-closed","what":"Close BUG-246: confirmed fixed by the user (KAN-578)","files":["docs/bug-log.md"]}
 {"ts":"2026-12-17T14:39:24.653Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T14:39:24.877Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T14:39:25.143Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"evaluating","to":"passing"}
@@ -3530,6 +3532,8 @@
 {"ts":"2026-12-17T17:09:03.573Z","type":"feature-status","module":"triage","feature":"history-project-options","from":null,"to":"pending"}
 {"ts":"2026-12-17T17:09:22.210Z","type":"feature-status","module":"triage","feature":"history-project-options","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T17:22:16.746Z","type":"feature-status","module":"triage","feature":"history-project-options","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T16:37:05.879Z","type":"quick-opened","what":"Fix BUG-511: restore the Project rows that two ITs set INACTIVE","files":["backend/src/test/java/vn/tsolve/analytics/DashboardReadModelIT.java","backend/src/test/java/vn/tsolve/chatbot/issue/IssueTargetRepositoryIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T16:43:29.723Z","type":"quick-closed","what":"Fix BUG-511: restore the Project rows that two ITs set INACTIVE","files":["backend/src/test/java/vn/tsolve/analytics/DashboardReadModelIT.java","backend/src/test/java/vn/tsolve/chatbot/issue/IssueTargetRepositoryIT.java","docs/bug-log.md"]}
 {"ts":"2026-12-17T17:39:27.555Z","type":"module-status","module":"ai","from":"implementing","to":"evaluating"}
 {"ts":"2026-12-17T17:39:27.931Z","type":"module-status","module":"chatbot","from":"implementing","to":"evaluating"}
 {"ts":"2026-12-17T17:39:31.862Z","type":"module-status","module":"ai","from":"evaluating","to":"completed"}
