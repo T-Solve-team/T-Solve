@@ -77,7 +77,7 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
   }
 
   function close() {
-    if (!submitting.current) setDialog(null);
+    setDialog(null);
   }
 
   return (

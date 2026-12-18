@@ -11,7 +11,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.session.dto.ProjectMembership;
@@ -32,7 +36,7 @@ class MembershipVisibleScopeTest {
     private final MembershipVisibleScope scope = new MembershipVisibleScope(repository, access, memberships);
 
     @Test
-    void departmentsAreTheActiveOnesIdentityGrants_AC_012_1() {
+    void departmentsAreTheActiveOnesIdentityGrantsAndTheWriterIsTheAccountId_AC_012_1_AC_012_3() {
         UUID it = UUID.randomUUID();
         UUID hr = UUID.randomUUID();
         UUID ops = UUID.randomUUID();
@@ -41,24 +45,14 @@ class MembershipVisibleScopeTest {
         when(access.canAccessDepartment(USER.id(), it)).thenReturn(true);
         when(access.canAccessDepartment(USER.id(), ops)).thenReturn(true);
 
-        assertThat(scope.of(USER).departmentIds()).containsExactlyInAnyOrder(1L, 3L);
+        var answer = scope.of(USER);
+
+        assertThat(answer.departmentIds()).containsExactlyInAnyOrder(1L, 3L);
+        assertThat(answer.writerId()).contains(USER.id());
     }
 
     @Test
-    void managedProjectsAreTheProjectManagerMemberships_AC_012_2() {
-        UUID managed = UUID.randomUUID();
-        UUID member = UUID.randomUUID();
-        when(memberships.findProjects(USER.id()))
-                .thenReturn(List.of(
-                        membership(managed, ProjectRole.PROJECT_MANAGER), membership(member, ProjectRole.MEMBER)));
-        when(repository.projectIds(Set.of(managed))).thenReturn(Set.of(7L));
-
-        assertThat(scope.of(USER).managedProjectIds()).containsExactly(7L);
-        verify(repository).projectIds(Set.of(managed));
-    }
-
-    @Test
-    void includesInternalProjectIdsForEveryRole_AC_012_7() {
+    void managedProjectsAreTheProjectManagerMembershipsAndMemberProjectsIncludeEveryRole_AC_012_2_AC_012_7() {
         UUID managed = UUID.randomUUID();
         UUID member = UUID.randomUUID();
         when(memberships.findProjects(USER.id()))
@@ -72,18 +66,23 @@ class MembershipVisibleScopeTest {
         assertThat(answer.memberProjectIds()).containsExactlyInAnyOrder(7L, 9L);
         assertThat(answer.managedProjectIds()).containsExactly(7L);
         verify(memberships).findProjects(USER.id());
+        verify(repository).projectIds(Set.of(managed));
     }
 
-    @Test
-    void memberProjectAloneMakesScopeNonempty_AC_012_7() {
-        assertThat(new Scope(Set.of(), Set.of(), Set.of(9L), Optional.empty()).isEmpty())
-                .isFalse();
-        assertThat(Scope.empty().isEmpty()).isTrue();
+    @ParameterizedTest
+    @MethodSource("scopes")
+    void aScopeIsEmptyOnlyWithoutDepartmentsProjectsAndWriter_AC_012_7(Scope candidate, boolean empty) {
+        assertThat(candidate.isEmpty()).isEqualTo(empty);
     }
 
-    @Test
-    void writerIdIsTheAccountId_AC_012_3() {
-        assertThat(scope.of(USER).writerId()).contains(USER.id());
+    private static Stream<Arguments> scopes() {
+        return Stream.of(
+                Arguments.of(Scope.empty(), true),
+                Arguments.of(new Scope(Set.of(), Set.of(), Set.of(), null), true),
+                Arguments.of(new Scope(Set.of(1L), Set.of(), Set.of(), Optional.empty()), false),
+                Arguments.of(new Scope(Set.of(), Set.of(7L), Set.of(), Optional.empty()), false),
+                Arguments.of(new Scope(Set.of(), Set.of(), Set.of(9L), Optional.empty()), false),
+                Arguments.of(new Scope(Set.of(), Set.of(), Set.of(), Optional.of(USER.id())), false));
     }
 
     @Test
