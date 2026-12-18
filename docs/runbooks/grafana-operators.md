@@ -1,0 +1,72 @@
+# Runbook: Operator sign-in to Grafana
+
+For the Platform Operator on staging. `https://grafana.<domain>` signs in with Google through the Keycloak realm
+`tsolve-ops` (TOTP included). Only an email of
+`PLATFORM_OPERATOR_EMAILS` that Keycloak holds as verified gets in, with the role Viewer; every other account is refused.
+The dashboard "Tenant load" (`/d/tenant-load?var-workspace=<site name>`) is what the Console's link opens.
+
+Run the commands on the VPS in `/srv/tsolve/src`. Never paste a secret into a ticket or a chat.
+
+```bash
+dc() { docker compose -f infra/compose.staging.yml --env-file "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" "$@"; }
+mon() { dc -f infra/compose.monitoring.yml "$@"; }
+```
+
+## Add or remove an Operator
+
+1. Edit `PLATFORM_OPERATOR_EMAILS` (comma-separated) in `/srv/tsolve/staging/.env`. The Console reads the same list.
+2. Recreate both readers (`restart` does not read `.env` again):
+
+   ```bash
+   dc up -d --no-deps --force-recreate --wait backend
+   mon up -d --no-deps --force-recreate --wait grafana
+   ```
+
+3. When you removed someone: their open Grafana session stays valid for up to 1 day after they signed in. To remove
+   them immediately, sign in as the Grafana admin (break-glass, below) and delete the user under Administration >
+   Users and access > Users.
+
+An entry that is not a plain email address is ignored; `mon logs grafana | grep PLATFORM_OPERATOR_EMAILS` names it.
+
+## Break-glass: the Grafana admin
+
+For when `tsolve-ops` sign-in is down, or to manage Grafana users. It brings the username and password form back:
+
+```bash
+GRAFANA_DISABLE_LOGIN_FORM=false mon up -d --no-deps --force-recreate --wait grafana
+```
+
+Open `https://grafana.<domain>`, then sign in with `GRAFANA_ADMIN_USER` and
+`GRAFANA_ADMIN_PASSWORD`. The password is read on Grafana's first start only; if the `.env` one is refused, set a new one:
+`mon exec grafana grafana cli admin reset-admin-password --password-from-stdin` (type it, then Enter).
+
+**Turn the form off again** as soon as you are done:
+
+```bash
+mon up -d --no-deps --force-recreate --wait grafana
+```
+
+## The Keycloak client `grafana`
+
+The realm import runs once and then skips an existing realm, so a realm created before the client was added to
+`infra/keycloak/staging/realm-tsolve-ops.json` does not have it. **Never delete the realm**: every Operator would have to
+set up TOTP again.
+
+Check it (replace `<domain>`; 302 or 303 to `.../broker/google-operators/login` = present, 400 = missing or wrong
+redirect URI):
+
+```bash
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' "https://login.<domain>/realms/tsolve-ops/protocol/openid-connect/auth?client_id=grafana&response_type=code&scope=openid%20email&redirect_uri=https%3A%2F%2Fgrafana.<domain>%2Flogin%2Fgeneric_oauth&code_challenge=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&code_challenge_method=S256"
+```
+
+Open the Admin Console through the SSH tunnel (`infra/README.md` section 9) and choose the realm `tsolve-ops`.
+
+- **Missing:** Clients > Import client. Paste the `"clientId": "grafana"` object of
+  `infra/keycloak/staging/realm-tsolve-ops.json`, with `${TSOLVE_DOMAIN}` replaced by the domain and
+  `${GRAFANA_OIDC_CLIENT_SECRET}` by the value of that name in `.env`. Save.
+- **Present:** Clients > `grafana` > Credentials > Regenerate (the old value may be the literal placeholder, which is
+  public in git).
+
+Then, in both cases: Clients > `grafana` > Credentials must show the same value as `GRAFANA_OIDC_CLIENT_SECRET` in
+`.env`. If it differs, copy Keycloak's value into `.env` and recreate Grafana (the second command of "Add or remove an
+Operator", once the monitoring stack of this version is running).

@@ -17,9 +17,14 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
@@ -30,6 +35,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.identity.service.AccountDirectory;
 import vn.tsolve.knowledgegap.config.KnowledgeGapProperties;
+import vn.tsolve.knowledgegap.entity.GapSignalKind;
 import vn.tsolve.knowledgegap.entity.GapStatus;
 import vn.tsolve.knowledgegap.entity.KnowledgeGapSignal;
 import vn.tsolve.knowledgegap.entity.KnowledgeGapTopic;
@@ -56,6 +62,16 @@ class GapGroupingServiceImplTest {
     private Logger logger;
     private ListAppender<ILoggingEvent> appender;
 
+    /** What goes wrong (or is unavailable) while a signal is grouped. */
+    enum Failure {
+        JOIN_UPDATE_NOT_APPLIED,
+        JOIN_ASSIGN_NOT_APPLIED,
+        TOPIC_DISAPPEARED_AFTER_JOIN,
+        CREATE_RETURNS_NO_TOPIC,
+        CREATE_ASSIGN_NOT_APPLIED,
+        DATABASE_FAILURE
+    }
+
     @BeforeEach
     void setUp() {
         when(grouping.acquireGroupingLock(GapGroupingServiceImpl.GROUPING_LOCK_KEY))
@@ -81,10 +97,12 @@ class GapGroupingServiceImplTest {
         appender.stop();
     }
 
-    @Test
-    void skipsMissingSignalWithoutChangingAnything_AC_002_5() {
+    @ParameterizedTest(name = "signal {0}")
+    @MethodSource("signalsThatAreSkipped")
+    void skipsMissingOrAlreadyGroupedSignalWithoutChangingAnything_Edge8_AC_002_5(
+            String label, Optional<KnowledgeGapSignal> loaded) {
         UUID signalId = UUID.randomUUID();
-        when(signals.findById(signalId)).thenReturn(Optional.empty());
+        when(signals.findById(signalId)).thenReturn(loaded);
 
         service.group(signalId);
 
@@ -97,57 +115,23 @@ class GapGroupingServiceImplTest {
         verify(grouping, never()).updateTopicAfterJoin(any(), any());
     }
 
-    @Test
-    void skipsAlreadyGroupedSignalWithoutChangingAnything_Edge8_AC_002_5() {
+    @ParameterizedTest(name = "nearest similarity {0}")
+    @MethodSource("nearestTopics")
+    void joinsNearestTopicWithinThresholdEpsilonOtherwiseCreatesTopicWithTruncatedTitle_Edge40_AC_002_2_AC_002_3(
+            Double similarity, boolean joins) {
         UUID signalId = UUID.randomUUID();
-        UUID existingTopicId = UUID.randomUUID();
-        when(signals.findById(signalId)).thenReturn(Optional.of(signal(signalId, existingTopicId, SECRET_QUESTION)));
-
-        service.group(signalId);
-
-        InOrder order = inOrder(grouping, signals);
-        order.verify(grouping).acquireGroupingLock(GapGroupingServiceImpl.GROUPING_LOCK_KEY);
-        order.verify(signals).findById(signalId);
-        verify(grouping, never()).findNearestTopic(any());
-        verify(grouping, never()).createTopicFromSignal(any(), any(), any());
-        verify(grouping, never()).assignSignalToTopic(any(), any());
-        verify(grouping, never()).updateTopicAfterJoin(any(), any());
-    }
-
-    @Test
-    void joinsNearestTopicWithinThresholdEpsilon_Edge40_AC_002_2() {
-        UUID signalId = UUID.randomUUID();
-        UUID topicId = UUID.randomUUID();
-        when(signals.findById(signalId)).thenReturn(Optional.of(signal(signalId, null, SECRET_QUESTION)));
-        when(grouping.findNearestTopic(signalId))
-                .thenReturn(Optional.of(nearestTopic(topicId, 0.8 - (GapGroupingService.SIMILARITY_EPSILON / 2.0))));
-        when(grouping.assignSignalToTopic(signalId, topicId)).thenReturn(1);
-        when(grouping.updateTopicAfterJoin(topicId, OCCURRED_AT)).thenReturn(1);
-        when(topics.findByIdForUpdate(topicId)).thenReturn(Optional.of(openTopic(topicId)));
-
-        service.group(signalId);
-
-        InOrder order = inOrder(grouping, signals);
-        order.verify(grouping).acquireGroupingLock(GapGroupingServiceImpl.GROUPING_LOCK_KEY);
-        order.verify(signals).findById(signalId);
-        order.verify(grouping).findNearestTopic(signalId);
-        order.verify(grouping).assignSignalToTopic(signalId, topicId);
-        order.verify(grouping).updateTopicAfterJoin(topicId, OCCURRED_AT);
-        verify(grouping, never()).createTopicFromSignal(any(), any(), any());
-    }
-
-    @Test
-    void createsNewTopicWithTruncatedTitleWhenNearestTopicIsBelowThreshold_AC_002_3() {
-        UUID signalId = UUID.randomUUID();
-        UUID otherTopicId = UUID.randomUUID();
+        UUID nearestTopicId = UUID.randomUUID();
         UUID createdTopicId = UUID.randomUUID();
-        String longText = "  " + "x".repeat(130) + "  ";
-        String expectedTitle = GapTitle.of(longText);
-
-        when(signals.findById(signalId)).thenReturn(Optional.of(signal(signalId, null, longText)));
-        when(grouping.findNearestTopic(signalId)).thenReturn(Optional.of(nearestTopic(otherTopicId, 0.79)));
+        String text = "  " + "x".repeat(130) + "  ";
+        String expectedTitle = GapTitle.of(text);
+        when(signals.findById(signalId)).thenReturn(Optional.of(signal(signalId, null, text)));
+        when(grouping.findNearestTopic(signalId))
+                .thenReturn(
+                        similarity == null ? Optional.empty() : Optional.of(nearestTopic(nearestTopicId, similarity)));
+        when(grouping.assignSignalToTopic(any(), any())).thenReturn(1);
+        when(grouping.updateTopicAfterJoin(nearestTopicId, OCCURRED_AT)).thenReturn(1);
         when(grouping.createTopicFromSignal(signalId, expectedTitle, NOW)).thenReturn(createdTopicId);
-        when(grouping.assignSignalToTopic(signalId, createdTopicId)).thenReturn(1);
+        when(topics.findByIdForUpdate(nearestTopicId)).thenReturn(Optional.of(openTopic(nearestTopicId)));
 
         service.group(signalId);
 
@@ -155,26 +139,94 @@ class GapGroupingServiceImplTest {
         order.verify(grouping).acquireGroupingLock(GapGroupingServiceImpl.GROUPING_LOCK_KEY);
         order.verify(signals).findById(signalId);
         order.verify(grouping).findNearestTopic(signalId);
-        order.verify(grouping).createTopicFromSignal(signalId, expectedTitle, NOW);
-        order.verify(grouping).assignSignalToTopic(signalId, createdTopicId);
-        verify(grouping, never()).updateTopicAfterJoin(any(), any());
+        if (joins) {
+            order.verify(grouping).assignSignalToTopic(signalId, nearestTopicId);
+            order.verify(grouping).updateTopicAfterJoin(nearestTopicId, OCCURRED_AT);
+            verify(grouping, never()).createTopicFromSignal(any(), any(), any());
+        } else {
+            order.verify(grouping).createTopicFromSignal(signalId, expectedTitle, NOW);
+            order.verify(grouping).assignSignalToTopic(signalId, createdTopicId);
+            verify(grouping, never()).updateTopicAfterJoin(any(), any());
+        }
     }
 
-    @Test
-    void propagatesDatabaseFailureForRollbackAndLogsNoQuestionText_Edge6_AC_002_6() {
+    @ParameterizedTest
+    @EnumSource(Failure.class)
+    void
+            failsAndPropagatesForRollbackWhenAGroupingStepDoesNotApplyWithoutLoggingQuestionText_Edge6_AC_002_2_AC_002_3_AC_002_6(
+                    Failure failure) {
         UUID signalId = UUID.randomUUID();
         UUID topicId = UUID.randomUUID();
-        DataAccessResourceFailureException failure =
+        boolean joining = failure.name().startsWith("JOIN") || failure == Failure.TOPIC_DISAPPEARED_AFTER_JOIN;
+        DataAccessResourceFailureException databaseFailure =
                 new DataAccessResourceFailureException("Update failed for question '" + SECRET_QUESTION + "'");
         when(signals.findById(signalId)).thenReturn(Optional.of(signal(signalId, null, SECRET_QUESTION)));
-        when(grouping.findNearestTopic(signalId)).thenReturn(Optional.empty());
-        when(grouping.createTopicFromSignal(signalId, SECRET_QUESTION, NOW)).thenReturn(topicId);
-        when(grouping.assignSignalToTopic(signalId, topicId)).thenThrow(failure);
+        when(grouping.findNearestTopic(signalId))
+                .thenReturn(joining ? Optional.of(nearestTopic(topicId, 0.9)) : Optional.empty());
+        when(grouping.assignSignalToTopic(signalId, topicId))
+                .thenReturn(failure == Failure.JOIN_ASSIGN_NOT_APPLIED ? 0 : 1);
+        when(grouping.updateTopicAfterJoin(topicId, OCCURRED_AT))
+                .thenReturn(failure == Failure.JOIN_UPDATE_NOT_APPLIED ? 0 : 1);
+        when(topics.findByIdForUpdate(topicId))
+                .thenReturn(
+                        failure == Failure.TOPIC_DISAPPEARED_AFTER_JOIN
+                                ? Optional.empty()
+                                : Optional.of(openTopic(topicId)));
+        when(grouping.createTopicFromSignal(signalId, SECRET_QUESTION, NOW))
+                .thenReturn(failure == Failure.CREATE_RETURNS_NO_TOPIC ? null : topicId);
+        if (failure == Failure.CREATE_ASSIGN_NOT_APPLIED) {
+            when(grouping.assignSignalToTopic(signalId, topicId)).thenReturn(0);
+        } else if (failure == Failure.DATABASE_FAILURE) {
+            when(grouping.assignSignalToTopic(signalId, topicId)).thenThrow(databaseFailure);
+        }
 
-        assertThatThrownBy(() -> service.group(signalId)).isSameAs(failure);
+        if (failure == Failure.DATABASE_FAILURE) {
+            assertThatThrownBy(() -> service.group(signalId)).isSameAs(databaseFailure);
+        } else {
+            assertThatThrownBy(() -> service.group(signalId)).isInstanceOf(IllegalStateException.class);
+        }
 
         assertThat(appender.list)
                 .noneSatisfy(event -> assertThat(event.getFormattedMessage()).contains(SECRET_QUESTION));
+    }
+
+    @Test
+    void exposesEverySignalColumnThroughItsGetters_AC_001_3() {
+        UUID id = UUID.randomUUID();
+        UUID departmentId = UUID.randomUUID();
+        UUID projectId = UUID.randomUUID();
+        UUID topicId = UUID.randomUUID();
+        Instant receivedAt = OCCURRED_AT.plusSeconds(5);
+        KnowledgeGapSignal signal = signal(id, topicId, SECRET_QUESTION);
+        ReflectionTestUtils.setField(signal, "kind", GapSignalKind.ISSUE);
+        ReflectionTestUtils.setField(signal, "sourceRef", "SUP-1");
+        ReflectionTestUtils.setField(signal, "departmentId", departmentId);
+        ReflectionTestUtils.setField(signal, "projectId", projectId);
+        ReflectionTestUtils.setField(signal, "receivedAt", receivedAt);
+
+        assertThat(signal.getId()).isEqualTo(id);
+        assertThat(signal.getKind()).isEqualTo(GapSignalKind.ISSUE);
+        assertThat(signal.getSourceRef()).isEqualTo("SUP-1");
+        assertThat(signal.getDepartmentId()).isEqualTo(departmentId);
+        assertThat(signal.getProjectId()).isEqualTo(projectId);
+        assertThat(signal.getText()).isEqualTo(SECRET_QUESTION);
+        assertThat(signal.getOccurredAt()).isEqualTo(OCCURRED_AT);
+        assertThat(signal.getReceivedAt()).isEqualTo(receivedAt);
+        assertThat(signal.getTopicId()).isEqualTo(topicId);
+    }
+
+    private static Stream<Arguments> signalsThatAreSkipped() {
+        return Stream.of(
+                Arguments.of("missing", Optional.empty()),
+                Arguments.of(
+                        "already grouped", Optional.of(signal(UUID.randomUUID(), UUID.randomUUID(), SECRET_QUESTION))));
+    }
+
+    private static Stream<Arguments> nearestTopics() {
+        return Stream.of(
+                Arguments.of(0.8 - (GapGroupingService.SIMILARITY_EPSILON / 2.0), true),
+                Arguments.of(0.79, false),
+                Arguments.of(null, false));
     }
 
     private static KnowledgeGapSignal signal(UUID signalId, UUID topicId, String text) {

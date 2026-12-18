@@ -149,13 +149,14 @@ class EmailOutboxDispatchHandlerTest {
         var failed = IntStream.range(0, 20)
                 .mapToObj(i -> row(3, NOW.minusSeconds(60), NOW.minusSeconds(300)))
                 .toList();
-        var active = IntStream.range(0, 20).mapToObj(i -> row(0, NOW, null)).toList();
+        var active = IntStream.range(0, 21).mapToObj(i -> row(0, NOW, null)).toList();
         pages(failed, active);
 
         run();
 
         for (Row row : failed) verify(repository).finish(row, "FAILED", NOW);
-        for (Row row : active) verify(repository).claim(row, NOW, NOW.plusSeconds(300));
+        for (Row row : active.subList(0, 20)) verify(repository).claim(row, NOW, NOW.plusSeconds(300));
+        verify(repository, never()).claim(eq(active.get(20)), any(), any());
         verify(sender, times(20)).send(any());
     }
 
@@ -382,6 +383,19 @@ class EmailOutboxDispatchHandlerTest {
         verify(repository).finish(expired, "FAILED", NOW);
         verify(repository, never()).finish(eq(fresh), any(), any());
         verify(repository).deleteFinished(NOW.minus(Duration.ofDays(30)), 20);
+
+        // A full page of expired rows reads on; a short all-expired page ends the scan.
+        var full = IntStream.range(0, 20)
+                .mapToObj(i -> row(0, NOW.minusSeconds(3601), null))
+                .toList();
+        Row last = row(0, NOW.minusSeconds(3601), null);
+        pages(full, List.of(last));
+
+        run();
+
+        for (Row row : full) verify(repository).finish(row, "FAILED", NOW);
+        verify(repository).finish(last, "FAILED", NOW);
+        verify(repository, times(2)).deleteFinished(NOW.minus(Duration.ofDays(30)), 20);
     }
 
     @Test
@@ -442,23 +456,9 @@ class EmailOutboxDispatchHandlerTest {
                 .hasSize(1);
     }
 
-    @Test
-    @DisplayName("AC-004.7 AC-004.11 delivery failures omit all message fields from output")
-    void hidesDeliveryFailure(CapturedOutput output) {
-        Row row = row(0, NOW, null);
-        due(row);
-        doThrow(new SmtpEmailSender.DeliveryException()).when(sender).send(any());
-        run();
-        assertThat(output.getAll())
-                .doesNotContain(
-                        row.email().recipient(),
-                        row.email().subject(),
-                        row.email().bodyText());
-        verify(repository).reschedule(row.claimed(NOW), NOW.plusSeconds(300));
-    }
-
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {0, 1, 2})
+    @DisplayName("AC-004.7 AC-004.11 delivery failures omit all message fields from output")
     void warnsForEachFailedSendWithoutPii_BUG_245(int previousAttempts) {
         Row row = row(previousAttempts, NOW, null);
         due(row);

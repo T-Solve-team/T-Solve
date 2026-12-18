@@ -261,10 +261,10 @@
         "jira-integration-admin-ui": "passing",
         "project-detail-readonly-ui": "passing",
         "project-settings-tab": "passing",
-        "project-retired-code-removal": "pending",
+        "project-retired-code-removal": "passing",
         "project-sync-metrics": "pending"
       },
-      "lastUpdated": "2026-12-17T12:04:24.956Z",
+      "lastUpdated": "2026-12-17T12:49:25.148Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -432,9 +432,10 @@
         "issue-assist-screen": "passing",
         "suggestion-accuracy": "passing",
         "issue-assist-panel-service": "passing",
-        "knowledge-gap-event": "evaluating"
+        "knowledge-gap-event": "evaluating",
+        "history-project-options": "evaluating"
       },
-      "lastUpdated": "2026-12-15T14:32:57.127Z",
+      "lastUpdated": "2026-12-17T17:22:16.744Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -444,8 +445,8 @@
       }
     },
     "chatbot": {
-      "status": "implementing",
-      "currentPhase": "implement",
+      "status": "completed",
+      "currentPhase": "evaluate",
       "features": {
         "ask-answer": "passing",
         "citations": "passing",
@@ -487,7 +488,7 @@
         "create-issue-ui": "passing",
         "knowledge-gap-signal": "passing"
       },
-      "lastUpdated": "2026-12-11T19:12:42.093Z",
+      "lastUpdated": "2026-12-17T17:39:32.138Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -640,14 +641,14 @@
         "base-domain-host": "passing",
         "tenant-metrics-tag": "passing",
         "workspace-gauges": "passing",
-        "grafana-tenant-dashboard": "pending",
+        "grafana-tenant-dashboard": "passing",
         "tenant-alerts": "evaluating",
         "workspace-restore": "pending",
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing",
         "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-17T07:58:40.122Z",
+      "lastUpdated": "2026-12-17T14:39:25.141Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -706,8 +707,8 @@
       }
     },
     "ai": {
-      "status": "implementing",
-      "currentPhase": "implement",
+      "status": "completed",
+      "currentPhase": "evaluate",
       "features": {
         "ollama-clients": "passing",
         "solution-draft": "passing",
@@ -720,7 +721,7 @@
         "batch-ai-fill": "passing",
         "ai-calls-counter": "passing"
       },
-      "lastUpdated": "2026-12-11T15:11:30.739Z",
+      "lastUpdated": "2026-12-17T17:39:31.861Z",
       "branch": "feat/ai",
       "repos": [
         "default"

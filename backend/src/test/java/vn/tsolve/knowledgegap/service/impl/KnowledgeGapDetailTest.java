@@ -19,15 +19,18 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mapstruct.factory.Mappers;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
@@ -193,112 +196,40 @@ class KnowledgeGapDetailTest {
         verify(accountDirectory, never()).findById(any());
     }
 
-    @Test
-    void returnsClosedTopicDetailWithCloserEmailFallbackAndSolutionLinkInOneAccountBatch_AC_003_5() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("detailScenarios")
+    void returnsClosedReopenedAndFallbackNamedTopicDetailInOneAccountBatch_AC_003_5(
+            String label,
+            KnowledgeGapTopic topic,
+            Map<UUID, DirectoryAccount> accounts,
+            KnowledgeGapDetailResponse expected) {
         TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
         when(membershipLookup.findProjects(USER_ID)).thenReturn(List.of());
-
-        Instant createdAt = Instant.parse("2026-11-10T08:00:00Z");
-        Instant lastSignalAt = Instant.parse("2026-12-08T08:00:00Z");
-        Instant closedAt = Instant.parse("2026-12-09T09:00:00Z");
-        KnowledgeGapTopic topic = topic(
-                TOPIC_ID,
-                DEPT_IT,
-                "SSO login loop",
-                GapStatus.CLOSED,
-                4,
-                lastSignalAt,
-                ASSIGNEE_ID,
-                LocalDate.of(2026, 12, 1),
-                createdAt,
-                closedAt,
-                CLOSER_ID,
-                GapLinkType.SOLUTION,
-                LINK_ID,
-                "Clear SSO session cookies",
-                null,
-                null,
-                null,
-                null);
-
         when(topics.findVisibleById(eq(TOPIC_ID), eq(true), eq(USER_ID), eq(false), anySet(), any()))
                 .thenReturn(Optional.of(KnowledgeGapTopicRepository.TopicRow.of(topic, 2)));
         when(signals.findTop5ByTopicIdOrderByOccurredAtDescIdDesc(TOPIC_ID)).thenReturn(List.of());
         when(departmentNamesPort.names(Set.of(DEPT_IT))).thenReturn(Map.of(DEPT_IT, "IT"));
-        when(accountDirectory.findByIds(Set.of(ASSIGNEE_ID, CLOSER_ID)))
-                .thenReturn(Map.of(
-                        ASSIGNEE_ID,
-                        new DirectoryAccount(ASSIGNEE_ID, "alice@example.test", "Alice Nguyen", true),
-                        CLOSER_ID,
-                        new DirectoryAccount(CLOSER_ID, "closer@example.test", "   ", true)));
+        Set<UUID> personIds = new HashSet<>();
+        if (topic.getAssigneeId() != null) {
+            personIds.add(topic.getAssigneeId());
+        }
+        if (topic.getClosedBy() != null) {
+            personIds.add(topic.getClosedBy());
+        }
+        when(accountDirectory.findByIds(personIds)).thenReturn(accounts);
 
         KnowledgeGapDetailResponse detail = service(NOW_VIETNAM_AFTER_MIDNIGHT).detail(km, TOPIC_ID.toString());
 
-        assertThat(detail.status()).isEqualTo(GapStatus.CLOSED);
-        assertThat(detail.overdue()).isFalse();
-        assertThat(detail.createdAt()).isEqualTo(createdAt);
-        assertThat(detail.closedAt()).isEqualTo(closedAt);
-        assertThat(detail.closedBy()).isEqualTo("closer@example.test");
-        assertThat(detail.link())
-                .isEqualTo(new KnowledgeGapLinkResponse(GapLinkType.SOLUTION, LINK_ID, "Clear SSO session cookies"));
-        assertThat(detail.reopened()).isFalse();
-        assertThat(detail.reopenedAt()).isNull();
-        assertThat(detail.previousLink()).isNull();
-        assertThat(detail.assignee()).isEqualTo(new GapPersonResponse(ASSIGNEE_ID, "Alice Nguyen"));
-
-        verify(accountDirectory, times(1)).findByIds(Set.of(ASSIGNEE_ID, CLOSER_ID));
-        verify(accountDirectory, never()).findById(any());
-    }
-
-    @Test
-    void returnsReopenedNoDepartmentTopicWithReopenedAtAndPreviousWikiLink_AC_003_5() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(USER_ID)).thenReturn(List.of());
-
-        Instant createdAt = Instant.parse("2026-10-01T08:00:00Z");
-        Instant lastSignalAt = Instant.parse("2026-12-09T11:00:00Z");
-        Instant reopenedAt = Instant.parse("2026-12-09T11:05:00Z");
-        KnowledgeGapTopic topic = topic(
-                TOPIC_ID,
-                null,
-                "Printer queue stuck",
-                GapStatus.OPEN,
-                6,
-                lastSignalAt,
-                null,
-                null,
-                createdAt,
-                null,
-                null,
-                null,
-                null,
-                null,
-                reopenedAt,
-                GapLinkType.WIKI_PAGE,
-                PREV_LINK_ID,
-                "Office Printer Handbook");
-
-        when(topics.findVisibleById(eq(TOPIC_ID), eq(true), eq(USER_ID), eq(false), anySet(), any()))
-                .thenReturn(Optional.of(KnowledgeGapTopicRepository.TopicRow.of(topic, 3)));
-        when(signals.findTop5ByTopicIdOrderByOccurredAtDescIdDesc(TOPIC_ID)).thenReturn(List.of());
-
-        KnowledgeGapDetailResponse detail = service(NOW_VIETNAM_AFTER_MIDNIGHT).detail(km, TOPIC_ID.toString());
-
-        assertThat(detail.department()).isNull();
-        assertThat(detail.status()).isEqualTo(GapStatus.OPEN);
-        assertThat(detail.reopened()).isTrue();
-        assertThat(detail.reopenedAt()).isEqualTo(reopenedAt);
-        assertThat(detail.previousLink())
-                .isEqualTo(
-                        new KnowledgeGapLinkResponse(GapLinkType.WIKI_PAGE, PREV_LINK_ID, "Office Printer Handbook"));
-        assertThat(detail.closedAt()).isNull();
-        assertThat(detail.closedBy()).isNull();
-        assertThat(detail.link()).isNull();
-        assertThat(detail.assignee()).isNull();
-        assertThat(detail.overdue()).isFalse();
-
-        verifyNoInteractions(accountDirectory);
-        verifyNoInteractions(departmentNamesPort);
+        assertThat(detail).isEqualTo(expected);
+        if (personIds.isEmpty()) {
+            verifyNoInteractions(accountDirectory);
+        } else {
+            verify(accountDirectory, times(1)).findByIds(personIds);
+            verify(accountDirectory, never()).findById(any());
+        }
+        if (topic.getDepartmentId() == null) {
+            verifyNoInteractions(departmentNamesPort);
+        }
     }
 
     @Test
@@ -377,32 +308,46 @@ class KnowledgeGapDetailTest {
         KnowledgeGapDetailResponse detail = service(NOW_VIETNAM_AFTER_MIDNIGHT).detail(pm, TOPIC_ID.toString());
 
         assertThat(detail.department()).isEqualTo(new GapDepartmentResponse(DEPT_IT, "Archived IT"));
+
+        // Neither the port nor the memberships know the department: the name is empty, not missing.
+        when(membershipLookup.findProjects(USER_ID)).thenReturn(List.of());
+        KnowledgeGapTopic unnamed = topic(
+                TOPIC_ID,
+                DEPT_IT,
+                "Legacy tool access",
+                GapStatus.OPEN,
+                1,
+                NOW_VIETNAM_AFTER_MIDNIGHT,
+                null,
+                null,
+                NOW_VIETNAM_AFTER_MIDNIGHT,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        when(topics.findVisibleById(eq(TOPIC_ID), eq(true), eq(USER_ID), eq(false), anySet(), any()))
+                .thenReturn(Optional.of(KnowledgeGapTopicRepository.TopicRow.of(unnamed, 1)));
+
+        assertThat(service(NOW_VIETNAM_AFTER_MIDNIGHT)
+                        .detail(user(Role.KNOWLEDGE_MANAGER), TOPIC_ID.toString())
+                        .department())
+                .isEqualTo(new GapDepartmentResponse(DEPT_IT, ""));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"abc", "1-1-1-1-1", "", "   ", "not-a-uuid"})
-    void throwsNotFoundMsg04ForNonUuidGapIdWithoutQueryingRepositories_Edge14_AC_003_9(String rawId) {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-
-        assertThatThrownBy(() -> service(NOW_VIETNAM_AFTER_MIDNIGHT).detail(km, rawId))
-                .isInstanceOf(KnowledgeGapNotFoundException.class)
-                .satisfies(error -> {
-                    KnowledgeGapNotFoundException notFound = (KnowledgeGapNotFoundException) error;
-                    assertThat(notFound.getCode()).isEqualTo("MSG04");
-                    assertThat(notFound.getParams()).isEmpty();
-                });
-
-        verifyNoInteractions(topics, signals, membershipLookup);
-    }
-
-    @Test
-    void throwsNotFoundMsg04WhenTopicIsUnknownOrOutsideScope_Edge14_AC_003_9() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("gapIdsThatAreNotFound")
+    void throwsNotFoundMsg04ForNonUuidUnknownOrOutOfScopeGapId_Edge14_AC_003_9(String label, String rawId) {
         TSolveUser pm = user(Role.PROJECT_MANAGER);
         when(membershipLookup.findProjects(USER_ID)).thenReturn(List.of());
         when(topics.findVisibleById(eq(TOPIC_ID), eq(false), eq(USER_ID), eq(false), anySet(), any()))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service(NOW_VIETNAM_AFTER_MIDNIGHT).detail(pm, TOPIC_ID.toString()))
+        assertThatThrownBy(() -> service(NOW_VIETNAM_AFTER_MIDNIGHT).detail(pm, rawId))
                 .isInstanceOf(KnowledgeGapNotFoundException.class)
                 .satisfies(error -> {
                     KnowledgeGapNotFoundException notFound = (KnowledgeGapNotFoundException) error;
@@ -411,6 +356,9 @@ class KnowledgeGapDetailTest {
                 });
 
         verifyNoInteractions(signals, accountDirectory);
+        if (!TOPIC_ID.toString().equals(rawId)) {
+            verifyNoInteractions(topics, membershipLookup);
+        }
     }
 
     @Test
@@ -433,6 +381,202 @@ class KnowledgeGapDetailTest {
                         .doesNotContain("sourceref");
             }
         }
+    }
+
+    private static Stream<Arguments> detailScenarios() {
+        Instant createdAt = Instant.parse("2026-11-10T08:00:00Z");
+        Instant lastSignalAt = Instant.parse("2026-12-08T08:00:00Z");
+        Instant closedAt = Instant.parse("2026-12-09T09:00:00Z");
+        Instant reopenedAt = Instant.parse("2026-12-09T11:05:00Z");
+        LocalDate dueDate = LocalDate.of(2026, 12, 1);
+        DirectoryAccount alice = new DirectoryAccount(ASSIGNEE_ID, "alice@example.test", "Alice Nguyen", true);
+        KnowledgeGapLinkResponse solution =
+                new KnowledgeGapLinkResponse(GapLinkType.SOLUTION, LINK_ID, "Clear SSO session cookies");
+        return Stream.of(
+                Arguments.of(
+                        "closed topic: closer falls back to email, Solution link",
+                        topic(
+                                TOPIC_ID,
+                                DEPT_IT,
+                                "SSO login loop",
+                                GapStatus.CLOSED,
+                                4,
+                                lastSignalAt,
+                                ASSIGNEE_ID,
+                                dueDate,
+                                createdAt,
+                                closedAt,
+                                CLOSER_ID,
+                                GapLinkType.SOLUTION,
+                                LINK_ID,
+                                "Clear SSO session cookies",
+                                null,
+                                null,
+                                null,
+                                null),
+                        Map.of(
+                                ASSIGNEE_ID,
+                                alice,
+                                CLOSER_ID,
+                                new DirectoryAccount(CLOSER_ID, "closer@example.test", "   ", true)),
+                        new KnowledgeGapDetailResponse(
+                                TOPIC_ID,
+                                "SSO login loop",
+                                new GapDepartmentResponse(DEPT_IT, "IT"),
+                                GapStatus.CLOSED,
+                                false,
+                                4,
+                                2,
+                                lastSignalAt,
+                                new GapPersonResponse(ASSIGNEE_ID, "Alice Nguyen"),
+                                dueDate,
+                                false,
+                                createdAt,
+                                List.of(),
+                                closedAt,
+                                "closer@example.test",
+                                solution,
+                                null,
+                                null)),
+                Arguments.of(
+                        "reopened No Department topic with a previous Wiki link",
+                        topic(
+                                TOPIC_ID,
+                                null,
+                                "Printer queue stuck",
+                                GapStatus.OPEN,
+                                6,
+                                lastSignalAt,
+                                null,
+                                null,
+                                createdAt,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                reopenedAt,
+                                GapLinkType.WIKI_PAGE,
+                                PREV_LINK_ID,
+                                "Office Printer Handbook"),
+                        Map.of(),
+                        new KnowledgeGapDetailResponse(
+                                TOPIC_ID,
+                                "Printer queue stuck",
+                                null,
+                                GapStatus.OPEN,
+                                true,
+                                6,
+                                2,
+                                lastSignalAt,
+                                null,
+                                null,
+                                false,
+                                createdAt,
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                reopenedAt,
+                                new KnowledgeGapLinkResponse(
+                                        GapLinkType.WIKI_PAGE, PREV_LINK_ID, "Office Printer Handbook"))),
+                Arguments.of(
+                        "unknown people and half-filled links get empty names and no link",
+                        topic(
+                                TOPIC_ID,
+                                null,
+                                "Orphaned links",
+                                GapStatus.CLOSED,
+                                4,
+                                lastSignalAt,
+                                ASSIGNEE_ID,
+                                null,
+                                createdAt,
+                                closedAt,
+                                CLOSER_ID,
+                                GapLinkType.SOLUTION,
+                                null,
+                                "Link without id",
+                                null,
+                                GapLinkType.WIKI_PAGE,
+                                PREV_LINK_ID,
+                                null),
+                        Map.of(),
+                        new KnowledgeGapDetailResponse(
+                                TOPIC_ID,
+                                "Orphaned links",
+                                null,
+                                GapStatus.CLOSED,
+                                false,
+                                4,
+                                2,
+                                lastSignalAt,
+                                new GapPersonResponse(ASSIGNEE_ID, ""),
+                                null,
+                                false,
+                                createdAt,
+                                List.of(),
+                                closedAt,
+                                "",
+                                null,
+                                null,
+                                new KnowledgeGapLinkResponse(GapLinkType.WIKI_PAGE, PREV_LINK_ID, ""))),
+                Arguments.of(
+                        "people without a usable name or email",
+                        topic(
+                                TOPIC_ID,
+                                null,
+                                "Nameless people",
+                                GapStatus.CLOSED,
+                                4,
+                                lastSignalAt,
+                                ASSIGNEE_ID,
+                                null,
+                                createdAt,
+                                closedAt,
+                                CLOSER_ID,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null),
+                        Map.of(
+                                ASSIGNEE_ID,
+                                new DirectoryAccount(ASSIGNEE_ID, "assignee@example.test", null, true),
+                                CLOSER_ID,
+                                new DirectoryAccount(CLOSER_ID, null, "  ", true)),
+                        new KnowledgeGapDetailResponse(
+                                TOPIC_ID,
+                                "Nameless people",
+                                null,
+                                GapStatus.CLOSED,
+                                false,
+                                4,
+                                2,
+                                lastSignalAt,
+                                new GapPersonResponse(ASSIGNEE_ID, "assignee@example.test"),
+                                null,
+                                false,
+                                createdAt,
+                                List.of(),
+                                closedAt,
+                                "",
+                                null,
+                                null,
+                                null)));
+    }
+
+    private static Stream<Arguments> gapIdsThatAreNotFound() {
+        return Stream.of(
+                Arguments.of("unknown or out-of-scope topic", TOPIC_ID.toString()),
+                Arguments.of("no id", null),
+                Arguments.of("not a UUID", "abc"),
+                Arguments.of("malformed UUID", "1-1-1-1-1"),
+                Arguments.of("empty id", ""),
+                Arguments.of("blank id", "   "),
+                Arguments.of("text", "not-a-uuid"));
     }
 
     private KnowledgeGapQueryServiceImpl service(Instant now) {

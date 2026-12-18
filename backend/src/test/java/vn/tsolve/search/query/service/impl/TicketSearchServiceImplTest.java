@@ -78,8 +78,9 @@ class TicketSearchServiceImplTest {
     }
 
     @Test
-    void logsPageZeroOnlyWithFallbackFlag_AC_007_6() {
+    void logsPageZeroOnlyWithFallbackFlagAndNeverLogsQueryText_AC_007_6_AC_007_9() {
         UUID department = UUID.randomUUID();
+        String privateQuery = "private-query-8483";
         when(visibleScope.of(user)).thenReturn(scope);
         when(ranking.rank(eq("VPN"), eq("VPN"), any(), eq(scope), any())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
@@ -89,44 +90,42 @@ class TicketSearchServiceImplTest {
                     UUID.randomUUID(), "VPN", null, null, "PUBLISHED", "DEPARTMENT", "excerpt", null, 0, null);
             return new RankedPage(new PageImpl<>(List.of(row), page, 43), true);
         });
-        var first = service.search(
-                user,
-                TicketSearchQuery.parse(
-                        "  VPN  ", department.toString(), null, "CSV", null, null, null, null, null, null, null));
-        assertThat(first.getTotalElements()).isEqualTo(43);
-        service.search(
-                user,
-                TicketSearchQuery.parse(
-                        "VPN", department.toString(), null, "CSV", null, null, null, null, null, "1", "20"));
-        verify(logs).log(user.id(), department.toString(), "VPN", "WEB", 43, true);
-
-        when(ranking.rank(any(), any(), any(), any(), any()))
-                .thenReturn(new RankedPage(Page.empty(PageRequest.of(0, 20)), false));
-        service.search(
-                user, TicketSearchQuery.parse("nothing", null, null, null, null, null, null, null, null, null, null));
-        verify(logs).log(user.id(), null, "nothing", "WEB", 0, false);
-        verifyNoMoreInteractions(logs);
-        verify(visibleScope, times(3)).of(user);
-    }
-
-    @Test
-    void neverLogsQueryText_AC_007_9() {
-        String privateQuery = "private-query-8483";
-        when(visibleScope.of(user)).thenReturn(scope);
-        when(ranking.rank(any(), any(), any(), any(), any()))
-                .thenReturn(new RankedPage(Page.empty(PageRequest.of(0, 20)), true));
         Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         root.addAppender(appender);
         try {
+            var first = service.search(
+                    user,
+                    TicketSearchQuery.parse(
+                            "  VPN  ", department.toString(), null, "CSV", null, null, null, null, null, null, null));
+            assertThat(first.getTotalElements()).isEqualTo(43);
+            service.search(
+                    user,
+                    TicketSearchQuery.parse(
+                            "VPN", department.toString(), null, "CSV", null, null, null, null, null, "1", "20"));
+            verify(logs).log(user.id(), department.toString(), "VPN", "WEB", 43, true);
+
+            when(ranking.rank(any(), any(), any(), any(), any()))
+                    .thenReturn(new RankedPage(Page.empty(PageRequest.of(0, 20)), false));
+            service.search(
+                    user,
+                    TicketSearchQuery.parse("nothing", null, null, null, null, null, null, null, null, null, null));
+            verify(logs).log(user.id(), null, "nothing", "WEB", 0, false);
+
+            when(ranking.rank(any(), any(), any(), any(), any()))
+                    .thenReturn(new RankedPage(Page.empty(PageRequest.of(0, 20)), true));
             service.search(
                     user,
                     TicketSearchQuery.parse(privateQuery, null, null, null, null, null, null, null, null, null, null));
-            assertThat(appender.list)
-                    .noneMatch(event -> event.getFormattedMessage().contains(privateQuery));
             verify(ranking).rank(eq(privateQuery), eq(privateQuery), any(), eq(scope), any());
             verify(logs).log(user.id(), null, privateQuery, "WEB", 0, true);
+            assertThat(appender.list)
+                    .noneMatch(event -> event.getFormattedMessage().contains(privateQuery)
+                            || event.getFormattedMessage().contains("VPN")
+                            || event.getFormattedMessage().contains("nothing"));
+            verifyNoMoreInteractions(logs);
+            verify(visibleScope, times(4)).of(user);
         } finally {
             root.detachAppender(appender);
             appender.stop();

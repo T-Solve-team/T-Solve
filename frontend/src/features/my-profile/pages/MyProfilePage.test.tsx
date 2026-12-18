@@ -7,7 +7,8 @@ import { problem } from '@/shared/api/mocks';
 import type { CurrentUser } from '@/shared/api';
 import { dismissAcknowledgement, msg } from '@/shared/messages';
 import { SESSION_QUERY_KEY, type DevUserId } from '@/shared/auth';
-import { renderApp } from '@/test/render';
+import { renderApp, renderWithProviders } from '@/test/render';
+import { MyProfilePage } from './MyProfilePage';
 
 /** The switch of AC-003.24: hidden as shipped; the section's own tests turn it on. */
 const mySolutions = vi.hoisted(() => ({ enabled: false }));
@@ -64,6 +65,7 @@ function spaceNames(listName: string): string[] {
 }
 
 const SPACES_URL = /\/api\/v1\/me\/spaces$/;
+const SOLUTIONS_URL = /\/api\/v1\/me\/solutions(\/summary)?$/;
 
 /** Counts `GET /me/spaces` requests while the real handler keeps answering. Call before `renderApp`. */
 function spacesRequests() {
@@ -74,13 +76,16 @@ function spacesRequests() {
   return spy;
 }
 
-/** Resolves when the mock has answered `GET /me/spaces`. Call before `renderApp`. */
-function spacesAnswered(): Promise<void> {
-  return new Promise((resolve) => {
-    server.events.on('response:mocked', ({ request }) => {
-      if (SPACES_URL.test(new URL(request.url).pathname)) resolve();
-    });
+/** Counts `GET /me/solutions` and `GET /me/solutions/summary` requests. Call before `renderApp`. */
+function solutionsRequests() {
+  const spy = { list: 0, summary: 0 };
+  server.events.on('request:start', ({ request }) => {
+    const path = new URL(request.url).pathname;
+    if (request.method !== 'GET' || !SOLUTIONS_URL.test(path)) return;
+    if (path.endsWith('/summary')) spy.summary += 1;
+    else spy.list += 1;
   });
+  return spy;
 }
 
 /** Makes `/me/spaces` answer this list for every user. */
@@ -115,386 +120,361 @@ function projectRows() {
     );
 }
 
-describe('MyProfilePage', () => {
-  beforeAll(async () => {
-    await import('./MyProfilePage');
-  });
+/** What the page shows for each fixture user (src/mocks/session.ts, src/features/my-profile/mocks/data.ts). */
+type Person = {
+  user: DevUserId;
+  name: string;
+  email: string;
+  roles: string;
+  /** The Department row (a Project Manager only); null = no row. */
+  department: string | null;
+  /** The Departments row; null = no row. */
+  departments: string | null;
+  /** The Projects table as [Jira key, Department, role] rows; null = the empty state MSG143. */
+  projects: string[][] | null;
+  /** The managed Space ("Spaces I manage"); null = no such list. */
+  managed: string | null;
+  /** How many Spaces "Spaces I can view" lists; 0 = MSG142. */
+  viewable: number;
+};
 
+const PEOPLE: Person[] = [
+  {
+    user: 'employee',
+    name: 'Trần Thị Lan',
+    email: 'lan.tran@company.example',
+    roles: 'Employee',
+    department: null,
+    departments: null,
+    projects: null,
+    managed: null,
+    viewable: 0,
+  },
+  {
+    user: 'tr',
+    name: 'Phạm Quốc Bảo',
+    email: 'bao.pham@company.example',
+    roles: 'Employee, Ticket Resolver',
+    department: null,
+    departments: 'IT',
+    projects: [['ITSUP', 'IT', 'Ticket Resolver']],
+    managed: null,
+    viewable: 3,
+  },
+  {
+    user: 'tr-two-departments',
+    name: 'Ngô Thị Mai',
+    email: 'mai.ngo@company.example',
+    roles: 'Employee, Ticket Resolver',
+    department: null,
+    departments: 'IT, HR',
+    projects: [
+      ['ITSUP', 'IT', 'Ticket Resolver'],
+      ['HRHELP', 'HR', 'Ticket Resolver'],
+    ],
+    managed: null,
+    viewable: 4,
+  },
+  {
+    user: 'pm',
+    name: 'Đỗ Minh Quân',
+    email: 'quan.do@company.example',
+    roles: 'Employee, Project Manager',
+    department: 'IT',
+    departments: 'IT',
+    projects: [
+      ['ITSUP', 'IT', 'Project Manager'],
+      ['ITNET', 'IT', 'Project Manager'],
+    ],
+    managed: null,
+    viewable: 2,
+  },
+  {
+    user: 'km',
+    name: 'Lê Thu Hương',
+    email: 'huong.le@company.example',
+    roles: 'Employee, Knowledge Manager',
+    department: null,
+    departments: null,
+    projects: null,
+    managed: 'IT Space',
+    viewable: 3,
+  },
+  {
+    user: 'admin',
+    name: 'Nguyễn Văn An',
+    email: 'an.nguyen@company.example',
+    roles: 'Employee, Admin',
+    department: null,
+    departments: null,
+    projects: null,
+    managed: null,
+    viewable: 1,
+  },
+  {
+    user: 'pm-km',
+    name: 'Võ Thanh Tâm',
+    email: 'tam.vo@company.example',
+    roles: 'Employee, Project Manager, Knowledge Manager',
+    department: 'HR',
+    departments: 'HR',
+    projects: [['HRHELP', 'HR', 'Project Manager']],
+    managed: 'HR Space',
+    viewable: 2,
+  },
+  {
+    user: 'admin-tr',
+    name: 'Hoàng Minh Đức',
+    email: 'duc.hoang@company.example',
+    roles: 'Employee, Ticket Resolver, Admin',
+    department: null,
+    departments: 'IT',
+    projects: [['ITSUP', 'IT', 'Ticket Resolver']],
+    managed: null,
+    viewable: 6,
+  },
+];
+
+describe('MyProfilePage', () => {
   afterEach(() => {
     server.events.removeAllListeners();
     // A 401 test leaves the MSG07 dialog open, which keeps the module flag `sessionExpiredDialogOpen` true.
     dismissAcknowledgement('MSG07');
   });
 
-  describe('AC-003.1 account, Roles, Department, Departments and Projects', () => {
-    it('AC-003.1 shows full name, email and Roles "Employee, Ticket Resolver" for tr-two-departments', async () => {
-      renderApp('/profile', { user: 'tr-two-departments' });
+  it('AC-003.1 AC-003.2 AC-003.3 AC-003.15 AC-003.16 AC-003.24 AC-002.7 edge 53 edge 54 edge 58 edge 72 edge 76 edge 81 shows each fixture user their Account, Projects (or MSG143) and Spaces cards, and no My Solutions', async () => {
+    let solutionsCalls = 0;
+    server.events.on('request:start', ({ request }) => {
+      if (new URL(request.url).pathname.includes('/api/v1/me/solutions')) solutionsCalls += 1;
+    });
+    // The shipped switch is off (AC-003.24); this file's mock only turns it on inside the gating tests.
+    expect(await vi.importActual('../lib/mySolutionsEnabled')).toMatchObject({
+      MY_SOLUTIONS_ENABLED: false,
+    });
+
+    for (const person of PEOPLE) {
+      const { container, router, unmount } = renderApp('/profile', { user: person.user });
       const card = await findAccountCard();
-      expect(card.getByText('Ngô Thị Mai')).toBeInTheDocument();
-      expect(card.getByText('mai.ngo@company.example')).toBeInTheDocument();
-      expect(fieldValue(card, 'Roles')).toBe('Employee, Ticket Resolver');
-    });
 
-    it('AC-003.1 shows Departments "IT, HR" and no Department row for a Ticket Resolver', async () => {
-      renderApp('/profile', { user: 'tr-two-departments' });
-      const card = await findAccountCard();
-      expect(fieldValue(card, 'Departments')).toBe('IT, HR');
-      expect(card.queryByText('Department', { exact: true })).not.toBeInTheDocument();
-    });
+      // AC-003.1: from the session, read-only; the Department row is for a Project Manager only.
+      expect(card.getByText('Account')).toBeVisible();
+      expect(card.getByText(person.name)).toBeInTheDocument();
+      expect(card.getByText(person.email)).toBeInTheDocument();
+      expect(fieldValue(card, 'Roles')).toBe(person.roles);
+      expect(fieldValue(card, 'Department')).toBe(person.department);
+      expect(fieldValue(card, 'Departments')).toBe(person.departments);
+      // AC-002.7: the Log out button.
+      expect(card.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
 
-    it('AC-003.1 lists Projects by Jira key with Department and "Ticket Resolver" role', async () => {
-      renderApp('/profile', { user: 'tr-two-departments' });
-      await findAccountCard();
-      const table = await screen.findByRole('table', { name: 'Projects' });
-      for (const name of ['Jira project key', 'Department', 'Role in Project']) {
-        expect(within(table).getByRole('columnheader', { name })).toBeInTheDocument();
-      }
-      expect(within(table).queryByRole('columnheader', { name: /Project ID/ })).toBeNull();
-      expect(projectRows()).toEqual([
-        ['ITSUP', 'IT', 'Ticket Resolver'],
-        ['HRHELP', 'HR', 'Ticket Resolver'],
-      ]);
-      expect(within(table).queryByText('Member')).not.toBeInTheDocument();
-    });
-
-    it('AC-003.1 shows the Department row and "Project Manager" project roles for a PM', async () => {
-      renderApp('/profile', { user: 'pm' });
-      const card = await findAccountCard();
-      expect(fieldValue(card, 'Roles')).toBe('Employee, Project Manager');
-      expect(fieldValue(card, 'Department')).toBe('IT');
-      await screen.findByRole('table', { name: 'Projects' });
-      expect(projectRows()).toEqual([
-        ['ITSUP', 'IT', 'Project Manager'],
-        ['ITNET', 'IT', 'Project Manager'],
-      ]);
-    });
-
-    it('AC-003.1 shows Roles in ROLES order with Employee first', async () => {
-      renderApp('/profile', { user: 'pm-km' });
-      const card = await findAccountCard();
-      expect(fieldValue(card, 'Roles')).toBe('Employee, Project Manager, Knowledge Manager');
-      expect(fieldValue(card, 'Department')).toBe('HR');
-    });
-  });
-
-  describe('AC-003.16 Projects card empty state', () => {
-    it.each(['employee', 'km', 'admin'] as const)(
-      'AC-003.16 shows the Projects card with MSG143 and no table for %s',
-      async (user) => {
-        renderApp('/profile', { user });
-        await findAccountCard();
-        expect(await screen.findByText('Projects', { exact: true })).toBeInTheDocument();
+      // AC-003.1 / AC-003.16: the Projects table by Jira key, or MSG143 and no table.
+      expect(await screen.findByText('Projects', { exact: true })).toBeInTheDocument();
+      if (person.projects) {
+        const table = await screen.findByRole('table', { name: 'Projects' });
+        for (const name of ['Jira project key', 'Department', 'Role in Project']) {
+          expect(within(table).getByRole('columnheader', { name })).toBeInTheDocument();
+        }
+        expect(within(table).queryByRole('columnheader', { name: /Project ID/ })).toBeNull();
+        expect(projectRows()).toEqual(person.projects);
+        expect(within(table).queryByText('Member')).not.toBeInTheDocument();
+        expect(screen.queryByText(msg('MSG143'))).not.toBeInTheDocument();
+      } else {
         expect(screen.getByText(msg('MSG143'))).toBeInTheDocument();
         expect(screen.queryByRole('table', { name: 'Projects' })).not.toBeInTheDocument();
         expect(screen.queryByRole('columnheader', { name: 'Jira project key' })).toBeNull();
-      },
-    );
+      }
 
-    it('AC-003.16 keeps the table and shows no MSG143 for a user with Projects', async () => {
-      renderApp('/profile', { user: 'pm' });
-      await findAccountCard();
-      expect(await screen.findByRole('table', { name: 'Projects' })).toBeInTheDocument();
-      expect(screen.queryByText(msg('MSG143'))).not.toBeInTheDocument();
-    });
-  });
-
-  describe('edge rows for the account and Projects', () => {
-    it('edge 53 shows an Employee the Account card and a Spaces card with MSG142, but no Departments or Projects table', async () => {
-      const answered = spacesAnswered();
-      renderApp('/profile', { user: 'employee' });
-      const card = await findAccountCard();
-      await answered;
-      expect(card.getByText('Trần Thị Lan')).toBeInTheDocument();
-      expect(card.getByText('lan.tran@company.example')).toBeInTheDocument();
-      expect(fieldValue(card, 'Roles')).toBe('Employee');
-      expect(card.queryByText('Department', { exact: true })).not.toBeInTheDocument();
-      expect(card.queryByText('Departments', { exact: true })).not.toBeInTheDocument();
-      expect(screen.queryByRole('table', { name: 'Projects' })).not.toBeInTheDocument();
-      expect(screen.getByText('Projects', { exact: true })).toBeInTheDocument();
-      const spaces = await findLoadedSpacesCard();
-      expect(spaces.getByText(msg('MSG142'))).toBeInTheDocument();
-      expect(spaces.queryAllByRole('listitem')).toHaveLength(0);
-      expect(screen.queryByText('Spaces I manage')).not.toBeInTheDocument();
-    });
-
-    it('edge 54 shows no Department row for a Ticket Resolver', async () => {
-      renderApp('/profile', { user: 'tr' });
-      const card = await findAccountCard();
-      expect(fieldValue(card, 'Departments')).toBe('IT');
-      expect(card.queryByText('Department', { exact: true })).not.toBeInTheDocument();
-    });
-
-    it('edge 54 hides the Department row for a non-PM whose session carries a department', async () => {
-      meAs('tr', { department: MOCK_USERS.pm.department });
-      renderApp('/profile', { user: 'tr' });
-      const card = await findAccountCard();
-      expect(card.getByText('Phạm Quốc Bảo')).toBeInTheDocument();
-      expect(card.queryByText('Department', { exact: true })).not.toBeInTheDocument();
-    });
-
-    it('edge 55 shows five Roles with Employee first in ROLES order, whatever the order in /me', async () => {
-      meAs('admin-tr', {
-        roles: ['ADMIN', 'KNOWLEDGE_MANAGER', 'TICKET_RESOLVER', 'PROJECT_MANAGER', 'EMPLOYEE'],
-      });
-      renderApp('/profile', { user: 'admin-tr' });
-      const card = await findAccountCard();
-      expect(fieldValue(card, 'Roles')).toBe(
-        'Employee, Ticket Resolver, Project Manager, Knowledge Manager, Admin',
-      );
-    });
-  });
-
-  describe('AC-003.2 Spaces I manage', () => {
-    it('AC-003.2 lists "Spaces I manage" with the managed Space for a Knowledge Manager', async () => {
-      renderApp('/profile', { user: 'km' });
-      expect(await screen.findByText('Spaces I manage', {}, { timeout: 5000 })).toBeInTheDocument();
-      expect(
-        within(screen.getByRole('list', { name: 'Spaces I manage' })).getByText('IT Space'),
-      ).toBeInTheDocument();
-    });
-
-    it('AC-003.2 lists "Spaces I manage" for a Project Manager who is also a Knowledge Manager', async () => {
-      renderApp('/profile', { user: 'pm-km' });
-      expect(await screen.findByText('Spaces I manage', {}, { timeout: 5000 })).toBeInTheDocument();
-      expect(
-        within(screen.getByRole('list', { name: 'Spaces I manage' })).getByText('HR Space'),
-      ).toBeInTheDocument();
-    });
-
-    it('AC-003.2 does not show "Spaces I manage" for a Project Manager who is not a Knowledge Manager', async () => {
-      renderApp('/profile', { user: 'pm' });
-      await findAccountCard();
-      const spaces = await findLoadedSpacesCard();
-      expect(spaces.getByRole('list', { name: 'Spaces I can view' })).toBeInTheDocument();
-      expect(spaces.getAllByRole('listitem')).toHaveLength(2);
-      expect(screen.queryByText('Spaces I manage')).not.toBeInTheDocument();
-    });
-
-    it.each(['tr', 'admin', 'employee'] as const)(
-      'AC-003.2 does not show "Spaces I manage" for %s',
-      async (user) => {
-        renderApp('/profile', { user });
-        await findAccountCard();
-        expect(screen.queryByText('Spaces I manage')).not.toBeInTheDocument();
-      },
-    );
-
-    it('edge 56 hides "Spaces I manage" and shows the Spaces card with MSG142 for a Knowledge Manager with no managed and no viewable Spaces', async () => {
-      meAs('km', { managedSpaces: [] });
-      spacesAre([]);
-      const answered = spacesAnswered();
-      renderApp('/profile', { user: 'km' });
-      const card = await findAccountCard();
-      await answered;
-      expect(card.getByText('Lê Thu Hương')).toBeInTheDocument();
-      expect(screen.queryByText('Spaces I manage')).not.toBeInTheDocument();
-      const spaces = await findLoadedSpacesCard();
-      expect(spaces.getByText(msg('MSG142'))).toBeInTheDocument();
-      expect(spaces.queryAllByRole('listitem')).toHaveLength(0);
-    });
-
-    it('edge 74 cuts a long managed Space name to one line with the full name as its title', async () => {
-      const name = 'x'.repeat(120);
-      meAs('km', { managedSpaces: [{ spaceId: '00000000-0000-4000-8000-0000000000a9', name }] });
-      renderApp('/profile', { user: 'km' });
-      await screen.findByText('Spaces I manage', {}, { timeout: 5000 });
-      const item = screen.getByText(name);
-      expect(item.closest('.ant-typography-ellipsis')).not.toBeNull();
-      expect(item.closest('[title]')?.getAttribute('title')).toBe(name);
-    });
-  });
-
-  describe('AC-003.3 Spaces I can view', () => {
-    it('AC-003.3 loads /me/spaces once on open and lists "Spaces I can view" sorted by name for tr', async () => {
-      const spy = spacesRequests();
-      renderApp('/profile', { user: 'tr' });
-      await findLoadedSpacesCard();
-      const names = spaceNames('Spaces I can view');
-      expect(names).toHaveLength(3);
-      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'vi')));
-      const list = screen.getByRole('list', { name: 'Spaces I can view' });
-      list.querySelectorAll('.anticon').forEach((icon) => {
-        expect(icon).toHaveAttribute('aria-hidden', 'true');
-      });
-      expect(list.querySelectorAll('.anticon-folder-open, .anticon-folder')).toHaveLength(3);
-      expect(screen.queryByRole('list', { name: 'Spaces I manage' })).not.toBeInTheDocument();
-      expect(spy.calls).toBe(1);
-    });
-
-    it('AC-003.3 shows the Spaces card with a spinner while /me/spaces loads', async () => {
-      server.use(http.get('*/api/v1/me/spaces', () => delay('infinite')));
-      renderApp('/profile', { user: 'employee' });
-      const card = await findSpacesCard();
-      expect(card.getByText(/Loading/)).toBeInTheDocument();
-      expect(screen.queryByRole('list', { name: 'Spaces I can view' })).not.toBeInTheDocument();
-      expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-    });
-
-    it('AC-003.15 shows the Spaces card with a spinner while the viewable Spaces load', async () => {
-      let release: () => void = () => {};
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      server.use(
-        http.get('*/api/v1/me/spaces', async () => {
-          await gate;
-          return HttpResponse.json([
-            { spaceId: '00000000-0000-4000-8000-0000000000b1', name: 'Late Space' },
-          ]);
-        }),
-      );
-      renderApp('/profile', { user: 'tr' });
-      await findAccountCard();
-      const region = screen.getByRole('region', { name: 'Spaces' });
-      expect(within(region).getByText(/Loading/)).toBeInTheDocument();
-      expect(within(region).queryByRole('list', { name: 'Spaces I can view' })).toBeNull();
-      release();
-      const list = await within(region).findByRole('list', { name: 'Spaces I can view' });
-      expect(within(list).getByText('Late Space')).toBeInTheDocument();
-      expect(within(region).queryByText(/Loading/)).not.toBeInTheDocument();
-    });
-
-    it.each(Object.keys(MOCK_USERS) as DevUserId[])(
-      'AC-003.15 renders the Spaces card for %s',
-      async (user) => {
-        renderApp('/profile', { user });
-        await findAccountCard();
-        const spaces = await findLoadedSpacesCard();
-        expect(spaces.getByText('Spaces I can view')).toBeInTheDocument();
-      },
-    );
-
-    it('AC-003.15 shows MSG142 "No Spaces found" under "Spaces I can view" for employee', async () => {
-      renderApp('/profile', { user: 'employee' });
-      await findAccountCard();
+      // AC-003.15 / AC-003.2 / AC-003.3: the Spaces card whatever the Roles.
       const spaces = await findLoadedSpacesCard();
       expect(spaces.getByText('Spaces I can view')).toBeInTheDocument();
-      expect(spaces.getByText(msg('MSG142'))).toBeInTheDocument();
-      expect(spaces.queryAllByRole('listitem')).toHaveLength(0);
-      expect(screen.queryByRole('list', { name: 'Spaces I can view' })).not.toBeInTheDocument();
       expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-    });
+      if (person.managed) {
+        const managed = screen.getByRole('list', { name: 'Spaces I manage' });
+        expect(within(managed).getByText(person.managed)).toBeInTheDocument();
+      } else {
+        expect(screen.queryByText('Spaces I manage')).not.toBeInTheDocument();
+      }
+      if (person.viewable) {
+        const names = spaceNames('Spaces I can view');
+        expect(names).toHaveLength(person.viewable);
+        expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'vi')));
+        expect(screen.queryByText(msg('MSG142'))).not.toBeInTheDocument();
+        // A long name is cut to one line with the full name as its title (edge 58).
+        const viewable = screen.getByRole('list', { name: 'Spaces I can view' });
+        for (const name of names) {
+          const item = within(viewable).getByText(name);
+          expect(item.closest('.ant-typography-ellipsis')).not.toBeNull();
+          expect(item.closest('[title]')?.getAttribute('title')).toBe(name);
+        }
+        // Managed first, then viewable (edge 76): the same Space may appear in both.
+        if (person.managed) {
+          const managed = screen.getByRole('list', { name: 'Spaces I manage' });
+          expect(managed.compareDocumentPosition(viewable) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+          // km manages IT Space and can also view it: it is listed in both.
+          if (person.user === 'km')
+            expect(within(viewable).getByText(person.managed)).toBeInTheDocument();
+        }
+        if (person.user === 'admin-tr') expect(names.some((n) => n.length === 120)).toBe(true);
+      } else {
+        expect(spaces.getByText(msg('MSG142'))).toBeInTheDocument();
+        expect(spaces.queryAllByRole('listitem')).toHaveLength(0);
+        expect(screen.queryByRole('list', { name: 'Spaces I can view' })).not.toBeInTheDocument();
+      }
+      // The folder icons are decorative (edge 72).
+      const icons = container.querySelectorAll('.anticon-folder-open, .anticon-folder');
+      expect(icons).toHaveLength(person.viewable + (person.managed ? 1 : 0));
+      icons.forEach((icon) => expect(icon).toHaveAttribute('aria-hidden', 'true'));
 
-    it('edge 76 shows km\'s "IT Space" in both "Spaces I manage" and "Spaces I can view", managed list first', async () => {
-      renderApp('/profile', { user: 'km' });
-      await findLoadedSpacesCard();
-      const managed = screen.getByRole('list', { name: 'Spaces I manage' });
-      const viewable = screen.getByRole('list', { name: 'Spaces I can view' });
-      expect(within(managed).getByText('IT Space')).toBeInTheDocument();
-      expect(within(viewable).getByText('IT Space')).toBeInTheDocument();
-      expect(spaceNames('Spaces I can view')).toHaveLength(3);
-      expect(managed.compareDocumentPosition(viewable) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-    });
+      // AC-003.24: no My Solutions section, whatever the Roles.
+      expect(screen.queryByRole('region', { name: 'My Solutions' })).not.toBeInTheDocument();
+      expect(screen.queryByText('My Solutions')).not.toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Solution counts' })).not.toBeInTheDocument();
 
-    it('edge 79 shows MSG142 under "Spaces I can view" when /me/spaces answers [] and keeps "Spaces I manage" for km', async () => {
-      spacesAre([]);
-      const answered = spacesAnswered();
-      renderApp('/profile', { user: 'km' });
-      await findSpacesCard();
-      await answered;
-      const card = await findLoadedSpacesCard();
-      expect(
-        within(screen.getByRole('list', { name: 'Spaces I manage' })).getByText('IT Space'),
-      ).toBeInTheDocument();
-      expect(card.getByText('Spaces I can view')).toBeInTheDocument();
-      expect(card.getByText(msg('MSG142'))).toBeInTheDocument();
-      expect(screen.queryByRole('list', { name: 'Spaces I can view' })).not.toBeInTheDocument();
-      expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-    });
-
-    it('AC-003.14 spaces shows MSG06 in the Spaces card when /me/spaces fails and still shows the account', async () => {
-      server.use(http.get('*/api/v1/me/spaces', () => problem(500)));
-      renderApp('/profile', { user: 'employee' });
-      const card = await findSpacesCard();
-      expect(await card.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG06'));
-      const account = await findAccountCard();
-      expect(account.getByText('Trần Thị Lan')).toBeInTheDocument();
-      expect(account.getByText('lan.tran@company.example')).toBeInTheDocument();
-      expect(account.getByText('Roles')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
-      expect(screen.queryByRole('list', { name: 'Spaces I can view' })).not.toBeInTheDocument();
-    });
-
-    it('AC-003.14 spaces keeps "Spaces I manage" and shows MSG06 in place of "Spaces I can view" for km (edge 66)', async () => {
-      server.use(http.get('*/api/v1/me/spaces', () => problem(500)));
-      renderApp('/profile', { user: 'km' });
-      const card = await findSpacesCard();
-      expect(await card.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG06'));
-      expect(
-        within(screen.getByRole('list', { name: 'Spaces I manage' })).getByText('IT Space'),
-      ).toBeInTheDocument();
-      await findAccountCard();
-      expect(screen.getAllByText(msg('MSG06'))).toHaveLength(1);
-    });
-
-    it('AC-003.14 spaces shows MSG06 in place of the list, not next to it, when a background refetch fails', async () => {
-      const { queryClient } = renderApp('/profile', { user: 'tr' });
-      await findLoadedSpacesCard();
-      expect(screen.getByRole('list', { name: 'Spaces I can view' })).toBeInTheDocument();
-      server.use(http.get('*/api/v1/me/spaces', () => problem(500)));
-      await queryClient.refetchQueries({
-        predicate: (query) => JSON.stringify(query.queryKey).includes('spaces'),
-      });
-      const region = screen.getByRole('region', { name: 'Spaces' });
-      expect(await within(region).findByRole('alert')).toHaveTextContent(msg('MSG06'));
-      expect(within(region).queryByRole('list', { name: 'Spaces I can view' })).toBeNull();
-    });
-
-    it('edge 67 a 401 on /me/spaces opens the MSG07 dialog and shows no MSG06 in the Spaces card', async () => {
-      server.use(http.get('*/api/v1/me/spaces', () => problem(401)));
-      renderApp('/profile', { user: 'tr' });
-      expect(await screen.findByRole('dialog', {}, { timeout: 5000 })).toHaveTextContent(
-        msg('MSG07'),
-      );
-      expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-    });
-
-    it("edge 58 cuts admin-tr's 120-character viewable Space name to one line with the full name on hover", async () => {
-      renderApp('/profile', { user: 'admin-tr' });
-      await findLoadedSpacesCard();
-      const names = spaceNames('Spaces I can view');
-      expect(names).toHaveLength(6);
-      const long = names.find((name) => name.length === 120);
-      expect(long).toBeDefined();
-      const item = screen.getByText(long ?? '');
-      expect(item.closest('.ant-typography-ellipsis')).not.toBeNull();
-      expect(item.closest('[title]')?.getAttribute('title')).toBe(long);
-    });
-
-    it('edge 62 lists 40 viewable Spaces in a plain list without paging', async () => {
-      const spaces = Array.from({ length: 40 }, (_, index) => ({
-        spaceId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-        name: `Space ${String(index + 1).padStart(2, '0')}`,
-      }));
-      spacesAre(spaces);
-      renderApp('/profile', { user: 'tr' });
-      await findLoadedSpacesCard();
-      expect(spaceNames('Spaces I can view')).toHaveLength(40);
-      const spacesRegion = screen.getByRole('region', { name: 'Spaces' });
-      expect(spacesRegion.querySelector('.ant-pagination')).toBeNull();
-      expect(screen.queryByRole('button', { name: /Load more|Next/ })).not.toBeInTheDocument();
-    });
+      // Edge 81: no personal data in the URL or the browser storage.
+      expect(router.state.location.pathname).toBe('/profile');
+      expect(router.state.location.search).toBe('');
+      for (const storage of [window.localStorage, window.sessionStorage]) {
+        for (let i = 0; i < storage.length; i += 1) {
+          const key = storage.key(i) ?? '';
+          const stored = `${key} ${storage.getItem(key) ?? ''}`;
+          expect(stored).not.toMatch(/profile/i);
+          expect(stored).not.toContain(person.email);
+          expect(stored).not.toContain(person.name);
+        }
+      }
+      unmount();
+    }
+    expect(solutionsCalls).toBe(0);
   });
 
-  describe('AC-003.24 My Solutions temporarily hidden', () => {
-    it.each(Object.keys(MOCK_USERS) as DevUserId[])(
-      'AC-003.24 renders no My Solutions section and sends no My Solutions request for %s',
-      async (user) => {
-        let calls = 0;
-        server.events.on('request:start', ({ request }) => {
-          if (new URL(request.url).pathname.includes('/api/v1/me/solutions')) calls += 1;
-        });
-        renderApp('/profile', { user });
-        await findAccountCard();
-        await findLoadedSpacesCard();
-        expect(screen.queryByRole('region', { name: 'My Solutions' })).not.toBeInTheDocument();
-        expect(screen.queryByText('My Solutions')).not.toBeInTheDocument();
-        expect(screen.queryByRole('group', { name: 'Solution counts' })).not.toBeInTheDocument();
-        expect(calls).toBe(0);
-      },
+  it('edge 54 edge 55 hides the Department row for a non-PM whose session carries a department, and shows five Roles in ROLES order whatever the order in /me', async () => {
+    meAs('tr', { department: MOCK_USERS.pm.department });
+    const first = renderApp('/profile', { user: 'tr' });
+    const card = await findAccountCard();
+    expect(card.getByText('Phạm Quốc Bảo')).toBeInTheDocument();
+    expect(card.queryByText('Department', { exact: true })).not.toBeInTheDocument();
+    first.unmount();
+
+    meAs('admin-tr', {
+      roles: ['ADMIN', 'KNOWLEDGE_MANAGER', 'TICKET_RESOLVER', 'PROJECT_MANAGER', 'EMPLOYEE'],
+    });
+    renderApp('/profile', { user: 'admin-tr' });
+    expect(fieldValue(await findAccountCard(), 'Roles')).toBe(
+      'Employee, Ticket Resolver, Project Manager, Knowledge Manager, Admin',
     );
+  });
+
+  it('edge 74 cuts a long managed Space name to one line with the full name as its title', async () => {
+    const name = 'x'.repeat(120);
+    meAs('km', { managedSpaces: [{ spaceId: '00000000-0000-4000-8000-0000000000a9', name }] });
+    renderApp('/profile', { user: 'km' });
+    await screen.findByText('Spaces I manage', {}, { timeout: 5000 });
+    const item = screen.getByText(name);
+    expect(item.closest('.ant-typography-ellipsis')).not.toBeNull();
+    expect(item.closest('[title]')?.getAttribute('title')).toBe(name);
+  });
+
+  it('AC-003.3 AC-003.15 edge 62 loads /me/spaces once, shows the card with a spinner and no MSG06 while it loads, then lists 40 Spaces in a plain list without paging', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const spaces = Array.from({ length: 40 }, (_, index) => ({
+      spaceId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      name: `Space ${String(index + 1).padStart(2, '0')}`,
+    }));
+    server.use(
+      http.get('*/api/v1/me/spaces', async () => {
+        await gate;
+        return HttpResponse.json(spaces);
+      }),
+    );
+    const spy = spacesRequests();
+    renderApp('/profile', { user: 'tr' });
+    await findAccountCard();
+    const region = screen.getByRole('region', { name: 'Spaces' });
+    expect(within(region).getByText(/Loading/)).toBeInTheDocument();
+    expect(within(region).queryByRole('list', { name: 'Spaces I can view' })).toBeNull();
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+    release();
+    const list = await within(region).findByRole('list', { name: 'Spaces I can view' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(40);
+    expect(within(list).getByText('Space 40')).toBeInTheDocument();
+    expect(within(region).queryByText(/Loading/)).not.toBeInTheDocument();
+    expect(region.querySelector('.ant-pagination')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Load more|Next/ })).not.toBeInTheDocument();
+    expect(spy.calls).toBe(1);
+  });
+
+  it('edge 56 edge 79 shows MSG142 under "Spaces I can view" when /me/spaces answers [], keeps "Spaces I manage" for a Knowledge Manager and hides it when nothing is managed', async () => {
+    spacesAre([]);
+    const first = renderApp('/profile', { user: 'km' });
+    await findAccountCard();
+    const card = await findLoadedSpacesCard();
+    expect(
+      within(screen.getByRole('list', { name: 'Spaces I manage' })).getByText('IT Space'),
+    ).toBeInTheDocument();
+    expect(card.getByText('Spaces I can view')).toBeInTheDocument();
+    expect(card.getByText(msg('MSG142'))).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Spaces I can view' })).not.toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+    first.unmount();
+
+    meAs('km', { managedSpaces: [] });
+    renderApp('/profile', { user: 'km' });
+    expect((await findAccountCard()).getByText('Lê Thu Hương')).toBeInTheDocument();
+    const empty = await findLoadedSpacesCard();
+    expect(screen.queryByText('Spaces I manage')).not.toBeInTheDocument();
+    expect(empty.getByText(msg('MSG142'))).toBeInTheDocument();
+    expect(empty.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('AC-003.14 spaces shows MSG06 in place of "Spaces I can view" only (also on a failed refetch), keeps the account and "Spaces I manage", and a 401 opens the MSG07 dialog with no MSG06 (edge 66, edge 67)', async () => {
+    server.use(http.get('*/api/v1/me/spaces', () => problem(500)));
+    const first = renderApp('/profile', { user: 'km' });
+    const card = await findSpacesCard();
+    expect(await card.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG06'));
+    expect(
+      within(screen.getByRole('list', { name: 'Spaces I manage' })).getByText('IT Space'),
+    ).toBeInTheDocument();
+    const account = await findAccountCard();
+    expect(account.getByText('Lê Thu Hương')).toBeInTheDocument();
+    expect(account.getByText('huong.le@company.example')).toBeInTheDocument();
+    expect(account.getByText('Roles')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Spaces I can view' })).not.toBeInTheDocument();
+    expect(screen.getAllByText(msg('MSG06'))).toHaveLength(1);
+    first.unmount();
+
+    // A background refetch that fails replaces the list at once instead of showing it next to MSG06.
+    server.resetHandlers();
+    const second = renderApp('/profile', { user: 'tr' });
+    await findLoadedSpacesCard();
+    expect(screen.getByRole('list', { name: 'Spaces I can view' })).toBeInTheDocument();
+    server.use(http.get('*/api/v1/me/spaces', () => problem(500)));
+    await second.queryClient.refetchQueries({
+      predicate: (query) => JSON.stringify(query.queryKey).includes('spaces'),
+    });
+    const region = screen.getByRole('region', { name: 'Spaces' });
+    expect(await within(region).findByRole('alert')).toHaveTextContent(msg('MSG06'));
+    expect(within(region).queryByRole('list', { name: 'Spaces I can view' })).toBeNull();
+    second.unmount();
+
+    server.use(http.get('*/api/v1/me/spaces', () => problem(401)));
+    renderApp('/profile', { user: 'tr' });
+    expect(await screen.findByRole('dialog', {}, { timeout: 5000 })).toHaveTextContent(
+      msg('MSG07'),
+    );
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+  });
+
+  it('AC-003.1 shows only a spinner and no card while the session loads', async () => {
+    server.use(http.get('*/api/v1/me', () => delay('infinite')));
+    renderWithProviders(<MyProfilePage />, { user: 'tr' });
+    expect(await screen.findByText(/Loading/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Account' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Spaces' })).not.toBeInTheDocument();
   });
 
   describe('My Solutions section: role gating and failures', () => {
@@ -505,124 +485,70 @@ describe('MyProfilePage', () => {
       mySolutions.enabled = false;
     });
 
-    const SOLUTIONS_URL = /\/api\/v1\/me\/solutions$/;
-
-    /** Counts `GET /me/solutions` requests while the real handler keeps answering. Call before `renderApp`. */
-    function solutionsRequests() {
-      const spy = { calls: 0 };
-      server.events.on('request:start', ({ request }) => {
-        if (request.method === 'GET' && SOLUTIONS_URL.test(new URL(request.url).pathname))
-          spy.calls += 1;
-      });
-      return spy;
-    }
-
     async function findSolutionsRegion() {
       return within(await screen.findByRole('region', { name: 'My Solutions' }, { timeout: 5000 }));
     }
 
-    it.each(['employee', 'km', 'admin'] as const)(
-      'AC-003.20 renders no My Solutions section and sends no /me/solutions request for %s',
-      async (user) => {
-        const answered = spacesAnswered();
-        const spy = solutionsRequests();
-        renderApp('/profile', { user });
+    it('AC-003.20 shows the My Solutions section only for Ticket Resolver and Project Manager, and sends no My Solutions or summary request for the other Roles', async () => {
+      const spy = solutionsRequests();
+      for (const user of ['employee', 'km', 'admin'] as const) {
+        const { unmount } = renderApp('/profile', { user });
         await findAccountCard();
-        await answered;
         await findLoadedSpacesCard();
         expect(screen.queryByRole('region', { name: 'My Solutions' })).not.toBeInTheDocument();
         expect(screen.queryByText('My Solutions')).not.toBeInTheDocument();
-        expect(spy.calls).toBe(0);
-      },
-    );
-
-    it.each(['employee', 'km', 'admin'] as const)(
-      'AC-003.20 sends no summary request and shows no counters for %s',
-      async (user) => {
-        let summaryCalls = 0;
-        server.events.on('request:start', ({ request }) => {
-          if (/\/api\/v1\/me\/solutions\/summary$/.test(new URL(request.url).pathname))
-            summaryCalls += 1;
-        });
-        const answered = spacesAnswered();
-        renderApp('/profile', { user });
-        await findAccountCard();
-        await answered;
-        await findLoadedSpacesCard();
         expect(screen.queryByRole('group', { name: 'Solution counts' })).not.toBeInTheDocument();
         expect(screen.queryByText('Pending review')).not.toBeInTheDocument();
-        expect(summaryCalls).toBe(0);
-        server.events.removeAllListeners();
-      },
-    );
+        unmount();
+      }
+      expect(spy).toEqual({ list: 0, summary: 0 });
 
-    it('AC-003.20 keeps the Account and Spaces cards when the counters fail with 500', async () => {
-      server.use(http.get('*/api/v1/me/solutions/summary', () => problem(500)));
-      renderApp('/profile', { user: 'tr' });
-      const counters = within(
-        await screen.findByRole('group', { name: 'Solution counts' }, { timeout: 5000 }),
-      );
-      expect(await counters.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
-      expect((await findAccountCard()).getByText('Phạm Quốc Bảo')).toBeInTheDocument();
-      expect((await findLoadedSpacesCard()).getByText('Spaces I can view')).toBeInTheDocument();
-    });
-
-    it.each(['tr', 'pm', 'pm-km', 'admin-tr'] as const)(
-      'AC-003.20 shows the My Solutions section for %s',
-      async (user) => {
-        const spy = solutionsRequests();
-        renderApp('/profile', { user });
+      for (const user of ['tr', 'pm', 'pm-km', 'admin-tr'] as const) {
+        const before = spy.list;
+        const { unmount } = renderApp('/profile', { user });
         const region = await findSolutionsRegion();
         if (user === 'admin-tr') {
           expect(await region.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-        } else if (user === 'pm') {
-          const table = await region.findByRole('table', { name: 'My Solutions' });
-          expect(within(table).getAllByRole('row').slice(1)).toHaveLength(8);
         } else {
-          await region.findByRole('table', { name: 'My Solutions' });
+          const table = await region.findByRole('table', { name: 'My Solutions' });
+          if (user === 'pm') expect(within(table).getAllByRole('row').slice(1)).toHaveLength(8);
         }
-        expect(spy.calls).toBe(1);
-      },
-    );
+        expect(spy.list - before).toBe(1);
+        unmount();
+      }
+    });
 
-    it('AC-003.20 shows MSG08 in the My Solutions section when /me/solutions answers 403 (role removed while open) and keeps the other cards', async () => {
+    it('AC-003.20 AC-003.14 shows MSG08 for a 403 and MSG06 for a 500 in the My Solutions section only, with no retry, and keeps the other cards (edge 66)', async () => {
       server.use(http.get('*/api/v1/me/solutions', () => problem(403, 'MSG08')));
-      renderApp('/profile', { user: 'tr' });
-      const region = await findSolutionsRegion();
-      expect(await region.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
+      const first = renderApp('/profile', { user: 'tr' });
+      const forbidden = await findSolutionsRegion();
+      expect(await forbidden.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
         msg('MSG08'),
       );
-      expect(region.queryByRole('table')).not.toBeInTheDocument();
-      const account = await findAccountCard();
-      expect(account.getByText('Phạm Quốc Bảo')).toBeInTheDocument();
+      expect(forbidden.queryByRole('table')).not.toBeInTheDocument();
+      expect((await findAccountCard()).getByText('Phạm Quốc Bảo')).toBeInTheDocument();
       expect(await screen.findByRole('table', { name: 'Projects' })).toBeInTheDocument();
       expect((await findLoadedSpacesCard()).getByText('Spaces I can view')).toBeInTheDocument();
-    });
+      first.unmount();
 
-    it('AC-003.14 solutions shows MSG06 only in the My Solutions section when /me/solutions fails, with no retry', async () => {
       server.use(http.get('*/api/v1/me/solutions', () => problem(500)));
-      renderApp('/profile', { user: 'tr' });
-      const region = await findSolutionsRegion();
-      expect(await region.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
+      const second = renderApp('/profile', { user: 'tr' });
+      const failed = await findSolutionsRegion();
+      expect(await failed.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
         msg('MSG06'),
       );
-      expect(region.queryByRole('button', { name: /Retry|Try again/ })).not.toBeInTheDocument();
-      const account = await findAccountCard();
-      expect(account.getByText('Phạm Quốc Bảo')).toBeInTheDocument();
+      expect(failed.queryByRole('button', { name: /Retry|Try again/ })).not.toBeInTheDocument();
+      expect((await findAccountCard()).getByText('Phạm Quốc Bảo')).toBeInTheDocument();
       expect(await screen.findByRole('table', { name: 'Projects' })).toBeInTheDocument();
       expect((await findLoadedSpacesCard()).getByText('Spaces I can view')).toBeInTheDocument();
-    });
+      // The Spaces card is not the one that failed.
+      expect(screen.getAllByText(msg('MSG06'))).toHaveLength(1);
+      second.unmount();
 
-    it('edge 66 shows MSG06 in both the Spaces card and the My Solutions section when both fail, and keeps the account', async () => {
-      server.use(
-        http.get('*/api/v1/me/spaces', () => problem(500)),
-        http.get('*/api/v1/me/solutions', () => problem(500)),
-      );
+      server.use(http.get('*/api/v1/me/spaces', () => problem(500)));
       renderApp('/profile', { user: 'tr' });
-      const region = await findSolutionsRegion();
-      expect(await region.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
-        msg('MSG06'),
-      );
+      const both = await findSolutionsRegion();
+      expect(await both.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG06'));
       const spaces = await findSpacesCard();
       expect(await spaces.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(
         msg('MSG06'),
@@ -644,69 +570,14 @@ describe('MyProfilePage', () => {
   });
 
   describe('AC-002.7 Log out', () => {
-    it('AC-002.7 shows a "Log out" button in the Account card', async () => {
-      renderApp('/profile', { user: 'tr' });
-      const card = await findAccountCard();
-      expect(card.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
-    });
-
-    it('AC-002.7 sends one logout request and opens Login', async () => {
+    it('AC-002.7 edge 80 one click sends one logout request, opens Login and leaves no profile data in the cache or the document, and Back shows no profile', async () => {
       const user = userEvent.setup();
       const spy = signOutSpy();
-      const { router } = renderApp('/profile', { user: 'km' });
-      const card = await findAccountCard();
-      await user.click(card.getByRole('button', { name: 'Log out' }));
-      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-      expect(spy.calls).toBe(1);
-    });
-
-    it('AC-002.7 a double click sends one logout request while the button is loading', async () => {
-      const user = userEvent.setup();
-      const spy = signOutSpy({ delayMs: 150 });
-      const { router } = renderApp('/profile', { user: 'km' });
-      const card = await findAccountCard();
-      await user.dblClick(card.getByRole('button', { name: 'Log out' }));
-      await waitFor(() =>
-        expect(
-          within(screen.getByRole('region', { name: 'Account' })).getByRole('button', {
-            name: /Log out/,
-          }),
-        ).toHaveClass('ant-btn-loading'),
-      );
-      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-      expect(spy.calls).toBe(1);
-    });
-
-    it('AC-002.7 still opens Login when logout fails (fe-foundation AC-008.3)', async () => {
-      const user = userEvent.setup();
-      const spy = signOutSpy({ fail: true });
-      const { router } = renderApp('/profile', { user: 'km' });
-      const card = await findAccountCard();
-      await user.click(card.getByRole('button', { name: 'Log out' }));
-      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-      expect(spy.calls).toBe(1);
-    });
-
-    it('edge 57 a double click on Log out sends one request and leaves no profile data behind', async () => {
-      const user = userEvent.setup();
-      const spy = signOutSpy({ delayMs: 100 });
-      const { router, queryClient } = renderApp('/profile', { user: 'pm-km' });
-      const card = await findAccountCard();
-      await user.dblClick(card.getByRole('button', { name: 'Log out' }));
-      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-      expect(spy.calls).toBe(1);
-      expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
-      expect(screen.queryByText('Võ Thanh Tâm')).not.toBeInTheDocument();
-      expect(screen.queryByText('tam.vo@company.example')).not.toBeInTheDocument();
-    });
-
-    it('edge 80 after Log out no profile data is left in the cache or the document, and Back shows no profile', async () => {
-      const user = userEvent.setup();
-      signOutSpy();
       const { router, queryClient } = renderApp('/profile', { user: 'pm-km' });
       const card = await findAccountCard();
       await user.click(card.getByRole('button', { name: 'Log out' }));
       await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+      expect(spy.calls).toBe(1);
       const leftovers = queryClient
         .getQueryCache()
         .getAll()
@@ -720,9 +591,29 @@ describe('MyProfilePage', () => {
       expect(screen.queryByText('tam.vo@company.example')).not.toBeInTheDocument();
     });
 
-    it('edge 72 the Log out button is reachable with Tab and runs with Enter', async () => {
+    it('AC-002.7 edge 57 a double click sends one logout request while the button is loading and leaves no profile data behind', async () => {
       const user = userEvent.setup();
-      signOutSpy();
+      const spy = signOutSpy({ delayMs: 150 });
+      const { router, queryClient } = renderApp('/profile', { user: 'pm-km' });
+      const card = await findAccountCard();
+      await user.dblClick(card.getByRole('button', { name: 'Log out' }));
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole('region', { name: 'Account' })).getByRole('button', {
+            name: /Log out/,
+          }),
+        ).toHaveClass('ant-btn-loading'),
+      );
+      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+      expect(spy.calls).toBe(1);
+      expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
+      expect(screen.queryByText('Võ Thanh Tâm')).not.toBeInTheDocument();
+      expect(screen.queryByText('tam.vo@company.example')).not.toBeInTheDocument();
+    });
+
+    it('AC-002.7 edge 72 the Log out button is reachable with Tab and runs with Enter, and Login still opens when logout fails (fe-foundation AC-008.3)', async () => {
+      const user = userEvent.setup();
+      const spy = signOutSpy({ fail: true });
       const { router } = renderApp('/profile', { user: 'km' });
       const card = await findAccountCard();
       const button = card.getByRole('button', { name: 'Log out' });
@@ -730,33 +621,7 @@ describe('MyProfilePage', () => {
       expect(button).toHaveFocus();
       await user.keyboard('{Enter}');
       await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    });
-  });
-
-  describe('accessibility and privacy edge rows', () => {
-    it('edge 72 names the Account card and the Projects table, and hides the folder icons from assistive technology', async () => {
-      const { container } = renderApp('/profile', { user: 'pm-km' });
-      const card = await findAccountCard();
-      expect(card.getByText('Account')).toBeVisible();
-      expect(await screen.findByRole('table', { name: 'Projects' })).toBeInTheDocument();
-      await screen.findByText('Spaces I manage');
-      const icons = container.querySelectorAll('.anticon-folder-open, .anticon-folder');
-      expect(icons.length).toBeGreaterThan(0);
-      icons.forEach((icon) => expect(icon).toHaveAttribute('aria-hidden', 'true'));
-    });
-
-    it('edge 81 keeps the URL and the browser storage free of personal data', async () => {
-      const { router } = renderApp('/profile', { user: 'tr' });
-      await findAccountCard();
-      expect(router.state.location.pathname).toBe('/profile');
-      expect(router.state.location.search).toBe('');
-      for (const storage of [window.localStorage, window.sessionStorage]) {
-        for (let i = 0; i < storage.length; i += 1) {
-          const key = storage.key(i) ?? '';
-          const stored = `${key} ${storage.getItem(key) ?? ''}`;
-          expect(stored).not.toMatch(/profile|bao\.pham@company\.example|Phạm Quốc Bảo/i);
-        }
-      }
+      expect(spy.calls).toBe(1);
     });
   });
 });
