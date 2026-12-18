@@ -1,0 +1,799 @@
+package vn.tsolve.platform.seed;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import com.zaxxer.hikari.HikariDataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.mock.env.MockEnvironment;
+import vn.tsolve.common.tenant.RoutingRunner;
+import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner;
+import vn.tsolve.platform.config.OpsProvisioningConfig;
+import vn.tsolve.platform.config.ProvisioningPortsCheck;
+import vn.tsolve.platform.dto.WorkspaceReactivated;
+import vn.tsolve.platform.dto.WorkspaceStatus;
+import vn.tsolve.platform.dto.WorkspaceSuspended;
+import vn.tsolve.platform.registry.PasswordCipher;
+import vn.tsolve.platform.registry.RegistryRepository;
+import vn.tsolve.platform.registry.RegistryRepository.NewWorkspace;
+import vn.tsolve.platform.service.FirstAdminCreator;
+import vn.tsolve.platform.service.OperatorAuditTrail;
+import vn.tsolve.platform.service.WorkspaceProvisioning;
+import vn.tsolve.platform.service.impl.JobRunrInvitationJobQueue;
+import vn.tsolve.platform.service.impl.WorkspaceProvisioningService;
+import vn.tsolve.platform.tenantdb.TenantMigratorConfig;
+import vn.tsolve.support.PostgresTestBase;
+import vn.tsolve.worker.config.WebJobsConfiguration;
+
+/**
+ * The {@code ops} runner (Task 9a, STORY-013): the real {@code ops} wiring over a Registry database of its own, the
+ * Workspace server of {@link PostgresTestBase} and a Jobs database, with a test double for {@link FirstAdminCreator} (the
+ * real one is {@code identity}'s). One context serves the whole class; the runner is built per test with an exit seam,
+ * so no test calls {@code System.exit}.
+ *
+ * <p>The runner is {@code new OpsRunner(WorkspaceProvisioning, OperatorAuditTrail, Environment, IntConsumer)}: the
+ * arguments are the {@code SOURCE} arguments ({@code --site acme} is two tokens), and the site address comes from
+ * {@code TSOLVE_SITE_ORIGIN_TEMPLATE} in the environment.
+ */
+@ExtendWith(OutputCaptureExtension.class)
+class OpsRunnerIT {
+
+    private static final String KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    private static final String PREFIX = "tsolve_test_ws_";
+    private static final String ADMIN_EMAIL = "Admin@Acme.test";
+
+    private static final FirstAdminDouble ADMIN = new FirstAdminDouble();
+    private static final EventRecorder EVENTS = new EventRecorder();
+
+    private static String registryUrl;
+    private static AssertableApplicationContext context;
+    private static CountDownLatch release;
+    private static Thread contextThread;
+
+    private static final PasswordCipher CIPHER =
+            new PasswordCipher(new MockEnvironment().withProperty("tsolve.registry.secret-key", KEY));
+
+    @BeforeAll
+    static void startContext() throws Exception {
+        registryUrl = PostgresTestBase.emptyDatabase("ops");
+        var server = PostgresTestBase.instance();
+        Map<String, String> variables = new HashMap<>();
+        variables.put("REGISTRY_DB_URL", registryUrl);
+        variables.put("REGISTRY_DB_USER", PostgresTestBase.REGISTRY_USER);
+        variables.put("REGISTRY_DB_PASSWORD", PostgresTestBase.REGISTRY_PASSWORD);
+        variables.put("CATALOG_SECRET_KEY", KEY);
+        variables.put("TENANT_DB_HOST", server.getHost());
+        variables.put("TENANT_DB_PORT", String.valueOf(server.getMappedPort(5432)));
+        variables.put("TENANT_DB_NAME_PREFIX", PREFIX);
+        variables.put("TENANT_DB_TEMPLATE", PostgresTestBase.TEMPLATE_DB);
+        variables.put("DB_MIGRATION_USER", PostgresTestBase.OWNER_USER);
+        variables.put("DB_MIGRATION_PASSWORD", PostgresTestBase.OWNER_PASSWORD);
+        variables.put("DB_HOST", server.getHost());
+        variables.put("DB_PORT", String.valueOf(server.getMappedPort(5432)));
+        variables.put("DB_NAME", registryUrl.substring(registryUrl.lastIndexOf('/') + 1));
+        variables.put("DB_USER", PostgresTestBase.REGISTRY_USER);
+        variables.put("DB_PASSWORD", PostgresTestBase.REGISTRY_PASSWORD);
+        variables.put("JOBS_DB_URL", PostgresTestBase.url(PostgresTestBase.JOBS_DB));
+        variables.put("JOBS_DB_USER", PostgresTestBase.JOBS_USER);
+        variables.put("JOBS_DB_PASSWORD", PostgresTestBase.JOBS_PASSWORD);
+        variables.put("TSOLVE_WORKER_WEB_JOBS_ENABLED", "true");
+        variables.put("TSOLVE_SITE_ORIGIN_TEMPLATE", "https://{slug}.localhost");
+        variables.put("TSOLVE_OPS_ACTOR", "it-tester");
+
+        ApplicationContextRunner runner = RoutingRunner.routing(variables)
+                .withPropertyValues("tsolve.registry.liquibase.enabled=true")
+                .withInitializer(applicationContext ->
+                        applicationContext.getEnvironment().setActiveProfiles("ops"))
+                .withUserConfiguration(
+                        TenantMigratorConfig.class,
+                        WebJobsConfiguration.class,
+                        JobRunrInvitationJobQueue.class,
+                        ProvisioningPortsCheck.class,
+                        OpsProvisioningConfig.class,
+                        OpsRunner.class)
+                .withBean(FirstAdminCreator.class, () -> ADMIN)
+                .withBean(OperatorAuditTrail.class, () -> mock(OperatorAuditTrail.class))
+                .withBean(WorkspaceSignInProvisioner.class, () -> mock(WorkspaceSignInProvisioner.class))
+                .withBean(EventRecorder.class, () -> EVENTS);
+
+        // ApplicationContextRunner closes the context when its consumer returns, so the consumer waits for the class
+        // end.
+        CompletableFuture<AssertableApplicationContext> started = new CompletableFuture<>();
+        release = new CountDownLatch(1);
+        contextThread = new Thread(
+                () -> runner.run(startedContext -> {
+                    started.complete(startedContext);
+                    try {
+                        release.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }),
+                "ops-runner-it-context");
+        contextThread.start();
+        context = started.get(3, TimeUnit.MINUTES);
+        assertThat(context).hasNotFailed();
+    }
+
+    @AfterAll
+    static void stopContext() throws InterruptedException {
+        release.countDown();
+        contextThread.join(TimeUnit.MINUTES.toMillis(1));
+    }
+
+    @BeforeEach
+    void resetState() throws Exception {
+        ADMIN.reset();
+        EVENTS.events.clear();
+        try (Connection connection = registryDataSource().getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.execute("TRUNCATE TABLE workspace_email, tenant_workspace CASCADE");
+        }
+        seed("taken", WorkspaceStatus.ACTIVE, "owner@taken.test", "taken.test");
+    }
+
+    @AfterEach
+    void dropWorkspaceDatabases() throws SQLException {
+        try (Connection connection = PostgresTestBase.superuserConnection("postgres")) {
+            for (String database : names("SELECT datname FROM pg_database WHERE datname LIKE ?")) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("DROP DATABASE IF EXISTS \"" + database + "\" WITH (FORCE)");
+                }
+            }
+            for (String role : names("SELECT rolname FROM pg_roles WHERE rolname LIKE ?")) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("DROP ROLE IF EXISTS \"" + role + "\"");
+                }
+            }
+        }
+    }
+
+    // --- create ---------------------------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("AC-013.1 AC-013.17 create prints the site address, exits 0 and queues one invitation job")
+    void createPrintsTheAddressExitsZeroAndQueuesOneInvitation_AC_013_1_AC_013_17(CapturedOutput output)
+            throws Exception {
+        long jobsBefore = jobsCount();
+        int printedBefore = output.getAll().length();
+
+        int exit = ops(
+                "create",
+                "--site",
+                "acme",
+                "--admin-email",
+                ADMIN_EMAIL,
+                "--google-domain",
+                "acme.test",
+                "--company-name",
+                "Acme Ltd");
+
+        assertThat(exit).isZero();
+        assertThat(output.getAll().substring(printedBefore)).contains("https://acme.localhost");
+        Map<String, Object> row = registryRowOf("acme");
+        assertThat(row.get("status")).isEqualTo("ACTIVE");
+        assertThat(row.get("company_name")).isEqualTo("Acme Ltd");
+        assertThat(row.get("google_domain")).isEqualTo("acme.test");
+        String dbName = (String) row.get("db_name");
+        assertThat(dbName).startsWith(PREFIX);
+        assertThat(databaseNames()).contains(dbName);
+        assertThat(ADMIN.emails).containsExactly("admin@acme.test");
+        UUID workspaceId = (UUID) row.get("workspace_id");
+        List<Map<String, Object>> jobs = jobsJdbc()
+                .queryForList("select state from jobrunr_jobs where jobasjson like ?", "%" + workspaceId + "%");
+        assertThat(jobs).hasSize(1);
+        assertThat(jobs.getFirst().get("state")).isEqualTo("ENQUEUED");
+        assertThat(jobsCount()).isEqualTo(jobsBefore + 1);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusals")
+    @DisplayName("AC-013.2 AC-013.3 AC-013.4 AC-013.5 AC-013.21 AC-013.25 AC-013.26 each refusal exits non-zero naming "
+            + "the rule and creates nothing")
+    void eachRefusalExitsNonZeroNamingTheRule_AC_013_2_AC_013_3_AC_013_4_AC_013_5_AC_013_21_AC_013_25_AC_013_26(
+            String label, String[] args, String ruleFragment, String refusedEmail, CapturedOutput output)
+            throws Exception {
+        Set<String> databasesBefore = Set.copyOf(databaseNames());
+        long jobsBefore = jobsCount();
+        // Only what this run printed: start-up lines and earlier rows must not satisfy the check.
+        int printedBefore = output.getAll().length();
+
+        int exit = ops(args);
+
+        String printed = output.getAll().substring(printedBefore);
+        assertThat(exit).isEqualTo(1);
+        assertThat(printed).containsIgnoringCase(ruleFragment);
+        if (refusedEmail != null) {
+            // The rule never holds the refused value, and no output holds an email (Q2).
+            assertThat(printed).doesNotContainIgnoringCase(refusedEmail);
+        }
+        assertNothingCreated(databasesBefore, jobsBefore);
+    }
+
+    static Stream<Arguments> refusals() {
+        return Stream.of(
+                Arguments.of(
+                        "AC-013.2 site missing",
+                        create(null, "new@newco.test", "newco.test", "New Co"),
+                        "RFC 1123",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.2 site Bad_Name",
+                        create("Bad_Name", "new@newco.test", "newco.test", "New Co"),
+                        "RFC 1123",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.2 site -acme",
+                        create("-acme", "new@newco.test", "newco.test", "New Co"),
+                        "RFC 1123",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.3 site admin is reserved",
+                        create("admin", "new@newco.test", "newco.test", "New Co"),
+                        "site name is reserved",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.3 site staging is reserved",
+                        create("staging", "new@newco.test", "newco.test", "New Co"),
+                        "site name is reserved",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.3 site of another Workspace",
+                        create("taken", "new@newco.test", "newco.test", "New Co"),
+                        "taken by another Workspace",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.4 email missing",
+                        create("newco", null, "newco.test", "New Co"),
+                        "missing or not a valid email",
+                        null),
+                Arguments.of(
+                        "AC-013.4 email not an email",
+                        create("newco", "not-an-email", "newco.test", "New Co"),
+                        "missing or not a valid email",
+                        "not-an-email"),
+                Arguments.of(
+                        "AC-013.5 email of another Workspace",
+                        create("newco", "owner@taken.test", "newco.test", "New Co"),
+                        "email belongs to another Workspace (GBR-16)",
+                        "owner@taken.test"),
+                Arguments.of(
+                        "AC-013.21 Google domain not a domain",
+                        create("newco", "new@newco.test", "no_dots", "New Co"),
+                        "Google domain is missing or not a valid domain",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.25 Google domain of another Workspace",
+                        create("newco", "new@newco.test", "taken.test", "New Co"),
+                        "Google domain belongs to another Workspace",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.26 company name blank",
+                        create("newco", "new@newco.test", "newco.test", "   "),
+                        "company name must have 1 to 200 characters",
+                        "new@newco.test"),
+                Arguments.of(
+                        "AC-013.26 company name of 201 characters",
+                        create("newco", "new@newco.test", "newco.test", "x".repeat(201)),
+                        "company name must have 1 to 200 characters",
+                        "new@newco.test"));
+    }
+
+    @Test
+    @DisplayName("AC-013.6 a failed step exits non-zero, names the step and leaves nothing")
+    void aFailedStepExitsNonZeroNamesTheStepAndLeavesNothing_AC_013_6(CapturedOutput output) throws Exception {
+        ADMIN.failure = new IllegalStateException("first Admin could not be created (test)");
+        Set<String> databasesBefore = Set.copyOf(databaseNames());
+        long jobsBefore = jobsCount();
+        int printedBefore = output.getAll().length();
+
+        int exit = ops(create("acme", ADMIN_EMAIL, "acme.test", "Acme Ltd"));
+
+        assertThat(exit).isEqualTo(1);
+        assertThat(output.getAll().substring(printedBefore)).containsIgnoringCase("step 6");
+        assertThat(count("select count(*) from tenant_workspace where site_name = 'acme'"))
+                .isZero();
+        assertThat(count("select count(*) from workspace_email where email = 'admin@acme.test'"))
+                .isZero();
+        assertThat(Set.copyOf(databaseNames())).isEqualTo(databasesBefore);
+        assertThat(roleNames()).isEmpty();
+        assertThat(jobsCount()).isEqualTo(jobsBefore);
+    }
+
+    // --- suspend and reactivate -----------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("AC-013.7 AC-013.8 suspend then reactivate exit 0, flip the status and publish one event each")
+    void suspendThenReactivateExitZeroFlipTheStatusAndPublishOnce_AC_013_7_AC_013_8() throws Exception {
+        UUID id = seed("acme", WorkspaceStatus.ACTIVE, "admin@acme.test", "acme.test");
+
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+        assertThat(registryRowOf("acme").get("status")).isEqualTo("SUSPENDED");
+        assertThat(EVENTS.events).containsExactly(new WorkspaceSuspended(id));
+
+        assertThat(ops("reactivate", "--site", "acme")).isZero();
+        assertThat(registryRowOf("acme").get("status")).isEqualTo("ACTIVE");
+        // The listener only sees events published through the context's own publisher, so this also proves the ops
+        // wiring hands that publisher to the service.
+        assertThat(EVENTS.events).containsExactly(new WorkspaceSuspended(id), new WorkspaceReactivated(id));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("noOps")
+    @DisplayName("AC-013.9 edge 63 a no-op or an unknown site exits non-zero, says so and changes nothing")
+    void aNoOpOrUnknownSiteChangesNothingAndSaysSo_AC_013_9_edge_63(
+            String label,
+            WorkspaceStatus seeded,
+            String[] firstRun,
+            String[] command,
+            String messageFragment,
+            CapturedOutput output)
+            throws Exception {
+        if (seeded != null) {
+            seed("acme", seeded, "admin@acme.test", "acme.test");
+        }
+        if (firstRun != null) {
+            assertThat(ops(firstRun)).isZero();
+        }
+        String statusBefore =
+                seeded == null ? null : (String) registryRowOf("acme").get("status");
+        int printedBefore = output.getAll().length();
+        EVENTS.events.clear();
+
+        int exit = ops(command);
+
+        assertThat(exit).isEqualTo(1);
+        // Only what this run printed: the message of the first run must not satisfy the check.
+        assertThat(output.getAll().substring(printedBefore)).containsIgnoringCase(messageFragment);
+        if (seeded != null) {
+            assertThat(registryRowOf("acme").get("status")).isEqualTo(statusBefore);
+        }
+        assertThat(EVENTS.events).isEmpty();
+    }
+
+    static Stream<Arguments> noOps() {
+        return Stream.of(
+                Arguments.of(
+                        "suspend twice",
+                        WorkspaceStatus.ACTIVE,
+                        new String[] {"suspend", "--site", "acme"},
+                        new String[] {"suspend", "--site", "acme"},
+                        "already Suspended"),
+                Arguments.of(
+                        "reactivate an Active Workspace",
+                        WorkspaceStatus.ACTIVE,
+                        null,
+                        new String[] {"reactivate", "--site", "acme"},
+                        "already Active"),
+                Arguments.of(
+                        "suspend an unknown site",
+                        null,
+                        null,
+                        new String[] {"suspend", "--site", "nobody"},
+                        "no Workspace"),
+                Arguments.of(
+                        "reactivate an unknown site",
+                        null,
+                        null,
+                        new String[] {"reactivate", "--site", "nobody"},
+                        "no Workspace"));
+    }
+
+    // --- resend the first-Admin invitation ------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("AC-013.27 AC-013.13 edge 62 edge 96 resend-invitation exits 0 and queues one job per run")
+    void resendInvitationExitsZeroAndQueuesOneJobPerRun_AC_013_27_AC_013_13_edge_62_edge_96(CapturedOutput output)
+            throws Exception {
+        UUID workspaceId = seed("acme", WorkspaceStatus.ACTIVE, "admin@acme.test", "acme.test");
+        UUID accountId = UUID.randomUUID();
+        context.getBean(RegistryRepository.class).updateFirstAdminAccountId(workspaceId, accountId);
+        Map<String, Object> rowBefore = fullRegistryRowOf("acme");
+        long jobsBefore = jobsCount();
+
+        for (int run = 1; run <= 2; run++) {
+            int printedBefore = output.getAll().length();
+
+            assertThat(ops("resend-invitation", "--site", "acme")).isZero();
+
+            assertThat(output.getAll().substring(printedBefore))
+                    .containsIgnoringCase("invitation queued")
+                    .doesNotContainIgnoringCase("admin@acme.test");
+            assertThat(jobsCount()).isEqualTo(jobsBefore + run);
+        }
+
+        List<Map<String, Object>> jobs = jobsJdbc()
+                .queryForList(
+                        "select state, jobasjson from jobrunr_jobs where jobasjson like ?", "%" + workspaceId + "%");
+        assertThat(jobs).hasSize(2).allSatisfy(job -> {
+            assertThat(job.get("state")).isEqualTo("ENQUEUED");
+            assertThat((String) job.get("jobasjson"))
+                    .contains(accountId.toString())
+                    .doesNotContainIgnoringCase("admin@acme.test");
+        });
+        assertThat(fullRegistryRowOf("acme")).isEqualTo(rowBefore);
+        assertThat(ADMIN.asked).containsOnly(new SignInQuestion(workspaceId, accountId));
+        assertThat(ADMIN.emails).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("resendRefusals")
+    @DisplayName("AC-013.28 each resend refusal exits non-zero, says why and queues nothing")
+    void resendRefusalsExitNonZeroAndQueueNothing_AC_013_28(
+            String label,
+            boolean recordedAdmin,
+            boolean signedIn,
+            String site,
+            String messageFragment,
+            CapturedOutput output)
+            throws Exception {
+        UUID workspaceId = seed("acme", WorkspaceStatus.ACTIVE, "admin@acme.test", "acme.test");
+        if (recordedAdmin) {
+            context.getBean(RegistryRepository.class).updateFirstAdminAccountId(workspaceId, UUID.randomUUID());
+        }
+        ADMIN.signedIn = signedIn;
+        long jobsBefore = jobsCount();
+        int printedBefore = output.getAll().length();
+
+        int exit = ops("resend-invitation", "--site", site);
+
+        assertThat(exit).isEqualTo(1);
+        assertThat(output.getAll().substring(printedBefore))
+                .containsIgnoringCase(messageFragment)
+                .doesNotContainIgnoringCase("admin@acme.test");
+        assertThat(jobsCount()).isEqualTo(jobsBefore);
+    }
+
+    @Test
+    @DisplayName("BUG-508 AC-013.28 a resend that fails with IllegalStateException is not reported as a create step")
+    void aFailedResendDoesNotSayProvisioningFailed_BUG_508(CapturedOutput output) throws Exception {
+        UUID workspaceId = seed("acme", WorkspaceStatus.ACTIVE, "admin@acme.test", "acme.test");
+        context.getBean(RegistryRepository.class).updateFirstAdminAccountId(workspaceId, UUID.randomUUID());
+        ADMIN.signInFailure = new IllegalStateException("no such Account in the Workspace (test)");
+        long jobsBefore = jobsCount();
+        int printedBefore = output.getAll().length();
+
+        int exit = ops("resend-invitation", "--site", "acme");
+
+        assertThat(exit).isEqualTo(1);
+        assertThat(output.getAll().substring(printedBefore))
+                .contains("The command failed: IllegalStateException")
+                .doesNotContain("Provisioning failed")
+                .doesNotContain("Everything was undone")
+                .doesNotContain("no such Account");
+        assertThat(jobsCount()).isEqualTo(jobsBefore);
+    }
+
+    static Stream<Arguments> resendRefusals() {
+        return Stream.of(
+                Arguments.of("the first Admin has signed in", true, true, "acme", "already signed in"),
+                Arguments.of("unknown site", true, false, "nobody", "no Workspace"),
+                Arguments.of("no recorded first Admin", false, false, "acme", "no first Admin recorded"));
+    }
+
+    // --- what the runner does not offer ---------------------------------------------------------------------------
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("notOffered")
+    @DisplayName("AC-013.10 AC-013.1 AC-013.27 no command deletes, renames or reads, and only the four options exist: "
+            + "the usage lists create, suspend, reactivate and resend-invitation")
+    void offersNoCommandThatDeletesRenamesOrReadsTenantData_AC_013_10_AC_013_1(
+            String label, String[] args, CapturedOutput output) throws Exception {
+        Set<String> databasesBefore = Set.copyOf(databaseNames());
+        long jobsBefore = jobsCount();
+        // Only what this run printed: context start-up (Liquibase lines) must not be checked.
+        int printedBefore = output.getAll().length();
+
+        int exit = ops(args);
+
+        String printed = output.getAll().substring(printedBefore);
+        assertThat(exit).isEqualTo(2);
+        assertThat(printed)
+                .containsIgnoringCase("usage")
+                .contains("create")
+                .contains("suspend")
+                .contains("reactivate")
+                .contains("resend-invitation");
+        if (args.length == 0) {
+            // With no command the usage is all that is printed: it offers nothing beyond the four commands.
+            assertThat(printed).doesNotContainPattern(Pattern.compile("\\b(delete|rename|drop|sql|read)\\b"));
+        }
+        assertNothingCreated(databasesBefore, jobsBefore);
+        assertThat(WorkspaceProvisioning.class.getMethods())
+                .extracting(method -> method.getName())
+                .noneMatch(name -> name.matches("(delete|remove|rename|drop|read).*"));
+    }
+
+    static Stream<Arguments> notOffered() {
+        return Stream.of(
+                Arguments.of("delete", new String[] {"delete", "--site", "taken"}),
+                Arguments.of("rename", new String[] {"rename", "--site", "taken"}),
+                Arguments.of("read", new String[] {"read", "--site", "taken"}),
+                Arguments.of("sql", new String[] {"sql", "--site", "taken"}),
+                Arguments.of("no command", new String[] {}),
+                Arguments.of("resend-invitation with no --site", new String[] {"resend-invitation"}),
+                Arguments.of(
+                        "resend-invitation with --admin-email",
+                        new String[] {"resend-invitation", "--site", "taken", "--admin-email", "x@y.test"}),
+                Arguments.of(
+                        "resend-invitation with --site twice",
+                        new String[] {"resend-invitation", "--site", "a", "--site", "b"}),
+                Arguments.of(
+                        "create with an unknown option --domain",
+                        withExtra(create("newco", "new@newco.test", "newco.test", "New Co"), "--domain", "x.test")),
+                Arguments.of(
+                        "create with --site twice",
+                        withExtra(create("newco", "new@newco.test", "newco.test", "New Co"), "--site", "other")));
+    }
+
+    // --- passwords -------------------------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("AC-013.12 edge 62 the output and the logs hold no password, no key and no email")
+    void printsNoPassword_AC_013_12_edge_62(CapturedOutput output) throws Exception {
+        assertThat(ops(create("acme", ADMIN_EMAIL, "acme.test", "Acme Ltd"))).isZero();
+        Map<String, Object> row = registryRowOf("acme");
+        String runtimePassword = CIPHER.decrypt((UUID) row.get("workspace_id"), (String) row.get("db_password"));
+        ADMIN.failure = new IllegalStateException("first Admin could not be created (test)");
+        assertThat(ops(create("globex", "Admin@Globex.test", "globex.test", "Globex")))
+                .isEqualTo(1);
+
+        assertThat(output.getAll())
+                .doesNotContain(runtimePassword)
+                .doesNotContain(PostgresTestBase.OWNER_PASSWORD)
+                .doesNotContain(PostgresTestBase.REGISTRY_PASSWORD)
+                .doesNotContain(PostgresTestBase.JOBS_PASSWORD)
+                .doesNotContain(KEY)
+                .doesNotContainIgnoringCase("admin@acme.test")
+                .doesNotContainIgnoringCase("admin@globex.test");
+    }
+
+    // --- wiring ----------------------------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("AC-013.13 the ops profile starts with no web server and wires one WorkspaceProvisioning, one runner "
+            + "and one Registry pool")
+    void opsProfileWiresOneWorkspaceProvisioningAndNoWebServer_AC_013_13() throws Exception {
+        assertThat(context).hasNotFailed();
+        assertThat(context.getBeansOfType(WorkspaceProvisioning.class))
+                .hasSize(1)
+                .allSatisfy((name, bean) -> assertThat(bean).isInstanceOf(WorkspaceProvisioningService.class));
+        assertThat(context.getBeansOfType(OpsRunner.class)).hasSize(1);
+        assertThat(context.getBeansOfType(HikariDataSource.class).values())
+                .filteredOn(pool -> "registry".equals(pool.getPoolName()))
+                .hasSize(1);
+
+        // application-ops.yml as Spring Boot loads it for the profile `ops`.
+        List<PropertySource<?>> sources =
+                new YamlPropertySourceLoader().load("ops", new ClassPathResource("application-ops.yml"));
+        assertThat(sources).isNotEmpty();
+        assertThat(property(sources, "spring.main.web-application-type")).isEqualTo("none");
+        assertThat(property(sources, "tsolve.worker.web-jobs-enabled")).isEqualTo("true");
+        assertThat(property(sources, "tsolve.worker.enabled")).isEqualTo("false");
+    }
+
+    // --- helpers ---------------------------------------------------------------------------------------------------
+
+    private static String property(List<PropertySource<?>> sources, String name) {
+        return sources.stream()
+                .map(source -> source.getProperty(name))
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Runs the runner once over the given source arguments and returns the one exit code it asked for. */
+    private static int ops(String... args) {
+        List<Integer> exits = new ArrayList<>();
+        new OpsRunner(
+                        context.getBean(WorkspaceProvisioning.class),
+                        context.getBean(OperatorAuditTrail.class),
+                        context.getEnvironment(),
+                        exits::add)
+                .run(new DefaultApplicationArguments(args));
+        assertThat(exits).as("the runner exits exactly once").hasSize(1);
+        return exits.getFirst();
+    }
+
+    private static String[] create(String site, String email, String domain, String company) {
+        List<String> args = new ArrayList<>(List.of("create"));
+        if (site != null) {
+            args.addAll(List.of("--site", site));
+        }
+        if (email != null) {
+            args.addAll(List.of("--admin-email", email));
+        }
+        if (domain != null) {
+            args.addAll(List.of("--google-domain", domain));
+        }
+        if (company != null) {
+            args.addAll(List.of("--company-name", company));
+        }
+        return args.toArray(String[]::new);
+    }
+
+    private static String[] withExtra(String[] args, String... extra) {
+        List<String> all = new ArrayList<>(List.of(args));
+        all.addAll(List.of(extra));
+        return all.toArray(String[]::new);
+    }
+
+    private static UUID seed(String site, WorkspaceStatus status, String email, String domain) {
+        UUID id = UUID.randomUUID();
+        String name = "seeded_" + id.toString().replace("-", "");
+        context.getBean(RegistryRepository.class)
+                .insert(new NewWorkspace(
+                        id,
+                        site,
+                        "Company " + site,
+                        status,
+                        name,
+                        name,
+                        CIPHER.encrypt(id, "unused-runtime-password"),
+                        "1",
+                        domain,
+                        email));
+        return id;
+    }
+
+    private void assertNothingCreated(Set<String> databasesBefore, long jobsBefore) throws Exception {
+        assertThat(Set.copyOf(databaseNames())).isEqualTo(databasesBefore);
+        assertThat(count("select count(*) from tenant_workspace")).isEqualTo(1);
+        assertThat(count("select count(*) from workspace_email")).isEqualTo(1);
+        assertThat(ADMIN.emails).isEmpty();
+        assertThat(jobsCount()).isEqualTo(jobsBefore);
+        assertThat(EVENTS.events).isEmpty();
+    }
+
+    private static DriverManagerDataSource registryDataSource() {
+        return new DriverManagerDataSource(
+                registryUrl, PostgresTestBase.REGISTRY_USER, PostgresTestBase.REGISTRY_PASSWORD);
+    }
+
+    private static JdbcTemplate jobsJdbc() {
+        return new JdbcTemplate(new DriverManagerDataSource(
+                PostgresTestBase.url(PostgresTestBase.JOBS_DB),
+                PostgresTestBase.JOBS_USER,
+                PostgresTestBase.JOBS_PASSWORD));
+    }
+
+    private static long jobsCount() {
+        JdbcTemplate jobs = jobsJdbc();
+        Boolean exists = jobs.queryForObject("select to_regclass('public.jobrunr_jobs') is not null", Boolean.class);
+        return Boolean.TRUE.equals(exists) ? jobs.queryForObject("select count(*) from jobrunr_jobs", Long.class) : 0L;
+    }
+
+    private static long count(String sql) {
+        return new JdbcTemplate(registryDataSource()).queryForObject(sql, Long.class);
+    }
+
+    private static Map<String, Object> registryRowOf(String site) {
+        return new JdbcTemplate(registryDataSource())
+                .queryForMap(
+                        "select workspace_id, status, company_name, google_domain, db_name, db_password "
+                                + "from tenant_workspace where site_name = ?",
+                        site);
+    }
+
+    private static Map<String, Object> fullRegistryRowOf(String site) {
+        return new JdbcTemplate(registryDataSource())
+                .queryForMap("select * from tenant_workspace where site_name = ?", site);
+    }
+
+    private static List<String> databaseNames() {
+        return names("SELECT datname FROM pg_database WHERE datname LIKE ? ORDER BY datname");
+    }
+
+    private static List<String> roleNames() {
+        return names("SELECT rolname FROM pg_roles WHERE rolname LIKE ? ORDER BY rolname");
+    }
+
+    private static List<String> names(String query) {
+        try (Connection connection = PostgresTestBase.superuserConnection("postgres");
+                PreparedStatement statement = connection.prepareStatement(query)) {
+            statement.setString(1, PREFIX + "%");
+            try (ResultSet rows = statement.executeQuery()) {
+                List<String> names = new ArrayList<>();
+                while (rows.next()) {
+                    names.add(rows.getString(1));
+                }
+                return names;
+            }
+        } catch (SQLException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    /** The test double for {@link FirstAdminCreator}: it records the emails and either returns an id or throws. */
+    static final class FirstAdminDouble implements FirstAdminCreator {
+
+        final List<String> emails = new CopyOnWriteArrayList<>();
+        volatile RuntimeException failure;
+        final List<SignInQuestion> asked = new CopyOnWriteArrayList<>();
+        volatile boolean signedIn;
+        volatile RuntimeException signInFailure;
+
+        void reset() {
+            emails.clear();
+            failure = null;
+            asked.clear();
+            signedIn = false;
+            signInFailure = null;
+        }
+
+        @Override
+        public UUID createFirstAdmin(UUID workspaceId, String email) {
+            emails.add(email);
+            if (failure != null) {
+                throw failure;
+            }
+            return UUID.randomUUID();
+        }
+
+        @Override
+        public boolean hasSignedIn(UUID workspaceId, UUID accountId) {
+            asked.add(new SignInQuestion(workspaceId, accountId));
+            if (signInFailure != null) {
+                throw signInFailure;
+            }
+            return signedIn;
+        }
+    }
+
+    record SignInQuestion(UUID workspaceId, UUID accountId) {}
+
+    /** Records the two events the ops process publishes in its own context. */
+    static final class EventRecorder {
+
+        final List<Object> events = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        void suspended(WorkspaceSuspended event) {
+            events.add(event);
+        }
+
+        @EventListener
+        void reactivated(WorkspaceReactivated event) {
+            events.add(event);
+        }
+    }
+}

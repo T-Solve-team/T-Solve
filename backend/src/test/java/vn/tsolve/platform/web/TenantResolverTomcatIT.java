@@ -96,6 +96,7 @@ class TenantResolverTomcatIT {
                     .thenReturn(Optional.of(new WorkspaceSummary(
                             UUID.randomUUID(),
                             "acme",
+                            "Acme Co",
                             WorkspaceStatus.ACTIVE,
                             "acme.test",
                             Optional.empty(),

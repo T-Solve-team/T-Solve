@@ -458,3 +458,115 @@ The schema alignment plan (`artifacts/04-plans/platform/schema-ddl-alignment.md`
 - **Import Batch:** one Completed batch per published row (1 published, 0 error, 0 removed), with the preview's source, file name and Jira date range (user decision 2026-11-19, D21).
 - **Taken Ticket ID:** 409 MSG33, no Failed batch, the row stays (Decided in planning: nothing else was attempted, and the Project Manager can remove the row).
 - **The row** is deleted from the preview, so the Summary counts and Confirm/Finish no longer see it; the preview (or Draft) stays even when no row is left.
+
+## Change 2026-12-12 — AI fill on the Import Preview (STORY-018, STORY-019, WP-03, KAN-502)
+
+Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `SolutionAiService.draftBatch(List<IssueContent>, BatchProgress)`,
+`BatchProgress.onIssueDone(position, done, total, BatchDraft)` returns false to stop, `BatchDraft(status DRAFTED | FAILED | NOT_RUN, sections, scan)`,
+`ScanResult(findings, aiChecked)`. The worker API is `TenantJobService.enqueueFromRequest(handlerType, UUID recordId)` with `TenantJobHandler`.
+
+### Backend
+
+- **Data (changeset `080-ticket-import-ai-fill.sql`, renumbered at merge if `main` took 080):**
+  - `import_preview`: `ai_fill_status` (text, null, `RUNNING` | `DONE` | `STOPPED`), `ai_fill_done` int, `ai_fill_total` int,
+    `ai_fill_run_id` uuid (null), `ai_fill_updated_at` timestamptz (null).
+  - `import_preview_row`: `ai_fill_status` (text, null, `DRAFTING` | `FAILED`), `ai_drafted` bool not null default false,
+    `opened` bool not null default false, `ai_checked` bool null, `ai_findings` jsonb not null default `'[]'`.
+  - Findings and marks live on the row, so deleting a preview and its rows deletes them (AC-018.16); `Ticket` gets no column (AC-018.15).
+- **Entity methods** (`ImportPreview`, `ImportPreviewRow`) hold every state change, so the service, the job and the existing
+  fill-solution/row-detail code share one rule each:
+  - `ImportPreview.startAiFill(runId, total, now)`, `aiFillProgress(now)`, `finishAiFill(status, now)`, `isAiFillRun(runId)`.
+  - `ImportPreviewRow.markDrafting()`, `storeAiDraft(sections, findings, aiChecked)` (AC-018.5: trims, empty → null, `ai_drafted` = true,
+    `opened` = false, Valid only with Root cause + Resolution steps and ≤ 10,000 characters, otherwise stays Needs Solution),
+    `markAiFailed()`, `clearDrafting()`, `markOpened()` (only when `ai_drafted`), and the existing Solution save clears
+    `ai_drafted`, `ai_findings`, `ai_checked` and a `FAILED` mark (AC-018.12).
+- **Start** — `AiFillServiceImpl.start(previewId, caller)` in one transaction: `lockByIdAndOwner` (404 MSG04), the Project checks of
+  AC-018.3 (403 MSG08), the 409 MSG06 checks of AC-018.2, then marks up to 100 rows Drafting, sets `RUNNING`, done 0, total, a new
+  `ai_fill_run_id`; after commit a listener queues `ticket-import.ai-fill` with the run id. Answers 202 with `ImportPreviewResponse`.
+- **Stop** — `AiFillServiceImpl.stop` under the same lock: 409 MSG06 unless `RUNNING`; clears every Drafting mark, sets `STOPPED`.
+  It does not call `ai`: the job's next `onIssueDone` sees the preview no longer `RUNNING` and returns false (AC-018.8).
+- **Job** — `AiFillJobHandler` (`handlerType` `ticket-import.ai-fill`, record id = run id):
+  1. Load the preview by `ai_fill_run_id`; no preview, or not `RUNNING` → return (AC-018.9: confirmed, finished, deleted, replaced, stopped).
+  2. Pick-up, in one transaction under the lock: Start leaves `ai_fill_updated_at` null; the job sets it to now. If it is already
+     set, this is a redelivery after a crash → the unexpected end of AC-018.10: clear Drafting, `STOPPED`, WARN. Decided in planning:
+     a retry does not resume, so one row is never drafted twice and the PM restarts it with one click.
+  3. Read the Drafting rows by `row_no`; build `IssueContent(title, description, comments)` with Jira comments sorted by `created`
+     (CSV rows: empty list) (AC-018.4). Call `draftBatch` outside any transaction.
+  4. `onIssueDone` runs a `TransactionTemplate` (`REQUIRES_NEW`): lock the preview by run id; gone or not `RUNNING` → return false;
+     row still Needs Solution and Drafting → `storeAiDraft` (DRAFTED) or `markAiFailed` (FAILED); otherwise discard (AC-018.7);
+     add 1 to done, touch `ai_fill_updated_at`; return true.
+  5. After `draftBatch` returns: same transaction pattern — still this run and `RUNNING` → `DONE` when no Drafting row is left,
+     otherwise clear them and `STOPPED`.
+  6. Any exception is caught in the handler (never rethrown, so JobRunr stores no row text): clear Drafting, `STOPPED`,
+     `log.warn("AI fill ended early for preview {}: {}", previewId, e.getClass().getSimpleName())` (AC-018.10, AC-018.11).
+- **Stuck run sweep:** `PreviewCleanupJob` (daily) also sets `STOPPED` and clears Drafting on previews `RUNNING` with
+  `ai_fill_updated_at` older than 1 hour — a job lost without redelivery cannot keep the button disabled for ever (Drafts live past 24 h).
+- **Queue:** `AiFillJobQueue` like `GapJobQueue`: `TenantJobService.enqueueFromRequest` when the worker is active, else `WebJobQueue`.
+- **Opened** (AC-018.13): `GET /imports/previews/{previewId}/rows/{rowNo}` becomes a write transaction that calls `markOpened()`;
+  it serves CSV and Jira rows (ticket-repository AC-002.2 uses the same endpoint).
+- **Response** (AC-018.14): `ImportPreviewResponse.aiFill` (`AiFillState` record or null) and `aiDraftedNotOpenedCount`
+  (count query: `ai_drafted and not opened and status <> 'REMOVED'`); row summary and detail gain the fields of the spec; the detail
+  maps `ai_findings` to `[{kind, section, maskedExcerpt, label}]` (the `source` of `SensitiveFinding` is stored but not returned).
+- **Confirm / Finish / publish** (AC-018.15): `toTicket` reads only the Solution columns, so an AI-drafted Valid row is saved as any
+  other; no code change, one test per path.
+
+### Web app — `frontend/src/features/ticket-import/`
+
+- `hooks/useImportPreview.ts`: `refetchInterval` 5,000 ms while `aiFill?.status === 'RUNNING'`, off otherwise; the rows query
+  is invalidated with the preview on each refresh and once when the status leaves `RUNNING` (AC-019.2, AC-019.3).
+  New `useAiFill` mutations (start, stop) invalidate the preview; an error shows the backend message and refreshes (AC-019.4).
+- `components/AiFillBar.tsx`: the "AI fill" button (enabled rule of AC-019.1 from `needsSolutionCount` minus Drafting/AI-drafted
+  rows — the backend sends `aiFillEligibleCount` so the screen does not guess; Decided in planning: builder check), the
+  "AI drafting <done> / <total>" progress bar and Stop. Shown on `ImportPreviewPage` and `JiraImportPreviewPage`, not for a file with Solutions.
+- `components/AiFillTags.tsx`: "AI drafted", "Not opened", "Drafting…", "AI could not draft" and the findings icon with count,
+  through `shared/ui/StatusTag` (AC-019.5); used in `ImportPreviewTable` and the popup.
+- `ImportTicketPreviewModal` / `SolutionFormModal`: the findings list above the sections and the "AI could not check this text"
+  line while `aiChecked === false` (AC-019.6).
+- Confirm (`ImportPreviewPage`) and Finish (`JiraImportPreviewPage`): when `aiDraftedNotOpenedCount > 0`, `Modal.confirm`
+  through the kit with `MSG_NEW_5`; refusal sends nothing (AC-019.7). The Summary shows the not-opened count next to Valid (AC-019.8).
+- `shared/messages/catalog.ts`: `MSG_NEW_5`.
+
+### Key decisions (change)
+
+| Decision | Chosen | Alternatives | Rationale |
+|---|---|---|---|
+| Job record id | new `ai_fill_run_id` uuid | the preview's `bigint` id | `TenantJobService` takes a UUID; a run id also lets a late job of a stopped run see it is stale |
+| Stop | state change only; the job stops at its next `onIssueDone` | interrupt the job thread | `BatchProgress` returning false is the `ai` contract; no cross-process signal |
+| Per-row write | `REQUIRES_NEW` transaction per `onIssueDone`, preview locked | one transaction for the whole run | rows show while it runs (A5); the lock serialises with Fill solution, publish and Confirm |
+| Retry after crash | end as `STOPPED`, no resume | resume the Drafting rows | a resumed run could draft a row twice; AC-018.10 asks for `STOPPED` |
+| Eligible count | `aiFillEligibleCount` in the response | the web app computes it from the page of rows | rows are paged; the button rule needs the whole preview |
+| Progress | polling 5 s (A6) | SSE | short runs, one screen |
+
+`aiFillEligibleCount` is a response field the spec does not name; it only serves AC-019.1 and changes no behaviour.
+
+### Edge cases (change)
+
+| # | Case | Handling | Test |
+|---|------|----------|------|
+| 1 | PM saves a Solution on a Drafting row while the job drafts it | draft discarded (AC-018.7); the save clears marks | `AiFillJobHandlerTest` AC-018.7 |
+| 2 | PM removes or publishes a Drafting row | same as 1 | AC-018.7 |
+| 3 | Stop then Start again before the old job's next row | new run id; old job finds `isAiFillRun` false → returns false | AC-018.8, AC-018.9 |
+| 4 | Confirm / Cancel / new upload / Draft deleted / daily cleanup during a run | preview gone → job stops, stores nothing | AC-018.9 |
+| 5 | `ai` throws or the AI server is down | handler catches; `STOPPED`, WARN with id + class only | AC-018.10, AC-018.11 |
+| 6 | Worker restart mid-run (redelivery) | `STOPPED`, Drafting cleared | AC-018.10 |
+| 7 | Job never redelivered | daily sweep after 1 h | `PreviewCleanupJobTest` |
+| 8 | Draft has no Root cause or > 10,000 characters | stored, row stays Needs Solution (A4) | AC-018.5 |
+| 9 | Draft text holds a secret | findings stored and shown, Confirm not blocked (A7) | AC-018.5, AC-019.6 |
+| 10 | Two tabs press Start | preview lock; the second gets 409 MSG06 | AC-018.2 |
+| 11 | More than 100 Needs Solution rows | first 100 by row number; Start again for the rest (A2) | AC-018.1 |
+| 12 | Row marked "AI could not draft" | eligible again on the next Start (A3) | AC-018.1 |
+| 13 | Log lines | only preview id and error class; a test captures the logger | AC-018.11 |
+
+### File structure (change)
+
+- Create: `backend/src/main/resources/db/changelog/changes/080-ticket-import-ai-fill.sql`
+- Create: `backend/src/main/java/vn/tsolve/ticket/service/AiFillService.java`, `service/impl/AiFillServiceImpl.java`,
+  `service/impl/AiFillJobHandler.java`, `service/impl/AiFillJobQueue.java`, `dto/AiFillState.java`, `dto/AiFinding.java`
+- Modify: `entity/ImportPreview.java`, `entity/ImportPreviewRow.java`, `dto/ImportPreviewResponse.java`, `dto/ImportPreviewRowSummary.java`,
+  `dto/ImportPreviewRowResponse.java`, `controller/ImportController.java`, `service/impl/ImportPreviewServiceImpl.java`,
+  `service/impl/PreviewCleanupJob.java`, `repository/ImportPreviewRepository.java`, `repository/ImportPreviewRowRepository.java`
+- Test: `AiFillServiceImplTest`, `AiFillJobHandlerTest`, `AiFillIT` (Testcontainers, stubbed `SolutionAiService`), `ImportControllerTest`,
+  `PreviewCleanupJobTest`, `ImportConfirmServiceImplTest` (AC-018.15)
+- Web: create `components/AiFillBar.tsx`, `components/AiFillTags.tsx`, `hooks/useAiFill.ts` and their tests; modify
+  `hooks/useImportPreview.ts`, `components/ImportPreviewTable.tsx`, `components/ImportTicketPreviewModal.tsx`, `components/SolutionFormModal.tsx`,
+  `pages/ImportPreviewPage.tsx`, `pages/JiraImportPreviewPage.tsx` (owned by `ticket-repository`), `mocks/`, `shared/messages/catalog.ts`

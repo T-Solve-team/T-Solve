@@ -16,6 +16,11 @@ import { paths } from '@/shared/routing';
 import { AppForm, EmptyState, ErrorState, FormField, LoadingState, SectionCard } from '@/shared/ui';
 import { useAddUser } from '../hooks/useUserMutations';
 
+/** AC-005.4: Project Manager and Ticket Resolver come from the Jira sync, not from this form. */
+const MANUAL_ROLES = ROLES.filter(
+  (value) => value !== Role.PROJECT_MANAGER && value !== Role.TICKET_RESOLVER,
+);
+
 export function CreateUserForm() {
   const navigate = useNavigate();
   const [form] = Form.useForm<CreateUserRequest>();
@@ -24,7 +29,6 @@ export function CreateUserForm() {
   const options = useGetUserCreationOptions();
   const create = useAddUser();
   const submitting = useRef(false);
-  const isProjectManager = roles.includes(Role.PROJECT_MANAGER);
   const isKnowledgeManager = roles.includes(Role.KNOWLEDGE_MANAGER);
 
   function submit(values: CreateUserRequest) {
@@ -74,11 +78,7 @@ export function CreateUserForm() {
         >
           <Input autoComplete="email" count={{ show: true, max: 100 }} />
         </FormField>
-        <FormField<CreateUserRequest>
-          name="departmentId"
-          label="Department"
-          rules={isProjectManager ? [rules.required('Department')] : []}
-        >
+        <FormField<CreateUserRequest> name="departmentId" label="Department">
           <Select
             allowClear
             virtual={false}
@@ -95,7 +95,7 @@ export function CreateUserForm() {
           rules={[{ ...rules.required('Roles'), type: 'array' }]}
         >
           <Checkbox.Group
-            options={ROLES.map((value) => ({
+            options={MANUAL_ROLES.map((value) => ({
               value,
               label: ROLE_LABELS[value],
               disabled: value === Role.EMPLOYEE,

@@ -68,8 +68,10 @@ export default defineConfig({
     },
     // Tests never depend on a developer's .env.local: mock mode is off unless a test switches it on (vi.stubEnv).
     env: { VITE_API_MOCKING: 'false' },
-    // Page tests render antd tables in jsdom and take 2–5 s each; 5 s (the default) fails on a busy laptop.
-    testTimeout: 15_000,
+    // Page tests render antd tables in jsdom and take 2–5 s each; 5 s (the default) fails on a busy laptop. Under
+    // full-suite load the longest flows took over 15 s (BUG-310, BUG-375 – BUG-380), so 30 s, with the 5 s waits of
+    // src/test/setup.ts.
+    testTimeout: 30_000,
     // Half the CPU cores run test files at once (default: all). With every core busy, a page's first render could
     // pass its 5 s findBy wait (BUG-004); fewer parallel files keep each render fast without longer timeouts.
     maxWorkers: '50%',

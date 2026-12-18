@@ -27,6 +27,7 @@ import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
 import vn.tsolve.ticket.entity.PreviewRowStatus;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
@@ -392,6 +393,8 @@ public class ImportConfirmServiceImpl implements ImportConfirmService {
     private static Ticket toTicket(ImportPreviewRow row, ImportPreview preview, long batchId) {
         var v = row.getValues();
         String resolved = CsvRowValidator.trim(v.resolvedDate());
+        SolutionScope solutionScope =
+                isJira(preview) && row.hasSecurityLevel() ? SolutionScope.PROJECT : SolutionScope.DEPARTMENT;
         return Ticket.imported(
                 CsvRowValidator.trim(v.ticketId()),
                 preview.getProjectId(),
@@ -402,6 +405,7 @@ public class ImportConfirmServiceImpl implements ImportConfirmService {
                 cut(CsvRowValidator.trim(v.author()), WRITER_MAX),
                 resolved == null ? null : LocalDate.parse(resolved),
                 isJira(preview) ? row.getSourceUrl() : null,
+                solutionScope,
                 new Ticket.Solution(
                         CsvRowValidator.trim(v.symptoms()),
                         CsvRowValidator.trim(v.rootCause()),

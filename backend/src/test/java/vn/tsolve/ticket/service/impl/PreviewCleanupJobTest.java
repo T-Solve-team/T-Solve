@@ -156,6 +156,7 @@ class PreviewCleanupJobTest {
         return new WorkspaceSummary(
                 id,
                 "site",
+                "Site Co",
                 WorkspaceStatus.ACTIVE,
                 "site.example",
                 Optional.empty(),

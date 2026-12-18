@@ -200,3 +200,7 @@ Rows 35 to 68 (KAN-121): Business logic and Scale skipped (no amounts, and one r
 Rows 69 to 105 (KAN-121 default Project): Environment skipped (antd `Select` carries the label, keyboard and focus behaviour); Business logic covered by the Jira rule rows 82 to 90.
 
 Open questions for the spec owner: none.
+
+## Issue Assist redesign (WP-08, KAN-507)
+
+Tasks 16–19 in `tasks.md` belong to this iteration. Their design is the master section "Issue Assist redesign design (WP-08, KAN-507)" (decisions WH1–WH12, edge cases WH-E1–WH-E14); all of it applies here. Order: calculator and ports' types (16), schema and API (17), port beans (18), screens (19).

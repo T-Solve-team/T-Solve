@@ -71,9 +71,7 @@ export function FolderModal({ spaceId, folders, folderId, onClose }: FolderModal
       okText="Save"
       isSubmitting={mutation.isPending}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose}
     >
       {error?.code === 'MSG86' && <Alert type="error" showIcon title={msg('MSG86')} />}
       <FormField<UpdateWikiFolderRequest>

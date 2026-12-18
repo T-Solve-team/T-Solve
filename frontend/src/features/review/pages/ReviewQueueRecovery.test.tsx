@@ -68,7 +68,14 @@ describe('Review Queue decision recovery', () => {
     const { user } = await openQueue();
     await user.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
     await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await waitFor(() => expect(submitted).toEqual({ ticketIds: [ticketId(1)] }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /^(?:loading\s+)?OK$/,
+      }),
+    );
+    await waitFor(() =>
+      expect(submitted).toEqual({ ticketIds: [ticketId(1)], useForWholeCompany: false }),
+    );
   });
 
   it('AC-001.6 / AC-005.4 refreshes a rejected batch and retries only eligible off-page-safe selection (BUG-082)', async () => {
@@ -103,10 +110,15 @@ describe('Review Queue decision recovery', () => {
     );
     expect(await screen.findByText(/1 selected/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /^(?:loading\s+)?OK$/,
+      }),
+    );
     await waitFor(() =>
       expect(submissions).toEqual([
-        { ticketIds: [ticketId(1), ticketId(2)] },
-        { ticketIds: [ticketId(2)] },
+        { ticketIds: [ticketId(1), ticketId(2)], useForWholeCompany: false },
+        { ticketIds: [ticketId(2)], useForWholeCompany: false },
       ]),
     );
   });
@@ -259,7 +271,11 @@ describe('Review Queue decision recovery', () => {
       await user.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
       const button = screen.getByRole('button', { name: 'Approve' });
       await waitFor(() => expect(button).toBeEnabled());
-      await user.dblClick(button);
+      await user.click(button);
+      const okButton = within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /^(?:loading\s+)?OK$/,
+      });
+      await user.dblClick(okButton);
       await waitFor(() => expect(calls).toBe(1));
       expect(button).toBeDisabled();
       expect(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' })).toBeDisabled();
@@ -328,7 +344,10 @@ describe('Review Queue decision recovery', () => {
       await waitFor(() => expect(ok).not.toHaveClass('ant-btn-loading'));
       fireEvent.click(ok);
       await waitFor(() => expect(calls).toBe(1));
-      expect(submitted).toEqual({ ticketIds: [ticketId(1), ticketId(2)] });
+      expect(submitted).toEqual({
+        ticketIds: [ticketId(1), ticketId(2)],
+        useForWholeCompany: false,
+      });
     } finally {
       release?.();
     }

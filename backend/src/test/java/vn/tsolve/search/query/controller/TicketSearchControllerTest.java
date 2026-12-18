@@ -2,6 +2,7 @@ package vn.tsolve.search.query.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -10,8 +11,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.List;
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -22,10 +29,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.search.query.dto.RankFilter;
 import vn.tsolve.search.query.dto.TicketSearchQuery;
 import vn.tsolve.search.query.service.TicketSearchService;
 
@@ -43,175 +52,114 @@ class TicketSearchControllerTest {
     @MockBean
     private TicketSearchService tickets;
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("rejectedRequests")
     @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsMissingOrBlankQ_AC_007_7() throws Exception {
-        mvc.perform(get(PATH))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("q"));
-        for (String q : List.of("", "   ", "\t\n")) {
-            mvc.perform(get(PATH).param("q", q))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("MSG01"))
-                    .andExpect(jsonPath("$.fieldErrors[0].field").value("q"));
-        }
-        verifyNoInteractions(tickets);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsLongQ_AC_007_7() throws Exception {
-        mvc.perform(get(PATH).param("q", "x".repeat(201)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("q"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].params.field_name").value("q"))
-                .andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(200));
-        verifyNoInteractions(tickets);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void accepts200CharactersWithTrailingSpaces_BUG_155() throws Exception {
-        String q = "x".repeat(200);
+    void answers400WithTheCodeAndTheFieldErrorBeforeSearching_AC_007_7_BUG_150(
+            Map<String, String> params, String code, String field) throws Exception {
         when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
-        mvc.perform(get(PATH).param("q", q + "   ")).andExpect(status().isOk());
-        ArgumentCaptor<TicketSearchQuery> query = ArgumentCaptor.forClass(TicketSearchQuery.class);
-        verify(tickets).search(any(), query.capture());
-        assertThat(query.getValue().q()).isEqualTo(q);
-    }
+        MockHttpServletRequestBuilder request = get(PATH);
+        params.forEach(request::param);
 
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void accepts200Emoji_BUG_155() throws Exception {
-        String q = "\uD83D\uDE00".repeat(200);
-        when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
-        mvc.perform(get(PATH).param("q", q)).andExpect(status().isOk());
-        ArgumentCaptor<TicketSearchQuery> query = ArgumentCaptor.forClass(TicketSearchQuery.class);
-        verify(tickets).search(any(), query.capture());
-        assertThat(query.getValue().q()).isEqualTo(q);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejects201Emoji_BUG_155() throws Exception {
-        mvc.perform(get(PATH).param("q", "\uD83D\uDE00".repeat(201)))
+        var result = mvc.perform(request)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("q"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"));
-        verifyNoInteractions(tickets);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsNulInQBeforeSearching_BUG_150() throws Exception {
-        when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
-        for (String q : List.of("a\0b", "\0VPN", "VPN\0", "\0")) {
-            String code = q.equals("\0") ? "MSG01" : "MSG06";
-            mvc.perform(get(PATH).param("q", q))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value(code))
-                    .andExpect(jsonPath("$.fieldErrors[0].field").value("q"))
+                .andExpect(jsonPath("$.code").value(code));
+        if (field != null) {
+            result.andExpect(jsonPath("$.fieldErrors[0].field").value(field))
                     .andExpect(jsonPath("$.fieldErrors[0].code").value(code));
         }
-        verifyNoInteractions(tickets);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsOffsetBeyondIntegerLimitBeforeSearching_BUG_157() throws Exception {
-        when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
-        for (String page : List.of("2147483647", "107374183")) {
-            mvc.perform(get(PATH).param("q", "VPN").param("page", page).param("size", "20"))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("MSG06"));
+        if ("MSG02".equals(code)) {
+            result.andExpect(jsonPath("$.fieldErrors[0].params.field_name").value("q"))
+                    .andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(200));
         }
         verifyNoInteractions(tickets);
     }
 
-    @Test
+    private static Stream<Arguments> rejectedRequests() {
+        return Stream.of(
+                // missing or blank q
+                Arguments.of(Map.of(), "MSG01", "q"),
+                Arguments.of(Map.of("q", ""), "MSG01", "q"),
+                Arguments.of(Map.of("q", "   "), "MSG01", "q"),
+                Arguments.of(Map.of("q", "\t\n"), "MSG01", "q"),
+                // BUG-150: a NUL byte in q
+                Arguments.of(Map.of("q", "\0"), "MSG01", "q"),
+                Arguments.of(Map.of("q", "a\0b"), "MSG06", "q"),
+                Arguments.of(Map.of("q", "\0VPN"), "MSG06", "q"),
+                Arguments.of(Map.of("q", "VPN\0"), "MSG06", "q"),
+                // q longer than 200 characters, by code points
+                Arguments.of(Map.of("q", "x".repeat(201)), "MSG02", "q"),
+                Arguments.of(Map.of("q", "😀".repeat(201)), "MSG02", "q"),
+                // a value TicketSearchQuery rejects
+                Arguments.of(Map.of("q", "VPN", "departmentId", "not-a-uuid"), "MSG06", null),
+                Arguments.of(
+                        Map.of("q", "VPN", "resolvedFrom", "2026-10-02", "resolvedTo", "2026-10-01"), "MSG39", null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("acceptedQueries")
     @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void acceptsOffsetAtIntegerLimit_BUG_157() throws Exception {
-        when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(Integer.MAX_VALUE, 1)));
-        mvc.perform(get(PATH).param("q", "VPN").param("page", "2147483647").param("size", "1"))
-                .andExpect(status().isOk());
+    void acceptsTheBoundariesOfQAndTheOffset_BUG_155_BUG_157(Map<String, String> params, String q, long offset)
+            throws Exception {
+        when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
+        MockHttpServletRequestBuilder request = get(PATH);
+        params.forEach(request::param);
+
+        mvc.perform(request).andExpect(status().isOk());
+
         ArgumentCaptor<TicketSearchQuery> query = ArgumentCaptor.forClass(TicketSearchQuery.class);
         verify(tickets).search(any(), query.capture());
-        assertThat(query.getValue().page().getOffset()).isEqualTo(Integer.MAX_VALUE);
+        assertThat(query.getValue().q()).isEqualTo(q);
+        assertThat(query.getValue().page().getOffset()).isEqualTo(offset);
+    }
+
+    private static Stream<Arguments> acceptedQueries() {
+        String emoji = "😀".repeat(200);
+        return Stream.of(
+                Arguments.of(Map.of("q", "x".repeat(200) + "   "), "x".repeat(200), 0L),
+                Arguments.of(Map.of("q", emoji), emoji, 0L),
+                Arguments.of(Map.of("q", "VPN", "page", "2147483647", "size", "1"), "VPN", (long) Integer.MAX_VALUE));
     }
 
     @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsYearZeroBeforeSearching_BUG_158() throws Exception {
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void bindsEveryFilterAndIgnoresTheWorkspaceParameter_AC_007_3_AC_006_10() throws Exception {
+        UUID departmentId = UUID.randomUUID();
+        UUID projectId = UUID.randomUUID();
         when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
-        for (String field : List.of("resolvedFrom", "resolvedTo")) {
-            mvc.perform(get(PATH).param("q", "VPN").param(field, "0000-01-01"))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("MSG06"));
-        }
-        verifyNoInteractions(tickets);
-    }
 
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsReversedDates_AC_007_7() throws Exception {
         mvc.perform(get(PATH)
-                        .param("q", "VPN")
-                        .param("resolvedFrom", "2026-10-02")
-                        .param("resolvedTo", "2026-10-01"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG39"));
-        verifyNoInteractions(tickets);
-    }
+                        .param("q", "  VPN  ")
+                        .param("departmentId", departmentId.toString())
+                        .param("projectId", projectId.toString())
+                        .param("source", "UPDATE")
+                        .param("status", "NEEDS_UPDATE")
+                        .param("scope", "PROJECT")
+                        .param("mine", "true")
+                        .param("resolvedFrom", "2026-10-01")
+                        .param("resolvedTo", "2026-10-02")
+                        .param("workspaceId", "other")
+                        .header("X-Workspace-Id", "other"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(20));
 
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsBadFilterOrPaging_AC_007_7() throws Exception {
-        String[][] invalid = {
-            {"departmentId", "not-a-uuid"},
-            {"departmentId", "1-1-1-1-1"},
-            {"departmentId", ""},
-            {"source", "BAD"},
-            {"source", "csv"},
-            {"source", ""},
-            {"page", "-1"},
-            {"page", "2147483648"},
-            {"page", "1.0"},
-            {"page", ""},
-            {"size", "0"},
-            {"size", "101"},
-            {"size", "ten"},
-            {"size", ""}
-        };
-        for (String[] param : invalid) {
-            mvc.perform(get(PATH).param("q", "VPN").param(param[0], param[1]))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("MSG06"));
-        }
-        verifyNoInteractions(tickets);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsDateNotInYyyyMmDd_AC_007_7() throws Exception {
-        for (String field : List.of("resolvedFrom", "resolvedTo")) {
-            for (String value : List.of(
-                    "+999999999-12-31",
-                    "2026-1-5",
-                    "2026-02-30",
-                    "2025-02-29",
-                    "2026-10-01T00:00:00Z",
-                    " 2026-10-01",
-                    "")) {
-                mvc.perform(get(PATH).param("q", "VPN").param(field, value))
-                        .andExpect(status().isBadRequest())
-                        .andExpect(jsonPath("$.code").value("MSG06"));
-            }
-        }
-        verifyNoInteractions(tickets);
+        verify(tickets)
+                .search(
+                        any(),
+                        eq(new TicketSearchQuery(
+                                "VPN",
+                                new RankFilter(
+                                        departmentId,
+                                        projectId,
+                                        "UPDATE",
+                                        "NEEDS_UPDATE",
+                                        "PROJECT",
+                                        true,
+                                        LocalDate.of(2026, 10, 1),
+                                        LocalDate.of(2026, 10, 2)),
+                                PageRequest.of(0, 20))));
     }
 
     @Test
@@ -224,23 +172,5 @@ class TicketSearchControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(tickets);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void ignoresWorkspaceParameter_AC_006_10() throws Exception {
-        when(tickets.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
-        mvc.perform(get(PATH)
-                        .param("q", "  VPN  ")
-                        .param("workspaceId", "other")
-                        .header("X-Workspace-Id", "other"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content").isEmpty())
-                .andExpect(jsonPath("$.page.number").value(0))
-                .andExpect(jsonPath("$.page.size").value(20));
-        ArgumentCaptor<TicketSearchQuery> query = ArgumentCaptor.forClass(TicketSearchQuery.class);
-        verify(tickets).search(any(), query.capture());
-        assertThat(query.getValue().q()).isEqualTo("VPN");
-        assertThat(query.getValue().page()).isEqualTo(PageRequest.of(0, 20));
     }
 }

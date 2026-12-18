@@ -74,11 +74,6 @@ public class IssueCreatedServiceImpl implements IssueCreatedService {
     }
 
     private void record(IssueCreatedPayload payload) {
-        // Its reporter already asked T-Solve on the Ask T-Solve page: no second answer as a comment (AC-011.8).
-        if (payload.hasLabel(ASKED_LABEL)) {
-            log.info("Issue created from Ask T-Solve, not suggested: {}", payload.issueKey());
-            return;
-        }
         Optional<UUID> projectId = projectService.findActivePublicIdByJiraProjectKey(payload.projectKey());
         if (projectId.isEmpty()) {
             log.info("Issue created outside T-Solve Projects: {} {}", payload.issueKey(), payload.projectKey());
@@ -90,7 +85,10 @@ public class IssueCreatedServiceImpl implements IssueCreatedService {
                 payload.issueKey(),
                 payload.summary(),
                 AdfTextExtractor.toText(payload.description()),
-                Instant.now());
+                Instant.now(),
+                // Its reporter already asked T-Solve on the Ask T-Solve page: suggested like any other issue, so
+                // duplicate detection still runs, but never answered with a comment (AC-011.8, AC-016.2).
+                payload.hasLabel(ASKED_LABEL));
         SuggestionResult saved;
         try {
             saved = suggestionResultRepository.saveAndFlush(result);
@@ -102,7 +100,7 @@ public class IssueCreatedServiceImpl implements IssueCreatedService {
             log.info("Issue created already recorded: {}", payload.issueKey());
             return;
         }
-        // An issue created by the web app Chatbot (tsolve-chatbot) is suggested like any other (AC-011.8).
+        // An issue created by the web app Chatbot (tsolve-chatbot) or from Ask T-Solve is suggested too (AC-011.8).
         suggestionJobQueue.enqueue(new SuggestionJobRequest(saved.getId(), payload.issueKey()));
     }
 

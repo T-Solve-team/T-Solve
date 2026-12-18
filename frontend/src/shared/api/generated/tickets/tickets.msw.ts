@@ -11,8 +11,18 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
-import { TicketSource, TicketStatus } from '../model';
-import type { TicketSummaryPage } from '../model';
+import { SolutionScope, TicketSource, TicketStatus } from '../model';
+import type {
+  SolutionFilterOptions,
+  TicketDraftRequest,
+  TicketReportRequest,
+  TicketSummaryPage,
+  TicketVersionCreated,
+} from '../model';
+
+export const getStartSolutionUpdateResponseMock = (
+  overrideResponse: Partial<Extract<TicketVersionCreated, object>> = {},
+): TicketVersionCreated => ({ ticketId: faker.string.uuid(), ...overrideResponse });
 
 export const getGetTicketsResponseMock = (
   overrideResponse: Partial<Extract<TicketSummaryPage, object>> = {},
@@ -32,6 +42,9 @@ export const getGetTicketsResponseMock = (
       },
       source: faker.helpers.arrayElement(Object.values(TicketSource)),
       status: faker.helpers.arrayElement(Object.values(TicketStatus)),
+      solutionScope: faker.helpers.arrayElement(Object.values(SolutionScope)),
+      helpfulRate: faker.helpers.arrayElement([faker.number.int({ min: 0, max: 100 }), null]),
+      ratingCount: faker.number.int({ min: 0 }),
       reviewDueDate: faker.helpers.arrayElement([
         faker.date.past().toISOString().slice(0, 19) + 'Z',
         null,
@@ -47,6 +60,130 @@ export const getGetTicketsResponseMock = (
   },
   ...overrideResponse,
 });
+
+export const getGetSolutionFilterOptionsResponseMock = (
+  overrideResponse: Partial<Extract<SolutionFilterOptions, object>> = {},
+): SolutionFilterOptions => ({
+  projects: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      projectId: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
+  departments: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      departmentId: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    }),
+  ),
+  ...overrideResponse,
+});
+
+export const getReportTicketOutdatedMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ ticketId: string }, TicketReportRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ ticketId: string }, TicketReportRequest>(
+    '*/api/v1/tickets/:ticketId/reports',
+    async (
+      info: Parameters<HttpResponseResolver<{ ticketId: string }, TicketReportRequest>>[0],
+    ) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 201 });
+    },
+    options,
+  );
+};
+
+export const getStartSolutionUpdateMockHandler = (
+  overrideResponse?:
+    | TicketVersionCreated
+    | ((
+        info: Parameters<HttpResponseResolver<{ ticketId: string }>>[0],
+      ) => Promise<TicketVersionCreated> | TicketVersionCreated),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ ticketId: string }>(
+    '*/api/v1/tickets/:ticketId/versions',
+    async (info: Parameters<HttpResponseResolver<{ ticketId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartSolutionUpdateResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getSaveSolutionUpdateDraftMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ ticketId: string }, TicketDraftRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put<{ ticketId: string }, TicketDraftRequest>(
+    '*/api/v1/tickets/:ticketId/draft',
+    async (info: Parameters<HttpResponseResolver<{ ticketId: string }, TicketDraftRequest>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getAbandonSolutionUpdateDraftMockHandler = (
+  overrideResponse?:
+    | void
+    | ((info: Parameters<HttpResponseResolver<{ ticketId: string }>>[0]) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete<{ ticketId: string }>(
+    '*/api/v1/tickets/:ticketId/draft',
+    async (info: Parameters<HttpResponseResolver<{ ticketId: string }>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getSubmitSolutionUpdateDraftMockHandler = (
+  overrideResponse?:
+    | void
+    | ((info: Parameters<HttpResponseResolver<{ ticketId: string }>>[0]) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ ticketId: string }>(
+    '*/api/v1/tickets/:ticketId/submit',
+    async (info: Parameters<HttpResponseResolver<{ ticketId: string }>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
 
 export const getGetTicketsMockHandler = (
   overrideResponse?:
@@ -71,4 +208,36 @@ export const getGetTicketsMockHandler = (
     options,
   );
 };
-export const getTicketsMock = () => [getGetTicketsMockHandler()];
+
+export const getGetSolutionFilterOptionsMockHandler = (
+  overrideResponse?:
+    | SolutionFilterOptions
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<SolutionFilterOptions> | SolutionFilterOptions),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/tickets/filter-options',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSolutionFilterOptionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+export const getTicketsMock = () => [
+  getReportTicketOutdatedMockHandler(),
+  getStartSolutionUpdateMockHandler(),
+  getSaveSolutionUpdateDraftMockHandler(),
+  getAbandonSolutionUpdateDraftMockHandler(),
+  getSubmitSolutionUpdateDraftMockHandler(),
+  getGetTicketsMockHandler(),
+  getGetSolutionFilterOptionsMockHandler(),
+];

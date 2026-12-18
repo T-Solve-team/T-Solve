@@ -13,7 +13,22 @@ class ChatbotRetrievalTest {
     private final ChatbotRetrieval retrieval = new ChatbotRetrieval();
 
     private static RetrievedSolution ticket(String symptoms, String rootCause, String steps, double similarity) {
-        return new RetrievedSolution(UUID.randomUUID(), symptoms, rootCause, steps, null, null, similarity);
+        return new RetrievedSolution(
+                UUID.randomUUID(), symptoms, rootCause, steps, null, null, "PUBLISHED", similarity);
+    }
+
+    @Test
+    void ranksNeedsUpdateSolutionsBySimilarityLikePublished_AC_019_1() {
+        var needsUpdate = new RetrievedSolution(
+                UUID.randomUUID(), "Old symptom", "Cause A", "Steps A", null, null, "NEEDS_UPDATE", 0.92);
+        var published = ticket("New symptom", "Cause B", "Steps B", 0.85);
+        var wiki = new WikiPassage(UUID.randomUUID(), "Guide", "Text", 0.88);
+
+        var kept = retrieval.rank(List.of(published, needsUpdate), List.of(wiki), 5);
+
+        assertThat(kept)
+                .extracting(ChatbotSource::id)
+                .containsExactly(needsUpdate.ticketId(), wiki.wikiDocumentId(), published.ticketId());
     }
 
     @Test

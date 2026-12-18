@@ -12,6 +12,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import vn.tsolve.review.dto.ReviewExpiryJobRequest;
+import vn.tsolve.review.service.ReviewDeadlineNotifier;
+import vn.tsolve.review.service.ReviewDeadlineService;
 import vn.tsolve.review.service.ReviewExpiryService;
 import vn.tsolve.worker.config.JobRunrRuntime;
 import vn.tsolve.worker.service.TenantExecutionService;
@@ -27,6 +29,8 @@ public class ReviewExpiryJobHandler implements JobRequestHandler<ReviewExpiryJob
     private final WorkerTenantService tenants;
     private final TenantExecutionService execution;
     private final ReviewExpiryService expiry;
+    private final ReviewDeadlineService deadlines;
+    private final ReviewDeadlineNotifier notifier;
     private final JobRunrRuntime runtime;
     private final Clock clock;
 
@@ -34,11 +38,15 @@ public class ReviewExpiryJobHandler implements JobRequestHandler<ReviewExpiryJob
             WorkerTenantService tenants,
             TenantExecutionService execution,
             ReviewExpiryService expiry,
+            ReviewDeadlineService deadlines,
+            ReviewDeadlineNotifier notifier,
             JobRunrRuntime runtime,
             Clock clock) {
         this.tenants = tenants;
         this.execution = execution;
         this.expiry = expiry;
+        this.deadlines = deadlines;
+        this.notifier = notifier;
         this.runtime = runtime;
         this.clock = clock;
     }
@@ -54,6 +62,8 @@ public class ReviewExpiryJobHandler implements JobRequestHandler<ReviewExpiryJob
         try {
             LocalDate today = LocalDate.now(clock.withZone(ZONE));
             execution.runInTenant(workspace, () -> expiry.expireOverdue(today));
+            // The expiry transaction has committed; nothing below can undo it or make the job retry it (AC-020.5).
+            notifyDeadlineNear(workspace, today);
         } catch (RuntimeException failure) {
             log.warn(
                     "JOB-02 attempt {} failed in Workspace {} with {}",
@@ -71,6 +81,27 @@ public class ReviewExpiryJobHandler implements JobRequestHandler<ReviewExpiryJob
                         workspace,
                         request.attempt());
             }
+        }
+    }
+
+    private void notifyDeadlineNear(UUID workspace, LocalDate today) {
+        try {
+            execution.runInTenant(workspace, () -> deadlines.deadlineNear(today).forEach(ticket -> {
+                try {
+                    notifier.deadlineNear(ticket);
+                } catch (RuntimeException failure) {
+                    // The Ticket UUID and the exception class only: no reason, title or address (AC-020.5).
+                    log.warn(
+                            "JOB-02 deadline notification failed for ticket {} ({})",
+                            ticket.ticketId(),
+                            failure.getClass().getSimpleName());
+                }
+            }));
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "JOB-02 deadline notices failed in Workspace {} ({})",
+                    workspace,
+                    failure.getClass().getSimpleName());
         }
     }
 }

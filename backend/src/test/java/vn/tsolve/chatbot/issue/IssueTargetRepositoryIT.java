@@ -90,17 +90,23 @@ class IssueTargetRepositoryIT {
     }
 
     @Test
-    void offersExactlyActiveDepartmentsWithActiveDefaultProjectsByName_AC_010_2() {
+    void offersExactlyActiveDepartmentsWithActiveDefaultProjectsByName_AC_010_2_BUG_511() {
         long zulu = department("Zulu", "ACTIVE", "ACTIVE", true);
         long alpha = department("Alpha", "ACTIVE", "ACTIVE", true);
         department("Inactive department", "INACTIVE", "ACTIVE", true);
-        department("Inactive project", "ACTIVE", "INACTIVE", true);
+        department("Removed project", "ACTIVE", "REMOVED", true);
         department("No default", "ACTIVE", "ACTIVE", false);
         assertThat(targets.offeredDepartments())
                 .containsExactly(
                         new IssueTarget(alpha, "Alpha", "KEY" + alpha), new IssueTarget(zulu, "Zulu", "KEY" + zulu));
-        jdbc.update("UPDATE project SET status = 'INACTIVE'");
-        assertThat(targets.offeredDepartments()).isEmpty();
+        var before = snapshot();
+        jdbc.update("UPDATE project SET status = 'REMOVED' WHERE department_id IN (?, ?)", alpha, zulu);
+        try {
+            assertThat(targets.offeredDepartments()).isEmpty();
+        } finally {
+            jdbc.update("UPDATE project SET status = 'ACTIVE' WHERE department_id IN (?, ?)", alpha, zulu);
+        }
+        assertThat(snapshot()).isEqualTo(before);
     }
 
     @Test

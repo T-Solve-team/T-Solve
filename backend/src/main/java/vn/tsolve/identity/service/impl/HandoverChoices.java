@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import vn.tsolve.common.exception.FieldMessageCodeException;
-import vn.tsolve.identity.dto.UserHandoverOptionsResponse.ProjectOption;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse.SpaceOption;
 
 final class HandoverChoices {
@@ -34,17 +33,6 @@ final class HandoverChoices {
         return spaces.stream()
                 .filter(option -> ids.contains(option.space().spaceId()))
                 .toList();
-    }
-
-    static boolean matchesProjects(List<ProjectOption> options, List<Choice> choices) {
-        return choices.size() == options.size()
-                && distinct(choices)
-                && options.stream().allMatch(option -> choices.stream()
-                        .anyMatch(choice ->
-                                option.project().projectId().toString().equals(choice.id())
-                                        && option.recipients().stream()
-                                                .anyMatch(user ->
-                                                        user.id().toString().equals(choice.recipientId()))));
     }
 
     static boolean matchesSpaces(List<SpaceOption> options, List<Choice> choices) {

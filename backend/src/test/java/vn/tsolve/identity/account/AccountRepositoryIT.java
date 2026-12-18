@@ -66,6 +66,36 @@ class AccountRepositoryIT {
     }
 
     @Test
+    @DisplayName("AC-001.81 counts only last sign-ins inside the rolling window, whatever the status")
+    void countsOnlyLastSignInsInRollingWindow_AC_001_81() {
+        Instant cutoff = Instant.parse("2026-12-07T10:00:00Z");
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "INSERT INTO app_user(email, full_name, status, created_at, last_sign_in_at) VALUES "
+                                + "('in@window.test','A','ACTIVE',now(),?),"
+                                + "('edge@window.test','B','ACTIVE',now(),?),"
+                                + "('gone@window.test','C','DEACTIVATED',now(),?),"
+                                + "('old@window.test','D','ACTIVE',now(),?),"
+                                + "('never@window.test','E','ACTIVE',now(),null)",
+                        java.sql.Timestamp.from(cutoff.plusSeconds(3600)),
+                        java.sql.Timestamp.from(cutoff),
+                        java.sql.Timestamp.from(cutoff.plusSeconds(60)),
+                        java.sql.Timestamp.from(cutoff.minusSeconds(1)));
+        TwoTenantDatabases.tenantB()
+                .update(
+                        "INSERT INTO app_user(email, full_name, status, created_at, last_sign_in_at) VALUES "
+                                + "('other@window.test','F','ACTIVE',now(),?)",
+                        java.sql.Timestamp.from(cutoff.plusSeconds(10)));
+
+        assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> accounts.countSignedInSince(cutoff)))
+                .isEqualTo(3);
+        assertThat(scope.runIn(TwoTenantDatabases.BETA, () -> accounts.countSignedInSince(cutoff)))
+                .isEqualTo(1);
+        assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> accounts.countSignedInSince(cutoff.plusSeconds(7200))))
+                .isZero();
+    }
+
+    @Test
     @DisplayName("AC-001.12 sign-in finds a stored lower-case email whatever the case asked")
     void findsAStoredLowerCaseEmailWhateverTheCaseAsked_AC_001_12() {
         scope.runIn(TwoTenantDatabases.ACME, () -> accounts.save(account("Lan.Tran@ACME.Example")));
@@ -115,7 +145,10 @@ class AccountRepositoryIT {
                         "last_sign_in_at",
                         "created_at",
                         "department_id",
-                        "keycloak_sub");
+                        "keycloak_sub",
+                        "source",
+                        "deactivation_reason",
+                        "department_conflict");
         assertThat(db.queryForObject(
                         "SELECT data_type FROM information_schema.columns"
                                 + " WHERE table_name = 'app_user' AND column_name = 'id'",
@@ -205,6 +238,29 @@ class AccountRepositoryIT {
                 .isEqualTo(firstAt);
         assertThat(db.queryForObject("SELECT last_sign_in_at FROM app_user", Instant.class))
                 .isAfterOrEqualTo(lastAt);
+    }
+
+    @Test
+    void recordsSignInWithoutOverwritingJiraName_AC_001_16() {
+        Account account = scope.runIn(TwoTenantDatabases.ACME, () -> accounts.save(account("jira@acme.example")));
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+
+        // The repository must use the source in the database if Jira takes ownership after the Account was read.
+        db.update("UPDATE app_user SET source = 'JIRA', full_name = 'Jira Name' WHERE id = ?", account.getId());
+        Instant first = Instant.parse("2026-01-01T00:00:00Z");
+        Integer updated = scope.runIn(TwoTenantDatabases.ACME, () -> new TransactionTemplate(transactions)
+                .execute(tx -> accounts.recordSignIn(account.getId(), "Google Name", first)));
+        assertThat(updated).isEqualTo(1);
+
+        AccountSignInService.Result result = scope.runIn(
+                TwoTenantDatabases.ACME, () -> signInService.signIn("jira-sub", account.getEmail(), "New Google Name"));
+        Account signedIn = scope.runIn(TwoTenantDatabases.ACME, () -> accounts.findById(account.getId())
+                .orElseThrow());
+        assertThat(result.status()).isEqualTo(AccountSignInService.Status.SIGNED_IN);
+        assertThat(signedIn.getKeycloakSub()).isEqualTo("jira-sub");
+        assertThat(signedIn.getFullName()).isEqualTo("Jira Name");
+        assertThat(signedIn.getFirstSignInAt()).isEqualTo(first);
+        assertThat(signedIn.getLastSignInAt()).isAfter(first);
     }
 
     @Test

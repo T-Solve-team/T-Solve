@@ -63,6 +63,10 @@ class ReviewDecisionApiIT {
     @org.springframework.boot.test.mock.mockito.MockBean
     private vn.tsolve.common.audit.AuditService audit;
 
+    // The decision cutover (N3): a committed Reject or Request Changes calls the notification port.
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private vn.tsolve.notification.service.NotificationService notifications;
+
     static final String MANAGER_ID = "f4b304e6-d813-4e47-9b6c-69b7d61cc6cb";
     private static final UUID MANAGER = UUID.fromString(MANAGER_ID);
     private static final UUID MANAGED_PROJECT = new UUID(0x135, 10);
@@ -168,6 +172,11 @@ class ReviewDecisionApiIT {
                 .update(
                         "insert into app_user (id, email, status, created_at) values (?, 'review-manager@example.test', 'ACTIVE', now())",
                         MANAGER);
+        // Ticket Detail needs the global role too, not only the membership row (BUG-442)
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "insert into user_role(user_id, role, assigned_at) values (?, 'PROJECT_MANAGER', now())",
+                        MANAGER);
         var own = TwoTenantDatabases.tenantA();
         Long department = own.queryForObject(
                 "insert into department(name, public_id) values ('Review decision IT', ?) returning department_id",
@@ -178,6 +187,11 @@ class ReviewDecisionApiIT {
                     "insert into project(department_id, jira_project_key, public_id) values (?, ?, ?)",
                     department,
                     "RD-" + project.getLeastSignificantBits(),
+                    project);
+            // Ticket Detail reads a non-Published ticket's Project Manager from project_membership (AC-008.2)
+            own.update(
+                    "insert into project_membership(user_id, project_id, role_in_project) values (?, ?, 'PROJECT_MANAGER')",
+                    MANAGER,
                     project);
         }
         for (JdbcTemplate db : List.of(TwoTenantDatabases.tenantA(), TwoTenantDatabases.tenantB())) {
@@ -315,6 +329,17 @@ class ReviewDecisionApiIT {
                 OTHER_WRITER);
         inAcme("request-changes", body(ticket, ",\"comment\":\"Explain the workaround\""))
                 .andExpect(status().isOk());
+        org.mockito.Mockito.verify(notifications)
+                .notify(
+                        org.mockito.ArgumentMatchers.eq(java.util.Set.of(WRITER)),
+                        org.mockito.ArgumentMatchers.eq(
+                                vn.tsolve.notification.dto.NotificationType.SOLUTION_CHANGES_REQUESTED),
+                        org.mockito.ArgumentMatchers.argThat(
+                                target -> target.targetId().equals(ticket.toString())
+                                        && "OPS-301".equals(target.key())
+                                        && "OPS-301".equals(target.jiraIssueKey())),
+                        org.mockito.ArgumentMatchers.eq("Explain the workaround"),
+                        org.mockito.ArgumentMatchers.anyString());
 
         jiraFeedback("acme-jira", "jira-writer", "OPS-301")
                 .andExpect(status().isOk())
@@ -374,6 +399,14 @@ class ReviewDecisionApiIT {
         UUID ticket = pending(own, MANAGED_PROJECT);
         own.update("update ticket set source_ticket_id = 'OPS-313', writer_id = ? where ticket_id = ?", WRITER, ticket);
         inAcme("reject", body(ticket, ",\"reason\":\"Wrong root cause\"")).andExpect(status().isOk());
+        org.mockito.Mockito.verify(notifications)
+                .notify(
+                        org.mockito.ArgumentMatchers.eq(java.util.Set.of(WRITER)),
+                        org.mockito.ArgumentMatchers.eq(vn.tsolve.notification.dto.NotificationType.SOLUTION_REJECTED),
+                        org.mockito.ArgumentMatchers.argThat(target ->
+                                target.targetId().equals(ticket.toString()) && "OPS-313".equals(target.jiraIssueKey())),
+                        org.mockito.ArgumentMatchers.eq("Wrong root cause"),
+                        org.mockito.ArgumentMatchers.anyString());
 
         jiraFeedback("acme-jira", "jira-writer", "OPS-313")
                 .andExpect(status().isOk())

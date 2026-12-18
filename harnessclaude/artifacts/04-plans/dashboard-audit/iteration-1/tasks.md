@@ -1,7 +1,7 @@
 ---
 module: dashboard-audit
 date: 2026-10-31
-total_tasks: 8
+total_tasks: 11
 owner: Dev
 ---
 
@@ -179,4 +179,117 @@ Department scope counts a question by its asker's Department or, without an aske
 `project_id`. The query joins `app_user` and `project` with outer joins and uses the first Department found.
 **Files:** Modify `backend/src/main/java/vn/tsolve/analytics/repository/DashboardRepository.java`; test the query in the
 dashboard repository IT (CI).
+**Estimated size:** small
+
+---
+
+## Task 10: Knowledge source change audit action (KAN-499)
+
+**Story:** STORY-002
+**Feature:** knowledge-source-audit-action
+**Description:** AC-002.16: `AuditAction` gains `KNOWLEDGE_SOURCE_CHANGE`; a new changeset replaces the
+`ck_audit_log_entry_action` constraint with the same list plus `KNOWLEDGE_SOURCE_CHANGE`; the contract's `AuditAction`
+enum and the Audit Log action filter label "Knowledge source change" follow. The target type `WIKI_SPACE` needs no
+change: `target_type` is a `VARCHAR` with no constraint. The Workspace time zone of AC-004.2/004.3 waits for tracker's
+`WorkingHours`; its default stays `Asia/Ho_Chi_Minh`, so the dashboard keeps its current zone until then.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`
+- Create: `backend/src/main/resources/db/changelog/changes/060-audit-knowledge-source-change.sql`
+- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`
+- Modify: `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/model/auditAction.ts` (generated)
+- Modify: `frontend/src/features/audit-log/hooks/audit-filters.ts`
+- Test: `backend/src/test/java/vn/tsolve/analytics/AuditLogEntryIT.java` (AC-002.16: a `KNOWLEDGE_SOURCE_CHANGE`
+  entry with target type `WIKI_SPACE` is stored), `frontend/src/features/audit-log/hooks/audit-filters.test.ts`
+  (AC-002.16 label)
+**Covers:** AC-002.16
+**Dependencies:** approved spec
+**Estimated size:** small
+
+## Task 11: `TenantAuditLog` for the Workspace restore (KAN-531)
+
+**Story:** STORY-002
+**Feature:** tenant-audit-log
+**Description:** AC-002.12–AC-002.15 (platform WP-11), master design "Change 2026-12-09 — KAN-531". Create the port
+`vn.tsolve.platform.service.TenantAuditLog` (`void record(String action, String actor, Map<String, Object> detail)`,
+user decision A). `TenantAuditLogImpl` (`@Service`, no `@Profile`): checks (bound Workspace, `AuditAction` name,
+non-blank actor, JSON-serialisable detail) then one INSERT into `audit_log_entry` in its own `REQUIRES_NEW`
+transaction — `actor_id` null, `actor_email` the actor, target type `WORKSPACE`, target id the bound Workspace id,
+`details` the detail, `created_at` now UTC. `AuditAction.WORKSPACE_RESTORED`; a changeset replacing
+`ck_audit_log_entry_action` with the current list plus `WORKSPACE_RESTORED`; the contract enum and the filter label
+"Workspace restored". Test-first, test names with the AC ids; edge cases 39–44.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/TenantAuditLog.java`,
+  `backend/src/main/java/vn/tsolve/common/audit/impl/TenantAuditLogImpl.java`
+- Create: `backend/src/main/resources/db/changelog/changes/NNN-audit-workspace-restored.sql` (next free number at merge)
+- Modify: `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`,
+  `backend/src/main/resources/db/changelog/db.changelog-master.xml`
+- Modify: `frontend/openapi/tsolve-api.yaml`; generate only: `frontend/src/shared/api/generated/**`
+- Modify: `frontend/src/features/audit-log/hooks/audit-filters.ts`
+- Test: `backend/src/test/java/vn/tsolve/analytics/TenantAuditLogImplTest.java` (AC-002.13: edge cases 39–41),
+  `backend/src/test/java/vn/tsolve/analytics/TenantAuditLogIT.java` (AC-002.12, AC-002.14: row columns, own
+  transaction, two Workspaces, constraint accepts `WORKSPACE_RESTORED`; AC-002.15: the bean in a context with the
+  `ops` profile), `frontend/src/features/audit-log/hooks/audit-filters.test.ts` (AC-002.14 label)
+**Covers:** AC-002.12, AC-002.13, AC-002.14, AC-002.15
+**Dependencies:** approved spec; `TenantContext.runIn` and the routing data source (on `main`). Platform Task 35 then
+calls the port.
+**Estimated size:** small
+**Verification:** `sdd.ts trace dashboard-audit`; in `backend/`, `mvn verify`; in `frontend/`, format:check, lint,
+typecheck, test, build, `generate:api` with no diff. Report before committing.
+
+## Task 12: Issue Assist, Chatbot and Knowledge figures on the dashboard endpoint (KAN-549)
+
+**Story:** STORY-006
+**Feature:** issue-assist-figures
+**Jira:** KAN-549 · branch `feat/KAN-549-dashboard-audit-issue-assist-figures`
+**Description:** AC-006.1–AC-006.21, master design "Change 2026-12-11 — KAN-549". Contract first
+(`KnowledgeDashboard` groups, `Rate`), then the service and repository reads, ports with stand-ins.
+**Files:** `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/**` (generated),
+`backend/src/main/java/vn/tsolve/analytics/**`; tests in `backend/src/test/java/vn/tsolve/analytics/**`.
+**Test:** unit tests per AC id (`_AC_006_n`); one IT for the SQL reads over real tables.
+**Covers:** AC-006.1–AC-006.21
+**Dependencies:** none (stand-ins for missing ports)
+**Estimated size:** large
+
+## Task 13: Nightly read model of Jira Issues and Chatbot deflection (KAN-549)
+
+**Story:** STORY-007
+**Feature:** dashboard-read-model
+**Jira:** KAN-549 · same branch
+**Description:** AC-007.1–AC-007.10: changeset for the three read-model tables, `TrackerIssueHistory` port with a
+failing stand-in, the nightly tenant job on `worker`, the daily deflection count.
+**Files:** `backend/src/main/resources/db/changelog/**`, `backend/src/main/java/vn/tsolve/analytics/**`; tests.
+**Test:** unit tests per AC id; one IT (shared container) for a run that stores Issues and day counts, and a failed
+Project keeping its rows.
+**Covers:** AC-007.1–AC-007.10
+**Dependencies:** Task 12 (shared read model types)
+**Estimated size:** medium
+
+## Task 14: Show the redesign figures with their formulas (KAN-549)
+
+**Story:** STORY-008
+**Feature:** dashboard-formulas-ui
+**Jira:** KAN-549 · same branch
+**Description:** AC-008.1–AC-008.11 in `features/knowledge-dashboard`, layout from variant C (chosen by the user on 2026-12-11): the four outcomes as one stacked bar, baseline-vs-now MTTR bars with hours saved as the headline, numerator ÷ denominator always visible, and the formula list in a collapse under each card — `harnessclaude/artifacts/assets/dashboard-audit/issue-assist-figures-variants.html#C`, built only from the T-Solve theme tokens and `shared/ui` cards.
+**Files:** `frontend/src/features/knowledge-dashboard/**` (components, hooks, catalog, mocks, tests).
+**Test:** component tests named with the AC ids.
+**Covers:** AC-008.1–AC-008.11
+**Dependencies:** Task 12 (contract)
+**Estimated size:** medium
+
+## Task 15: Count the review decisions of Update tickets as Solution outcomes (BUG-460, KAN-547)
+
+**Story:** STORY-004
+**Feature:** outcomes-update-source
+**Jira:** KAN-547 · branch `fix/KAN-547-dashboard-update-outcomes`
+**Description:** AC-004.8 (reworded 2026-12-16). In `DashboardRepository.findOutcomeCounts` the decisions part counts
+the APPROVED, REJECTED and CHANGES_REQUESTED decisions on tickets of source `SOLUTION_FORM` or `UPDATE` (the reviewed
+sources, `TicketSource.isReviewed`), and the imports part counts as approved by `created_at` only tickets of source
+`JIRA_IMPORT`, `CSV` or `MANUAL`. Nothing else changes: per-day and per-Project rows, the approval rate and the
+current Pending review and Expired counts stay as they are.
+**Files:** `backend/src/main/java/vn/tsolve/analytics/repository/DashboardRepository.java`
+**Test:** `backend/src/test/java/vn/tsolve/analytics/DashboardOutcomesIT.java`: a v2 Ticket of source UPDATE rejected in
+the period counts one REJECTED on the review day and no APPROVED on its creation day
+(`countsReviewDecisionsOfUpdateTicketsAndNoImport_AC_004_8_BUG_460`); the existing AC-004.8 tests keep passing.
+**Covers:** AC-004.8
+**Dependencies:** none
 **Estimated size:** small

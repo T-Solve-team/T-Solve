@@ -3,14 +3,14 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { featureRoutes } from './feature-routes';
 
-const CONSOLE = { level: 1, name: 'Platform Console' } as const;
+const CONSOLE = { level: 1, name: 'Overview' } as const;
 const NOT_FOUND = 'This page does not exist.';
 
 /** The first findBy also loads a lazy module: give it more time (guideline 10 §6). */
 const slow = { timeout: 5000 };
 
 describe('route tree by host', () => {
-  it('AC-013.3 shows the Platform Console placeholder at / on the Platform Console host', async () => {
+  it('AC-013.3 shows the Platform Console home at / on the Platform Console host', async () => {
     const { router } = renderApp('/', { host: 'admin.localhost', role: null });
     expect(await screen.findByRole('heading', CONSOLE, slow)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
@@ -19,8 +19,8 @@ describe('route tree by host', () => {
   it('AC-013.1 gives the Platform Console host no Workspace screen, menu or landing page', async () => {
     const { router } = renderApp('/', { host: 'admin.tsolve.io.vn', role: 'ADMIN' });
     expect(await screen.findByRole('heading', CONSOLE, slow)).toBeInTheDocument();
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('menu', { name: 'Main menu' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: 'Console menu' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
   });
 
@@ -43,9 +43,10 @@ describe('route tree by host', () => {
   it('AC-013.2 uses the Workspace routes on a Workspace host and shows no Console screen', async () => {
     const { router } = renderApp('/', { host: 'acme.localhost', role: 'PROJECT_MANAGER' });
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Review Queue' }, slow),
+      await screen.findByRole('heading', { level: 1, name: 'Review' }, slow),
     ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/review-queue');
+    expect(router.state.location.pathname).toBe('/review');
+    expect(router.state.location.search).toBe('?tab=queue');
     expect(screen.queryByRole('heading', CONSOLE)).not.toBeInTheDocument();
   });
 
@@ -61,7 +62,7 @@ describe('route tree by host', () => {
     expect(featureRoutes.map((route) => route.title)).not.toContain('Platform Console');
     expect(featureRoutes.map((route) => route.path)).not.toContain('/platform-console');
     renderApp('/', { host: 'acme.localhost', role: 'PROJECT_MANAGER' });
-    await screen.findByRole('heading', { level: 1, name: 'Review Queue' }, slow);
+    await screen.findByRole('heading', { level: 1, name: 'Review' }, slow);
     expect(screen.queryByText('Platform Console')).not.toBeInTheDocument();
   });
 

@@ -23,6 +23,7 @@ import vn.tsolve.common.exception.BusinessRuleException;
 class TicketStatusTest {
 
     private static final Set<String> ALLOWED = Set.of(
+            "DRAFT>PENDING_REVIEW",
             "PENDING_REVIEW>PUBLISHED",
             "PENDING_REVIEW>REJECTED",
             "PENDING_REVIEW>CHANGES_REQUESTED",
@@ -31,7 +32,11 @@ class TicketStatusTest {
             "CHANGES_REQUESTED>EXPIRED",
             "EXPIRED>PENDING_REVIEW",
             "PUBLISHED>UNPUBLISHED",
-            "UNPUBLISHED>PUBLISHED");
+            "PUBLISHED>NEEDS_UPDATE",
+            "NEEDS_UPDATE>PUBLISHED",
+            "NEEDS_UPDATE>UNPUBLISHED",
+            "UNPUBLISHED>PUBLISHED",
+            "UNPUBLISHED>NEEDS_UPDATE");
 
     static Stream<Arguments> allPairs() {
         return Arrays.stream(TicketStatus.values())

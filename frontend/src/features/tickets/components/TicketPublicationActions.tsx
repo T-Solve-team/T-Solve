@@ -8,12 +8,29 @@ import {
   useGetReviewTicketDetail,
   useRepublishTickets,
   useUnpublishTickets,
+  type ReviewTicketDetail,
+  type TicketStatus,
 } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { showMessage } from '@/shared/messages';
 import { ConfirmDialog } from '@/shared/ui';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const OPEN_VERSION_STATUSES: readonly TicketStatus[] = [
+  'DRAFT',
+  'PENDING_REVIEW',
+  'CHANGES_REQUESTED',
+  'EXPIRED',
+];
+
+/** A newer visible version that is still open: the backend refuses Re-publish then (ticket-repository AC-009.2). */
+function hasOpenNewerVersion(ticket: ReviewTicketDetail): boolean {
+  const current = ticket.version ?? 1;
+  return (ticket.versions ?? []).some(
+    (entry) => entry.version > current && OPEN_VERSION_STATUSES.includes(entry.status),
+  );
+}
 
 /**
  * Unpublish / Re-publish of Ticket Detail (SRS 5.5, UC-25): only for the Project Manager of the ticket's Project.
@@ -53,6 +70,8 @@ export function TicketPublicationActions({ ticketId }: { ticketId: string }) {
     !ticket ||
     detail.isError ||
     (ticket.status !== 'PUBLISHED' && ticket.status !== 'UNPUBLISHED') ||
+    (ticket.status === 'UNPUBLISHED' &&
+      (Boolean(ticket.replacedByTicketId) || hasOpenNewerVersion(ticket))) ||
     !hasRole('PROJECT_MANAGER') ||
     !isProjectManagerOf(ticket.project.projectId)
   ) {

@@ -16,7 +16,12 @@ export interface ReviewHistoryItem {
   title: string;
   project: ProjectRef;
   decision: ReviewHistoryDecision;
-  actorId: string;
+  /**
+   * Null when the decision was made automatically by T-Solve (e.g. NEEDS_UPDATE with no user).
+   * @nullable
+   */
+  actorId: string | null;
+  /** Reviewer full name (or email when no name is stored), or "T-Solve" when the decision has no user (AC-018.6). */
   actorName: string;
   /** @nullable */
   authorName: string | null;

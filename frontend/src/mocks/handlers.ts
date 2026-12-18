@@ -5,10 +5,13 @@ import * as chatbot from '@/features/chatbot/mocks/handlers';
 import * as feedback from '@/features/feedback/mocks/handlers';
 import * as jiraIntegration from '@/features/jira-integration/mocks/handlers';
 import * as knowledgeDashboard from '@/features/knowledge-dashboard/mocks/handlers';
+import * as knowledgeGap from '@/features/knowledge-gap/mocks/handlers';
 import * as myProfile from '@/features/my-profile/mocks/handlers';
+import * as notifications from '@/features/notifications/mocks/handlers';
 import * as platformConsole from '@/features/platform-console/mocks/handlers';
 import * as review from '@/features/review/mocks/handlers';
 import * as search from '@/features/search/mocks/handlers';
+import * as signup from '@/features/signup/mocks/handlers';
 import * as ticketImport from '@/features/ticket-import/mocks/handlers';
 import * as tickets from '@/features/tickets/mocks/handlers';
 import * as triage from '@/features/triage/mocks/handlers';
@@ -42,11 +45,14 @@ export const FEATURE_MOCKS = [
   review,
   feedback,
   knowledgeDashboard,
+  knowledgeGap,
   auditLog,
   triage,
   wiki,
   chatbot,
+  notifications,
   platformConsole,
+  signup,
 ];
 
 export const handlers: HttpHandler[] = [

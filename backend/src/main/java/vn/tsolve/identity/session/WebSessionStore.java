@@ -113,7 +113,16 @@ public class WebSessionStore {
 
     /** The session behind a cookie value, or empty for no key or a key without {@code kind} or {@code created_at}. */
     public Optional<WebSession> find(String cookieValue) {
-        Map<Object, Object> fields = redis.opsForHash().entries(keyOf(cookieValue));
+        return read(keyOf(cookieValue));
+    }
+
+    /** The same read by session id (the hash {@code SessionEnded} carries); it never changes the session. */
+    public Optional<WebSession> findBySessionId(String sessionId) {
+        return read(KEY_PREFIX + sessionId);
+    }
+
+    private Optional<WebSession> read(String key) {
+        Map<Object, Object> fields = redis.opsForHash().entries(key);
         Object kind = fields.get(KIND);
         Object createdAt = fields.get(CREATED_AT);
         if (kind == null || createdAt == null) {

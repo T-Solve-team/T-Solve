@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -45,6 +47,7 @@ import vn.tsolve.ai.exception.AiUnavailableException;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse.Outcome;
 import vn.tsolve.chatbot.answer.dto.ChatbotAskRequest;
 import vn.tsolve.chatbot.answer.entity.ChatbotAnswer;
+import vn.tsolve.chatbot.answer.event.ChatbotKnowledgeGapEvent;
 import vn.tsolve.chatbot.answer.repository.ChatbotAnswerRepository;
 import vn.tsolve.chatbot.answer.service.ChatbotAnswerService;
 import vn.tsolve.chatbot.answer.service.ChatbotRetrieval;
@@ -52,6 +55,9 @@ import vn.tsolve.chatbot.answer.service.impl.ChatbotAnswerServiceImpl;
 import vn.tsolve.chatbot.conversation.service.ChatConversationService;
 import vn.tsolve.chatbot.source.service.WikiSources;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.dto.UserDetailResponse;
+import vn.tsolve.identity.service.UserDetailService;
+import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 
 class ChatbotAnswerTimeoutIT {
@@ -104,7 +110,7 @@ class ChatbotAnswerTimeoutIT {
     }
 
     @Test
-    void rollsBackTheAnswerRowOnTimeout_BUG_165() {
+    void rollsBackTheAnswerRowAndPublishesNothingOnTimeout_BUG_165_AC_018_4() {
         UUID userId = jdbc.queryForObject(
                 "INSERT INTO app_user (email, status, created_at) VALUES (?, 'ACTIVE', now()) RETURNING id",
                 UUID.class,
@@ -127,15 +133,24 @@ class ChatbotAnswerTimeoutIT {
                 .save(any(ChatbotAnswer.class));
         var embeddings = mock(EmbeddingClient.class);
         when(embeddings.embed(any())).thenReturn(List.of(new float[1024]));
+        var published = new ArrayList<ChatbotKnowledgeGapEvent>();
 
         new ApplicationContextRunner()
                 .withUserConfiguration(ChatbotRetrieval.class, ChatbotAnswerServiceImpl.class)
+                .withInitializer(context -> context.addApplicationListener(event -> {
+                    if (event instanceof PayloadApplicationEvent<?> payload
+                            && payload.getPayload() instanceof ChatbotKnowledgeGapEvent gap) {
+                        published.add(gap);
+                    }
+                }))
                 .withPropertyValues("CHATBOT_ASK_TIMEOUT=" + ASK_TIMEOUT)
                 .withBean(EmbeddingClient.class, () -> embeddings)
                 .withBean(LlmClient.class, () -> mock(LlmClient.class))
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(SolutionRetrieval.class, () -> mock(SolutionRetrieval.class))
                 .withBean(WikiSources.class, () -> mock(WikiSources.class))
+                .withBean(UserDetailService.class, () -> mock(UserDetailService.class))
+                .withBean(ProjectService.class, () -> mock(ProjectService.class))
                 .withBean(ChatbotAnswerRepository.class, () -> slowAnswers)
                 .withBean(ChatConversationService.class, () -> mock(ChatConversationService.class))
                 .withBean(PlatformTransactionManager.class, () -> new JpaTransactionManager(factory.getObject()))
@@ -151,6 +166,7 @@ class ChatbotAnswerTimeoutIT {
                     // A fresh JDBC connection observes the database after the service transaction has ended.
                     assertThat(jdbc.queryForObject("SELECT count(*) FROM chatbot_answer", Integer.class))
                             .isZero();
+                    assertThat(published).isEmpty();
                 });
     }
 
@@ -168,6 +184,8 @@ class ChatbotAnswerTimeoutIT {
         var llm = mock(LlmClient.class);
         var solutions = mock(SolutionRetrieval.class);
         var wiki = mock(WikiSources.class);
+        var users = mock(UserDetailService.class);
+        when(users.getDetail(user.id(), user)).thenReturn(mock(UserDetailResponse.class));
         var stalled = new CountDownLatch(1);
         var classifierFinished = new CountDownLatch(1);
         when(llm.chat(any(), any())).thenAnswer(invocation -> {
@@ -189,6 +207,8 @@ class ChatbotAnswerTimeoutIT {
                     .withBean(ObjectMapper.class, ObjectMapper::new)
                     .withBean(SolutionRetrieval.class, () -> solutions)
                     .withBean(WikiSources.class, () -> wiki)
+                    .withBean(UserDetailService.class, () -> users)
+                    .withBean(ProjectService.class, () -> mock(ProjectService.class))
                     .withBean(ChatbotAnswerRepository.class, () -> repository)
                     .withBean(ChatConversationService.class, () -> mock(ChatConversationService.class))
                     .withBean(PlatformTransactionManager.class, () -> new JpaTransactionManager(factory.getObject()))

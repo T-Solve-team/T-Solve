@@ -59,8 +59,40 @@ async function addReadyFile(previews = [preview]) {
 }
 
 describe('UploadDocumentsPage', () => {
-  it('AC-004.18 opens from Wiki Home with the selected folder and Department visibility', async () => {
-    const { user, router } = await openUpload();
+  it('AC-004.18 retries a failed Space list and a failed folder list, shows MSG08 for a missing Space and MSG04 for an unknown folder, and offers Top level', async () => {
+    server.use(http.get('*/api/v1/wiki/spaces', () => problem(500, 'MSG06')));
+    const { router } = renderApp(paths.wikiUpload, { role: 'KNOWLEDGE_MANAGER' });
+    expect(await screen.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    server.resetHandlers();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(msg('MSG08'))).toBeInTheDocument();
+    server.use(http.get('*/api/v1/wiki/spaces/:spaceId/folders', () => problem(500, 'MSG06')));
+    await act(() => router.navigate(`${paths.wikiUpload}?space=${IT}`));
+    expect(await screen.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
+    server.use(getListWikiFoldersMockHandler([]));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('combobox', { name: 'Folder' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(paths.wikiUpload);
+    expect(screen.getByText('Top level')).toBeInTheDocument();
+    await act(() =>
+      router.navigate(
+        `${paths.wikiUpload}?space=${IT}&folder=00000000-0000-4000-8000-0000000000ee`,
+      ),
+    );
+    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Folder' })).not.toBeInTheDocument();
+  });
+
+  it('AC-004.18 AC-004.22 AC-004.23 BUG-278 opens from Wiki Home with the selected folder and Department visibility, cancels back without publishing, and publishes through the stateful mocks with the chosen default visibility in the target folder', async () => {
+    const publishes = vi.fn();
+    server.use(
+      http.post('*/api/v1/wiki/spaces/:spaceId/documents', () => {
+        publishes();
+        return undefined;
+      }),
+    );
+    const { user, input, router } = await openUpload();
     expect(
       screen.getByRole('combobox', { name: 'Folder' }).closest('.ant-select'),
     ).toHaveTextContent('Guides');
@@ -68,60 +100,63 @@ describe('UploadDocumentsPage', () => {
       screen.getByRole('combobox', { name: 'Visibility' }).closest('.ant-select'),
     ).toHaveTextContent('Department');
     expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+    // Top level removes the folder from the URL; Cancel then returns to the Space root without publishing.
+    await user.click(screen.getByRole('combobox', { name: 'Folder' }));
+    const tree = await screen.findByRole('tree');
+    expect(within(tree).getByText('VPN')).toBeInTheDocument();
+    await user.click(within(tree).getByText('Top level'));
+    await waitFor(() => expect(router.state.location.search).toBe(`?space=${IT}`));
+    await user.upload(input(), file('cancelled.pdf'));
+    await screen.findByRole('textbox', { name: 'Title for cancelled.pdf' });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(paths.wikiHome));
+    expect(router.state.location.search).toBe(`?space=${IT}`);
+    expect(publishes).not.toHaveBeenCalled();
     await act(() => router.navigate(`${paths.wikiHome}?space=${IT}&folder=${NETWORK}`));
     await user.click(await screen.findByRole('button', { name: 'Upload documents' }));
     expect(router.state.location.search).toContain(`folder=${NETWORK}`);
-    expect(await screen.findByRole('combobox', { name: 'Folder' })).toBeInTheDocument();
+    await screen.findByRole('combobox', { name: 'Folder' });
+    // Choosing a folder in the tree puts it in the URL.
+    for (const [folder, id] of [
+      ['Guides', GUIDES],
+      ['Network', NETWORK],
+    ] as const) {
+      await user.click(screen.getByRole('combobox', { name: 'Folder' }));
+      await user.click(within(await screen.findByRole('tree')).getByText(folder));
+      await waitFor(() =>
+        expect(new URLSearchParams(router.state.location.search).get('folder')).toBe(id),
+      );
+    }
+    await user.click(screen.getByRole('combobox', { name: 'Visibility' }));
+    await user.click(screen.getByRole('option', { name: 'Company-wide' }));
+    await user.upload(input(), file('selected-folder.pdf'));
+    await screen.findByRole('textbox', { name: 'Title for selected-folder.pdf' });
+    expect(
+      screen
+        .getByRole('combobox', { name: 'Visibility for selected-folder.pdf' })
+        .closest('.ant-select'),
+    ).toHaveTextContent('Company-wide');
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByText(msg('MSG95', { count: 1 }))).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe(paths.wikiHome));
+    expect(new URLSearchParams(router.state.location.search).get('folder')).toBe(NETWORK);
+    // Wiki Home is a lazy page and loads its Space, folders and documents in turn: give it more time (BUG-278).
+    expect(
+      await within(
+        await screen.findByRole('list', { name: /Network$/ }, { timeout: 5000 }),
+      ).findByRole('link', { name: 'selected-folder' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(publishes).toHaveBeenCalledTimes(1);
   });
 
-  it('AC-004.18 loads all folder levels, offers Top level, and retries a failed folder request', async () => {
-    server.use(http.get('*/api/v1/wiki/spaces/:spaceId/folders', () => problem(500, 'MSG06')));
-    const view = renderApp(`${paths.wikiUpload}?space=${IT}`, { role: 'KNOWLEDGE_MANAGER' });
-    expect(await screen.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
-    server.use(getListWikiFoldersMockHandler([]));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('combobox', { name: 'Folder' })).toBeInTheDocument();
-    expect(view.router.state.location.pathname).toBe(paths.wikiUpload);
-    expect(screen.getByText('Top level')).toBeInTheDocument();
-  });
-
-  it('AC-004.19 rejects a selection over ten files without extracting any', async () => {
-    const extract = vi.fn();
+  it('AC-004.19 rejects unsupported extensions, files above 10 MB and selections over ten files without extracting them, accepts exactly 10 MB, and counts existing rows', async () => {
+    const extracted = vi.fn();
     server.use(
-      http.post('*/api/v1/wiki/spaces/:spaceId/uploads/extract', () => {
-        extract();
-        return problem(400, 'MSG88');
+      getExtractWikiUploadsMockHandler(() => {
+        extracted();
+        return [{ ...preview, fileName: 'boundary.pdf', title: 'boundary' }];
       }),
     );
-    const { user, input } = await openUpload();
-    await user.upload(
-      input(),
-      Array.from({ length: 11 }, (_, index) => file(`${index}.pdf`)),
-    );
-    expect(await screen.findByText(msg('MSG88'))).toBeInTheDocument();
-    expect(extract).not.toHaveBeenCalled();
-    expect(screen.queryByRole('textbox', { name: /Title for/ })).not.toBeInTheDocument();
-  });
-
-  it('AC-004.19 counts existing rows when rejecting an extra batch and keeps them', async () => {
-    const previews = Array.from({ length: 10 }, (_, index) => ({
-      ...preview,
-      fileName: `${index}.pdf`,
-      title: `${index}`,
-    }));
-    server.use(getExtractWikiUploadsMockHandler(previews));
-    const { user, input } = await openUpload();
-    await user.upload(
-      input(),
-      previews.map((item) => file(item.fileName)),
-    );
-    await screen.findByRole('textbox', { name: 'Title for 9.pdf' });
-    await user.upload(input(), file('extra.pdf'));
-    expect(await screen.findByText(msg('MSG88'))).toBeInTheDocument();
-    expect(screen.getAllByRole('textbox', { name: /Title for/ })).toHaveLength(10);
-  });
-
-  it('AC-004.19 rejects unsupported extensions and files above 10 MB with MSG89 by name', async () => {
     const { user, input } = await openUpload();
     const oversized = file('large.pdf');
     Object.defineProperty(oversized, 'size', { value: 10 * 1024 * 1024 + 1 });
@@ -129,22 +164,58 @@ describe('UploadDocumentsPage', () => {
     expect(await screen.findByText(msg('MSG89', { file_name: 'notes.txt' }))).toBeInTheDocument();
     expect(screen.getByText(msg('MSG89', { file_name: 'large.pdf' }))).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /Title for/ })).not.toBeInTheDocument();
+    expect(extracted).not.toHaveBeenCalled();
+    // Exactly 10 MB is accepted, and only the valid file of a mixed selection is extracted.
+    const boundary = new File(['%PDF-', new Uint8Array(10 * 1024 * 1024 - 5)], 'boundary.pdf', {
+      type: 'application/pdf',
+    });
+    await user.upload(input(), [file('notes.txt'), boundary]);
+    expect(
+      await screen.findByRole('textbox', { name: 'Title for boundary.pdf' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(msg('MSG89', { file_name: 'notes.txt' }))).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG89', { file_name: 'large.pdf' }))).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+    expect(extracted).toHaveBeenCalledTimes(1);
+    // More than ten files are rejected whole; existing rows count towards the ten and stay.
+    await user.upload(
+      input(),
+      Array.from({ length: 11 }, (_, index) => file(`${index}.pdf`)),
+    );
+    expect(await screen.findByText(msg('MSG88'))).toBeInTheDocument();
+    await user.upload(input(), file('notes.txt'));
+    expect(await screen.findByText(msg('MSG89', { file_name: 'notes.txt' }))).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG88'))).not.toBeInTheDocument();
+    await user.upload(
+      input(),
+      Array.from({ length: 10 }, (_, index) => file(`more-${index}.pdf`)),
+    );
+    expect(await screen.findByText(msg('MSG88'))).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG89', { file_name: 'notes.txt' }))).not.toBeInTheDocument();
+    expect(screen.getAllByRole('textbox', { name: /Title for/ })).toHaveLength(1);
+    expect(extracted).toHaveBeenCalledTimes(1);
   });
 
-  it('AC-004.20 extracts originals in order and shows editable rows, excerpts, counts and Remove', async () => {
+  it('AC-004.20 extracts originals in order and shows editable rows, excerpts, counts and Remove, keeps earlier edits after another extraction and retries a failed batch', async () => {
     let names: string[] = [];
     server.use(
       getExtractWikiUploadsMockHandler(async ({ request }) => {
         names = (await request.formData())
           .getAll('files')
           .map((entry) => (typeof entry === 'string' ? entry : entry.name));
-        return [preview, { ...preview, fileName: 'handbook.DoCx', title: 'handbook' }];
+        // A third preview has no uploaded file behind it and is dropped.
+        return [
+          preview,
+          { ...preview, fileName: 'handbook.DoCx', title: 'handbook' },
+          { ...preview, fileName: 'ghost.pdf', title: 'ghost' },
+        ];
       }),
     );
     const { user, input } = await openUpload();
     await user.upload(input(), [file(), file('handbook.DoCx')]);
     const title = await screen.findByRole('textbox', { name: 'Title for guide.PDF' });
     expect(names).toEqual(['guide.PDF', 'handbook.DoCx']);
+    expect(screen.queryByRole('textbox', { name: 'Title for ghost.pdf' })).not.toBeInTheDocument();
     expect(title).toHaveValue('guide');
     const table = screen.getByRole('table', { name: 'Documents to publish' });
     for (const name of [
@@ -166,6 +237,16 @@ describe('UploadDocumentsPage', () => {
     expect(
       screen.queryByRole('textbox', { name: 'Title for handbook.DoCx' }),
     ).not.toBeInTheDocument();
+    expect(title).toHaveValue('Edited title');
+    server.use(
+      http.post('*/api/v1/wiki/spaces/:spaceId/uploads/extract', () => problem(500, 'MSG06')),
+    );
+    await user.upload(input(), file('second.pdf'));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(title).toHaveValue('Edited title');
+    server.use(getExtractWikiUploadsMockHandler([{ ...preview, fileName: 'second.pdf' }]));
+    await user.upload(input(), file('second.pdf'));
+    await screen.findByRole('textbox', { name: 'Title for second.pdf' });
     expect(title).toHaveValue('Edited title');
   });
 
@@ -205,35 +286,29 @@ describe('UploadDocumentsPage', () => {
     expect(screen.getByText(msg('MSG04'))).toBeInTheDocument();
   });
 
-  it('AC-004.20 keeps earlier edits after another extraction and can retry a failed batch', async () => {
-    const { user, input } = await addReadyFile();
-    const title = screen.getByRole('textbox', { name: 'Title for guide.PDF' });
-    await user.clear(title);
-    await user.paste('Keep my title');
-    server.use(
-      http.post('*/api/v1/wiki/spaces/:spaceId/uploads/extract', () => problem(500, 'MSG06')),
-    );
-    await user.upload(input(), file('second.pdf'));
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(title).toHaveValue('Keep my title');
-    server.use(getExtractWikiUploadsMockHandler([{ ...preview, fileName: 'second.pdf' }]));
-    await user.upload(input(), file('second.pdf'));
-    await screen.findByRole('textbox', { name: 'Title for second.pdf' });
-    expect(title).toHaveValue('Keep my title');
-  });
-
-  it('AC-007.11 selects the suggested type per row, offers contract labels in order, and publishes the chosen types', async () => {
+  it('AC-007.11 AC-004.22 selects the suggested type per row, offers contract labels in order, publishes the edited metadata and originals once while locking edits, refreshes lists and returns to the target folder', async () => {
     let body: FormData | undefined;
+    let complete: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+    const submitted = vi.fn();
     server.use(
       getPublishWikiDocumentsMockHandler(async ({ request }) => {
+        submitted();
         body = await request.formData();
-        return [{ documentId: crypto.randomUUID(), title: 'guide' }];
+        await pending;
+        return [
+          { documentId: crypto.randomUUID(), title: 'Edited title' },
+          { documentId: crypto.randomUUID(), title: 'reference' },
+        ];
       }),
     );
-    const { user } = await addReadyFile([
+    const { user, router, queryClient } = await addReadyFile([
       preview,
       { ...preview, fileName: 'reference.pdf', title: 'reference', documentType: 'REFERENCE' },
     ]);
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const guide = screen.getByRole('combobox', { name: 'Type for guide.PDF' });
     const reference = screen.getByRole('combobox', { name: 'Type for reference.pdf' });
     expect(guide.closest('.ant-select')).toHaveTextContent('Guide');
@@ -257,30 +332,6 @@ describe('UploadDocumentsPage', () => {
     expect(guide.closest('.ant-select')).toHaveTextContent('Runbook');
     expect(reference.closest('.ant-select')).toHaveTextContent('Reference');
 
-    await user.click(screen.getByRole('button', { name: 'Publish' }));
-    await waitFor(() =>
-      expect(body?.get('metadata')).toBe(
-        JSON.stringify({
-          folderId: GUIDES,
-          documents: [
-            { title: 'guide', visibility: 'DEPARTMENT', documentType: 'RUNBOOK' },
-            { title: 'reference', visibility: 'DEPARTMENT', documentType: 'REFERENCE' },
-          ],
-        }),
-      ),
-    );
-  });
-
-  it('AC-004.22 publishes the edited metadata and originals, refreshes lists and returns to the target folder', async () => {
-    let body: FormData | undefined;
-    server.use(
-      getPublishWikiDocumentsMockHandler(async ({ request }) => {
-        body = await request.formData();
-        return [{ documentId: crypto.randomUUID(), title: 'Edited title' }];
-      }),
-    );
-    const { user, router, queryClient } = await addReadyFile();
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const title = screen.getByRole('textbox', { name: 'Title for guide.PDF' });
     await user.clear(title);
     await user.paste('Edited title');
@@ -289,17 +340,32 @@ describe('UploadDocumentsPage', () => {
     expect(
       screen.getByRole('combobox', { name: 'Visibility for guide.PDF' }).closest('.ant-select'),
     ).toHaveTextContent('Company-wide');
-    await user.click(screen.getByRole('button', { name: 'Publish' }));
-    expect(await screen.findByText(msg('MSG95', { count: 1 }))).toBeInTheDocument();
+    const publish = screen.getByRole('button', { name: 'Publish' });
+    await user.dblClick(publish);
+    await waitFor(() => expect(submitted).toHaveBeenCalledTimes(1));
+    expect(title).toBeDisabled();
+    expect(publish).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove guide.PDF' })).toBeDisabled();
+    await act(async () => {
+      complete?.();
+      await pending;
+    });
+    expect(await screen.findByText(msg('MSG95', { count: 2 }))).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe(paths.wikiHome));
     expect(new URLSearchParams(router.state.location.search).get('folder')).toBe(GUIDES);
+    expect(submitted).toHaveBeenCalledTimes(1);
     expect(body?.get('metadata')).toBe(
       JSON.stringify({
         folderId: GUIDES,
-        documents: [{ title: 'Edited title', visibility: 'COMPANY_WIDE', documentType: 'GUIDE' }],
+        documents: [
+          { title: 'Edited title', visibility: 'COMPANY_WIDE', documentType: 'RUNBOOK' },
+          { title: 'reference', visibility: 'DEPARTMENT', documentType: 'REFERENCE' },
+        ],
       }),
     );
-    const original = body?.get('files');
+    const originals = body?.getAll('files') ?? [];
+    expect(originals).toHaveLength(2);
+    const [original] = originals;
     expect(original).toBeInstanceOf(File);
     if (original instanceof File) expect(await original.text()).toContain('%PDF-1.7');
     for (const queryKey of [
@@ -310,9 +376,24 @@ describe('UploadDocumentsPage', () => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey });
   });
 
-  it.each(['MSG84', 'MSG01', 'MSG02'] as const)(
-    'AC-004.22 keeps every row and shows %s on the affected title as "Title" (BUG-277)',
-    async (code) => {
+  it('AC-004.22 AC-007.11 keeps every row and shows MSG84, MSG01 and MSG02 on the affected title as "Title" (BUG-277), a Type error on its row, ignores unmatched field errors, and falls back to the message', async () => {
+    const { user, router } = await addReadyFile([
+      preview,
+      { ...preview, fileName: 'second.pdf', title: 'Second title' },
+    ]);
+    // The loading icon of the previous publish can linger in the button's name.
+    const attempt = async () => {
+      const publish = screen.getByRole('button', { name: /Publish/ });
+      await waitFor(() => expect(publish).toBeEnabled());
+      await user.click(publish);
+    };
+    const title = screen.getByRole('textbox', { name: 'Title for guide.PDF' });
+    const second = screen.getByRole('textbox', { name: 'Title for second.pdf' }).closest('tr');
+    const row = title.closest('tr');
+    expect(row).not.toBeNull();
+    expect(second).not.toBeNull();
+    if (!row || !second) return;
+    for (const code of ['MSG84', 'MSG01', 'MSG02'] as const) {
       server.use(
         http.post('*/api/v1/wiki/spaces/:spaceId/documents', () =>
           problem(code === 'MSG84' ? 409 : 400, code, {
@@ -326,114 +407,38 @@ describe('UploadDocumentsPage', () => {
           }),
         ),
       );
-      const { user, router } = await addReadyFile([
-        preview,
-        { ...preview, fileName: 'second.pdf', title: 'Second title' },
-      ]);
-      await user.click(screen.getByRole('button', { name: 'Publish' }));
-      const title = screen.getByRole('textbox', { name: 'Title for guide.PDF' });
-      const row = title.closest('tr');
-      expect(row).not.toBeNull();
-      if (row)
-        expect(
-          await within(row).findByText(msg(code, { field_name: 'Title', max_length: 200 })),
-        ).toBeInTheDocument();
+      await attempt();
+      expect(
+        await within(row).findByText(msg(code, { field_name: 'Title', max_length: 200 })),
+      ).toBeInTheDocument();
       expect(title).toHaveValue('guide');
       expect(screen.getByRole('textbox', { name: 'Title for second.pdf' })).toHaveValue(
         'Second title',
       );
       expect(router.state.location.pathname).toBe(paths.wikiUpload);
-    },
-  );
-
-  it('AC-004.22 uses stateful mocks to publish and browse the new document (BUG-278)', async () => {
-    const { user, input } = await openUpload();
-    await user.upload(input(), file('new-guide.pdf'));
-    await screen.findByRole('textbox', { name: 'Title for new-guide.pdf' });
-    await user.click(screen.getByRole('button', { name: 'Publish' }));
-    expect(await screen.findByText(msg('MSG95', { count: 1 }))).toBeInTheDocument();
-    // Wiki Home is a lazy page and loads its Space, folders and documents in turn: give it more time (BUG-278).
-    expect(
-      await screen.findByRole('link', { name: 'new-guide' }, { timeout: 5000 }),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-004.23 cancels back to Wiki Home without publishing', async () => {
-    const publish = vi.fn();
+    }
     server.use(
-      http.post('*/api/v1/wiki/spaces/:spaceId/documents', () => {
-        publish();
-        return problem(500, 'MSG06');
-      }),
+      http.post('*/api/v1/wiki/spaces/:spaceId/documents', () =>
+        problem(400, 'MSG01', {
+          fieldErrors: [
+            { field: 'documents[1].documentType', code: 'MSG01' },
+            { field: 'documents[9].title', code: 'MSG84' },
+          ],
+        }),
+      ),
     );
-    const { user, router } = await addReadyFile();
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(paths.wikiHome));
-    expect(publish).not.toHaveBeenCalled();
-  });
-
-  it('AC-004.19 accepts exactly 10 MB and extracts only valid files from a mixed selection', async () => {
-    const { user, input } = await openUpload();
-    const boundary = new File(['%PDF-', new Uint8Array(10 * 1024 * 1024 - 5)], 'boundary.pdf', {
-      type: 'application/pdf',
-    });
-    await user.upload(input(), [file('notes.txt'), boundary]);
+    await attempt();
     expect(
-      await screen.findByRole('textbox', { name: 'Title for boundary.pdf' }),
+      await within(second).findByText(msg('MSG01', { field_name: 'Type' })),
     ).toBeInTheDocument();
-    expect(screen.getByText(msg('MSG89', { file_name: 'notes.txt' }))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
-  });
-
-  it('AC-004.18 applies the chosen default visibility to new rows and publishes in the changed folder', async () => {
-    const { user, input, router } = await openUpload('');
-    await user.click(screen.getByRole('combobox', { name: 'Folder' }));
-    const tree = await screen.findByRole('tree');
-    expect(within(tree).getByText('VPN')).toBeInTheDocument();
-    await user.click(within(tree).getByText('Network'));
-    await user.click(screen.getByRole('combobox', { name: 'Visibility' }));
-    await user.click(screen.getByRole('option', { name: 'Company-wide' }));
-    await user.upload(input(), file('selected-folder.pdf'));
-    await screen.findByRole('textbox', { name: 'Title for selected-folder.pdf' });
-    expect(
-      screen
-        .getByRole('combobox', { name: 'Visibility for selected-folder.pdf' })
-        .closest('.ant-select'),
-    ).toHaveTextContent('Company-wide');
-    await user.click(screen.getByRole('button', { name: 'Publish' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(paths.wikiHome));
-    expect(new URLSearchParams(router.state.location.search).get('folder')).toBe(NETWORK);
-    expect(
-      await within(
-        await screen.findByRole('list', { name: /Network$/ }, { timeout: 5000 }),
-      ).findByRole('link', { name: 'selected-folder' }, { timeout: 5000 }),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-004.22 prevents duplicate publishes and locks edits until the request completes', async () => {
-    let complete: (() => void) | undefined;
-    const pending = new Promise<void>((resolve) => {
-      complete = resolve;
-    });
-    const submitted = vi.fn();
+    expect(screen.queryByText(msg('MSG84', { field_name: 'Title' }))).not.toBeInTheDocument();
     server.use(
-      getPublishWikiDocumentsMockHandler(async () => {
-        submitted();
-        await pending;
-        return [{ documentId: crypto.randomUUID(), title: 'guide' }];
-      }),
+      http.post('*/api/v1/wiki/spaces/:spaceId/documents', () =>
+        problem(400, 'MSG06', { fieldErrors: [{ field: 'files', code: 'MSG06' }] }),
+      ),
     );
-    const { user } = await addReadyFile();
-    const publish = screen.getByRole('button', { name: 'Publish' });
-    await user.dblClick(publish);
-    await waitFor(() => expect(submitted).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('textbox', { name: 'Title for guide.PDF' })).toBeDisabled();
-    expect(publish).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Remove guide.PDF' })).toBeDisabled();
-    await act(async () => {
-      complete?.();
-      await pending;
-    });
-    expect(await screen.findByText(msg('MSG95', { count: 1 }))).toBeInTheDocument();
+    await attempt();
+    expect((await screen.findAllByText(msg('MSG06'))).length).toBeGreaterThan(0);
+    expect(screen.queryByText(msg('MSG01', { field_name: 'Type' }))).not.toBeInTheDocument();
   });
 });

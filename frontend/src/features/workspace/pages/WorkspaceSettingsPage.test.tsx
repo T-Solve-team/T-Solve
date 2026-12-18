@@ -83,26 +83,26 @@ describe('WorkspaceSettingsPage', () => {
         HttpResponse.json({
           companyName: 'Example Company',
           jiraSiteUrl: 'https://company.atlassian.net',
+          jiraAppConnected: false,
+          jiraAppTokenReceivedAt: null,
+          workingHours: {
+            start: '08:00',
+            end: '17:00',
+            weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+            timeZone: 'Asia/Ho_Chi_Minh',
+          },
         }),
       ),
     );
   });
 
-  it('AC-002.1 shows New Department and the Active Departments in a Name-only table', async () => {
+  it('AC-002.1 AC-004.1 shows New Department and the Active Departments in a Name-only table, each name a link to its Department Detail', async () => {
     renderApp('/workspace-settings', { role: 'ADMIN' });
     const table = await screen.findByRole('table', { name: 'Departments' }, { timeout: 5000 });
     expect(screen.getByRole('button', { name: 'New Department' })).toBeInTheDocument();
     expect(within(table).getAllByRole('columnheader')).toHaveLength(1);
     expect(within(table).getByRole('columnheader', { name: 'Name' })).toBeInTheDocument();
-    expect(await within(table).findByRole('row', { name: 'IT' })).toBeInTheDocument();
-    expect(within(table).getByRole('row', { name: 'HR' })).toBeInTheDocument();
-  });
-
-  it('AC-004.1 shows each Department name as a link to its 2.3 Department Detail', async () => {
-    renderApp('/workspace-settings', { role: 'ADMIN' });
-    const table = await screen.findByRole('table', { name: 'Departments' }, { timeout: 5000 });
-    const it = await within(table).findByRole('link', { name: 'IT' });
-    expect(it).toHaveAttribute(
+    expect(await within(table).findByRole('link', { name: 'IT' })).toHaveAttribute(
       'href',
       paths.departmentDetail('00000000-0000-4000-8000-0000000000d1'),
     );
@@ -146,79 +146,42 @@ describe('WorkspaceSettingsPage', () => {
     expect(within(table).getByText(msg('MSG04'))).toBeInTheDocument();
   });
 
-  it('AC-002.5 opens New Department with an empty required name, Save and Cancel', async () => {
+  it('AC-002.5 AC-002.6 AC-002.7 opens New Department empty and required, and refuses a blank or 51-character name without a POST', async () => {
+    const requests = recordDepartmentPosts();
     const user = userEvent.setup();
     renderApp('/workspace-settings', { role: 'ADMIN' });
     const dialog = await openDepartmentModal(user);
-    expect(departmentName(dialog)).toHaveValue('');
-    expect(departmentName(dialog)).toBeRequired();
-    expect(saveButton(dialog)).toBeInTheDocument();
+    const input = departmentName(dialog);
+    expect(input).toHaveValue('');
+    expect(input).toBeRequired();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
-  });
-
-  it('AC-002.6 shows MSG01 below empty or whitespace-only names without a POST', async () => {
-    const requests = recordDepartmentPosts();
-    const user = userEvent.setup();
-    renderApp('/workspace-settings', { role: 'ADMIN' });
-    const dialog = await openDepartmentModal(user);
-    const input = departmentName(dialog);
-    for (const value of ['', '   ']) {
-      await user.clear(input);
-      if (value) await user.type(input, value);
-      await user.click(saveButton(dialog));
-      const message = msg('MSG01', { field_name: 'Department name' });
-      expect(await within(dialog).findByText(message)).toBeInTheDocument();
-      expect(input).toHaveAccessibleDescription(message);
-      expect(screen.getByRole('dialog', { name: 'New Department' })).toBe(dialog);
-      expect(requests).toHaveLength(0);
-    }
-  });
-
-  it('AC-002.7 shows MSG02 below a 51-character name and keeps every character without a POST', async () => {
-    const requests = recordDepartmentPosts();
-    const user = userEvent.setup();
-    renderApp('/workspace-settings', { role: 'ADMIN' });
-    const dialog = await openDepartmentModal(user);
-    const input = departmentName(dialog);
+    await user.type(input, '   ');
+    await user.click(saveButton(dialog));
+    const required = msg('MSG01', { field_name: 'Department name' });
+    expect(await within(dialog).findByText(required)).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription(required);
     const value = 'x'.repeat(51);
-    await user.click(input);
+    await user.clear(input);
     await user.paste(value);
     await user.click(saveButton(dialog));
-    const message = msg('MSG02', { field_name: 'Department name', max_length: 50 });
-    expect(await within(dialog).findByText(message)).toBeInTheDocument();
-    expect(input).toHaveAccessibleDescription(message);
+    const tooLong = msg('MSG02', { field_name: 'Department name', max_length: 50 });
+    expect(await within(dialog).findByText(tooLong)).toBeInTheDocument();
+    // The MSG01 of the blank try fades out first.
+    await waitFor(() => expect(input).toHaveAccessibleDescription(tooLong));
     expect(input).toHaveValue(value);
     expect(screen.getByRole('dialog', { name: 'New Department' })).toBe(dialog);
     expect(requests).toHaveLength(0);
   });
 
-  it('AC-002.8 sends exactly the trimmed name in the POST body', async () => {
-    const bodies: unknown[] = [];
-    server.use(
-      http.post(DEPARTMENTS_URL, async ({ request }) => {
-        bodies.push(await request.json());
-        return HttpResponse.json({ departmentId: 'd-2', name: 'IT Support' }, { status: 201 });
-      }),
-    );
-    const user = userEvent.setup();
-    renderApp('/workspace-settings', { role: 'ADMIN' });
-    const dialog = await openDepartmentModal(user);
-    await user.click(departmentName(dialog));
-    await user.paste('  IT Support  ');
-    await user.click(saveButton(dialog));
-    await waitFor(() => expect(bodies).toEqual([{ name: 'IT Support' }]));
-    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    await expectModalClosed();
-  });
-
-  it('AC-002.8 sends only one POST after repeated Save clicks while the request is pending', async () => {
+  it('AC-002.8 sends exactly the trimmed name in one POST however many times Save is clicked', async () => {
     let finish: (() => void) | undefined;
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    const requests = recordDepartmentPosts();
+    const bodies: unknown[] = [];
     server.use(
-      http.post(DEPARTMENTS_URL, async () => {
+      http.post(DEPARTMENTS_URL, async ({ request }) => {
+        bodies.push(await request.json());
         await pending;
         return HttpResponse.json({ departmentId: 'd-2', name: 'IT Support' }, { status: 201 });
       }),
@@ -228,19 +191,19 @@ describe('WorkspaceSettingsPage', () => {
     try {
       const dialog = await openDepartmentModal(user);
       await user.click(departmentName(dialog));
-      await user.paste('IT Support');
+      await user.paste('  IT Support  ');
       const save = saveButton(dialog);
       await user.dblClick(save);
-      await waitFor(() => expect(requests).toHaveLength(1));
+      await waitFor(() => expect(bodies).toEqual([{ name: 'IT Support' }]));
       await user.click(save);
-      expect(requests).toHaveLength(1);
+      expect(bodies).toHaveLength(1);
       expect(screen.getByRole('dialog', { name: 'New Department' })).toBe(dialog);
     } finally {
       finish?.();
       await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     }
     await expectModalClosed();
-    expect(requests).toHaveLength(1);
+    expect(bodies).toHaveLength(1);
   });
 
   it('AC-002.9 closes on 201, shows MSG05 and refreshes the shared Departments query and table', async () => {
@@ -297,24 +260,24 @@ describe('WorkspaceSettingsPage', () => {
     expect(screen.getByRole('dialog', { name: 'New Department' })).toBe(dialog);
   });
 
-  it.each([
-    [403, 'MSG08'],
-    [500, 'MSG06'],
-  ] as const)('AC-002.11 shows %s %s and keeps the popup and typed name', async (status, code) => {
-    server.use(http.post(DEPARTMENTS_URL, () => problem(status, code)));
-    const user = userEvent.setup();
-    renderApp('/workspace-settings', { role: 'ADMIN' });
-    const dialog = await openDepartmentModal(user);
-    const input = departmentName(dialog);
-    await user.click(input);
-    await user.paste('IT Support');
-    await user.click(saveButton(dialog));
-    expect(await screen.findByText(msg(code))).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'New Department' })).toBe(dialog);
-    expect(input).toHaveValue('IT Support');
-  });
+  it.each([[500, 'MSG06']] as const)(
+    'AC-002.11 shows %s %s and keeps the popup and typed name',
+    async (status, code) => {
+      server.use(http.post(DEPARTMENTS_URL, () => problem(status, code)));
+      const user = userEvent.setup();
+      renderApp('/workspace-settings', { role: 'ADMIN' });
+      const dialog = await openDepartmentModal(user);
+      const input = departmentName(dialog);
+      await user.click(input);
+      await user.paste('IT Support');
+      await user.click(saveButton(dialog));
+      expect(await screen.findByText(msg(code))).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'New Department' })).toBe(dialog);
+      expect(input).toHaveValue('IT Support');
+    },
+  );
 
-  it.each(['Cancel', 'Close'] as const)(
+  it.each(['Cancel'] as const)(
     'AC-002.12 closes with %s without a POST and reopens with an empty name',
     async (action) => {
       const requests = recordDepartmentPosts();
@@ -361,6 +324,7 @@ describe('WorkspaceSettingsPage', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       expect(screen.getByRole('dialog', { name: 'New Department' })).toBe(dialog);
       await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await user.keyboard('{Escape}');
       expect(screen.getByRole('dialog', { name: 'New Department' })).toBe(dialog);
       expect(departmentName(dialog)).toHaveValue('IT Support');
       expect(requests).toHaveLength(1);

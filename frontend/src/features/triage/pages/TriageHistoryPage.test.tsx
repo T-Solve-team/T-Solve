@@ -2,7 +2,11 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { SuggestionResultPage } from '@/shared/api';
+import {
+  getGetSuggestionResultProjectsQueryKey,
+  type SuggestionResultPage,
+  type SuggestionResultProject,
+} from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -80,6 +84,61 @@ describe('TriageHistoryPage', () => {
     for (const choice of ['All answers', 'Solved', 'Not solved', 'No answer']) {
       expect(await screen.findByRole('option', { name: choice })).toBeInTheDocument();
     }
+  });
+
+  it('AC-001.3 offers exactly the history API keys after All managed Projects', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/suggestion-results/projects', () =>
+        HttpResponse.json<SuggestionResultProject[]>([
+          { projectId: ITSUP_ID, key: 'HELP' },
+          { projectId: '00000000-0000-4000-8000-000000000105', key: 'OPS' },
+        ]),
+      ),
+    );
+    renderApp('/triage-history');
+    await user.click(await screen.findByRole('combobox', { name: 'Project' }));
+    await screen.findByRole('option', { name: 'HELP' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All managed Projects',
+      'HELP',
+      'OPS',
+    ]);
+  });
+
+  it('AC-001.3 excludes the Removed Project ITNET still in the session (BUG-321)', async () => {
+    const user = userEvent.setup();
+    renderApp('/triage-history', { user: 'pm' });
+    await user.click(await screen.findByRole('combobox', { name: 'Project' }));
+    expect(await screen.findByRole('option', { name: 'ITSUP' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'ITNET' })).not.toBeInTheDocument();
+  });
+
+  it('AC-001.3 keeps only All managed Projects while options load or fail', async () => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/suggestion-results/projects', async () => {
+        await pending;
+        return problem(500, 'MSG06');
+      }),
+    );
+    const { queryClient } = renderApp('/triage-history');
+    try {
+      await user.click(await screen.findByRole('combobox', { name: 'Project' }));
+      expect(screen.getByRole('option')).toHaveTextContent('All managed Projects');
+    } finally {
+      finish();
+    }
+    await waitFor(() =>
+      expect(queryClient.getQueryState(getGetSuggestionResultProjectsQueryKey())?.status).toBe(
+        'error',
+      ),
+    );
+    expect(screen.getByRole('option')).toHaveTextContent('All managed Projects');
   });
 
   it('AC-001.4 combines URL filters, resets the page, and restores browser Back', async () => {
@@ -194,7 +253,7 @@ describe('TriageHistoryPage', () => {
       expect(params.get('answer')).toBe(answerLabel === 'Not solved' ? 'NO' : null);
       expect(router.state.historyAction).toBe('REPLACE');
       expect(screen.queryByText(stale)).not.toBeInTheDocument();
-      expect(screen.getByText(projectLabel)).toBeInTheDocument();
+      expect(await screen.findByText(projectLabel)).toBeInTheDocument();
       expect(screen.getByText(answerLabel)).toBeInTheDocument();
       expect(requests).toHaveLength(1);
       expect(requests[0]?.searchParams.get('page')).toBe('0');

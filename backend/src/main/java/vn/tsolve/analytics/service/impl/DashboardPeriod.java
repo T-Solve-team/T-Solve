@@ -11,15 +11,18 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import vn.tsolve.analytics.exception.InvalidDashboardFilterException;
 
-public record DashboardPeriod(LocalDate from, LocalDate to) {
-    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+public record DashboardPeriod(LocalDate from, LocalDate to, ZoneId zone) {
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT);
 
     public static DashboardPeriod parse(String from, String to, Clock clock) {
-        LocalDate today = LocalDate.now(clock.withZone(ZONE));
+        return parse(from, to, clock, DashboardPorts.DEFAULT_ZONE);
+    }
+
+    static DashboardPeriod parse(String from, String to, Clock clock, ZoneId zone) {
+        LocalDate today = LocalDate.now(clock.withZone(zone));
         if (from == null && to == null) {
-            return new DashboardPeriod(today.minusDays(29), today);
+            return new DashboardPeriod(today.minusDays(29), today, zone);
         }
         if (from == null
                 || to == null
@@ -38,15 +41,15 @@ public record DashboardPeriod(LocalDate from, LocalDate to) {
         if (first.isAfter(last) || last.isAfter(today) || ChronoUnit.DAYS.between(first, last) + 1 > 366) {
             throw new InvalidDashboardFilterException("MSG39");
         }
-        return new DashboardPeriod(first, last);
+        return new DashboardPeriod(first, last, zone);
     }
 
     public Instant start() {
-        return from.atStartOfDay(ZONE).toInstant();
+        return from.atStartOfDay(zone).toInstant();
     }
 
     public Instant end() {
-        return to.plusDays(1).atStartOfDay(ZONE).toInstant();
+        return to.plusDays(1).atStartOfDay(zone).toInstant();
     }
 
     public List<LocalDate> days() {

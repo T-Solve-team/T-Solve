@@ -1,17 +1,25 @@
-import { Checkbox } from 'antd';
+import { Checkbox, Flex } from 'antd';
 import type { ApiError, ReviewQueueItem } from '@/shared/api';
 import { TICKET_SOURCE_LABELS, type TableSort } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
+import { VersionTag } from './VersionTag';
 
 /** Figma 7.1 columns and widths (SRS 7.1 Ticket table). Sort keys are the API field names. */
 const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
   {
     key: 'sourceTicketId',
     title: 'Ticket ID',
-    width: 120,
+    width: 150,
     sortable: true,
-    render: (_, t) => cells.link(paths.ticketDetail(t.ticketId), t.sourceTicketId),
+    render: (_, t) => (
+      <Flex gap="small" align="center" wrap>
+        {cells.link(paths.ticketDetail(t.ticketId), t.sourceTicketId)}
+        {t.source === 'UPDATE' && t.version !== undefined && (
+          <VersionTag version={t.version} replacesTicketId={t.replacesTicketId} />
+        )}
+      </Flex>
+    ),
   },
   {
     key: 'title',
@@ -55,7 +63,7 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
     render: (_, t) => cells.dateTime(t.reviewDueDate),
   },
 ];
-const TABLE_WIDTH = 48 + 120 + 242 + 120 + 120 + 150 + 146 + 146; // Figma: 1092
+const TABLE_WIDTH = 48 + 150 + 242 + 120 + 120 + 150 + 146 + 146; // Figma: 1092 + version tag
 
 type ReviewQueueTableProps = {
   rows: ReviewQueueItem[] | undefined;

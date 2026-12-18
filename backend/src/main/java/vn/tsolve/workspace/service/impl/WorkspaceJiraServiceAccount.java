@@ -4,13 +4,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
-import vn.tsolve.worker.service.WorkerTenantService;
 import vn.tsolve.workspace.dto.JiraAppToken;
 import vn.tsolve.workspace.entity.WorkspaceInfo;
 import vn.tsolve.workspace.repository.WorkspaceInfoRepository;
@@ -22,31 +19,22 @@ public class WorkspaceJiraServiceAccount implements JiraServiceAccount {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceJiraServiceAccount.class);
 
-    private final TenantScope scope;
+    private final BoundWorkspace bound;
     private final WorkspaceInfoRepository repository;
     private final JiraAppTokenService tokens;
-    private final ObjectProvider<WorkerTenantService> workers;
 
     public WorkspaceJiraServiceAccount(
-            TenantScope scope,
-            WorkspaceInfoRepository repository,
-            JiraAppTokenService tokens,
-            ObjectProvider<WorkerTenantService> workers) {
-        this.scope = scope;
+            BoundWorkspace bound, WorkspaceInfoRepository repository, JiraAppTokenService tokens) {
+        this.bound = bound;
         this.repository = repository;
         this.tokens = tokens;
-        this.workers = workers;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<JiraAccount> current() {
-        // D28: a worker job binds only WorkerTenantService (bean present with the worker config); a web request only
-        // TenantScope.
-        WorkerTenantService worker = workers.getIfAvailable();
-        UUID workspaceId = Optional.ofNullable(worker)
-                .flatMap(WorkerTenantService::currentWorkspaceId)
-                .orElseGet(scope::currentWorkspaceId);
+        // D28: a worker job binds only WorkerTenantService; a web request only TenantScope (BoundWorkspace).
+        UUID workspaceId = bound.id();
         Optional<WorkspaceInfo> found = repository.findById(workspaceId);
         if (found.isEmpty()) {
             return Optional.empty();

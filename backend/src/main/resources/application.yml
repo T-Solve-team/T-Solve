@@ -4,7 +4,7 @@ spring:
   application:
     name: t-solve
   config:
-    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+    import: classpath:liquibase-owner.yml,optional:file:.env[.properties],optional:file:../.env[.properties]
   mail:
     properties:
       "[mail.smtp.connectiontimeout]": ${SMTP_CONNECT_TIMEOUT_MS:5000}
@@ -65,9 +65,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
 
 tsolve:
+  identity:
+    jira-sync:
+      interval-minutes: ${IDENTITY_JIRA_SYNC_INTERVAL_MINUTES:15}
   wiki:
     search:
       min-similarity: ${WIKI_SEARCH_MIN_SIMILARITY:0.55}
@@ -80,12 +83,39 @@ tsolve:
     username: ${REGISTRY_DB_USER:}
     password: ${REGISTRY_DB_PASSWORD:}
     secret-key: ${CATALOG_SECRET_KEY}
+  # Platform Console and sign-up (platform-console). Thresholds and limits carry the spec's defaults; the two URLs have
+  # none. GRAFANA_TENANT_DASHBOARD_URL holds {siteName}; unset or without it, the Console shows no Grafana link.
+  console:
+    signup-free-email-domains: ${SIGNUP_FREE_EMAIL_DOMAINS:gmail.com,yahoo.com,outlook.com,hotmail.com,live.com,icloud.com}
+    signup-code-ttl-minutes: ${SIGNUP_CODE_TTL_MINUTES:10}
+    signup-code-max-attempts: ${SIGNUP_CODE_MAX_ATTEMPTS:5}
+    signup-code-resend-seconds: ${SIGNUP_CODE_RESEND_SECONDS:60}
+    signup-code-max-per-email-hour: ${SIGNUP_CODE_MAX_PER_EMAIL_HOUR:5}
+    signup-code-max-per-ip-hour: ${SIGNUP_CODE_MAX_PER_IP_HOUR:10}
+    signup-email-check-max-per-ip-minute: ${SIGNUP_EMAIL_CHECK_MAX_PER_IP_MINUTE:30}
+    signup-verified-minutes: ${SIGNUP_VERIFIED_MINUTES:30}
+    signup-site-check-max-per-token-minute: ${SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE:30}
+    signup-provisioning-timeout-minutes: ${SIGNUP_PROVISIONING_TIMEOUT_MINUTES:10}
+    failing-error-rate: ${CONSOLE_FAILING_ERROR_RATE:0.05}
+    stale-sync-hours: ${CONSOLE_STALE_SYNC_HOURS:24}
+    heavy-rpm: ${CONSOLE_HEAVY_RPM:300}
+    heavy-jobs-waiting: ${CONSOLE_HEAVY_JOBS_WAITING:100}
+    refresh-seconds: ${CONSOLE_REFRESH_SECONDS:30}
+    grafana-tenant-dashboard-url: ${GRAFANA_TENANT_DASHBOARD_URL:}
+    prometheus-url: ${CONSOLE_PROMETHEUS_URL:}
   # The PostgreSQL server of the Workspace databases. Read where tenant routing is on (Registry configured, profile not
   # dev; see TenantDataSourceConfig), where TENANT_DB_HOST is required. pool-max is per Workspace and per process.
   tenant-db:
     host: ${TENANT_DB_HOST:}
     port: ${TENANT_DB_PORT:5432}
     pool-max: ${TENANT_DB_POOL_MAX:5}
+    # The owner role of the Workspace databases: the startup migrator and provisioning connect with it. Unset, the
+    # migrator connects as each Workspace's own user.
+    owner-user: ${DB_MIGRATION_USER:}
+    owner-password: ${DB_MIGRATION_PASSWORD:}
+    # What the ops runner creates Workspace databases from and names them with (non-secret defaults).
+    name-prefix: ${TENANT_DB_NAME_PREFIX:tsolve_local_ws_}
+    template: ${TENANT_DB_TEMPLATE:tsolve_template}
   # File storage (STORY-007) on Garage through the S3 API. Empty endpoint = no storage beans (see StorageConfig).
   storage:
     endpoint: ${FILE_STORAGE_ENDPOINT:}
@@ -95,6 +125,9 @@ tsolve:
     public-url-pattern: ${FILE_STORAGE_PUBLIC_URL_PATTERN:}
     url-ttl-seconds: ${FILE_STORAGE_URL_TTL_SECONDS:300}
     max-bytes: ${FILE_STORAGE_MAX_BYTES:10485760}
+  # Workspace gauges (STORY-016): minutes between two measurements in the web process; empty = 15, at least 1.
+  metrics:
+    interval-minutes: ${TENANT_METRICS_INTERVAL_MINUTES:}
   worker:
     enabled: ${TSOLVE_WORKER_ENABLED:false}
     # The web process alone: queue tenant jobs (the suggestion job) for the worker process; needs outbox-enabled (BUG-342).
@@ -116,6 +149,13 @@ tsolve:
     events:
       # Review Queue event stream: interval of the keep-alive comment (ISO-8601 duration).
       heartbeat: PT25S
+    # Working days before the review due date at which JOB-02 tells the Project Managers; empty = 1, else a whole number >= 1.
+    deadline-notice-days: ${REVIEW_DEADLINE_NOTICE_DAYS:}
+    needs-update:
+      helpful-rate: ${REVIEW_NEEDS_UPDATE_HELPFUL_RATE:}
+      min-ratings: ${REVIEW_NEEDS_UPDATE_MIN_RATINGS:}
+      wrong-marks: ${REVIEW_NEEDS_UPDATE_WRONG_MARKS:}
+      wrong-days: ${REVIEW_NEEDS_UPDATE_WRONG_DAYS:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   tracker:
@@ -124,6 +164,8 @@ tsolve:
     jira:
       connect-timeout: 5s
       read-timeout: 10s
+    # STORY-019: an Issue T-Solve closed and moved out of Done within this many calendar days is recorded as reopened.
+    reopen-days: ${TRACKER_REOPEN_DAYS:7}
   # Central sign-in (identity). All from the environment with no default: startup fails while one is missing.
   auth:
     login-origin: ${TSOLVE_LOGIN_ORIGIN}
@@ -140,6 +182,12 @@ tsolve:
   triage:
     # Cosine similarity (0 to 1) a Solution or Wiki document needs to be a source of the AI Solution Suggestion.
     min-similarity: ${SUGGESTION_MIN_SIMILARITY:0.7}
+    duplicate-similarity: ${TRIAGE_DUPLICATE_SIMILARITY:0.85}
+  knowledge-gap:
+    # Topic grouping cosine similarity (0 to 1) and reopen window (STORY-002, STORY-006).
+    join-similarity: ${KNOWLEDGE_GAP_JOIN_SIMILARITY:0.8}
+    reopen-signals: ${KNOWLEDGE_GAP_REOPEN_SIGNALS:3}
+    reopen-days: ${KNOWLEDGE_GAP_REOPEN_DAYS:14}
 
 ---
 # Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). This document is active only in the `ops`
@@ -153,6 +201,8 @@ spring:
 tsolve:
   keycloak-provisioning:
     base-url: ${TSOLVE_LOGIN_ORIGIN:}
+    # Set only where the public origin serves no /admin (staging): the token and the Admin API are called here
+    admin-base-url: ${KEYCLOAK_ADMIN_BASE_URL:}
     realm: tsolve
     admin-client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
     google-client-id: ${GOOGLE_CLIENT_ID:}

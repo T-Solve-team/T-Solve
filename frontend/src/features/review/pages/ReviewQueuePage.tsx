@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useSession } from '@/shared/auth';
 import { useListSearchParams } from '@/shared/routing';
-import { ConfirmDialog, ErrorState } from '@/shared/ui';
+import { ErrorState } from '@/shared/ui';
+import { ApproveDialog } from '../components/ApproveDialog';
 import { RejectTicketModal } from '../components/RejectTicketModal';
 import { RequestChangesModal } from '../components/RequestChangesModal';
 import { ReviewQueueTable } from '../components/ReviewQueueTable';
@@ -52,6 +53,12 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
   const submitting = useRef(false);
   const invalidSelection =
     selectedIds.length === 0 || selectedIds.length > MAX_REVIEW_SELECTION || !eligibility.isFresh;
+  const visibleRows = queue.data?.content ?? [];
+  const selectedVisibleRows = visibleRows.filter((row) => selectedIds.includes(row.ticketId));
+  const allProjectScoped =
+    selectedIds.length > 0 &&
+    selectedVisibleRows.length === selectedIds.length &&
+    selectedVisibleRows.every((row) => row.solutionScope === 'PROJECT');
 
   function finishDecision() {
     setOpenDialog(null);
@@ -78,11 +85,11 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
     }
   }
 
-  function runApprove() {
+  function runApprove(useForWholeCompany: boolean) {
     if (invalidSelection || submitting.current) return;
     submitting.current = true;
     approve.mutate(
-      { data: { ticketIds: selectedIds } },
+      { data: { ticketIds: selectedIds, useForWholeCompany } },
       {
         onSuccess: finishDecision,
         onError: () => setOpenDialog(null),
@@ -93,11 +100,9 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
     );
   }
 
-  // SRS 7.1: approving two or more tickets asks first (MSG19); one ticket is approved at once.
   function handleApprove() {
     if (invalidSelection || submitting.current) return;
-    if (selectedIds.length >= 2) setOpenDialog('confirmApprove');
-    else runApprove();
+    setOpenDialog('confirmApprove');
   }
 
   return (
@@ -133,11 +138,11 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
         />
       </div>
 
-      <ConfirmDialog
+      <ApproveDialog
         isOpen={openDialog === 'confirmApprove'}
-        code="MSG19"
-        params={{ count: selectedIds.length }}
-        isConfirming={approve.isPending || invalidSelection}
+        count={selectedIds.length}
+        allProjectScoped={allProjectScoped}
+        isSubmitting={approve.isPending || invalidSelection}
         onConfirm={runApprove}
         onCancel={() => {
           if (!submitting.current) setOpenDialog(null);

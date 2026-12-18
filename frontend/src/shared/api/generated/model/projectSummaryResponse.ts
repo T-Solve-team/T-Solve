@@ -6,13 +6,22 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import type { ProjectSummaryResponseStatus } from './projectSummaryResponseStatus';
+import type { ProjectState } from './projectState';
+import type { ProjectStatus } from './projectStatus';
+import type { WaitingReason } from './waitingReason';
 
 export interface ProjectSummaryResponse {
   id: string;
   jiraProjectKey: string;
-  departmentName: string;
   /** @nullable */
-  projectManagerName: string | null;
-  status: ProjectSummaryResponseStatus;
+  jiraProjectName: string | null;
+  /**
+   * null while the Project has no Department (AC-015.2).
+   * @nullable
+   */
+  departmentName: string | null;
+  projectManagers: string[];
+  status: ProjectStatus;
+  state: ProjectState;
+  waitingReason: WaitingReason | null;
 }

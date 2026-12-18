@@ -68,6 +68,7 @@ class CatalogJiraSiteLinkerTest {
                 .thenReturn(new WorkspaceSummary(
                         UUID.randomUUID(),
                         "acme",
+                        "Acme Co",
                         WorkspaceStatus.ACTIVE,
                         "acme.test",
                         Optional.empty(),

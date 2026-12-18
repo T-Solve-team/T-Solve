@@ -1,5 +1,6 @@
 package vn.tsolve.review.controller;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -40,7 +42,14 @@ public class ReviewDecisionController {
     @PostMapping("/approve")
     @Operation(operationId = "approveTickets")
     public DecisionResult approve(@AuthenticationPrincipal TSolveUser actor, @Valid @RequestBody ApproveRequest body) {
-        return decide(actor, body.ticketIds(), Action.APPROVED, null);
+        var managed = managedProjects(actor);
+        return new DecisionResult(decisions.decide(
+                actor.id(),
+                managed,
+                body.ticketIds(),
+                Action.APPROVED,
+                null,
+                Boolean.TRUE.equals(body.useForWholeCompany())));
     }
 
     @PostMapping("/send-back")
@@ -92,6 +101,33 @@ public class ReviewDecisionController {
         return decide(actor, body.ticketIds(), Action.CHANGES_REQUESTED, body.comment());
     }
 
+    @PostMapping("/assign-update")
+    @Operation(operationId = "assignUpdate", summary = "Assign an eligible account to update a Needs update ticket")
+    @ApiResponse(responseCode = "400")
+    @ApiResponse(responseCode = "403")
+    @ApiResponse(responseCode = "404")
+    @ApiResponse(responseCode = "409")
+    public ResponseEntity<Void> assignUpdate(
+            @AuthenticationPrincipal TSolveUser actor, @Valid @RequestBody AssignUpdateRequest body) {
+        var managed = managedProjects(actor);
+        decisions.assignUpdate(actor.id(), managed, body.ticketId(), body.assigneeId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/still-right")
+    @Operation(
+            operationId = "markStillRight",
+            summary = "Confirm Needs update tickets are still right and publish them again")
+    @ApiResponse(responseCode = "400")
+    @ApiResponse(responseCode = "403")
+    @ApiResponse(responseCode = "404")
+    @ApiResponse(responseCode = "409")
+    public DecisionResult stillRight(
+            @AuthenticationPrincipal TSolveUser actor, @Valid @RequestBody StillRightRequest body) {
+        var managed = managedProjects(actor);
+        return new DecisionResult(decisions.stillRight(actor.id(), managed, body.ticketIds(), body.reason()));
+    }
+
     private DecisionResult decide(TSolveUser actor, List<UUID> ticketIds, Action action, String feedback) {
         var managed = managedProjects(actor);
         return new DecisionResult(decisions.decide(actor.id(), managed, ticketIds, action, feedback));
@@ -106,7 +142,11 @@ public class ReviewDecisionController {
                 .orElseThrow(() -> new AccessDeniedException("Verified Workspace access required"));
     }
 
-    public record ApproveRequest(@NotEmpty @Size(max = 500) List<@NotNull UUID> ticketIds) {}
+    public record ApproveRequest(
+            @NotEmpty @Size(max = 500) List<@NotNull UUID> ticketIds,
+
+            @JsonDeserialize(using = StrictBooleanDeserializer.class)
+            Boolean useForWholeCompany) {}
 
     public record RejectRequest(
             @NotEmpty @Size(max = 500) List<@NotNull UUID> ticketIds,
@@ -115,6 +155,13 @@ public class ReviewDecisionController {
     public record RequestChangesRequest(
             @NotEmpty @Size(max = 500) List<@NotNull UUID> ticketIds,
             @NotBlank @Size(max = 1000) String comment) {}
+
+    public record AssignUpdateRequest(
+            @NotNull UUID ticketId, @NotNull UUID assigneeId) {}
+
+    public record StillRightRequest(
+            @NotEmpty @Size(max = 500) List<@NotNull UUID> ticketIds,
+            @NotBlank @Size(max = 1000) String reason) {}
 
     public record DecisionResult(int count) {}
 }

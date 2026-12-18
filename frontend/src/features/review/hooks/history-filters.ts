@@ -7,6 +7,8 @@ export const DECISION_LABELS: Record<ReviewHistoryDecision, string> = {
   UNPUBLISH: 'Unpublish',
   REPUBLISH: 'Re-publish',
   SEND_BACK: 'Send back to queue',
+  NEEDS_UPDATE: 'Needs update',
+  STILL_RIGHT: 'Still right',
 };
 export function isReviewDecision(value: string | null): value is ReviewHistoryDecision {
   return value !== null && Object.hasOwn(ReviewHistoryDecision, value);

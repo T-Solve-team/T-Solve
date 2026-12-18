@@ -7,33 +7,58 @@ import { featureRoutes } from './feature-routes';
 
 type Row = readonly [number: string, title: string, path: string, roles: readonly Role[] | 'GUEST'];
 
-/** The screen table of spec AC-005.1 (Permission Matrix, UC list 4.4); 10.1 is left out while AC-004.5 hides it. */
+/** The screen table of spec AC-005.1 and the User List tab route from identity AC-012.9. AC-004.5 hides 10.1. */
 const SCREENS: readonly Row[] = [
   ['1.1.1', 'Login', '/login', 'GUEST'],
   ['1.2.1', 'My Profile', '/profile', ['EMPLOYEE']],
   ['1.3.1', 'User List', '/users', ['ADMIN']],
+  ['1.3.1', 'User List', '/users/jira-mapping', ['ADMIN']],
   ['1.3.2', 'User Detail', '/users/new', ['ADMIN']],
   ['1.3.2', 'User Detail', '/users/:userId', ['ADMIN']],
   ['2.1', 'Workspace Setup', '/workspace-setup', ['ADMIN']],
   ['2.2', 'Workspace Settings', '/workspace-settings', ['ADMIN']],
-  ['3.1', 'Jira Integration', '/jira-integration', ['PROJECT_MANAGER']],
-  ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['PROJECT_MANAGER']],
+  // project-integration STORY-013, STORY-001 (Admin sees the site table and Project Detail), Task 23/24.
+  ['3.1', 'Jira Integration', '/jira-integration', ['ADMIN', 'PROJECT_MANAGER']],
+  ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['ADMIN', 'PROJECT_MANAGER']],
   ['5.1', 'Import Tickets', '/import', ['PROJECT_MANAGER']],
   ['5.2', 'Import Preview', '/import/preview', ['PROJECT_MANAGER']],
   ['5.4', 'Import History', '/import/history', ['PROJECT_MANAGER']],
   ['5.5', 'Ticket Detail', '/tickets/:ticketId', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
-  ['6.1', 'Search', '/search', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
-  ['6.2', 'Ticket List', '/tickets', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  ['-', 'Update Solution', '/tickets/:ticketId/edit', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  ['6.1', 'Solutions', '/solutions', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  ['6.1', 'Solutions', '/search', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  ['6.2', 'Solutions', '/tickets', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  ['-', 'Review', '/review', ['PROJECT_MANAGER']],
   ['7.1', 'Review Queue', '/review-queue', ['PROJECT_MANAGER']],
   ['7.4', 'Review History', '/review-history', ['PROJECT_MANAGER']],
   ['7.5', 'Expired Tickets', '/expired-tickets', ['PROJECT_MANAGER']],
   ['9.1', 'Knowledge Dashboard', '/dashboard', ['PROJECT_MANAGER', 'ADMIN']],
+  [
+    '-',
+    'Knowledge gaps',
+    '/knowledge-gaps',
+    ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
+  ],
+  [
+    '-',
+    'Knowledge gaps',
+    '/knowledge-gaps/:gapId',
+    ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
+  ],
   ['9.2', 'Audit Log', '/audit-log', ['ADMIN']],
+  ['-', 'Issue Assist', '/issue-assist', ['EMPLOYEE', 'TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  [
+    '-',
+    'Issue Assist',
+    '/issue-assist/:issueKey',
+    ['EMPLOYEE', 'TICKET_RESOLVER', 'PROJECT_MANAGER'],
+  ],
   ['11.1', 'Wiki Home', '/wiki', ['EMPLOYEE']],
   ['11.2', 'Wiki Document', '/wiki/documents/:documentId', ['EMPLOYEE']],
   ['11.4', 'Upload Documents', '/wiki/upload', ['KNOWLEDGE_MANAGER']],
   ['11.7', 'Space Settings', '/wiki/spaces/:spaceId/settings', ['KNOWLEDGE_MANAGER']],
   ['12.1', 'Knowledge Chatbot', '/chatbot', ['EMPLOYEE']],
+  ['-', 'Notifications', '/notifications', ['EMPLOYEE']], // header bell, notification STORY-003
 ];
 
 /** Popups of AC-005.2: no path, named in their feature's routes.ts. */
@@ -60,7 +85,7 @@ const sortedRoles = (roles: FeatureRoute['roles']) =>
   roles === 'GUEST' ? roles : [...roles].sort();
 
 describe('route map', () => {
-  it('AC-005.1 has exactly the routed screens of the spec table, with their paths and titles', () => {
+  it('AC-005.1 and identity AC-012.9 register exactly the specified paths and titles', () => {
     expect(featureRoutes.map((route) => [route.title, route.path])).toEqual(
       expect.arrayContaining(SCREENS.map(([, title, path]) => [title, path])),
     );

@@ -15,6 +15,11 @@ type FolderTreeProps = {
 
 export function FolderTree({ folders, folderId, onSelect, managedSpaceId }: FolderTreeProps) {
   const [action, setAction] = useState<{ kind: 'edit' | 'delete'; folderId: string } | null>(null);
+  // Only what the user collapsed stays closed, so a folder added later shows at once (BUG-386).
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const expandedKeys = ['', ...folders.map((folder) => folder.folderId)].filter(
+    (key) => !collapsed.has(key),
+  );
   const activeFolder = folders.find((folder) => folder.folderId === action?.folderId);
   // ponytail: re-filters all folders per node (O(n²)); fine for dozens, group by parentId if trees grow.
   function children(parentId: string | null): TreeDataNode[] {
@@ -66,7 +71,16 @@ export function FolderTree({ folders, folderId, onSelect, managedSpaceId }: Fold
       <Tree
         aria-label="Folders"
         treeData={[{ key: '', title: 'Top level', children: children(null) }]}
-        defaultExpandAll
+        expandedKeys={expandedKeys}
+        onExpand={(_keys, { node, expanded }) => {
+          const key = String(node.key);
+          setCollapsed((current) => {
+            const next = new Set(current);
+            if (expanded) next.delete(key);
+            else next.add(key);
+            return next;
+          });
+        }}
         selectedKeys={[folderId ?? '']}
         blockNode
         onSelect={(keys) => {

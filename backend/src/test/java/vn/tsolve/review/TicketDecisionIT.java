@@ -43,6 +43,7 @@ import vn.tsolve.ticket.service.TicketDecisionService;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
 import vn.tsolve.ticket.service.impl.TicketDecisionServiceImpl;
 import vn.tsolve.ticket.service.impl.TicketTransitions;
+import vn.tsolve.ticket.service.impl.UpdateSolutionServiceImpl;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -51,12 +52,16 @@ import vn.tsolve.ticket.service.impl.TicketTransitions;
     TicketClockConfig.class,
     TicketDecisionServiceImpl.class,
     TicketTransitions.class,
+    UpdateSolutionServiceImpl.class,
     TicketDecisionIT.AfterCommitProbe.class
 })
 @RecordApplicationEvents
 class TicketDecisionIT {
     @org.springframework.boot.test.mock.mockito.MockBean
     private vn.tsolve.common.audit.AuditService audit;
+
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private vn.tsolve.ticket.service.impl.SolutionNotifier notifier;
 
     @ServiceConnection
     static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>(

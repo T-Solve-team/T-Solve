@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -31,13 +32,21 @@ import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Outcomes;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ProjectOutcome;
 import vn.tsolve.analytics.repository.DashboardRepository;
 import vn.tsolve.analytics.service.DashboardService;
+import vn.tsolve.analytics.service.impl.DashboardPorts;
 import vn.tsolve.analytics.service.impl.DashboardServiceImpl;
+import vn.tsolve.common.config.TriageProperties;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardServiceImpl.class, DashboardRepository.class, DashboardOutcomesIT.FixedClockConfig.class})
+@EnableConfigurationProperties(TriageProperties.class)
+@Import({
+    DashboardServiceImpl.class,
+    DashboardPorts.class,
+    DashboardRepository.class,
+    DashboardOutcomesIT.FixedClockConfig.class
+})
 class DashboardOutcomesIT {
     private static final String OLD = "2026-09-01T00:00:00Z";
     private static final String START = "2026-10-31T17:00:00Z";
@@ -109,6 +118,50 @@ class DashboardOutcomesIT {
     }
 
     @Test
+    void countsReviewDecisionsOfUpdateTicketsAndNoImport_AC_004_8_BUG_460() {
+        UUID rejectedUpdate = insertTicket(app, false, "UPDATE", "REJECTED", START);
+        insertDecision(rejectedUpdate, "REJECTED", "2026-11-02T00:00:00Z");
+        UUID reviewedUpdate = insertTicket(app, false, "UPDATE", "PUBLISHED", START);
+        insertDecision(reviewedUpdate, "CHANGES_REQUESTED", "2026-11-02T17:00:00Z");
+        insertDecision(reviewedUpdate, "APPROVED", LAST);
+        insertTicket(appLower, false, "MANUAL", "PUBLISHED", START);
+
+        var result = dashboard(Role.ADMIN, null, null).outcomes();
+        assertThat(result)
+                .isEqualTo(new Outcomes(
+                        2,
+                        1,
+                        1,
+                        0.5,
+                        0,
+                        0,
+                        0,
+                        List.of(
+                                new DayOutcome(LocalDate.of(2026, 11, 1), 1, 0, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 2), 0, 1, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 3), 1, 0, 1)),
+                        List.of(
+                                new ProjectOutcome(app, "APP", 1, 1, 1),
+                                new ProjectOutcome(appLower, "app", 1, 0, 0))));
+
+        var appProject = dashboard(Role.ADMIN, null, app).outcomes();
+        assertThat(appProject)
+                .isEqualTo(new Outcomes(
+                        1,
+                        1,
+                        1,
+                        1.0 / 3,
+                        0,
+                        0,
+                        0,
+                        List.of(
+                                new DayOutcome(LocalDate.of(2026, 11, 1), 0, 0, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 2), 0, 1, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 3), 1, 0, 1)),
+                        List.of(new ProjectOutcome(app, "APP", 1, 1, 1))));
+    }
+
+    @Test
     void countsAnImportedTicketOnceWithItsApproveDecisionInTheOneTable_AC_010_5() {
         UUID reviewed = insertTicket(app, false, "SOLUTION_FORM", "PUBLISHED", OLD);
         insertDecision(reviewed, "APPROVED", START);
@@ -133,6 +186,7 @@ class DashboardOutcomesIT {
                         4.0 / 7,
                         2,
                         1,
+                        0,
                         List.of(
                                 new DayOutcome(LocalDate.of(2026, 11, 1), 2, 1, 0),
                                 new DayOutcome(LocalDate.of(2026, 11, 2), 0, 0, 0),
@@ -151,6 +205,7 @@ class DashboardOutcomesIT {
                         0.5,
                         1,
                         1,
+                        0,
                         List.of(
                                 new DayOutcome(LocalDate.of(2026, 11, 1), 2, 1, 0),
                                 new DayOutcome(LocalDate.of(2026, 11, 2), 0, 0, 0),
@@ -159,7 +214,7 @@ class DashboardOutcomesIT {
         assertThat(dashboard(Role.PROJECT_MANAGER, alpha, app).outcomes()).isEqualTo(project);
 
         var empty = dashboard(Role.ADMIN, alpha, emptyProject).outcomes();
-        assertThat(empty).isEqualTo(new Outcomes(0, 0, 0, null, 0, 0, emptyDays(1), List.of()));
+        assertThat(empty).isEqualTo(new Outcomes(0, 0, 0, null, 0, 0, 0, emptyDays(1), List.of()));
     }
 
     @Test
@@ -167,14 +222,23 @@ class DashboardOutcomesIT {
         UUID sentBack = insertTicket(emptyProject, false, "SOLUTION_FORM", "UNPUBLISHED", OLD);
         insertDecision(sentBack, "SEND_BACK", START);
         assertThat(dashboard(Role.ADMIN, alpha, emptyProject).outcomes())
-                .isEqualTo(new Outcomes(0, 0, 0, null, 0, 0, emptyDays(1), List.of()));
+                .isEqualTo(new Outcomes(0, 0, 0, null, 0, 0, 0, emptyDays(1), List.of()));
     }
 
     @Test
     void listsEveryEmptyDayAndKeepsCurrentCountsOutsidePeriod_AC_004_8() {
         seedOutcomes();
         var result = service.dashboard(user(Role.ADMIN), "2026-11-05", "2026-11-07", null, null);
-        assertThat(result.outcomes()).isEqualTo(new Outcomes(0, 0, 0, null, 3, 2, emptyDays(5), List.of()));
+        assertThat(result.outcomes()).isEqualTo(new Outcomes(0, 0, 0, null, 3, 2, 0, emptyDays(5), List.of()));
+    }
+
+    @Test
+    void countsCurrentNeedsUpdateRegardlessOfTheTicketsCreationDate_AC_006_14() {
+        insertTicket(app, false, "SOLUTION_FORM", "NEEDS_UPDATE", OLD);
+        insertTicket(otherProject, false, "SOLUTION_FORM", "NEEDS_UPDATE", OLD);
+        assertThat(dashboard(Role.ADMIN, null, null).outcomes().needsUpdate()).isEqualTo(2);
+        assertThat(dashboard(Role.PROJECT_MANAGER, null, app).outcomes().needsUpdate())
+                .isEqualTo(1);
     }
 
     @Test

@@ -35,12 +35,12 @@ import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
-import vn.tsolve.ticket.event.ReviewFeedbackDecidedEvent;
 import vn.tsolve.ticket.event.TicketsPublishedEvent;
 import vn.tsolve.ticket.event.TicketsUnpublishedEvent;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.UpdateSolutionService;
 
 /** Unpublish / re-publish (STORY-009, KAN-136). */
 class TicketPublicationTest {
@@ -55,8 +55,16 @@ class TicketPublicationTest {
     private final TicketDecisionRepository decisions = mock(TicketDecisionRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final AuditService audit = mock(AuditService.class);
+    private final SolutionNotifier notifier = mock(SolutionNotifier.class);
+    private final UpdateSolutionService updateSolutions = mock(UpdateSolutionService.class);
     private final TicketDecisionServiceImpl service = new TicketDecisionServiceImpl(
-            tickets, decisions, Clock.fixed(NOW, ZoneOffset.UTC), events, audit, new TicketTransitions(events));
+            tickets,
+            decisions,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            notifier,
+            audit,
+            new TicketTransitions(events),
+            updateSolutions);
 
     @Test
     void unpublishChangesStatusStoresDecisionAndAudit_AC_009_1() {
@@ -75,7 +83,7 @@ class TicketPublicationTest {
         verify(audit).record(AuditAction.UNPUBLISH, "TICKET", a.getId());
         verify(audit).record(AuditAction.UNPUBLISH, "TICKET", b.getId());
         verify(events).publishEvent(new TicketsUnpublishedEvent(List.of(a.getId(), b.getId())));
-        verify(events, never()).publishEvent(any(ReviewFeedbackDecidedEvent.class));
+        verifyNoInteractions(notifier);
     }
 
     @Test
@@ -97,11 +105,14 @@ class TicketPublicationTest {
                 .containsExactly(tuple(ticket.getId(), REVIEWER, TicketDecision.Decision.REPUBLISH, null, NOW));
         verify(audit).record(AuditAction.PUBLISH, "TICKET", ticket.getId());
         verify(events).publishEvent(new TicketsPublishedEvent(List.of(ticket.getId())));
-        verify(events, never()).publishEvent(any(ReviewFeedbackDecidedEvent.class));
+        verifyNoInteractions(notifier);
     }
 
     @ParameterizedTest
-    @EnumSource(value = TicketStatus.class, names = "PUBLISHED", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = TicketStatus.class,
+            names = {"PUBLISHED", "NEEDS_UPDATE"},
+            mode = EnumSource.Mode.EXCLUDE)
     void unpublishRefusesAMixedBatchWithAnyOtherStatus_AC_009_3(TicketStatus wrong) {
         Ticket published = stored(1, TicketStatus.PUBLISHED, PROJECT);
         Ticket other = stored(2, wrong, PROJECT);

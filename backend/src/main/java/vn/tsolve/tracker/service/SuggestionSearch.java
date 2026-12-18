@@ -15,4 +15,13 @@ public interface SuggestionSearch {
      * or does not answer in time.
      */
     Optional<IssueSuggestion> suggest(UUID projectId, String summary, String description);
+
+    /**
+     * The suggestion with the issue key and whether the Reporter already asked T-Solve (AC-011.8, triage TP1). Until
+     * triage overrides it, the three-argument method answers with no classification.
+     */
+    default Optional<IssueSuggestion> suggest(
+            UUID projectId, String issueKey, String summary, String description, boolean askedBefore) {
+        return suggest(projectId, summary, description);
+    }
 }

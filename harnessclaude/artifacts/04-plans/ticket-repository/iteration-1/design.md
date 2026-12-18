@@ -25,3 +25,9 @@ Change 2026-11-15 (KAN-136, STORY-009, Tasks 26–28): unpublish / re-publish �
 
 Change 2026-11-15 (2) (KAN-137, STORY-010, Tasks 29–30): one decision table and the unused Solution tables removed —
 master design section "Change 2026-11-15 (2)".
+
+Change 2026-12-07 (KAN-514, Issue Assist redesign, STORY-011..013, Tasks 33–38): Solution scope, Needs update and
+Update Solution — master design section "Change 2026-12-07". Planning decisions T1–T9 are for the PO to decide.
+
+Change 2026-12-09 (KAN-514, STORY-014, AC-008.1, AC-013.17, Tasks 39–41): Solution uses, scope-aware Ticket Detail and
+the audit action rename — master design section "Change 2026-12-09". Planning decisions U1–U6 are for the PO to decide.

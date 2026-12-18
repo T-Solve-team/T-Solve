@@ -170,6 +170,8 @@ class WorkspaceJiraServiceAccountTest {
             basePackages = "vn.tsolve",
             useDefaultFilters = false,
             includeFilters =
-                    @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = JiraServiceAccount.class))
+                    @ComponentScan.Filter(
+                            type = FilterType.ASSIGNABLE_TYPE,
+                            classes = {JiraServiceAccount.class, BoundWorkspace.class}))
     static class AccountBeans {}
 }

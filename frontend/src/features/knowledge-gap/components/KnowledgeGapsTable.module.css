@@ -1,0 +1,33 @@
+.badge {
+  display: inline-block;
+  padding: 0 var(--ant-padding-xs);
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius-sm);
+  font-size: var(--ant-font-size-sm);
+  line-height: var(--ant-line-height-sm);
+  white-space: nowrap;
+}
+
+.statusOpen {
+  border-color: var(--ant-color-info-border);
+  background: var(--ant-color-info-bg);
+  color: var(--ant-color-info);
+}
+
+.statusClosed {
+  border-color: var(--ant-color-success-border);
+  background: var(--ant-color-success-bg);
+  color: var(--ant-color-success);
+}
+
+.reopened {
+  border-color: var(--ant-color-warning-border);
+  background: var(--ant-color-warning-bg);
+  color: var(--ant-color-warning);
+}
+
+.overdue {
+  border-color: var(--ant-color-error-border);
+  background: var(--ant-color-error-bg);
+  color: var(--ant-color-error);
+}

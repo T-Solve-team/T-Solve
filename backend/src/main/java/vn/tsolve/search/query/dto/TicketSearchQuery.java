@@ -10,16 +10,21 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import vn.tsolve.search.query.exception.InvalidSearchQueryException;
 
-public record TicketSearchQuery(
-        String q, UUID departmentId, String source, LocalDate resolvedFrom, LocalDate resolvedTo, Pageable page) {
-    private static final Set<String> SOURCES = Set.of("SOLUTION_FORM", "JIRA_IMPORT", "CSV", "MANUAL");
+public record TicketSearchQuery(String q, RankFilter filter, Pageable page) {
+    private static final Set<String> SOURCES = Set.of("SOLUTION_FORM", "JIRA_IMPORT", "CSV", "MANUAL", "UPDATE");
+    private static final Set<String> STATUSES = Set.of("PUBLISHED", "NEEDS_UPDATE");
+    private static final Set<String> SOLUTION_SCOPES = Set.of("DEPARTMENT", "COMPANY", "PROJECT");
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT);
 
     public static TicketSearchQuery parse(
             String q,
             String departmentId,
+            String projectId,
             String source,
+            String status,
+            String scope,
+            String mine,
             String resolvedFrom,
             String resolvedTo,
             String page,
@@ -27,8 +32,14 @@ public record TicketSearchQuery(
         String query = q == null ? "" : q.trim();
         if (query.isBlank()) throw InvalidSearchQueryException.requiredQuery();
         if (query.codePointCount(0, query.length()) > 200) throw InvalidSearchQueryException.queryTooLong();
-        UUID department = departmentId(departmentId);
-        if (source != null && !SOURCES.contains(source)) throw new InvalidSearchQueryException();
+        UUID department = publicId(departmentId);
+        UUID project = publicId(projectId);
+        if (source != null && !SOURCES.contains(source)
+                || status != null && !STATUSES.contains(status)
+                || scope != null && !SOLUTION_SCOPES.contains(scope)
+                || mine != null && !("true".equals(mine) || "false".equals(mine))) {
+            throw new InvalidSearchQueryException();
+        }
         LocalDate from = date(resolvedFrom);
         LocalDate to = date(resolvedTo);
         if (from != null && to != null && from.isAfter(to)) throw InvalidSearchQueryException.reversedDates();
@@ -37,14 +48,11 @@ public record TicketSearchQuery(
         if (number < 0 || count < 1 || count > 100) throw new InvalidSearchQueryException();
         long offset = (long) number * count;
         if (offset > Integer.MAX_VALUE) throw new InvalidSearchQueryException();
-        return new TicketSearchQuery(query, department, source, from, to, PageRequest.of(number, count));
+        RankFilter filter = new RankFilter(department, project, source, status, scope, "true".equals(mine), from, to);
+        return new TicketSearchQuery(query, filter, PageRequest.of(number, count));
     }
 
-    public RankFilter filter() {
-        return new RankFilter(departmentId, source, resolvedFrom, resolvedTo);
-    }
-
-    private static UUID departmentId(String value) {
+    private static UUID publicId(String value) {
         if (value == null) return null;
         try {
             UUID id = UUID.fromString(value);

@@ -10,4 +10,8 @@ export const env = {
   get isDev(): boolean {
     return import.meta.env.DEV;
   },
+  /** The bare base domain, whose pages are the company sign-up (platform-console AC-011.3); lower case. */
+  get baseDomain(): string {
+    return (import.meta.env.VITE_BASE_DOMAIN ?? 'tsolve.io.vn').toLowerCase();
+  },
 };

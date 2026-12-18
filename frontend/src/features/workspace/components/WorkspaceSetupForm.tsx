@@ -1,10 +1,15 @@
 import { Button, Flex, Form, Input } from 'antd';
 import { useRef } from 'react';
 import type { WorkspaceSetupRequest } from '@/shared/api';
-import { applyApiErrors, rules } from '@/shared/forms';
+import { rules } from '@/shared/forms';
 import { showMessage } from '@/shared/messages';
 import { AppForm, FormField, SectionCard } from '@/shared/ui';
 import { isWorkspaceAlreadySetUp, useSetUpWorkspace } from '../hooks/useWorkspace';
+import { applyWorkspaceErrors, DEFAULT_WORKING_HOURS } from '../lib/workingHours';
+import { WorkingHoursFields } from './WorkingHoursFields';
+
+// AC-017.2: Setup starts with the default Working hours and sends them with the other fields.
+const INITIAL: Partial<WorkspaceSetupRequest> = { workingHours: DEFAULT_WORKING_HOURS };
 
 export function WorkspaceSetupForm() {
   const [form] = Form.useForm<WorkspaceSetupRequest>();
@@ -19,7 +24,7 @@ export function WorkspaceSetupForm() {
       {
         onError: (error) => {
           if (isWorkspaceAlreadySetUp(error)) return;
-          if (!applyApiErrors(form, error)) showMessage(error.code, error.params);
+          if (!applyWorkspaceErrors(form, error)) showMessage(error.code, error.params);
         },
         onSettled: () => {
           submitting.current = false;
@@ -30,7 +35,12 @@ export function WorkspaceSetupForm() {
 
   return (
     <SectionCard title="Company information">
-      <AppForm<WorkspaceSetupRequest> form={form} onFinish={submit} disabled={setup.isPending}>
+      <AppForm<WorkspaceSetupRequest>
+        form={form}
+        initialValues={INITIAL}
+        onFinish={submit}
+        disabled={setup.isPending}
+      >
         <FormField<WorkspaceSetupRequest>
           name="companyName"
           label="Company name"
@@ -45,6 +55,7 @@ export function WorkspaceSetupForm() {
         >
           <Input placeholder="https://company.atlassian.net" count={{ show: true, max: 200 }} />
         </FormField>
+        <WorkingHoursFields timeZone={DEFAULT_WORKING_HOURS.timeZone} />
         <Flex justify="end">
           <Button
             aria-label="Save"

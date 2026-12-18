@@ -1,19 +1,23 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { getResponse, http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
+import { sessionHandlers } from '@/mocks/session';
 import { setDevUser } from '@/shared/auth';
 import {
   getListUnavailableCitedDocumentsQueryKey,
   type ChatbotConversation,
   type ChatbotAnswer,
   type ChatbotAsk,
+  type CurrentUser,
 } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { MESSAGES } from '@/shared/messages/catalog';
-import { renderApp } from '@/test/render';
+import { renderApp, renderWithProviders } from '@/test/render';
 import citationStyles from '../components/Citations.module.css';
+import { handlers } from '../mocks/handlers';
+import { KnowledgeChatbotPage } from './KnowledgeChatbotPage';
 
 /** Wiki document ids of the mock answers (mocks/data.ts) and the signed-in Employee of `openChatbot`. */
 const DOC_9001 = '00000000-0000-4000-8000-000000009001';
@@ -43,7 +47,9 @@ function recordQuestions(): ChatbotAsk[] {
   return sent;
 }
 
-function answerWith(answer: Partial<ChatbotAnswer>, wait?: Promise<void>) {
+type AnswerOverride = Partial<ChatbotAnswer> | ((question: string) => Partial<ChatbotAnswer>);
+
+function answerWith(answer: AnswerOverride, wait?: Promise<void>) {
   const id = '00000000-0000-4000-8000-00000000c001';
   const conversation: ChatbotConversation = {
     chatSessionId: id,
@@ -55,15 +61,16 @@ function answerWith(answer: Partial<ChatbotAnswer>, wait?: Promise<void>) {
     http.post('*/api/v1/chatbot/answers', async ({ request }) => {
       await wait;
       const { question } = (await request.json()) as ChatbotAsk;
+      const override = typeof answer === 'function' ? answer(question) : answer;
       const result: ChatbotAnswer = {
         answerId: crypto.randomUUID(),
         outcome: 'ANSWERED',
         text: '',
         citations: [],
-        ...answer,
+        ...override,
       };
       // As the server: the AI title of the first answer, else the question (AC-013.1).
-      conversation.title ||= answer.title ?? question;
+      conversation.title ||= override.title ?? question;
       conversation.turns.push({ question, answer: result, rating: null });
       return HttpResponse.json({ ...result, chatSessionId: id });
     }),
@@ -111,8 +118,23 @@ function holdAskResponse(respond: () => Response) {
   return release;
 }
 
+/** Answers the next question by the feature's mock, only when `release()` is called. */
+function holdMockAnswer() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.post('*/api/v1/chatbot/answers', async ({ request }) => {
+      await released;
+      return getResponse(handlers, request);
+    }),
+  );
+  return release;
+}
+
 /** Answers the next question as the server would (with its conversation), only when `release()` is called. */
-function holdAnswer(answer: Partial<ChatbotAnswer>) {
+function holdAnswer(answer: AnswerOverride) {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
@@ -138,6 +160,15 @@ async function enter(user: ReturnType<typeof userEvent.setup>, box: HTMLElement,
   if (keys >= 0) await user.keyboard(text.slice(keys));
 }
 
+/** The question was sent, its answer shown and the box can send again. */
+async function settled(box: HTMLElement) {
+  await waitFor(() => expect(box).toHaveValue(''));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  await waitFor(() =>
+    expect(within(thread()).queryByTestId('pending-answer')).not.toBeInTheDocument(),
+  );
+}
+
 describe('KnowledgeChatbotPage', () => {
   beforeAll(async () => {
     await import('./KnowledgeChatbotPage');
@@ -149,241 +180,246 @@ describe('KnowledgeChatbotPage', () => {
     server.events.removeAllListeners();
   });
 
-  it.each([
-    ['an Employee', { role: 'EMPLOYEE' }],
-    ['a Project Manager who is also a Knowledge Manager', { user: 'pm-km' }],
-  ] as const)(
-    'AC-001.1 shows the thread, the question box and Send to %s',
-    async (_who, options) => {
-      await openChatbot(options);
+  it('AC-001.1 shows the thread, the question box and Send to an Employee and to a Project Manager who is also a Knowledge Manager', async () => {
+    for (const options of [{ role: 'EMPLOYEE' }, { user: 'pm-km' }] as const) {
+      const view = await openChatbot(options);
       expect(thread()).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
-    },
-  );
+      view.unmount();
+    }
 
-  it('AC-001.2 sends the question when Enter is pressed, and adds a line with Shift+Enter', async () => {
+    // Nobody is signed in: the page shows nothing.
+    renderWithProviders(<KnowledgeChatbotPage />, { role: null });
+    await expect(
+      screen.findByRole('region', { name: 'Conversation' }, { timeout: 500 }),
+    ).rejects.toThrow();
+  });
+
+  it('AC-001.2 AC-001.3 AC-001.5 AC-001.6 sends the question on Enter, adds a line with Shift+Enter, sends on Send with the conversation of the first answer, sends exactly 1,000 characters, and sends one question when Enter is pressed twice at once', async () => {
     const sent = recordQuestions();
     const { user, box } = await openChatbot();
 
     await user.type(box, 'VPN{Shift>}{Enter}{/Shift}from home');
     expect(box).toHaveValue('VPN\nfrom home');
     expect(sent).toHaveLength(0);
-
     await user.keyboard('{Enter}');
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]?.question).toBe('VPN\nfrom home');
-  });
-
-  it('AC-001.3 sends the question when Send is clicked', async () => {
-    const sent = recordQuestions();
-    const { user, box } = await openChatbot();
+    expect(sent[0]).toEqual({ question: 'VPN\nfrom home' });
+    await settled(box);
 
     await enter(user, box, VPN_QUESTION);
     await user.click(screen.getByRole('button', { name: 'Send' }));
-
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toEqual({ question: VPN_QUESTION });
-  });
-
-  it('AC-001.4 shows MSG01 and sends nothing when the question is only white space', async () => {
-    const sent = recordQuestions();
-    const { user, box } = await openChatbot();
-
-    await user.type(box, '   ');
-    await user.click(screen.getByRole('button', { name: 'Send' }));
-
-    expect(await screen.findByText(msg('MSG01', { field_name: 'Question' }))).toBeInTheDocument();
-    expect(sent).toHaveLength(0);
-  });
-
-  it('AC-001.4 shows no message when the user leaves the empty box (BUG-007)', async () => {
-    const { user, box } = await openChatbot();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]?.question).toBe(VPN_QUESTION);
+    expect(sent[1]?.chatSessionId).toMatch(/^[0-9a-f-]{36}$/);
+    await settled(box);
 
     await user.click(box);
-    await user.tab();
+    await user.paste('a'.repeat(1000));
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]?.question).toHaveLength(1000);
+    await settled(box);
 
-    expect(box).not.toHaveFocus();
-    // antd shows a field message only after its check has run: wait for it, expecting it never comes.
-    await expect(
-      screen.findByText(msg('MSG01', { field_name: 'Question' }), {}, { timeout: 500 }),
-    ).rejects.toThrow();
+    // Two Enter presses in the same tick send one question.
+    await user.click(box);
+    await user.paste(VPN_QUESTION);
+    act(() => {
+      fireEvent.keyDown(box, { key: 'Enter' });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    });
+    await waitFor(() => expect(sent).toHaveLength(4));
+    await settled(box);
+    expect(sent).toHaveLength(4);
   });
 
-  it('AC-001.5 counts up to 1,000 characters and shows MSG02, sending nothing, above it', async () => {
+  it('AC-001.4 AC-001.5 counts up to 1,000 characters, shows no message when the user leaves the empty box (BUG-007), and shows MSG01 or MSG02 sending nothing', async () => {
     const sent = recordQuestions();
     const { user, box } = await openChatbot();
     expect(screen.getByText('0 / 1000')).toBeInTheDocument();
 
     await user.click(box);
+    await user.tab();
+    expect(box).not.toHaveFocus();
+    // antd shows a field message only after its check has run: wait for it, expecting it never comes.
+    await expect(
+      screen.findByText(msg('MSG01', { field_name: 'Question' }), {}, { timeout: 500 }),
+    ).rejects.toThrow();
+
+    await user.type(box, '   ');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText(msg('MSG01', { field_name: 'Question' }))).toBeInTheDocument();
+
+    await user.clear(box);
     await user.paste('a'.repeat(1001));
     await user.click(screen.getByRole('button', { name: 'Send' }));
-
     expect(
       await screen.findByText(msg('MSG02', { field_name: 'Question', max_length: 1000 })),
     ).toBeInTheDocument();
     expect(sent).toHaveLength(0);
   });
 
-  it('AC-001.5 sends a question of exactly 1,000 characters', async () => {
+  it('AC-001.6 AC-001.7 AC-001.16 shows the question with a loading answer and disables Send until it arrives, empties the box and keeps its focus on Enter and on Send (BUG-362), ignores Enter while sending, keeps text typed meanwhile, and shows the centered heading and hint until the first question is sent', async () => {
     const sent = recordQuestions();
+    let release = holdMockAnswer();
     const { user, box } = await openChatbot();
+    const heading = 'Ask the Knowledge Chatbot';
+    const hint =
+      'Ask in your own words. Answers come from the Solutions and Wiki documents you can view.';
+    expect(within(thread()).getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(within(thread()).getByText(hint)).toBeInTheDocument();
+    expect(thread()).toContainElement(box);
 
-    await user.click(box);
-    await user.paste('a'.repeat(1000));
-    await user.keyboard('{Enter}');
+    try {
+      await enter(user, box, `${VPN_QUESTION}{Enter}`);
+      expect(
+        await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
+          VPN_QUESTION,
+        ),
+      ).toBeInTheDocument();
+      expect(within(thread()).getByTestId('pending-answer')).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+      expect(box).toHaveValue('');
+      expect(box).toHaveFocus();
+      expect(within(thread()).queryByRole('heading', { name: heading })).not.toBeInTheDocument();
 
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]?.question).toHaveLength(1000);
-  });
-
-  it('AC-001.6 sends one question when Enter is pressed twice quickly', async () => {
-    const sent = recordQuestions();
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}{Enter}`);
-
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-      /Install GlobalProtect/,
-    );
-    expect(sent).toHaveLength(1);
-  });
-
-  it('AC-001.6 shows the question with a loading answer and disables Send until the answer arrives', async () => {
-    const release = holdAnswer({ text: 'Use GlobalProtect.' });
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-        VPN_QUESTION,
-      ),
-    ).toBeInTheDocument();
-    expect(within(thread()).getByTestId('pending-answer')).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-
-    release();
-    expect(await within(thread()).findByText('Use GlobalProtect.')).toBeInTheDocument();
+      // A question typed while waiting stays, and Enter does not send it yet.
+      await enter(user, box, 'typed while pending{Enter}');
+      expect(box).toHaveValue('typed while pending');
+      expect(sent).toHaveLength(1);
+    } finally {
+      release();
+    }
+    expect(await within(thread()).findByText(/Install GlobalProtect/)).toBeInTheDocument();
     expect(within(thread()).queryByTestId('pending-answer')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    expect(within(thread()).queryByText(hint)).not.toBeInTheDocument();
+    expect(within(thread()).getByRole('textbox', { name: 'Question' })).toBe(box);
+    expect(box).toHaveValue('typed while pending');
+    expect(box).toHaveFocus();
+
+    release = holdMockAnswer();
+    try {
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+      await within(thread()).findByTestId('pending-answer');
+      expect(box).toHaveValue('');
+      expect(box).toHaveFocus();
+    } finally {
+      release();
+    }
+    await settled(box);
   });
 
-  it.each([
-    ['Enter', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Enter}')],
-    [
-      'Send',
-      (user: ReturnType<typeof userEvent.setup>) =>
-        user.click(screen.getByRole('button', { name: 'Send' })),
-    ],
-  ] as const)(
-    'AC-001.6 empties the question box as soon as the question is sent with %s (BUG-362)',
-    async (_method, send) => {
-      const release = holdAnswer({ text: 'Use GlobalProtect.' });
-      const { user, box } = await openChatbot();
-
-      await enter(user, box, VPN_QUESTION);
-      try {
-        await send(user);
-        await within(thread()).findByTestId('pending-answer');
-        expect(box).toHaveValue('');
-        expect(box).toHaveFocus();
-      } finally {
-        release();
-      }
-      await within(thread()).findByText('Use GlobalProtect.');
-    },
-  );
-
-  it('AC-001.6 sends the conversation of the first answer with a follow-up question', async () => {
-    const sent = recordQuestions();
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-      /Install GlobalProtect/,
-    );
-    await enter(user, box, 'And on a Mac?{Enter}');
-
-    await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]?.question).toBe('And on a Mac?');
-    expect(sent[0]?.chatSessionId).toBeUndefined();
-    expect(sent[1]?.chatSessionId).toMatch(/^[0-9a-f-]{36}$/);
-  });
-
-  it('AC-001.7 shows the answer text with its numbered markers joined to the word before them (BUG-424)', async () => {
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-
-    const answer = await within(
-      await screen.findByRole('region', { name: 'Conversation' }),
-    ).findByText(/Install GlobalProtect/);
-    expect(answer).toHaveTextContent('with your company account[1].');
-    expect(answer).toHaveTextContent('Power Options[2].');
-  });
-
-  it('AC-001.7 keeps a question typed while the answer was written', async () => {
-    const release = holdAnswer({ text: 'Use GlobalProtect.' });
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByTestId(
-      'pending-answer',
-    );
-    await user.clear(box);
-    await enter(user, box, VPN_QUESTION);
-    release();
-
-    expect(await within(thread()).findByText('Use GlobalProtect.')).toBeInTheDocument();
-    expect(box).toHaveValue(VPN_QUESTION);
-  });
-
-  it('AC-001.7 lists the citations under the answer in number order', async () => {
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-
-    const citations = await within(
-      await screen.findByRole('region', { name: 'Conversation' }),
-    ).findByRole('list', { name: 'Citations' });
-    const items = within(citations).getAllByRole('listitem');
-    expect(items.map((item) => item.textContent?.slice(0, 3))).toEqual(['[1]', '[2]']);
-  });
-
-  it('AC-001.7 lists the citations in number order even when they arrive out of order', async () => {
-    answerWith({
-      text: 'See [1] and [2].',
-      citations: [
-        {
-          number: 2,
-          type: 'TICKET_SOLUTION',
-          solution: {
-            symptoms: 'Symptoms text',
-            rootCause: 'Cause',
-            resolutionSteps: 'Steps',
-            workaround: null,
-            scopeOfApplicability: 'Scope',
-          },
-        },
-        { number: 1, type: 'WIKI_DOCUMENT', wikiDocumentId: DOC_9001, title: 'VPN guide' },
-      ],
+  it('AC-001.7 AC-001.9 AC-001.10 AC-001.11 AC-001.12 AC-001.17 shows the answer with its numbered markers, the citations in number order, a Wiki link, a ticket Solution open under its citation, MSG109 without citations, and scrolls to and highlights the clicked citation of its own answer (BUG-424)', async () => {
+    const previous = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
     });
-    const { user, box } = await openChatbot();
+    try {
+      const { user, box, router } = await openChatbot();
+      await enter(user, box, `${VPN_QUESTION}{Enter}`);
 
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
+      const answer = await within(
+        await screen.findByRole('region', { name: 'Conversation' }),
+      ).findByText(/Install GlobalProtect/);
+      expect(scrollIntoView).toHaveBeenCalled();
+      expect(answer).toHaveTextContent('with your company account[1].');
+      expect(answer).toHaveTextContent('Power Options[2].');
+      const citations = within(thread()).getByRole('list', { name: 'Citations' });
+      const items = within(citations).getAllByRole('listitem');
+      expect(items.map((item) => item.textContent?.slice(0, 3))).toEqual(['[1]', '[2]']);
+      const link = within(thread()).getByRole('link', {
+        name: 'VPN setup on Windows 11 · Wiki document',
+      });
+      expect(link).toHaveAttribute('href', `/wiki/documents/${DOC_9001}`);
+      expect(link).not.toHaveAttribute('target');
+      const [, ticket] = items;
+      expect(ticket).toHaveTextContent(/^\[2\]\s*Solution from a ticket\s*Symptoms/);
+      expect(ticket?.querySelector('a')).toBeNull();
+      for (const section of [
+        'Symptoms',
+        'Root cause',
+        'Resolution steps',
+        'Scope of applicability',
+      ]) {
+        expect(within(thread()).getByText(section)).toBeInTheDocument();
+      }
+      expect(
+        within(thread()).getByText('USB selective suspend turns off the network adapter.'),
+      ).toBeInTheDocument();
+      expect(within(thread()).queryByText('Workaround')).not.toBeInTheDocument();
+      expect(
+        within(thread()).queryByRole('button', { name: /^(Show|Hide)$/ }),
+      ).not.toBeInTheDocument();
+      await settled(box);
 
-    const citations = await within(
-      await screen.findByRole('region', { name: 'Conversation' }),
-    ).findByRole('list', { name: 'Citations' });
-    const items = within(citations).getAllByRole('listitem');
-    expect(items.map((item) => item.textContent?.slice(0, 3))).toEqual(['[1]', '[2]']);
+      await enter(user, box, 'Leave policy for public holidays{Enter}');
+      expect(await within(thread()).findByText('Workaround')).toBeInTheDocument();
+      expect(
+        within(thread()).getByText('HR adds the day back to the balance by hand.'),
+      ).toBeInTheDocument();
+      await settled(box);
+
+      await enter(user, box, 'Who won the football match yesterday?{Enter}');
+      expect(await within(thread()).findByText(msg('MSG109'))).toHaveTextContent(
+        'create an issue in Jira',
+      );
+      await settled(box);
+      const [first, second, third] = within(thread()).getAllByRole('article');
+      if (first === undefined || second === undefined || third === undefined) {
+        throw new Error('Expected three turns');
+      }
+      expect(within(third).queryByRole('list', { name: 'Citations' })).not.toBeInTheDocument();
+
+      const notes = (turn: HTMLElement) =>
+        within(within(turn).getByRole('list', { name: 'Citations' })).getAllByRole('listitem');
+      const [firstNote] = notes(first);
+      const [secondNote, secondSolution] = notes(second);
+      const highlighted = citationStyles.highlighted;
+      if (highlighted === undefined) throw new Error('Expected a citation highlight style');
+      scrollIntoView.mockClear();
+
+      await user.click(within(second).getByRole('button', { name: '[1]' }));
+      expect(scrollIntoView.mock.contexts).toContain(secondNote);
+      expect(secondNote).toHaveClass(highlighted);
+      expect(firstNote).not.toHaveClass(highlighted);
+
+      await user.click(within(second).getByRole('button', { name: '[2]' }));
+      expect(scrollIntoView.mock.contexts).toContain(secondSolution);
+      expect(secondSolution).toHaveClass(highlighted);
+      expect(secondNote).not.toHaveClass(highlighted);
+
+      await user.click(within(first).getByRole('button', { name: '[1]' }));
+      expect(firstNote).toHaveClass(highlighted);
+      expect(secondSolution).not.toHaveClass(highlighted);
+
+      await user.click(
+        within(first).getByRole('link', { name: 'VPN setup on Windows 11 · Wiki document' }),
+      );
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(`/wiki/documents/${DOC_9001}`),
+      );
+    } finally {
+      if (previous) Object.defineProperty(Element.prototype, 'scrollIntoView', previous);
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
   });
 
-  it('AC-001.8 shows HTML in a citation as plain text', async () => {
+  it('AC-001.6 AC-001.7 AC-001.8 shows HTML in an answer and in its citations as plain text, lists the citations in number order even when they arrive out of order, and shows no initials for a blank name', async () => {
+    server.use(
+      http.get('*/api/v1/me', async ({ request }) => {
+        const original = (await (
+          await getResponse(sessionHandlers, request)
+        )?.json()) as CurrentUser;
+        return HttpResponse.json({ ...original, user: { ...original.user, fullName: ' ' } });
+      }),
+    );
     answerWith({
-      text: 'See [1] and [2].',
+      text: '<b>Bold</b> <script>window.hacked = true</script> [1] and [2] and [3]',
       citations: [
-        { number: 1, type: 'WIKI_DOCUMENT', wikiDocumentId: DOC_9001, title: '<b>VPN</b> guide' },
         {
           number: 2,
           type: 'TICKET_SOLUTION',
@@ -393,85 +429,47 @@ describe('KnowledgeChatbotPage', () => {
             resolutionSteps: 'Steps',
             workaround: null,
             scopeOfApplicability: 'Scope',
+            status: 'PUBLISHED',
           },
         },
+        { number: 1, type: 'WIKI_DOCUMENT', wikiDocumentId: DOC_9001, title: '<b>VPN</b> guide' },
       ],
     });
     const { user, box } = await openChatbot();
 
     await enter(user, box, `${VPN_QUESTION}{Enter}`);
 
-    expect(
-      await within(thread()).findByRole('link', { name: /<b>VPN<\/b> guide/ }),
-    ).toBeInTheDocument();
+    const answer = await within(thread()).findByText(/<b>Bold<\/b>/);
+    expect(answer).toHaveTextContent('<b>Bold</b> <script>window.hacked = true</script>[1]');
+    const items = within(within(thread()).getByRole('list', { name: 'Citations' })).getAllByRole(
+      'listitem',
+    );
+    expect(items.map((item) => item.textContent?.slice(0, 3))).toEqual(['[1]', '[2]']);
+    expect(within(thread()).getByRole('link', { name: /<b>VPN<\/b> guide/ })).toBeInTheDocument();
     expect(within(thread()).getByText('<script>window.hacked = true</script>')).toBeInTheDocument();
     expect(thread().querySelector('b, script')).toBeNull();
+    // A marker without a citation cannot be clicked.
+    expect(within(thread()).getByRole('button', { name: '[3]' })).toBeDisabled();
+    expect(within(thread()).getByRole('heading', { name: VPN_QUESTION })).toBeInTheDocument();
+    expect(thread().querySelector('.ant-avatar')).toHaveTextContent('');
   });
 
-  it('AC-001.9 shows a Wiki citation as a link that opens the Wiki Document in the same tab', async () => {
-    const { user, box, router } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-    const link = await within(
-      await screen.findByRole('region', { name: 'Conversation' }),
-    ).findByRole('link', {
-      name: 'VPN setup on Windows 11 · Wiki document',
-    });
-    expect(link).toHaveAttribute('href', `/wiki/documents/${DOC_9001}`);
-    expect(link).not.toHaveAttribute('target');
-
-    await user.click(link);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/wiki/documents/${DOC_9001}`));
-  });
-
-  it('AC-001.10 shows a ticket citation as "Solution from a ticket" with no ticket details', async () => {
+  it('AC-001.8 leaves [100] and [0] as plain text and joins only [1]-[99] markers (BUG-448)', async () => {
+    answerWith({ text: 'see list [100], [0] and [05]. Sources [1] and [99].' });
     const { user, box } = await openChatbot();
 
     await enter(user, box, `${VPN_QUESTION}{Enter}`);
 
-    const citations = await within(
-      await screen.findByRole('region', { name: 'Conversation' }),
-    ).findByRole('list', { name: 'Citations' });
-    const [, ticket] = within(citations).getAllByRole('listitem');
-    expect(ticket).toHaveTextContent(/^\[2\]\s*Solution from a ticket\s*Symptoms/);
-    expect(ticket?.querySelector('a')).toBeNull();
+    const answer = await within(thread()).findByText(/see list/);
+    expect(answer.textContent).toBe('see list [100], [0] and [05]. Sources[1] and[99].');
+    expect(
+      within(answer)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['[1]', '[99]']);
   });
 
-  it('AC-001.11 shows the Solution open under its citation, with no Show or Hide button', async () => {
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-    await within(thread()).findByRole('list', { name: 'Citations' });
-
-    for (const section of [
-      'Symptoms',
-      'Root cause',
-      'Resolution steps',
-      'Scope of applicability',
-    ]) {
-      expect(within(thread()).getByText(section)).toBeInTheDocument();
-    }
-    expect(
-      within(thread()).getByText('USB selective suspend turns off the network adapter.'),
-    ).toBeInTheDocument();
-    expect(within(thread()).queryByText('Workaround')).not.toBeInTheDocument();
-    expect(
-      within(thread()).queryByRole('button', { name: /^(Show|Hide)$/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('AC-001.11 shows the Workaround section when the Solution has one', async () => {
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, 'Leave policy for public holidays{Enter}');
-
-    expect(await within(thread()).findByText('Workaround')).toBeInTheDocument();
-    expect(
-      within(thread()).getByText('HR adds the day back to the balance by hand.'),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-002.9 shows MSG110 in place of the link of a Wiki document that is no longer available', async () => {
+  it('AC-002.9 shows MSG110 in place of the link of a Wiki document that is no longer available, checks the Wiki documents of every turn, and keeps MSG110 while it checks again', async () => {
     const checked = recordAvailabilityChecks();
     const { user, box } = await openChatbot();
 
@@ -486,15 +484,7 @@ describe('KnowledgeChatbotPage', () => {
       within(thread()).queryByRole('link', { name: /Expense claim guide/ }),
     ).not.toBeInTheDocument();
     expect(checked).toEqual([[DOC_9003]]);
-  });
-
-  it('AC-002.9 checks the Wiki documents of every turn and keeps MSG110 while it checks again', async () => {
-    const checked = recordAvailabilityChecks();
-    const { user, box } = await openChatbot();
-    await enter(user, box, 'How do I file an expense claim?{Enter}');
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-      msg('MSG110'),
-    );
+    await settled(box);
 
     // The check for the follow-up waits until released.
     let release = () => {};
@@ -537,133 +527,139 @@ describe('KnowledgeChatbotPage', () => {
     await expect(screen.findByText(msg('MSG06'), {}, { timeout: 500 })).rejects.toThrow();
   });
 
-  it('AC-001.8 shows HTML in an answer as plain text', async () => {
-    answerWith({ text: '<b>Bold</b> <script>window.hacked = true</script> [1]' });
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-
-    const answer = await within(thread()).findByText(/<b>Bold<\/b>/);
-    expect(answer).toHaveTextContent('<b>Bold</b> <script>window.hacked = true</script>[1]');
-    expect(thread().querySelector('b, script')).toBeNull();
-  });
-
-  it('AC-001.12 shows MSG109 with "Jira" and no citations when no source is found', async () => {
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, 'Who won the football match yesterday?{Enter}');
-
-    const answer = await within(
-      await screen.findByRole('region', { name: 'Conversation' }),
-    ).findByText(msg('MSG109'));
-    expect(answer).toHaveTextContent('create an issue in Jira');
-    expect(within(thread()).queryByRole('list', { name: 'Citations' })).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ['GREETING', 'MSG_NEW_5', "Hi! Ask me about your team's Solutions or Wiki."],
-    ['OFF_TOPIC', 'MSG_NEW_6', "I can only answer questions about your team's knowledge."],
-    [
-      'INJECTION',
-      'MSG_NEW_7',
-      "I can't change how I work. Ask a question about your team's knowledge.",
-    ],
-  ] as const)(
-    'AC-001.15 shows the catalog message for %s without citations',
-    async (outcome, code, text) => {
+  it('AC-001.15 AC-003.1 shows the catalog message for GREETING, OFF_TOPIC and INJECTION without citations or rating buttons, and keeps a follow-up typed while a classified answer is pending', async () => {
+    const outcomes: Record<string, ChatbotAnswer['outcome']> = {
+      'Hello 1': 'GREETING',
+      'Hello 2': 'OFF_TOPIC',
+      'Hello 3': 'INJECTION',
+    };
+    const cases = [
+      ['Hello 1', 'MSG_NEW_5', "Hi! Ask me about your team's Solutions or Wiki."],
+      ['Hello 2', 'MSG_NEW_6', "I can only answer questions about your team's knowledge."],
+      [
+        'Hello 3',
+        'MSG_NEW_7',
+        "I can't change how I work. Ask a question about your team's knowledge.",
+      ],
+    ] as const;
+    for (const [, code, text] of cases) {
       expect(MESSAGES).toHaveProperty(code, { type: 'inline', text });
-      answerWith({
-        outcome,
-        text: 'This answer text must not be displayed.',
-        citations: [
-          { number: 1, type: 'WIKI_DOCUMENT', wikiDocumentId: DOC_9001, title: 'VPN guide' },
-        ],
-      });
-      const { user, box } = await openChatbot();
-
-      await enter(user, box, 'Hello{Enter}');
-
-      expect(
-        await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-          msg(code),
-        ),
-      ).toBeInTheDocument();
-      expect(
-        within(thread()).queryByText('This answer text must not be displayed.'),
-      ).not.toBeInTheDocument();
-      expect(within(thread()).queryByRole('list', { name: 'Citations' })).not.toBeInTheDocument();
-    },
-  );
-
-  it('AC-001.15 keeps a follow-up typed while a classified answer is pending', async () => {
-    const release = holdAnswer({ outcome: 'GREETING' });
+    }
+    const release = holdAnswer((question) => ({
+      outcome: outcomes[question] ?? 'GREETING',
+      text: 'This answer text must not be displayed.',
+      citations: [
+        { number: 1, type: 'WIKI_DOCUMENT', wikiDocumentId: DOC_9001, title: 'VPN guide' },
+      ],
+    }));
     const { user, box } = await openChatbot();
 
-    await enter(user, box, 'Hello{Enter}');
-    await within(thread()).findByTestId('pending-answer');
-    await enter(user, box, VPN_QUESTION);
-    release();
-
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-        msg('MSG_NEW_5'),
-      ),
-    ).toBeInTheDocument();
-    expect(box).toHaveValue(VPN_QUESTION);
-  });
-
-  it.each([
-    ['GREETING', 'MSG_NEW_5'],
-    ['OFF_TOPIC', 'MSG_NEW_6'],
-    ['INJECTION', 'MSG_NEW_7'],
-  ] as const)('AC-003.1 hides rating buttons for a %s answer', async (outcome, code) => {
-    answerWith({ outcome });
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, 'Hello{Enter}');
-    await within(thread()).findByText(msg(code));
-
-    expect(within(thread()).queryByRole('button', { name: 'Helpful' })).not.toBeInTheDocument();
-    expect(within(thread()).queryByRole('button', { name: 'Not helpful' })).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ['the AI module is unavailable (503)', () => problem(503, 'MSG06')],
-    ['the network fails', () => HttpResponse.error()],
-  ])(
-    'AC-001.13 puts the question back in the box after a failure when %s',
-    async (_why, failure) => {
-      const release = holdAskResponse(failure);
-      const { user, box } = await openChatbot();
-
-      try {
-        await enter(user, box, `${VPN_QUESTION}{Enter}`);
+    for (const [index, [question, code]] of cases.entries()) {
+      await enter(user, box, `${question}{Enter}`);
+      if (index === 0) {
         await within(thread()).findByTestId('pending-answer');
-        expect(box).toHaveValue('');
-      } finally {
+        await enter(user, box, VPN_QUESTION);
         release();
       }
+      expect(await within(thread()).findByText(msg(code))).toBeInTheDocument();
+      if (index === 0) expect(box).toHaveValue(VPN_QUESTION);
+      await waitFor(() =>
+        expect(within(thread()).queryByTestId('pending-answer')).not.toBeInTheDocument(),
+      );
+      const turn = within(thread()).getAllByRole('article')[index];
+      if (!turn) throw new Error('Expected the turn');
+      expect(within(turn).queryByText('This answer text must not be displayed.')).toBeNull();
+      expect(within(turn).queryByRole('list', { name: 'Citations' })).not.toBeInTheDocument();
+      expect(within(turn).queryByRole('button', { name: 'Helpful' })).not.toBeInTheDocument();
+      expect(within(turn).queryByRole('button', { name: 'Not helpful' })).not.toBeInTheDocument();
+      await user.clear(box);
+    }
+  });
 
-      expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-      expect(box).toHaveValue(VPN_QUESTION);
-      expect(
-        within(thread()).queryByRole('heading', { name: VPN_QUESTION }),
-      ).not.toBeInTheDocument();
-      expect(within(thread()).queryByTestId('pending-answer')).not.toBeInTheDocument();
-    },
-  );
-
-  it('AC-001.13 keeps text typed while a failed request was pending', async () => {
-    const release = holdAskResponse(() => problem(503, 'MSG06'));
+  it('AC-001.13 AC-001.14 puts the question back in the box and shows the field message under it, or MSG06 after a 503, a network failure or a field error on another field (BUG-006), keeping text typed while the request was pending, and shows no turn for an answer without a conversation', async () => {
     const { user, box } = await openChatbot();
+    const noPending = () =>
+      expect(within(thread()).queryByTestId('pending-answer')).not.toBeInTheDocument();
 
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
+    let release = holdAskResponse(() =>
+      problem(400, 'MSG02', {
+        fieldErrors: [
+          {
+            field: 'question',
+            code: 'MSG02',
+            params: { field_name: 'Question', max_length: 1000 },
+          },
+        ],
+      }),
+    );
+    try {
+      await enter(user, box, `${VPN_QUESTION}{Enter}`);
+      await within(thread()).findByTestId('pending-answer');
+      expect(box).toHaveValue('');
+    } finally {
+      release();
+    }
+    const fieldMessage = msg('MSG02', { field_name: 'Question', max_length: 1000 });
+    expect(await screen.findByText(fieldMessage)).toBeInTheDocument();
+    expect(box).toHaveAccessibleDescription(fieldMessage);
+    expect(box).toHaveValue(VPN_QUESTION);
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+
+    // A 503 while the user types something else: the typed text stays.
+    release = holdAskResponse(() => problem(503, 'MSG06'));
+    await user.keyboard('{Enter}');
     await within(thread()).findByTestId('pending-answer');
     await enter(user, box, 'And on a Mac?');
     release();
-
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText(msg('MSG06'))).toHaveLength(1));
     expect(box).toHaveValue('And on a Mac?');
+
+    // The network fails and the box is empty again: the question comes back.
+    release = holdAskResponse(() => HttpResponse.error());
+    await user.keyboard('{Enter}');
+    await within(thread()).findByTestId('pending-answer');
+    expect(box).toHaveValue('');
+    release();
+    await waitFor(() => expect(screen.getAllByText(msg('MSG06'))).toHaveLength(2));
+    expect(box).toHaveValue('And on a Mac?');
+    expect(within(thread()).queryByRole('heading', { name: 'And on a Mac?' })).toBeNull();
+    noPending();
+
+    // BUG-006: a field error on another field than the question.
+    server.use(
+      http.post('*/api/v1/chatbot/answers', () =>
+        problem(400, 'MSG02', {
+          fieldErrors: [
+            {
+              field: 'chatSessionId',
+              code: 'MSG02',
+              params: { field_name: 'Chat', max_length: 10 },
+            },
+          ],
+        }),
+      ),
+    );
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getAllByText(msg('MSG06'))).toHaveLength(3));
+    expect(box).toHaveValue('And on a Mac?');
+
+    // An answer without a conversation opens none and adds no turn.
+    server.use(
+      http.post('*/api/v1/chatbot/answers', () =>
+        HttpResponse.json({
+          answerId: crypto.randomUUID(),
+          outcome: 'ANSWERED',
+          text: 'Orphan answer',
+          citations: [],
+        }),
+      ),
+    );
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(box).toHaveValue(''));
+    await waitFor(noPending);
+    expect(within(thread()).queryByText('Orphan answer')).not.toBeInTheDocument();
+    expect(within(thread()).queryByRole('article')).not.toBeInTheDocument();
+    expect(screen.getAllByText(msg('MSG06'))).toHaveLength(3);
   });
 
   it('AC-001.13 leaves a 401 to the sign-out (MSG07) and shows no MSG06', async () => {
@@ -679,158 +675,21 @@ describe('KnowledgeChatbotPage', () => {
     expect(box).toHaveValue('');
   });
 
-  it('AC-001.13 shows MSG06 for a field error on another field than the question (BUG-006)', async () => {
-    server.use(
-      http.post('*/api/v1/chatbot/answers', () =>
-        problem(400, 'MSG02', {
-          fieldErrors: [
-            {
-              field: 'chatSessionId',
-              code: 'MSG02',
-              params: { field_name: 'Chat', max_length: 10 },
-            },
-          ],
-        }),
-      ),
-    );
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(box).toHaveValue(VPN_QUESTION);
-  });
-
-  it('AC-001.14 puts the question back and shows the field MSG under the box', async () => {
-    const release = holdAskResponse(() =>
-      problem(400, 'MSG02', {
-        fieldErrors: [
-          {
-            field: 'question',
-            code: 'MSG02',
-            params: { field_name: 'Question', max_length: 1000 },
-          },
-        ],
-      }),
-    );
-    const { user, box } = await openChatbot();
-
-    try {
-      await enter(user, box, `${VPN_QUESTION}{Enter}`);
-      await within(thread()).findByTestId('pending-answer');
-      expect(box).toHaveValue('');
-    } finally {
-      release();
-    }
-
-    expect(
-      await screen.findByText(msg('MSG02', { field_name: 'Question', max_length: 1000 })),
-    ).toBeInTheDocument();
-    expect(box).toHaveAccessibleDescription(
-      msg('MSG02', { field_name: 'Question', max_length: 1000 }),
-    );
-    expect(box).toHaveValue(VPN_QUESTION);
-    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-  });
-
-  it('AC-001.16 shows the centered composer heading and hint until the first question is sent', async () => {
-    const release = holdAnswer({ text: 'Use GlobalProtect.' });
-    const { user, box } = await openChatbot();
-    const heading = 'Ask the Knowledge Chatbot';
-    const hint =
-      'Ask in your own words. Answers come from the Solutions and Wiki documents you can view.';
-
-    try {
-      expect(within(thread()).getByRole('heading', { name: heading })).toBeInTheDocument();
-      expect(within(thread()).getByText(hint)).toBeInTheDocument();
-      expect(thread()).toContainElement(box);
-
-      await enter(user, box, `${VPN_QUESTION}{Enter}`);
-      await within(thread()).findByTestId('pending-answer');
-      expect(within(thread()).queryByRole('heading', { name: heading })).not.toBeInTheDocument();
-      expect(box).toHaveFocus();
-    } finally {
-      release();
-    }
-    await within(thread()).findByText('Use GlobalProtect.');
-    expect(within(thread()).queryByText(hint)).not.toBeInTheDocument();
-    expect(within(thread()).getByRole('textbox', { name: 'Question' })).toBe(box);
-    expect(box).toHaveFocus();
-  });
-
-  it('AC-001.17 scrolls to and highlights the clicked citation of its own answer', async () => {
-    const previous = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
-    const scrollIntoView = vi.fn();
-    Object.defineProperty(Element.prototype, 'scrollIntoView', {
-      configurable: true,
-      writable: true,
-      value: scrollIntoView,
-    });
-    try {
-      const { user, box } = await openChatbot();
-      await enter(user, box, `${VPN_QUESTION}{Enter}`);
-      await within(thread()).findByText(/Install GlobalProtect/);
-      await enter(user, box, `${VPN_QUESTION}{Enter}`);
-      await waitFor(() => expect(within(thread()).getAllByRole('article')).toHaveLength(2));
-      await waitFor(() =>
-        expect(within(thread()).getAllByRole('list', { name: 'Citations' })).toHaveLength(2),
-      );
-
-      const [first, second] = within(thread()).getAllByRole('article');
-      if (first === undefined || second === undefined) throw new Error('Expected two turns');
-      const notes = (turn: HTMLElement) =>
-        within(within(turn).getByRole('list', { name: 'Citations' })).getAllByRole('listitem');
-      const [firstNote] = notes(first);
-      const [secondNote, secondSolution] = notes(second);
-      const highlighted = citationStyles.highlighted;
-      if (highlighted === undefined) throw new Error('Expected a citation highlight style');
-      scrollIntoView.mockClear();
-
-      await user.click(within(second).getByRole('button', { name: '[1]' }));
-      expect(scrollIntoView.mock.contexts).toContain(secondNote);
-      expect(secondNote).toHaveClass(highlighted);
-      expect(firstNote).not.toHaveClass(highlighted);
-
-      await user.click(within(second).getByRole('button', { name: '[2]' }));
-      expect(scrollIntoView.mock.contexts).toContain(secondSolution);
-      expect(secondSolution).toHaveClass(highlighted);
-      expect(secondNote).not.toHaveClass(highlighted);
-
-      await user.click(within(first).getByRole('button', { name: '[1]' }));
-      expect(firstNote).toHaveClass(highlighted);
-      expect(secondSolution).not.toHaveClass(highlighted);
-    } finally {
-      if (previous) Object.defineProperty(Element.prototype, 'scrollIntoView', previous);
-      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-    }
-  });
-
-  it('AC-002.2 titles the conversation with the title of the first answer when it has one', async () => {
-    answerWith({ text: 'Restart the VPN client.', title: 'VPN error 809' });
-    const { user, box } = await openChatbot();
-
-    await enter(user, box, `${VPN_QUESTION}{Enter}`);
-    await within(thread()).findByText('Restart the VPN client.');
-
-    const conversations = screen.getByRole('list', { name: 'Conversations' });
-    expect(
-      await within(conversations).findByRole('button', { name: 'VPN error 809' }),
-    ).toHaveAttribute('aria-current', 'true');
-    expect(
-      within(conversations).queryByRole('button', { name: VPN_QUESTION }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('AC-002.17 shows a title on one line and the whole title in a tooltip', async () => {
+  it('AC-002.2 AC-002.17 titles the conversation with the title of the first answer and shows it on one line with the whole title in a tooltip', async () => {
     const title = 'Cannot connect to the company VPN from home with error 809 on Windows';
     answerWith({ text: 'Restart the VPN client.', title });
     const { user, box } = await openChatbot();
+
     await enter(user, box, `${VPN_QUESTION}{Enter}`);
     await within(thread()).findByText('Restart the VPN client.');
 
     const conversations = screen.getByRole('list', { name: 'Conversations' });
     const entry = await within(conversations).findByRole('button', { name: title });
+    expect(entry).toHaveAttribute('aria-current', 'true');
     expect(entry.querySelector('[data-title-line]')).not.toBeNull();
+    expect(
+      within(conversations).queryByRole('button', { name: VPN_QUESTION }),
+    ).not.toBeInTheDocument();
 
     await user.hover(entry);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(title);

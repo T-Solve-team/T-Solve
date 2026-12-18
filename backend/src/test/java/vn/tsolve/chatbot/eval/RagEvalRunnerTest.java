@@ -65,8 +65,8 @@ class RagEvalRunnerTest {
         bindWorkspace(Optional.of(USER));
         when(embeddings.embed(List.of(QUESTION.trim()))).thenReturn(List.of(VECTOR));
         when(solutions.nearest(VECTOR, 0, 10))
-                .thenReturn(List.of(
-                        new RetrievedSolution(TICKET_ID, "Symptoms", "Root cause", "Steps", null, "Scope", 0.65)));
+                .thenReturn(List.of(new RetrievedSolution(
+                        TICKET_ID, "Symptoms", "Root cause", "Steps", null, "Scope", "PUBLISHED", 0.65)));
         when(wiki.nearest(USER, VECTOR, 0, 10))
                 .thenReturn(List.of(new WikiPassage(DOCUMENT_ID, "Title", "Passage", 0.65)));
 

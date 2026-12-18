@@ -54,3 +54,7 @@ None new. Tracker Task 19 supplies `TrackerProjectService`; existing audit/secur
 All 12 dimensions apply; none skipped. The master's numbered rows 1–38 apply in full and are the authoritative test mapping. Tasks 5–11 name those row ids; tracker-specific rows 58–65 map to tracker Task 19. Critical/High coverage includes migration preservation, caller/Workspace restrictions, local conflict ordering, fresh Jira reads outside transactions, concurrent insert/reconnect, membership and audit rollback, canonical aliases, UI double submits/error retention and stateful refresh.
 
 Risk Review: **CAUTION**, as detailed in the master: real scoped tokens versus Basic authentication; GBR-04's missing consumer; reconnect membership replacement; intentional absence of a DB range check. Backend ITs and MSW demonstrate this slice; production browser dependencies remain visible.
+
+## Issue Assist redesign (WP-07, KAN-506)
+
+Tasks 15–26 in `tasks.md` belong to this iteration. Their design is the master section "Issue Assist redesign design (WP-07)" (decisions W1–W11, edge cases W-E1–W-E13); all of it applies here. Order: schema and people/state (15–16), sync listener and ports (17–18), APIs (19–22), screens (23–25), removal of the retired code last (26).

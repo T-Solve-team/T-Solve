@@ -17,6 +17,7 @@ import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.springframework.mock.env.MockEnvironment;
+import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.registry.PasswordCipher;
 import vn.tsolve.support.PostgresTestBase;
 
@@ -26,7 +27,7 @@ import vn.tsolve.support.PostgresTestBase;
  * passwords. A third, "unrouted" database holds an empty probe table: it is what {@code DB_*} points at, so a query
  * that bypasses the router can be told apart. Every instance has its own databases and roles.
  */
-final class TwoWorkspaceDatabases {
+public final class TwoWorkspaceDatabases {
 
     private static final String REGISTRY_CHANGELOG = "db/changelog/catalog/catalog-master.xml";
 
@@ -42,7 +43,7 @@ final class TwoWorkspaceDatabases {
 
     private TwoWorkspaceDatabases() {}
 
-    static TwoWorkspaceDatabases create(String prefix) throws Exception {
+    public static TwoWorkspaceDatabases create(String prefix) throws Exception {
         TwoWorkspaceDatabases created = new TwoWorkspaceDatabases();
         created.workspaceDatabase(prefix + "a", created.a, "A");
         created.workspaceDatabase(prefix + "b", created.b, "B");
@@ -51,15 +52,15 @@ final class TwoWorkspaceDatabases {
         return created;
     }
 
-    UUID a() {
+    public UUID a() {
         return a;
     }
 
-    UUID b() {
+    public UUID b() {
         return b;
     }
 
-    String siteName(UUID id) {
+    public String siteName(UUID id) {
         return siteNames.get(id);
     }
 
@@ -67,8 +68,13 @@ final class TwoWorkspaceDatabases {
         return databases.get(id);
     }
 
+    /** The name of one Workspace's database, as the Registry row holds it in {@code db_name}. */
+    public String databaseName(UUID id) {
+        return databases.get(id).database;
+    }
+
     /** Every value that must never appear in a log line or an exception. */
-    String[] secrets() {
+    public String[] secrets() {
         return new String[] {
             TenantGuardDatabase.RUNTIME_PASSWORD,
             PostgresTestBase.REGISTRY_PASSWORD,
@@ -80,7 +86,7 @@ final class TwoWorkspaceDatabases {
     }
 
     /** What the web or worker process gets from its environment where routing is on. */
-    Map<String, String> routingVariables() {
+    public Map<String, String> routingVariables() {
         var server = PostgresTestBase.instance();
         String host = server.getHost();
         String port = String.valueOf(server.getMappedPort(5432));
@@ -110,6 +116,23 @@ final class TwoWorkspaceDatabases {
             update.setObject(2, id);
             update.executeUpdate();
         }
+    }
+
+    /** Test-only (KAN-523 Task 32): the Registry row's status, written as the Registry user. */
+    public void setStatus(UUID id, WorkspaceStatus status) throws SQLException {
+        registryUpdate(
+                "UPDATE tenant_workspace SET status = ?, updated_at = now() WHERE workspace_id = ?", status.name(), id);
+    }
+
+    /** Test-only (KAN-523 Task 32): the Registry row's {@code db_name}, for a database that is missing or dropped. */
+    public void setDbName(UUID id, String dbName) throws SQLException {
+        registryUpdate(
+                "UPDATE tenant_workspace SET db_name = ?, updated_at = now() WHERE workspace_id = ?", dbName, id);
+    }
+
+    /** Test-only (KAN-523 Task 32): removes the Registry row, as a Workspace removed between two runs. */
+    public void deleteRow(UUID id) throws SQLException {
+        registryUpdate("DELETE FROM tenant_workspace WHERE workspace_id = ?", id);
     }
 
     void allowConnections(UUID id, boolean allowed) throws SQLException {
@@ -163,17 +186,19 @@ final class TwoWorkspaceDatabases {
         }
         try (Connection connection = registryConnection();
                 PreparedStatement insert = connection.prepareStatement(
-                        "INSERT INTO tenant_workspace (workspace_id, site_name, status, db_name, db_user, "
-                                + "db_password, schema_version, google_domain, created_at, updated_at) "
-                                + "VALUES (?, ?, 'ACTIVE', ?, ?, ?, '1', 'x.test', now(), now())")) {
+                        "INSERT INTO tenant_workspace (workspace_id, site_name, company_name, status, db_name, "
+                                + "db_user, db_password, schema_version, google_domain, created_at, updated_at) "
+                                + "VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?, '1', ?, now(), now())")) {
             for (UUID id : new UUID[] {a, b}) {
                 String stored = cipher(key).encrypt(id, TenantGuardDatabase.RUNTIME_PASSWORD);
                 storedPasswords.put(id, stored);
                 insert.setObject(1, id);
                 insert.setString(2, siteNames.get(id));
-                insert.setString(3, databases.get(id).database);
-                insert.setString(4, databases.get(id).runtimeRole);
-                insert.setString(5, stored);
+                insert.setString(3, siteNames.get(id));
+                insert.setString(4, databases.get(id).database);
+                insert.setString(5, databases.get(id).runtimeRole);
+                insert.setString(6, stored);
+                insert.setString(7, siteNames.get(id) + ".test");
                 insert.executeUpdate();
             }
         }
@@ -186,6 +211,16 @@ final class TwoWorkspaceDatabases {
                 Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE isolation_probes (isolation_probes_id UUID PRIMARY KEY DEFAULT "
                     + "gen_random_uuid(), note TEXT NOT NULL)");
+        }
+    }
+
+    private void registryUpdate(String sql, Object... parameters) throws SQLException {
+        try (Connection registry = registryConnection();
+                PreparedStatement statement = registry.prepareStatement(sql)) {
+            for (int i = 0; i < parameters.length; i++) {
+                statement.setObject(i + 1, parameters[i]);
+            }
+            statement.executeUpdate();
         }
     }
 

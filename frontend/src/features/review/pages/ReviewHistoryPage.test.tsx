@@ -40,7 +40,7 @@ describe('Review History', () => {
     renderApp('/review-history');
     expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
   });
-  it('AC-008.1 / AC-008.4 renders all six decisions, repeated tickets and hostile-looking content as text with no mutations', async () => {
+  it('AC-008.1 / AC-008.4 renders all eight decisions, repeated tickets and hostile-looking content as text with no mutations', async () => {
     Object.values(ReviewHistoryDecision).forEach((action, index) =>
       reviewStore.history.push({
         decisionId: ticketUuid(900 + index),
@@ -62,7 +62,7 @@ describe('Review History', () => {
     expect(
       await screen.findByText('<script>reason</script>', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'ITSUP-1031' })).toHaveLength(6);
+    expect(screen.getAllByRole('link', { name: 'ITSUP-1031' })).toHaveLength(8);
     for (const label of [
       'Approve',
       'Reject',
@@ -70,14 +70,16 @@ describe('Review History', () => {
       'Unpublish',
       'Re-publish',
       'Send back to queue',
+      'Needs update',
+      'Still right',
     ])
-      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(within(screen.getByRole('table')).getByText(label)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     const rows = within(screen.getByRole('table'))
       .getAllByRole('row')
       .filter((row) => within(row).queryByRole('link', { name: 'ITSUP-1031' }));
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(8);
     for (const row of rows) expect(within(row).getAllByRole('cell')[6]).toBeEmptyDOMElement();
   });
   it('AC-008.2 sends Department/decision/page/sort filters to the server and restores URL state with Back (BUG-111)', async () => {
@@ -199,6 +201,7 @@ describe('Review History', () => {
     });
     await screen.findByRole('button', { name: 'Approve' });
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(reviewStore.history).toHaveLength(1));
     expect(
       view.queryClient.getQueryState(

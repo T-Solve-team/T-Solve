@@ -30,10 +30,10 @@ const NOT_IN_REPORT3 = ['MSG142', 'MSG143'];
 
 /** AC-006.1: a code whose Context starts "Retired" (edge case 20) is not in the catalog. */
 const isRetired = ({ context }: Report3Message) => /^Retired\b/.test(context);
-/** AC-006.1: the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module). */
+/** AC-006.1: the Platform Console codes MSG127, MSG133 and MSG135-MSG137 (their own module). */
 const isPlatformConsole = (code: string) => {
   const n = Number(code.slice(3));
-  return (n >= 125 && n <= 133) || (n >= 135 && n <= 140);
+  return n === 127 || n === 133 || (n >= 135 && n <= 137);
 };
 
 const webMessages = Object.entries(report3).filter(
@@ -102,10 +102,10 @@ describe('message catalog', () => {
       expect(MESSAGES).not.toHaveProperty(code);
   });
 
-  it('AC-006.1 treats exactly 16 codes as Retired and 15 as Platform Console, and holds 98 web codes', () => {
+  it('AC-006.1 treats exactly 16 codes as Retired and 5 as Platform Console, and holds 108 web codes', () => {
     expect(Object.values(report3).filter(isRetired)).toHaveLength(16);
-    expect(Object.keys(report3).filter(isPlatformConsole)).toHaveLength(15);
-    expect(webMessages).toHaveLength(98);
+    expect(Object.keys(report3).filter(isPlatformConsole)).toHaveLength(5);
+    expect(webMessages).toHaveLength(108);
   });
 
   it('AC-006.8 holds MSG119, MSG120, MSG122, MSG123 and MSG141 as inline and MSG134 as field with the Report3 text', () => {
@@ -159,6 +159,23 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-014.6 / AC-013.16 holds MSG_NEW_IDENTITY_1 with the spec text as an inline message', () => {
+    expect(entry('MSG_NEW_IDENTITY_1')).toEqual({
+      type: 'inline',
+      text: 'This user was removed from Jira. Add them back in Jira; T-Solve reactivates them at the next synchronisation.',
+    });
+  });
+
+  it('AC-006.6 holds MSG_NEW_IDENTITY_2 with the spec text and its project_names placeholder', () => {
+    expect(entry('MSG_NEW_IDENTITY_2')).toEqual({
+      type: 'inline',
+      text: 'This user is the only Project Manager of {project_names}. Change the Project Manager in Jira and run Sync now, then deactivate this user.',
+    });
+    expect(msg('MSG_NEW_IDENTITY_2', { project_names: 'IT Support, IT Network' })).toContain(
+      'only Project Manager of IT Support, IT Network.',
+    );
+  });
+
   it('AC-006.9 holds MSG_NEW_3, a duplicate Ticket ID inside one CSV file, until System_Messages numbers it', () => {
     expect(MESSAGES.MSG_NEW_3).toEqual({
       type: 'inline',
@@ -178,6 +195,19 @@ describe('message catalog', () => {
     expect(entry('MSG_NEW_AI_REVIEW_2')).toEqual({ type: 'inline', text: 'No issues found' });
   });
 
+  it('AC-018.9 holds the Needs update success toasts MSG_NEW_REVIEW_3 and _4 until System_Messages numbers them', () => {
+    expect(entry('MSG_NEW_REVIEW_3')).toEqual({
+      type: 'toast',
+      level: 'success',
+      text: 'Update assigned to {name}.',
+    });
+    expect(entry('MSG_NEW_REVIEW_4')).toEqual({
+      type: 'toast',
+      level: 'success',
+      text: '{count} Solution(s) confirmed still right and published again.',
+    });
+  });
+
   it('AC-006.3 holds MSG142 and MSG143, the empty-state messages of the identity profile, as inline', () => {
     expect(entry('MSG142')).toEqual({ type: 'inline', text: 'No Spaces found' });
     expect(entry('MSG143')).toEqual({ type: 'inline', text: 'Not a member of any Project.' });
@@ -193,7 +223,86 @@ describe('message catalog', () => {
     );
   });
 
-  it('AC-006.7 holds no code other than the Report3 web codes, MSG_NEW_2 to MSG_NEW_7, MSG_NEW_AI_REVIEW_1 and _2, MSG142, MSG143 and MSG157', () => {
+  it('AC-016.2 AC-016.3 AC-016.5 AC-016.9 holds the provisional chatbot Jira issue messages as inline (KAN-242)', () => {
+    expect(entry('MSG144')).toEqual({
+      type: 'inline',
+      text: 'Check the issue T-Solve prepared for you before creating it in Jira.',
+    });
+    expect(entry('MSG145')).toEqual({ type: 'inline', text: 'Create issue anyway' });
+    expect(entry('MSG148')).toEqual({
+      type: 'inline',
+      text: 'Jira refused to create the issue. Check your Jira account, then try again.',
+    });
+    expect(entry('MSG149')).toEqual({
+      type: 'inline',
+      text: 'Jira cannot be reached right now. Try again later.',
+    });
+    expect(entry('MSG_NEW_CHATBOT_1')).toEqual({
+      type: 'inline',
+      text: 'You cannot create a Jira issue here: your T-Solve account matches no Jira account. Ask your Admin to use the same email in Jira.',
+    });
+  });
+
+  it('AC-010.7 AC-010.8 holds the provisional knowledge-gap messages MSG_NEW_KG_1 to MSG_NEW_KG_4', () => {
+    expect(entry('MSG_NEW_KG_1')).toEqual({
+      type: 'field',
+      text: 'The due date cannot be in the past.',
+    });
+    expect(entry('MSG_NEW_KG_2')).toEqual({
+      type: 'inline',
+      text: 'This Knowledge gap is closed.',
+    });
+    expect(entry('MSG_NEW_KG_3')).toEqual({
+      type: 'inline',
+      text: 'Choose a Published Solution or a Wiki page you can open.',
+    });
+    expect(entry('MSG_NEW_KG_4')).toEqual({ type: 'inline', text: 'No Knowledge gaps here.' });
+  });
+
+  it('AC-015.6 AC-016.3 holds the provisional project-integration messages MSG_NEW_PI_1 to MSG_NEW_PI_10', () => {
+    expect(entry('MSG_NEW_PI_1')).toEqual({
+      type: 'field',
+      text: 'The confidence threshold must be from 0.50 to 0.95, in steps of 0.05.',
+    });
+    expect(entry('MSG_NEW_PI_2')).toEqual({
+      type: 'field',
+      text: 'The reminder needs at least 2 working hours, the closing at least 1, and the two together at most 40.',
+    });
+    expect(entry('MSG_NEW_PI_3')).toEqual({
+      type: 'field',
+      text: '{field_name} must be from {min} to {max}.',
+    });
+    expect(entry('MSG_NEW_PI_4')).toEqual({
+      type: 'field',
+      text: 'This person is not a Resolver of this Project. Choose another one.',
+    });
+    expect(entry('MSG_NEW_PI_5')).toEqual({
+      type: 'inline',
+      text: 'Automatic closing cannot be turned on: the Jira project {project_key} has no status in the Done category.',
+    });
+    expect(entry('MSG_NEW_PI_6')).toEqual({
+      type: 'confirm',
+      text: 'Deactivate {project_key}? T-Solve stops answering its new Issues. Its Solutions, members and settings are kept.',
+    });
+    expect(entry('MSG_NEW_PI_7')).toEqual({
+      type: 'inline',
+      text: 'This Jira project is already active in T-Solve.',
+    });
+    expect(entry('MSG_NEW_PI_8')).toEqual({
+      type: 'inline',
+      text: 'No Project Manager. In Jira, add a person to the project’s role mapped to Project Manager.',
+    });
+    expect(entry('MSG_NEW_PI_9')).toEqual({
+      type: 'inline',
+      text: 'Its Project Managers belong to different Departments: {people}. In Jira, give the project a category mapped to a Department.',
+    });
+    expect(entry('MSG_NEW_PI_10')).toEqual({
+      type: 'inline',
+      text: '{user_name} has no Department. In Jira, add {user_name} to a group mapped to a Department, or give the project a mapped category.',
+    });
+  });
+
+  it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
       'MSG_NEW_2',
@@ -202,12 +311,46 @@ describe('message catalog', () => {
       'MSG_NEW_5',
       'MSG_NEW_6',
       'MSG_NEW_7',
+      'MSG_NEW_IDENTITY_1',
+      'MSG_NEW_IDENTITY_2',
       // ticket-review STORY-015: AI check.
       'MSG_NEW_AI_REVIEW_1',
       'MSG_NEW_AI_REVIEW_2',
+      // ticket-review STORY-018: Needs update actions.
+      'MSG_NEW_REVIEW_3',
+      'MSG_NEW_REVIEW_4',
       ...NOT_IN_REPORT3,
       // K121-D41: numbered in the Messages file, not yet in report3-messages.json.
       'MSG157',
+      // chatbot STORY-016 (KAN-242): provisional until System_Messages numbers or words them.
+      'MSG144',
+      'MSG145',
+      'MSG148',
+      'MSG149',
+      'MSG_NEW_CHATBOT_1',
+      // knowledge-gap STORY-004, STORY-005, STORY-010: provisional until System_Messages numbers them.
+      'MSG_NEW_KG_1',
+      'MSG_NEW_KG_2',
+      'MSG_NEW_KG_3',
+      'MSG_NEW_KG_4',
+      'MSG_NEW_TRIAGE_1',
+      'MSG_NEW_TRIAGE_2',
+      // workspace STORY-016, STORY-017 (KAN-507): Working hours, provisional until System_Messages numbers them.
+      'MSG_NEW_WS_1',
+      'MSG_NEW_WS_2',
+      'MSG_NEW_WS_3',
+      'MSG_NEW_WS_4',
+      // project-integration STORY-013..021 (KAN-506): provisional until System_Messages numbers them.
+      'MSG_NEW_PI_1',
+      'MSG_NEW_PI_2',
+      'MSG_NEW_PI_3',
+      'MSG_NEW_PI_4',
+      'MSG_NEW_PI_5',
+      'MSG_NEW_PI_6',
+      'MSG_NEW_PI_7',
+      'MSG_NEW_PI_8',
+      'MSG_NEW_PI_9',
+      'MSG_NEW_PI_10',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();

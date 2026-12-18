@@ -48,3 +48,12 @@ Task 14 on the same branch. Master design "AI Solution Suggestion job — 2026-1
 
 Task 4 is re-planned: `main` already runs the suggestion job (KAN-22), so triage implements the tracker's port
 `SuggestionSearch` and deletes its stand-in. Master design "AI Solution Suggestion — 2026-11-08" applies.
+
+## Issue Assist redesign: STORY-006..010 (KAN-516)
+
+Follow the master's "Issue Assist redesign" section (decisions TP1–TP4, edge cases E1–E26). Five features, Tasks 7–11,
+one commit each. Order: Task 7 after tracker WP-18 changes `SuggestionSearch` and search returns `solutionScope`;
+Task 8 after ticket-review Task 27 (`SuggestionWrongMarks`, `SuggestionMarkedWrongEvent`); Task 9 after Task 8 and the
+tracker's stored outcome, `IssueOutcomes` and `IssueAssistActions`; Task 10 (frontend) after Tasks 8–9's contract and
+fe-foundation's `paths.issueAssist` and menu; Task 11 after the tracker stores the Confidence. Branch per Jira issue
+(`feat/KAN-<n>-triage-…`, team rules); verify per the root `CLAUDE.md`.

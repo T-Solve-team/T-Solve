@@ -130,7 +130,9 @@ describe('global error handling', () => {
     await user.click(within(dialog).getByRole('button', { name: 'OK' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    expect(router.state.location.search).toBe(`?returnTo=${encodeURIComponent('/review-queue')}`);
+    expect(router.state.location.search).toBe(
+      `?returnTo=${encodeURIComponent('/review?tab=queue')}`,
+    );
   });
 
   it('shows MSG06 when the session cannot be loaded at all', async () => {

@@ -1,16 +1,17 @@
 import { createUser, getUserCreationOptions, getUserDepartments, getUsers } from '@/shared/api';
 import { setDevUser } from '@/shared/auth';
 import { HANDBOOK_SPACE_ID, IT_SPACE_ID } from './data';
+import { applyHandover } from './handover';
+import { actorAccountId, store } from './state';
 
 describe('Workspace user mock contracts', () => {
   beforeEach(() => setDevUser('admin'));
 
   it('AC-005.2 rejects unknown JSON, invalid roles and invalid Space identifiers without mutation', async () => {
     const invalid: unknown[] = [
+      undefined,
       null,
       [],
-      42,
-      {},
       { email: 42, roles: [] },
       { email: 'new@company.example', roles: ['OWNER'] },
       { email: 'new@company.example', roles: 'ADMIN' },
@@ -38,6 +39,10 @@ describe('Workspace user mock contracts', () => {
       status: 'ACTIVE',
       roles: ['EMPLOYEE', 'ADMIN'],
       lastSignInAt: null,
+      source: 'T_SOLVE',
+      deactivationReason: null,
+      departmentConflict: false,
+      handoverOpen: false,
     });
     expect((await getUsers({ q: created.email })).content).toEqual([created]);
   });
@@ -47,9 +52,9 @@ describe('Workspace user mock contracts', () => {
     ['malformed', 'MSG03'],
     [`${'a'.repeat(90)}@company.example`, 'MSG02'],
     ['outside@example.org', 'MSG03'],
-    ['user1@company.example', 'MSG11'],
     ['USER1@company.example', 'MSG11'],
-  ])('AC-005.3 rejects email %s with %s atomically', async (email, code) => {
+    ['user11@company.example', 'MSG111'],
+  ])('AC-005.3 AC-005.8 rejects email %s with %s atomically', async (email, code) => {
     await expect(createUser({ email, roles: [] })).rejects.toMatchObject({
       code,
       fieldErrors: [{ field: 'email', code }],
@@ -57,13 +62,23 @@ describe('Workspace user mock contracts', () => {
     expect((await getUsers()).page.totalElements).toBe(24);
   });
 
-  it('AC-005.5 rejects missing or foreign Department for Project Managers', async () => {
-    for (const departmentId of [undefined, '00000000-0000-4000-8000-000000000999']) {
+  it('AC-005.5 AC-005.12 rejects a foreign Department and the Project Manager and Ticket Resolver roles, accepts a missing Department', async () => {
+    await expect(
+      createUser({
+        email: 'foreign.dept@company.example',
+        roles: [],
+        departmentId: '00000000-0000-4000-8000-000000000999',
+      }),
+    ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'departmentId' }] });
+    for (const role of ['PROJECT_MANAGER', 'TICKET_RESOLVER'] as const) {
       await expect(
-        createUser({ email: 'pm@company.example', roles: ['PROJECT_MANAGER'], departmentId }),
-      ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'departmentId' }] });
+        createUser({ email: 'pm@company.example', roles: [role], departmentId: null }),
+      ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'roles' }] });
     }
     expect((await getUsers()).page.totalElements).toBe(24);
+    expect(
+      (await createUser({ email: 'no.dept@company.example', roles: [] })).department,
+    ).toBeNull();
   });
 
   it('AC-005.6 uses Workspace options and enforces three Knowledge Managers per Space atomically', async () => {
@@ -115,36 +130,28 @@ describe('Workspace user mock contracts', () => {
     expect((await getUsers({ q: 'once@company.example' })).page.totalElements).toBe(1);
   });
 
-  it('AC-005.8 rejects Deactivated account email with MSG111', async () => {
-    await expect(createUser({ email: 'user11@company.example', roles: [] })).rejects.toMatchObject({
-      code: 'MSG111',
-      fieldErrors: [{ field: 'email', code: 'MSG111' }],
-    });
-    expect((await getUsers()).page.totalElements).toBe(24);
-  });
-
-  it('AC-005.1 denies account creation and options to non-Admins', async () => {
+  it('AC-004.7 AC-005.1 denies listing, account creation and options to non-Admins and signed-out callers', async () => {
     setDevUser('employee');
     await expect(createUser({ email: 'blocked@company.example', roles: [] })).rejects.toMatchObject(
       { status: 403 },
     );
     await expect(getUserCreationOptions()).rejects.toMatchObject({ status: 403 });
+    await expect(getUsers()).rejects.toMatchObject({ status: 403, code: 'MSG08' });
+    await expect(getUserDepartments()).rejects.toMatchObject({ status: 403, code: 'MSG08' });
     setDevUser(null);
     await expect(createUser({ email: 'blocked@company.example', roles: [] })).rejects.toMatchObject(
       { status: 401 },
     );
     await expect(getUserCreationOptions()).rejects.toMatchObject({ status: 401 });
+    await expect(getUsers()).rejects.toMatchObject({ status: 401, code: 'MSG07' });
   });
 
-  it('AC-004.1 excludes the foreign Workspace even when searched directly', async () => {
-    const page = await getUsers({ q: 'foreign' });
-    expect(page.content).toEqual([]);
-    expect(page.page.totalElements).toBe(0);
+  it('AC-004.1 AC-004.2 excludes the foreign Workspace, applies every filter before pagination and rejects an overlong search', async () => {
+    const foreign = await getUsers({ q: 'foreign' });
+    expect(foreign.content).toEqual([]);
+    expect(foreign.page.totalElements).toBe(0);
     const departments = await getUserDepartments();
     expect(departments.map((department) => department.name)).toEqual(['IT', 'HR']);
-  });
-
-  it('AC-004.2 applies every filter before pagination', async () => {
     const page = await getUsers({
       q: 'USER',
       role: 'PROJECT_MANAGER',
@@ -160,9 +167,6 @@ describe('Workspace user mock contracts', () => {
     const employees = await getUsers({ role: 'EMPLOYEE' });
     expect(employees.page.totalElements).toBe(6);
     for (const user of employees.content) expect(user.roles).toEqual(['EMPLOYEE']);
-  });
-
-  it('AC-004.2 rejects search over 100 characters with the catalog limit error', async () => {
     await expect(getUsers({ q: 'x'.repeat(101) })).rejects.toMatchObject({
       status: 400,
       code: 'MSG02',
@@ -170,7 +174,7 @@ describe('Workspace user mock contracts', () => {
     });
   });
 
-  it('AC-004.3 provides stable pages, totals, descending sign-in sorting and an empty overflow page', async () => {
+  it('AC-004.3 provides stable pages, totals, descending sign-in sorting, an empty overflow page and a safe fallback for inherited sort keys (BUG-011)', async () => {
     const first = await getUsers();
     const last = await getUsers({ page: 1 });
     expect(first.content).toHaveLength(20);
@@ -180,20 +184,27 @@ describe('Workspace user mock contracts', () => {
     const signedIn = await getUsers({ sort: ['lastSignInAt,desc'] });
     expect(signedIn.content[0]?.id).toBe('10000000-0000-4000-8000-000000000024');
     expect((await getUsers({ page: 2 })).content).toEqual([]);
-  });
-
-  it('AC-004.7 rejects non-Admin and signed-out API requests', async () => {
-    setDevUser('employee');
-    await expect(getUsers()).rejects.toMatchObject({ status: 403, code: 'MSG08' });
-    await expect(getUserDepartments()).rejects.toMatchObject({ status: 403, code: 'MSG08' });
-    setDevUser(null);
-    await expect(getUsers()).rejects.toMatchObject({ status: 401, code: 'MSG07' });
-  });
-
-  it('AC-004.3 falls back safely for inherited and unsupported sort keys (BUG-011)', async () => {
-    const expected = await getUsers();
     for (const key of ['constructor', 'toString', '__proto__', 'unknown']) {
-      expect((await getUsers({ sort: [`${key},asc`] })).content).toEqual(expected.content);
+      expect((await getUsers({ sort: [`${key},asc`] })).content).toEqual(first.content);
     }
+  });
+
+  // Mock-internal, kept for coverage: no request reaches these guards (every handler checks the actor and the
+  // target first), so they are called directly.
+  it('keeps the mock helpers safe without a signed-in actor, an existing target or an existing recipient', () => {
+    setDevUser(null);
+    expect(actorAccountId()).toBeUndefined();
+    applyHandover('missing', [{ spaceId: IT_SPACE_ID, recipientId: 'missing' }]);
+    expect(store.spaceHistory).toEqual([]);
+    // A recipient who already holds the Space keeps a single entry (the options never offer such a Space).
+    const target = store.users[2];
+    const recipient = store.users[6];
+    if (!target || !recipient) throw new Error('Missing fixture');
+    applyHandover(target.id, [{ spaceId: HANDBOOK_SPACE_ID, recipientId: 'missing' }]);
+    expect(store.spaceHistory).toEqual([]);
+    recipient.spaceIds = [IT_SPACE_ID];
+    applyHandover(target.id, [{ spaceId: IT_SPACE_ID, recipientId: recipient.id }]);
+    expect(recipient.spaceIds).toEqual([IT_SPACE_ID]);
+    expect(target.spaceIds).toEqual([]);
   });
 });

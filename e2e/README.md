@@ -14,7 +14,8 @@ docker compose up -d db redis
 docker compose up -d keycloak fake-google
 ```
 
-Before starting services, fill in `.env` as described in the root README. Local Compose DB values are
+Before starting services, fill in `.env` as described in the root README, including the six Garage / file storage
+values of [its step 0](../README.md#run-locally): every `docker compose` command fails without them. Local Compose DB values are
 `DB_HOST=localhost`, `DB_PORT=5432`, `DB_NAME=tsolve`, `DB_USER=tsolve`, `DB_PASSWORD=tsolve`.
 Set Redis and Keycloak secrets, `SERVER_PORT=8080`, `TSOLVE_LOGIN_ORIGIN=http://localhost:8180`,
 `TSOLVE_SITE_ORIGIN_TEMPLATE=http://{slug}.localhost:8080`, and the remaining required backend settings.
@@ -30,6 +31,10 @@ $env:SEARCH_DEV_SCOPE = 'all'
 cd backend
 mvn spring-boot:run
 ```
+
+`DB_USER` is the runtime user, which the row guard shows no row. The `dev` backend and the e2e fixture both connect as
+the owner, `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD`, so set them in `.env` (see `infra/README.md`, "Local
+development").
 
 `dev` seeds Alice (Admin) and Bob. `SEARCH_DEV_SCOPE=all` is the existing local demo adapter needed for the ticket
 to be visible. `/me` reads company-information readiness from the Workspace module's lookup, and a fresh dev database

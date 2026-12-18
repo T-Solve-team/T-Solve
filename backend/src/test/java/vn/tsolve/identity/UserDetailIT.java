@@ -157,6 +157,60 @@ class UserDetailIT {
     }
 
     @Test
+    void returnsStoredHandoverFlag_AC_014_1() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        db.update("""
+                UPDATE app_user SET source = 'JIRA', status = 'DEACTIVATED', deactivation_reason = 'REMOVED_FROM_JIRA'
+                WHERE id = ?
+                """, TARGET);
+        assertThat(body("").get("handoverOpen").booleanValue()).isFalse();
+        db.update(
+                "INSERT INTO account_handover(user_id, space_id) SELECT ?, space_id FROM space WHERE public_id = ?",
+                TARGET,
+                SPACE);
+
+        assertThat(body("").get("handoverOpen").booleanValue()).isTrue();
+        JsonNode options = body("/handover-options");
+        assertThat(options.path("spaces").size()).isEqualTo(1);
+        assertThat(options.at("/spaces/0/space/spaceId").asText()).isEqualTo(SPACE.toString());
+        JsonNode recipients = options.at("/spaces/0/recipients");
+        assertThat(recipients.toString())
+                .contains(KM.toString())
+                .doesNotContain(INACTIVE.toString(), TARGET.toString());
+        for (JsonNode recipient : recipients) {
+            assertThat(recipient.path("status").asText()).isEqualTo("ACTIVE");
+            assertThat(recipient.path("roles").toString()).contains("KNOWLEDGE_MANAGER");
+        }
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            try {
+                mvc.perform(get("/api/v1/users").param("q", TARGET + "@detail-fixture.test"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.content[0].id").value(TARGET.toString()))
+                        .andExpect(jsonPath("$.content[0].handoverOpen").value(true));
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void exposesJiraStateInDetail_AC_014_1() throws Exception {
+        TwoTenantDatabases.tenantA().update("""
+                UPDATE app_user
+                SET source = 'JIRA', status = 'DEACTIVATED', deactivation_reason = 'REMOVED_FROM_JIRA',
+                    department_id = NULL, department_conflict = true
+                WHERE id = ?
+                """, TARGET);
+
+        JsonNode detail = body("");
+        assertThat(detail.path("source").asText()).isEqualTo("JIRA");
+        assertThat(detail.path("deactivationReason").asText()).isEqualTo("REMOVED_FROM_JIRA");
+        assertThat(detail.path("departmentConflict").booleanValue()).isTrue();
+        assertThat(detail.get("handoverOpen").booleanValue()).isFalse();
+    }
+
+    @Test
     void returnsContractCurrentMembershipsHiddenSpacesAndUnmanagedResolverReferences_AC_007_8() throws Exception {
         JsonNode detail = body("");
         assertThat(detail.get("id").asText()).isEqualTo(TARGET.toString());
@@ -176,12 +230,17 @@ class UserDetailIT {
     }
 
     @Test
-    void offersOnlyActiveSameDepartmentProjectManagersAndAnyDepartmentKnowledgeManagers_AC_007_9() throws Exception {
+    void listsProtectedProjectsWithoutRecipients_AC_007_9() throws Exception {
         JsonNode options = body("/handover-options");
         assertThat(options.get("projects").size()).isEqualTo(1);
         assertThat(options.at("/projects/0/project/projectId").asText()).isEqualTo(ACTIVE_PROJECT.toString());
-        assertThat(options.at("/projects/0/recipients").size()).isEqualTo(1);
-        assertThat(options.at("/projects/0/recipients/0/id").asText()).isEqualTo(PM.toString());
+        assertThat(options.at("/projects/0/recipients").size()).isZero();
+        TwoTenantDatabases.tenantA()
+                .update(
+                        "INSERT INTO project_membership(user_id, project_id, role_in_project) VALUES (?, ?, 'PROJECT_MANAGER')",
+                        PM,
+                        ACTIVE_PROJECT);
+        assertThat(body("/handover-options").get("projects").size()).isZero();
         JsonNode spaceRecipients = options.at("/spaces/0/recipients");
         assertThat(spaceRecipients.toString()).contains(KM.toString());
         for (JsonNode recipient : spaceRecipients) {

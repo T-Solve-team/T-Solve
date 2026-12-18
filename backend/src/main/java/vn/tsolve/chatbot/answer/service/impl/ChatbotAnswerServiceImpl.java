@@ -1,5 +1,7 @@
 package vn.tsolve.chatbot.answer.service.impl;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Duration;
@@ -21,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.convert.DurationStyle;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +40,8 @@ import vn.tsolve.chatbot.answer.dto.ChatbotQuestionRequest;
 import vn.tsolve.chatbot.answer.dto.ChatbotTurnRequest;
 import vn.tsolve.chatbot.answer.entity.AnswerSource;
 import vn.tsolve.chatbot.answer.entity.ChatbotAnswer;
+import vn.tsolve.chatbot.answer.event.ChatbotKnowledgeGapEvent;
+import vn.tsolve.chatbot.answer.event.ChatbotKnowledgeGapEvent.Source;
 import vn.tsolve.chatbot.answer.repository.ChatbotAnswerRepository;
 import vn.tsolve.chatbot.answer.service.ChatbotAnswerService;
 import vn.tsolve.chatbot.answer.service.ChatbotRetrieval;
@@ -47,6 +52,9 @@ import vn.tsolve.chatbot.rating.exception.ChatbotAnswerNotFoundException;
 import vn.tsolve.chatbot.source.service.WikiSources;
 import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.dto.DepartmentRefResponse;
+import vn.tsolve.identity.service.UserDetailService;
+import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 import vn.tsolve.ticket.service.ProjectAccess;
 
@@ -71,6 +79,10 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
     private final QuestionClassifier classifier;
     private final ProjectAccess projects;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
+    private final UserDetailService users;
+    private final ProjectService projectDetails;
+    private final ObjectMapper json;
 
     @Autowired
     public ChatbotAnswerServiceImpl(
@@ -89,7 +101,10 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
             @Value("${CHATBOT_ASK_TIMEOUT:60s}") String timeout,
             // Optional, so a context without the ticket module or a Clock bean still answers web questions (BUG-320).
             ObjectProvider<ProjectAccess> projects,
-            ObjectProvider<Clock> clock) {
+            ObjectProvider<Clock> clock,
+            ApplicationEventPublisher events,
+            UserDetailService users,
+            ProjectService projectDetails) {
         this(
                 embeddings,
                 llm,
@@ -105,39 +120,10 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                 sourceLimit,
                 DurationStyle.detectAndParse(timeout),
                 projects.getIfAvailable(),
-                clock.getIfAvailable(Clock::systemUTC));
-    }
-
-    ChatbotAnswerServiceImpl(
-            EmbeddingClient embeddings,
-            LlmClient llm,
-            SolutionRetrieval solutions,
-            WikiSources wiki,
-            ChatbotRetrieval retrieval,
-            ChatbotAnswerRepository answers,
-            ChatConversationService conversations,
-            PlatformTransactionManager transactionManager,
-            ObjectMapper json,
-            Executor executor,
-            double minSimilarity,
-            int sourceLimit,
-            Duration timeout) {
-        this(
-                embeddings,
-                llm,
-                solutions,
-                wiki,
-                retrieval,
-                answers,
-                conversations,
-                transactionManager,
-                json,
-                executor,
-                minSimilarity,
-                sourceLimit,
-                timeout,
-                null,
-                Clock.systemUTC());
+                clock.getIfAvailable(Clock::systemUTC),
+                events,
+                users,
+                projectDetails);
     }
 
     ChatbotAnswerServiceImpl(
@@ -155,7 +141,10 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
             int sourceLimit,
             Duration timeout,
             ProjectAccess projects,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher events,
+            UserDetailService users,
+            ProjectService projectDetails) {
         if (!Double.isFinite(minSimilarity)
                 || minSimilarity < 0
                 || minSimilarity > 1
@@ -177,8 +166,12 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         this.sourceLimit = sourceLimit;
         this.timeoutNanos = timeout.toNanos();
         this.classifier = new QuestionClassifier(json);
+        this.json = json;
         this.projects = projects;
         this.clock = clock;
+        this.events = events;
+        this.users = users;
+        this.projectDetails = projectDetails;
     }
 
     @Override
@@ -208,12 +201,14 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                         saved.getQuestion(),
                         saved.getOutcome(),
                         saved.getAnswerText(),
-                        citations));
+                        citations),
+                () -> Optional.ofNullable(users.getDetail(user.id(), user).department())
+                        .map(DepartmentRefResponse::departmentId));
     }
 
     @Override
     public ChatbotAnswerResponse askForProject(
-            UUID projectId, Optional<TSolveUser> reader, ChatbotQuestionRequest request) {
+            UUID projectId, UUID conversationId, Optional<TSolveUser> reader, ChatbotQuestionRequest request) {
         // AC-012.4: refused before any AI call.
         if (projectId == null || projects == null || !projects.isActive(projectId)) {
             throw new ChatbotProjectNotActiveException();
@@ -231,9 +226,15 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                     remaining(deadline);
                     return retrieval.rankProject(tickets, passages, sourceLimit);
                 },
-                (question, outcome, text) -> ChatbotAnswer.forProject(projectId, question, outcome, text),
-                // AC-013.12: a Jira App question has no conversation.
-                (saved, citations, title) -> null);
+                (question, outcome, text) ->
+                        ChatbotAnswer.forProject(projectId, conversationId, question, outcome, text),
+                // AC-013.12: a Jira App question has no web conversation; its sources are kept on the answer for the
+                // issue's conversation log (jira-app AC-015.16).
+                (saved, citations, title) -> {
+                    saved.keepCitations(citationsJson(citations));
+                    return null;
+                },
+                () -> projectDetails.findDepartmentPublicId(projectId));
     }
 
     @Override
@@ -261,13 +262,34 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         UUID record(ChatbotAnswer saved, List<ChatbotCitation> citations, String title);
     }
 
+    private String citationsJson(List<ChatbotCitation> citations) {
+        try {
+            return json.writerFor(new TypeReference<List<ChatbotCitation>>() {}).writeValueAsString(citations);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Citations could not be stored", e);
+        }
+    }
+
+    private record GapSignal(float[] vector, Supplier<Optional<UUID>> departmentId) {}
+
     private ChatbotAnswerResponse answer(
-            String asked, List<ChatbotTurnRequest> history, Sources sources, Row row, Turn turn) {
+            String asked,
+            List<ChatbotTurnRequest> history,
+            Sources sources,
+            Row row,
+            Turn turn,
+            Supplier<Optional<UUID>> departmentId) {
         long deadline = System.nanoTime() + timeoutNanos;
         String question = asked.trim();
         if (QuestionClassifier.isGreeting(question)) {
             return save(
-                    turn, row.of(question, Outcome.GREETING.name(), ""), Outcome.GREETING, List.of(), null, deadline);
+                    turn,
+                    row.of(question, Outcome.GREETING.name(), ""),
+                    Outcome.GREETING,
+                    List.of(),
+                    null,
+                    deadline,
+                    null);
         }
         var classification = classifier.parse(classify(ClassifierPrompt.messages(question, history), deadline));
         remaining(deadline);
@@ -279,7 +301,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                     case QUESTION -> null;
                 };
         if (refused != null) {
-            return save(turn, row.of(question, refused.name(), ""), refused, List.of(), null, deadline);
+            return save(turn, row.of(question, refused.name(), ""), refused, List.of(), null, deadline, null);
         }
         String title = history.isEmpty() ? title(classification.title()) : null;
         // BUG-331: a first question is embedded as asked, so a lossy rewrite cannot drop an error code from it.
@@ -308,7 +330,8 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                     Outcome.NO_SOURCE,
                     List.of(),
                     title,
-                    deadline);
+                    deadline,
+                    new GapSignal(vector, departmentId));
         }
         var messages = AnswerPrompt.messages(question, history, kept);
         String text = callAi(() -> llm.chat(messages, null), deadline);
@@ -338,7 +361,8 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                     Outcome.NO_SOURCE,
                     List.of(),
                     title,
-                    deadline);
+                    deadline,
+                    new GapSignal(vector, departmentId));
         }
         return save(
                 turn,
@@ -346,7 +370,8 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                 Outcome.ANSWERED,
                 cited.citations(),
                 title,
-                deadline);
+                deadline,
+                null);
     }
 
     /** AC-009.9: one line of at most 60 characters, or null when the classifier wrote none. */
@@ -366,7 +391,8 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
             Outcome outcome,
             List<ChatbotCitation> citations,
             String title,
-            long deadline) {
+            long deadline,
+            GapSignal gap) {
         return transaction.execute(status -> {
             remaining(deadline);
             ChatbotAnswer saved = answers.save(answer);
@@ -374,10 +400,24 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
             // Flush before checking the deadline so a slow insert can still be rolled back.
             answers.flush();
             UUID chatSessionId = turn.record(saved, citations, title);
+            var response = new ChatbotAnswerResponse(
+                    saved.getId(), outcome, saved.getAnswerText(), citations, chatSessionId, title);
             // This check covers the inserts and flushes; COMMIT itself is not bounded by the ask deadline.
             remaining(deadline);
-            return new ChatbotAnswerResponse(
-                    saved.getId(), outcome, answer.getAnswerText(), citations, chatSessionId, title);
+            if (gap != null) {
+                List<UUID> departmentIds =
+                        gap.departmentId().get().map(List::of).orElseGet(List::of);
+                remaining(deadline);
+                events.publishEvent(new ChatbotKnowledgeGapEvent(
+                        saved.getId(),
+                        saved.getQuestion(),
+                        gap.vector(),
+                        departmentIds,
+                        saved.getProjectId(),
+                        Source.valueOf(saved.getSource()),
+                        saved.getCreatedAt()));
+            }
+            return response;
         });
     }
 

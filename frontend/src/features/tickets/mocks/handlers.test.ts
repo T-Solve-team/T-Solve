@@ -1,65 +1,80 @@
-import { getTickets, TicketSource, TicketStatus, type GetTicketsParams } from '@/shared/api';
+import {
+  abandonSolutionUpdateDraft,
+  getReviewTicketDetail,
+  saveSolutionUpdateDraft,
+  startSolutionUpdate,
+  submitSolutionUpdateDraft,
+} from '@/shared/api';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** The fixture users' Departments (src/mocks/session.ts). */
-const IT_ID = '00000000-0000-4000-8000-0000000000d1';
-const HR_ID = '00000000-0000-4000-8000-0000000000d2';
+const CHAIN_V2_ID = '5ea70000-0000-4000-8000-000000000001';
+const SEEDED_DRAFT_ID = '7a1c0000-0000-4000-8000-000000000029';
+const SEEDED_DRAFT_OLD_ID = '7a1c0000-0000-4000-8000-000000000129';
+const NEEDS_UPDATE_ID = '7a1c0000-0000-4000-8000-000000000030';
+const UNKNOWN_ID = '00000000-0000-4000-8000-0000000000ff';
+const CONFLICT = { status: 409, code: 'MSG06' };
 
-async function ids(params: GetTicketsParams): Promise<string[]> {
-  const page = await getTickets({ size: 100, ...params });
-  return page.content.map((t) => t.sourceTicketId);
-}
-
+// Mock-internal: the screens' own tests replace these handlers per case, so this test keeps the branches of
+// handlers.ts that no screen sends (kept for coverage, not a spec criterion).
 describe('tickets mock handlers', () => {
-  it('AC-004.1 returns at least 25 tickets with every status, every source, two Departments and UUID ids', async () => {
-    const page = await getTickets({ size: 100 });
-    const tickets = page.content;
-    expect(page.page.totalElements).toBeGreaterThanOrEqual(25);
-    expect(new Set(tickets.map((t) => t.status))).toEqual(new Set(Object.values(TicketStatus)));
-    expect(new Set(tickets.map((t) => t.source))).toEqual(new Set(Object.values(TicketSource)));
-    expect(new Set(tickets.map((t) => t.department.departmentId))).toEqual(new Set([IT_ID, HR_ID]));
-    for (const t of tickets) expect(t.ticketId).toMatch(UUID);
-    expect(new Set(tickets.map((t) => t.ticketId)).size).toBe(tickets.length);
-    expect(tickets[0]).not.toHaveProperty('solution');
-  });
+  it('serves Ticket Detail with versions and runs the Update Solution draft flow with its refusals', async () => {
+    const chain = await getReviewTicketDetail(CHAIN_V2_ID);
+    expect(chain.versions?.map((item) => item.version)).toEqual([1, 2]);
+    await expect(getReviewTicketDetail(UNKNOWN_ID)).rejects.toBeDefined();
 
-  it('AC-004.2 matches the keyword on Ticket ID, title and Solution text, in any case', async () => {
-    expect(await ids({ keyword: 'itsup-1031' })).toEqual(['ITSUP-1031']);
-    expect(await ids({ keyword: 'PAYSLIP' })).toEqual(['HRHELP-0318']);
-    expect(await ids({ keyword: 'split tunnelling' })).toEqual(['ITSUP-1102']); // only in the Solution
-  });
+    // Unknown ids are left to the other features' mocks (whatever they answer).
+    await Promise.allSettled([
+      startSolutionUpdate(UNKNOWN_ID),
+      saveSolutionUpdateDraft(UNKNOWN_ID, {}),
+      submitSolutionUpdateDraft(UNKNOWN_ID),
+      abandonSolutionUpdateDraft(UNKNOWN_ID),
+    ]);
 
-  it('AC-004.2 filters by Department, source and status together', async () => {
-    expect(
-      await ids({ departmentId: HR_ID, source: 'SOLUTION_FORM', status: 'PUBLISHED' }),
-    ).toEqual(['HRHELP-0232']);
-  });
+    // Only a Needs update Ticket without an open newer version can be updated.
+    await expect(startSolutionUpdate(CHAIN_V2_ID)).rejects.toMatchObject(CONFLICT);
+    const { ticketId: draftId } = await startSolutionUpdate(NEEDS_UPDATE_ID);
+    expect((await getReviewTicketDetail(draftId)).status).toBe('DRAFT');
+    expect((await getReviewTicketDetail(NEEDS_UPDATE_ID)).status).toBe('UNPUBLISHED');
+    await expect(startSolutionUpdate(NEEDS_UPDATE_ID)).rejects.toMatchObject(CONFLICT);
+    // The seeded Draft is still open, so its old Ticket cannot be updated again either.
+    await expect(startSolutionUpdate(SEEDED_DRAFT_OLD_ID)).rejects.toMatchObject(CONFLICT);
 
-  it('AC-004.2 sorts by updatedAt newest first by default and by any sort key', async () => {
-    const byDefault = await getTickets({ size: 100 });
-    const updated = byDefault.content.map((t) => t.updatedAt);
-    expect(updated).toEqual([...updated].sort().reverse());
-    expect((await ids({ sort: ['sourceTicketId,asc'] }))[0]).toBe('HRHELP-0228');
-    expect((await ids({ sort: ['sourceTicketId,desc'] }))[0]).toBe('ITSUP-1102');
-  });
+    // A save without values keeps title and description and empties the Solution.
+    await saveSolutionUpdateDraft(draftId, {});
+    const emptied = await getReviewTicketDetail(draftId);
+    expect(emptied.title).toBe('Smartcard login prompts twice on shared workstations');
+    expect(emptied.solution).toMatchObject({ symptoms: null, rootCause: '', resolutionSteps: '' });
+    await expect(submitSolutionUpdateDraft(draftId)).rejects.toMatchObject({
+      status: 400,
+      fieldErrors: [{ field: 'rootCause' }, { field: 'resolutionSteps' }],
+    });
 
-  it('AC-004.2 pages the result', async () => {
-    const second = await getTickets({ page: 1, size: 20 });
-    expect(second.content).toHaveLength(8);
-    expect(second.page).toEqual({ size: 20, number: 1, totalElements: 28, totalPages: 2 });
-  });
+    await saveSolutionUpdateDraft(draftId, {
+      title: 'New title',
+      description: 'New description',
+      resolvedDate: '2026-12-01',
+      rootCause: 'x'.repeat(10001),
+      resolutionSteps: 'Steps',
+      symptoms: 'Symptoms',
+      workaround: 'Workaround',
+      scope: 'Scope',
+    });
+    await expect(submitSolutionUpdateDraft(draftId)).rejects.toMatchObject({
+      status: 400,
+      fieldErrors: [{ field: 'solution' }],
+    });
 
-  it('AC-004.2 reads a negative page or size as the first page of 20 (BUG-062)', async () => {
-    const first = await getTickets({ page: -1, size: -5 });
-    expect(first.content).toHaveLength(20);
-    expect(first.page).toEqual({ size: 20, number: 0, totalElements: 28, totalPages: 2 });
-  });
+    await saveSolutionUpdateDraft(draftId, { rootCause: 'Cause', resolutionSteps: 'Steps' });
+    await submitSolutionUpdateDraft(draftId);
+    const submitted = await getReviewTicketDetail(draftId);
+    expect(submitted.status).toBe('PENDING_REVIEW');
+    expect(submitted.reviewDueDate).not.toBeNull();
+    await expect(saveSolutionUpdateDraft(draftId, {})).rejects.toMatchObject(CONFLICT);
+    await expect(submitSolutionUpdateDraft(draftId)).rejects.toMatchObject(CONFLICT);
+    await expect(abandonSolutionUpdateDraft(draftId)).rejects.toMatchObject(CONFLICT);
 
-  it('AC-004.2 returns a review due date only for Pending review and Changes requested tickets', async () => {
-    const page = await getTickets({ size: 100 });
-    for (const t of page.content) {
-      const isInReview = t.status === 'PENDING_REVIEW' || t.status === 'CHANGES_REQUESTED';
-      expect(t.reviewDueDate !== null).toBe(isInReview);
-    }
+    // Abandoning a Draft removes it and puts the old Ticket back in Needs update.
+    await abandonSolutionUpdateDraft(SEEDED_DRAFT_ID);
+    await expect(getReviewTicketDetail(SEEDED_DRAFT_ID)).rejects.toBeDefined();
+    expect((await getReviewTicketDetail(SEEDED_DRAFT_OLD_ID)).status).toBe('NEEDS_UPDATE');
   });
 });

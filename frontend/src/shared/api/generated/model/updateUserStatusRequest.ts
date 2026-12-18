@@ -11,7 +11,7 @@ import type { SpaceHandover } from './spaceHandover';
 import type { UserAccountStatus } from './userAccountStatus';
 
 /**
- * Frontend/MSW contract proposal pending backend integration. Deactivation requires handover of every managed Space and Active Project. Revalidate current recipient eligibility on submission, then commit account status and all handovers atomically. Reject the entire operation if any choice is invalid; MSG118 means no eligible Space recipient exists. Activation does not accept or reverse handovers.
+ * Deactivation is refused with MSG_NEW_IDENTITY_2 while the Account is the sole Active Project Manager of an Active Project. Only Space handovers can be submitted on deactivation. MSG118 means a Space requiring handover has no eligible recipient. Activation accepts no handovers and is refused with MSG_NEW_IDENTITY_1 for an Account removed from Jira.
  */
 export interface UpdateUserStatusRequest {
   status: UserAccountStatus;

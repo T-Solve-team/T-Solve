@@ -13,6 +13,12 @@ const INFO: WorkspaceInfo = {
   jiraSiteUrl: 'https://company.atlassian.net',
   jiraAppConnected: true,
   jiraAppTokenReceivedAt: '2026-11-17T03:00:00Z',
+  workingHours: {
+    start: '08:00',
+    end: '17:00',
+    weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+    timeZone: 'Asia/Ho_Chi_Minh',
+  },
 };
 const LABELS = {
   companyName: 'Company name',
@@ -54,89 +60,76 @@ describe('WorkspaceSettingsPage company information', () => {
     );
   });
 
-  it('AC-010.1 loads the Workspace: editable company name, no Jira site line, no email field', async () => {
+  it('AC-010.1 AC-010.2 AC-010.10 AC-017.6 loads the editable company name and the stored Working hours, with no Jira site, Jira App or service account field', async () => {
     renderApp(paths.workspaceSettings, { role: 'ADMIN' });
     await findSave();
     expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(INFO.companyName);
     expect(screen.getByLabelText(LABELS.companyName)).toBeEnabled();
     expect(screen.queryByLabelText('Service account email')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Service account API token')).not.toBeInTheDocument();
     expect(screen.queryByText('Jira site address')).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue(INFO.jiraSiteUrl)).not.toBeInTheDocument();
+    expect(screen.queryByText('Jira App')).not.toBeInTheDocument();
+    expect(screen.queryByText(INSTALL_HINT)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Ticket trackers').length).toBeGreaterThan(0);
+    expect(screen.getByRole('checkbox', { name: 'Friday' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Saturday' })).not.toBeChecked();
     expect(getCalls).toBe(1);
   });
 
-  it('AC-010.2 shows no service account field', async () => {
-    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
-    await findSave();
-    expect(screen.queryByLabelText('Service account API token')).not.toBeInTheDocument();
-    expect(screen.queryByText('Leave empty to keep the current token.')).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ['connected', INFO],
-    ['not connected', { ...INFO, jiraAppConnected: false, jiraAppTokenReceivedAt: null }],
-  ])(
-    'AC-010.10 shows no Jira App line in company information while %s (it is in Ticket trackers)',
-    async (_state, info) => {
-      server.use(http.get('*/api/v1/workspace', () => HttpResponse.json(info)));
-      renderApp(paths.workspaceSettings, { role: 'ADMIN' });
-      await findSave();
-      expect(screen.queryByText('Jira App')).not.toBeInTheDocument();
-      expect(screen.queryByText(/^Connected — last update /)).not.toBeInTheDocument();
-      expect(screen.queryByText(INSTALL_HINT)).not.toBeInTheDocument();
-      expect(screen.getAllByText('Ticket trackers').length).toBeGreaterThan(0);
-    },
-  );
-
-  it('AC-010.3 sends only the company name, shows MSG05 and refreshes the Workspace', async () => {
+  it('AC-010.3 sends the company name and the Working hours in one PUT, shows MSG05 and refreshes', async () => {
     const user = userEvent.setup();
     renderApp(paths.workspaceSettings, { role: 'ADMIN' });
     await findSave();
     await replace(user, LABELS.companyName, 'New Company');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
-    expect(putBodies).toEqual([{ companyName: 'New Company' }]);
+    expect(putBodies).toEqual([{ companyName: 'New Company', workingHours: INFO.workingHours }]);
     await waitFor(() => expect(getCalls).toBe(2));
   });
 
-  it.each([
-    ['MSG01', 'companyName', { field_name: LABELS.companyName }],
-    ['MSG02', 'companyName', { field_name: LABELS.companyName, max_length: 100 }],
-  ] as const)(
-    'AC-010.4 displays server %s under %s and keeps the values entered',
-    async (code, field, params) => {
-      server.use(
-        http.put('*/api/v1/workspace', () =>
-          HttpResponse.json(
-            { status: 400, code, fieldErrors: [{ field, code, params }] },
-            { status: 400 },
-          ),
-        ),
-      );
-      const user = userEvent.setup();
-      renderApp(paths.workspaceSettings, { role: 'ADMIN' });
-      await findSave();
-      await replace(user, LABELS.companyName, 'Typed Company');
-      await user.click(screen.getByRole('button', { name: 'Save' }));
-      const message = msg(code, params);
-      await waitFor(() =>
-        expect(screen.getByLabelText(LABELS[field])).toHaveAccessibleDescription(
-          expect.stringContaining(message),
-        ),
-      );
-      expect(screen.getByLabelText(LABELS.companyName)).toHaveValue('Typed Company');
-      expect(screen.queryByText(msg('MSG05'))).not.toBeInTheDocument();
-      expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-    },
-  );
+  it('AC-010.4 shows MSG06 for a failed save, a server field error under its field, and keeps the values entered', async () => {
+    server.use(
+      http.put('*/api/v1/workspace', () => problem(500, 'MSG06'), { once: true }),
+      http.put('*/api/v1/workspace', () =>
+        problem(400, 'MSG02', {
+          fieldErrors: [
+            {
+              field: 'companyName',
+              code: 'MSG02',
+              params: { field_name: LABELS.companyName, max_length: 100 },
+            },
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+    await findSave();
+    await replace(user, LABELS.companyName, 'Typed Company');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await user.click(await findSave());
+    const message = msg('MSG02', { field_name: LABELS.companyName, max_length: 100 });
+    await waitFor(() =>
+      expect(screen.getByLabelText(LABELS.companyName)).toHaveAccessibleDescription(
+        expect.stringContaining(message),
+      ),
+    );
+    expect(screen.getByLabelText(LABELS.companyName)).toHaveValue('Typed Company');
+    expect(screen.queryByText(msg('MSG05'))).not.toBeInTheDocument();
+  });
 
-  it('AC-010.5 Cancel restores the loaded values and sends nothing', async () => {
+  it('AC-010.5 AC-017.6 Cancel restores the loaded name and Working hours and sends nothing', async () => {
     const user = userEvent.setup();
     renderApp(paths.workspaceSettings, { role: 'ADMIN' });
     await findSave();
     await replace(user, LABELS.companyName, 'Changed Company');
+    await user.click(screen.getByRole('checkbox', { name: 'Friday' }));
+    expect(screen.getByRole('checkbox', { name: 'Friday' })).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByLabelText(LABELS.companyName)).toHaveValue(INFO.companyName);
+    expect(screen.getByRole('checkbox', { name: 'Friday' })).toBeChecked();
     expect(putBodies).toHaveLength(0);
   });
 

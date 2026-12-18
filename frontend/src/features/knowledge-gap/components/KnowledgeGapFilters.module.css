@@ -1,0 +1,7 @@
+.department {
+  width: 240px;
+}
+
+.assignedToMe {
+  padding-bottom: var(--ant-padding-xxs);
+}

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import vn.tsolve.chatbot.issue.dto.ChatbotIssueAccessResponse;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueCreateResult;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueDraftResponse;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueRequest;
@@ -51,6 +53,27 @@ class ChatbotIssueControllerTest {
     private static final String ANSWER_ID = "70000000-0000-0000-0000-000000000001";
     private static final String PATH = "/api/v1/chatbot/answers/{answerId}/issue-draft";
     private static final String CREATE_PATH = "/api/v1/chatbot/answers/{answerId}/jira-issue";
+    private static final String ACCESS_PATH = "/api/v1/chatbot/issue-access";
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @WithTSolveUser(roles = {})
+    void returnsJiraAccountMatchForSignedInUserWithoutRoles_AC_017_1_AC_017_2(boolean matched) throws Exception {
+        when(issues.getIssueAccess(any())).thenReturn(new ChatbotIssueAccessResponse(matched));
+
+        mvc.perform(get(ACCESS_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.jiraAccountMatched").value(matched));
+        verify(issues).getIssueAccess(any());
+    }
+
+    @Test
+    void requiresWebSessionForIssueAccess_AC_017_2() throws Exception {
+        mvc.perform(get(ACCESS_PATH))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        verifyNoInteractions(issues);
+    }
 
     @Test
     @WithTSolveUser

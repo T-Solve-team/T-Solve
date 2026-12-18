@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { server } from '@/mocks/server';
@@ -34,18 +34,22 @@ async function ready() {
 }
 
 describe('KnowledgeDashboardPage', () => {
-  it('AC-005.1 shows the five dashboard sections', async () => {
+  it('AC-005.1 shows the dashboard sections in variant C order from one request', async () => {
     const requests = recordRequests();
     renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
-    for (const name of [
+    await ready();
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      'What Issue Assist did',
+      'Time saved',
+      'Chatbot',
+      'Solutions',
+      'Knowledge gaps',
       'Solution outcomes',
       'Knowledge coverage',
       'Reuse & feedback',
-      'Knowledge gaps',
-      'Suggestion results',
-    ]) {
-      expect(await screen.findByRole('heading', { name }, { timeout: 5000 })).toBeInTheDocument();
-    }
+    ]);
     expect(requests).toHaveLength(1);
   });
 
@@ -244,17 +248,35 @@ describe('KnowledgeDashboardPage', () => {
     expect(requests[0]?.searchParams.get('to')).toBe(presetRange('7d').to);
   });
 
-  it('AC-005.11 explains the Department scope of gaps when a Project is selected', async () => {
+  it('AC-005.11 shows the Department scope in both sections when a Project is selected', async () => {
     renderApp(`${paths.knowledgeDashboard}?departmentId=${IT}&projectId=${ITSUP}`, {
       role: 'ADMIN',
     });
     await ready();
-    expect(screen.getByText('Figures count the whole Department.')).toBeInTheDocument();
+
+    for (const name of ['Knowledge gaps', 'Chatbot']) {
+      const section = within(screen.getByRole('region', { name }));
+      expect(section.getByText('Figures count the whole Department.')).toBeVisible();
+    }
   });
 
-  it('AC-005.11 explains the Workspace scope of gaps when an Admin chooses only a Project', async () => {
+  it('AC-005.11 shows the Workspace scope in both sections when an Admin selects only a Project', async () => {
     renderApp(`${paths.knowledgeDashboard}?projectId=${ITSUP}`, { role: 'ADMIN' });
     await ready();
-    expect(screen.getByText('Figures count the whole Workspace.')).toBeInTheDocument();
+
+    for (const name of ['Knowledge gaps', 'Chatbot']) {
+      const section = within(screen.getByRole('region', { name }));
+      expect(section.getByText('Figures count the whole Workspace.')).toBeVisible();
+    }
+  });
+
+  it('AC-005.11 omits the scope note in both sections when no Project is selected', async () => {
+    renderApp(`${paths.knowledgeDashboard}?departmentId=${IT}`, { role: 'ADMIN' });
+    await ready();
+
+    for (const name of ['Knowledge gaps', 'Chatbot']) {
+      const section = within(screen.getByRole('region', { name }));
+      expect(section.queryByText(/^Figures count the whole /)).not.toBeInTheDocument();
+    }
   });
 });

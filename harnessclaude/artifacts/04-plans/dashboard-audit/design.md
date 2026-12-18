@@ -278,8 +278,8 @@ DashboardController GET /api/v1/dashboard ─► DashboardServiceImpl
 - **Period** mirrors the audit log's `[from, to+1)` Vietnam-time parsing plus the 366-day cap; absent pair →
   `today-29 .. today` from the `Clock` bean; errors → `MessageCodeException` 400 MSG39.
 - **Queries** — plain SQL, each filtered by the scope through `ticket → project → department`:
-  - outcomes: `review_decision.decided_at` in period, `GROUP BY decided_at::date (Asia/Ho_Chi_Minh), project`;
-    imports: `ticket.source <> 'SOLUTION_FORM' AND ticket.created_at` in period; per-day rows filled in Java for every
+  - outcomes: `review_decision.decided_at` in period on tickets of source `SOLUTION_FORM` or `UPDATE` (BUG-460), `GROUP BY decided_at::date (Asia/Ho_Chi_Minh), project`;
+    imports: `ticket.source IN ('JIRA_IMPORT', 'CSV', 'MANUAL') AND ticket.created_at` in period; per-day rows filled in Java for every
     day; `pendingReview` / `expired` = current `ticket.status` counts (`PENDING_REVIEW`, `EXPIRED` — the enum names
     in `ticket-review`).
   - coverage: current `ticket.status = 'PUBLISHED'` vs all tickets, per Department.
@@ -322,3 +322,90 @@ DashboardController GET /api/v1/dashboard ─► DashboardServiceImpl
 | D5 | Same query with other case / spaces | Low | one gap row | IT |
 | D6 | Department deactivated | Low | still counted in figures, not in options | IT |
 | D7 | Invalid custom range in the page | Medium | MSG39, no request | component test |
+
+## Change 2026-12-09 — KAN-531: `TenantAuditLog` for the Workspace restore (STORY-002, AC-002.12–AC-002.15)
+
+Platform asks (WP-11, Hiếu 06/12): `platform`'s restore (`ops restore-finish`, platform Task 35) writes one Audit Log
+entry in the restored Workspace with no signed-in user. This module implements the port.
+
+### Key decisions
+- **The port file is created by this task** (chosen: A, user 09/12; alternative B: wait for platform Task 35 to add
+  it). `backend/src/main/java/vn/tsolve/platform/service/TenantAuditLog.java` is written exactly as the approved spec
+  signature: `void record(String action, String actor, Map<String, Object> detail)`. Rationale: platform Task 35
+  needs the implementation and the implementation needs the interface; the signature is already fixed by the
+  approved spec, so the file has one owner-agreed shape. Platform Task 35 reuses the file instead of creating it;
+  Hiếu is told in the PR.
+- **Implementation:** `vn.tsolve.common.audit.impl.TenantAuditLogImpl` next to `AuditServiceImpl`, the same
+  `JdbcTemplate` INSERT into `audit_log_entry` (columns `actor_id` null, `actor_email` = actor, `action`,
+  `target_type` `WORKSPACE`, `target_id` = bound Workspace id, `details` JSONB, `created_at` now UTC).
+  Rationale: one writer of the table, same JSON serialisation as `AuditService`.
+- **Own transaction:** a `TransactionTemplate` with `PROPAGATION_REQUIRES_NEW` on the application transaction manager,
+  so the entry commits or rolls back on its own whatever the caller does (AC-002.12). It runs inside the caller's
+  `runIn(workspaceId)`, so the routing data source points at that Workspace's database.
+- **Checks before the INSERT (AC-002.13), each throwing and storing nothing:** no bound Workspace
+  (`TenantContext.requireWorkspaceId()` → `NoTenantException`); `action` null or not an `AuditAction` name
+  (`IllegalArgumentException`); `actor` null or blank (`IllegalArgumentException`); `detail` not JSON-serialisable
+  (`IllegalArgumentException`). A database failure propagates (the transaction rolls back).
+- **`WORKSPACE_RESTORED` (AC-002.14):** added to `AuditAction`, to the `ck_audit_log_entry_action` constraint (a new
+  changeset with the current list plus `WORKSPACE_RESTORED`), to the contract's `AuditAction` enum in
+  `tsolve-api.yaml`, and as the label "Workspace restored" in the Audit Log action filter.
+- **`ops` profile (AC-002.15):** the implementation is a plain `@Service` with no `@Profile`, so the bean exists in
+  every profile, `ops` included; a context test with `ops` active proves it.
+- No signed-in user is read: `TSolveUser.current()` is not called (AC-002.12 is the exception to AC-002.1–002.3).
+
+### Edge cases
+| # | Case | Expected | Test |
+|---|------|----------|------|
+| 39 | `record` with no Workspace bound | `NoTenantException`, no row | `TenantAuditLogImplTest` |
+| 40 | Unknown action (`"RESTORED"`) or `null` | `IllegalArgumentException`, no row | `TenantAuditLogImplTest` |
+| 41 | Blank actor | `IllegalArgumentException`, no row | `TenantAuditLogImplTest` |
+| 42 | Caller's outer transaction rolls back after `record` | the entry stays (own transaction) | `TenantAuditLogIT` |
+| 43 | Two Workspaces | the entry is only in the bound Workspace's database | `TenantAuditLogIT` |
+| 44 | `detail` with the snapshot time and consent reference | stored as JSONB, shown as given | `TenantAuditLogIT` |
+
+### Decided in planning (builder check)
+- The `ops` context test sets in the test the properties the `ops` profile requires (as `KeycloakProvisioningProperties`
+  needs), rather than adding defaults to production config.
+- Label text and enum position: `WORKSPACE_RESTORED` is appended at the end of `AuditAction` and of the filter list.
+
+## Change 2026-12-11 — KAN-549: Issue Assist figures, nightly read model, formulas (STORY-006..STORY-008)
+
+Spec decisions DA1–DA13 hold; this section only places them in code.
+
+### Backend figures (STORY-006, `vn.tsolve.analytics`, read only)
+- `KnowledgeDashboardResponse` gains the groups of the spec contract (`issueAssist`, `chatbot`, `knowledgeGaps`,
+  `freshness`, `outcomes.needsUpdate`); `gaps` and `suggestions` are replaced. One `Rate` record
+  (`numerator`, `denominator`, `value`) built by one factory so `value` is null when the denominator is 0 (AC-006.1).
+- `DashboardServiceImpl` keeps the scope, period and validation of STORY-004 (AC-006.18) and adds one read per group
+  in `DashboardRepository` (native SQL over the tracker suggestion-result tables, triage classifications, chatbot
+  tables, `jira_account_links`, and the read model of STORY-007). Nothing is written while answering.
+- Ports of other modules are consumed the way `tracker` `IssueAssistPorts` does it: an interface in
+  `vn.tsolve.analytics.service` port package, obtained with `ObjectProvider.getIfAvailable(() -> stand-in)`, never a
+  second bean. Stand-ins per the spec table: `AssistSettingsHistory` → no history (no baseline, no change);
+  threshold → the existing triage/project lookup, else `SUGGESTION_MIN_SIMILARITY`; `WorkingHours` → 08:00–17:00
+  Mon–Fri Asia/Ho_Chi_Minh unless the workspace service already provides one; `KnowledgeGapTopics` (on main) and
+  `SolutionUses` (on main) are used directly when their method fits, else adapted.
+- Working-hours durations (AC-006.7/006.8) use one helper shared by MTTR and baseline; hours with one decimal.
+- A port failure → `IllegalStateException` mapped to 500 MSG06, no partial figures (AC-006.19).
+
+### Nightly read model (STORY-007)
+- One changeset adds `dashboard_issue` (issue key PK, project id, created_at, resolved_at, reporter account id),
+  `dashboard_chatbot_day` (day + department_id PK, conversations, deflected) and `dashboard_job_run` (run id,
+  project id null for the whole run, started_at, succeeded). Tenant-table convention (AC-001.20) applies.
+- `DashboardReadModelJob` is a recurring tenant job on the existing `worker` scheduler (as JOB-02), once a night per
+  Workspace, skipping Suspended Workspaces (AC-007.10). Per ACTIVE Project it reads `TrackerIssueHistory.issues(key,
+  since)`; the port's stand-in throws, so with no tracker implementation every run is recorded failed (AC-007.8).
+- The deflection count (AC-007.5–007.7) is one SQL statement per day over `chat_session`, `chatbot_answer`,
+  `jira_account_links` and `dashboard_issue`.
+- Logs carry Project keys, counts, outcome and HTTP status only (AC-007.9).
+
+### Frontend (STORY-008, `features/knowledge-dashboard`)
+- Layout chosen by the user from three variants (`harnessclaude/artifacts/assets/dashboard-audit/`), recorded in
+  Task 14 before code. Formula texts and MSG_NEW_DASHBOARD_1..4 go in the feature catalog; each figure shows its
+  formula and numerator ÷ denominator (or Issue counts). MSW handler covers NOT_ENOUGH_DATA, a failed run and no run.
+
+### Edge cases
+- Denominator 0 → `value` null, the page shows MSG04 (AC-008.8).
+- Negative MTTR reduction shown as an increase (AC-008.9).
+- A Project with < 10 baseline Issues or never turned on → listed in `projectsWithoutBaseline`.
+- `lastSuccessAt` null → every nightly figure null, `baselineStatus` NOT_ENOUGH_DATA (AC-006.17).

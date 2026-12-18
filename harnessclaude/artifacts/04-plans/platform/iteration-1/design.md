@@ -40,7 +40,7 @@ Iteration 2 holds only the seed's module data and the reset (Task 23) and the re
 | R1 – R3, R15 | Registry through `JdbcClient`; routing `DataSource` with lazy per-Workspace pools; `app.tenant_id` set from the bound id |
 | R4 – R6 | One `runAlways`, `runOrder="last"` XML changeSet (it runs a SQL file) installs policy `tenant_guard`; owner role and template database; per-Workspace runtime user |
 | R7, R8 | Database and user named `tsolve_<env>_ws_<32 hex>`; AES-256-GCM password storage |
-| R9, R10 | Provisioning order of AC-013.1; `InvitationJobQueue` is a port with a minimal JobRunr implementation in `platform` (user, 4/11) |
+| R9, R10 | Provisioning order of AC-013.1; `InvitationJobQueue` is a port implemented in `platform` on the worker's `WebJobQueue` (Hiếu, 14/12); `platform` owns the real invitation handler and email (Task 8b) |
 | R11 – R13 | Signed URLs on the Workspace's own site; objects stored as `application/octet-stream`; in-memory upload |
 | R14 | The web process migrates the Registry and every Workspace database at startup; CD also runs a `migrate` step |
 | R16 | One Redis container with persistence and `noeviction` |
@@ -55,7 +55,7 @@ Multi-tenant support comes first and is tried on staging (site `bluefin`, domain
 local stack; Tasks 11, 14 and the GHCR part of Task 2 wait. The waves, with what each item lets you see, are in the
 order rule of `tasks.md`: wave 1 = Task 6a-1 then 6a-2 (KAN-384, KAN-385) ∥ Task 3; wave 2 = Task 5 (built, not switched on) ∥ Task 4 (catalog with
 bluefin adopted); wave 3 = Task 6-1 (background work bound) then Task 6-2 (routing) ∥ Task 10 (resolver rest, `TenantIsolationIT` after Task 6-2); wave 4 = the
-row guard switched on for bluefin on staging; wave 5 = Task 7 ∥ `identity` KAN-247, Task 8, Task 9, then Task 12. The
+row guard switched on for bluefin on staging; wave 5 = Task 7 ∥ `identity` KAN-247, Task 8a (then 8b), Task 9, then Task 12. The
 Jira App Tasks 18 – 21 are a separate lane after Tasks 4 and 6-2.
 
 Task 10 (planned 25/11, KAN-258) is two PRs: 10a the web resolver (master, "The web resolver (Task 10)": base domain
@@ -111,8 +111,8 @@ all as in the master's Data Model.
 - The user re-approves the spec (`sdd.ts approve platform`).
 - Trần Hải Anh's answer on who edits the tenant master and changeset 001 (P1).
 - The smoke test (Task 15) depends on `be-foundation` answering 401 `MSG07` on any `/api/**` path without a session.
-- The real `FirstAdminCreator` (`identity`, KAN-247) and `InvitationJobQueue` (`platform`, JobRunr; Task 8, minimal, user decision of 4/11) before Tasks 9, 12 and 15 can start the
-  real backend.
+- The real `FirstAdminCreator` (`identity`, KAN-247) and `InvitationJobQueue` (`platform`, on the worker's `WebJobQueue`; Task 8a, decision of 14/12) before Tasks 9, 12 and 15 can start the
+  real backend. Task 8b (the real email) needs the email subject and body text from the spec owner and a Change Mode on the `identity` spec first.
 - KAN-140 (the chat model) for the chat-model part of Task 22; its `bge-m3` part does not wait.
 ## Edge cases covered here
 

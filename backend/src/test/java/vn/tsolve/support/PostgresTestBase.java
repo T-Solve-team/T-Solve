@@ -21,12 +21,18 @@ public final class PostgresTestBase {
     public static final String APP_DB = "tsolve_test_app";
     public static final String APP_USER = "tsolve_test_app_user";
     public static final String APP_PASSWORD = "fake-app-password";
+    public static final String KEYCLOAK_DB = "keycloak";
+    public static final String KEYCLOAK_USER = "keycloak";
+    public static final String KEYCLOAK_PASSWORD = "fake-keycloak-password";
     public static final String JOBS_DB = "tsolve_test_jobs";
     public static final String JOBS_USER = "tsolve_test_jobs_user";
     public static final String JOBS_PASSWORD = "fake-jobs-password";
     public static final String REGISTRY_DB = "tsolve_test_registry";
     public static final String REGISTRY_USER = "tsolve_test_registry_user";
     public static final String REGISTRY_PASSWORD = "fake-registry-password";
+    public static final String OWNER_USER = "tsolve_test_owner";
+    public static final String OWNER_PASSWORD = "fake-owner-password";
+    public static final String TEMPLATE_DB = "tsolve_template";
 
     private static final AtomicInteger EMPTY_COUNTER = new AtomicInteger();
 
@@ -71,10 +77,14 @@ public final class PostgresTestBase {
                     .withUsername(SUPERUSER)
                     .withPassword(SUPERUSER_PASSWORD)
                     .withDatabaseName("postgres")
+                    .withEnv("PGUSER", SUPERUSER)
+                    .withEnv("PGPASSWORD", SUPERUSER_PASSWORD)
+                    .withEnv("DB_MIGRATION_USER", OWNER_USER)
+                    .withEnv("DB_MIGRATION_PASSWORD", OWNER_PASSWORD)
                     .withEnv("DB_NAME", APP_DB)
                     .withEnv("DB_USER", APP_USER)
                     .withEnv("DB_PASSWORD", APP_PASSWORD)
-                    .withEnv("KEYCLOAK_DB_PASSWORD", "fake-keycloak-password")
+                    .withEnv("KEYCLOAK_DB_PASSWORD", KEYCLOAK_PASSWORD)
                     .withEnv("JOBS_DB_NAME", JOBS_DB)
                     .withEnv("JOBS_DB_USER", JOBS_USER)
                     .withEnv("JOBS_DB_PASSWORD", JOBS_PASSWORD)

@@ -1,6 +1,8 @@
 package vn.tsolve.search.query.service.impl;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -36,25 +38,41 @@ public class TicketRankingServiceImpl implements TicketRankingService {
 
     @Override
     public RankedPage rank(String text, String keywordText, RankFilter filter, Scope scope, Pageable page) {
-        if (scope.departmentIds().isEmpty()) return new RankedPage(Page.empty(page), false);
-
-        String department =
-                filter.departmentId() == null ? null : filter.departmentId().toString();
-        String from =
-                filter.resolvedFrom() == null ? null : filter.resolvedFrom().toString();
-        String to = filter.resolvedTo() == null ? null : filter.resolvedTo().toString();
+        String department = Objects.toString(filter.departmentId(), null);
+        String project = Objects.toString(filter.projectId(), null);
+        String writer = scope.writerId().map(UUID::toString).orElse(null);
+        String from = Objects.toString(filter.resolvedFrom(), null);
+        String to = Objects.toString(filter.resolvedTo(), null);
         List<float[]> vectors;
         try {
             vectors = embeddings.embed(List.of(text));
         } catch (AiUnavailableException unavailable) {
             Page<RankedRow> rows = repository.keyword(
-                    scope.departmentIds(), department, filter.source(), from, to, keyword(keywordText), page);
+                    scope.departmentIds(),
+                    scope.memberProjectIds(),
+                    department,
+                    project,
+                    filter.source(),
+                    filter.status(),
+                    filter.scope(),
+                    filter.mine(),
+                    writer,
+                    from,
+                    to,
+                    keyword(keywordText),
+                    page);
             return new RankedPage(rows.map(mapper::toResponse), true);
         }
         Page<RankedRow> rows = repository.semantic(
                 scope.departmentIds(),
+                scope.memberProjectIds(),
                 department,
+                project,
                 filter.source(),
+                filter.status(),
+                filter.scope(),
+                filter.mine(),
+                writer,
                 from,
                 to,
                 PgVector.literal(vectors.getFirst()),

@@ -10,6 +10,9 @@ public record TicketSearchResultResponse(
         String title,
         TicketProjectRef project,
         TicketDepartmentRef department,
+        String status,
+        String solutionScope,
         String excerpt,
         Integer helpfulRate,
+        long ratingCount,
         OffsetDateTime resolvedAt) {}

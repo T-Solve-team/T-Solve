@@ -61,3 +61,13 @@ Follow the master's "KAN-157 extension". One feature, `review-expiry-job` (Task 
 ## KAN-307 change: stored expiry columns in the Expired list (STORY-013)
 
 Follow the master's "KAN-307 change". One feature, `review-expired-stored-columns` (Task 18): map `expired_at` and `status_before_expiry` read-only on `Ticket`, read them in `findExpiredTickets`, report them with a per-column fallback to the KAN-156 derived values, update the OpenAPI description and regenerate the client. Branch `feat/KAN-307-review-expired-stored-columns`.
+
+## Issue Assist redesign: STORY-016..019 (KAN-515)
+
+Follow the master's "Issue Assist redesign" section (decisions P1–P5, edge cases E1–E24). Six features, Tasks 25–30,
+one commit each. Order: Task 25 (new versions) and Task 26 (whole company) after ticket-repository's storage of
+STORY-011 and STORY-013 lands (WP-15); Task 27 (signals) and Task 28 (Needs update API) after its Needs update status,
+transition step and report table (STORY-012); Task 29 (the tab, frontend) after Task 28's contract; Task 30 (one Review
+screen) last, because it hosts Task 29's tab. Tasks 26 and 29 are frontend-heavy and can run beside backend work once
+their contract is in `tsolve-api.yaml`. Telling people (D-R7) is the `notification` module's and is not planned here.
+Branch per Jira issue (`feat/KAN-<n>-review-…`, team rules); verify per the root `CLAUDE.md`.

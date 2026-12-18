@@ -13,4 +13,9 @@ export interface ApproveTicketsRequest {
    * @maxItems 500
    */
   ticketIds: string[];
+  /**
+   * When true, widens each approved Ticket whose Solution scope is DEPARTMENT to COMPANY in the same transaction; PROJECT and COMPANY stay unchanged (STORY-016, D-R2). Null or omitted means false.
+   * @nullable
+   */
+  useForWholeCompany?: boolean | null;
 }

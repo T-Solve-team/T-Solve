@@ -68,7 +68,7 @@ export const getSearchTicketsUrl = (params: SearchTicketsParams) => {
 };
 
 /**
- * @summary One page of the Published tickets of the user's Departments that match a query, ranked by relevance (UC-26).
+ * @summary One page of the Published and Needs update Solutions usable by the user that match a query, ranked by relevance (UC-26).
  */
 export const searchTickets = async (
   params: SearchTicketsParams,
@@ -163,7 +163,7 @@ export function useSearchTickets<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary One page of the Published tickets of the user's Departments that match a query, ranked by relevance (UC-26).
+ * @summary One page of the Published and Needs update Solutions usable by the user that match a query, ranked by relevance (UC-26).
  */
 
 export function useSearchTickets<

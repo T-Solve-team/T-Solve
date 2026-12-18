@@ -21,10 +21,17 @@ const heading = (name: string) =>
   screen.findByRole('heading', { level: 1, name }, { timeout: 5000 });
 
 describe('guards', () => {
+  it('deniesJiraMappingWithoutAdmin_AC_012_9', async () => {
+    const { router } = renderApp('/users/jira-mapping', { role: 'PROJECT_MANAGER' });
+    expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/users/jira-mapping');
+    expect(screen.queryByRole('heading', { name: 'Jira project roles' })).not.toBeInTheDocument();
+  });
+
   it('AC-002.1 opens a screen when the user has any of its roles', async () => {
-    const { router } = renderApp('/search', { user: 'admin-tr' });
-    expect(await heading('Search')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/search');
+    const { router } = renderApp('/solutions', { user: 'admin-tr' });
+    expect(await heading('Solutions')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/solutions');
   });
 
   it('AC-002.2 shows 403 with MSG08 in place, keeping the URL, when the user has none of the roles', async () => {
@@ -89,8 +96,8 @@ describe('Workspace Setup', () => {
   it('AC-003.3 does not redirect a user without the Admin role while the Workspace is not set up', async () => {
     workspaceNotSetUp('tr');
     const { router } = renderApp('/', { user: 'tr' });
-    expect(await heading('Search')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/search');
+    expect(await heading('Solutions')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/solutions');
   });
 
   it('AC-003.4 does not redirect and shows the session error page when the session cannot be loaded', async () => {
@@ -104,11 +111,11 @@ describe('Workspace Setup', () => {
 describe('landing page in the app', () => {
   it.each([
     ['admin', '/users', 'User List'],
-    ['pm', '/review-queue', 'Review Queue'],
+    ['pm', '/review', 'Review'],
     ['km', '/wiki', 'Wiki Home'],
-    ['tr', '/search', 'Search'],
+    ['tr', '/solutions', 'Solutions'],
     ['employee', '/chatbot', 'Knowledge Chatbot'],
-    ['pm-km', '/review-queue', 'Review Queue'],
+    ['pm-km', '/review', 'Review'],
   ] as const)('AC-003.1 sends %s from "/" to %s', async (user, path, title) => {
     const { router } = renderApp('/', { user });
     expect(await heading(title)).toBeInTheDocument();
