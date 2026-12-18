@@ -6,11 +6,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -23,6 +28,8 @@ import vn.tsolve.search.scope.service.VisibleScope.Scope;
 
 class TicketRankingServiceImplTest {
     private static final UUID WRITER_ID = UUID.fromString("00000000-0000-0000-0000-0000000000aa");
+    private static final UUID DEPARTMENT = UUID.fromString("80000000-0000-0000-0000-000000000001");
+    private static final UUID PROJECT = UUID.fromString("70000000-0000-0000-0000-000000000001");
 
     private final EmbeddingClient embeddings = mock(EmbeddingClient.class);
     private final TicketRankingRepository repository = mock(TicketRankingRepository.class);
@@ -77,91 +84,98 @@ class TicketRankingServiceImplTest {
         verifyNoInteractions(mapper);
     }
 
-    @Test
-    void ranksWhenCallerHasProjectsButNoDepartments_AC_007_1() {
-        Scope projectMember = new Scope(Set.of(), Set.of(), Set.of(1L), Optional.of(WRITER_ID));
-        when(embeddings.embed(List.of("query"))).thenReturn(List.of(new float[] {1, 0}));
-        when(repository.semantic(
-                        Set.of(),
-                        Set.of(1L),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        false,
-                        WRITER_ID.toString(),
-                        null,
-                        null,
-                        "[1.0,0.0]",
-                        0.5,
-                        paging))
-                .thenReturn(Page.empty(paging));
-
-        var result = service.rank("query", "query", filter, projectMember, paging);
-
-        assertThat(result.page()).isEmpty();
-        assertThat(result.isFallback()).isFalse();
-        verify(repository)
-                .semantic(
-                        Set.of(),
-                        Set.of(1L),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        false,
-                        WRITER_ID.toString(),
-                        null,
-                        null,
-                        "[1.0,0.0]",
-                        0.5,
-                        paging);
-    }
-
-    @Test
-    void sendsOnlyQueryAndUsesSemanticCutOff_AC_007_1_AC_007_9() {
+    @ParameterizedTest
+    @MethodSource("rankings")
+    void sendsOnlyQueryAndUsesSemanticCutOffWithTheScopeAndFilters_AC_007_1_AC_007_3_AC_007_9(
+            Scope callerScope, RankFilter callerFilter, Forwarded forwarded) {
         when(embeddings.embed(List.of("query"))).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             return List.of(new float[] {1, 0});
         });
         when(repository.semantic(
-                        Set.of(7L),
-                        Set.of(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        false,
-                        null,
-                        null,
-                        null,
+                        forwarded.departments(),
+                        forwarded.projects(),
+                        forwarded.department(),
+                        forwarded.project(),
+                        forwarded.source(),
+                        forwarded.status(),
+                        forwarded.scope(),
+                        forwarded.mine(),
+                        forwarded.writer(),
+                        forwarded.from(),
+                        forwarded.to(),
                         "[1.0,0.0]",
                         0.5,
                         paging))
                 .thenReturn(Page.empty(paging));
-        var result = service.rank("query", "keyword", filter, scope, paging);
+
+        var result = service.rank("query", "keyword", callerFilter, callerScope, paging);
+
         assertThat(result.isFallback()).isFalse();
         assertThat(result.page()).isEmpty();
         verify(embeddings).embed(List.of("query"));
         verify(repository)
                 .semantic(
-                        Set.of(7L),
-                        Set.of(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        false,
-                        null,
-                        null,
-                        null,
+                        forwarded.departments(),
+                        forwarded.projects(),
+                        forwarded.department(),
+                        forwarded.project(),
+                        forwarded.source(),
+                        forwarded.status(),
+                        forwarded.scope(),
+                        forwarded.mine(),
+                        forwarded.writer(),
+                        forwarded.from(),
+                        forwarded.to(),
                         "[1.0,0.0]",
                         0.5,
                         paging);
     }
+
+    private static Stream<Arguments> rankings() {
+        return Stream.of(
+                Arguments.of(
+                        new Scope(Set.of(7L), Set.of(), Set.of(), Optional.empty()),
+                        RankFilter.NONE,
+                        new Forwarded(Set.of(7L), Set.of(), null, null, null, null, null, false, null, null, null)),
+                // a caller with Projects but no Departments, and every filter given
+                Arguments.of(
+                        new Scope(Set.of(), Set.of(), Set.of(1L), Optional.of(WRITER_ID)),
+                        new RankFilter(
+                                DEPARTMENT,
+                                PROJECT,
+                                "CSV",
+                                "PUBLISHED",
+                                "COMPANY",
+                                true,
+                                LocalDate.of(2026, 10, 1),
+                                LocalDate.of(2026, 10, 2)),
+                        new Forwarded(
+                                Set.of(),
+                                Set.of(1L),
+                                DEPARTMENT.toString(),
+                                PROJECT.toString(),
+                                "CSV",
+                                "PUBLISHED",
+                                "COMPANY",
+                                true,
+                                WRITER_ID.toString(),
+                                "2026-10-01",
+                                "2026-10-02")));
+    }
+
+    /** What the ranking repository is expected to be called with. */
+    private record Forwarded(
+            Set<Long> departments,
+            Set<Long> projects,
+            String department,
+            String project,
+            String source,
+            String status,
+            String scope,
+            boolean mine,
+            String writer,
+            String from,
+            String to) {}
 }
