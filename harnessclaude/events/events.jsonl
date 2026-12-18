@@ -3522,3 +3522,17 @@
 {"ts":"2026-12-17T12:04:24.957Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"evaluating","to":"passing"}
 {"ts":"2026-12-17T15:18:01.582Z","type":"quick-opened","what":"Fix BUG-475: add the SourceTicketAccess bean so Issue Assist shows Ticket sources","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SourceTicketAccessImpl.java","backend/src/test/java/vn/tsolve/triage/service/impl/SourceTicketAccessImplTest.java","backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java","backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-17T15:28:05.510Z","type":"quick-closed","what":"Fix BUG-475: add the SourceTicketAccess bean so Issue Assist shows Ticket sources","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SourceTicketAccessImpl.java","backend/src/test/java/vn/tsolve/triage/service/impl/SourceTicketAccessImplTest.java","backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java","backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T15:13:32.719Z","type":"quick-opened","what":"Close BUG-246: confirmed fixed by the user (KAN-578)","files":["docs/bug-log.md"]}
+{"ts":"2026-12-17T15:13:57.536Z","type":"quick-closed","what":"Close BUG-246: confirmed fixed by the user (KAN-578)","files":["docs/bug-log.md"]}
+{"ts":"2026-12-17T14:39:24.653Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T14:39:24.877Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T14:39:25.143Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T12:49:25.018Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T12:49:25.085Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T12:49:25.149Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T16:37:05.879Z","type":"quick-opened","what":"Fix BUG-511: restore the Project rows that two ITs set INACTIVE","files":["backend/src/test/java/vn/tsolve/analytics/DashboardReadModelIT.java","backend/src/test/java/vn/tsolve/chatbot/issue/IssueTargetRepositoryIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T16:43:29.723Z","type":"quick-closed","what":"Fix BUG-511: restore the Project rows that two ITs set INACTIVE","files":["backend/src/test/java/vn/tsolve/analytics/DashboardReadModelIT.java","backend/src/test/java/vn/tsolve/chatbot/issue/IssueTargetRepositoryIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T17:39:27.555Z","type":"module-status","module":"ai","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T17:39:27.931Z","type":"module-status","module":"chatbot","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T17:39:31.862Z","type":"module-status","module":"ai","from":"evaluating","to":"completed"}
+{"ts":"2026-12-17T17:39:32.139Z","type":"module-status","module":"chatbot","from":"evaluating","to":"completed"}

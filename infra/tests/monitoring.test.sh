@@ -15,6 +15,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 export GRAFANA_ADMIN_USER=admin
 export GRAFANA_ADMIN_PASSWORD=monitoring-test-only
+export GRAFANA_OIDC_CLIENT_SECRET=monitoring-test-only
 export GRAFANA_ALERT_WEBHOOK_URL=
 export REDIS_PASSWORD=monitoring-test-only
 export POSTGRES_PASSWORD=monitoring-test-only

@@ -11,9 +11,13 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
 import vn.tsolve.knowledgegap.exception.KnowledgeGapGroupingException;
@@ -54,18 +58,18 @@ class GapGroupJobHandlerTest {
         assertThat(appender.list).isEmpty();
     }
 
-    @Test
-    void rethrowsSanitisedExceptionWithOnlySignalIdAndCauseClassAndNoCause_Edge6_Edge39_AC_002_6() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("failures")
+    void rethrowsSanitisedExceptionWithOnlySignalIdAndCauseClassAndNoCause_Edge6_Edge39_AC_002_6(
+            String label, RuntimeException failure, String expectedCauseName) {
         UUID signalId = UUID.randomUUID();
-        doThrow(new DataAccessResourceFailureException(
-                        "SQL failed for question '" + SECRET_QUESTION + "' vector=[0.12345]"))
-                .when(groupingService)
-                .group(signalId);
+        doThrow(failure).when(groupingService).group(signalId);
+        String expectedMessage =
+                "Knowledge gap grouping failed for signal " + signalId + " (" + expectedCauseName + ")";
 
         assertThatThrownBy(() -> handler.execute(signalId))
                 .isInstanceOf(KnowledgeGapGroupingException.class)
-                .hasMessage("Knowledge gap grouping failed for signal " + signalId
-                        + " (DataAccessResourceFailureException)")
+                .hasMessage(expectedMessage)
                 .hasNoCause()
                 .satisfies(ex -> {
                     assertThat(ex.getCause()).isNull();
@@ -75,8 +79,7 @@ class GapGroupJobHandlerTest {
         assertThat(appender.list).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getFormattedMessage())
-                    .isEqualTo("Knowledge gap grouping failed for signal " + signalId
-                            + " (DataAccessResourceFailureException)")
+                    .isEqualTo(expectedMessage)
                     .doesNotContain(SECRET_QUESTION)
                     .doesNotContain("0.12345");
             assertThat(event.getThrowableProxy()).isNull();
@@ -84,15 +87,38 @@ class GapGroupJobHandlerTest {
     }
 
     @Test
-    void dropsNestedCauseChainContainingQuestionText_Edge39_AC_002_6() {
+    void rethrowsAnAlreadySanitisedExceptionUnchangedAndNamesUnknownOrAnonymousCauses_AC_002_6() {
         UUID signalId = UUID.randomUUID();
-        RuntimeException nested =
-                new IllegalStateException("Outer failure", new IllegalArgumentException("Nested " + SECRET_QUESTION));
-        doThrow(nested).when(groupingService).group(signalId);
+        KnowledgeGapGroupingException sanitised = new KnowledgeGapGroupingException(signalId, null);
+        doThrow(sanitised).when(groupingService).group(signalId);
 
         assertThatThrownBy(() -> handler.execute(signalId))
-                .isInstanceOf(KnowledgeGapGroupingException.class)
-                .hasMessage("Knowledge gap grouping failed for signal " + signalId + " (IllegalStateException)")
+                .isSameAs(sanitised)
+                .hasMessage("Knowledge gap grouping failed for signal " + signalId + " (Unknown)")
                 .hasNoCause();
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).isEqualTo(sanitised.getMessage());
+        });
+
+        RuntimeException anonymous = new RuntimeException("Anonymous " + SECRET_QUESTION) {};
+        assertThat(new KnowledgeGapGroupingException(signalId, anonymous))
+                .hasMessage("Knowledge gap grouping failed for signal " + signalId + " ("
+                        + anonymous.getClass().getName() + ")")
+                .hasNoCause();
+    }
+
+    private static Stream<Arguments> failures() {
+        return Stream.of(
+                Arguments.of(
+                        "database failure quoting the question",
+                        new DataAccessResourceFailureException(
+                                "SQL failed for question '" + SECRET_QUESTION + "' vector=[0.12345]"),
+                        "DataAccessResourceFailureException"),
+                Arguments.of(
+                        "nested cause chain containing the question",
+                        new IllegalStateException(
+                                "Outer failure", new IllegalArgumentException("Nested " + SECRET_QUESTION)),
+                        "IllegalStateException"));
     }
 }
