@@ -31,7 +31,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  * at the next request of the same session. Sessions are made with {@link WebSessionStore#create}.
  */
 @Import(WhoAmITestController.class)
-class RoleChangeTest extends AbstractSessionIT {
+class RoleChangeIT extends AbstractSessionIT {
 
     private static final WorkspaceRef ACME = InMemoryWorkspaceLookup.ACME;
     private static final WorkspaceRef BETA = InMemoryWorkspaceLookup.BETA;

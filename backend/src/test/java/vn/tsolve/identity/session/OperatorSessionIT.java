@@ -48,7 +48,7 @@ import vn.tsolve.identity.signin.port.TenantScope;
  * probe reports the principal's class by its simple name.
  */
 @Import({OperatorProbeTestController.class, SessionEndedRecorder.class})
-class OperatorSessionTest extends AbstractSessionIT {
+class OperatorSessionIT extends AbstractSessionIT {
 
     private static final String ADMIN = "admin.localhost";
     private static final String ACME_HOST = InMemoryWorkspaceLookup.ACME.siteHost();

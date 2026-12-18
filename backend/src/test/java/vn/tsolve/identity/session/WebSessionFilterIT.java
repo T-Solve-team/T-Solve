@@ -51,7 +51,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  */
 @ExtendWith(OutputCaptureExtension.class)
 @Import(WhoAmITestController.class)
-class WebSessionFilterTest extends AbstractSessionIT {
+class WebSessionFilterIT extends AbstractSessionIT {
 
     private static final WorkspaceRef ACME = InMemoryWorkspaceLookup.ACME;
     private static final WorkspaceRef BETA = InMemoryWorkspaceLookup.BETA;
