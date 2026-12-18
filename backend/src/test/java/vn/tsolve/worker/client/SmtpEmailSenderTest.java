@@ -76,9 +76,11 @@ class SmtpEmailSenderTest {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
     @ValueSource(
             strings = {
                 "",
+                "no-at-sign",
                 "a@example.test,b@example.test",
                 "team:a@example.test;",
                 "a@example.test\r\nBcc: b@example.test"
@@ -143,6 +145,9 @@ class SmtpEmailSenderTest {
     @Test
     @DisplayName("AC-001.1 rejects null subject and plain text before delivery")
     void rejectsNullRequiredContentBeforeDelivery() {
+        assertThatThrownBy(() -> sender.send(null))
+                .isInstanceOf(InvalidOutboundEmailException.class)
+                .hasNoCause();
         assertThatThrownBy(() -> sender.send(new OutboundEmail(WRITER, null, "Text", null)))
                 .isInstanceOf(InvalidOutboundEmailException.class)
                 .hasMessage("Invalid outbound email")

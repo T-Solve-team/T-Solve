@@ -564,15 +564,13 @@ The proxy allows CONTAINERS (list, inspect, logs, and also export and archive) a
 network `docker-api`, shared with Alloy and nothing else (not on `tsolve`). Caddy and Keycloak logs are kept in Loki
 for 15 days, redacted in Alloy first: no client IP and no query string for Caddy; no email and no token-like value
 (`code`, `session_code`, `code_id`, `state`, access, refresh and id tokens, bearer, JWT) for Keycloak. The public host `grafana.<base>` needs a DNS record like the other hosts. Operators sign in with Google through the realm
-`tsolve-ops` (only `PLATFORM_OPERATOR_EMAILS`, role Viewer; `docs/runbooks/grafana-operators.md`). Caddy's basic
-authentication (user `admin`) stays in front until a follow-up removes it.
+`tsolve-ops` (only `PLATFORM_OPERATOR_EMAILS`, role Viewer; `docs/runbooks/grafana-operators.md`). That is the only
+sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic authentication.
 
 1. **Before merging**, add these names from `infra/staging.env.example` to `/srv/tsolve/staging/.env` (`deploy.sh`
    fails while any name is missing):
    - `GRAFANA_ADMIN_USER`
    - `GRAFANA_ADMIN_PASSWORD` (step 2 fails while it or the user is empty; read on Grafana's first start only)
-   - `GRAFANA_BASIC_AUTH_HASH` (may stay empty: the host then answers 401 to everyone; for the login `admin` run
-     `docker run --rm caddy:2.11.7-alpine caddy hash-password`, and put the result in single quotes)
    - `GRAFANA_ALERT_WEBHOOK_URL` (your Discord webhook URL, or empty if no channel is configured yet)
    - `PG_MONITOR_USER` and `PG_MONITOR_PASSWORD` (the role of step 4): both empty until step 4 creates the role, then
      both set together. A half-set pair makes `db-init` exit 1, which keeps keycloak, backend and worker from starting
@@ -597,9 +595,6 @@ authentication (user `admin`) stays in front until a follow-up removes it.
    docker compose -f infra/compose.staging.yml -f infra/compose.monitoring.yml \
      --env-file "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" up -d --force-recreate --wait prometheus loki docker-socket-proxy alloy grafana
    ```
-
-   Caddy reads `GRAFANA_BASIC_AUTH_HASH` when it starts: after setting it, recreate it once
-   (`... up -d --no-deps --force-recreate caddy`).
 
 3. **Fire the "Redis unreachable" alert once and restore** (brief Redis outage on staging):
 
@@ -650,7 +645,7 @@ authentication (user `admin`) stays in front until a follow-up removes it.
 
 6. **Check the Operator sign-in once** (after step 2; record the results in the PR):
    - M1: open the dashboard URL for a Workspace (`https://grafana.<base>/d/tenant-load?var-workspace=<site name>`, the
-     Console's link). After the basic authentication there is no Grafana login form; Google and TOTP sign-in open
+     Console's link). There is no Grafana login form; Google and TOTP sign-in open
      "Tenant load" on that Workspace with its data over time, and the profile shows the role Viewer.
    - M2: an account the consent screen allows but that is not in `PLATFORM_OPERATOR_EMAILS` gets a sign-in error, no
      dashboard and no Grafana user.

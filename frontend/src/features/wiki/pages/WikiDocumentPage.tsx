@@ -104,9 +104,7 @@ export function WikiDocumentPage() {
           params={{ title: data.title }}
           isDanger
           isConfirming={trash.isPending}
-          onCancel={() => {
-            if (!trash.isPending) setDeleteOpen(false);
-          }}
+          onCancel={() => setDeleteOpen(false)}
           onConfirm={() => {
             if (trash.isPending) return;
             trash.mutate(
