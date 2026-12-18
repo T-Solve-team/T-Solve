@@ -307,6 +307,7 @@ export * from './suggestionProject';
 export * from './suggestionResultDetail';
 export * from './suggestionResultDetailReporterAnswer';
 export * from './suggestionResultPage';
+export * from './suggestionResultProject';
 export * from './suggestionResultSummary';
 export * from './suggestionResultSummaryReporterAnswer';
 export * from './suggestionWikiSource';
