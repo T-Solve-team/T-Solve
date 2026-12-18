@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -14,7 +14,13 @@ const TIMEOUT = { timeout: 5000 };
 
 function showTicket(
   status: TicketStatus,
-  options: { role?: Role; nextStatus?: TicketStatus; reports?: TicketReport[] } = {},
+  options: {
+    role?: Role;
+    nextStatus?: TicketStatus;
+    reports?: TicketReport[];
+    /** The report request waits for this promise, so a test can act while it is pending. */
+    hold?: Promise<void>;
+  } = {},
 ) {
   let currentStatus = status;
   let currentReports: TicketReport[] = options.reports ?? [];
@@ -50,6 +56,7 @@ function showTicket(
     http.post('*/api/v1/tickets/:ticketId/reports', async ({ request }) => {
       const body = (await request.json()) as { reason: string };
       sent.push({ url: new URL(request.url).pathname, body });
+      await options.hold;
       currentStatus = options.nextStatus ?? 'NEEDS_UPDATE';
       currentReports = [
         {
@@ -67,14 +74,27 @@ function showTicket(
 }
 
 describe('ReportOutdatedButton', () => {
-  it('AC-012.7 validates the reason, sends the report and shows the Ticket in Needs update', async () => {
+  it('AC-012.7 sends nothing when cancelled, then validates the reason, sends the report and shows the Ticket in Needs update', async () => {
     const user = userEvent.setup();
-    const sent = showTicket('PUBLISHED');
+    let releaseReport = () => {};
+    const hold = new Promise<void>((resolve) => {
+      releaseReport = resolve;
+    });
+    const sent = showTicket('PUBLISHED', { hold });
 
     await user.click(
       await screen.findByRole('button', { name: 'Report outdated or wrong' }, TIMEOUT),
     );
+    const cancelled = await screen.findByRole('dialog');
+    await user.type(within(cancelled).getByRole('textbox', { name: 'Reason' }), 'Draft reason');
+    await user.click(within(cancelled).getByRole('button', { name: 'Cancel' }));
+    expect(sent).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Report outdated or wrong' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Report outdated or wrong' }));
     const dialog = await screen.findByRole('dialog');
+    // antd keeps the closing dialog (and its text) in the DOM under jsdom (no motion end).
+    await user.clear(within(dialog).getByRole('textbox', { name: 'Reason' }));
 
     await user.click(within(dialog).getByRole('button', { name: 'Send' }));
     expect(
@@ -83,7 +103,22 @@ describe('ReportOutdatedButton', () => {
     expect(sent).toEqual([]);
 
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'API changed in v3');
-    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+    // Two clicks at the same time send one report.
+    const sendNow = within(dialog).getByRole('button', { name: 'Send' });
+    act(() => {
+      sendNow.click();
+      sendNow.click();
+    });
+
+    // While the report is pending, Cancel and Escape leave the dialog open (antd ignores them).
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    expect(dialog).not.toHaveClass('ant-zoom-leave');
+    releaseReport();
+    expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveValue(
+      'API changed in v3',
+    );
 
     expect(
       await screen.findByText('This Solution may be outdated or wrong', {}, TIMEOUT),
@@ -99,31 +134,29 @@ describe('ReportOutdatedButton', () => {
     );
   });
 
-  it('AC-012.7 sends nothing when the dialog is cancelled', async () => {
-    const user = userEvent.setup();
-    const sent = showTicket('PUBLISHED');
-
-    await user.click(
-      await screen.findByRole('button', { name: 'Report outdated or wrong' }, TIMEOUT),
-    );
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Draft reason');
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-
-    expect(sent).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Report outdated or wrong' })).toBeInTheDocument();
-  });
-
-  it('AC-012.7 shows the error message and reloads Ticket Detail when rejected', async () => {
+  it('AC-012.7 keeps the dialog open on a field error or 401, and shows the error message and reloads Ticket Detail when rejected', async () => {
     const user = userEvent.setup();
     showTicket('PUBLISHED');
     await screen.findByRole('button', { name: 'Report outdated or wrong' }, TIMEOUT);
 
     let status: TicketStatus = 'PUBLISHED';
-    server.use(
-      http.post('*/api/v1/tickets/:ticketId/reports', () => {
+    const answers = [
+      () =>
+        problem(400, 'MSG01', {
+          fieldErrors: [{ field: 'reason', code: 'MSG01', params: { field_name: 'Reason' } }],
+        }),
+      () => problem(401, 'MSG07'),
+      () => {
         status = 'NEEDS_UPDATE';
         return problem(409, 'MSG06');
+      },
+    ];
+    let calls = 0;
+    server.use(
+      http.post('*/api/v1/tickets/:ticketId/reports', () => {
+        const answer = answers[calls];
+        calls += 1;
+        return answer?.();
       }),
       http.get('*/api/v1/tickets/:ticketId', () =>
         HttpResponse.json({
@@ -156,8 +189,25 @@ describe('ReportOutdatedButton', () => {
     await user.click(screen.getByRole('button', { name: 'Report outdated or wrong' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Already stale');
-    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+    const send = within(dialog).getByRole('button', { name: 'Send' });
 
+    await user.click(send);
+    await waitFor(() => expect(calls).toBe(1));
+    expect(
+      await within(dialog).findByText(msg('MSG01', { field_name: 'Reason' })),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(send).toBeEnabled());
+
+    // A 401 is left to the session handler: the dialog adds no message toast, the dialog stays.
+    const toasts = () => document.querySelectorAll('.ant-message-notice').length;
+    const toastsBefore = toasts();
+    await user.click(send);
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => expect(send).toBeEnabled());
+    expect(toasts()).toBe(toastsBefore);
+
+    await user.click(send);
+    await waitFor(() => expect(calls).toBe(3));
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(
       await screen.findByText('This Solution may be outdated or wrong', {}, TIMEOUT),
@@ -167,14 +217,23 @@ describe('ReportOutdatedButton', () => {
     ).not.toBeInTheDocument();
   });
 
-  it.each<TicketStatus>(['NEEDS_UPDATE', 'UNPUBLISHED', 'PENDING_REVIEW', 'REJECTED'])(
-    'AC-012.7 hides the button when status is %s',
-    async (status) => {
+  it('AC-012.7 hides the button for every status except Published', async () => {
+    const hidden: TicketStatus[] = [
+      'NEEDS_UPDATE',
+      'UNPUBLISHED',
+      'PENDING_REVIEW',
+      'REJECTED',
+      'DRAFT',
+      'CHANGES_REQUESTED',
+      'EXPIRED',
+    ];
+    for (const status of hidden) {
       showTicket(status);
       await screen.findByText('Refresh token', {}, TIMEOUT);
       expect(
         screen.queryByRole('button', { name: 'Report outdated or wrong' }),
       ).not.toBeInTheDocument();
-    },
-  );
+      cleanup();
+    }
+  });
 });
