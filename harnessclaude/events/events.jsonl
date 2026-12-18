@@ -3493,6 +3493,12 @@
 {"ts":"2026-12-17T07:58:39.652Z","type":"feature-status","module":"platform","feature":"ops-operator-audit","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T07:58:39.889Z","type":"feature-status","module":"platform","feature":"ops-operator-audit","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T07:58:40.124Z","type":"feature-status","module":"platform","feature":"ops-operator-audit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T13:43:15.579Z","type":"feature-status","module":"platform-console","feature":"console-overview","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T13:43:15.969Z","type":"feature-status","module":"platform-console","feature":"console-overview","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T13:43:16.338Z","type":"feature-status","module":"platform-console","feature":"console-overview","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T13:43:16.677Z","type":"feature-status","module":"platform-console","feature":"workspace-load-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T13:43:17.027Z","type":"feature-status","module":"platform-console","feature":"workspace-load-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T13:43:17.432Z","type":"feature-status","module":"platform-console","feature":"workspace-load-api","from":"evaluating","to":"passing"}
 {"ts":"2026-12-17T12:04:23.834Z","type":"feature-status","module":"project-integration","feature":"project-site-list-api","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T12:04:23.887Z","type":"feature-status","module":"project-integration","feature":"project-site-list-api","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T12:04:23.944Z","type":"feature-status","module":"project-integration","feature":"project-site-list-api","from":"evaluating","to":"passing"}
@@ -3514,3 +3520,13 @@
 {"ts":"2026-12-17T12:04:24.833Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T12:04:24.884Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T12:04:24.957Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T14:39:24.653Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T14:39:24.877Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T14:39:25.143Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T12:49:25.018Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T12:49:25.085Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T12:49:25.149Z","type":"feature-status","module":"project-integration","feature":"project-retired-code-removal","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T17:39:27.555Z","type":"module-status","module":"ai","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T17:39:27.931Z","type":"module-status","module":"chatbot","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T17:39:31.862Z","type":"module-status","module":"ai","from":"evaluating","to":"completed"}
+{"ts":"2026-12-17T17:39:32.139Z","type":"module-status","module":"chatbot","from":"evaluating","to":"completed"}

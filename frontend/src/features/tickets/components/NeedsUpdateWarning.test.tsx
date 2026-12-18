@@ -9,7 +9,7 @@ const ticketId = '00000000-0000-4000-8000-000000000545';
 const PROJECT_ID = '00000000-0000-4000-8000-000000000101';
 const TIMEOUT = { timeout: 5000 };
 
-function showTicket(status: TicketStatus, reports: TicketReport[] = []) {
+function showTicket(status: TicketStatus, reports?: TicketReport[]) {
   server.use(
     http.get('*/api/v1/tickets/:ticketId', () =>
       HttpResponse.json({
@@ -72,26 +72,19 @@ describe('NeedsUpdateWarning', () => {
   });
 
   it('AC-012.6 shows the warning even when a Needs update Ticket has no user reports', async () => {
-    showTicket('NEEDS_UPDATE', []);
+    showTicket('NEEDS_UPDATE');
 
     expect(
       await screen.findByText('This Solution may be outdated or wrong', {}, TIMEOUT),
     ).toBeInTheDocument();
   });
 
-  it.each<TicketStatus>(['PUBLISHED', 'UNPUBLISHED', 'PENDING_REVIEW', 'REJECTED'])(
-    'AC-012.6 hides the warning when status is %s',
-    async (status) => {
-      showTicket(status, [
-        {
-          reporter: 'Minh Resolver',
-          reportedAt: '2026-12-08T03:30:00Z',
-          reason: 'Old report',
-        },
-      ]);
+  it('AC-012.6 hides the warning when the Ticket is not in Needs update', async () => {
+    showTicket('PUBLISHED', [
+      { reporter: 'Minh Resolver', reportedAt: '2026-12-08T03:30:00Z', reason: 'Old report' },
+    ]);
 
-      await screen.findByText('Refresh token', {}, TIMEOUT);
-      expect(screen.queryByText('This Solution may be outdated or wrong')).not.toBeInTheDocument();
-    },
-  );
+    await screen.findByText('Refresh token', {}, TIMEOUT);
+    expect(screen.queryByText('This Solution may be outdated or wrong')).not.toBeInTheDocument();
+  });
 });

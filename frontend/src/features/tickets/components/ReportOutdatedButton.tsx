@@ -88,9 +88,7 @@ export function ReportOutdatedButton({ ticketId }: { ticketId: string }) {
         okText="Send"
         isSubmitting={report.isPending}
         onSubmit={handleSubmit}
-        onCancel={() => {
-          if (!submitting.current) setIsOpen(false);
-        }}
+        onCancel={() => setIsOpen(false)} // antd ignores Cancel and Escape while isSubmitting (confirmLoading)
       >
         <FormField<TicketReportRequest>
           name="reason"

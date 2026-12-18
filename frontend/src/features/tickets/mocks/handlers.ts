@@ -54,14 +54,14 @@ function withVersions(ticket: ReviewTicketDetail): ReviewTicketDetail {
  */
 export const handlers: HttpHandler[] = [
   http.get('*/api/v1/tickets/:ticketId', async ({ params }) => {
-    const id = typeof params.ticketId === 'string' ? params.ticketId : '';
+    const id = String(params.ticketId);
     const detail = mockDetails.get(id);
     if (!detail) return undefined;
     await delay(MOCK_DELAY_MS);
     return HttpResponse.json<ReviewTicketDetail>(withVersions(detail));
   }),
   http.post('*/api/v1/tickets/:ticketId/versions', async ({ params }) => {
-    const id = typeof params.ticketId === 'string' ? params.ticketId : '';
+    const id = String(params.ticketId);
     const oldTicket = mockDetails.get(id);
     if (!oldTicket) return undefined;
     await delay(MOCK_DELAY_MS);
@@ -93,7 +93,7 @@ export const handlers: HttpHandler[] = [
     return HttpResponse.json({ ticketId: draftId }, { status: 201 });
   }),
   http.put('*/api/v1/tickets/:ticketId/draft', async ({ params, request }) => {
-    const id = typeof params.ticketId === 'string' ? params.ticketId : '';
+    const id = String(params.ticketId);
     const draft = mockDetails.get(id);
     if (!draft) return undefined;
     await delay(MOCK_DELAY_MS);
@@ -112,7 +112,7 @@ export const handlers: HttpHandler[] = [
     return new HttpResponse(null, { status: 204 });
   }),
   http.post('*/api/v1/tickets/:ticketId/submit', async ({ params }) => {
-    const id = typeof params.ticketId === 'string' ? params.ticketId : '';
+    const id = String(params.ticketId);
     const draft = mockDetails.get(id);
     if (!draft) return undefined;
     await delay(MOCK_DELAY_MS);
@@ -154,7 +154,7 @@ export const handlers: HttpHandler[] = [
     return new HttpResponse(null, { status: 204 });
   }),
   http.delete('*/api/v1/tickets/:ticketId/draft', async ({ params }) => {
-    const id = typeof params.ticketId === 'string' ? params.ticketId : '';
+    const id = String(params.ticketId);
     const draft = mockDetails.get(id);
     if (!draft) return undefined;
     await delay(MOCK_DELAY_MS);
