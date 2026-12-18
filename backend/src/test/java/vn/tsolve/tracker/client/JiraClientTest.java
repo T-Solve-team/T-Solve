@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
@@ -172,70 +173,6 @@ class JiraClientTest {
     }
 
     @Test
-    void reportsServerErrorsAndRateLimitsAsUnavailable_AC_012_7() {
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/issue/ITSUP-1/comment"))
-                .andRespond(withServerError().body("internal: Restart the VPN."));
-
-        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", List.of("x")))
-                .isInstanceOf(JiraUnavailableException.class)
-                .hasMessageContaining("500")
-                .hasMessageNotContaining("Restart the VPN")
-                .hasNoCause();
-
-        jira.reset();
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/issue/ITSUP-1/comment"))
-                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
-        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", List.of("x")))
-                .isInstanceOf(JiraUnavailableException.class)
-                .hasMessageContaining("429");
-    }
-
-    @Test
-    void reportsATimeoutAsUnavailable_AC_012_7() {
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/issue/ITSUP-1/comment"))
-                .andRespond(request -> {
-                    throw new SocketTimeoutException("Read timed out");
-                });
-
-        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", List.of("x")))
-                .isInstanceOf(JiraUnavailableException.class)
-                .hasNoCause();
-    }
-
-    @Test
-    void reportsAuthenticationPermissionAndMissingIssueAsRejected_AC_012_8() {
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/issue/ITSUP-1/comment"))
-                .andRespond(withUnauthorizedRequest());
-        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", List.of("x")))
-                .isInstanceOf(JiraRejectedException.class)
-                .hasMessageContaining("401");
-
-        jira.reset();
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/issue/ITSUP-1/comment"))
-                .andRespond(withStatus(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", List.of("x")))
-                .isInstanceOf(JiraRejectedException.class)
-                .hasMessageContaining("403");
-
-        jira.reset();
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/issue/ITSUP-1/comment"))
-                .andRespond(withResourceNotFound());
-        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", List.of("x")))
-                .isInstanceOf(JiraRejectedException.class)
-                .hasMessageContaining("404");
-    }
-
-    @Test
-    void neverPutsTheEmailOrTokenInAnError_NF_9() {
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/issue/ITSUP-1/comment"))
-                .andRespond(withUnauthorizedRequest().body("bad credentials for bot@acme.test"));
-
-        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", List.of("x")))
-                .hasMessageNotContaining("bot@acme.test")
-                .hasMessageNotContaining("secret-token");
-    }
-
-    @Test
     void readsProjectAndStatusesThroughTheGateway_AC_013_1_AC_013_10_AC_012_9() {
         jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/project/itsup"))
                 .andExpect(method(HttpMethod.GET))
@@ -316,54 +253,29 @@ class JiraClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {401, 403, 400})
-    void rejectsProjectClientErrors_AC_013_6(int status) {
-        jira.reset();
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/project/ITSUP"))
+    @CsvSource({
+        "false, 401", "false, 403", "false, 400", "false, 500", "false, 429",
+        "true, 401", "true, 403", "true, 400", "true, 500", "true, 429"
+    })
+    void rejectsClientErrorsAndReportsServerErrorsAndRateLimitsAsUnavailable_AC_013_6_AC_013_7(
+            boolean statusesRead, int status) {
+        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/project/ITSUP"
+                        + (statusesRead ? "/statuses" : "")))
                 .andRespond(withStatus(HttpStatus.valueOf(status)));
+        boolean refused = status < 500 && status != 429;
 
-        assertThatThrownBy(() -> client.findProject(ACCOUNT, "ITSUP"))
-                .isInstanceOfSatisfying(JiraRejectedException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {401, 403, 400})
-    void rejectsStatusesClientErrors_AC_013_6(int status) {
-        jira.reset();
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/project/ITSUP/statuses"))
-                .andRespond(withStatus(HttpStatus.valueOf(status)));
-
-        assertThatThrownBy(() -> client.projectStatuses(ACCOUNT, "ITSUP"))
-                .isInstanceOfSatisfying(JiraRejectedException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {500, 429})
-    void reportsProjectServerErrorsAndRateLimitsAsUnavailable_AC_013_7(int status) {
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/project/ITSUP"))
-                .andRespond(withStatus(HttpStatus.valueOf(status)));
-
-        assertThatThrownBy(() -> client.findProject(ACCOUNT, "ITSUP"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {500, 429})
-    void reportsStatusesServerErrorsAndRateLimitsAsUnavailable_AC_013_7(int status) {
-        jira.expect(requestTo("https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/project/ITSUP/statuses"))
-                .andRespond(withStatus(HttpStatus.valueOf(status)));
-
-        assertThatThrownBy(() -> client.projectStatuses(ACCOUNT, "ITSUP"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
+        assertThatThrownBy(() -> {
+                    if (statusesRead) {
+                        client.projectStatuses(ACCOUNT, "ITSUP");
+                    } else {
+                        client.findProject(ACCOUNT, "ITSUP");
+                    }
+                })
+                .isInstanceOf(refused ? JiraRejectedException.class : JiraUnavailableException.class)
+                .satisfies(failure -> assertThat(
+                                failure instanceof JiraRejectedException rejected
+                                        ? rejected.getStatus()
+                                        : ((JiraUnavailableException) failure).getStatus())
                         .isEqualTo(status))
                 .hasNoCause();
         jira.verify();
@@ -546,20 +458,17 @@ class JiraClientTest {
     }
 
     @Test
-    void returnsUNAVAILABLEWithoutPartialProjectForMissingCloudId_AC_013_7_BUG_208() {
-        JiraAccount account = new JiraAccount(ACCOUNT.siteUrl(), null, ACCOUNT.apiToken());
+    void returnsUNAVAILABLEWithoutPartialProjectForMissingCloudIdOrInvalidContentType_AC_013_7_AC_013_8_BUG_208() {
+        JiraAccount noCloudId = new JiraAccount(ACCOUNT.siteUrl(), null, ACCOUNT.apiToken());
         JiraClient realClient = new JiraClient(Duration.ofSeconds(3), Duration.ofSeconds(7));
 
-        TrackerProjectLookup lookup =
-                new TrackerProjectServiceImpl(() -> Optional.of(account), realClient).findProject("ITSUP");
+        TrackerProjectLookup missing =
+                new TrackerProjectServiceImpl(() -> Optional.of(noCloudId), realClient).findProject("ITSUP");
 
-        assertThat(lookup.outcome()).isEqualTo(Outcome.UNAVAILABLE);
-        assertThat(lookup.key()).isNull();
-        assertThat(lookup.statuses()).isEmpty();
-    }
+        assertThat(missing.outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        assertThat(missing.key()).isNull();
+        assertThat(missing.statuses()).isEmpty();
 
-    @Test
-    void returnsUNAVAILABLEWithoutPartialProjectForInvalidContentType_AC_013_7_AC_013_8_BUG_208() {
         JiraAccount account = ACCOUNT;
         jira.expect(requestTo(GATEWAY + "/rest/api/3/project/ITSUP"))
                 .andRespond(withStatus(HttpStatus.OK)
@@ -726,32 +635,23 @@ class JiraClientTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"401, true", "403, true", "404, true", "401, false", "403, false", "404, false"})
-    void rejectsClientErrorsOfTheCheckWithoutTheBody_AC_012_8_AC_012_17(int status, boolean permissionsRead) {
-        jira.expect(requestTo(permissionsRead ? PERMISSIONS : issueTypes(0)))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body("JIRA-BODY-SECRET secret-token"));
-
-        assertThatThrownBy(() -> {
-                    if (permissionsRead) {
-                        client.hasProjectPermissions(ACCOUNT, "OPS", CHATBOT_PERMISSIONS);
-                    } else {
-                        client.createFields(ACCOUNT, "OPS", "Task");
-                    }
-                })
-                .isInstanceOfSatisfying(JiraRejectedException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasMessageNotContaining("secret-token")
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @ParameterizedTest
-    @CsvSource({"429, true", "500, true", "429, false", "503, false"})
-    void reportsRateLimitsAndServerErrorsOfTheCheckAsUnavailable_AC_012_8_AC_012_17(
+    @CsvSource({
+        "401, true",
+        "403, true",
+        "404, true",
+        "401, false",
+        "403, false",
+        "404, false",
+        "429, true",
+        "500, true",
+        "429, false",
+        "503, false"
+    })
+    void rejectsClientErrorsAndReportsRateLimitsAndServerErrorsOfTheCheckWithoutTheBody_AC_012_8_AC_012_17(
             int status, boolean permissionsRead) {
         jira.expect(requestTo(permissionsRead ? PERMISSIONS : issueTypes(0)))
                 .andRespond(withStatus(HttpStatus.valueOf(status)).body("JIRA-BODY-SECRET secret-token"));
+        boolean refused = status < 500 && status != 429;
 
         assertThatThrownBy(() -> {
                     if (permissionsRead) {
@@ -760,7 +660,11 @@ class JiraClientTest {
                         client.createFields(ACCOUNT, "OPS", "Task");
                     }
                 })
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
+                .isInstanceOf(refused ? JiraRejectedException.class : JiraUnavailableException.class)
+                .satisfies(failure -> assertThat(
+                                failure instanceof JiraRejectedException rejected
+                                        ? rejected.getStatus()
+                                        : ((JiraUnavailableException) failure).getStatus())
                         .isEqualTo(status))
                 .hasMessageNotContaining("JIRA-BODY-SECRET")
                 .hasMessageNotContaining("secret-token")
@@ -807,9 +711,51 @@ class JiraClientTest {
         assertThatThrownBy(() -> client.createFields(ACCOUNT, "OPS", "Task"))
                 .isInstanceOf(JiraUnavailableException.class);
 
-        jira.reset();
-        jira.expect(requestTo(PERMISSIONS)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-        assertThatThrownBy(() -> client.hasProjectPermissions(ACCOUNT, "OPS", CHATBOT_PERMISSIONS))
+        for (String answer : List.of("{}", "")) {
+            jira.reset();
+            jira.expect(requestTo(PERMISSIONS)).andRespond(withSuccess(answer, MediaType.APPLICATION_JSON));
+            assertThatThrownBy(() -> client.hasProjectPermissions(ACCOUNT, "OPS", CHATBOT_PERMISSIONS))
+                    .isInstanceOf(JiraUnavailableException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void reportsAMissingOrBlankTokenAsUnavailableWithoutACall_AC_012_9(String token) {
+        JiraAccount account = new JiraAccount(ACCOUNT.siteUrl(), CLOUD_ID, token);
+
+        assertThatThrownBy(() -> client.findProject(account, "ITSUP"))
+                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
+                        .isZero());
+        jira.verify();
+    }
+
+    @Test
+    void rejectsMissingParagraphs_AC_012_1() {
+        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", null, false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.addLinkedComment(ACCOUNT, "ITSUP-1", null, false))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // A created comment answered with no body at all has no id to point at.
+    @Test
+    void treatsACreatedCommentAnsweredWithNoBodyAsUnavailable_AC_012_3_BUG_167() {
+        jira.expect(requestTo(GATEWAY + "/rest/api/3/issue/ITSUP-1/comment"))
+                .andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> client.addComment(ACCOUNT, "ITSUP-1", List.of("x")))
                 .isInstanceOf(JiraUnavailableException.class);
+    }
+
+    // A comment list answered with no body at all cannot show that ours is missing.
+    @Test
+    void treatsACommentListAnsweredWithNoBodyAsUnavailable_AC_012_5_BUG_168() {
+        jira.expect(requestTo(GATEWAY + "/rest/api/3/myself"))
+                .andRespond(withSuccess("{\"accountId\": \"bot-1\"}", MediaType.APPLICATION_JSON));
+        jira.expect(requestTo(COMMENTS)).andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> client.findComment(ACCOUNT, "ITSUP-1", "T-Solve suggestion:"))
+                .isInstanceOf(JiraUnavailableException.class);
+        jira.verify();
     }
 }

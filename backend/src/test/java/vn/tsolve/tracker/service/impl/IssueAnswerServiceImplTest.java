@@ -184,22 +184,20 @@ class IssueAnswerServiceImplTest {
     }
 
     @Test
-    void anIssueThatNoLongerWaitsRecordsNothing_E110() {
+    void anIssueThatNoLongerWaitsOrIsClosedInJiraRecordsNothingAndExpiresTheTokens_TR3_E110() {
         token(AnswerKind.SOLVED, null, null);
         SuggestionResult closed = waiting(null);
         given(closed.getOutcome()).willReturn(IssueOutcome.CLOSED_NO_RESPONSE);
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(closed));
 
-        IssueAnswerView view = service().answer(TOKEN);
+        IssueAnswerView noLongerWaiting = service().answer(TOKEN);
 
-        assertThat(view.recorded()).isFalse();
-        assertThat(view.answer()).isNull();
+        assertThat(noLongerWaiting.recorded()).isFalse();
+        assertThat(noLongerWaiting.answer()).isNull();
         verify(tokens, never()).claim(any(), any());
-    }
 
-    @Test
-    void anIssueClosedInJiraExpiresTheTokensAndRecordsNothing_TR3_E110() {
-        token(AnswerKind.SOLVED, null, null);
+        // The Issue is closed in Jira: the tokens expire.
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(row));
         given(jira.issueState(ACCOUNT, KEY)).willReturn(state("done"));
 
         IssueAnswerView view = service().answer(TOKEN);
