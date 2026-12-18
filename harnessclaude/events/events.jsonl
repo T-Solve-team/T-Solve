@@ -3520,6 +3520,8 @@
 {"ts":"2026-12-17T12:04:24.833Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T12:04:24.884Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T12:04:24.957Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T15:13:32.719Z","type":"quick-opened","what":"Close BUG-246: confirmed fixed by the user (KAN-578)","files":["docs/bug-log.md"]}
+{"ts":"2026-12-17T15:13:57.536Z","type":"quick-closed","what":"Close BUG-246: confirmed fixed by the user (KAN-578)","files":["docs/bug-log.md"]}
 {"ts":"2026-12-17T14:39:24.653Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T14:39:24.877Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T14:39:25.143Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"evaluating","to":"passing"}
