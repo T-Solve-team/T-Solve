@@ -1,7 +1,7 @@
 ---
 module: platform
 date: 2026-11-04
-total_tasks: 31
+total_tasks: 32
 owner: Dev
 iteration: 1
 ---
@@ -56,18 +56,19 @@ Items of one wave run in parallel; "after" names the items that must be on `main
   bluefin's runtime user and update the row (password re-encrypted) before the guard is switched on.
 - **Before wave 5** (Hiếu; KAN-475). Task 11a, the startup migrator, split out of Task 11: before Tasks 7 – 10 and 12
   (provisioning, KAN-255 – 257 and 260, is cut for now); it blocks the second staging Workspace `northwind` (KAN-97).
-- **Wave 5.** (8) Task 7, provisioning, in parallel with the rest of `identity` KAN-247 (identity Task 14) — plumbing
-  for items 9 and 10; (9) Task 8, the invitation queue; (10) Task 9, the ops script — create a Workspace by hand on
+- **Wave 5.** (8) Task 7 (7a and 7b since 06/12; WP-11 order: Task 27 first, see iteration 2), provisioning, in parallel with the rest of `identity` KAN-247 (identity Task 14) — plumbing
+  for items 9 and 10; (9) Task 8a, the invitation queue on the worker's web job queue, and Task 8b, the real invitation email; (10) Task 9, the ops script — create a Workspace by hand on
   staging; then Task 12, the demo seed — a second Workspace on staging.
 - **Separate lane:** the Jira App Tasks 18–21, after items 4 and 5. Not reordered: Tasks 1, 2, 11, 13–17 and 22–24.
 
 **Other modules (blockers, not tasks of this module):**
-- `identity` (KAN-247) implements `FirstAdminCreator`. `InvitationJobQueue` has a minimal implementation in `platform`
-  on JobRunr in the Jobs database (user decision, 4/11; `worker` takes the job handler over later): it is Task 8 here.
-  Task 7 declares both ports and tests with doubles in test sources only. Tasks 9, 12 and 15 start the real backend in
-  the `ops` / `seed` profile, which refuses to start without both beans (AC-013.15), so they wait for Task 8 and for
-  `identity` KAN-247.
-- `docker-compose.yml` and `.env.example` are edited by Tasks 1, 6a-2, 8, 10, 11, 14, 16 and 19 here (Tasks 8, 14 and 19 only add names to `.env.example`; Task 6a-2 only removes names), by Task 6-2 (`.env.example`, `TENANT_DB_*`) and by `identity` Task 10 (Redis
+- `identity` (KAN-247) implements `FirstAdminCreator`. `InvitationJobQueue` is implemented in `platform` on the worker's
+  `WebJobQueue` (decision of 14/12, KAN-256; the first version of 4/11 used a JobRunr storage of its own): it is Task 8a
+  here, and the real email of the job is Task 8b (`platform` owns the handler; `identity` implements a new
+  `AccountEmailLookup`). Task 7 declares both ports and tests with doubles in test sources only. Tasks 9, 12 and 15 start
+  the real backend in the `ops` / `seed` profile, which refuses to start without both beans (AC-013.15), so they wait for
+  Task 8a and for `identity` KAN-247.
+- `docker-compose.yml` and `.env.example` are edited by Tasks 1, 6a-2, 10, 11, 14, 16 and 19 here (Tasks 14 and 19 only add names to `.env.example`; Task 6a-2 only removes names), by Task 6-2 (`.env.example`, `TENANT_DB_*`) and by `identity` Task 10 (Redis
   host, session variables): rebase on each other's branch and do not overwrite another module's variable.
 - The Spring Boot bump to 3.5.x (DevOps A2) is not a task of this module.
 
@@ -78,39 +79,169 @@ Items of one wave run in parallel; "after" names the items that must be on `main
 **Story:** STORY-008, STORY-001
 **Feature:** local-data-plane
 **Assignee:** Trần Trung Hiếu (KAN-94); Jira sub-task KAN-249
-**After this task you can:** run `docker compose up db redis garage garage-init`, see all four healthy, open `psql` and
-list the Registry, Jobs and template databases, and see the private bucket in Garage.
-**Covers:** AC-008.10, AC-008.11, AC-008.6 (data-plane part), AC-001.32 (the Registry and Jobs users are neither
-superuser nor `BYPASSRLS`), AC-001.33 (Jobs database, its user connects only to it), AC-007.15 (private bucket).
-**Design:** Roles and grants; Redis; Infrastructure (Garage); Configuration.
-**Description:**
-- `infra/postgres/init/10-tsolve-roles.sh`: the owner role, the Registry and Jobs databases with their runtime users
-  (`CONNECT` on their own database only), the template database `tsolve_template` with `vector` installed (decision R6).
-  Replaces `TSOLVE_DATABASES` and the per-database app passwords of the pool model.
-- `docker-compose.yml`: `db` (pgvector:pg16, `max_connections = 300`, init mounted), `redis` (pinned, `appendonly yes`,
-  `requirepass`, `noeviction`, no published port, health check), `garage` (pinned, single node, volumes, no published
-  port) and the one-shot `garage-init` (`infra/scripts/garage-init.sh`: layout, private bucket `FILE_STORAGE_BUCKET`, one
-  access key limited to that bucket; exits non-zero on failure). `infra/garage/garage.toml` sets no `root_domain` in
-  `[s3_api]`, so Garage reads the Workspace hosts as path-style (RESEARCH-005, Task 17). Removes `FILE_STORAGE_ROOT`, `TSOLVE_DATABASES`,
-  `DB_NAME`, `DB_USER`, `DB_PASSWORD` from the files.
-- `.env.example` lists the new variable names with no value; `infra/README.md` (new) has the start command and the
-  variable table of this task.
-**Edge rows (test targets):** #46 (bucket init fails → `garage-init` exits non-zero, backend and worker do not start;
-checked in Task 11).
-**Tests (`infra/tests/data-plane.test.sh`, about 8 checks):** the three databases exist and the template has `vector`;
-Registry and Jobs users cannot connect to each other's database and are not superuser or `BYPASSRLS` (AC-001.32,
-AC-001.33); Redis refuses a client without the password and does not evict (AC-008.10); no port of `db`, `redis`,
-`garage` is published; the bucket exists and an unsigned read gets 403 (AC-007.15); `garage-init` run twice changes
-nothing; `.env.example` holds no value (AC-008.6).
-**Files:**
-- Create: `infra/postgres/init/10-tsolve-roles.sh`, `infra/scripts/garage-init.sh`, `infra/garage/garage.toml`
-- Modify: `docker-compose.yml`, `.env.example`
-- Create: `infra/README.md`
-- Test: `infra/tests/data-plane.test.sh`
+**After this task you can:** start the local data plane with the command of `infra/README.md`, open `psql` and list the
+app, Keycloak, Jobs, Registry and template databases, and see the private bucket in Garage.
+**Covers:** AC-008.10, AC-008.11, AC-008.6 (data-plane part), AC-001.26 and AC-001.33 (each database user connects to
+its own database only), AC-001.32 (the app, Keycloak, Jobs and Registry users are neither superuser nor `BYPASSRLS`),
+AC-007.15 (private bucket), AC-010.11 (the limits and health checks of staging Redis and Garage; Task 13 checks them on
+the server).
+**Design:** Roles and grants; Redis; Infrastructure (`db-init`, Garage, local ports); Configuration; Key Decisions
+(07/12).
+**Two PRs (Hiếu, 07/12; Q10), merged in this order, one feature:** PR 1 PostgreSQL (it unblocks KAN-255), PR 2 Redis and
+Garage. The feature stays open until PR 2 is merged.
+**Common to both:** `DB_NAME`, `DB_USER` and `DB_PASSWORD` stay and nothing that reads them changes (Q2);
+`FILE_STORAGE_ROOT` and `TSOLVE_DATABASES` are in no compose or env file. `docker-compose.yml` publishes no port for
+`db`, `redis` or `garage`; `compose.host-dev.yml` publishes them on `127.0.0.1` only and is on by default through
+`.env.example` (Q3; Task 11 flips that default).
 **Dependencies:** none (coordinate `docker-compose.yml` / `.env.example` with `identity` Task 10)
-**Estimated size:** medium
-**Done when:** `data-plane.test.sh` passes on a clean volume and a developer can do the walkthrough above from
-`infra/README.md` alone.
+**Estimated size:** medium (each PR)
+**CI (07/12; Q8, 10/12):** the role, grant and template checks are a backend IT (`DataPlaneRolesIT`, run by CI). From
+PR 2, the `infra` job of `.github/workflows/ci.yml` also runs `data-plane.test.sh --static` (compose and file checks
+only, no `.env`), and its filter adds `docker-compose.yml`, `compose.host-dev.yml` and `.env.example`. The runtime
+checks are still run by hand and their output goes into the PR.
+
+### PR 1: PostgreSQL roles and databases (`db-init`), local and staging
+
+**After this PR you can:** run `docker compose up -d db db-init`, on an empty volume or on one that already has the
+superuser `postgres`, open `psql` and see the owner role, the app, Keycloak, Jobs and Registry databases with their
+users, and `tsolve_template` with `vector`.
+**Description:**
+- `infra/postgres/init/10-tsolve-dbs.sh` keeps its name and becomes idempotent: it creates a role, database, extension,
+  grant or revoke only when missing and never changes an existing password. It creates what "Roles and grants" of the
+  design lists, including `REVOKE CONNECT … FROM PUBLIC` (also on `postgres` and `template1`, with `CONNECT` on
+  `postgres` granted to the owner). It reads the connection from the `PG*` variables, refuses to run when a required
+  variable of the design's list is unset or empty and names it, stops on an existing T-Solve user that is `SUPERUSER` or
+  `BYPASSRLS` (naming role and attribute), and prints no password (`\getenv`).
+- `docker-compose.yml`: `db` has the superuser `postgres` with `POSTGRES_PASSWORD` from `.env` (Q5),
+  `max_connections = 300`, the init folder mounted, no literal password and no published port; new one-shot `db-init`
+  (same image and script, `PGHOST=db`, every `up`, after `db` is healthy); `keycloak` depends on it
+  `service_completed_successfully`; `keycloak-db-init` is removed.
+- `compose.host-dev.yml` (new): `127.0.0.1:5432` for `db`. `.env.example`: `POSTGRES_PASSWORD`, `DB_MIGRATION_USER`,
+  `DB_MIGRATION_PASSWORD`, `JOBS_DB_NAME`, `COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml` and
+  `COMPOSE_PATH_SEPARATOR=:` (Decided in planning: the same two lines work on Windows and elsewhere), and the comments
+  that name the removed service.
+- Staging (Q7): `infra/compose.staging.yml` gets the same `db-init` (Keycloak, backend and worker depend on it) and the
+  `DB_MIGRATION_*` names on `db`; `infra/staging.env.example` adds them and loses the `registry-db-init.sh` comment.
+- `infra/README.md` (exists, the staging runbook): a local section (start command, variable table, the one-time
+  `docker compose down -v`, the `COMPOSE_FILE` switch) and the staging lines that name `registry-db-init.sh`. The rule:
+  a realm change goes into `infra/keycloak/realm-*.json`, never only into the database. Root `README.md` "Run locally"
+  matches the new start command and users.
+- `PostgresTestBase` (Q1): mounts the script, passes the new variables and exposes the owner user, its password and the
+  template name `tsolve_template`.
+- Removed: `infra/scripts/registry-db-init.sh`, `infra/tests/registry-db.test.sh` (their checks move below).
+**Before the merge (Hiếu):** add `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD` to the staging `.env` (CD fails on a
+missing name). **After the deploy (Hiếu):** CD starts only backend, worker and web (`--no-deps`) and warns "Manual step
+needed", so run `dc up -d --wait` once (`infra/README.md` section 12); `db-init` then runs on the existing volume.
+**Local (every developer, once):** `docker compose down -v` (local data is lost; the realms are imported again; Q6). A
+server volume is never reset.
+**Edge rows:** #73, #74, #75, #14.
+**Tests (`DataPlaneRolesIT` on `PostgresTestBase`, CI):** the owner role has `LOGIN`, `CREATEDB`, `CREATEROLE` and is
+not superuser or `BYPASSRLS`; the four databases exist; `tsolve_template` has `vector` and the owner can create a
+database from it; each of the four users connects to its own database and is refused on the others (AC-001.26,
+AC-001.33); none is superuser or `BYPASSRLS` (AC-001.32); on `postgres` the owner connects and the app, Keycloak, Jobs
+and Registry users are refused, and all of them are refused on `template1`; an existing user that is `SUPERUSER` or
+`BYPASSRLS` stops the script, which names the role and the attribute. The other ITs on `PostgresTestBase` pass in CI.
+**Tests (`infra/tests/data-plane.test.sh`, by hand):** an unset or empty required variable stops the script, which names
+it and creates nothing (#73); an existing volume ends in the same state as a new one (#74); a second run, even with
+other passwords, changes nothing and the first passwords still work (#75); no password in the output (#14); compose
+wiring (no `ports:` on `db` in `docker-compose.yml`, every port of `compose.host-dev.yml` bound to `127.0.0.1`); the
+compose files hold no password and `.env.example` no value for a credential (AC-008.6).
+**Files:**
+- Modify: `infra/postgres/init/10-tsolve-dbs.sh`, `docker-compose.yml`, `.env.example`, `infra/compose.staging.yml`,
+  `infra/staging.env.example`, `infra/README.md`, `README.md`
+- Create: `compose.host-dev.yml`
+- Delete: `infra/scripts/registry-db-init.sh`, `infra/tests/registry-db.test.sh`
+- Test: `infra/tests/data-plane.test.sh` (create), `backend/src/test/java/vn/tsolve/platform/DataPlaneRolesIT.java`
+  (create), `backend/src/test/java/vn/tsolve/support/PostgresTestBase.java`
+**Done when:** `data-plane.test.sh` passes on a new and on an existing volume, CI is green, and a developer can do the
+walkthrough above from `infra/README.md` alone.
+
+### PR 2: Redis volume and Garage, local and staging
+
+**After this PR you can:** run `docker compose up -d redis garage garage-init`, see Redis and Garage healthy and
+`garage-init` completed, and see the private bucket `FILE_STORAGE_BUCKET`; and, after the one-time switch below, see
+staging run Garage from `infra/compose.staging.yml` with the files it already holds.
+**Description:**
+- `docker-compose.yml`: `redis` gets a named volume and loses its published port (pinned image, `appendonly yes`,
+  `requirepass`, `noeviction` and health check are already there); `garage` (pinned `dxflrs/garage`, single node, data
+  and metadata volumes, no published port); one-shot `garage-init`.
+- `infra/scripts/garage-init.sh`, run by `garage-init` in its own small container with curl and a shell (the Garage
+  image has none), calls Garage's Admin API v2 on the internal network (Q8). Each step checks first: assign and apply
+  the layout only if the node has no role; create the private bucket if missing (no anonymous access, no website);
+  import the key `FILE_STORAGE_ACCESS_KEY` / `FILE_STORAGE_SECRET_KEY` if missing; allow it read and write on that
+  bucket only. It exits non-zero on any failure.
+  - An existing key whose stored secret differs from `FILE_STORAGE_SECRET_KEY` (read with
+    `GetKeyInfo?showSecretKey=true`, compared in the shell, never echoed, no `set -x`) stops it: non-zero exit naming the
+    variable and the key id, nothing changed (Q1).
+  - An existing key ends with exactly read and write on that bucket: owner, rights on any other bucket and
+    `createBucket` are removed, and each removed right is logged (bucket alias and key id, never a secret). The key and
+    its files are kept (Q2).
+  - Website access on an existing `FILE_STORAGE_BUCKET` is turned off and logged (Q3).
+- `infra/garage/garage.toml`: no secret in the file (`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN` and
+  `GARAGE_METRICS_TOKEN`, the `[admin]` `metrics_token`, come from the environment, Q9, G3); no `root_domain` in
+  `[s3_api]`, so Garage reads the Workspace hosts as path-style (RESEARCH-005, Task 17). No port is published for the
+  metrics; KAN-273 PR B reads them.
+- `compose.host-dev.yml`: `127.0.0.1:6379` (Redis) and `127.0.0.1:3900` (Garage S3); never the admin or RPC port.
+  `.env.example`: `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`, `GARAGE_METRICS_TOKEN`, `GARAGE_CAPACITY` (Decided in
+  planning: the name of the layout capacity). `infra/README.md`: the commands that generate the Garage key, secret and
+  tokens, and the new rows.
+- Staging (G1): `infra/compose.staging.yml` gets `garage` and `garage-init` (the same `infra/garage/garage.toml` and
+  `infra/scripts/garage-init.sh` as locally), no `ports:`, with a health check and restart policy as the other services
+  (`garage-init` is one-shot like `db-init`); backend and worker blank the three Garage secrets with the other
+  unrelated secrets. Limits (Q6): `garage` has `mem_limit: ${GARAGE_MEM_LIMIT:-256m}` (the server's value today) and
+  `cpus: ${GARAGE_CPUS:-1}`; `redis` gets `cpus: ${REDIS_CPUS:-1}` (its data is on `redis-data`, so the recreate loses
+  nothing). `infra/staging.env.example` gets the Garage names (the four above, the `FILE_STORAGE_*` names it lacks,
+  `GARAGE_MEM_LIMIT` and `GARAGE_CPUS`) and `REDIS_CPUS`, next to the `*_MEM_LIMIT` lines for the limits, with no value
+  for a secret.
+- `infra/scripts/deploy.sh`: `MANUAL_RE` adds `infra/garage/` and `infra/scripts/garage-init.sh`, because CD never
+  reruns `garage` or `garage-init` (Q7).
+- Staging data (G2, Q4): the server already runs Garage from the server-only file
+  `/srv/tsolve/staging/garage/compose.garage.yml`. The new service reuses its keys and its volumes, declared
+  `external: true` with the names `tsolve-staging_garage-meta` and `tsolve-staging_garage-data`, so a missing volume
+  stops `up` instead of starting an empty store. The builder keeps the image version and `garage.toml` settings able to
+  read the existing data (fixture `garage.staging-before.toml`).
+- `infra/README.md`, staging: the one-time switch. First the checks: `docker volume ls` (the two names),
+  `garage key info <FILE_STORAGE_ACCESS_KEY>` and `garage bucket info` (was website access on); stop and ask if the key
+  has rights on another bucket, because `garage-init` removes them. Then stop and remove the old container but keep its
+  volumes, start `garage` and `garage-init`, check the bucket and that an existing file opens. Never `down -v`; never
+  `--remove-orphans` before the old container is dealt with; do not run the plain `dc up -d --wait` of section 12
+  before the switch. For a new server: the two `docker volume create` commands.
+**Before the merge (Hiếu):** add to the staging `.env` `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`,
+`GARAGE_METRICS_TOKEN`, `GARAGE_CAPACITY`, `GARAGE_MEM_LIMIT`, `GARAGE_CPUS`, `REDIS_CPUS` and the `FILE_STORAGE_*`
+names it lacks, with the server's current values for the keys and secrets it already has (CD fails on a missing name).
+**After the merge (Hiếu):** run the switch steps of `infra/README.md` once, checks first; CD does not start Garage.
+**Edge rows:** #46 (bucket init fails → `garage-init` exits non-zero; that backend and worker then do not start is
+checked in Task 11).
+**Tests (`infra/tests/data-plane.test.sh`, 12 more checks, T13–T24, and the PR 1 checks T9–T11 extended):** the script
+first requires Docker Compose >= 2.24 and fails with a clear message otherwise; the runtime checks use an isolated
+project with `infra/tests/fixtures/data-plane.isolate.yml` (`container_name: !reset null`), and `garage` and
+`garage-init` have no `container_name` (Q5). Redis refuses a client without the password, has
+`noeviction` and keeps a key after the container is recreated (AC-008.10); no `ports:` on `redis` or `garage` in
+`docker-compose.yml`, and `compose.host-dev.yml` binds only `127.0.0.1` and not the Garage admin or RPC port; the bucket
+exists and an unsigned read gets 403 (AC-007.15); the imported key has exactly read and write on that bucket, no owner
+and no `createBucket`; a second `garage-init` run changes nothing (key rights and website access included); a failing
+step (wrong admin token) exits non-zero (#46); on a store set up as staging's today
+(`infra/tests/fixtures/garage.staging-before.toml`, a key that also owns the bucket and reads a second one, website
+access on), the extra rights and website access are removed and named in the output, the old object still reads, and a
+different secret in the env stops the run with nothing changed (Q1–Q3); no run prints a secret; `garage.toml` and the
+compose files hold no secret and `.env.example` and `infra/staging.env.example` no value for one (AC-008.6); the
+metrics endpoint refuses a request without `GARAGE_METRICS_TOKEN` and answers with it; in
+`infra/compose.staging.yml`, `garage` and `garage-init` have no `ports:`, `garage` has a memory limit, `cpus`, health
+check and restart policy, `redis` has `cpus`, and the two Garage volumes are `external: true` with the server names;
+`docker compose config` of the staging file passes with an env file holding the new names; the `MANUAL_RE` line of
+`deploy.sh` matches `infra/garage/garage.toml` and `infra/scripts/garage-init.sh` and not `infra/scripts/deploy.sh`
+(checked here, not in `deploy-docker-config.test.sh`; Q7). `--static` runs T14, T20, T21, T22, T23 step 1 (the toml
+against the fixture) and T24, and CI runs it (Q8). The checks on the server itself stay in Task 13.
+**Files:**
+- Create: `infra/garage/garage.toml`, `infra/scripts/garage-init.sh`
+- Modify: `docker-compose.yml`, `compose.host-dev.yml`, `.env.example`, `infra/compose.staging.yml`,
+  `infra/staging.env.example`, `infra/scripts/deploy.sh`, `.github/workflows/ci.yml`, `infra/README.md`,
+  `README.md`, `e2e/README.md`, `backend/AGENTS.md`, `docs/runbooks/chatbot-session-check.md`
+- Test: `infra/tests/data-plane.test.sh`, `infra/tests/fixtures/garage.staging-before.toml` (create),
+  `infra/tests/fixtures/data-plane.isolate.yml` (create)
+**Done when:** `data-plane.test.sh` passes (both parts), its static part is green in CI, a developer can do the
+walkthrough above from `infra/README.md` alone, and (after the merge) Hiếu has done the switch and a file stored before
+it still opens.
 
 ---
 
@@ -229,6 +360,10 @@ script on a fresh volume (edge #74).
 **Estimated size:** small (4 production files, 4 checks)
 **Done when:** `bash infra/tests/registry-db.test.sh` passes S1–S4 and its output is pasted in the PR; staging still
 starts after the script has run and the variables are set.
+
+**Folded into `db-init` (Hiếu, 07/12; KAN-249):** Task 1 PR 1 removes `registry-db-init.sh` and `registry-db.test.sh`,
+because the idempotent `10-tsolve-dbs.sh` now also runs on an existing volume. The checks of edges #73, #74, #75 and
+#14 move to `infra/tests/data-plane.test.sh`. The text above records what Task 3b built.
 
 ---
 
@@ -983,36 +1118,42 @@ a superuser.
 
 ---
 
-## Task 7: Provisioning service: create a Workspace in one all-or-nothing saga
+## Task 7a: Provisioning service: create a Workspace in one all-or-nothing saga
 
 **Story:** STORY-013, STORY-001, STORY-004
 **Feature:** provisioning-core
-**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-255
-**After this task you can:** (plumbing, serves Task 9) call `WorkspaceProvisioning.create` in `WorkspaceProvisioningIT` and see
-a new database, its runtime user, the applied changelog, `tenant_identity`, the Registry rows and the first Admin
-Account; and see a forced failure leave nothing behind.
-**Covers:** AC-013.1 (steps 1–5 and the print of the address, via the service), AC-013.2 – AC-013.6, AC-013.11 (resolution is
-tested again in Task 10), AC-013.13, AC-013.14, AC-013.15 (the check; the real queue is Task 8), AC-013.16, AC-013.17 and AC-013.18 (with a double port; the real queue is Task 8),
-AC-013.19, AC-013.20, AC-001.26 (the Workspace runtime user reaches only its database), AC-001.28 (the row is written, then writes revoked),
-AC-001.32 (Workspace users), AC-004.28 (no REST endpoint creates a Workspace: source scan).
-**Design:** Provisioning; Roles and grants; Key Decisions R9, R10, R6.
-**Description:** `WorkspaceProvisioning` (interface), `WorkspaceProvisioningService` (`create` only; steps and compensation of the
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-255 (with Task 7b, one PR; its WP-11 parts belong to KAN-518)
+**After this task you can:** (plumbing, serves Task 9 and the Console's approval) call `WorkspaceProvisioning.create` in
+`WorkspaceProvisioningIT` and see a new database, its runtime user, the applied changelog, `tenant_identity`, the
+Registry rows with the company name and `first_admin_account_id`, and the first Admin Account; and see a forced failure
+leave nothing behind.
+**Covers:** AC-013.1 (steps 1–6, the company name and the first Admin's id recorded, and the print of the address, via
+the service), AC-013.6, AC-013.11 (resolution is tested again in Task 10), AC-013.13 (`create`; its refusals are Task 7b),
+AC-013.14, AC-013.15 (the check; the real queue is Task 8a), AC-013.16, AC-013.17 and AC-013.18 (with a double port; the
+real queue is Task 8a), AC-013.20, AC-013.22, AC-013.23, AC-013.24, AC-001.26 (the Workspace runtime user reaches only its
+database), AC-001.28 (the row is written, then writes revoked), AC-001.32 (Workspace users), AC-001.35 (`company_name`
+and `first_admin_account_id` written; the columns are Task 27), AC-004.28 (no REST endpoint creates a Workspace: source
+scan).
+**Design:** Provisioning; Issue Assist redesign (WP-11) — Provisioning; Roles and grants; Key Decisions R9, R10, R6.
+**Description:** `WorkspaceProvisioning` (interface, `create(siteName, adminEmail, googleDomain, companyName)`; the other
+methods come with Tasks 9 and 28), `WorkspaceProvisioningService` (`create` only; steps and compensation of the
 design), `TenantDatabaseProvisioner` (role, `CREATE DATABASE … TEMPLATE tsolve_template`, grants, drop `WITH (FORCE)`),
 `TenantMigrator.apply(workspace)` (added to Task 11a's class; owner user; returns the last changeset id for
 `schema_version`), `FirstAdminCreator` and `InvitationJobQueue` (ports, no implementation
-here), `WorkspaceRuleException` (extends `BusinessRuleException`). A start-up check refuses the `ops` and Console profiles
-without a bean for each port (AC-013.15). This task also adds `insert(row)` (password already encrypted) and
-`updateStatus` to `RegistryRepository` (left out of Task 4a-1), with their tests.
+here), `WorkspaceRuleException` (extends `BusinessRuleException`). Step 4 stores the company name trimmed; step 6 stores
+the Account id that `createFirstAdmin` returns in `first_admin_account_id` (WP-11). A start-up check refuses the `ops`
+and Console profiles without a bean for each port (AC-013.15). This task also adds `insert(row)` (password already
+encrypted) and `updateStatus` to `RegistryRepository` (left out of Task 4a-1), with their tests.
 **Edge rows (Critical/High):** #57 (any step or
-`createFirstAdmin` fails → compensation, nothing visible), #58 (two creations for the same email or site name),
-#62 (no password or email in logs or the Jobs database), #64 (no port bean → refuses to start). Medium: #60, #61.
+`createFirstAdmin` fails → compensation, nothing visible), #62 (no password or email in logs or the Jobs database), #64
+(no port bean → refuses to start). Medium: #60, #61.
 **Tests (about 12; ports are doubles in test sources):** happy path (every step, `schema_version` set, the pool of the
-new Workspace opens); each validation (label, reserved names including `grafana`, taken name, invalid email, email of
-another Workspace before step 1); compensation after a failure at each of steps 2–6 and the failing step is named;
-`createFirstAdmin` receives the lower-case email inside `runIn`; race for one email → one `MSG155` (AC-013.19);
-invitation queued once after the commit with ids only, a queue failure keeps the Workspace (AC-013.17, AC-013.18);
-log capture (Edge #62); a source scan fails when a class outside the Console, `ops` and `seed` calls the service
-(AC-013.20, AC-004.28).
+new Workspace opens, the company name stored trimmed, `first_admin_account_id` = the id the double returned,
+AC_001_35); compensation after a failure at each of steps 2–6 and the failing step is named, with
+`WorkspaceSignInProvisioner.remove` called once step 5 was reached (AC_013_23); `createFirstAdmin` receives the
+lower-case email inside `runIn`; invitation queued once after the commit with ids only, a queue failure keeps the
+Workspace (AC-013.17, AC-013.18); log capture (Edge #62); a source scan fails when a class outside the Console, `ops`
+and `seed` calls the service (AC-013.20, AC-004.28).
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceProvisioning.java`, `FirstAdminCreator.java`,
   `InvitationJobQueue.java`
@@ -1022,10 +1163,10 @@ log capture (Edge #62); a source scan fails when a class outside the Console, `o
 - Create: `backend/src/main/java/vn/tsolve/platform/exception/WorkspaceRuleException.java`
 - Modify: `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java` (`insert`, `updateStatus`)
 - Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceProvisioningIT.java`, `ProvisioningSourceScanTest.java`
-**Dependencies:** Tasks 3a, 4, 5, 6-2, 11a; `be-foundation` Task 1. The real `FirstAdminCreator` (`identity`, KAN-247) and
-`InvitationJobQueue` (`platform`, JobRunr; Task 8) are needed from Task 9 on.
+**Dependencies:** Tasks 3a, 4, 5, 6-2, 11a, 27 (the WP-11 columns); `be-foundation` Task 1. The real `FirstAdminCreator`
+(`identity`, KAN-247) and `InvitationJobQueue` (`platform`, on the worker's `WebJobQueue`; Task 8a) are needed from Task 9 on.
 **Estimated size:** medium
-**Done when:** `WorkspaceProvisioningIT` passes including the compensation at every step and the race.
+**Done when:** `WorkspaceProvisioningIT` passes including the compensation at every step.
 
 **Note (from the Task 6-2 review, KAN-254):**
 - `ProvisioningLock` takes the primary DataSource unbound and throws `NoTenantException` with routing on. Move it to the Registry pool (bound; its lock would cover one Workspace database only).
@@ -1037,90 +1178,428 @@ log capture (Edge #62); a source scan fails when a class outside the Console, `o
 
 ---
 
-## Task 8: Invitation job queue: the minimal `InvitationJobQueue` on JobRunr in the Jobs database
+## Task 7b: Provisioning rules: the refusals of `create`, with the field the Console needs
+
+**Story:** STORY-013
+**Feature:** provisioning-rules
+**Assignee:** Trần Trung Hiếu (KAN-240; WP-11 parts KAN-518); Jira sub-task KAN-255 (one PR with Task 7a)
+**After this task you can:** (plumbing, serves Task 9 and the Console's approval screen) call `create` with a taken site
+name, an email of another Workspace, a Google domain of another Workspace or a blank company name in
+`WorkspaceProvisioningRulesIT`, and see each refused before anything is created, with the field (`siteName`, `email`,
+`googleDomain`, `companyName`) and `MSG155` / `MSG138` where the spec gives a code.
+**Covers:** AC-013.2, AC-013.3, AC-013.4, AC-013.5, AC-013.13 (each refusal a `BusinessRuleException` with its field),
+AC-013.19, AC-013.21, AC-013.25, AC-013.26.
+**Design:** Provisioning (step 1); Issue Assist redesign (WP-11) — Provisioning.
+**Description:** `WorkspaceRules` checks before step 1, in this order: site name (RFC 1123 label, reserved names
+`admin`, `login`, `api`, `www`, `grafana`, `staging`, taken), email (format; another Workspace → `MSG155` on `email`,
+GBR-16 in the script message), Google domain (missing or invalid, AC-013.21; another Workspace's, compared lower-case
+→ `MSG138` on `googleDomain`), company name (missing, blank after trimming or over 200 characters → `companyName`). At
+step 4 a unique violation on `workspace_email.email` maps to `MSG155`, on `tenant_workspace.google_domain` to `MSG138`
+and on `site_name` to the taken-name refusal, before step 5 (no Keycloak object), and the saga undoes steps 1–3
+(AC-013.19, AC-013.25). Two Workspaces may share a company name.
+**Edge rows (Critical/High):** #58 (two creations for the same email or site name), #118 (two creations for the same
+Google domain). Medium: #119 (company name of exactly 200 characters after trimming is accepted; 201 refused).
+**Tests (about 11):** `WorkspaceRulesTest`: label, each reserved name, invalid email, invalid domain, company name blank,
+200 and 201 characters, one field per refusal (AC_013_2, AC_013_3, AC_013_4, AC_013_21, AC_013_26);
+`WorkspaceProvisioningRulesIT`: taken site name, email of another Workspace → `MSG155` (AC_013_5), Google domain of
+another Workspace in another case → `MSG138` (AC_013_25), two Workspaces with one company name both created
+(AC_013_26), race for one email and race for one Google domain → one created, the other refused at step 4 with no
+`WorkspaceSignInProvisioner.provision` call and nothing left (AC_013_19, AC_013_25).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceRules.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`,
+  `backend/src/main/java/vn/tsolve/platform/exception/WorkspaceRuleException.java`
+- Test: `backend/src/test/java/vn/tsolve/platform/WorkspaceRulesTest.java`, `WorkspaceProvisioningRulesIT.java`
+**Dependencies:** Tasks 7a, 27 (the unique Google domain).
+**Estimated size:** small
+**Done when:** both test classes pass, including the two races.
+
+---
+
+## Task 7c: New ownership on a fresh volume and in local development
+
+**Story:** STORY-001
+**Feature:** new-server-ownership
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-255 (one PR with Tasks 7a, 7b and 7d)
+**After this task you can:** run `docker compose down -v` once, then `up`, and see in `psql \l` that `DB_NAME` is owned
+by `DB_MIGRATION_USER`; start the backend with `dev` and use `acme.localhost` and `beta.localhost` as before.
+**Covers:** AC-001.26, AC-001.28 (the runtime user cannot write `tenant_identity`), AC-001.32 (the runtime user does not
+own the tables a policy depends on), AC-001.33.
+**Design:** Roles and grants — Who owns `DB_NAME` (ownership, init grants, safety net, `dev`, no routing, local volume;
+answers Q1, Q2, Q4, Q5).
+**Description:** `10-tsolve-dbs.sh`: `ensure_db` takes the user that gets `CONNECT` as a third argument; a new `DB_NAME`
+is owned by `DB_MIGRATION_USER`; an existing one keeps its owner (no `ALTER DATABASE … OWNER`); on every run the grant
+and default-privilege step inside `DB_NAME` and the revoke on `tenant_identity` when it exists and `DB_USER` does not own
+it. New `application-dev.yml`: the datasource connects as the owner. `application.yml`: `spring.liquibase.user/password`
+are the owner values; a context without `DB_MIGRATION_*` set starts as it does today (check the existing ITs). README
+"Local development": the one-time `down -v` reset; `dev` runs as the owner; without routing use `dev` (otherwise no row
+is visible). `.env.example` comments: `DB_USER` is the runtime user, `dev` uses `DB_MIGRATION_*`. `e2e/README.md`: one
+note saying the same. Do not change the row guard or any policy.
+**Edge rows (Critical/High):** #120 (an existing owner is not replaced), #121 (no write on `tenant_identity`).
+**Tests (about 6):** `DataPlaneRolesIT`: `DB_NAME` is owned by the owner role and the other three by their own users;
+the owner is refused on the Keycloak, Jobs and Registry databases and allowed on `DB_NAME`; `DB_USER` connects to
+`DB_NAME` only (AC_001_26, AC_001_33); a table the owner creates is readable and writable by `DB_USER`, which cannot
+`CREATE TABLE` in `public` or `TRUNCATE` (42501, AC_001_32); a second run exits 0 and keeps the owner, and a probe
+database pre-created `OWNER DB_USER` (run with a `DB_NAME` override) keeps it, then is dropped; after the owner creates
+`tenant_identity` and the script runs, `DB_USER` gets 42501 on INSERT (AC_001_28). `LocalDatabaseUsersTest`: with `dev`
+the datasource user is the owner; without it the datasource user is `DB_USER` and the Liquibase user is the owner.
+**Files:**
+- Modify: `infra/postgres/init/10-tsolve-dbs.sh`, `backend/src/main/resources/application.yml`, `.env.example`,
+  `infra/README.md` (Local development), `e2e/README.md`
+- Create: `backend/src/main/resources/application-dev.yml`
+- Test: `backend/src/test/java/vn/tsolve/platform/DataPlaneRolesIT.java` (modify), `LocalDatabaseUsersTest.java` (new,
+  same folder)
+**Dependencies:** Tasks 1, 5, 6-2.
+**Estimated size:** small
+**Done when:** `DataPlaneRolesIT` and `LocalDatabaseUsersTest` pass.
+
+---
+
+## Task 7d: New server: the first migration, `tenant_identity` and then the Registry row
+
+**Story:** STORY-001
+**Feature:** new-server-bootstrap
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-255 (one PR with Tasks 7a, 7b and 7c)
+**After this task you can:** on an empty volume with routing on, start `db`, `db-init` and `backend`, run
+`registry-adopt-workspace.sh` once, and see `DB_NAME` migrated, `tenant_identity` written, the Registry row there with
+its `schema_version`, and `seed-first-admin.sh` working without a restart.
+**Covers:** AC-001.28 (the row is written, then writes revoked), AC-001.32; fixes BUG-465.
+**Design:** Roles and grants — Who owns `DB_NAME` (new server; answer Q3).
+**Description:** `TenantBootstrapCli` (values by environment, none on argv, no password in the output; the
+`RegistryPasswordCli` pattern): connected as `DB_MIGRATION_USER`, `TenantMigrator.apply` on `DB_NAME`, then in one
+transaction `tenant_identity` = `TSOLVE_DEMO_WORKSPACE_ID` (`ON CONFLICT DO NOTHING`), refuse another id, revoke
+`INSERT, UPDATE, DELETE, TRUNCATE` from `DB_USER`; print the last changeset id. `registry-adopt-workspace.sh`: the
+fresh branch of the design (owner owns `DB_NAME`, no Registry row, and no `databasechangelog` or no identity row), then
+the script goes on as today; refuse and point to the hand-over when the changelog is missing and `DB_USER` owns the
+database. README section 4 "New server": the order `db`, `db-init`, `backend`, adopt, first Admin.
+`TenantDatabaseProvisioner` stays unchanged.
+**Edge rows (Critical/High):** #121, #122 (a stopped bootstrap finishes on a rerun), #123 (another identity is refused).
+**Tests (about 8):** `TenantBootstrapCliIT` (shared `PostgresTestBase` container, its own probe database): migrates an
+empty database, writes the identity and prints the changeset id; `DB_USER` then gets 42501 on writing
+`tenant_identity` and sees no row without the tenant setting (BUG_465, AC_001_28); a second run succeeds and changes
+nothing; a migrated database with no identity row gets it; another id is refused. `infra/tests/registry-adopt.test.sh`:
+fresh database → bootstrap and Registry row (BUG-465); rerun → "already adopted; nothing changed"; refusal when
+`DB_USER` owns the database with no changelog.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/tenantdb/TenantBootstrapCli.java`
+- Modify: `infra/scripts/registry-adopt-workspace.sh`, `infra/README.md` (New server), `docs/bug-log.md` (BUG-465:
+  Status, Fixed in, Test)
+- Test: `backend/src/test/java/vn/tsolve/platform/tenantdb/TenantBootstrapCliIT.java` (new),
+  `infra/tests/registry-adopt.test.sh` (modify)
+**Dependencies:** Tasks 7c, 7a (`TenantMigrator.apply`), 4a-2.
+**Estimated size:** small
+**Done when:** `TenantBootstrapCliIT` and `registry-adopt.test.sh` pass, and the bug row is updated.
+
+---
+
+## Task 8a: Invitation job queue: `InvitationJobQueue` on the worker's web job queue
 
 **Story:** STORY-013, STORY-001
 **Feature:** invitation-job-queue
 **Assignee:** Trần Trung Hiếu (KAN-240; Jira sub-task KAN-256)
 **After this task you can:** (plumbing, serves Tasks 9, 12 and 15) call `WorkspaceProvisioning.create` in
-`InvitationJobQueueIT` and see, in `psql` on `tsolve_<env>_jobs`, one waiting JobRunr job that holds only the Workspace id
-and the Account id (no email), while the Registry database holds no JobRunr table.
-**Covers:** AC-013.15 (the `InvitationJobQueue` bean exists, so the `ops` and Console profiles can start with it),
-AC-013.17 (one job stored in the Jobs database after the commit, ids only; the email itself is `worker`'s), AC-013.18
-(a failed enqueue is logged without the email and does not undo the Workspace; the retry and the send are `worker`'s),
-AC-001.33 (JobRunr's tables appear in the Jobs database only; the web process connects to it as the Jobs user),
-AC-001.32 (the Jobs user is neither superuser nor `BYPASSRLS`, re-checked through the real connection).
-**Design:** Provisioning (step 7); Roles and grants (the Jobs user); Key Decisions R10, H-Q3; Configuration (`JOBS_DB_*`).
-**Description:** `JobRunrInvitationJobQueue` implements `InvitationJobQueue`: one `enqueue` of a `FirstAdminInvitationJobRequest`
-(record of the two ids; the job id is derived from the Workspace id, so a second call for the same Workspace stores no second
-job), failures wrapped in `InvitationQueueException` without any email. `JobsDataSourceConfig`: `jobsDataSource` from
-`JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` (its own small pool, separate from the Registry and Workspace pools) and
-a JobRunr storage provider on it; the background job server is switched **off** in the web, `ops` and `seed` processes
-(`jobrunr.background-job-server.enabled: false` in `application.yml`; this task only stores jobs). A JobRunr `JobRequest`
-names its handler class in `getJobRequestHandler()`, so a handler class must exist in the web image: `FirstAdminInvitationJobHandler`
-is a no-op placeholder that logs only the two ids (never an email). `worker` replaces it later and **its profile must set
-`jobrunr.background-job-server.enabled: true`** (written in `worker/module.md`, Responsibilities). Assumption: JobRunr's
-documentation was not available while planning; the builder confirms from the JobRunr documentation that enqueueing needs the
-handler class on the classpath of the enqueuing process and that no handler runs while the server is off; a difference is a
-note in the task's session log, not a silent change.
-`jobrunr-spring-boot-3-starter` is added to `pom.xml` (named in the master design, External Dependencies, and in ADR-0002; the
-user confirms it in the review of this plan). JobRunr creates its own tables with the Jobs user (design, Roles and grants); nothing is added to any changelog.
-**Edge rows (test targets):** #62 (the Jobs database holds ids only), #64 (the bean now exists: the start-up check of Task 7
-passes with it), #70 (the Jobs database down at enqueue), #71 (a second enqueue for the same Workspace).
-**Tests (about 8):** `JobRunrInvitationJobQueueTest` (the request carries two ids and no other field; the same Workspace twice
-→ one job; a storage failure → `InvitationQueueException` with no email in the message); `InvitationJobQueueIT` (Testcontainers
-`PostgresTestBase`: JobRunr tables exist in the Jobs database and in no other; the stored job payload holds no email, AC-013.17,
-Edge #62; the job stays waiting, no handler runs in the web process; with the Jobs database stopped, `create` still keeps the
-Workspace and logs a line without the email, AC-013.18; `create` with the real queue and a double `FirstAdminCreator`
-queues exactly one job after the commit; the Jobs user is neither superuser nor `BYPASSRLS`, AC-001.32).
+`InvitationJobQueueIT` and see one waiting row in `jobrunr_jobs` of the Jobs database. Its payload is
+`TenantJobRequest(workspaceId, "platform.first-admin-invitation", accountId)`, with no email. Then start the worker
+context on the same database and see the placeholder handler run once inside the new Workspace and log only the two ids.
+**Covers:** AC-013.15 (the `ops` profile has an `InvitationJobQueue` bean when web jobs are on, and refuses to start
+without one); AC-013.17 (after the commit, one job holding the two ids; the email text is Task 8b); AC-013.18 (if the
+enqueue fails, the Workspace is kept and the log line has no email; the worker's retry of the job is Task 8b).
+AC-001.32 and AC-001.33 are not covered here: this task opens no Jobs connection of its own (the worker's
+`JobRunrRuntime` does; `DataPlaneRolesIT` of Task 7c already cites both).
+**Design:** Provisioning (step 7); Key Decisions R10 (reworded), H-Q3 (unchanged).
+**Description:**
+- `JobRunrInvitationJobQueue implements InvitationJobQueue` (`platform/service/impl/`). Its constructor takes
+  `WebJobQueue` and `TenantContext`. `queueFirstAdminInvitation(workspaceId, accountId)` runs
+  `tenantContext.runIn(workspaceId, () -> webJobQueue.enqueue(FirstAdminInvitationJobHandler.TYPE, accountId))`. The
+  bean has the same `@ConditionalOnExpression` as `WebSuggestionJobQueue`: web jobs on, worker off. Without web jobs
+  there is no bean, so `ProvisioningPortsCheck` stops the `ops` start and names `InvitationJobQueue` (AC-013.15).
+- The queue does not catch errors. `WorkspaceProvisioningService` already catches a `RuntimeException` from the queue and
+  logs only the exception's class name and the site name, so AC-013.18 and Edge #62 hold without a new exception type.
+- `FirstAdminInvitationJobHandler implements TenantJobHandler` (`platform/service/impl/`, `@Component`, `TYPE =
+  "platform.first-admin-invitation"`). In 8a it is a minimal handler: `execute(accountId)` logs the bound Workspace id and
+  the Account id at INFO, with no email, and returns. Task 8b replaces its body. It must exist in 8a, or every job fails
+  with "Unknown job handler type" and goes through all of JobRunr's retries.
+- `application-ops.yml` (created here; Task 9 adds the rest): `tsolve.worker.web-jobs-enabled: true` and
+  `tsolve.worker.enabled: false`. `ops` then always queues; a missing `JOBS_DB_URL` stops the start with the worker's
+  own clear message (`WebJobsConfiguration`).
+- Decided in planning: `TenantJobRequest` also stores the job type `platform.first-admin-invitation`. It is the job's
+  kind, not data, so AC-013.17 ("only the Workspace id and the id of the first Admin Account") holds and no spec change
+  is made (Hiếu, 2026-12-14, Q4 = A).
+- No change to `WorkspaceProvisioningService`, to any `worker` file, to `pom.xml` (main already has `org.jobrunr:jobrunr`
+  8.6.0; the Spring Boot starter is not used), to `application.yml` or to `.env.example` (`JOBS_DB_*` are there).
+**Edge rows:** #62 (the payload holds ids only), #64 (the `ops` profile without web jobs refuses to start), #70 (the Jobs
+database is down: the lazy runtime fails within `TSOLVE_WORKER_CONNECTION_TIMEOUT`, 3 s, and the Workspace is kept),
+#71 (reworded: each call stores one job; `create` calls once), #71b (new: a caller has already bound another Workspace:
+`runIn` refuses; on a resend the service logs it and the Workspace is kept, and through `create` step 6 refuses first and
+the Workspace is undone).
+**Tests (about 6):**
+- `JobRunrInvitationJobQueueTest` (unit): enqueues with the type and the Account id while the given Workspace is bound;
+  the binding is released afterwards; a `WebJobQueue` failure reaches the caller (AC_013_17, AC_013_18, Edge #71b).
+- `FirstAdminInvitationJobHandlerTest` (unit, log capture): logs the two ids and no email.
+- `InvitationJobQueueIT` uses the shared `WorkerJobsDatabase` container (AGENTS §8: no new container), in the style of
+  `WebJobsIT`. With `WebJobsConfiguration` plus the new bean, `create` (double `FirstAdminCreator`) stores exactly one job
+  after the commit, and its deserialized parameters equal `TenantJobRequest(newId, TYPE, accountId)` (AC_013_17, Edge
+  #62). A worker context on the same database then runs the handler inside `newId`. With a Jobs URL that cannot be
+  reached, `create` returns the Workspace and the log line has no email (AC_013_18, Edge #70).
+- `ProvisioningPortsCheckTest` (extended): with `ops` + web jobs + Jobs settings the context starts; without the flag it
+  refuses and names `InvitationJobQueue` (AC_013_15, Edge #64).
 **Files:**
-- Create: `backend/src/main/java/vn/tsolve/platform/service/impl/JobRunrInvitationJobQueue.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/dto/FirstAdminInvitationJobRequest.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/exception/InvitationQueueException.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/config/JobsDataSourceConfig.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/job/FirstAdminInvitationJobHandler.java` (placeholder, see Description)
-- Modify: `backend/pom.xml`, `backend/src/main/resources/application.yml` (`jobrunr.background-job-server.enabled: false`),
-  `.env.example` (`JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` if missing)
-- Test: `backend/src/test/java/vn/tsolve/platform/JobRunrInvitationJobQueueTest.java`, `InvitationJobQueueIT.java`
-**Dependencies:** Tasks 1 (the Jobs database and user), 3 (`PostgresTestBase`), 7 (the port and the service). `worker` later
-replaces the placeholder handler and starts the background job server; it does not block this task.
-**Estimated size:** small
-**Done when:** both test classes pass and the walkthrough above shows the one job with ids only.
+- Create: `backend/src/main/java/vn/tsolve/platform/service/impl/JobRunrInvitationJobQueue.java`,
+  `backend/src/main/java/vn/tsolve/platform/service/impl/FirstAdminInvitationJobHandler.java`,
+  `backend/src/main/resources/application-ops.yml`
+- Test: `backend/src/test/java/vn/tsolve/platform/JobRunrInvitationJobQueueTest.java`,
+  `FirstAdminInvitationJobHandlerTest.java`, `InvitationJobQueueIT.java`; modify `config/ProvisioningPortsCheckTest.java`
+**Dependencies:** Task 7a (port and service, merged in #508). The worker's `WebJobQueue` (BUG-342) and
+`WorkerJobsDatabase` are already on main. No worker review is needed: the code only calls a public worker interface.
+**Estimated size:** small (3 production files)
+**Done when:** the four test classes pass and the IT shows one job with ids only, run by the handler.
 
 ---
 
-## Task 9: Ops script: create, suspend and reactivate a Workspace by hand
+## Task 8b: The real first-Admin invitation email: subject, body and the worker's email outbox
+
+**Story:** STORY-013
+**Feature:** invitation-email
+**Assignee:** Trần Trung Hiếu (KAN-240; Jira sub-task KAN-256). The `identity` side (the email lookup) is a small
+change in `identity`'s files, written in the same PR; it needs the `identity` spec change below first.
+**After this task you can:** create a Workspace with first Admin `admin@bluefin-demo.io.vn` on the local stack (with the
+worker running) and see one row in `email_outbox` for that address, with the subject and body of AC-013.17, and the
+mail arrive in the local mail catcher.
+**Covers:** identity AC-010.11 (the email lookup), AC-013.17 (the email tells the Admin the address of the Workspace site and to sign in with Google), AC-013.18
+(a mail that cannot be sent is retried by the worker's outbox and logged without the address; a failed job is retried by
+JobRunr). It does not cover AC-001.33: see "Follow-up" in the hand-off of this plan change (the `email_outbox` table holds
+recipients and bodies in the Jobs database).
+**Design:** Provisioning (step 7, the handler); Key Decisions R10 (reworded), R10b (new).
+**Description:**
+- New port `AccountEmailLookup` (`platform/service/`, declared by `platform`, implemented by `identity`, called inside
+  `TenantContext.runIn(workspaceId)`, the same shape as `FirstAdminCreator`): `String emailOf(UUID workspaceId, UUID
+  accountId)`. It throws when no Workspace is bound, the bound one is not `workspaceId`, or the Account does not exist
+  (the rule of `FirstAdminCreator.hasSignedIn`). Implementation: `identity/service/impl/AccountEmailLookupImpl.java`
+  (reads the Account's email in the bound Workspace database; logs nothing about it). There is no `ProvisioningPortsCheck`
+  start check for it (decided Q1 = A): AC-013.15 names only two ports, and in the worker constructor injection already
+  stops the start and names the missing type.
+- `FirstAdminInvitationJobHandler.execute(accountId)` (runs in the worker, inside the Workspace): reads the Admin's
+  email with `AccountEmailLookup`, builds the site address from the Workspace's site name (`WorkspaceCatalog.findById`) and
+  `TSOLVE_SITE_ORIGIN_TEMPLATE`, writes the subject and the body, and calls `EmailOutboxService.queue(new
+  OutboundEmail(email, subject, bodyText, bodyHtml))` while the Workspace is bound (worker AC-004.1), as its last step, so
+  a failure earlier queues nothing and a retry normally does not send twice (at-least-once: if JobRunr fails to record
+  the success after the insert, the job runs again and a second email can be queued). The outbox sends it and retries. Nothing but the two ids
+  is logged.
+- The handler is `@ConditionalOnProperty(prefix = "tsolve.worker", name = "enabled", havingValue = "true")`, like
+  `DraftReminderEmailHandler`: `EmailOutboxService` exists only in the worker context, so without it the web context fails
+  to start.
+- If `TSOLVE_SITE_ORIGIN_TEMPLATE` is blank in the worker, the handler fails the job at run time (decided Q2 = A). The
+  message names the variable and holds no address, nothing is queued, and JobRunr retries, so a fixed configuration
+  recovers.
+- `bodyHtml` HTML-escapes `{workspaceName}` (edge #71d): a name with `<`, `&` or a quote cannot inject markup. The subject
+  and the plain-text body keep the raw name.
+- The subject alone normalizes the name (edge #71e): control characters and line breaks become one space, the name is
+  trimmed and cut so the whole subject is at most 255 characters (the outbox limit). The plain-text body and `bodyHtml`
+  keep the full name. No change to the spec or to `WorkspaceRules`.
+- Email text (English only; draft, Hiếu reviews). AC-013.17 gives only the content: the site address and to sign in with
+  Google. No password, no token, no deadline, no support address. The handler fills `{workspaceName}` (from
+  `WorkspaceCatalog.findById`) and `{siteAddress}` (built as above). `bodyHtml` is the same lines as plain paragraphs, with
+  `{siteAddress}` as a link and nothing else added.
+  - Subject: `Your T-Solve Workspace {workspaceName} is ready`
+  - Body (plain text):
+    ```
+    Hello,
+
+    The T-Solve Workspace "{workspaceName}" has been created for you, and you are its first Admin.
+    Open the Workspace site: {siteAddress}
+    Sign in with Google, using this email address.
+    ```
+  Example for the tests: recipient `admin@bluefin-demo.io.vn`, `{workspaceName}` = `Bluefin demo`, `{siteAddress}` built
+  from site name `bluefin-demo`.
+- Demo value: the first Admin of the demo Workspace `bluefin-demo` is `admin@bluefin-demo.io.vn` (Hiếu, 2026-12-14). It is
+  a test and demo value, not a spec value; Task 12's seed file and `InvitationEmailIT` use it.
+**Edge rows:** #62 (no email in the job or the logs), #70 (the Jobs database fails: the Workspace was already kept), new #71c (the Account's email cannot be read: the job fails and is retried, logs show the two
+ids only), new #71d (the company name is HTML-escaped in `bodyHtml`), new #71e (a company name with control characters or a very long
+name does not make the subject invalid).
+**Tests (about 6):** `FirstAdminInvitationJobHandlerTest` (doubles for `AccountEmailLookup`, `WorkspaceCatalog` and
+`EmailOutboxService`): one outbox call to the Admin's email, the subject is exactly `Your T-Solve Workspace Bluefin demo
+is ready`, the body is exactly the draft text above with `Bluefin demo` and the built site address filled in (it holds the
+address and the line "Sign in with Google, using this email address."), no log line holds the address (AC_013_17,
+AC_013_18); a lookup failure is thrown so JobRunr retries (Edge #71c); the worker retries a failed job: the handler fails when the
+Account's email cannot be read, the job stays failed and JobRunr retries it (AC_013_18); the handler never throws a message
+that holds the email, because JobRunr stores a failed job's exception message in `jobrunr_jobs` (Edge #62); a blank
+`TSOLVE_SITE_ORIGIN_TEMPLATE` fails the job with a message that names the variable, holds no address and queues nothing
+(U7, Edge #71c); a company name `Bluefin & Co <b>demo</b>` is escaped in `bodyHtml` and raw in the subject and `bodyText`
+(U3, Edge #71d); a name with line breaks or control characters gives a one-line subject, and a name of 200 code points
+(astral characters) gives a subject of at most 255 characters (Edge #71e);
+`AccountEmailLookupIT` (`identity`, one Workspace database): the right email, and a refusal for an unbound or wrong
+Workspace and an unknown Account; `InvitationEmailIT` (`WorkerJobsDatabase`, worker context): `create` with the double
+creator queues the job, the worker runs it, one `email_outbox` row exists for `admin@bluefin-demo.io.vn` with the draft
+subject.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/AccountEmailLookup.java`,
+  `backend/src/main/java/vn/tsolve/identity/service/impl/AccountEmailLookupImpl.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/FirstAdminInvitationJobHandler.java` (the real body)
+- Test: `backend/src/test/java/vn/tsolve/platform/FirstAdminInvitationJobHandlerTest.java`, `InvitationEmailIT.java`;
+  `backend/src/test/java/vn/tsolve/identity/account/AccountEmailLookupIT.java`
+**Dependencies:** Task 8a; the email text (the draft above, Hiếu reviews); a Change Mode on the `identity` spec (a new criterion in
+STORY-010 for `emailOf`, next to AC-010.9 and AC-010.10) and a line in `platform` spec's Interface Contracts for the
+port, both before any code (spec edits are not part of this plan change). `worker` Task for the email outbox
+(`EmailOutboxService`) is already on main.
+**Estimated size:** small to medium (2 production files created, 1 changed; about 6 tests)
+**Done when:** the three test classes pass and the walkthrough shows the outbox row.
+
+---
+
+## Task 9: Ops script: create, suspend and reactivate a Workspace by hand (split into 9a and 9b)
+
+Planned in two steps on 16/12 (KAN-257; plan check `prompts/handoffs/KAN-257-task-9-plan-check.md`, blocking gaps B1 to B4
+closed below; decisions by Hiếu, 16/12). One branch `feat/KAN-257-platform-ops-script` and one PR, two task steps, each one
+QA card and one developer card, **9a** first. 9a alone shows nothing to try, so there is no PR between them; the PR text says
+the vertical slice is demonstrable only when 9b has landed. A dependency line of another task that says "Task 9" means 9a and
+9b together unless it names one. Neither step adds `resend-invitation` (Task 28), the Operator Audit or the
+`OperatorAuditTrail` start check (Task 29, iteration 2): QA does not test AC-013.27, AC-013.30 or AC-013.31 here.
+
+**Story:** STORY-013
+
+## Task 9a: Ops runner in Java: wiring, suspend and reactivate, events, `OpsRunner`
+
+**Story:** STORY-013
+**Feature:** ops-runner
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-257 (branch `feat/KAN-257-platform-ops-script`)
+**After this task you can:** run the backend in the `ops` profile on the host (`mvn spring-boot:run
+-Dspring.profiles.active=ops -Dspring-boot.run.arguments="create --site acme --admin-email admin@acme.test --google-domain
+acme.test --company-name 'Acme Ltd'"`, with the local `.env`), see the address printed and the database and the Registry row in
+`psql`, then `suspend --site acme` and `reactivate --site acme`. This is for the developer's own check; the script and the
+container come with 9b.
+**Covers:** AC-013.1 (the four options and the printed address, the Java side), AC-013.2 – AC-013.4 (each refusal exits
+non-zero, one parameterized test), AC-013.5 and AC-013.6 (the runner maps the service's refusal and its undo failure to a
+non-zero exit naming the rule or the step; the rules themselves are 7b and 7a), AC-013.7, AC-013.8, AC-013.9, AC-013.10,
+AC-013.12 ("prints no password"), AC-013.21, AC-013.25, AC-013.26 (one `OpsRunnerIT` line each that the refusal reaches the
+exit code with the rule named; the rules are enforced by `WorkspaceRules` and the service on main).
+**Design:** Provisioning; Security chains; Key Decisions R9.
+**Description:**
+- Wiring (B1): `backend/src/main/java/vn/tsolve/platform/config/OpsProvisioningConfig.java`, `@Profile("ops")`, creates
+  `TenantDatabaseProvisioner` (host and port from `tsolve.tenant-db.*`, the owner from `DB_MIGRATION_USER/PASSWORD`,
+  `application.yml:88-95`; plus the template and the name prefix, see the variable bullet below) and
+  `WorkspaceProvisioningService` (the Registry repository, the `PlatformTransactionManager`, the invitation queue of 8a, the
+  `FirstAdminCreator` and the event publisher, the publisher being the last constructor parameter). It reuses the Registry beans
+  the `ops` profile already starts with (`registryDataSource`, `RegistryRepository`) and the 8a queue; it adds no second
+  Registry pool. `OpsProvisioningConfig` must not name the `WorkspaceProvisioning` type (`platform/config/` is not on the
+  `ProvisioningSourceScanTest` allow-list); it reads `tenantDataSources` and `registryTransactionManager` by name.
+- Interface and service (B2): `WorkspaceProvisioning` gets `suspend(siteName)` and `reactivate(siteName)` (spec contract,
+  spec.md ~line 581; `resendFirstAdminInvitation` is Task 28). `RegistryRepository` gets a status update (Active to
+  Suspended and back; returns whether a row changed, so a no-op is detected). `WorkspaceProvisioningService` gets an
+  `ApplicationEventPublisher` in its constructor, so its four test call sites change: `AbstractWorkspaceProvisioningIT.java`
+  (line 118), `InvitationJobQueueIT.java` (62, 121) and `InvitationEmailIT.java` (157). A no-op or unknown site is a
+  `WorkspaceRuleException(null, "siteName", rule)`; `suspend` and `reactivate` trim and lower-case the site name, as `create` does.
+- Events: `WorkspaceSuspended(UUID workspaceId)` and `WorkspaceReactivated(UUID workspaceId)` in `platform/dto/` (records,
+  spec.md ~line 566), published in `TransactionSynchronization.afterCommit` as `create` does with its `TransactionTemplate`
+  (design.md ~line 430); nothing published on a no-op.
+- `OpsRunner` (`platform/seed/`, where `ProvisioningSourceScanTest.OPS_RUNNER` expects it; calls the service only through the
+  `WorkspaceProvisioning` interface): parses `create`, `suspend`, `reactivate` and their options (`create`: `--site`,
+  `--admin-email`, `--google-domain`, `--company-name`; WP-11), prints the address or the refusal, exits through
+  `SpringApplication.exit` and an `ExitCodeGenerator`; like `RagEvalRunner`, it has a package-private constructor with an
+  `IntConsumer` exit seam, which the test uses. Exit codes: 0 ok, 1 refusal or failed step, 2 usage. The failing step is named
+  from the service's `IllegalStateException` message ("failed at step N", AC-013.6); refusals are `BusinessRuleException` /
+  `WorkspaceRuleException`, and the runner prints the rule. When the refusal is a lost race (the service refuses after it had
+  created the database) or a step fails, and the undo also fails, the runner prints an "undo also failed" note in both cases.
+  No admin email appears in the output or the logs.
+- `application-ops.yml` (Task 8a created it with the two `tsolve.worker.*` keys): add `spring.main.web-application-type:
+  none`; the Jobs and Registry keys are already read from `application.yml:113-115`. One new non-secret variable,
+  `TENANT_DB_NAME_PREFIX`, and an optional `TENANT_DB_TEMPLATE` (decided by Hiếu, 16/12): `application.yml` gets
+  `tsolve.tenant-db.name-prefix: ${TENANT_DB_NAME_PREFIX:tsolve_local_ws_}` and `tsolve.tenant-db.template:
+  ${TENANT_DB_TEMPLATE:tsolve_template}`. Both keys are added to `.env.example` (commented, defaults shown) and to
+  `infra/staging.env.example` (active: `TENANT_DB_NAME_PREFIX=tsolve_staging_ws_`, `TENANT_DB_TEMPLATE=tsolve_template`) in
+  this task (Hiếu, 16/12). (`TSOLVE_OPS_ACTOR` is Task 29.)
+- The real `FirstAdminCreator` is the one in `identity` (KAN-247). `OpsRunnerIT` uses a test double for it, in test code
+  only, never shipped.
+**Edge rows:** #62 (the output and the logs hold no password), #63 (`suspend` twice, `reactivate` an Active one, an unknown
+site name: a message, no second event; the service-level rules are tested in a service IT, `OpsRunnerIT` checks only the exit
+code and the message; one named test per edge row).
+**Tests (about 11):**
+- `OpsRunnerIT` (about 8): create prints the address and exits 0, and stores one invitation job in the Jobs database
+  (`createPrintsTheAddressAndQueuesOneInvitation_AC_013_1_AC_013_17`); each refusal exits non-zero with the rule named
+  (parameterized, `eachRefusalExitsNonZero_AC_013_2_AC_013_3_AC_013_4_AC_013_5_AC_013_21_AC_013_25_AC_013_26`); a failed step
+  exits non-zero and names the step (`aFailedStepNamesTheStep_AC_013_6`); no command deletes, renames or reads tenant data
+  (AC-013.10); the output and the logs hold no password (`prints_no_password_AC_013_12_Edge_62`); the `ops` application
+  starts with no web server and wires the provisioning beans (B1).
+- `WorkspaceSuspendIT` (about 3, service level, new): `suspend` and `reactivate` publish one event each after the commit, none
+  on a no-op or an unknown site (AC-013.8, AC-013.9, Edge #63).
+- `ProvisioningSourceScanTest` stays unchanged and green.
+**Files (about 8 production Java and YAML):**
+- Create: `backend/src/main/java/vn/tsolve/platform/seed/OpsRunner.java`, `backend/src/main/java/vn/tsolve/platform/config/OpsProvisioningConfig.java`
+- Create: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSuspended.java`, `WorkspaceReactivated.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceProvisioning.java`,
+  `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`,
+  `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java`
+- Modify: `backend/src/main/resources/application-ops.yml` (created by Task 8a), `backend/src/main/resources/application.yml`
+  (the two `tsolve.tenant-db` keys)
+- Modify: `.env.example`, `infra/staging.env.example` (the two tenant-db variables)
+- Test: `backend/src/test/java/vn/tsolve/platform/seed/OpsRunnerIT.java` (next to `OpsRunner`, an `ApplicationContextRunner` with
+  the `IntConsumer` exit seam), `backend/src/test/java/vn/tsolve/platform/WorkspaceSuspendIT.java`; edit the four constructor
+  call sites above
+**Dependencies:** Tasks 7a, 7b, 8a (merged); `identity` KAN-247 (the real `FirstAdminCreator`; `AccountFirstAdminCreator` is
+already on main, and `OpsRunnerIT` uses a test double either way, so KAN-247 is not a build dependency)
+**Estimated size:** medium
+**Done when:** `OpsRunnerIT` and `WorkspaceSuspendIT` pass and the host walkthrough above shows the address, the database
+and the Registry row.
+
+## Task 9b: Ops script: `workspace.sh`, the compose `ops` services and the runbook
 
 **Story:** STORY-013
 **Feature:** ops-script
-**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-257
-**After this task you can:** run `infra/ops/workspace.sh create --site acme --admin-email admin@acme.test` on the local stack,
-see the address printed and the database and the Registry row in `psql`; suspend and reactivate it.
-**Covers:** AC-013.1 (the script and its printed address), AC-013.2 – AC-013.4 (script messages), AC-013.7, AC-013.8,
-AC-013.9, AC-013.10, AC-013.11 (the next request after a create, with Task 10), AC-013.12, AC-013.13 (the script holds no logic).
-**Design:** Provisioning; Security chains; Key Decisions R9.
-**Description:** `OpsRunner` (profile `ops`, `web-application-type: none`, parses `create`/`suspend`/`reactivate` and the
-two options, prints the address or the refusal, exit codes), `application-ops.yml`, `infra/ops/workspace.sh` (starts
-the backend image's `ops` profile with the arguments; owner credentials from `.env`; prints no password), `suspend` and
-`reactivate` in `WorkspaceProvisioningService` and the events `WorkspaceSuspended`, `WorkspaceReactivated` published after
-the commit; the runbook paragraph for orphan databases (Edge #59) in `infra/README.md`.
-**Edge rows:** #59 (runbook: lists databases not in the Registry), #62 (the script prints no password), #63 (`suspend`
-twice, `reactivate` an Active one, an unknown site name → message, no second event).
-**Tests (about 10):** `OpsRunnerIT`: create prints the address and exit 0; each refusal exit non-zero with the rule
-named; no command deletes, renames or reads tenant data (AC-013.10); suspend and reactivate publish one event each
-after the commit, none on a no-op (AC-013.9, Edge #63); output and logs hold no password (Edge #62). `infra/tests/ops-script.test.sh`
-on the local stack: create → resolves → suspend → refused → reactivate → served (needs Tasks 10 and 11).
-**Files:**
-- Create: `backend/src/main/java/vn/tsolve/platform/seed/OpsRunner.java`
-- Create: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSuspended.java`, `WorkspaceReactivated.java`
-- Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`
-- Create: `backend/src/main/resources/application-ops.yml`, `infra/ops/workspace.sh`
-- Modify: `infra/README.md`
-- Test: `backend/src/test/java/vn/tsolve/platform/OpsRunnerIT.java`, `infra/tests/ops-script.test.sh`
-**Dependencies:** Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs), 7, 8; `identity` KAN-247 (the real `FirstAdminCreator`). `infra/tests/ops-script.test.sh` needs Tasks 10 and 11 and runs once they
-exist; they are not build dependencies of this task (Task 11 depends on Task 9)
-**Estimated size:** medium
-**Done when:** the walkthrough above works on the local stack and `OpsRunnerIT` passes.
+**Assignee:** Trần Trung Hiếu (KAN-240); Jira sub-task KAN-257 (the same branch and PR as 9a)
+**After this task you can:** run `infra/ops/workspace.sh create --site acme --admin-email admin@acme.test --google-domain
+acme.test --company-name "Acme Ltd"` on the local stack, see the address printed and the database and the Registry row in
+`psql`, suspend and reactivate it. A local `create` skips the Keycloak Organization (Q1 below). With `--admin-email` on the `bluefin` or `northwind` test domain (Hiếu's mail forwarder
+notifies him), the worker started on the host sends the real first-Admin invitation mail through the SMTP of the local env,
+and Hiếu checks that it arrives.
+**Covers:** AC-013.1 (the script and its printed address), AC-013.2 – AC-013.4 (the script passes the messages and the exit
+code through), AC-013.12 ("the owner credentials come from `.env`" and "no password printed"), AC-013.13 (the script holds no
+logic). AC-013.11 (the next request after a create is served or refused) and AC-013.7's "the next request is refused with
+`MSG150`" are tested only in `infra/tests/ops-script.test.sh`, which Task 11 adds once Tasks 10 and 11 exist; QA does not run
+them for 9b.
+**Design:** Provisioning; Infrastructure; Key Decisions R9.
+**Description:**
+- `infra/ops/workspace.sh` (AC-013.13: no `psql`, no `curl`, no logic; it only starts the container): picks local or staging
+  through `TSOLVE_COMPOSE_FILE` / `TSOLVE_ENV_FILE`, as the registry-adopt workspace script does (Hiếu, 16/12), reads the owner
+  credentials from that env file (`.env` locally), stops with a clear message when `DB_MIGRATION_PASSWORD` is missing, passes `JOBS_DB_URL`,
+  `JOBS_DB_USER` and `JOBS_DB_PASSWORD` and the arguments to the `ops` service with `docker compose run --rm`, prints no
+  password. The container's `HEALTHCHECK` fails for a no-web run and is harmless with `run --rm`; add `--no-healthcheck` or
+  note it in the script. The builder may lower `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` for the short `ops` run.
+- Local compose (B4, option A, Hiếu): an `ops` service in the root `docker-compose.yml`, profile-gated, that builds the
+  backend image (`backend/Dockerfile`), `SPRING_PROFILES_ACTIVE=ops`, `env_file: .env`, and overrides `JOBS_DB_URL`,
+  `REGISTRY_DB_URL` and `TENANT_DB_HOST` for the container network (`db`, not the host-style localhost values of
+  `.env.example:104-107`). It has no ports and no `depends_on` beyond `db`, `db-init`. It leaves
+  `KEYCLOAK_ADMIN_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` empty (Hiếu, 16/12), because the container
+  cannot reach Keycloak at `localhost:8180`; a local `create` therefore skips the Keycloak Organization.
+- Real mail (Hiếu, 16/12): the local compose gets no mail service. The invitation job is sent by the worker, not by
+  `ops`; the local `worker` service is Task 11, so until then the walkthrough starts the worker on the host
+  (`SPRING_PROFILES_ACTIVE=worker`) and uses an `--admin-email` on the `bluefin` or `northwind` test domain; the mail goes out
+  through the SMTP settings of the local env. [Open note for the builder: confirm which SMTP settings the local env reads
+  (check what the Notification module and Task 8b already read; invent no key), and write the exact worker line in
+  `infra/README.md`.]
+- Staging compose (B3): an `ops` service in `infra/compose.staging.yml`, profile-gated, same image `tsolve-backend:staging`,
+  `env_file`, on the staging network (`tsolve-staging_tsolve`) because `JOBS_DB_URL` there names the host `db`, no ports and
+  no `depends_on` on Caddy. It does **not** use `x-no-unrelated-secrets`: `KEYCLOAK_ADMIN_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`
+  and `GOOGLE_CLIENT_SECRET` stay set, because `ProvisioningWiring.isConfigured` would otherwise wire the no-op sign-in
+  provisioner and `create` would skip the Keycloak Organization (AC-013.22). It sets `SPRING_PROFILES_ACTIVE=ops` itself.
+- Runbook (Edge #59): a paragraph in `infra/README.md` that lists the databases that are not in the Registry (orphan
+  databases) and how to drop one by hand, plus the ops-script usage and how to start the worker on the host for the invitation mail.
+**Edge rows:** #59 (runbook: lists databases not in the Registry), #62 (the script prints no password).
+**Tests (about 4):** `infra/tests/ops-script.test.sh` is **not** a 9b file: Task 11 adds it, with the checks create →
+resolves → suspend → refused → reactivate → served (AC-013.7, AC-013.11), because it needs Tasks 10 and 11. 9b adds
+`infra/tests/ops-script-static.test.sh` (no stack needed; Hiếu, 16/12), and QA also runs `bash -n` / `shellcheck` where
+installed: (1) the script fails with a clear message when `.env` lacks
+`DB_MIGRATION_PASSWORD` (AC-013.12); (2) `grep` finds no `psql` and no `curl` in `workspace.sh` and it only starts the
+container (AC-013.13); (3) `docker compose config` shows the `ops` service in both compose files, the local one with the
+three Keycloak and Google values empty and the staging one with them kept; (4) the README has the orphan-database paragraph (Edge #59).
+**Files (about 5):**
+- Create: `infra/ops/workspace.sh`, `infra/tests/ops-script-static.test.sh`
+- Modify: `docker-compose.yml` (the `ops` service), `infra/compose.staging.yml` (the `ops` service),
+  `infra/README.md` (`infra/staging.env.example` and `.env.example` are Task 9a)
+**Dependencies:** Task 9a; Tasks 1, 2 (the stack and the backend Dockerfile that `workspace.sh` runs). Task 11 depends on
+Task 9b for `ops-script.test.sh` and adds that file; Tasks 10 and 11 are not build dependencies of 9b. Coordinate
+`docker-compose.yml` with Task 11 (it adds `backend`, `worker`, `caddy` to the same file).
+**Estimated size:** small
+**Done when:** the walkthrough above works on the local stack, the staging `ops` service shows in `docker compose config`
+with the three secrets set, and `ops-script-static.test.sh` and the four checks pass.
 
 ---
 
@@ -1283,8 +1762,9 @@ Ollama; Edge #43 and #45; `.env.example` has no value).
 **Files:**
 - Modify: `docker-compose.yml`, `.env.example`, `infra/README.md`
 - Create: `infra/caddy/Caddyfile.local`
-- Test: `infra/tests/local-stack.test.sh`
-**Dependencies:** Tasks 1, 2 (Dockerfile), 7, 9, 10, 11a; `fe-foundation` web image; coordinate `docker-compose.yml` /
+- Test: `infra/tests/local-stack.test.sh`, `infra/tests/ops-script.test.sh` (create → resolves → suspend → refused →
+  reactivate → served; AC-013.7, AC-013.11; moved here from Task 9)
+**Dependencies:** Tasks 1, 2 (Dockerfile), 7, 9a, 9b, 10, 11a; `fe-foundation` web image; coordinate `docker-compose.yml` /
 `.env.example` with `identity` Task 10
 **Estimated size:** medium
 **Done when:** a teammate starts the stack from `infra/README.md` and opens the Workspace site.
@@ -1301,7 +1781,8 @@ see "already exists, skipped".
 **Covers:** AC-012.1, AC-012.3, AC-012.4, AC-012.5 (skip part), AC-012.6 (provisioning failures).
 **Design:** Seed data; Key Decisions P7.
 **Description:** `SeedRunner` (profile `seed`, no web server) reads `infra/seed/demo-workspaces.json` (`TSOLVE_SEED_FILE`),
-refuses unless `TSOLVE_ENVIRONMENT` is `dev` or `staging`, creates each Workspace through `WorkspaceProvisioning.create`,
+refuses unless `TSOLVE_ENVIRONMENT` is `dev` or `staging`, creates each Workspace through `WorkspaceProvisioning.create`
+(each entry of the seed file has `siteName`, `adminEmail`, `googleDomain` and `companyName`; WP-11),
 skips existing site names, exits non-zero naming the Workspace on a rule failure. `DemoSeedContributor` and
 `SeedWorkspace` exist but no contributor is called yet (Task 23). `infra/seed/run-seed.sh` without `--reset`.
 **Edge rows:** #54 (production or unset → non-zero, nothing written), #55 (a second run skips both).
@@ -1311,9 +1792,9 @@ skips and says so (AC-012.5); a provisioning failure names the Workspace (AC-012
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/platform/seed/SeedRunner.java`, `SeedData.java`
 - Create: `backend/src/main/java/vn/tsolve/platform/service/DemoSeedContributor.java`, `backend/src/main/java/vn/tsolve/platform/dto/SeedWorkspace.java`
-- Create: `backend/src/main/resources/application-seed.yml`, `infra/seed/demo-workspaces.json`, `infra/seed/run-seed.sh`
+- Create: `backend/src/main/resources/application-seed.yml` (with `tsolve.worker.web-jobs-enabled: true` and `tsolve.worker.enabled: false`, as `application-ops.yml`, or the `seed` process refuses to start), `infra/seed/demo-workspaces.json`, `infra/seed/run-seed.sh`
 - Test: `backend/src/test/java/vn/tsolve/platform/SeedRunnerTest.java`
-**Dependencies:** Tasks 7, 8, 9, 11; the real `FirstAdminCreator` (`identity` KAN-247) and `InvitationJobQueue` (Task 8) (AC-013.15)
+**Dependencies:** Tasks 7a, 7b, 8a, 9, 11; the real `FirstAdminCreator` (`identity` KAN-247) and `InvitationJobQueue` (Task 8a) (AC-013.15). The seed file's first Admin for `bluefin-demo` is `admin@bluefin-demo.io.vn` (demo value, 14/12); every Workspace the seed creates queues one invitation, which is a real email once Task 8b is built
 **Estimated size:** small
 **Done when:** the walkthrough above works on the local stack.
 
@@ -1331,11 +1812,13 @@ AC-010.12, AC-001.33 and AC-001.26 (users reach only their own database, checked
 **Design:** Infrastructure — Application VPS; Redis; Key Decisions P9, R14.
 **Description:** Manual first (Hiếu): buy the application VPS (KVM, Ubuntu LTS, snapshots). `infra/scripts/bootstrap.sh`
 (deploy user, key-only SSH, ufw 22/80/443, unattended upgrades, Docker + Compose, swap, log rotation, `/srv/tsolve`
-layout; the `--role ai` variant is Task 22). `infra/compose.edge.yml` (PostgreSQL with the init script of Task 1,
-private network only, no published port; **replaces `TSOLVE_DATABASES=tsolve_staging`**; Caddy placeholder until Task
-14). `infra/compose.staging.yml` (backend, worker, web by `:staging`, **its own Redis and its own Garage** with
-`garage-init`, `env_file /srv/tsolve/staging/.env`, memory and CPU limits, health checks, `restart: unless-stopped`,
-**no `ports:`**, no Ollama). `infra-checks.yml` runs the two tests below.
+layout; the `--role ai` variant is Task 22). `infra/compose.edge.yml` (PostgreSQL, private network only, no published
+port; Caddy placeholder until Task 14). `infra/compose.staging.yml` (backend, worker, web by `:staging`, **its own
+`db-init`** of Task 1 with its own `tsolve_<env>_owner`, **its own Redis**; Garage, `garage-init` and the Garage
+names of `infra/staging.env.example` are already there from Task 1 PR 2,
+`env_file /srv/tsolve/staging/.env`, memory and CPU limits, health checks, `restart: unless-stopped`, **no `ports:`**,
+no Ollama). The Redis and Garage limits and health checks of AC-010.11 are already written by Task 1 PR 2; this task
+checks them on the server. `infra-checks.yml` runs the two tests below.
 **Edge rows (Critical/High):** #51 (Docker publishing PostgreSQL, Redis or Garage ports around ufw), #45 (staging
 backend not healthy without Redis).
 **Tests (about 12 checks):** `infra/tests/ports.test.sh` from a hosted runner (only 22/80/443 open, Edge #51);
@@ -1430,7 +1913,8 @@ that the test downloads straight from Garage; the same URL fails after the TTL, 
 object name `<workspaceId>/<uuid>`, key = the UUID only, `S3Presigner` signed for `FILE_STORAGE_PUBLIC_URL_PATTERN` with
 the site name from `WorkspaceCatalog.findById`), `StoredFile`, `FileTooLargeException`, `InvalidFileKeyException` (extends
 `NotFoundException`, 404 `MSG06`), `StorageConfig` (`tsolve.storage.*`). `GarageTestBase` starts the pinned Garage image
-as a generic container with the bootstrap of `garage-init.sh`. Six production files.
+as a generic container with the bootstrap steps of `garage-init.sh` (layout, private bucket, imported key limited to
+it); it may run that script (Admin API v2) instead of parsing Garage CLI output. Six production files.
 **Edge rows (Critical/High):** #35 (traversal and malformed keys refused before any object call), #36 (A's key while B is
 bound: `read`, `delete`, `signedUrl`), #37 (10 MB, +1 byte, 0 bytes), #38 (Garage down or broken connection during
 `store`), #39 (expired or altered URL, unsigned request). Low: #42.
@@ -1477,7 +1961,7 @@ design R11); PUT/POST/DELETE 405; an altered signature and an unsigned request r
 **Files:**
 - Modify: `infra/caddy/Caddyfile.local`, `infra/caddy/Caddyfile`, `docker-compose.yml`, `infra/compose.staging.yml`
 - Test: `infra/tests/caddy-routing.test.sh`
-**Dependencies:** Tasks 1 (Garage locally, no `root_domain`), 11 (local Caddy on port 80), 13 (Garage on staging), 14
+**Dependencies:** Tasks 1 (Garage locally and on staging, no `root_domain`), 11 (local Caddy on port 80), 14
 (staging Caddy, `caddy-routing.test.sh`), 16
 **Estimated size:** small
 **Done when:** the signed-URL download works in a browser on a local Workspace site and `caddy-routing.test.sh` passes.

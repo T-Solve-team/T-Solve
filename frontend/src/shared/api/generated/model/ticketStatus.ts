@@ -10,10 +10,12 @@
 export type TicketStatus = (typeof TicketStatus)[keyof typeof TicketStatus];
 
 export const TicketStatus = {
+  DRAFT: 'DRAFT',
   PENDING_REVIEW: 'PENDING_REVIEW',
   CHANGES_REQUESTED: 'CHANGES_REQUESTED',
   PUBLISHED: 'PUBLISHED',
   REJECTED: 'REJECTED',
   UNPUBLISHED: 'UNPUBLISHED',
   EXPIRED: 'EXPIRED',
+  NEEDS_UPDATE: 'NEEDS_UPDATE',
 } as const;

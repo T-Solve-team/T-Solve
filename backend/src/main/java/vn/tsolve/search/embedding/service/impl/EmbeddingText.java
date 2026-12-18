@@ -5,17 +5,21 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import vn.tsolve.search.scope.entity.SearchTicket;
 
-final class EmbeddingText {
+public final class EmbeddingText {
     private EmbeddingText() {}
 
     static String of(SearchTicket ticket) {
-        return Stream.of(
-                        ticket.getTitle(),
-                        ticket.getDescription(),
-                        ticket.getSymptoms(),
-                        ticket.getRootCause(),
-                        ticket.getResolutionSteps(),
-                        ticket.getWorkaround())
+        return of(
+                ticket.getTitle(),
+                ticket.getDescription(),
+                ticket.getSymptoms(),
+                ticket.getRootCause(),
+                ticket.getResolutionSteps(),
+                ticket.getWorkaround());
+    }
+
+    public static String of(String... parts) {
+        return Stream.of(parts)
                 .filter(Objects::nonNull)
                 .filter(section -> !section.isBlank())
                 .collect(Collectors.joining("\n"));

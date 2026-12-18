@@ -174,6 +174,20 @@ class TenantStartupMigratorTest {
         return Stream.concat(routingOff(), Stream.of(worker));
     }
 
+    @Test
+    @DisplayName("AC-008.4 the ops profile runs no startup migration and keeps the TenantMigrator bean")
+    void opsRunsNoStartupMigrationAndKeepsTenantMigratorBean_AC_008_4() {
+        routing().withPropertyValues("spring.profiles.active=ops").run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(TenantStartupMigrator.class);
+            verify(migrator, never()).applyAll();
+        });
+
+        realGate(registryVariables())
+                .withPropertyValues("spring.profiles.active=ops")
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(TenantMigrator.class));
+    }
+
     // ---- helpers ----
 
     private ApplicationContextRunner routing() {

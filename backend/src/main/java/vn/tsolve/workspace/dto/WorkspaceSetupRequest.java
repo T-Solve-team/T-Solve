@@ -18,7 +18,8 @@ import vn.tsolve.common.exception.FieldMessageCodeException;
         requiredProperties = {"companyName", "jiraSiteUrl"})
 @SchemaProperties({
     @SchemaProperty(name = "companyName", schema = @Schema(type = "string", minLength = 1, maxLength = 100)),
-    @SchemaProperty(name = "jiraSiteUrl", schema = @Schema(type = "string", minLength = 1, maxLength = 200))
+    @SchemaProperty(name = "jiraSiteUrl", schema = @Schema(type = "string", minLength = 1, maxLength = 200)),
+    @SchemaProperty(name = "workingHours", schema = @Schema(implementation = WorkingHoursDto.class))
 })
 public record WorkspaceSetupRequest(@Schema(hidden = true) JsonNode body) {
     public static WorkspaceSetupRequest parse(String json, ObjectMapper mapper) {

@@ -13,6 +13,12 @@ const INFO: WorkspaceInfo = {
   jiraSiteUrl: 'https://company.atlassian.net',
   jiraAppConnected: true,
   jiraAppTokenReceivedAt: '2026-11-17T03:00:00Z',
+  workingHours: {
+    start: '08:00',
+    end: '17:00',
+    weekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+    timeZone: 'Asia/Ho_Chi_Minh',
+  },
 };
 const NOT_CONNECTED: WorkspaceInfo = {
   ...INFO,
@@ -33,46 +39,24 @@ const popup = () => screen.findByRole('dialog', { name: 'Tracker Detail' }, { ti
 describe('Ticket trackers on Workspace Settings', () => {
   beforeEach(() => serveWorkspace(INFO));
 
-  it('AC-015.1 shows the section with Tracker, Status and Last update and the Jira Cloud row', async () => {
-    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+  it('AC-015.1 AC-015.2 AC-015.3 AC-015.4 AC-015.5 lists the connected Jira Cloud, opens its Tracker Detail in the address and closes it', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp(paths.workspaceSettings, { role: 'ADMIN' });
     const table = await trackersTable();
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((header) => header.textContent);
     expect(headers).toEqual(['Tracker', 'Status', 'Last update']);
-    expect(within(table).getByRole('link', { name: 'Jira Cloud' })).toBeInTheDocument();
     expect(within(table).getByText(INFO.jiraSiteUrl)).toBeInTheDocument();
-  });
-
-  it('AC-015.2 shows Connected with the last update in local time', async () => {
-    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
-    const table = await trackersTable();
     expect(within(table).getByText('Connected')).toBeInTheDocument();
     expect(
       within(table).getByText(formatDateTime(INFO.jiraAppTokenReceivedAt)),
     ).toBeInTheDocument();
-  });
 
-  it('AC-015.2 shows Not connected with "—" for the last update', async () => {
-    serveWorkspace(NOT_CONNECTED);
-    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
-    const table = await trackersTable();
-    expect(within(table).getByText('Not connected')).toBeInTheDocument();
-    expect(within(table).getByText('—')).toBeInTheDocument();
-  });
-
-  it('AC-015.3 opens Tracker Detail from the tracker and keeps it in the address', async () => {
-    const user = userEvent.setup();
-    const { router } = renderApp(paths.workspaceSettings, { role: 'ADMIN' });
-    await user.click(within(await trackersTable()).getByRole('link', { name: 'Jira Cloud' }));
-    expect(await popup()).toBeInTheDocument();
+    await user.click(within(table).getByRole('link', { name: 'Jira Cloud' }));
+    const dialog = within(await popup());
     expect(router.state.location.pathname).toBe(paths.workspaceSettings);
     expect(router.state.location.search).toBe('?tracker=jira');
-  });
-
-  it('AC-015.4 shows the tracker, the site as a new-tab link, the Jira App, the last update and Close', async () => {
-    renderApp(TRACKER_URL, { role: 'ADMIN' });
-    const dialog = within(await popup());
     expect(dialog.getByText('Jira Cloud')).toBeInTheDocument();
     const link = dialog.getByRole('link', { name: INFO.jiraSiteUrl });
     expect(link).toHaveAttribute('href', INFO.jiraSiteUrl);
@@ -81,16 +65,23 @@ describe('Ticket trackers on Workspace Settings', () => {
     expect(dialog.getByText('Connected')).toBeInTheDocument();
     expect(dialog.getByText(formatDateTime(INFO.jiraAppTokenReceivedAt))).toBeInTheDocument();
     expect(dialog.queryByText(INSTALL_HINT)).not.toBeInTheDocument();
-    expect(dialog.getByText('Close').closest('button')).toBeInTheDocument();
+
+    await user.click(dialog.getByText('Close'));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(router.state.location.pathname).toBe(paths.workspaceSettings);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('AC-015.4 shows Not connected with the install text and "—" when the Jira App is not connected', async () => {
+  it('AC-015.2 AC-015.4 shows Not connected with "—" in the table and the install text in Tracker Detail', async () => {
     serveWorkspace(NOT_CONNECTED);
     renderApp(TRACKER_URL, { role: 'ADMIN' });
     const dialog = within(await popup());
     expect(dialog.getByText('Not connected')).toBeInTheDocument();
     expect(dialog.getByText(INSTALL_HINT)).toBeInTheDocument();
     expect(dialog.getByText('—')).toBeInTheDocument();
+    const table = within(screen.getByRole('table', { name: 'Ticket trackers', hidden: true }));
+    expect(table.getByText('Not connected')).toBeInTheDocument();
+    expect(table.getByText('—')).toBeInTheDocument();
   });
 
   it('AC-015.4 shows a site address that is not https as plain text', async () => {
@@ -99,15 +90,6 @@ describe('Ticket trackers on Workspace Settings', () => {
     const dialog = within(await popup());
     expect(dialog.getByText('http://company.atlassian.net')).toBeInTheDocument();
     expect(dialog.queryByRole('link')).not.toBeInTheDocument();
-  });
-
-  it('AC-015.5 Close removes the tracker parameter and keeps 2.2', async () => {
-    const user = userEvent.setup();
-    const { router } = renderApp(TRACKER_URL, { role: 'ADMIN' });
-    await user.click(within(await popup()).getByText('Close'));
-    await waitFor(() => expect(router.state.location.search).toBe(''));
-    expect(router.state.location.pathname).toBe(paths.workspaceSettings);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('AC-015.5 browser Back after opening the popup closes it', async () => {

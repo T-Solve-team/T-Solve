@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { server } from '@/mocks/server';
@@ -12,17 +12,13 @@ describe('Hand Over Responsibilities recipient refresh', () => {
   it('shows only the MSG07 dialog when handover answers 401 (BUG-124)', async () => {
     server.use(http.put('*/api/v1/users/:userId/status', () => problem(401)));
     const user = userEvent.setup();
-    const { queryClient } = renderApp('/users/10000000-0000-4000-8000-000000000005', {
+    const { queryClient } = renderApp('/users/10000000-0000-4000-8000-000000000003', {
       role: 'ADMIN',
     });
     await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
     const handover = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
-    for (const name of ['IT Support', 'IT Network']) {
-      await user.click(await within(handover).findByRole('combobox', { name }));
-      await user.click(
-        await screen.findByRole('option', { name: /Bùi Anh Tuấn/, selected: false }),
-      );
-    }
+    await user.click(await within(handover).findByRole('combobox', { name: 'IT Knowledge' }));
+    await user.click(await screen.findByRole('option', { name: /Võ Thanh Tâm/, selected: false }));
     await user.click(within(handover).getByRole('button', { name: 'Deactivate' }));
     await screen.findAllByText(msg('MSG07'));
     try {
@@ -44,11 +40,8 @@ describe('Hand Over Responsibilities recipient refresh', () => {
     }
   });
 
-  it.each([
-    { account: 5, names: ['IT Support', 'IT Network'], recipient: /Bùi Anh Tuấn/ },
-    { account: 3, names: ['IT Knowledge'], recipient: /Võ Thanh Tâm/ },
-  ])(
-    'AC-008.8 / AC-009.8 blocks cached choices for account $account while refreshing and after a failed refresh (BUG-067)',
+  it.each([{ account: 3, names: ['IT Knowledge'], recipient: /Võ Thanh Tâm/ }])(
+    'AC-009.8 blocks cached choices for account $account while refreshing and after a failed refresh (BUG-067)',
     async ({ account, names, recipient }) => {
       const userId = `10000000-0000-4000-8000-${String(account).padStart(12, '0')}`;
       const onSubmit = vi.fn();
@@ -92,6 +85,14 @@ describe('Hand Over Responsibilities recipient refresh', () => {
         expect(confirm).toBeDisabled();
         await user.click(confirm);
         expect(onSubmit).not.toHaveBeenCalled();
+        // A submit that bypasses the disabled button is refused as well.
+        const form = dialog.querySelector('form');
+        if (!form) throw new Error('No form in the popup');
+        await act(async () => {
+          fireEvent.submit(form);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(onSubmit).not.toHaveBeenCalled();
         await act(async () => {
           release?.();
           await refresh;
@@ -109,28 +110,12 @@ describe('Hand Over Responsibilities recipient refresh', () => {
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         expect(onSubmit).toHaveBeenCalledWith(
           {
-            projectHandovers:
-              account === 5
-                ? [
-                    {
-                      projectId: '00000000-0000-4000-8000-000000000101',
-                      recipientId: '10000000-0000-4000-8000-000000000009',
-                    },
-                    {
-                      projectId: '00000000-0000-4000-8000-000000000102',
-                      recipientId: '10000000-0000-4000-8000-000000000009',
-                    },
-                  ]
-                : [],
-            spaceHandovers:
-              account === 3
-                ? [
-                    {
-                      spaceId: '00000000-0000-4000-8000-0000000000a1',
-                      recipientId: '10000000-0000-4000-8000-000000000007',
-                    },
-                  ]
-                : [],
+            spaceHandovers: [
+              {
+                spaceId: '00000000-0000-4000-8000-0000000000a1',
+                recipientId: '10000000-0000-4000-8000-000000000007',
+              },
+            ],
           },
           expect.any(Function),
         );

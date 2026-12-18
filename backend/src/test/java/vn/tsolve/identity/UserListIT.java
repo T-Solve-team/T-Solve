@@ -145,6 +145,28 @@ class UserListIT {
     }
 
     @Test
+    void exposesJiraStateInList_AC_014_1() throws Exception {
+        TwoTenantDatabases.tenantA().update("""
+                UPDATE app_user
+                SET source = 'JIRA', deactivation_reason = 'REMOVED_FROM_JIRA', department_conflict = true
+                WHERE id = ?
+                """, ROWS.get(5).id());
+        JsonNode jira =
+                body(get("/api/v1/users").param("q", ROWS.get(5).email())).at("/content/0");
+        assertThat(jira.path("source").asText()).isEqualTo("JIRA");
+        assertThat(jira.path("deactivationReason").asText()).isEqualTo("REMOVED_FROM_JIRA");
+        assertThat(jira.path("departmentConflict").booleanValue()).isTrue();
+        assertThat(jira.get("handoverOpen").booleanValue()).isFalse();
+
+        JsonNode local =
+                body(get("/api/v1/users").param("q", ROWS.getFirst().email())).at("/content/0");
+        assertThat(local.path("source").asText()).isEqualTo("T_SOLVE");
+        assertThat(local.path("deactivationReason").isNull()).isTrue();
+        assertThat(local.get("departmentConflict").booleanValue()).isFalse();
+        assertThat(local.get("handoverOpen").booleanValue()).isFalse();
+    }
+
+    @Test
     void exposesContractFieldsRolesDepartmentAndExplicitNulls_AC_004_9() throws Exception {
         JsonNode admin = body(users().param("role", "ADMIN")).get("content").get(0);
         assertThat(admin.get("id").asText()).isEqualTo(ROWS.getFirst().id().toString());

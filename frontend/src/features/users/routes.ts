@@ -11,6 +11,12 @@ export const usersRoutes: FeatureRoute[] = [
     lazy: () => import('./pages/UserListPage'),
   },
   {
+    path: paths.jiraMapping,
+    title: 'User List',
+    roles: ['ADMIN'],
+    lazy: () => import('./pages/JiraMappingPage'),
+  },
+  {
     path: paths.userNew,
     title: 'User Detail', // 1.3.2
     roles: ['ADMIN'],

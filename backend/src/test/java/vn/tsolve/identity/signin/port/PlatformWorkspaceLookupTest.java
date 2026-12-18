@@ -35,6 +35,7 @@ class PlatformWorkspaceLookupTest {
     private static final WorkspaceSummary BLUEFIN = new WorkspaceSummary(
             BLUEFIN_ID,
             "bluefin",
+            "Bluefin Co",
             WorkspaceStatus.ACTIVE,
             "bluefin.example",
             Optional.of("org-b"),
@@ -44,6 +45,7 @@ class PlatformWorkspaceLookupTest {
     private static final WorkspaceSummary NO_ORG = new WorkspaceSummary(
             BLUEFIN_ID,
             "bluefin",
+            "Bluefin Co",
             WorkspaceStatus.ACTIVE,
             "bluefin.example",
             Optional.empty(),
@@ -53,6 +55,7 @@ class PlatformWorkspaceLookupTest {
     private static final WorkspaceSummary PAUSED = new WorkspaceSummary(
             BLUEFIN_ID,
             "bluefin",
+            "Bluefin Co",
             WorkspaceStatus.SUSPENDED,
             "bluefin.example",
             Optional.of("org-b"),
@@ -255,6 +258,16 @@ class PlatformWorkspaceLookupTest {
         @Override
         public List<WorkspaceSummary> findActive() {
             return List.of(BLUEFIN);
+        }
+
+        @Override
+        public List<WorkspaceSummary> findAll() {
+            return List.of(BLUEFIN);
+        }
+
+        @Override
+        public Map<WorkspaceStatus, Long> countByStatus() {
+            return Map.of(WorkspaceStatus.ACTIVE, 1L, WorkspaceStatus.SUSPENDED, 0L);
         }
 
         @Override

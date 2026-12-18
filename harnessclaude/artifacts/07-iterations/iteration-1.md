@@ -276,3 +276,13 @@ both messages in the local SMTP fixture. Worker job wiring and retries follow th
   for tracker, screens 2.1 and 2.2 (company information only).
 - Demo: first Admin sign-in opens 2.1 with MSG60 → enter company, `https://<site>.atlassian.net`, service account →
   User List; 2.2 shows the read-only site and lets the Admin change the name or token.
+
+## KAN-552 knowledge-gap addition — planned 2026-12-09 (awaiting approval)
+- Module `knowledge-gap`, tasks 1–24 of `artifacts/04-plans/knowledge-gap/iteration-1/tasks.md`: contract, schema and
+  settings, ports with fail-closed defaults, signal store and listeners, grouping on the worker, list / detail / assign / notify /
+  close / reopen / rename / hand-over, the Dashboard count, and the Knowledge gaps screen (MSW first, then the real API).
+  Open decisions OD1–OD8 in `artifacts/04-plans/knowledge-gap/iteration-1/design.md` were all decided by the user on 09/12 (recommended options).
+- Demo: publish a Chatbot and an Issue gap event in two Workspaces → topics appear per Department on
+  `/knowledge-gaps`; assign one (bell: "Knowledge gap assigned to you"), close it by a Wiki page, publish 3 more similar
+  signals within 14 days → it reopens and the assignee is told; a Project Manager of another Department gets 404 on its
+  link.

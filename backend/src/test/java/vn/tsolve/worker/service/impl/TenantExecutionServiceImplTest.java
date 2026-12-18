@@ -25,13 +25,7 @@ class TenantExecutionServiceImplTest {
     private final TenantExecutionServiceImpl execution = new TenantExecutionServiceImpl(context);
 
     @Test
-    void bindsOnlyTheJobWorkspace_AC_002_3() {
-        execution.runInTenant(a, () -> assertThat(context.currentWorkspaceId()).contains(a));
-        assertThat(context.currentWorkspaceId()).isEmpty();
-    }
-
-    @Test
-    void rejectsSuspendedUnknownAndNullWorkspace_AC_002_4() {
+    void rejectsSuspendedUnknownNullAndUnavailableWorkspace_AC_002_4_AC_002_5() {
         AtomicInteger calls = new AtomicInteger();
         for (UUID id : new UUID[] {suspended, UUID.randomUUID(), null}) {
             assertThatThrownBy(() -> execution.runInTenant(id, calls::incrementAndGet))
@@ -39,20 +33,18 @@ class TenantExecutionServiceImplTest {
         }
         assertThat(calls).hasValue(0);
         assertThat(context.currentWorkspaceId()).isEmpty();
-    }
 
-    @Test
-    void failsClosedWhenCatalogIsUnavailable_AC_002_5() {
         WorkerTenantService unavailable = mock(WorkerTenantService.class);
         when(unavailable.isWorkspaceActive(a)).thenThrow(new IllegalStateException("catalog unavailable"));
-        AtomicInteger calls = new AtomicInteger();
         assertThatThrownBy(() -> new TenantExecutionServiceImpl(unavailable).runInTenant(a, calls::incrementAndGet))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(calls).hasValue(0);
     }
 
     @Test
-    void restoresContextAndPreservesOriginalFailure_AC_002_6() {
+    void bindsOnlyTheJobWorkspaceRestoresContextAndPreservesOriginalFailure_AC_002_3_AC_002_6() {
+        execution.runInTenant(a, () -> assertThat(context.currentWorkspaceId()).contains(a));
+        assertThat(context.currentWorkspaceId()).isEmpty();
         var failure = new IllegalArgumentException("business failure");
         assertThatThrownBy(() -> execution.runInTenant(a, () -> {
                     throw failure;
@@ -64,7 +56,7 @@ class TenantExecutionServiceImplTest {
     }
 
     @Test
-    void rejectsCrossWorkspaceNestingWithoutChangingOuterBinding_AC_002_7() {
+    void rejectsCrossWorkspaceNestingAndRestoresSameWorkspaceNestedScope_AC_002_7_AC_002_8() {
         AtomicInteger calls = new AtomicInteger();
         context.runIn(a, () -> {
             assertThatThrownBy(() -> execution.runInTenant(b, calls::incrementAndGet))
@@ -73,10 +65,6 @@ class TenantExecutionServiceImplTest {
         });
         assertThat(calls).hasValue(0);
         assertThat(context.currentWorkspaceId()).isEmpty();
-    }
-
-    @Test
-    void restoresSameWorkspaceNestedScopeIncludingFailure_AC_002_8() {
         context.runIn(a, () -> {
             execution.runInTenant(
                     a, () -> assertThat(context.currentWorkspaceId()).contains(a));

@@ -8,6 +8,8 @@
  */
 import type { DepartmentRef } from './departmentRef';
 import type { Role } from './role';
+import type { UserAccountDeactivationReason } from './userAccountDeactivationReason';
+import type { UserAccountSource } from './userAccountSource';
 import type { UserAccountStatus } from './userAccountStatus';
 
 export interface UserAccount {
@@ -20,4 +22,9 @@ export interface UserAccount {
   status: UserAccountStatus;
   /** @nullable */
   lastSignInAt: string | null;
+  source: UserAccountSource;
+  /** @nullable */
+  deactivationReason: UserAccountDeactivationReason;
+  departmentConflict: boolean;
+  handoverOpen: boolean;
 }

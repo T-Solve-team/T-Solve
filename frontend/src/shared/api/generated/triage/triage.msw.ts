@@ -11,7 +11,18 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
-import type { SuggestionResultDetail, SuggestionResultPage } from '../model';
+import { IssueAssistClassification, IssueAssistOutcome } from '../model';
+import type {
+  IssueAssistDecision,
+  IssueAssistDetail,
+  IssueAssistDuplicate,
+  IssueAssistPage,
+  SuggestionAccuracy,
+  SuggestionResultDetail,
+  SuggestionResultPage,
+  SuggestionResultProject,
+  WrongMarkRequest,
+} from '../model';
 
 export const getGetSuggestionResultsResponseMock = (
   overrideResponse: Partial<Extract<SuggestionResultPage, object>> = {},
@@ -45,6 +56,12 @@ export const getGetSuggestionResultsResponseMock = (
   },
   ...overrideResponse,
 });
+
+export const getGetSuggestionResultProjectsResponseMock = (): SuggestionResultProject[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    projectId: faker.string.uuid(),
+    key: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  }));
 
 export const getGetSuggestionResultResponseMock = (
   overrideResponse: Partial<Extract<SuggestionResultDetail, object>> = {},
@@ -80,6 +97,191 @@ export const getGetSuggestionResultResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetSuggestionAccuracyResponseMock = (
+  overrideResponse: Partial<Extract<SuggestionAccuracy, object>> = {},
+): SuggestionAccuracy => ({
+  enoughData: faker.datatype.boolean(),
+  points: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      threshold: faker.number.float({ min: 0.5, max: 0.95, multipleOf: 0.05 }),
+      answered: faker.number.int({ min: 0 }),
+      solvedShare: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+    }),
+  ),
+  ...overrideResponse,
+});
+
+export const getListIssueAssistResponseMock = (
+  overrideResponse: Partial<Extract<IssueAssistPage, object>> = {},
+): IssueAssistPage => ({
+  content: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      issueKey: faker.string.alpha({ length: { min: 10, max: 50 } }),
+      jiraIssueUrl: faker.helpers.arrayElement([faker.internet.url(), null]),
+      project: {
+        projectId: faker.string.uuid(),
+        key: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+      createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      classification: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(IssueAssistClassification)),
+        null,
+      ]),
+      complexReason: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          'ASSIST_OFF',
+          'ASKED_BEFORE',
+          'BELOW_THRESHOLD',
+          'RESTRICTED_SOURCE',
+          'POSSIBLE_DUPLICATE',
+        ] as const),
+        null,
+      ]),
+      confidence: faker.helpers.arrayElement([
+        faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+        null,
+      ]),
+      possibleDuplicateKey: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 50 } }),
+        null,
+      ]),
+      outcome: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(Object.values(IssueAssistOutcome)),
+        null,
+      ]),
+      resolverName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+    }),
+  ),
+  page: {
+    size: faker.number.int(),
+    number: faker.number.int(),
+    totalElements: faker.number.int(),
+    totalPages: faker.number.int(),
+  },
+  ...overrideResponse,
+});
+
+export const getGetIssueAssistResponseIssueAssistDuplicateMock = (
+  overrideResponse: Partial<IssueAssistDuplicate> = {},
+): IssueAssistDuplicate => ({
+  ...{
+    issueKey: faker.string.alpha({ length: { min: 10, max: 50 } }),
+    similarity: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+      null,
+    ]),
+    jiraIssueUrl: faker.helpers.arrayElement([faker.internet.url(), null]),
+  },
+  ...overrideResponse,
+});
+
+export const getGetIssueAssistResponseMock = (): IssueAssistDetail => ({
+  ...{
+    issueKey: faker.string.alpha({ length: { min: 10, max: 50 } }),
+    jiraIssueUrl: faker.helpers.arrayElement([faker.internet.url(), null]),
+    project: {
+      projectId: faker.string.uuid(),
+      key: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    },
+    createdAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+    classification: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(Object.values(IssueAssistClassification)),
+      null,
+    ]),
+    complexReason: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        'ASSIST_OFF',
+        'ASKED_BEFORE',
+        'BELOW_THRESHOLD',
+        'RESTRICTED_SOURCE',
+        'POSSIBLE_DUPLICATE',
+      ] as const),
+      null,
+    ]),
+    confidence: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+      null,
+    ]),
+    possibleDuplicateKey: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 50 } }),
+      null,
+    ]),
+    outcome: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(Object.values(IssueAssistOutcome)),
+      null,
+    ]),
+    resolverName: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+  },
+  ...{
+    suggestedSolution: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    sources: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
+        type: faker.helpers.arrayElement(['TICKET', 'WIKI'] as const),
+        id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        similarity: faker.helpers.arrayElement([
+          faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+          null,
+        ]),
+      }),
+    ),
+    restrictedSourceCount: faker.number.int({ min: 0 }),
+    possibleDuplicate: faker.helpers.arrayElement([
+      { ...getGetIssueAssistResponseIssueAssistDuplicateMock() },
+      null,
+    ]),
+    wrongMarks: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
+        resolverName: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        reason: faker.helpers.arrayElement([
+          'NOT_RELEVANT',
+          'OUTDATED',
+          'INCORRECT',
+          'OTHER',
+        ] as const),
+        text: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 500 } }),
+          null,
+        ]),
+        markedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      }),
+    ),
+    timeline: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
+        type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        at: faker.date.past().toISOString().slice(0, 19) + 'Z',
+        actorName: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+      }),
+    ),
+    actions: {
+      canMarkWrong: faker.datatype.boolean(),
+      canDecideDuplicate: faker.datatype.boolean(),
+    },
+  },
+});
+
 export const getGetSuggestionResultsMockHandler = (
   overrideResponse?:
     | SuggestionResultPage
@@ -97,6 +299,30 @@ export const getGetSuggestionResultsMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getGetSuggestionResultsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetSuggestionResultProjectsMockHandler = (
+  overrideResponse?:
+    | SuggestionResultProject[]
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<SuggestionResultProject[]> | SuggestionResultProject[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/suggestion-results/projects',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSuggestionResultProjectsResponseMock(),
         { status: 200 },
       );
     },
@@ -127,7 +353,127 @@ export const getGetSuggestionResultMockHandler = (
     options,
   );
 };
+
+export const getGetSuggestionAccuracyMockHandler = (
+  overrideResponse?:
+    | SuggestionAccuracy
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string }>>[0],
+      ) => Promise<SuggestionAccuracy> | SuggestionAccuracy),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/suggestion-accuracy',
+    async (info: Parameters<HttpResponseResolver<{ projectId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSuggestionAccuracyResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListIssueAssistMockHandler = (
+  overrideResponse?:
+    | IssueAssistPage
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<IssueAssistPage> | IssueAssistPage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/issue-assist',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListIssueAssistResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetIssueAssistMockHandler = (
+  overrideResponse?:
+    | IssueAssistDetail
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }>>[0],
+      ) => Promise<IssueAssistDetail> | IssueAssistDetail),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ issueKey: string }>(
+    '*/api/v1/issue-assist/:issueKey',
+    async (info: Parameters<HttpResponseResolver<{ issueKey: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetIssueAssistResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDecideDuplicateMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }, IssueAssistDecision>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ issueKey: string }, IssueAssistDecision>(
+    '*/api/v1/issue-assist/:issueKey/duplicate',
+    async (
+      info: Parameters<HttpResponseResolver<{ issueKey: string }, IssueAssistDecision>>[0],
+    ) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getMarkSuggestionWrongMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }, WrongMarkRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ issueKey: string }, WrongMarkRequest>(
+    '*/api/v1/issue-assist/:issueKey/wrong-mark',
+    async (info: Parameters<HttpResponseResolver<{ issueKey: string }, WrongMarkRequest>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 201 });
+    },
+    options,
+  );
+};
 export const getTriageMock = () => [
   getGetSuggestionResultsMockHandler(),
+  getGetSuggestionResultProjectsMockHandler(),
   getGetSuggestionResultMockHandler(),
+  getGetSuggestionAccuracyMockHandler(),
+  getListIssueAssistMockHandler(),
+  getGetIssueAssistMockHandler(),
+  getDecideDuplicateMockHandler(),
+  getMarkSuggestionWrongMockHandler(),
 ];

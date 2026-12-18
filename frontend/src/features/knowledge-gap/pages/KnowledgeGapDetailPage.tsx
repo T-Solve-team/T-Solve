@@ -1,0 +1,260 @@
+/** Knowledge gap detail — knowledge-gap STORY-010 (AC-003.5, AC-010.4–AC-010.9). */
+import { Button, Descriptions, Flex, Typography, type DescriptionsProps } from 'antd';
+import { useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router';
+import {
+  KnowledgeGapStatus,
+  type KnowledgeGapDetail,
+  type KnowledgeGapExample,
+  type KnowledgeGapExampleKind,
+  type KnowledgeGapLink,
+  type KnowledgeGapLinkType,
+} from '@/shared/api';
+import { useSession } from '@/shared/auth';
+import { formatDate, formatDateTime } from '@/shared/lib';
+import { paths } from '@/shared/routing';
+import { EmptyState, ErrorState, LoadingState, SectionCard } from '@/shared/ui';
+import { AssignKnowledgeGapModal } from '../components/AssignKnowledgeGapModal';
+import { CloseKnowledgeGapModal } from '../components/CloseKnowledgeGapModal';
+import { RenameKnowledgeGapModal } from '../components/RenameKnowledgeGapModal';
+import { useKnowledgeGapDetail } from '../hooks/useKnowledgeGapDetail';
+import styles from './KnowledgeGapDetailPage.module.css';
+
+const STATUS_LABELS: Record<KnowledgeGapStatus, string> = {
+  OPEN: 'Open',
+  CLOSED: 'Closed',
+};
+
+const EXAMPLE_KIND_LABELS: Record<KnowledgeGapExampleKind, string> = {
+  CHATBOT_WEB: 'Chatbot (Web)',
+  CHATBOT_JIRA_APP: 'Chatbot (Jira App)',
+  ISSUE: 'Issue',
+};
+
+const LINK_TYPE_LABELS: Record<KnowledgeGapLinkType, string> = {
+  SOLUTION: 'Solution',
+  WIKI_PAGE: 'Wiki page',
+};
+
+function classNames(...values: (string | undefined)[]): string {
+  return values.filter(Boolean).join(' ');
+}
+
+function Badge({ variant, children }: { variant?: string; children: string }) {
+  return <span className={classNames(styles.badge, variant)}>{children}</span>;
+}
+
+function linkDestination(link: KnowledgeGapLink): string {
+  return link.type === 'SOLUTION' ? paths.ticketDetail(link.id) : paths.wikiDocument(link.id);
+}
+
+function KnowledgeGapLinkValue({ link }: { link: KnowledgeGapLink }) {
+  return (
+    <Flex gap="small" align="center" wrap>
+      <Badge>{LINK_TYPE_LABELS[link.type]}</Badge>
+      <Link to={linkDestination(link)}>{link.title}</Link>
+    </Flex>
+  );
+}
+
+function detailItems(gap: KnowledgeGapDetail): NonNullable<DescriptionsProps['items']> {
+  const statusClass = gap.status === 'OPEN' ? styles.open : styles.closed;
+  return [
+    {
+      key: 'status',
+      label: 'Status',
+      children: (
+        <Flex gap="small" align="center" wrap>
+          <Badge variant={statusClass}>{STATUS_LABELS[gap.status]}</Badge>
+          {gap.reopened && <Badge variant={styles.reopened}>Reopened</Badge>}
+        </Flex>
+      ),
+    },
+    {
+      key: 'department',
+      label: 'Department',
+      children: gap.department ? gap.department.name : 'No Department',
+    },
+    {
+      key: 'signalCountLast30Days',
+      label: 'Signals (last 30 days)',
+      children: gap.signalCountLast30Days,
+    },
+    {
+      key: 'signalCount',
+      label: 'Total signals',
+      children: gap.signalCount,
+    },
+    {
+      key: 'lastSignalAt',
+      label: 'Last signal',
+      children: formatDateTime(gap.lastSignalAt),
+    },
+    {
+      key: 'createdAt',
+      label: 'Created',
+      children: formatDateTime(gap.createdAt),
+    },
+    {
+      key: 'assignee',
+      label: 'Assignee',
+      children: gap.assignee ? gap.assignee.name : '—',
+    },
+    {
+      key: 'dueDate',
+      label: 'Due date',
+      children: gap.dueDate ? (
+        <Flex gap="small" align="center" wrap>
+          <span>{formatDate(gap.dueDate)}</span>
+          {gap.overdue && <Badge variant={styles.overdue}>Overdue</Badge>}
+        </Flex>
+      ) : (
+        '—'
+      ),
+    },
+    ...(gap.closedAt
+      ? [{ key: 'closedAt', label: 'Closed at', children: formatDateTime(gap.closedAt) }]
+      : []),
+    ...(gap.closedBy ? [{ key: 'closedBy', label: 'Closed by', children: gap.closedBy }] : []),
+    ...(gap.link
+      ? [{ key: 'link', label: 'Link', children: <KnowledgeGapLinkValue link={gap.link} /> }]
+      : []),
+    ...(gap.reopenedAt
+      ? [{ key: 'reopenedAt', label: 'Last reopened', children: formatDateTime(gap.reopenedAt) }]
+      : []),
+    ...(gap.previousLink
+      ? [
+          {
+            key: 'previousLink',
+            label: 'Previous link',
+            children: <KnowledgeGapLinkValue link={gap.previousLink} />,
+          },
+        ]
+      : []),
+  ];
+}
+
+function ExampleItem({ example }: { example: KnowledgeGapExample }) {
+  const occurredAt = formatDateTime(example.occurredAt);
+  return (
+    <li className={styles.exampleItem}>
+      <Flex vertical gap="small">
+        <Flex gap="small" align="center" wrap>
+          <Badge>{EXAMPLE_KIND_LABELS[example.kind]}</Badge>
+          {example.kind === 'ISSUE' && example.issueKey && (
+            <Link to={paths.issueAssistDetail(example.issueKey)}>{example.issueKey}</Link>
+          )}
+          <Typography.Text type="secondary">{occurredAt}</Typography.Text>
+        </Flex>
+        <p className={styles.exampleText}>{example.text}</p>
+      </Flex>
+    </li>
+  );
+}
+
+function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
+  const { session, hasAnyRole } = useSession();
+  const [isAssignOpen, setAssignOpen] = useState(false);
+  const [isRenameOpen, setRenameOpen] = useState(false);
+  const [isCloseOpen, setCloseOpen] = useState(false);
+
+  const canManage = hasAnyRole(['PROJECT_MANAGER', 'KNOWLEDGE_MANAGER']);
+  const isAssignee = Boolean(session && gap.assignee?.id === session.user.id);
+  const isOpenTopic = gap.status === KnowledgeGapStatus.OPEN;
+  const canAssign = canManage && isOpenTopic;
+  const canRename = canManage;
+  const canClose = isOpenTopic && (canManage || isAssignee);
+  const hasActions = canAssign || canRename || canClose;
+
+  return (
+    <Flex vertical gap="large" className={styles.content}>
+      <Flex justify="space-between" align="start" gap="middle" wrap>
+        <Typography.Title level={2} className={styles.title}>
+          {gap.title}
+        </Typography.Title>
+        {hasActions && (
+          <Flex gap="small" wrap>
+            {canAssign && (
+              <Button type="primary" onClick={() => setAssignOpen(true)}>
+                Assign
+              </Button>
+            )}
+            {canRename && <Button onClick={() => setRenameOpen(true)}>Rename</Button>}
+            {canClose && (
+              <Button type={canAssign ? undefined : 'primary'} onClick={() => setCloseOpen(true)}>
+                Close
+              </Button>
+            )}
+          </Flex>
+        )}
+      </Flex>
+      <section aria-label="Details">
+        <SectionCard title="Details">
+          <Descriptions column={1} items={detailItems(gap)} />
+        </SectionCard>
+      </section>
+      {gap.examples.length > 0 && (
+        <SectionCard title="Examples">
+          <ul aria-label="Examples" className={styles.examples}>
+            {gap.examples.map((example, index) => (
+              <ExampleItem
+                key={`${example.kind}-${example.occurredAt}-${example.issueKey ?? ''}-${index}`}
+                example={example}
+              />
+            ))}
+          </ul>
+        </SectionCard>
+      )}
+      {canManage && (
+        <>
+          <AssignKnowledgeGapModal
+            gap={gap}
+            isOpen={isAssignOpen}
+            onClose={() => setAssignOpen(false)}
+          />
+          <RenameKnowledgeGapModal
+            gap={gap}
+            isOpen={isRenameOpen}
+            onClose={() => setRenameOpen(false)}
+          />
+        </>
+      )}
+      {(canManage || isAssignee) && (
+        <CloseKnowledgeGapModal
+          gap={gap}
+          isOpen={isCloseOpen}
+          onClose={() => setCloseOpen(false)}
+        />
+      )}
+    </Flex>
+  );
+}
+
+export function KnowledgeGapDetailPage() {
+  const { gapId = '' } = useParams();
+  const detail = useKnowledgeGapDetail(gapId);
+
+  let content: ReactNode;
+  if (!gapId) {
+    content = <EmptyState code="MSG04" />;
+  } else if (detail.isPending) {
+    content = <LoadingState />;
+  } else if (detail.isError) {
+    if (detail.error.status === 404) {
+      content = <EmptyState code="MSG04" />;
+    } else {
+      content = <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
+    }
+  } else {
+    content = <KnowledgeGapDetailContent gap={detail.data} />;
+  }
+
+  return (
+    <Flex vertical gap="large">
+      <Link to={paths.knowledgeGaps}>Back to Knowledge gaps</Link>
+      {content}
+    </Flex>
+  );
+}
+
+export default KnowledgeGapDetailPage;

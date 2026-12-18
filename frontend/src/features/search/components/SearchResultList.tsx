@@ -1,7 +1,7 @@
 import { Flex, Pagination } from 'antd';
 import type { ApiError, TicketSearchResult } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
-import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
+import { EmptyState, ErrorState, formatTotal, LoadingState } from '@/shared/ui';
 import { SearchResultCard } from './SearchResultCard';
 
 type SearchResultListProps = {
@@ -39,7 +39,7 @@ export function SearchResultList({
         total={total}
         onChange={onPageChange}
         showSizeChanger={false}
-        showTotal={(count) => `Total ${count} items`}
+        showTotal={formatTotal}
       />
     </Flex>
   );

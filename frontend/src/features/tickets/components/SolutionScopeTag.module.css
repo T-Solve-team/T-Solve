@@ -1,0 +1,28 @@
+.tag {
+  display: inline-block;
+  padding: 0 var(--ant-padding-xs);
+  border: 1px solid var(--ant-color-border);
+  border-radius: 999px;
+  font-size: var(--ant-font-size-sm);
+  line-height: var(--ant-line-height-sm);
+  background: var(--ant-color-fill-alter);
+  color: var(--ant-color-text);
+}
+
+.department {
+  background: var(--ant-color-info-bg);
+  border-color: var(--ant-color-info-border);
+  color: var(--ant-color-info);
+}
+
+.company {
+  background: var(--ant-color-success-bg);
+  border-color: var(--ant-color-success-border);
+  color: var(--ant-color-success);
+}
+
+.project {
+  background: var(--ant-color-warning-bg);
+  border-color: var(--ant-color-warning-border);
+  color: var(--ant-color-warning);
+}

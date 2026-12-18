@@ -1,0 +1,30 @@
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ant-margin-md);
+}
+
+.cell {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: var(--ant-padding-sm);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-bg-container);
+}
+
+.removed {
+  background: var(--ant-color-error-bg);
+  color: var(--ant-color-error-text);
+  text-decoration: line-through;
+}
+
+.added {
+  background: var(--ant-color-success-bg);
+  color: var(--ant-color-success-text);
+  text-decoration: none;
+}
+
+.select {
+  min-width: 160px;
+}

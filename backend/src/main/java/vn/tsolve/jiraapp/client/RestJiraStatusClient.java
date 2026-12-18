@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -28,11 +29,18 @@ public class RestJiraStatusClient implements JiraStatusClient {
     private final RestClient.Builder builder;
 
     public RestJiraStatusClient() {
-        this(RestJiraUserClient.clientBuilder(Duration.ofSeconds(10)));
+        this(clientBuilder());
     }
 
     RestJiraStatusClient(RestClient.Builder builder) {
         this.builder = builder;
+    }
+
+    private static RestClient.Builder clientBuilder() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(10));
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return RestClient.builder().requestFactory(factory);
     }
 
     @Override

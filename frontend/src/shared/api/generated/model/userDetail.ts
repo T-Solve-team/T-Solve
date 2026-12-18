@@ -12,7 +12,7 @@ import type { UserProject } from './userProject';
 
 export type UserDetail = UserAccount & {
   isCurrentUser: boolean;
-  /** Current Project memberships removed with Ticket Resolver; excludes retained Project Manager ownership and historical references. */
+  /** Projects with a MEMBER row while the Account holds TICKET_RESOLVER. */
   ticketResolverProjectIds: string[];
   projects: UserProject[];
   managedSpaces: SpaceRef[];

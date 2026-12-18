@@ -11,134 +11,344 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import { ProjectRole, ProjectStatus } from '../model';
+import {
+  ProjectRole,
+  ProjectState,
+  ProjectStatus,
+  SiteProjectState,
+  WaitingReasonCode,
+} from '../model';
 import type {
-  AddProjectMembersRequest,
-  CreateProjectRequest,
-  JiraProjectList,
-  JiraProjectRoleResponse,
-  JiraRolePeopleResponse,
-  MemberCandidateResponse,
-  Project,
-  ProjectConnectionTest,
-  ProjectConnectionTestRequest,
-  ProjectList,
-  ProjectManagerRef,
+  ActivateProjectRequest,
+  MyProjectRow,
   ProjectMemberResponse,
+  ProjectSettings,
+  ProjectSettingsRequest,
   ProjectSummaryResponse,
+  SiteProjectList,
+  SiteProjectRow,
 } from '../model';
 
-export const getTestProjectConnectionResponseMock = (
-  overrideResponse: Partial<Extract<ProjectConnectionTest, object>> = {},
-): ProjectConnectionTest => ({
-  jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  statuses: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
-    () => ({
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      done: faker.datatype.boolean(),
-    }),
-  ),
-  reconnect: faker.datatype.boolean(),
-  projectId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-  doneStatusIds: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
-    () => faker.string.alpha({ length: { min: 10, max: 20 } }),
-  ),
-  reviewRange: faker.number.int(),
-  ...overrideResponse,
-});
-
-export const getListJiraProjectsResponseMock = (
-  overrideResponse: Partial<Extract<JiraProjectList, object>> = {},
-): JiraProjectList => ({
+export const getListSiteProjectsResponseMock = (
+  overrideResponse: Partial<Extract<SiteProjectList, object>> = {},
+): SiteProjectList => ({
   projects: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
     () => ({
       jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      link: faker.helpers.arrayElement([
-        'AVAILABLE',
-        'REMOVED',
-        'THIS_DEPARTMENT',
-        'LINKED',
-      ] as const),
+      name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      categoryName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      state: faker.helpers.arrayElement(Object.values(SiteProjectState)),
+      notInJira: faker.datatype.boolean(),
+      projectId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      departmentName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      projectManagers: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      waitingReason: faker.helpers.arrayElement([
+        {
+          code: faker.helpers.arrayElement(Object.values(WaitingReasonCode)),
+          people: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            fullName: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+            departmentName: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+          })),
+        },
+        null,
+      ]),
     }),
   ),
   ...overrideResponse,
 });
 
-export const getCreateProjectResponseMock = (
-  overrideResponse: Partial<Extract<Project, object>> = {},
-): Project =>
+export const getActivateProjectResponseMock = (
+  overrideResponse: Partial<Extract<SiteProjectRow, object>> = {},
+): SiteProjectRow =>
   faker.helpers.arrayElement([
     {
-      projectId: faker.string.uuid(),
-      departmentId: faker.string.uuid(),
       jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      doneStatusIds: Array.from(
+      name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      categoryName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      state: faker.helpers.arrayElement(Object.values(SiteProjectState)),
+      notInJira: faker.datatype.boolean(),
+      projectId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      departmentName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      projectManagers: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-      reviewRange: faker.number.int(),
-      status: faker.helpers.arrayElement(Object.values(ProjectStatus)),
+      waitingReason: faker.helpers.arrayElement([
+        {
+          code: faker.helpers.arrayElement(Object.values(WaitingReasonCode)),
+          people: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            fullName: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+            departmentName: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+          })),
+        },
+        null,
+      ]),
       ...overrideResponse,
     },
     {
-      projectId: faker.string.uuid(),
-      departmentId: faker.string.uuid(),
       jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      doneStatusIds: Array.from(
+      name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      categoryName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      state: faker.helpers.arrayElement(Object.values(SiteProjectState)),
+      notInJira: faker.datatype.boolean(),
+      projectId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      departmentName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      projectManagers: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-      reviewRange: faker.number.int(),
-      status: faker.helpers.arrayElement(Object.values(ProjectStatus)),
+      waitingReason: faker.helpers.arrayElement([
+        {
+          code: faker.helpers.arrayElement(Object.values(WaitingReasonCode)),
+          people: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            fullName: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+            departmentName: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+          })),
+        },
+        null,
+      ]),
       ...overrideResponse,
     },
   ]);
 
-export const getListProjectsResponseProjectManagerRefMock = (
-  overrideResponse: Partial<ProjectManagerRef> = {},
-): ProjectManagerRef => ({
-  ...{
-    userId: faker.string.uuid(),
-    fullName: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  },
-  ...overrideResponse,
-});
-
-export const getListProjectsResponseMock = (
-  overrideResponse: Partial<Extract<ProjectList, object>> = {},
-): ProjectList => ({
-  department: {
-    departmentId: faker.string.uuid(),
-    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  },
-  projects: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
-    () => ({
-      projectId: faker.string.uuid(),
-      jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      projectManager: faker.helpers.arrayElement([
-        { ...getListProjectsResponseProjectManagerRefMock() },
-        null,
-      ]),
-      memberCount: faker.number.int({ min: 0 }),
-      status: faker.helpers.arrayElement(Object.values(ProjectStatus)),
-    }),
-  ),
-  ...overrideResponse,
-});
+export const getListMyProjectsResponseMock = (): MyProjectRow[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    projectId: faker.string.uuid(),
+    jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    departmentName: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    projectManagers: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    resolverCount: faker.number.int({ min: 0 }),
+    status: faker.helpers.arrayElement(Object.values(ProjectStatus)),
+    state: faker.helpers.arrayElement(Object.values(ProjectState)),
+    waitingReason: faker.helpers.arrayElement([
+      {
+        code: faker.helpers.arrayElement(Object.values(WaitingReasonCode)),
+        people: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+          () => ({
+            fullName: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+            departmentName: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+          }),
+        ),
+      },
+      null,
+    ]),
+  }));
 
 export const getGetProjectResponseMock = (
   overrideResponse: Partial<Extract<ProjectSummaryResponse, object>> = {},
 ): ProjectSummaryResponse => ({
   id: faker.string.uuid(),
   jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  departmentName: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  projectManagerName: faker.helpers.arrayElement([
+  jiraProjectName: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  status: faker.helpers.arrayElement(['ACTIVE', 'REMOVED'] as const),
+  departmentName: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  projectManagers: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+  status: faker.helpers.arrayElement(Object.values(ProjectStatus)),
+  state: faker.helpers.arrayElement(Object.values(ProjectState)),
+  waitingReason: faker.helpers.arrayElement([
+    {
+      code: faker.helpers.arrayElement(Object.values(WaitingReasonCode)),
+      people: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+        () => ({
+          fullName: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            null,
+          ]),
+          departmentName: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            null,
+          ]),
+        }),
+      ),
+    },
+    null,
+  ]),
+  ...overrideResponse,
+});
+
+export const getDeactivateProjectResponseMock = (
+  overrideResponse: Partial<Extract<SiteProjectRow, object>> = {},
+): SiteProjectRow => ({
+  jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  name: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+  categoryName: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  state: faker.helpers.arrayElement(Object.values(SiteProjectState)),
+  notInJira: faker.datatype.boolean(),
+  projectId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  departmentName: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  projectManagers: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+  waitingReason: faker.helpers.arrayElement([
+    {
+      code: faker.helpers.arrayElement(Object.values(WaitingReasonCode)),
+      people: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+        () => ({
+          fullName: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            null,
+          ]),
+          departmentName: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            null,
+          ]),
+        }),
+      ),
+    },
+    null,
+  ]),
+  ...overrideResponse,
+});
+
+export const getGetProjectSettingsResponseMock = (
+  overrideResponse: Partial<Extract<ProjectSettings, object>> = {},
+): ProjectSettings => ({
+  assistEnabled: faker.datatype.boolean(),
+  confidenceThreshold: faker.helpers.arrayElement([
+    faker.number.float({ fractionDigits: 2 }),
+    null,
+  ]),
+  autoClose: {
+    enabled: faker.datatype.boolean(),
+    reminderHours: faker.number.int({ min: 2, max: 40 }),
+    closeHours: faker.number.int({ min: 1, max: 40 }),
+  },
+  defaultResolverId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  needsUpdate: {
+    helpfulRate: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+      null,
+    ]),
+    minRatings: faker.helpers.arrayElement([faker.number.int({ min: 1, max: 100 }), null]),
+    wrongMarks: faker.helpers.arrayElement([faker.number.int({ min: 1, max: 100 }), null]),
+    wrongDays: faker.helpers.arrayElement([faker.number.int({ min: 1, max: 365 }), null]),
+  },
+  reviewRange: faker.number.int({ min: 1 }),
+  defaults: {
+    confidenceThreshold: faker.number.float({ fractionDigits: 2 }),
+    helpfulRate: faker.number.float({ fractionDigits: 2 }),
+    minRatings: faker.number.int(),
+    wrongMarks: faker.number.int(),
+    wrongDays: faker.number.int(),
+  },
+  ...overrideResponse,
+});
+
+export const getUpdateProjectSettingsResponseMock = (
+  overrideResponse: Partial<Extract<ProjectSettings, object>> = {},
+): ProjectSettings => ({
+  assistEnabled: faker.datatype.boolean(),
+  confidenceThreshold: faker.helpers.arrayElement([
+    faker.number.float({ fractionDigits: 2 }),
+    null,
+  ]),
+  autoClose: {
+    enabled: faker.datatype.boolean(),
+    reminderHours: faker.number.int({ min: 2, max: 40 }),
+    closeHours: faker.number.int({ min: 1, max: 40 }),
+  },
+  defaultResolverId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  needsUpdate: {
+    helpfulRate: faker.helpers.arrayElement([
+      faker.number.float({ min: 0, max: 1, fractionDigits: 2 }),
+      null,
+    ]),
+    minRatings: faker.helpers.arrayElement([faker.number.int({ min: 1, max: 100 }), null]),
+    wrongMarks: faker.helpers.arrayElement([faker.number.int({ min: 1, max: 100 }), null]),
+    wrongDays: faker.helpers.arrayElement([faker.number.int({ min: 1, max: 365 }), null]),
+  },
+  reviewRange: faker.number.int({ min: 1 }),
+  defaults: {
+    confidenceThreshold: faker.number.float({ fractionDigits: 2 }),
+    helpfulRate: faker.number.float({ fractionDigits: 2 }),
+    minRatings: faker.number.int(),
+    wrongMarks: faker.number.int(),
+    wrongDays: faker.number.int(),
+  },
   ...overrideResponse,
 });
 
@@ -154,113 +364,21 @@ export const getListProjectMembersResponseMock = (): ProjectMemberResponse[] =>
     dateAdded: faker.date.past().toISOString().slice(0, 19) + 'Z',
   }));
 
-export const getAddProjectMembersResponseMock = (): ProjectMemberResponse[] =>
-  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
-    userId: faker.string.uuid(),
-    fullName: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      null,
-    ]),
-    email: faker.internet.email(),
-    role: faker.helpers.arrayElement(Object.values(ProjectRole)),
-    dateAdded: faker.date.past().toISOString().slice(0, 19) + 'Z',
-  }));
-
-export const getRemoveProjectMemberResponseMock = (): ProjectMemberResponse[] =>
-  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
-    userId: faker.string.uuid(),
-    fullName: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      null,
-    ]),
-    email: faker.internet.email(),
-    role: faker.helpers.arrayElement(Object.values(ProjectRole)),
-    dateAdded: faker.date.past().toISOString().slice(0, 19) + 'Z',
-  }));
-
-export const getSearchProjectMemberCandidatesResponseMock = (): MemberCandidateResponse[] =>
-  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
-    userId: faker.string.uuid(),
-    fullName: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      null,
-    ]),
-    email: faker.internet.email(),
-  }));
-
-export const getListProjectJiraRolesResponseMock = (): JiraProjectRoleResponse[] =>
-  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
-    id: faker.number.int(),
-    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  }));
-
-export const getListProjectJiraRolePeopleResponseMock = (
-  overrideResponse: Partial<Extract<JiraRolePeopleResponse, object>> = {},
-): JiraRolePeopleResponse => ({
-  people: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
-    () => ({
-      jiraAccountId: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      displayName: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      status: faker.helpers.arrayElement([
-        'ADDABLE',
-        'NOT_LINKED',
-        'NOT_TICKET_RESOLVER',
-        'NOT_ACTIVE',
-        'ALREADY_MEMBER',
-      ] as const),
-      userId: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-      fullName: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        null,
-      ]),
-      email: faker.helpers.arrayElement([faker.internet.email(), undefined]),
-    }),
-  ),
-  groups: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-  ),
-  ...overrideResponse,
-});
-
-export const getTestProjectConnectionMockHandler = (
+export const getListSiteProjectsMockHandler = (
   overrideResponse?:
-    | ProjectConnectionTest
-    | ((
-        info: Parameters<HttpResponseResolver<PathParams, ProjectConnectionTestRequest>>[0],
-      ) => Promise<ProjectConnectionTest> | ProjectConnectionTest),
-  options?: RequestHandlerOptions,
-) => {
-  return http.post<PathParams, ProjectConnectionTestRequest>(
-    '*/api/v1/projects/connection-test',
-    async (info: Parameters<HttpResponseResolver<PathParams, ProjectConnectionTestRequest>>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getTestProjectConnectionResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getListJiraProjectsMockHandler = (
-  overrideResponse?:
-    | JiraProjectList
-    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<JiraProjectList> | JiraProjectList),
+    | SiteProjectList
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<SiteProjectList> | SiteProjectList),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    '*/api/v1/projects/jira-projects',
+    '*/api/v1/projects/site',
     async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === 'function'
             ? await overrideResponse(info)
             : overrideResponse
-          : getListJiraProjectsResponseMock(),
+          : getListSiteProjectsResponseMock(),
         { status: 200 },
       );
     },
@@ -268,23 +386,23 @@ export const getListJiraProjectsMockHandler = (
   );
 };
 
-export const getCreateProjectMockHandler = (
+export const getActivateProjectMockHandler = (
   overrideResponse?:
-    | Project
+    | SiteProjectRow
     | ((
-        info: Parameters<HttpResponseResolver<PathParams, CreateProjectRequest>>[0],
-      ) => Promise<Project> | Project),
+        info: Parameters<HttpResponseResolver<PathParams, ActivateProjectRequest>>[0],
+      ) => Promise<SiteProjectRow> | SiteProjectRow),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post<PathParams, CreateProjectRequest>(
-    '*/api/v1/projects',
-    async (info: Parameters<HttpResponseResolver<PathParams, CreateProjectRequest>>[0]) => {
+  return http.post<PathParams, ActivateProjectRequest>(
+    '*/api/v1/projects/activations',
+    async (info: Parameters<HttpResponseResolver<PathParams, ActivateProjectRequest>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === 'function'
             ? await overrideResponse(info)
             : overrideResponse
-          : getCreateProjectResponseMock(),
+          : getActivateProjectResponseMock(),
         { status: 200 },
       );
     },
@@ -292,10 +410,10 @@ export const getCreateProjectMockHandler = (
   );
 };
 
-export const getListProjectsMockHandler = (
+export const getListMyProjectsMockHandler = (
   overrideResponse?:
-    | ProjectList
-    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<ProjectList> | ProjectList),
+    | MyProjectRow[]
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<MyProjectRow[]> | MyProjectRow[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
@@ -306,7 +424,7 @@ export const getListProjectsMockHandler = (
           ? typeof overrideResponse === 'function'
             ? await overrideResponse(info)
             : overrideResponse
-          : getListProjectsResponseMock(),
+          : getListMyProjectsResponseMock(),
         { status: 200 },
       );
     },
@@ -338,6 +456,80 @@ export const getGetProjectMockHandler = (
   );
 };
 
+export const getDeactivateProjectMockHandler = (
+  overrideResponse?:
+    | SiteProjectRow
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string }>>[0],
+      ) => Promise<SiteProjectRow> | SiteProjectRow),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/deactivation',
+    async (info: Parameters<HttpResponseResolver<{ projectId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDeactivateProjectResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetProjectSettingsMockHandler = (
+  overrideResponse?:
+    | ProjectSettings
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string }>>[0],
+      ) => Promise<ProjectSettings> | ProjectSettings),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/settings',
+    async (info: Parameters<HttpResponseResolver<{ projectId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetProjectSettingsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateProjectSettingsMockHandler = (
+  overrideResponse?:
+    | ProjectSettings
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string }, ProjectSettingsRequest>>[0],
+      ) => Promise<ProjectSettings> | ProjectSettings),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put<{ projectId: string }, ProjectSettingsRequest>(
+    '*/api/v1/projects/:projectId/settings',
+    async (
+      info: Parameters<HttpResponseResolver<{ projectId: string }, ProjectSettingsRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateProjectSettingsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListProjectMembersMockHandler = (
   overrideResponse?:
     | ProjectMemberResponse[]
@@ -361,138 +553,13 @@ export const getListProjectMembersMockHandler = (
     options,
   );
 };
-
-export const getAddProjectMembersMockHandler = (
-  overrideResponse?:
-    | ProjectMemberResponse[]
-    | ((
-        info: Parameters<HttpResponseResolver<{ projectId: string }, AddProjectMembersRequest>>[0],
-      ) => Promise<ProjectMemberResponse[]> | ProjectMemberResponse[]),
-  options?: RequestHandlerOptions,
-) => {
-  return http.post<{ projectId: string }, AddProjectMembersRequest>(
-    '*/api/v1/projects/:projectId/members',
-    async (
-      info: Parameters<HttpResponseResolver<{ projectId: string }, AddProjectMembersRequest>>[0],
-    ) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getAddProjectMembersResponseMock(),
-        { status: 201 },
-      );
-    },
-    options,
-  );
-};
-
-export const getRemoveProjectMemberMockHandler = (
-  overrideResponse?:
-    | ProjectMemberResponse[]
-    | ((
-        info: Parameters<HttpResponseResolver<{ projectId: string; userId: string }>>[0],
-      ) => Promise<ProjectMemberResponse[]> | ProjectMemberResponse[]),
-  options?: RequestHandlerOptions,
-) => {
-  return http.delete<{ projectId: string; userId: string }>(
-    '*/api/v1/projects/:projectId/members/:userId',
-    async (info: Parameters<HttpResponseResolver<{ projectId: string; userId: string }>>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getRemoveProjectMemberResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getSearchProjectMemberCandidatesMockHandler = (
-  overrideResponse?:
-    | MemberCandidateResponse[]
-    | ((
-        info: Parameters<HttpResponseResolver<{ projectId: string }>>[0],
-      ) => Promise<MemberCandidateResponse[]> | MemberCandidateResponse[]),
-  options?: RequestHandlerOptions,
-) => {
-  return http.get<{ projectId: string }>(
-    '*/api/v1/projects/:projectId/member-candidates',
-    async (info: Parameters<HttpResponseResolver<{ projectId: string }>>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getSearchProjectMemberCandidatesResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getListProjectJiraRolesMockHandler = (
-  overrideResponse?:
-    | JiraProjectRoleResponse[]
-    | ((
-        info: Parameters<HttpResponseResolver<{ projectId: string }>>[0],
-      ) => Promise<JiraProjectRoleResponse[]> | JiraProjectRoleResponse[]),
-  options?: RequestHandlerOptions,
-) => {
-  return http.get<{ projectId: string }>(
-    '*/api/v1/projects/:projectId/jira-roles',
-    async (info: Parameters<HttpResponseResolver<{ projectId: string }>>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getListProjectJiraRolesResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getListProjectJiraRolePeopleMockHandler = (
-  overrideResponse?:
-    | JiraRolePeopleResponse
-    | ((
-        info: Parameters<HttpResponseResolver<{ projectId: string; roleId: string }>>[0],
-      ) => Promise<JiraRolePeopleResponse> | JiraRolePeopleResponse),
-  options?: RequestHandlerOptions,
-) => {
-  return http.get<{ projectId: string; roleId: string }>(
-    '*/api/v1/projects/:projectId/jira-roles/:roleId/people',
-    async (info: Parameters<HttpResponseResolver<{ projectId: string; roleId: string }>>[0]) => {
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getListProjectJiraRolePeopleResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
 export const getProjectsMock = () => [
-  getTestProjectConnectionMockHandler(),
-  getListJiraProjectsMockHandler(),
-  getCreateProjectMockHandler(),
-  getListProjectsMockHandler(),
+  getListSiteProjectsMockHandler(),
+  getActivateProjectMockHandler(),
+  getListMyProjectsMockHandler(),
   getGetProjectMockHandler(),
+  getDeactivateProjectMockHandler(),
+  getGetProjectSettingsMockHandler(),
+  getUpdateProjectSettingsMockHandler(),
   getListProjectMembersMockHandler(),
-  getAddProjectMembersMockHandler(),
-  getRemoveProjectMemberMockHandler(),
-  getSearchProjectMemberCandidatesMockHandler(),
-  getListProjectJiraRolesMockHandler(),
-  getListProjectJiraRolePeopleMockHandler(),
 ];

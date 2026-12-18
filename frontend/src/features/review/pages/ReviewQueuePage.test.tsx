@@ -12,7 +12,7 @@ import { getGetReviewQueueTicketIdsQueryOptions } from '@/shared/api';
 const clients = new Set<ReturnType<typeof renderApp>['queryClient']>();
 
 /** The Review Queue with the mock Project Manager; resolves once the first page is shown. */
-async function openQueue(path = '/review-queue') {
+async function openQueue(path = '/review') {
   const user = userEvent.setup();
   const view = renderApp(path, { role: 'PROJECT_MANAGER' });
   clients.add(view.queryClient);
@@ -74,7 +74,7 @@ describe('ReviewQueuePage', () => {
   // BUG-004: load the lazy page module once before the tests, so the first test's 5 s wait covers only the
   // render, not the module load as well (guideline 10 §6 forbids longer timeouts).
   beforeAll(async () => {
-    await import('./ReviewQueuePage');
+    await import('./ReviewPage');
   });
 
   it('AC-001.1 lists the pending tickets of my Projects, earliest review due date first, 20 per page (BUG-004)', async () => {
@@ -119,10 +119,15 @@ describe('ReviewQueuePage', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('AC-002.1 / AC-002.3 approves one ticket at once (no confirm) and shows MSG14', async () => {
+  it('AC-002.1 / AC-002.3 approves one ticket through the Approve dialog and shows MSG14', async () => {
     const { queryClient } = await openQueue();
     await clickControl(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
     await clickDecision('Approve');
+    await clickControl(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /^(?:loading\s+)?OK$/,
+      }),
+    );
     await settleDecision(queryClient);
     expect(await screen.findByText(msg('MSG14', { count: 1 }))).toBeInTheDocument();
     await waitFor(() =>

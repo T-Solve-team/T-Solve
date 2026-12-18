@@ -3,6 +3,8 @@ package vn.tsolve.workspace.service.impl;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
+import java.time.DayOfWeek;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,11 +22,14 @@ import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.workspace.WorkingHoursSettings;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.workspace.dto.JiraAppToken;
+import vn.tsolve.workspace.dto.WorkingHoursDto;
 import vn.tsolve.workspace.dto.WorkspaceInfoMapper;
 import vn.tsolve.workspace.dto.WorkspaceInfoResponse;
 import vn.tsolve.workspace.entity.WorkspaceInfo;
+import vn.tsolve.workspace.hours.WorkingHoursRule;
 import vn.tsolve.workspace.repository.WorkspaceInfoRepository;
 import vn.tsolve.workspace.service.JiraAppTokenService;
 import vn.tsolve.workspace.service.WorkspaceService;
@@ -71,6 +76,8 @@ public class WorkspaceServiceImpl implements WorkspaceService {
         // AC-005.15: serviceAccountEmail and serviceAccountToken are ignored (KAN-349: no customer credential).
         String companyName = field(input, "companyName", "Company name", 100).strip();
         String rawSite = field(input, "jiraSiteUrl", "Jira site address", 200);
+        // AC-016.2, AC-016.8: checked with the other fields, before the site rule and the cloud id read.
+        WorkingHoursSettings workingHours = WorkingHoursRule.read(input).orElse(WorkingHoursSettings.DEFAULT);
         String site = JiraSiteRule.normalise(rawSite).orElseThrow(() -> error("jiraSiteUrl", "MSG61", Map.of()));
         UUID workspaceId = scope.currentWorkspaceId();
         if (repository.count() != 0) {
@@ -95,7 +102,7 @@ public class WorkspaceServiceImpl implements WorkspaceService {
                 log.warn("Jira tenant information could not be read during Workspace setup");
                 throw error("jiraSiteUrl", "MSG61", Map.of());
             }
-            WorkspaceInfo workspace = new WorkspaceInfo(workspaceId, companyName, site, cloudId);
+            WorkspaceInfo workspace = new WorkspaceInfo(workspaceId, companyName, site, cloudId, workingHours);
             try {
                 // Assigned ids make JpaRepository.save merge: a concurrent Setup could overwrite the winner.
                 // Persist is insert-only; flush brings the unique violation inside this error boundary.
@@ -111,7 +118,7 @@ public class WorkspaceServiceImpl implements WorkspaceService {
                     AuditAction.TRACKER_CONFIGURATION_CHANGE,
                     "WORKSPACE",
                     workspaceId,
-                    Map.of("companyName", companyName, "jiraSiteUrl", site));
+                    Map.of("companyName", companyName, "jiraSiteUrl", site, "workingHours", audited(workingHours)));
             return response(workspace);
         });
     }
@@ -131,18 +138,25 @@ public class WorkspaceServiceImpl implements WorkspaceService {
         }
         // AC-007.7: jiraSiteUrl, serviceAccountEmail and serviceAccountToken are ignored; AC-007.6: no Jira call.
         String companyName = field(input, "companyName", "Company name", 100).strip();
+        // AC-016.9: absent Working hours keep the stored ones. AC-016.13: storing them calls nothing outside.
+        Optional<WorkingHoursSettings> workingHours = WorkingHoursRule.read(input);
         UUID workspaceId = scope.currentWorkspaceId();
         WorkspaceInfo stored =
                 repository.findById(workspaceId).orElseThrow(() -> new NotFoundException("MSG60", Map.of()));
         String oldCompanyName = stored.getCompanyName();
+        WorkingHoursSettings oldWorkingHours = stored.workingHours();
         stored.rename(companyName);
+        workingHours.ifPresent(stored::changeWorkingHours);
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("companyName", Map.of("old", oldCompanyName, "new", companyName));
+        // AC-007.8, AC-016.12: the old and new Working hours only when they changed.
+        workingHours
+                .filter(changed -> !changed.equals(oldWorkingHours))
+                .ifPresent(changed ->
+                        details.put("workingHours", Map.of("old", audited(oldWorkingHours), "new", audited(changed))));
         return transaction.execute(status -> {
             WorkspaceInfo saved = repository.save(stored);
-            audit.record(
-                    AuditAction.TRACKER_CONFIGURATION_CHANGE,
-                    "WORKSPACE",
-                    workspaceId,
-                    Map.of("companyName", Map.of("old", oldCompanyName, "new", companyName)));
+            audit.record(AuditAction.TRACKER_CONFIGURATION_CHANGE, "WORKSPACE", workspaceId, details);
             return response(saved);
         });
     }
@@ -154,6 +168,16 @@ public class WorkspaceServiceImpl implements WorkspaceService {
                 workspace,
                 token.isPresent(),
                 token.map(JiraAppToken::receivedAt).orElse(null));
+    }
+
+    // WH9: the audit holds the Working hours as strings, weekdays Monday first.
+    private static Map<String, Object> audited(WorkingHoursSettings workingHours) {
+        WorkingHoursDto shown = WorkingHoursDto.of(workingHours);
+        return Map.of(
+                "start", shown.start(),
+                "end", shown.end(),
+                "weekdays", shown.weekdays().stream().map(DayOfWeek::name).toList(),
+                "timeZone", shown.timeZone());
     }
 
     private static String field(JsonNode input, String field, String label, Integer maxLength) {

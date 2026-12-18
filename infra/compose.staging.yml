@@ -21,11 +21,23 @@ x-backend-env: &backend-env
     - ${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}
 
 # The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
-# client and the provisioner client). `environment:` wins over `env_file:`, so blank them here. Blank
-# KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* only keep Keycloak provisioning off, which this stack does not use.
-x-no-unrelated-secrets: &no-unrelated-secrets
+# client, the provisioner client, Grafana, Garage and the Postgres monitoring role). `environment:` wins over
+# `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* keep Keycloak provisioning off in the
+# long-running processes; only the one-off `ops` service gets them, to set up a company's sign-in.
+x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
   POSTGRES_PASSWORD: ""
   KEYCLOAK_DB_PASSWORD: ""
+  GRAFANA_ADMIN_PASSWORD: ""
+  GRAFANA_ALERT_WEBHOOK_URL: ""
+  GRAFANA_OIDC_CLIENT_SECRET: ""
+  GARAGE_RPC_SECRET: ""
+  GARAGE_ADMIN_TOKEN: ""
+  GARAGE_METRICS_TOKEN: ""
+  PG_MONITOR_USER: ""
+  PG_MONITOR_PASSWORD: ""
+
+x-no-unrelated-secrets: &no-unrelated-secrets
+  <<: *no-unrelated-secrets-ops
   GOOGLE_CLIENT_ID: ""
   GOOGLE_CLIENT_SECRET: ""
   KEYCLOAK_ADMIN_CLIENT_SECRET: ""
@@ -66,8 +78,8 @@ services:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     mem_limit: ${DB_MEM_LIMIT:-2g}
-    # Superuser is `postgres`; the app, Keycloak and Jobs databases and users are created by the init script,
-    # which runs ONLY when the data volume is empty (see infra/README.md).
+    # Superuser is `postgres`; the owner role and the app, Keycloak, Jobs, Registry and template databases are
+    # created by infra/postgres/init/10-tsolve-dbs.sh (on an empty volume here, and on every `up` via `db-init`).
     command:
       - postgres
       - -c
@@ -84,6 +96,10 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:?set DB_MIGRATION_USER in the env file}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?set DB_MIGRATION_PASSWORD in the env file}
       DB_NAME: ${DB_NAME:?set DB_NAME in the env file}
       DB_USER: ${DB_USER:?set DB_USER in the env file}
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the env file}
@@ -96,22 +112,60 @@ services:
       REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_staging_registry}
       REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER in the env file}
       REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in the env file}
+      # Optional: the init script creates the monitoring role only when PG_MONITOR_USER and PG_MONITOR_PASSWORD are
+      # both set (infra/README.md section 13)
+      PG_MONITOR_USER: ${PG_MONITOR_USER:-}
+      PG_MONITOR_PASSWORD: ${PG_MONITOR_PASSWORD:-}
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     networks: [tsolve]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ${DB_NAME:-tsolve}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 3s
       retries: 20
       start_period: 10s
     logging: *logging
 
+  # Idempotent PostgreSQL bootstrap: runs on every `compose up` (empty or existing volume), creating missing
+  # roles, databases, template, extensions and CONNECT revokes without altering existing passwords.
+  db-init:
+    image: pgvector/pgvector:pg16
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:?set DB_MIGRATION_USER in the env file}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?set DB_MIGRATION_PASSWORD in the env file}
+      DB_NAME: ${DB_NAME:?set DB_NAME in the env file}
+      DB_USER: ${DB_USER:?set DB_USER in the env file}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the env file}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in the env file}
+      JOBS_DB_NAME: ${JOBS_DB_NAME:-tsolve_staging_jobs}
+      JOBS_DB_USER: ${JOBS_DB_USER:?set JOBS_DB_USER in the env file}
+      JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?set JOBS_DB_PASSWORD in the env file}
+      REGISTRY_DB_NAME: ${REGISTRY_DB_NAME:-tsolve_staging_registry}
+      REGISTRY_DB_USER: ${REGISTRY_DB_USER:?set REGISTRY_DB_USER in the env file}
+      REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in the env file}
+      PG_MONITOR_USER: ${PG_MONITOR_USER:-}
+      PG_MONITOR_PASSWORD: ${PG_MONITOR_PASSWORD:-}
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    entrypoint: ["sh", "/docker-entrypoint-initdb.d/10-tsolve-dbs.sh"]
+    networks: [tsolve]
+    logging: *logging
+
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
     mem_limit: ${REDIS_MEM_LIMIT:-192m}
+    cpus: ${REDIS_CPUS:-1}
     # The password is read from the container environment, so it is not in `docker inspect` args or `ps`.
     command:
       - sh
@@ -130,6 +184,49 @@ services:
       retries: 10
     logging: *logging
 
+  # S3-compatible file storage, one node, no published port. Its two volumes are external: a missing one stops `up`
+  # instead of starting an empty store (a new server creates them first, infra/README.md).
+  garage:
+    image: dxflrs/garage:v2.5.0
+    restart: unless-stopped
+    mem_limit: ${GARAGE_MEM_LIMIT:-256m}
+    cpus: ${GARAGE_CPUS:-1}
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?set GARAGE_RPC_SECRET in the env file}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN in the env file}
+      GARAGE_METRICS_TOKEN: ${GARAGE_METRICS_TOKEN:?set GARAGE_METRICS_TOKEN in the env file}
+    volumes:
+      - ./garage/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    networks: [tsolve]
+    healthcheck:
+      # The image holds only the /garage binary
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    logging: *logging
+
+  # One-shot on every `up`: node layout, private bucket and the bucket-limited access key; changes only what differs.
+  garage-init:
+    image: curlimages/curl:8.11.1
+    depends_on:
+      garage:
+        condition: service_healthy
+    environment:
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set GARAGE_ADMIN_TOKEN in the env file}
+      GARAGE_CAPACITY: ${GARAGE_CAPACITY:-1G}
+      FILE_STORAGE_ACCESS_KEY: ${FILE_STORAGE_ACCESS_KEY:?set FILE_STORAGE_ACCESS_KEY in the env file}
+      FILE_STORAGE_SECRET_KEY: ${FILE_STORAGE_SECRET_KEY:?set FILE_STORAGE_SECRET_KEY in the env file}
+      FILE_STORAGE_BUCKET: ${FILE_STORAGE_BUCKET:?set FILE_STORAGE_BUCKET in the env file}
+    volumes:
+      - ./scripts/garage-init.sh:/garage-init.sh:ro
+    entrypoint: ["sh", "/garage-init.sh"]
+    networks: [tsolve]
+    logging: *logging
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.7
     restart: unless-stopped
@@ -138,6 +235,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://db:5432/${KEYCLOAK_DB_NAME:-keycloak}
@@ -163,6 +262,7 @@ services:
       KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:?set KEYCLOAK_WEB_CLIENT_SECRET in the env file}
       KEYCLOAK_CONSOLE_CLIENT_SECRET: ${KEYCLOAK_CONSOLE_CLIENT_SECRET:?set KEYCLOAK_CONSOLE_CLIENT_SECRET in the env file}
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set KEYCLOAK_ADMIN_CLIENT_SECRET in the env file}
+      GRAFANA_OIDC_CLIENT_SECRET: ${GRAFANA_OIDC_CLIENT_SECRET:?set GRAFANA_OIDC_CLIENT_SECRET in the env file}
     ports:
       # Loopback only: reach the Admin Console with `ssh -L 8081:127.0.0.1:8081 <vps>`. Caddy blocks /admin.
       - "127.0.0.1:8081:8080"
@@ -198,6 +298,8 @@ services:
       TSOLVE_WORKER_OUTBOX_ENABLED: "true"
       # The web process also queues the suggestion job in JobRunr; the worker runs it in the Workspace (BUG-342).
       TSOLVE_WORKER_WEB_JOBS_ENABLED: "true"
+      # The Console's link to Grafana's "Tenant load" dashboard; {siteName} is replaced by the backend.
+      GRAFANA_TENANT_DASHBOARD_URL: "${GRAFANA_TENANT_DASHBOARD_URL:-https://grafana.${TSOLVE_DOMAIN}/d/tenant-load?var-workspace={siteName}}"
       DB_HOST: db
       DB_PORT: "5432"
       # Tenant routing: the server of the Workspace databases, and the pool size per Workspace
@@ -211,8 +313,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
+      garage-init:
+        condition: service_completed_successfully
       keycloak:
         condition: service_healthy
       caddy:
@@ -250,6 +356,10 @@ services:
       SERVER_PORT: "8080"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
     depends_on:
+      db-init:
+        condition: service_completed_successfully
+      garage-init:
+        condition: service_completed_successfully
       backend:
         condition: service_healthy
     networks: [tsolve]
@@ -259,6 +369,33 @@ services:
       timeout: 5s
       retries: 18
       start_period: 60s
+    logging: *logging
+
+  # One-off Workspace operations (create, suspend, reactivate): run through infra/ops/workspace.sh, never by `up` or CD.
+  # It uses the image CD built for the backend.
+  ops:
+    profiles: ["ops"]
+    image: tsolve-backend:staging
+    mem_limit: 1g
+    <<: *backend-env
+    environment:
+      SPRING_PROFILES_ACTIVE: ops
+      <<: *no-unrelated-secrets-ops
+      # Caddy answers 404 to /admin on login.<domain>, so the Admin API is called on the stack network
+      KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8080
+      REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
+      CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
+      DB_HOST: db
+      DB_PORT: "5432"
+      TENANT_DB_HOST: db
+      TENANT_DB_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      SERVER_PORT: "8080"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+    networks: [tsolve]
+    healthcheck:
+      disable: true
     logging: *logging
 
   web:
@@ -306,7 +443,13 @@ services:
       GPU_SSH_PORT: ${GPU_SSH_PORT:-22}
       GPU_SSH_USER: ${GPU_SSH_USER:-}
     volumes:
-      - ${GPU_TUNNEL_DIR:-/srv/tsolve/staging/gpu-tunnel}:/root/.ssh:ro
+      # Long syntax: Compose < 2.40 cannot split "${VAR:-/path}:/target" without interpolation (CI's config --no-interpolate).
+      - type: bind
+        source: ${GPU_TUNNEL_DIR:-/srv/tsolve/staging/gpu-tunnel}
+        target: /root/.ssh
+        read_only: true
+        bind:
+          create_host_path: true # as the short syntax did
     entrypoint: ["sh", "-ec"]
     # ponytail: openssh-client is installed on each start (needs the package mirror); bake an image if that bites.
     # StrictHostKeyChecking=yes: the GPU server's key must already be in known_hosts, so a swapped host is refused.
@@ -359,3 +502,9 @@ volumes:
   ollama-data:
   caddy-data:
   caddy-config:
+  garage-meta:
+    external: true
+    name: tsolve-staging_garage-meta
+  garage-data:
+    external: true
+    name: tsolve-staging_garage-data

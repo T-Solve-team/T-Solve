@@ -19,6 +19,10 @@ the request belongs to; **discovery** = finding that database from the request (
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-14 | STORY-011, STORY-016, STORY-017, STORY-019 | Two answer links instead of three: TR3, AC-016.1 and AC-017.2 use SOLVED and NOT_SOLVED (was NEED_PERSON); the REOPEN link is gone, so AC-019.1, AC-019.4 and AC-019.5 are removed and AC-019.2 states the reopen in Jira in full; TR6 follows. AC-017.3: the page records the answer when it opens; only Not solved then asks for an optional one-line reason, Solved just thanks the Reporter. New AC-011.12: the job stores the Reporter's Jira email (null when Jira hides it). Interface Contracts: the two public answer endpoints, `IssueClosedEvent`, `IssueReopenedEvent`, `ReportedIssues`, `IssueStatusChanges` and the new `SuggestionSearch.suggest` overload are listed | WP-18 (KAN-517) planning, user decisions 14/12: the Reporter only says whether it worked; reopening is Jira's own business and T-Solve only records it; one click records the answer (the page itself calls the API, so a Smart Link preview, which runs no script, records nothing); triage (TP2, T7) needs the Reporter's email; ticket-repository (Minh) and triage (Hải Anh) need the event shapes written down |
+| 2026-12-09 | STORY-021 | Interface Contracts: new web endpoint `PUT /api/v1/issue-assist/{issueKey}/resolver` (`{resolverId}`, 204, session) through which a Project Manager reassigns the Resolver (AC-021.3, AC-021.4). No criterion changed | AC-021.3 had no entry point in "Exposed by this module" (jira-app spec: reassigning is on the web). KAN-544 plan OD9, user decision 09/12 |
+| 2026-12-08 | STORY-003, STORY-011, STORY-015, STORY-016, STORY-020, new STORY-022 | AC-003.1 and AC-011.8: an issue with the label `tsolve-asked` is recorded and triaged like any other (`askedBefore` true), and gets no Automatic comment (AC-020.2 too). AC-016.2: every Complex Issue is handed to a Resolver except reason ASSIST_OFF; ASKED_BEFORE gives HANDED_TO_PERSON. AC-015.1 and `TrackerProjectRef` carry the Jira project category. New STORY-022 (AC-022.1–022.3): `TrackerIssueHistory` for dashboard-audit | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A5, N1, B2, B7; fixes F5, F-B). The brief runs duplicate detection for every new Issue and sends every Complex Issue to a Resolver; AC-016.2 handed over only two reasons, so low-Confidence Issues, those with an open duplicate included, reached nobody. Recommended options taken (user, 08/12: fix them all) |
+| 2026-12-05 | STORY-010, 011, 012, 016..021 | Issue Assist redesign (brief `02-discovery/issue-assist-redesign.md`, ADR-0005): decisions TR1–TR9. AC-010.1/010.2 replaced by the answer page (STORY-017); AC-011.4 also stores the Confidence, classification and Possible duplicate; AC-012.1 posts only for a Simple issue, with the three answer links and the Jira issue property mark; new STORY-016 (Automatic comment), 017 (answer page), 018 (reminder and Closed for no response), 019 (reopen), 020 (Possible duplicate actions), 021 (Resolver hand-over, reassign, outcome and timeline). The 21/10 rule "no reminder comment" is replaced | User decisions 05/12 (grill Q1–Q44): at most two automatic comments (the Automatic comment and one reminder, Q43 option 2); T-Solve sets the Jira assignee when it hands an Issue to a Resolver and when a Project Manager reassigns it (Q44 option 2); closing, the Duplicate link, the comments and the assignee are Issue Assist actions, not write-back |
 | 2026-12-01 | STORY-003, STORY-011 | AC-011.8 changed: an issue with the label `tsolve-asked` (Jira App Ask T-Solve) gets no suggestion result, no suggestion job and no MSG80 comment; `tsolve-chatbot` and other issues are unchanged. AC-003.1 names the exception | KAN-497 (user, 2026-12-01): the AI must not comment on an issue created from Ask T-Solve; follow-up of jira-app spec (tracker AC-011.8 change). The issue is not shown on triage screen 10.1 (user chose to store nothing) |
 | 2026-12-01 | STORY-015 | New STORY-015 (AC-015.1 to AC-015.6): read the projects the Workspace's Jira App can see for the Project module's Add project list; new `TrackerProjectService.listProjects()` and `TicketTrackerClient.searchProjects` | project-integration KAN-495 (user, 2026-12-01): Add project picks from the site's project list |
 | 2026-10-21 | STORY-001..010 | Initial spec | — |
@@ -40,6 +44,20 @@ the request belongs to; **discovery** = finding that database from the request (
 | 2026-11-18 | STORY-011 | KAN-370 (BUG-342): AC-011.9 runs in-process only while web jobs are also off; new AC-011.10 (a web process with web jobs enabled queues the suggestion job on the Jobs database for the worker process, in the request's Workspace or the single Active Workspace of the configured list) and AC-011.11 (no single Workspace or a queue failure: no job, a warning, still 202). Out of Scope follows | On staging the in-process job runs with no Workspace bound and the MSG80 comment is never posted (DP-121, 17/11); the Jira App webhook binds no Workspace either. User chose to queue for the worker like the review email (KAN-366, 368, 369), which also gives the retries of AC-011.6 (user, 2026-11-18) |
 | 2026-11-27 | STORY-003, 011 | KAN-467 (BUG-403): new AC-003.9 (an "issue created" event from a site with no Workspace, or in a process with no Workspace catalog, answers 202, stores nothing and queues no job); Non-Functional 8 and Out of Scope: the tracker binds the Workspace of the FIT's `cloudId` for that webhook (the configured dev Workspace stand-in is dropped); note on AC-011.10 | The webhook bound no Workspace, so it did not reach the site's tenant database; decision 1A (Hiếu): the tracker binds it, as "issue updated" does |
 | 2026-11-27 | STORY-014 | New STORY-014 (AC-014.1 to AC-014.3): read an issue's comments as plain text for the AI Solution draft; new `TrackerIssueService.comments` and `TicketTrackerClient.comments`. | User decision 2026-11-27 (KAN-474): when an issue moves to Done, AI fills the whole Solution form from the issue title, description and comment conversation, and leaves empty what it cannot tell; the job runs in the background so nobody waits for it. |
+
+## Decisions (Issue Assist redesign, 05/12/2026)
+
+| Id | Decision |
+|----|----------|
+| TR1 | The tracker posts on an Issue only when triage classifies it SIMPLE (triage AC-007.1). It stores the Confidence, the classification and its reason, and the Possible duplicate in the issue's suggestion result. |
+| TR2 | **At most two automatic comments per Issue**: the Automatic comment (MSG80 with the answer links) and one reminder comment at X working hours. Each one posted is recorded in the Jira issue property `tsolve.assist` (`{commented, reminded}`), which the tracker reads before posting, so a restored database or a rerun never posts again. |
+| TR3 | **Answer links**: two single-use tokens per Issue — SOLVED and NOT_SOLVED — random (≥ 128 bits), stored only as a SHA-256 hash, scoped to the issue's suggestion result. They open the public answer page `/answer/{token}` on the Workspace site without sign-in; the page records the answer as it opens (user decision 14/12). A used or expired token shows the page with the earlier answer and records nothing. Both expire when either is used or when the Issue closes. |
+| TR4 | **Countdown** (per Project, port `AutoCloseSettings` from `project-integration`: on/off, default off; X default 8, Y default 16 working hours; X ≥ 2, X + Y ≤ 40). Working hours come from `workspace` (port `WorkingHours`). At X after the Automatic comment the tracker posts the reminder; at Y after the reminder it closes the Issue through a transition to the Done status category as Closed for no response. Each step first reads the Issue from Jira. |
+| TR5 | **No countdown, or countdown stopped,** when: the priority is High or Highest (urgent), a Resolver has been assigned by a person or has commented, the Reporter has commented or answered, or the Issue is no longer open in Jira. The countdown pauses while the Workspace is Suspended or its Jira connection is lost, and resumes with the remaining working time. |
+| TR6 | **Reopen** is done in Jira, never by T-Solve (user decision 14/12). When an Issue T-Solve closed moves out of the Done category in Jira within Z = `TRACKER_REOPEN_DAYS` (default 7) calendar days of the close, the tracker records it, hands it to a Resolver and publishes "issue reopened". It counts as a wrong suggestion only when the Reporter had answered SOLVED. |
+| TR7 | **Hand-over to a Resolver** (Q44 option 2): T-Solve sets the Jira assignee with the Jira App. The Resolver is the current assignee; when there is none, the Project's default Resolver (port `ProjectResolvers` from `project-integration`); with no default, the Issue stays unassigned and every Resolver of the Project is told. A Project Manager's reassign sets the Jira assignee too. |
+| TR8 | **Outcome and timeline**: the tracker keeps one outcome per Issue (WAITING_FOR_REPORTER, SOLVED_AUTOMATICALLY, CLOSED_NO_RESPONSE, HANDED_TO_PERSON, REOPENED, NO_SUGGESTION) and a timeline of events (table `issue_assist_event`), read by triage through `IssueOutcomes`. People are told through the `notification` module's port (a log stand-in until it exists). |
+| TR9 | **Jira Service Management**: on a service project the Automatic and reminder comments are customer-visible (comment property `sd.public.comment` = `{"internal": false}`). |
 
 ## Requirements
 
@@ -91,7 +109,7 @@ the request belongs to; **discovery** = finding that database from the request (
 ### STORY-003: Receive "issue created" events
 - As the Jira App, I want my "issue created" events accepted within Forge's 5-second limit so that Forge does not retry them and every new issue of a T-Solve Project is known to T-Solve.
 - Acceptance:
-  - AC-003.1: WHEN an "issue created" event arrives whose `issue.fields.project.key` is the Jira project key of an ACTIVE T-Solve Project and the issue has no label `tsolve-asked` (AC-011.8), THE tracker SHALL store a suggestion result with that Project, the issue key, no sources, no suggested solution and no reporter answer, and respond 202.
+  - AC-003.1: WHEN an "issue created" event arrives whose `issue.fields.project.key` is the Jira project key of an ACTIVE T-Solve Project, THE tracker SHALL store a suggestion result with that Project, the issue key, no sources, no suggested solution and no reporter answer, and respond 202.
   - AC-003.4: IF a suggestion result for the event's issue key already exists (Forge delivered the event again), THEN THE tracker SHALL respond 202 without storing a second one or changing the existing one.
   - AC-003.6: IF the event body is not a valid "issue created" event (no issue key, an issue key longer than 50 characters, or no `issue.fields.project.key`), THEN THE tracker SHALL respond 400 with the team's validation message code (missing field MSG01, too long MSG02, unreadable body MSG06) and store nothing.
   - AC-003.8: IF the event's project key is not the Jira project key of an ACTIVE T-Solve Project, THEN THE tracker SHALL respond 202 and store nothing.
@@ -119,8 +137,8 @@ the request belongs to; **discovery** = finding that database from the request (
 ### STORY-010: Answer the suggestion as the reporter
 - As a reporter, I want to say whether the T-Solve suggestion solved my problem without signing in to T-Solve.
 - Acceptance:
-  - AC-010.1: WHILE the issue's suggestion result has a suggested solution (the MSG80 comment) and no reporter answer, and the principal is the issue's reporter, THE tracker SHALL include the MSG81 question in the panel data, even if the principal is not linked to a T-Solve user.
-  - AC-010.2: WHEN the reporter answers Yes or No, THE tracker SHALL store the answer and its time in the issue's suggestion result and return MSG82 for Yes or MSG83 for No.
+  - AC-010.1 (replaced 2026-12-05 by STORY-017, the answer page): WHILE the issue's suggestion result has a suggested solution (the MSG80 comment) and no reporter answer, and the principal is the issue's reporter, THE tracker SHALL include the MSG81 question in the panel data, even if the principal is not linked to a T-Solve user.
+  - AC-010.2 (replaced 2026-12-05 by STORY-017): WHEN the reporter answers Yes or No, THE tracker SHALL store the answer and its time in the issue's suggestion result and return MSG82 for Yes or MSG83 for No.
   - AC-010.3: IF the principal is not the issue's reporter, THEN THE tracker SHALL respond 403 with MSG08 and not record an answer.
   - AC-010.4: IF the issue has no suggestion result with a suggested solution, or it was already answered, THEN THE tracker SHALL respond 409 with MSG06 and not record an answer.
 
@@ -130,23 +148,24 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-011.1: WHEN the tracker stores a new suggestion result (AC-003.1), THE tracker SHALL store the issue's summary and description as plain text in it, enqueue exactly one suggestion job that carries only a reference to that suggestion result, after the row is committed, and respond 202 without waiting for the job.
   - AC-011.2: IF the event is for an issue already recorded (AC-003.4) or for a project that is not an ACTIVE Project's (AC-003.8), THEN THE tracker SHALL enqueue no suggestion job.
   - AC-011.3: WHEN a suggestion job runs, THE tracker SHALL ask search for a suggestion with the job's Project, summary and description.
-  - AC-011.4: WHEN search returns a suggestion, THE tracker SHALL store its sources and its suggested solution in the issue's suggestion result and change no other field.
+  - AC-011.4: WHEN search returns a suggestion, THE tracker SHALL store its sources, its suggested solution, the Confidence, the classification and its reason, and the Possible duplicate (key and similarity) in the issue's suggestion result and change no other field except the Reporter's email of AC-011.12 (TR1).
   - AC-011.5: WHEN search returns no suggestion, THE tracker SHALL leave the issue's suggestion result with no sources and no suggested solution.
   - AC-011.6: IF search fails or does not answer, or the suggestion result cannot be read or stored, THEN THE suggestion job SHALL fail so that the job runner retries it, leave the issue's suggestion result unchanged, and log only the issue key and the error type.
   - AC-011.7: IF the issue's suggestion result no longer exists or already has a suggested solution when the job runs, THEN THE tracker SHALL not ask search and SHALL change no suggestion field; a stored suggestion whose comment is still missing is posted (AC-012.3).
-  - AC-011.8: IF the new issue has the label `tsolve-asked` (created from the Jira App's Ask T-Solve page, whose user already asked T-Solve), THEN THE tracker SHALL respond 202, store no suggestion result and enqueue no suggestion job, so no MSG80 comment is posted, and log only the issue key. An issue with the label `tsolve-chatbot` (created by the web app Chatbot) or any other label is recorded and suggested like any other issue (GBR-40).
+  - AC-011.8: IF the new issue has the label `tsolve-asked` (created from the Jira App's Ask T-Solve page, whose user already asked T-Solve), THEN THE tracker SHALL store its suggestion result and run its suggestion job like any other issue, record the label in the suggestion result and pass `askedBefore` true to `SuggestionSearch.suggest` (triage AC-007.10), so that duplicate detection and the Knowledge gap signal still run, and SHALL post no Automatic comment for it (AC-016.2). An issue with the label `tsolve-chatbot` (created by the web app Chatbot) or any other label is recorded and suggested like any other issue (GBR-40).
   - AC-011.9: WHERE neither the `worker` job runner nor web jobs are enabled, THE tracker SHALL run the suggestion job in its own process instead, without retries, and still respond 202 without waiting for it.
   - AC-011.10: WHERE web jobs are enabled and the `worker` job runner is not, THE tracker SHALL queue the suggestion job on the Jobs database for the worker process to run, in the request's Workspace or else the single Active Workspace of the configured list, run no job itself, and still respond 202 without waiting for it.
     Note: an "issue created" event reaches the queue only with its site's Workspace bound (AC-003.9, as the "issue
     updated" webhook binds its own), so for it the configured-list alternative here and the "no single Workspace" case
     of AC-011.11 do not arise.
   - AC-011.11: IF web jobs are enabled and there is no single Workspace or the job cannot be queued, THEN THE tracker SHALL queue no job, log a warning with only the issue key and the error type, and still respond 202.
+  - AC-011.12: WHEN a suggestion job runs for a suggestion result with no stored Reporter email, THE tracker SHALL read the issue reporter's email from Jira with the Jira App and store it in the suggestion result; IF Jira hides the email, has no reporter, or the read fails, THEN THE tracker SHALL store no email, go on with the job, and log only the issue key and the outcome, never the email.
 
 ### STORY-012: Post the suggestion on the issue (KAN-131)
 - As a reporter, I want the T-Solve suggestion to appear on my new issue as a comment so that I can try it without waiting for the team (UC-36, GBR-35).
 - Terms: **service account** = the Workspace's Jira access as the T-Solve Jira App (the site's cloud id and the app token, from `workspace` STORY-014; KAN-349) that T-Solve uses to read and write Jira issues; **MSG80 comment** = MSG80 filled with the suggestion.
 - Acceptance:
-  - AC-012.1: WHEN the suggestion job has stored a suggestion (AC-011.4), THE tracker SHALL add one comment to the issue in Jira with the service account, whose text is MSG80 with `{suggested_solution}` = the stored suggested solution and without its "Related documents" sentence.
+  - AC-012.1: WHEN the suggestion job has stored a suggestion classified SIMPLE (AC-011.4, TR1), THE tracker SHALL add one comment (the Automatic comment, STORY-016) to the issue in Jira with the service account, whose text is MSG80 with `{suggested_solution}` = the stored suggested solution and without its "Related documents" sentence.
   - AC-012.2: THE MSG80 comment SHALL never name, link or quote a source the suggestion was built from — neither a Wiki document nor a ticket; the sources stay only in the issue's suggestion result.
   - AC-012.3: WHEN the comment is added, THE tracker SHALL store the Jira comment id and the time in the issue's suggestion result (`jira_comment_id`, `commented_at`); WHEN a suggestion job runs for a suggestion result that has a suggested solution and no comment id, THE tracker SHALL add the comment without asking search again.
   - AC-012.4: IF the issue's suggestion result already has a comment id, THEN THE tracker SHALL add no comment.
@@ -184,7 +203,7 @@ the request belongs to; **discovery** = finding that database from the request (
 - As the Project module, I want the projects the Workspace's Jira App can see, so that a Project Manager picks Projects
   from a list instead of typing keys.
 - Acceptance:
-  - AC-015.1: WHEN `TrackerProjectService.listProjects()` is called and every page read with the Workspace's Jira App account answers 200, THE tracker SHALL return `FOUND` with every project of every page as `{key, name}` in the order received; it SHALL read `GET /rest/api/3/project/search` with `orderBy=key`, `maxResults=50` and `startAt` from 0, and read the next page while `isLast` is false.
+  - AC-015.1: WHEN `TrackerProjectService.listProjects()` is called and every page read with the Workspace's Jira App account answers 200, THE tracker SHALL return `FOUND` with every project of every page as `{key, name, categoryId, categoryName}` in the order received, the category from the project's `projectCategory` (`id`, `name`; both null when the project has none); it SHALL read `GET /rest/api/3/project/search` with `orderBy=key`, `maxResults=50` and `startAt` from 0, and read the next page while `isLast` is false.
   - AC-015.2: THE tracker SHALL read at most 20 pages (1,000 projects) and return what it has read when that limit is
     reached.
   - AC-015.3: IF `JiraServiceAccount.current()` returns no account, THEN THE tracker SHALL return `DENIED` without
@@ -196,6 +215,71 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-015.5: THE read SHALL use the `JiraClient` gateway Bearer authentication and timeouts of AC-013.10.
   - AC-015.6: THE read SHALL persist no data, and its logs SHALL carry only the page number, the HTTP status when
     available, the number of projects and the outcome, never the token or a Jira response body.
+
+
+### STORY-016: Post the Automatic comment only for a Simple issue
+- As a Reporter, I want an answer on my Issue only when T-Solve is confident, with links to tell whether it worked, so that I am not misled and answering costs me nothing.
+- Acceptance:
+  - AC-016.1: WHEN a stored suggestion is classified SIMPLE, THE tracker SHALL post the Automatic comment with the two answer links of TR3 (Solved, Not solved) and record `commented` in the issue property `tsolve.assist`.
+  - AC-016.2: WHEN a stored suggestion is classified COMPLEX, THE tracker SHALL post no comment, set the outcome NO_SUGGESTION (reason BELOW_THRESHOLD or ASSIST_OFF) or HANDED_TO_PERSON (reason ASKED_BEFORE, RESTRICTED_SOURCE or POSSIBLE_DUPLICATE), and hand the Issue to a Resolver (STORY-021) for every reason except ASSIST_OFF, so that every Complex Issue of a Project with Issue Assist on goes to a person (brief: "Every other Issue is a Complex issue and goes to a Resolver"; decision 08/12).
+  - AC-016.3: IF the issue property `tsolve.assist` already records `commented`, THEN THE tracker SHALL post no Automatic comment and store nothing new except the comment id it finds (AC-012.5).
+  - AC-016.4: WHERE the Jira project is a Jira Service Management project, THE tracker SHALL post the Automatic comment and the reminder as customer-visible comments (TR9).
+  - AC-016.5: IF the issue property cannot be read or written, THEN THE suggestion job SHALL fail so that the job runner retries it, and post no comment.
+  - AC-016.6: WHEN the Automatic comment is posted, THE tracker SHALL set the outcome WAITING_FOR_REPORTER and add the timeline event COMMENTED.
+
+### STORY-017: Answer on the answer page
+- As a Reporter, I want to answer Solved or Not solved with one click and without signing in, so that T-Solve knows the result.
+- Acceptance:
+  - AC-017.1: WHEN a valid SOLVED token is opened, THE tracker SHALL record the answer SOLVED and its time in the suggestion result, invalidate the SOLVED and NOT_SOLVED tokens, set the outcome SOLVED_AUTOMATICALLY, transition the Issue to the Done status category, add the timeline events ANSWERED and CLOSED, and publish "issue closed".
+  - AC-017.2: WHEN a valid NOT_SOLVED token is opened, THE tracker SHALL record the answer NOT_SOLVED, stop the countdown, invalidate the SOLVED and NOT_SOLVED tokens, set the outcome HANDED_TO_PERSON and hand the Issue to a Resolver (STORY-021).
+  - AC-017.3: WHEN a token is opened, THE answer page SHALL show the Issue key, the summary and the answer just recorded; WHERE the answer is NOT_SOLVED, it SHALL then accept one optional one-line reason (at most 500 characters), which the tracker adds to the timeline and posts on the Issue as the Reporter's words quoted by the Jira App; WHERE the answer is SOLVED, it SHALL show a thank-you message with the line "If the problem comes back, contact your support team to reopen the issue." and accept no text (user decision 14/12).
+  - AC-017.4: IF the token is unknown, used or expired, THEN THE answer page SHALL show MSG06 or the earlier answer, and THE tracker SHALL record nothing.
+  - AC-017.5: THE tracker SHALL store only the SHA-256 hash of each token, never log a token, and answer a token request in the token's Workspace only.
+  - AC-017.6: IF the transition to Done fails after SOLVED, THEN THE tracker SHALL keep the answer, hand the Issue to a Resolver with the reason on the timeline, and tell the Project Manager.
+
+### STORY-018: Remind the Reporter and close for no response
+- As a Project Manager, I want an Issue whose Reporter does not answer closed after a reminder, so that answered Issues do not pile up.
+- Acceptance:
+  - AC-018.1: WHILE automatic closing is on for the Project and none of the TR5 stop conditions holds, WHEN X working hours have passed since the Automatic comment with no answer, THE tracker SHALL post one reminder comment that names the close time and record `reminded` in `tsolve.assist`.
+  - AC-018.2: WHEN Y working hours have passed since the reminder with no answer, THE tracker SHALL read the Issue from Jira, and IF it is still open with no TR5 stop condition, transition it to the Done status category, set the outcome CLOSED_NO_RESPONSE, add the timeline event CLOSED_NO_RESPONSE and publish "issue closed".
+  - AC-018.3: WHILE automatic closing is off for the Project, THE tracker SHALL post no reminder and close nothing; the Issue stays WAITING_FOR_REPORTER.
+  - AC-018.4: WHEN the Reporter comments on the Issue in Jira during the countdown, THE tracker SHALL stop the countdown, set the outcome HANDED_TO_PERSON and hand the Issue to a Resolver.
+  - AC-018.5: WHEN the priority is High or Highest, or a person assigns a Resolver or a Resolver comments, THE tracker SHALL stop the countdown and add a timeline event with the reason.
+  - AC-018.6: WHILE the Workspace is Suspended or its Jira connection is lost, THE tracker SHALL pause the countdown and resume it with the remaining working time once both are back.
+  - AC-018.7: THE tracker SHALL count X and Y in the Workspace's Working hours (TR4); IF `tsolve.assist` already records `reminded`, THEN THE tracker SHALL post no second reminder.
+  - AC-018.8: IF the transition to Done fails (no transition to the Done category, 4xx or 5xx after retries), THEN THE tracker SHALL leave the Issue open, set the outcome HANDED_TO_PERSON, hand it to a Resolver with the reason on the timeline, and tell the Project Manager.
+
+### STORY-019: Reopen a closed Issue
+- As a Resolver, I want an Issue that someone reopens in Jira after T-Solve closed it to come back to a person, so that a wrong answer does not leave the Reporter stuck. Reopening itself is done in Jira (TR6); the answer links do not reopen (decision 14/12, AC-019.1, AC-019.4 and AC-019.5 removed).
+- Acceptance:
+  - AC-019.2: WHEN an Issue closed by T-Solve (outcome SOLVED_AUTOMATICALLY or CLOSED_NO_RESPONSE) moves out of the Done status category in Jira within Z days of the close, THE tracker SHALL set the outcome REOPENED, hand it to a Resolver, add the timeline event REOPENED and publish "issue reopened"; it SHALL make no transition in Jira.
+  - AC-019.3: WHEN an Issue is reopened and the Reporter had answered SOLVED, THE tracker SHALL publish "issue reopened" with `wrongSuggestion = true`; otherwise `false`.
+  - AC-019.6: IF the Issue moves out of Done more than Z days after the close, was not closed by T-Solve, or is already REOPENED, THEN THE tracker SHALL record nothing and publish nothing.
+
+### STORY-020: Confirm or dismiss a Possible duplicate
+- As a Resolver, I want to confirm a Possible duplicate and have it linked in Jira, or dismiss it and have the Reporter still get the answer.
+- Acceptance:
+  - AC-020.1: WHEN triage calls `IssueAssistActions.confirmDuplicate(issueKey, duplicateOfKey)`, THE tracker SHALL create a Jira issue link of type Duplicate from the Issue to the other one, add the timeline event DUPLICATE_LINKED and post no Automatic comment.
+  - AC-020.2: WHEN triage calls `IssueAssistActions.dismissDuplicate(issueKey)`, the stored Confidence reaches the Project's threshold and the issue has no label `tsolve-asked` (AC-011.8), THE tracker SHALL post the Automatic comment as in STORY-016 and start the countdown.
+  - AC-020.3: IF the Duplicate link type does not exist on the site or Jira refuses the link, THEN THE tracker SHALL return an error that triage shows, and add the reason to the timeline.
+
+### STORY-021: Hand over, reassign, outcome and timeline
+- As a Resolver or a Project Manager, I want an Issue that needs a person assigned to one in Jira and its history kept, so that nothing stays unnoticed.
+- Acceptance:
+  - AC-021.1: WHEN the tracker hands an Issue to a Resolver, THE tracker SHALL keep the current Jira assignee, or else set the assignee to the Project's default Resolver (TR7), add the timeline event HANDED_OVER and tell the Resolver.
+  - AC-021.2: IF there is no assignee and no default Resolver, THEN THE tracker SHALL leave the Issue unassigned and tell every Resolver of the Project.
+  - AC-021.3: WHEN a Project Manager of the Project reassigns the Issue to a Resolver of the Project, THE tracker SHALL set the Jira assignee to that person and add the timeline event REASSIGNED with both names.
+  - AC-021.4: IF the person is not a Resolver of the Project, or the principal is not a Project Manager of it, THEN THE tracker SHALL respond 403 with MSG08 and change nothing.
+  - AC-021.5: IF Jira refuses the assignee (no assign permission, user not assignable), THEN THE tracker SHALL keep the Resolver in T-Solve (the newly chosen Resolver stays recorded; T-Solve does not roll back to the previous one, decided 11/12), add the reason to the timeline and tell the Project Manager.
+  - AC-021.6: THE tracker SHALL expose `IssueOutcomes` to triage: the outcome, the Resolver and the timeline (event type, time, actor, reason) of an issue key, newest last.
+  - AC-021.7: THE tracker SHALL never store the Reporter's comment text beyond the one-line answer comment, and log only ids and event types.
+
+### STORY-022: Read a Jira project's Issue history for the Dashboard
+- As the `dashboard-audit` nightly job, I want the Issues of a Jira project created or resolved since a time, so that MTTR and the baseline are computed from Jira (dashboard-audit STORY-007, AC-007.2).
+- Acceptance:
+  - AC-022.1: WHEN `TrackerIssueHistory.issues(projectKey, since)` is called with the Workspace bound, THE tracker SHALL search Jira with the Workspace's Jira App account for the issues of that project created or resolved at or after `since`, page by page (`maxResults` 100), and return each one as `TrackerIssueRecord(key, createdAt, resolvedAt, statusCategory, statusCategoryChangedAt, reporterAccountId)`, `resolvedAt` and `reporterAccountId` null when Jira has none.
+  - AC-022.2: THE read SHALL use the `JiraClient` gateway Bearer authentication and timeouts of AC-013.10, read at most 50 pages, and persist nothing.
+  - AC-022.3: IF there is no Jira account, or a page answers an error, times out or has an unreadable body, THEN THE tracker SHALL throw `TrackerUnavailableException` carrying no Jira body, so that the dashboard job records a failed run (dashboard-audit AC-007.8), and SHALL log only the project key, the page number and the HTTP status.
 
 ## Out of Scope
 - Discovery: finding the tenant database from the request (catalog `tenant_workspace`, by site name or Jira
@@ -221,6 +305,7 @@ the request belongs to; **discovery** = finding that database from the request (
 - Suggestion search and permissions, AI drafting, Solution Form validation, Evidence files, Review Queue —
   packages `search`, `ticket`, `knowledge` (other owners); tracker only calls them.
 - Linking a Jira account to a T-Solve user and the sign-in flow (MSG73–MSG75) — `identity`.
+- Classification, Confidence, duplicate detection and the Issue Assist screen — `triage`; Working hours — `workspace`; the Project Detail fields for automatic closing and the default Resolver — `project-integration`; the bell and emails — `notification`.
 - Staff feedback on suggestions (MSG26) — a later change once `search` defines it.
 - Retrying a failed Solution Form submit and MSG69 — `jira-app`.
 - Blocking, reverting or validating Jira transitions (rejected in discovery).
@@ -239,6 +324,9 @@ Paths are added to `frontend/openapi/tsolve-api.yaml` before code (backend rule 
 | `PUT /api/v1/jira-app/issues/{issueKey}/solution-draft` | Solution Form | FIT + principal | 008 |
 | `POST /api/v1/jira-app/issues/{issueKey}/solution` | Solution Form (Finish / close) | FIT + principal | 008 |
 | `POST /api/v1/jira-app/issues/{issueKey}/suggestion-answer` | Issue Panel (reporter) | FIT + principal | 010 |
+| `PUT /api/v1/issue-assist/{issueKey}/resolver` (body `{resolverId}`, 204) | Web, Issue Assist detail (Project Manager) | session | 021 (AC-021.3, AC-021.4) |
+| `POST /api/v1/issue-answers/{token}` (no body; 200 `{issueKey, summary, answer, recorded}`; an unknown token 404 MSG06) | Web answer page `/answer/{token}`, as it opens | none (public; the Workspace from the request's site) | 017 (AC-017.1–017.5) |
+| `POST /api/v1/issue-answers/{token}/reason` (body `{text}`, at most 500 characters; 204; only for a used NOT_SOLVED token; a second reason, a SOLVED token or an unknown token 409 / 409 / 404 MSG06) | Web answer page (Not solved) | none (public) | 017 (AC-017.3) |
 
 Java: `TicketTrackerClientFactory.getClient(TrackerType)` → `TicketTrackerClient` (`getIssue`, `getComments`,
 `addComment`), implemented by `JiraClient` (used by STORY-007 and STORY-012). KAN-127 adds the following read-only
@@ -248,7 +336,7 @@ service and client operations for STORY-013; it does not change those earlier co
 |----------------|-------|------------------|
 | `tracker.service.TrackerProjectService.findProject(String projectKey)` | Normalised Jira key from Project; Workspace already bound | `tracker.dto.TrackerProjectLookup(outcome, key, statuses)`; project read first, statuses read next using the returned canonical key. Uses `JiraServiceAccount.current()`, not a Project credential. No database transaction or call back into Project. |
 | `tracker.client.TicketTrackerClient.findProject(JiraAccount account, String projectKey)` | Workspace service account and key | `Optional<String>` containing the canonical key from `GET /rest/api/3/project/{key}`, or empty on 404. Same `JiraClient` and status-only client exceptions as STORY-012 for other failures (KAN-127 D56). |
-| `tracker.service.TrackerProjectService.listProjects()` | Workspace already bound | `tracker.dto.TrackerProjectList(outcome, projects)` with `projects` a list of `tracker.dto.TrackerProjectRef(key, name)`; only `FOUND` carries projects (STORY-015). |
+| `tracker.service.TrackerProjectService.listProjects()` | Workspace already bound | `tracker.dto.TrackerProjectList(outcome, projects)` with `projects` a list of `tracker.dto.TrackerProjectRef(key, name, categoryId, categoryName)` (category fields nullable, 08/12); only `FOUND` carries projects (STORY-015). |
 | `tracker.client.TicketTrackerClient.searchProjects(JiraAccount account, int startAt)` | Workspace account and page start | `tracker.dto.TrackerProjectPage(projects, isLast)` from `GET /rest/api/3/project/search?orderBy=key&startAt=..&maxResults=50`; same client exceptions as `findProject`. |
 | `tracker.client.TicketTrackerClient.projectStatuses(JiraAccount account, String projectKey)` | Same account and canonical key | `List<tracker.dto.TrackerStatus>` from `GET /rest/api/3/project/{key}/statuses`; flattened across issue types in encounter order. Service returns each id once, first occurrence wins. |
 
@@ -260,6 +348,18 @@ returns no raw JSON or client exception. 429 takes precedence over the generic 4
 makes no Jira call; failed project read makes no statuses call; a failed statuses read discards the project result.
 Malformed successful responses follow KAN-127 D53. The Project module maps outcomes to HTTP; STORY-013 adds no REST
 endpoint or Forge authentication requirement.
+
+Change 2026-12-14 (STORY-011, 017, 018, 019; WP-18):
+
+| Java type | Shape | Used by |
+|-----------|-------|---------|
+| `tracker.event.IssueClosedEvent` | `(String issueKey, IssueOutcome outcome, UUID bestTicketId)`, published in the closing transaction for `SOLVED_AUTOMATICALLY` (AC-017.1) and `CLOSED_NO_RESPONSE` (AC-018.2); listeners run after commit; `bestTicketId` null when the suggestion had no Ticket | triage, ticket-repository ("Used N times") |
+| `tracker.event.IssueReopenedEvent` | `(String issueKey, boolean wrongSuggestion)`, published after AC-019.2 (AC-019.3) | triage |
+| `triage.service.ReportedIssues` (declared by triage) | `Set<String> issueKeysReportedBy(String email)`, from the stored Reporter email (AC-011.12); the tracker's adapter lives in `vn.tsolve.integration`, because triage already depends on tracker | triage (T7) |
+| `tracker.service.IssueStatusChanges` | `void movedOutOfDone(String issueKey, Instant at)` and `void movedIntoDone(String issueKey, Instant at)`, called by `jira-app`'s "issue updated" handling with the Workspace bound | jira-app (AC-019.2; an Issue closed in Jira expires its tokens, TR3) |
+| `tracker.service.SuggestionSearch` | adds `suggest(UUID projectId, String issueKey, String summary, String description, boolean askedBefore)` (default: the old three-argument method) and `IssueSuggestion` gains `confidence`, `bestTicketId`, `bestTicketScope`, `classification`, `complexReason`, `possibleDuplicate` (triage TP1) | triage implements it |
+
+Change 2026-12-08 (STORY-022): `tracker.service.TrackerIssueHistory.issues(String projectKey, Instant since)` → `List<tracker.dto.TrackerIssueRecord(String key, Instant createdAt, Instant resolvedAt, String statusCategory, Instant statusCategoryChangedAt, String reporterAccountId)>`, read by dashboard-audit.
 
 KAN-474 adds one read for STORY-014: `tracker.service.TrackerIssueService.comments(String issueKey)` → `List<String>`
 (plain-text comments, oldest first; empty on any failure), backed by
@@ -282,6 +382,10 @@ Declared by tracker as service interfaces it calls; the owners implement them (s
 | `ticket` | Read the Solution Form state; save draft; submit (incl. empty) |
 | `workspace` | The Workspace's Jira service account: site URL, the site's cloud id and the decrypted scoped API token (`JiraServiceAccount.current()`, empty while missing) (STORY-012, AC-012.9) |
 | `identity` | Find the T-Solve user (and whether active) for a Jira accountId |
+| `triage` | The classification, Confidence and Possible duplicate of a suggestion (triage AC-007.1, AC-007.3); `suggest` takes `askedBefore` (triage AC-007.10, 08/12) |
+| `project-integration` | `AutoCloseSettings(projectId)` (on/off, X, Y; stand-in off) and `ProjectResolvers` (Resolvers, Project Managers, default Resolver) (TR4, TR7) |
+| `workspace` | `WorkingHours` of the Workspace (stand-in 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh) and whether it is Suspended (TR4, TR5) |
+| `notification` | Tell a person about a hand-over or a failed action (log stand-in until the module exists) |
 | discovery | Run each Jira App API request against the tenant database of the FIT's site |
 
 ## Definition of Done

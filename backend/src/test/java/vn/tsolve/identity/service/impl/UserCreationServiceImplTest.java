@@ -27,6 +27,7 @@ import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.security.Role;
+import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
 import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.repository.UserCreationRepository;
@@ -109,7 +110,16 @@ class UserCreationServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"null", "42", "\"ADMIN\"", "[\"UNKNOWN\"]", "[1]"})
+    @ValueSource(
+            strings = {
+                "null",
+                "42",
+                "\"ADMIN\"",
+                "[\"UNKNOWN\"]",
+                "[\"PROJECT_MANAGER\"]",
+                "[\"TICKET_RESOLVER\"]",
+                "[1]"
+            })
     void rejectsRolesBeforeDepartment_AC_005_12(String roles) throws Exception {
         error(
                 "{\"email\":\"a@acme.test\",\"roles\":" + roles + ",\"departmentId\":\"bad\"}",
@@ -122,7 +132,6 @@ class UserCreationServiceImplTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "{\"roles\":[\"PROJECT_MANAGER\"]}",
                 "{\"roles\":[],\"departmentId\":\"bad\"}",
                 "{\"roles\":[],\"departmentId\":42}",
                 "{\"roles\":[],\"departmentId\":\"00000000-0000-4000-8000-000000000001\"}"
@@ -246,7 +255,11 @@ class UserCreationServiceImplTest {
                         List.of(Role.EMPLOYEE, Role.ADMIN),
                         null,
                         AccountStatus.ACTIVE,
-                        null));
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false));
         JsonNode body = json("{\"email\":\" A@ACME.TEST \",\"roles\":[\"ADMIN\",\"ADMIN\"]}");
         UserAccountResponse response = service.create(body);
         assertThat(response.email()).isEqualTo("a@acme.test");

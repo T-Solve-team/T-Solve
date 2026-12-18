@@ -25,7 +25,7 @@ the target, not built here — H-Q1):
 |-------|---------------|--------------|
 | Tenant Registry DB `tsolve_<env>_registry` ("the Registry") | `tenant_workspace`, `workspace_email` | the Tenant Resolver, `WorkspaceCatalog`, the router, provisioning, `identity` |
 | One Workspace DB `tsolve_<env>_ws_<id>` per company | all business tables, the one-row `tenant_identity`, the row policies | only through the routing `DataSource` (runtime user) or the owner user (migrations, provisioning) |
-| Jobs DB `tsolve_<env>_jobs` | JobRunr's own tables only | `worker`; the `InvitationJobQueue` implementation of `platform` (enqueue) |
+| Jobs DB `tsolve_<env>_jobs` | JobRunr's own tables only | `worker` (job server, email outbox); the `InvitationJobQueue` of `platform` stores its job through the worker's `WebJobQueue` |
 | Garage bucket `FILE_STORAGE_BUCKET` + Redis | files under `<workspaceId>/` keys; sessions of `identity` | `FileStorage`; `identity` |
 
 ### How a request or job gets its Workspace
@@ -281,25 +281,90 @@ Decided in planning (KAN-253, Q4): a malformed `app.tenant_id` (not a UUID, not 
 
 ### Roles and grants (decision R6)
 
-- `infra/postgres/init/10-tsolve-roles.sh` runs once on a new PostgreSQL volume (and in Testcontainers): the owner role
-  `tsolve_<env>_owner` (LOGIN, `CREATEDB`, `CREATEROLE`, not superuser; it owns every database it creates and runs
-  Liquibase); the Registry DB with its one owner user (`REGISTRY_DB_USER`, no runtime split yet) and the Jobs DB with its user
-  (`JOBS_DB_USER`); neither user is a
-  superuser nor `BYPASSRLS`, each `CONNECT` on its own database only); the **template database** `tsolve_template` with
-  `CREATE EXTENSION vector` already done (only the superuser can, so a Workspace database is created `TEMPLATE
-  tsolve_template` and the owner never needs superuser).
+- `infra/postgres/init/10-tsolve-dbs.sh` is one **idempotent** script (07/12, KAN-249): it creates a role, database,
+  extension, grant or revoke only when missing and never changes an existing password. It creates the owner role
+  `DB_MIGRATION_USER` (`tsolve_<env>_owner`; LOGIN, `CREATEDB`, `CREATEROLE`, not superuser; it owns the Workspace
+  databases and runs Liquibase); the app database `DB_NAME` (owned by the owner role, see "Who owns `DB_NAME`" below)
+  and its runtime user `DB_USER` (`DB_*`, while they stay); the Keycloak database and user; the Registry DB with its one
+  owner user (`REGISTRY_DB_USER`, no runtime split yet) and the Jobs DB with its user (`JOBS_DB_USER`). None of these
+  users is a superuser or `BYPASSRLS`; `CONNECT` is revoked from `PUBLIC` on each database and granted to one user only,
+  `DB_USER` on `DB_NAME` and its own user on the others (AC-001.26, AC-001.33); the owner role reaches `DB_NAME` as its
+  owner. It also creates the **template database**
+  `tsolve_template` (owned by the owner role or marked `IS_TEMPLATE`) with `CREATE EXTENSION vector` already done (only
+  the superuser can, so a Workspace database is created `TEMPLATE tsolve_template` and the owner never needs superuser).
+  It also runs `REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC` and `GRANT CONNECT ON DATABASE postgres` to
+  the owner role (provisioning connects there). If an existing T-Solve user is `SUPERUSER` or `BYPASSRLS`, the script
+  stops and names the role and the attribute (07/12).
+- Required variables (07/12): `PGUSER`, `PGPASSWORD`, `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD`, `DB_NAME`,
+  `DB_USER`, `DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD`, `REGISTRY_DB_USER`,
+  `REGISTRY_DB_PASSWORD`. When one is unset or empty the script refuses, names it and creates nothing. `PGHOST` is
+  optional (unset = socket, the initdb path). `KEYCLOAK_DB_NAME`, `KEYCLOAK_DB_USER`, `JOBS_DB_NAME` and
+  `REGISTRY_DB_NAME` keep their defaults. Decided in planning: the official image does not export `PGUSER` to initdb
+  scripts, so `db` and `PostgresTestBase` set it.
+- It reads the connection from the standard `PG*` variables and prints no password (psql `\getenv`). It runs two ways: as a Docker initdb script on an empty volume (also in
+  `PostgresTestBase`), and as the one-shot compose service `db-init` (`pgvector/pgvector:pg16`, `PGHOST=db`, superuser
+  `postgres`) on every `compose up`, after `db` is healthy; Keycloak, backend and worker `depends_on` it
+  `service_completed_successfully`. So an existing volume, local or staging, gets every new database, role or revoke
+  without a hand-written one-off script (`keycloak-db-init` and `registry-db-init.sh` are removed). Decided in planning:
+  the `db` health check asks over TCP (`pg_isready -h 127.0.0.1`), so `db-init` does not start while initdb still runs.
 - The Jobs user owns the tables JobRunr creates in the Jobs DB (JobRunr needs DDL; that database has no policy, so
   AC-001.32 does not apply to ownership there; `worker` leaves table creation to JobRunr — this replaces the old
   "who creates the JobRunr tables" item).
 - Per Workspace, `TenantDatabaseProvisioner` (as the owner user) runs the SQL of provisioning, in order: `CREATE ROLE
-  <db_user> LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`; `CREATE DATABASE <db_name> OWNER <owner> TEMPLATE
-  tsolve_template`; `REVOKE ALL ON DATABASE … FROM PUBLIC; GRANT CONNECT ON DATABASE … TO <db_user>` (AC-001.26);
+  <db_user> LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`; `GRANT <db_user> TO <owner>` (Hiếu, 08/12: so that
+  compensation's `DROP DATABASE … WITH (FORCE)` can end an open runtime-user connection; without membership in that role
+  it fails with SQLState 42501. The grant goes one way: the runtime user gets nothing from the owner); `CREATE DATABASE
+  <db_name> OWNER <owner> TEMPLATE tsolve_template`; `REVOKE ALL ON DATABASE … FROM PUBLIC; GRANT CONNECT ON DATABASE … TO <db_user>` (AC-001.26);
   inside the new database `GRANT USAGE ON SCHEMA public`, `ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES` and `GRANT USAGE, SELECT ON SEQUENCES` to `<db_user>` (so every
   future table is reachable without a GRANT in a changeset; the runtime user is never granted TRUNCATE, which ignores row
   policies); then the tenant changelog; then `INSERT INTO
   tenant_identity` and `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON tenant_identity FROM <db_user>` (AC-001.28).
 - `db_name = db_user = tsolve_<env>_ws_<32 hex of the Workspace id>` (50 characters, within PostgreSQL's 63).
+
+#### Who owns `DB_NAME`: fresh volume, new server, local development (Hiếu, 09/12, KAN-255; Tasks 7c, 7d)
+
+- **Ownership.** A new `DB_NAME` is created owned by `DB_MIGRATION_USER`, with `CONNECT` for `DB_USER`
+  (`ensure_db` takes the user that gets `CONNECT` as a third argument; the three service databases stay owner = connect
+  user). An existing `DB_NAME` keeps its owner: the script never runs `ALTER DATABASE … OWNER`, and staging's database
+  is handed over only by the runbook (`infra/README.md` section 4).
+- **Init grants, every run, grant only.** As the superuser inside `DB_NAME`: `GRANT USAGE ON SCHEMA public TO DB_USER`;
+  `ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES` and
+  `GRANT USAGE, SELECT ON SEQUENCES` to `DB_USER`. The same grants as provisioning; never TRUNCATE. `CREATE EXTENSION
+  vector` in `DB_NAME` stays. No password, role attribute or compose change.
+- **Safety net (Q4 = A).** On every run, when `public.tenant_identity` exists in `DB_NAME` and `DB_USER` does not own
+  it: `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON tenant_identity FROM DB_USER`. It only removes rights, so the
+  "only when missing" rule holds (AC-001.28).
+- **`dev` runs as the owner (Q1 = A).** `application-dev.yml` (new) sets `spring.datasource.username/password` to
+  `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD`. As the table owner, `dev` skips the row guard as it does today, so
+  both dev Workspaces (acme, beta) keep working on one `DB_NAME`. The policies and the guard do not change.
+- **No routing and no `dev` (Q2 = A).** `application.yml` sets `spring.liquibase.user/password` to the owner values;
+  the datasource stays `DB_USER`. The process migrates and starts, and `DB_USER` sees no row; the README says to use
+  `dev` or routing. Only the no-routing path has Boot Liquibase (routing removes the bean). Decided in planning: a
+  context without `DB_MIGRATION_*` set (a test, for example) starts as it does today (builder check).
+- **Existing local volume (Q5 = A).** One-time `docker compose down -v`, documented like the KAN-249 reset. A server
+  volume is never reset.
+- **New server (Q3 = A): migrate first, write the Registry row last**, the order provisioning uses.
+  1. `up -d db db-init`, then start `backend`: the Registry changelog creates `tenant_workspace`, and
+     `TenantStartupMigrator` finds no row and starts.
+  2. `infra/scripts/registry-adopt-workspace.sh` has a fresh-database branch: when `DB_NAME` has no
+     `databasechangelog` and the owner role owns it, it runs `vn.tsolve.platform.tenantdb.TenantBootstrapCli` in the
+     backend container (the `RegistryPasswordCli` pattern: values by environment, none on argv). Connected as
+     `DB_MIGRATION_USER`, the CLI applies the tenant changelog (`TenantMigrator.apply`), writes `tenant_identity` =
+     `TSOLVE_DEMO_WORKSPACE_ID` (`ON CONFLICT DO NOTHING`), refuses when the table holds another id, revokes
+     `INSERT, UPDATE, DELETE, TRUNCATE` on it from `DB_USER` and prints the last changeset id (`schema_version`).
+     When the changelog is missing and `DB_USER` owns the database, the script refuses and points to the hand-over.
+     Decided in planning (builder check): the script also takes this branch when the owner owns `DB_NAME`, there is no
+     Registry row and `tenant_identity` is missing or empty, so a bootstrap that stopped part-way finishes on a rerun;
+     the CLI is safe to repeat, and it writes the identity and revokes in one transaction.
+  3. The script goes on as today: identity check, Jira site none on the empty tenant table, Registry row with that
+     `schema_version`. Pools open lazily, so no restart; `seed-first-admin.sh` is unchanged. A rerun takes the
+     existing-row path ("already adopted; nothing changed"), as staging always does.
+- Between the migration and the revoke, `DB_USER` holds writes on `tenant_identity` through the default privileges. No
+  process connects to `DB_NAME` as `DB_USER` then: there is no Registry row, so nothing routes there, and the CLI runs
+  both steps one after the other.
+- `TenantDatabaseProvisioner` is unchanged. Not chosen: a switch that keeps `DB_USER` as the local owner (local would
+  differ from servers); writing the Registry row first; repairing the identity at every start (a spec change).
 
 ### Convention guard test data
 
@@ -365,9 +430,13 @@ the Registry rows (`workspace_email`, `tenant_workspace`) in one transaction, `D
 the failing step is named in the error. `suspend` / `reactivate` change the Registry `status` in one transaction and
 publish `WorkspaceSuspended` / `WorkspaceReactivated` after the commit (a `TransactionSynchronization`).
 
-`InvitationJobQueue` is a port declared in `platform`. User decision of 4/11: `platform` provides a minimal implementation
-on JobRunr in the Jobs DB (it owns the Jobs DB) and `worker` takes the job handler over later. The
-`ops` and Console profiles refuse to start without a bean for it and for `FirstAdminCreator` (AC-013.15).
+`InvitationJobQueue` is a port declared in `platform`. Decision of 14/12 (KAN-256, replacing the 4/11 version): `platform`
+implements it on the worker's existing job queue (`WebJobQueue`, `JobRunrRuntime`), so `worker` is the only owner of the
+Jobs DB connection and JobRunr's storage; `platform` has no pool of its own there. `worker` stores and runs the job. The
+handler `FirstAdminInvitationJobHandler` (type `platform.first-admin-invitation`) belongs to `platform` (Task 8a, a minimal
+body; Task 8b, the real email): it reads the first Admin's email through the port `AccountEmailLookup` (declared by `platform`,
+implemented by `identity`) and queues the mail in the worker's email outbox. The `ops` and Console profiles refuse to
+start without a bean for `InvitationJobQueue`, `FirstAdminCreator` (AC-013.15) and `AccountEmailLookup`.
 
 ### Storage layout (STORY-007)
 
@@ -391,7 +460,8 @@ Caddy must forward it unchanged.
 - The signer is created with this public endpoint (signing needs no network call); reads and writes use the internal
   endpoint `FILE_STORAGE_ENDPOINT`.
 - Caddy, on every Workspace site, routes `GET`/`HEAD` of `/<bucket>/*` to `garage:3900` with the original `Host` header
-  (Caddy's default), before the web-app route; other methods get 405. Garage has no published port. The route adds
+  (Caddy's default), before the web-app route; other methods get 405. Garage has no published port (the local
+  `compose.host-dev.yml` loopback port aside, AC-008.11). The route adds
   `X-Content-Type-Options: nosniff` and removes the signature parameters from the access log. The bucket name is
   reserved as a path on the Workspace site (the web app has no such route).
 - What keeps the signature valid (RESEARCH-005): the route never rewrites the path (`handle`, not `handle_path`); the
@@ -424,7 +494,8 @@ runs the seed. No argument: one source for the environment.
 ## Redis (HLA Q3; AC-008.10, AC-010.11)
 
 One container (`redis:7`, pinned), `appendonly yes`, `requirepass` from `REDIS_PASSWORD`, `maxmemory-policy noeviction`,
-no published port, volume, memory limit, health check (`redis-cli ping`). It holds the sessions of `identity`
+no published port (locally `compose.host-dev.yml` may publish it on `127.0.0.1`, AC-008.10), a named volume, memory
+limit, health check (`redis-cli ping`). It holds the sessions of `identity`
 (`spring.data.redis.*` from `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`); `platform` adds no Redis code. The backend
 and worker containers `depends_on` Redis `service_healthy`, so the web process does not start healthy without it; the
 Redis health indicator that reports it while running arrives with `identity`'s Redis dependency. Convention for any
@@ -446,9 +517,9 @@ another's; no such use exists yet (see Out of Scope of the spec).
 
 | Environment | Runs | Files |
 |-------------|------|-------|
-| Local (Docker Compose) | PostgreSQL 16 + pgvector (Registry, Jobs and Workspace databases), Redis, Garage (+ one-shot bucket init), backend, worker, web app, Ollama (+ one-shot model pull), Caddy (HTTP only, site address `http://*.localhost`) | `docker-compose.yml`, `infra/caddy/Caddyfile.local` |
+| Local (Docker Compose) | PostgreSQL 16 + pgvector (Registry, Jobs and Workspace databases), Redis, Garage (+ one-shot bucket init), `db-init` (one-shot), backend, worker, web app, Ollama (+ one-shot model pull), Caddy (HTTP only, site address `http://*.localhost`) | `docker-compose.yml`, `compose.host-dev.yml`, `infra/caddy/Caddyfile.local` |
 | Application VPS — edge | Caddy (custom image: Cloudflare DNS module for wildcard certificates by DNS-01, and a rate-limit module), PostgreSQL (one instance, shared by both environments); Redis and Garage are **not** here | `infra/compose.edge.yml`, `infra/caddy/Caddyfile`, `infra/postgres/init/` |
-| Application VPS — staging (production the same, later) | backend, worker, web app (images `:staging`), **its own Redis and its own Garage** (+ one-shot `garage-init`); migrate, seed and ops as one-off runs | `infra/compose.staging.yml` (`compose.prod.yml` later) |
+| Application VPS — staging (production the same, later) | backend, worker, web app (images `:staging`), **its own Redis and its own Garage** (+ one-shot `garage-init`), its own one-shot `db-init`; migrate, seed and ops as one-off runs | `infra/compose.staging.yml` (`compose.prod.yml` later) |
 | AI VPS | Ollama as a native systemd service bound to the WireGuard address (decision P11) | `infra/scripts/ollama-setup.sh`, `infra/scripts/wireguard-setup.sh` |
 
 - PostgreSQL: `max_connections = 300` in the compose file (decision R2: Workspaces in use × `TENANT_DB_POOL_MAX` × 2
@@ -457,14 +528,46 @@ another's; no such use exists yet (see Out of Scope of the spec).
   `shared_buffers` and memory limit as the staging VPS allows.
   `infra/compose.staging.yml` still has 100; Task 6-2 raises it to 300, and the `db` container is recreated (restarts)
   by hand right after that deploy, because CD does not apply it.
+- `db-init` runs per environment (each environment's compose file, with its own owner role), also after PostgreSQL
+  moves to `compose.edge.yml` (Task 13). On staging it arrives with Task 1 PR 1. CD starts only backend, worker and web
+  (`--no-deps`) and lists `compose.staging.yml` and `postgres/init/` as "Manual step needed", so a person runs
+  `dc up -d --wait` after a deploy that changes either; no hand-written script is needed.
+- Staging Garage arrives with Task 1 PR 2 (G1). Until then the server runs it from a server-only file,
+  `/srv/tsolve/staging/garage/compose.garage.yml`; the service in `compose.staging.yml` reuses its keys and its
+  volumes, declared `external: true` with the names `tsolve-staging_garage-meta` and `tsolve-staging_garage-data`, so a
+  missing volume stops `up` instead of starting an empty store (a new server runs `docker volume create` for the two
+  first). Hiếu switches once after the merge with the steps of `infra/README.md` (first `docker volume ls`,
+  `garage key info`, `garage bucket info`), before any plain `dc up -d --wait`; CD does not start Garage, and
+  `deploy.sh` lists a change to `infra/garage/` or `garage-init.sh` as "Manual step needed". Never `down -v`, and no
+  `--remove-orphans` before the old container is dealt with (G2).
+- Staging limits (AC-010.11): `garage` has `mem_limit: ${GARAGE_MEM_LIMIT:-256m}` and `cpus: ${GARAGE_CPUS:-1}`,
+  `redis` has `cpus: ${REDIS_CPUS:-1}`, in the same way as the `*_MEM_LIMIT` names, so a bigger server changes only
+  `.env`.
+- Local ports (07/12, Q3): `docker-compose.yml` publishes no port for `db`, `redis` or `garage`. The committed
+  `compose.host-dev.yml` publishes `db` 5432, `redis` 6379 and the Garage S3 port 3900 on `127.0.0.1` only (never the
+  Garage admin or RPC port), so the backend can run on the developer's host. `.env.example` turns it on
+  (`COMPOSE_FILE=docker-compose.yml:compose.host-dev.yml`, `COMPOSE_PATH_SEPARATOR=:`); Task 11 flips that default.
+- The local `db` superuser is `postgres` with `POSTGRES_PASSWORD` from `.env` (as staging), and the script creates the
+  app user `tsolve`. A volume made before this is recreated once with `docker compose down -v` (local data lost, no
+  backup; realms are imported again). A server volume is never reset.
 - Redis and Garage run **one per environment** (in the staging or production compose file, not in the shared
   `compose.edge.yml`), so that sessions and files of staging and production never mix (AC-008.10, AC-008.11, AC-010.11).
 - Garage (S3-compatible, ADR-014): one container (pinned `dxflrs/garage` image), single node with
   `replication_factor = 1`, persistent data and metadata volumes, no published port (the S3 API is internal). A one-shot
-  `garage-init` (`infra/scripts/garage-init.sh`) assigns and applies the node layout, creates `FILE_STORAGE_BUCKET` if
-  absent (private, no anonymous access) and one access key with read/write on that bucket only; the backend never uses
-  the admin credentials (`FILE_STORAGE_ACCESS_KEY`, `FILE_STORAGE_SECRET_KEY`). Backend and worker `depends_on`
-  `garage-init` completed. The S3 client uses path-style addressing and a fixed region name.
+  `garage-init` runs `infra/scripts/garage-init.sh` in its own small container with curl and a shell (the Garage image
+  has only the `/garage` binary; Decided in planning: a pinned `curlimages/curl`) and calls Garage's **Admin API v2** on
+  the internal network. Each step checks first, so a second run changes nothing: it assigns and applies the node layout
+  only if the node has no role (`GARAGE_CAPACITY`), creates `FILE_STORAGE_BUCKET` if absent (private, no anonymous
+  access, no website), imports the key of `FILE_STORAGE_ACCESS_KEY` / `FILE_STORAGE_SECRET_KEY` (the developer
+  generates them into `.env`) if absent and allows it read/write on that bucket only; it exits non-zero on any failure.
+  An existing key or bucket is brought to the same state: a stored secret that differs from `FILE_STORAGE_SECRET_KEY`
+  stops the run with nothing changed, naming the variable and the key id; owner, rights on other buckets and
+  `createBucket` are removed from the key and website access is turned off on the bucket, each change logged without a
+  secret.
+  `garage.toml` and the script take every secret from the environment (`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`,
+  `GARAGE_METRICS_TOKEN` for `[admin]` `metrics_token`; no port is published for the metrics); the
+  backend never uses the admin token. Backend and worker `depends_on` `garage-init` completed. The S3 client uses
+  path-style addressing and a fixed region name.
 - DNS: the `tsolve.io.vn` zone moves to Cloudflare (free plan). Records `tsolve.io.vn`, `*.tsolve.io.vn`,
   `*.staging.tsolve.io.vn` → application VPS, DNS only (not proxied), so Caddy terminates TLS and sees client addresses.
   The API token `CLOUDFLARE_API_TOKEN` has Zone:DNS:Edit and Zone:Read on that zone only and lives only in the edge
@@ -531,7 +634,8 @@ another's; no such use exists yet (see Out of Scope of the spec).
 | R7 Names | `tsolve_<env>_ws_<32 hex>` for database and user | Site name in the database name | A site name never changes the database; no reserved-word or length trouble |
 | R8 Password storage | AES-256-GCM, random nonce, Workspace id as associated data, key `CATALOG_SECRET_KEY` | Application-level hash; pgcrypto | The password must be recoverable to connect |
 | R9 Provisioning order | As AC-013.1: database, changelog, `tenant_identity`, Registry rows (the first and only commit that makes the Workspace visible), first Admin, then the invitation after the commit; saga compensation drops everything | Registry row first with a "provisioning" status | The spec's status set is ACTIVE or SUSPENDED only; a failed run leaves no visible Workspace |
-| R10 Invitation | `InvitationJobQueue` port declared in `platform`, with a minimal implementation in `platform` on JobRunr in the Jobs DB; `worker` takes the job handler over later; the job carries the Workspace id and the Account id | Implemented by `worker` only (blocks the ops script until `worker` is built); a table of our own | User decision, 4/11: `platform` owns the Jobs DB, so the first Admin's invitation does not wait for `worker`; the job holds no personal data. Its task is Task 8 of iteration 1 |
+| R10 Invitation (reworded 14/12, KAN-256) | `InvitationJobQueue` port declared in `platform`, implemented in `platform` on the worker's `WebJobQueue` (Task 8a); the job (`TenantJobRequest`: Workspace id, type `platform.first-admin-invitation`, Account id) holds no personal data; `platform` owns the handler, which reads the Admin's email through `AccountEmailLookup` and queues the mail in the worker's email outbox (Task 8b) | A second connection and JobRunr storage of `platform`'s own on the Jobs DB (the first plan of 4/11: two owners of one database); the handler in `worker` or `identity` | Hiếu, 14/12: reuse the worker's queue, one owner of the Jobs connection; the real email is in Task 8 (Q3 = B); `platform` owns the handler (Q5 = B). The job type is the job's kind, not data, so AC-013.17 holds: Decided in planning (Q4 = A) |
+| R10b Account email port | `AccountEmailLookup.emailOf(workspaceId, accountId)`, declared in `platform`, implemented by `identity`, called inside `runIn` | The handler reading `identity`'s tables or classes; the email stored in the job | The same shape as `FirstAdminCreator`; the job carries no email. Decided in planning: name and signature. The `identity` and `platform` specs need one line each for it, in a separate Change Mode before Task 8b is coded |
 | R11 Signed-URL host | Path-style URL on the Workspace's own site: `/<bucket>/<workspaceId>/<uuid>`, signed for `FILE_STORAGE_PUBLIC_URL_PATTERN`; Caddy forwards `GET`/`HEAD` of `/<bucket>/*` to Garage with `Host` unchanged | A dedicated `files.` host (a new reserved site name); streaming every file through the backend; a rewritten path (breaks the signature) | No new host, certificate or reserved name; same origin; Garage stays private; signature remains valid |
 | R12 Object content | Stored as `application/octet-stream`; Caddy adds `nosniff` on that route | Content type from the caller | A stored HTML file is downloaded, never rendered on a Workspace site |
 | R13 In-memory upload | `store` buffers up to 10 MB in memory and writes with one `PutObject` | Multipart upload; spool to disk | Atomic, no partial object, no local file (AC-007.8, AC-007.14) |
@@ -574,6 +678,24 @@ sense of `backend/AGENTS.md`.
 | W4 | Load-test tool | k6 (ADR-016) | Gatling | One script file, thresholds and non-zero exit built in |
 | W5 | Backup encryption and off-server copy | `restic` (encrypted, deduplicated) to a Cloudflare R2 bucket (ADR-015; user, 4/11) | file-level encryption of each dump plus a second target; GPG | One tool for encryption, deduplication and retention; R2 has a free tier, an S3 API and no egress fees; replaces file-level encryption |
 
+### Local data plane decisions (07/12, KAN-249; Hiếu)
+
+| # | Question | Chosen | Alternatives | Rationale |
+|---|----------|--------|--------------|-----------|
+| Q1 | When `PostgresTestBase` changes | In PR 1 | Leave it to KAN-255 | The script requires the new variables, so the ITs change with it |
+| Q2 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Keep them; a later task removes them | Remove now | Removing them breaks local startup, staging and the tests |
+| Q3 | Published local ports | None in `docker-compose.yml`; opt-in `compose.host-dev.yml` on `127.0.0.1`, on by default | Loopback ports in the main file; a git-ignored override | Servers and the main file publish nothing, and a host-run backend keeps working with one switch |
+| Q4 | Init script shape | One idempotent script, run on every `compose up` (`db-init`) | A second script; one-off scripts per change | One change in one file reaches new and existing volumes |
+| Q5 | Local superuser | `postgres` from `.env`; the script creates `tsolve` | Keep superuser `tsolve` | The name clashed with the app user, which was a superuser |
+| Q6 | Existing local volumes | Recreate once (`down -v`), no backup | Migrate in place | PostgreSQL does not let the bootstrap superuser lose superuser; no local data to keep |
+| Q7 | Staging | `db-init` on staging in PR 1 | A one-off script later | No hand-written script, and staging is not behind local |
+| Q8 | `garage-init` | A curl one-shot on the Admin API v2 | A built image with the `/garage` binary; a host script | Documented automation interface, no parsing of CLI output, no `rpc_secret` in the init container |
+| Q9 | Garage key and secrets | Generated by the developer into `.env`; init imports them | Init creates and prints the key | Repeatable, and no secret in logs |
+| Q10 | PR split | Two: PostgreSQL, then Redis and Garage | One PR | KAN-255 needs only the first |
+| G1 | Staging Garage (10/12) | In Task 1 PR 2 (KAN-249), deployed like the other services | With the rest of the server setup in Task 13 (KAN-261) | Staging is not behind local |
+| G2 | Garage already on the server (10/12) | Reuse its volumes and keys; Hiếu switches once by hand after the merge | A new empty store; CD starts it | The stored files are kept |
+| G3 | Garage metrics (10/12) | `GARAGE_METRICS_TOKEN` in PR 2, no published port | Add it with the monitoring work | Ready for KAN-273 PR B |
+
 ## File Structure
 
 ```
@@ -591,25 +713,22 @@ backend/
     │   │   ├── TenantAwareJpaTransactionManager.java  set_config('app.tenant_id') in doBegin
     │   │   └── NoTenantException.java
     │   └── platform/
-    │       ├── config/       ForgeSecurityConfig, TenantFilterConfig, StorageConfig (`tsolve.storage.*`),
-    │       │                 JobsDataSourceConfig (Task 8)
+    │       ├── config/       ForgeSecurityConfig, TenantFilterConfig, StorageConfig (`tsolve.storage.*`)
     │       ├── web/          TenantResolverFilter, HostClassifier, HostKind
     │       ├── forge/        ForgeTokenVerifier (+ NimbusForgeTokenVerifier), ForgeTokenFilter, ForgeCallContext (+ impl),
     │       │                 VerifiedForgeCall, ForgeCallAuthentication
     │       ├── controller/   ForgeLifecycleController
-    │       ├── service/      WorkspaceCatalog, WorkspaceProvisioning, FirstAdminCreator, InvitationJobQueue, FileStorage,
+    │       ├── service/      WorkspaceCatalog, WorkspaceProvisioning, FirstAdminCreator, InvitationJobQueue, AccountEmailLookup (Task 8b), FileStorage,
     │       │                 DemoSeedContributor
     │       │   └── impl/     WorkspaceCatalogImpl, WorkspaceProvisioningService, ObjectFileStorage,
-    │       │                 JobRunrInvitationJobQueue (Task 8)
-    │       ├── job/          FirstAdminInvitationJobHandler (Task 8: no-op placeholder that logs the two ids, in the web
-    │       │                 image; `worker` replaces it)
+    │       │                 JobRunrInvitationJobQueue (Task 8a), FirstAdminInvitationJobHandler (Task 8a minimal;
+    │       │                 Task 8b the real email)
     │       ├── registry/     RegistryRepository (JdbcClient), PasswordCipher (AES-GCM), RegistryDataSourceConfig,
     │       │                 TenantPoolRegistry (lazy Hikari pools), TenantDataSourceConfig (primary DataSource, R15)
     │       ├── tenantdb/     TenantDatabaseProvisioner, TenantMigrator, TenantStartupMigrator (web process only)
     │       ├── client/       TenantInfoClient (+ RestTenantInfoClient)
-    │       ├── dto/          WorkspaceSummary, WorkspaceSuspended, WorkspaceReactivated, StoredFile, SeedWorkspace,
-    │       │                 FirstAdminInvitationJobRequest (Task 8)
-    │       ├── exception/    FileTooLargeException, InvalidFileKeyException, InvitationQueueException,
+    │       ├── dto/          WorkspaceSummary, WorkspaceSuspended, WorkspaceReactivated, StoredFile, SeedWorkspace
+    │       ├── exception/    FileTooLargeException, InvalidFileKeyException,
     │       │                 WorkspaceRuleException (extends BusinessRuleException)
     │       └── seed/         SeedRunner, SeedData, MigrateRunner, OpsRunner (profile ops)
     ├── main/resources/
@@ -631,15 +750,17 @@ infra/
 ├── README.md                          variables per environment, local start, DNS table, runbooks
 ├── caddy/Dockerfile, Caddyfile, Caddyfile.local
 ├── compose.edge.yml, compose.staging.yml
-├── postgres/init/10-tsolve-roles.sh   roles, Registry and Jobs databases, template database
-├── scripts/garage-init.sh             layout, private bucket, bucket-limited access key (Garage)
+├── postgres/init/10-tsolve-dbs.sh     idempotent: roles, databases, revokes, template (initdb and `db-init`)
+├── garage/garage.toml                 single node; no secret in the file
+├── scripts/garage-init.sh             layout, private bucket, bucket-limited access key (Garage Admin API v2)
 ├── ops/workspace.sh                   create | suspend | reactivate (starts the ops profile)
 ├── scripts/bootstrap.sh, install-runner.sh, wireguard-setup.sh, ollama-setup.sh, backup-db.sh
 ├── RESTORE.md
 ├── loadtest/                          script, thresholds, report of one run
 ├── seed/demo-workspaces.json, run-seed.sh
-└── tests/  smoke.test.sh, ports.test.sh, caddy-routing.test.sh, edge-limits.test.sh, backup.test.sh, ai-vps.test.sh  (names cite the AC ids they check)
+└── tests/  data-plane.test.sh, smoke.test.sh, ports.test.sh, caddy-routing.test.sh, edge-limits.test.sh, backup.test.sh, ai-vps.test.sh  (names cite the AC ids they check)
 docker-compose.yml                      local stack (KAN-94)
+compose.host-dev.yml                    loopback ports for a backend run on the host (KAN-249)
 .env.example                            every variable, no values
 .github/workflows/ci.yml (+ backend job), images.yml (backend, frontend, caddy → GHCR), cd-staging.yml, infra-checks.yml
 ```
@@ -650,7 +771,7 @@ docker-compose.yml                      local stack (KAN-94)
   the user on 25/10.**
 - Testcontainers (`spring-boot-testcontainers`, `org.testcontainers:postgresql`, Spring Boot BOM): decided by
   `be-foundation` (its Q7). Garage has no Testcontainers module: `GarageTestBase` starts the pinned Garage image as a generic container and runs the same bootstrap (Decided in planning: builder check).
-- `org.jobrunr:jobrunr-spring-boot-3-starter` (JobRunr OSS; named in ADR-0002): the `InvitationJobQueue` implementation of Task 8 stores the invitation job in the Jobs DB. The web, `ops` and `seed` processes set `jobrunr.background-job-server.enabled: false`; `worker` sets it to `true`. **To be confirmed by the user in the plan review** (Task 8). Assumption (JobRunr's documentation was not available while planning): the enqueue call needs the handler class named by `JobRequest#getJobRequestHandler()` on the web classpath, hence the placeholder handler.
+- JobRunr is not added by this module: `org.jobrunr:jobrunr` is already in `pom.xml` for `worker`, which builds JobRunr by hand (`JobRunrRuntime`, `WebJobQueue`, no Spring Boot starter, no background job server in the web, `ops` and `seed` processes). `platform` adds no dependency, no Jobs pool and no JobRunr setting for the invitation (Task 8a; decision of 14/12).
 - S3 client library: AWS SDK v2 `software.amazon.awssdk:s3` (W1, decided).
 - Caddy 2 built with `github.com/caddy-dns/cloudflare` and `github.com/mholt/caddy-ratelimit` (**W2**) via `xcaddy` (pinned versions in
   `infra/caddy/Dockerfile`).
@@ -665,10 +786,15 @@ docker-compose.yml                      local stack (KAN-94)
 |----------|---------|---------|
 | `REGISTRY_DB_URL`, `REGISTRY_DB_USER`, `REGISTRY_DB_PASSWORD`, `REGISTRY_DB_NAME` | backend, worker (the Registry owner user; `REGISTRY_DB_NAME` also for the init and staging scripts, default `tsolve_staging_registry`; the beans load only when `REGISTRY_DB_URL` is not blank) | none |
 | `TENANT_DB_HOST`, `TENANT_DB_PORT`, `TENANT_DB_POOL_MAX` | backend, worker (Workspace databases; the host is required where routing is on) | none · 5432 · 5 (staging 10) |
-| `JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | web, `ops` and `seed` processes (JobRunr enqueue, Task 8); `worker` (job server) | none |
-| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | tenant Liquibase, provisioning, ops (the Workspace owner role; the Registry uses `REGISTRY_DB_*`) | none |
+| `JOBS_DB_URL`, `JOBS_DB_USER`, `JOBS_DB_PASSWORD` | web, `ops` and `seed` processes, through the worker's `tsolve.worker.jdbc-url`, `username`, `password` (the `ops` and `seed` profiles also set `tsolve.worker.web-jobs-enabled: true` and `tsolve.worker.enabled: false`, Tasks 8a and 12); `worker` (job server) | none |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | tenant Liquibase, provisioning, ops (the Workspace owner role; the Registry uses `REGISTRY_DB_*`); `db` and `db-init` create it | none |
+| `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN` | `garage`; the token also `garage-init` (never the backend) | none |
+| `GARAGE_METRICS_TOKEN` | `garage` (token of its metrics endpoint; the collector of KAN-273 PR B sends it) | none |
+| `GARAGE_CAPACITY` | `garage-init` (layout capacity of the node) | `1G` |
+| `GARAGE_MEM_LIMIT`, `GARAGE_CPUS`, `REDIS_CPUS` | staging compose only, limits of `garage` and `redis` (in `infra/staging.env.example`, not secret) | `256m` · 1 · 1 |
+| `COMPOSE_FILE`, `COMPOSE_PATH_SEPARATOR` | local Docker Compose only (turns on `compose.host-dev.yml`) | the values of `.env.example` |
 | `CATALOG_SECRET_KEY` | backend, ops (encrypts Workspace database passwords) | none |
-| `POSTGRES_PASSWORD` and the passwords of the roles | `infra/postgres/init` | none |
+| `POSTGRES_PASSWORD` and the passwords of the roles | `db`, `db-init` (`infra/postgres/init`) | none |
 | `TSOLVE_SITE_ORIGIN_TEMPLATE` (existing) | backend (the base domain of the web resolver is the host part after `{slug}.`), `identity`, `worker` | none |
 | `TSOLVE_ENVIRONMENT` | seed and reset only (AC-012.3, AC-012.9; added by Task 12, not by Task 10) | none |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | `identity` sessions; the Redis container | none |
@@ -680,12 +806,13 @@ docker-compose.yml                      local stack (KAN-94)
 | `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL` | `ai`; local `ollama-pull` | none |
 | `CLOUDFLARE_API_TOKEN`, `STAGING_BASIC_AUTH_HASH` | edge Caddy (server `.env` only); the smoke test's plaintext credential is a repository secret of `cd-staging.yml`, not a variable | none |
 | `RESTIC_PASSWORD`, `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY`, `BACKUP_R2_SECRET_KEY` | `backup-db.sh` (server `.env` only; Task 24) | none |
-| `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_BASIC_AUTH_HASH`, `GRAFANA_ALERT_WEBHOOK_URL` | monitoring stack, edge Caddy (Task 25) | none |
+| `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_ALERT_WEBHOOK_URL` | monitoring stack (Task 25) | none |
 | `SERVER_PORT`, `CORS_ALLOWED_ORIGINS` | backend (existing) | as today |
 
-`FILE_STORAGE_ROOT`, `TSOLVE_DATABASES`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` and the per-database `<DB>_APP_PASSWORD`
-of the pool model are removed; `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` stay while Boot's tenant
-Liquibase uses them (Task 6-2). Every variable without a default is required in every environment (AC-008.5).
+`FILE_STORAGE_ROOT`, `TSOLVE_DATABASES` and the per-database `<DB>_APP_PASSWORD` of the pool model are removed.
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` stay while anything reads them; a later task removes them
+when the last reader goes (07/12, Q2). Every variable without a default is required in every environment that runs the
+service using it (AC-008.5).
 
 ## Edge Cases & Risks
 
@@ -743,7 +870,7 @@ High row into a task.
 | 43 | STORY-008 | Environment | `.env` missing a required variable (for example `DB_MIGRATION_PASSWORD`, `REDIS_PASSWORD`) | Medium | Backend refuses to start naming it | start-up test |
 | 44 | STORY-008 | Error cascades | Tenant changelog fails on one Workspace at startup | High | Stops, names that site name, leaves the others untouched | TenantStartupMigratorTest (Task 11a) |
 | 45 | STORY-008 | Error cascades | Redis down at start; Redis full under `noeviction` | High | Backend is not healthy without Redis; a full Redis fails writes loudly and the memory alert fires | `infra/tests` health check, monitoring rule |
-| 46 | STORY-008 | State transitions | Bucket init fails or the bucket is missing | Medium | `garage-init` exits non-zero; backend and worker do not start | `infra/tests` |
+| 46 | STORY-008 | State transitions | Bucket init fails, the bucket is missing, or the stored secret of an existing key differs from `.env` | Medium | `garage-init` exits non-zero (on a secret mismatch nothing is changed); backend and worker do not start | `infra/tests` |
 | 47 | STORY-009 | Integration | Cloudflare token expired at renewal time | High | Existing certificates keep serving (renewal starts 30 days early); Caddy logs it; runbook rotates the token | `caddy-routing.test.sh` |
 | 48 | STORY-009 | Authorization | `www.staging.…`, `staging.…`, `a.b.staging.…`; `POST` to `/<bucket>/…` on a Workspace site | Medium | 404 from Caddy for the first two; third has no certificate; `POST` gets 405 | `caddy-routing.test.sh` |
 | 49 | STORY-010 | Authorization | A pull request from a fork tries to run on the self-hosted runner | Critical | Deploy job only on `push`/`workflow_run` of `main`; runner group restricted to `cd-staging.yml` | `infra-checks.yml` |
@@ -767,12 +894,16 @@ High row into a task.
 | 67 | STORY-014 | Data integrity | Database dump and its bucket prefix are taken at different moments | Medium | Accepted; documented in `RESTORE.md` | runbook |
 | 68 | STORY-014 | Scale | Many users behind one office address hit `EDGE_RATE_PER_IP` | Medium | Values are generous; the per-site limit is the second guard; 429 carries `Retry-After` | `edge-limits.test.sh` |
 | 69 | STORY-014 | Input extremes | Body over `EDGE_MAX_BODY_BYTES`; file between `FILE_STORAGE_MAX_BYTES` and the edge limit | Medium | 413 at the edge; an allowed file always passes; the backend still refuses a file over its limit | `edge-limits.test.sh` |
-| 70 | STORY-013 | Error cascades | The Jobs database is down when the invitation is enqueued | High | `create` still keeps the Workspace and the Admin; the failure is logged without the email; `worker` retries the send later (AC-013.18) | InvitationJobQueueIT (Jobs database stopped) |
-| 71 | STORY-013 | Timing | A second enqueue for the same Workspace (retry, double call) | Medium | The job id derives from the Workspace id: one waiting job, no second one (AC-013.17) | InvitationJobQueueIT, JobRunrInvitationJobQueueTest (same Workspace twice) |
+| 70 | STORY-013 | Error cascades | The Jobs database is down when the invitation is enqueued | High | `create` still keeps the Workspace and the Admin; the lazy runtime fails within `TSOLVE_WORKER_CONNECTION_TIMEOUT` (3 s); the failure is logged without the email (AC-013.18); the queue is called again by a resend | InvitationJobQueueIT (Jobs URL not reachable, Task 8a) |
+| 71 | STORY-013 | Timing | `create` is called once for a Workspace | Medium | Each `queueFirstAdminInvitation` call stores one job with its own id (`WebJobQueue.enqueue` takes no job id); `create` calls the port once (AC-013.17) | InvitationJobQueueIT (exactly one job after `create`), JobRunrInvitationJobQueueTest |
+| 71b | STORY-013 | Authorization | The caller has already bound another Workspace when the invitation is queued | Medium | `TenantContext.runIn` refuses. On a resend, the service logs the failure without the email and keeps the Workspace (AC-013.18). Through `create`, step 6 refuses first and the Workspace is undone | JobRunrInvitationJobQueueTest (Task 8a) |
+| 71c | STORY-013 | Error cascades | The handler cannot read the Admin's email (Account missing, wrong Workspace bound) or the outbox fails | High | The job fails and JobRunr retries it; logs hold the two ids only, never the address (AC-013.18) | FirstAdminInvitationJobHandlerTest, InvitationEmailIT (Task 8b) |
+| 71d | STORY-013 | Input extremes | The company name holds `<`, `&` or a quote | High | `bodyHtml` HTML-escapes the name, so it cannot inject markup; the subject and `bodyText` keep the raw name | FirstAdminInvitationJobHandlerTest (Task 8b) |
+| 71e | STORY-013 | Input extremes | The company name holds a line break or another control character, or is so long that the subject passes the outbox's 255-character limit | Medium | Only the subject normalizes the name: control characters and line breaks become one space, the name is trimmed and cut so the whole subject is at most 255 characters; `bodyText` and `bodyHtml` keep the full name (escaped in the HTML). The outbox never refuses the subject, so the invitation is not stuck in retries | FirstAdminInvitationJobHandlerTest (Task 8b) |
 | 72 | STORY-001 | Data integrity | The Registry beans (`registryDataSource`, a second `SpringLiquibase`) are defined next to Boot's auto-configuration | Critical | The primary `DataSource` still connects to the business database, not the Registry (JPA never writes to it), and Boot's tenant `liquibase` bean still runs `db/changelog/db.changelog-master.xml` | RegistryChangelogIT (`keepsPrimaryDataSourceAndTenantLiquibase_edge_72`) |
-| 73 | STORY-001 | Environment | The staging Registry script runs without `POSTGRES_USER` or `POSTGRES_PASSWORD` | High | Exits non-zero naming the missing variable; no Registry database or user is created | `infra/tests/registry-db.test.sh` (S1) |
-| 74 | STORY-001 | State transitions | The staging volume already exists (the init script runs only on an empty volume), so it has no Registry | High | The script creates the Registry database (owned by `REGISTRY_DB_USER`) and the user (LOGIN, no superuser, no `BYPASSRLS`, no `CREATEDB`, no `CREATEROLE`) with the same end state as the init script on a fresh volume; the other databases are untouched; the output holds no password | `infra/tests/registry-db.test.sh` (S2, S4) |
-| 75 | STORY-001 | State transitions | The staging script runs a second time, even with another `REGISTRY_DB_PASSWORD` | Medium | Nothing changes: an existing role is left as it is, its password is never altered and never printed | `infra/tests/registry-db.test.sh` (S3) |
+| 73 | STORY-001 | Environment | `db-init` runs with an empty required variable (a superuser or role variable) | High | Exits non-zero naming the missing variable; nothing is created | `infra/tests/data-plane.test.sh` |
+| 74 | STORY-001 | State transitions | A volume already exists (initdb scripts run only on an empty one), so it lacks the Registry, the owner role or the template | High | `db-init` creates what is missing, with the same end state as on a fresh volume; the Registry user has no superuser, `BYPASSRLS`, `CREATEDB` or `CREATEROLE`; existing data is untouched; the output holds no password | `infra/tests/data-plane.test.sh` |
+| 75 | STORY-001 | State transitions | `db-init` runs again, even with another password | Medium | Nothing changes: an existing role is left as it is, its password is never altered and never printed | `infra/tests/data-plane.test.sh` |
 | 76 | STORY-004 | State transitions | `claimEmail` is called with no Workspace bound | Medium | `NoTenantException` (`MSG06`); no email recorded (AC-004.25 "while a Workspace is bound") | WorkspaceCatalogIT (T4a) |
 | 77 | STORY-001 | State transitions | The adopt script runs a second time with the same values | High | The row is unchanged (same `created_at` and `updated_at`); exit 0; no password in the output | `infra/tests/registry-adopt.test.sh` (A3) |
 | 78 | STORY-001 | Data integrity | The adopt script meets a bluefin row whose site name, Google domain, organization id, database name or Jira site differ from the inputs | High | Exits non-zero, names the field, changes nothing | `infra/tests/registry-adopt.test.sh` (A4) |
@@ -790,6 +921,37 @@ High row into a task.
 | 90 | STORY-005 | Authorization | `/api/v1/jira-app/**`, plain or percent-encoded, on a site, `login.` or `admin.` host; any other path on `api.` | Critical | 404 `MSG06` from the resolver, the chain never called (a Suspended or unknown site answers `MSG150` / `MSG151` first) | TenantResolverFilterTest (T10a) |
 | 91 | STORY-002 | Environment of hosts | No `WorkspaceCatalog` bean (empty `REGISTRY_DB_URL`) | Medium | The resolver passes every request through and logs one line at start-up | TenantResolverFilterTest (T10a) |
 | 92 | STORY-002 | Authorization | Direct call to the backend: `Host` = `login.` or `admin.`, a forged `X-Forwarded-Host` naming a Suspended site, and that site's session cookie | Medium | **Accepted:** the resolver binds and looks up nothing and the request reaches the handler. Control: the network boundary (Caddy overwrites forwarded headers; staging publishes no backend port). Follow-up (`identity`): the session check refuses a Suspended site | none (network boundary) |
+| 93 | STORY-001 | Data integrity | Two Registry rows share a Google domain when C003 runs | High | The changeset fails and names the constraint; the deploy stops before the app starts; fixed by hand, never by a silent skip | RegistryChangelogIT (T27) |
+| 94 | STORY-004 | Input extremes | No Workspace in the catalog | Low | `countByStatus` returns both statuses with 0; `findAll` returns an empty list | WorkspaceCatalogIT (T27) |
+| 95 | STORY-013 | Timing | The first Admin signs in between the Console's row and the resend click | Medium | `MSG140`, nothing queued | ResendInvitationIT (T28) |
+| 96 | STORY-013 | State transitions | Two resends for one Workspace | Medium | Two jobs, each with the two ids only; one call never stores two | ResendInvitationIT, JobRunrInvitationJobQueueTest (T28) |
+| 97 | STORY-013 | Error cascades | The Operator Audit write fails after a successful create | High | The Workspace stays created; the script says the action is not in the Operator Audit and exits non-zero | OpsAuditRecorderTest (T29) |
+| 98 | STORY-013 | Authorization | `TSOLVE_OPS_ACTOR` missing or blank | Medium | The runner refuses before the command; nothing changes, nothing is recorded | OpsAuditRecorderTest (T29) |
+| 99 | STORY-002 | Input extremes | The bare base domain with a port or in upper case | Medium | Classified as the base domain; nothing bound | HostClassifierTest (T30) |
+| 100 | STORY-009 | Authorization | A request to `www.` | Medium | 308 to the bare domain; nothing reaches the web app or the backend | caddy-hosts.test.sh (T30) |
+| 101 | STORY-002 | Environment | Local development, host `localhost` | Low | `localhost` is the base domain; `<site>.localhost` stays a site (AC-002.17) | HostClassifierTest (T30) |
+| 102 | STORY-016 | Error cascades | A request ends with an exception | Medium | Its HTTP metric still carries its `workspace` label | HttpMetricsLabelIT (T31) |
+| 103 | STORY-016 | Scale | A scanner sends many unknown site names | High | Every refused host is counted under `_none`; no label value is created from a request | HttpMetricsLabelIT (T31) |
+| 104 | STORY-016 | Environment | No catalog bean | Low | Every metric is labelled `_none` | TenantMetricsTest (T31) |
+| 105 | STORY-016 | Error cascades | One Workspace database is missing or unreachable | Medium | Only its database-size gauge is missing until a good reading; others published; log names the site, no password | WorkspaceGaugeCollectorIT (T32) |
+| 106 | STORY-016 | Integration | Garage down at a reading | Medium | Storage gauges missing; database and job gauges published | WorkspaceGaugeCollectorIT (T32) |
+| 107 | STORY-016 | Data integrity | A job's JSON names two Workspace ids | Low | **Accepted:** counted for each; no job request carries two today | none |
+| 108 | STORY-016 | State transitions | A Suspended Workspace | Low | Its gauges stay, `tsolve_workspace_info{status="SUSPENDED"}` | WorkspaceGaugeCollectorIT (T32) |
+| 109 | STORY-016 | Authorization | An allow-listed email whose `email_verified` is false | High | Grafana refuses the sign-in | grafana-sso.test.sh (T33) |
+| 110 | STORY-016 | Environment | `PLATFORM_OPERATOR_EMAILS` empty | Medium | Nobody signs in through `tsolve-ops`; the Grafana admin is the break-glass account on the server | grafana-sso.test.sh (T33) |
+| 111 | STORY-016 | Integration | Another module's metric is not published yet | Low | The panel shows "No data"; its alert never fires | grafana-dashboard.test.sh (T33) |
+| 112 | STORY-016 | State transitions | A Workspace that never synchronised (no success timestamp) | Medium | No stale-sync alert; the Console shows the missing synchronisation | tenant-test.yml (T34) |
+| 113 | STORY-016 | State transitions | A Workspace suspended while its alert fires | Medium | The alert resolves, at the latest one gauge refresh (15 minutes) later | tenant-test.yml (T34) |
+| 114 | STORY-016 | Timing | Gauge refresh every 15 minutes, wait of 15 minutes in the recording rule | Medium | The minimum wait is the refresh interval (a lower value is raised to it at container start, with a warning), so one reading held a full 15 minutes can fire | tenant-test.yml (T34) |
+| 115 | STORY-017 | Timing | The Workspace is reactivated between preflight and finish | High | `restore-finish` checks the status again and refuses; the Operator suspends and re-runs | RestoreOpsIT (T35) |
+| 116 | STORY-017 | Data integrity | The snapshot is older than the current tenant changelog | Medium | `restore-finish` applies the changelog before the Workspace can be reactivated | RestoreOpsIT (T35) |
+| 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | RestoreOpsIT (T35) |
+| 118 | STORY-013 | Timing | Two creations race for one Google domain | High | One created; the other refused with `MSG138` at step 4, before step 5, undone | WorkspaceProvisioningRulesIT (T7b) |
+| 119 | STORY-013 | Input extremes | Company name of 200 characters after trimming; 201 | Low | 200 accepted (stored trimmed); 201 refused on `companyName` | WorkspaceRulesTest (T7b) |
+| 120 | STORY-001 | State transitions | `db-init` runs on a volume where `DB_USER` still owns `DB_NAME` (staging before the hand-over, an old local volume) | Critical | The owner is not changed; the script exits 0 | DataPlaneRolesIT (T7c) |
+| 121 | STORY-001 | Authorization | `tenant_identity` in `DB_NAME` is writable by `DB_USER` through the default privileges | Critical | Revoked by the bootstrap, and again by every `db-init` run; an INSERT as `DB_USER` gets 42501 (AC-001.28) | DataPlaneRolesIT (T7c), TenantBootstrapCliIT (T7d) |
+| 122 | STORY-001 | State transitions | The bootstrap stops part-way (changelog partly or fully applied, no `tenant_identity` row) | High | No Registry row, so nothing routes to `DB_NAME`; a rerun takes the fresh branch again and finishes | TenantBootstrapCliIT, registry-adopt.test.sh (T7d) |
+| 123 | STORY-001 | Data integrity | `tenant_identity` already holds another id | Critical | Refused; no Registry row is written | TenantBootstrapCliIT (T7d) |
 
 Open questions for the spec owner: none (the spec settles the Redis cache as out of scope and defines `schema_version` in AC-001.15).
 
@@ -815,6 +977,15 @@ Open questions for the spec owner: none (the spec settles the Redis cache as out
 | AC-012.1 – .9 (seed through provisioning, reset) | Seed data; P7 |
 | AC-013.1 – .20 (provisioning, first Admin, invitation, race) | Provisioning; R9, R10 |
 | AC-014.1 – .13 (backup, restore, monitoring, edge limits, load test) | Infrastructure — Edge limits, Operations; Tooling decisions (W1 – W5) |
+| AC-001.17, .35; AC-004.30 (WP-11: company name, first Admin id, count and list) | Issue Assist redesign — Catalog (T27) |
+| AC-002.6, .26; AC-009.1, .7, .10, .12 (WP-11: bare base domain, `www.` redirect) | Issue Assist redesign — The bare base domain (T30) |
+| AC-013.1, .13, .19, .21, .25, .26 (WP-11: company name, Google domain taken) | Issue Assist redesign — Provisioning (T7a, T7b, T9, T12) |
+| AC-013.27 – .29 (resend, `hasSignedIn`) | Issue Assist redesign — Resend the invitation (T28) |
+| AC-013.30, .31 (Operator Audit of the ops script) | Issue Assist redesign — Ops script in the Operator Audit (T29) |
+| AC-016.1 – .8 (labels, HTTP metrics, gauges, private scrape) | Issue Assist redesign — Metrics labelled per Workspace; Workspace gauges; Monitoring additions (T31, T32, T25) |
+| AC-016.9 – .11 (dashboard, Grafana sign-in) | Issue Assist redesign — Grafana (T33) |
+| AC-016.12 – .15 (tenant and service alerts) | Issue Assist redesign — Tenant alerts; Monitoring additions (T34, T25) |
+| AC-017.1 – .8 (restore one Workspace with consent) | Issue Assist redesign — Restore one Workspace (T35) |
 | Non-functional 1 – 7 | Data Model; Edge Cases & Risks rows 1 – 15 |
 
 ## KAN-186: cross-module isolation tests and the E2E smoke (STORY-015; AC-015.1 – AC-015.12)
@@ -861,3 +1032,208 @@ Added 14/11 (Change Mode, user decisions of 14/11). Two parts, one Jira task, on
 - **Report** (AC-015.12): Playwright HTML reporter to `e2e/playwright-report/` (git-ignored, with `test-results/`).
   The run of 14/11 is written to `artifacts/06-evaluation/platform/task-24-e2e-smoke-test-report.md`.
 - Out of this part: the Jira App, CI, staging, two databases in the browser run (spec Out of Scope).
+
+## Issue Assist redesign (WP-11; KAN-518; spec Changelog row 2026-12-06)
+
+The spec change of 06/12 (KAN-510, ADR-0006) adds the sign-up host, the company name in the catalog, the resend of the
+first-Admin invitation, the ops script's actions in the Operator Audit (STORY-013), tenant metrics, the Grafana
+"Tenant load" dashboard with sign-in through `tsolve-ops` and tenant alerts (STORY-016), and the restore of one
+Workspace with its Admin's consent (STORY-017). Tasks: iteration 2, Tasks 27–35, plus the WP-11 parts of Tasks 7a, 7b,
+9, 12 and 25. The screens, the sign-up flow, the Operator Audit table and the Console's REST endpoints are
+`platform-console`'s (spec Out of Scope).
+
+### What existed on 06/12
+
+- Built: the Registry (`tenant_workspace`, `workspace_email`), `WorkspaceCatalog` without `findAll` / `countByStatus`,
+  routing, the web resolver, the staging Caddyfile (bare domain and `www.` answer 404 in Caddy; `HostClassifier`
+  classifies both as `NotASite`).
+- Not built: `WorkspaceProvisioning`, the ports `FirstAdminCreator` and `InvitationJobQueue`, the ops script, the seed,
+  backup and monitoring (Tasks 7–9, 12, 24, 25 pending). So the WP-11 parts of STORY-013 go into those tasks instead of
+  new ones (D1).
+- No metrics: no Prometheus registry in `pom.xml`, `management.endpoints.web.exposure` = `health,info`, no Prometheus,
+  Alloy or Grafana; `realm-tsolve-ops.json` holds the `tsolve-console` and `grafana` clients (`grafana` since #434, in
+  the dev and the staging realm file). The worker runs the same image on port 8080 on the stack network, so Prometheus
+  can scrape it like the web process.
+- Ports owed by other modules, none in their specs yet (proposals given to the user on 06/12): `identity`
+  `hasSignedIn`, `tsolve_active_users_24h`, the users sync metrics, the Grafana client review; `dashboard-audit`
+  `TenantAuditLog`; `platform-console` `OperatorAuditTrail` and the dashboard link through
+  `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` (its AC-007.9 still names `CONSOLE_GRAFANA_TENANT_URL` with the
+  Workspace id); `ai` `tsolve_ai_calls_total`; `project-integration` the projects sync metrics.
+
+### The bare base domain (Task 30; AC-002.6, AC-002.26, AC-009.1, .7, .10, .12)
+
+`HostClassifier` gains `HostKind.BaseDomain` (host = base domain, compared without case and port; on `localhost` the
+host `localhost`). The resolver passes it like `admin.`: no lookup, nothing bound. Caddy serves `{$TSOLVE_DOMAIN}`:
+`/api/*` to the backend with the original `Host`, the rest to the web app; `www.` answers a 308 to the same path and
+query on the bare domain and proxies nothing. On staging the bare domain is behind the same basic authentication as
+the sites.
+
+### Catalog (Task 27; AC-001.17, AC-001.35, AC-004.30)
+
+Changeset `C003`: `company_name` (backfilled with `site_name`, then `NOT NULL`, 1–200 characters after trimming),
+`first_admin_account_id UUID NULL`, unique index on `google_domain`. `WorkspaceSummary(…, companyName, …)`.
+`findAll()` orders by `lower(company_name)`, then site name; `countByStatus()` always returns both statuses.
+
+### Provisioning (Tasks 7a, 7b, 9, 12; AC-013.1, .13, .19, .21, .25, .26, AC-001.35)
+
+`create(siteName, adminEmail, googleDomain, companyName)`. The checks of step 1 run in the order site name, email,
+Google domain, company name, each a `BusinessRuleException` with its field (`MSG155` on `email`, `MSG138` on
+`googleDomain`). Step 4 stores the trimmed company name; a unique violation on the email, the Google domain or the
+site name at step 4 is the lost race: the same refusal, before step 5, and the undo of steps 1–3. Step 6 stores the id
+that `createFirstAdmin` returns in `first_admin_account_id`. This replaces the three-argument `create` of the
+Provisioning section above.
+
+### Resend the invitation (Task 28; AC-013.27 – AC-013.29)
+
+`resendFirstAdminInvitation(siteName)`: unknown site or no `first_admin_account_id` → refusal on `siteName`;
+`FirstAdminCreator.hasSignedIn(workspaceId, accountId)` inside `runIn` (also for a Suspended Workspace); true →
+`MSG140`; false → one more `queueFirstAdminInvitation`. Every enqueue through the worker's `WebJobQueue` gets its
+own job id, so a resend only calls the port again (D11, reworded 14/12). `workspace.sh resend-invitation --site`.
+
+Spec note for the owner (not a gap this plan fills): AC-013.18 still ends "The MVP has no command to send the
+invitation again", which AC-013.27 reverses. The plan follows AC-013.27; the sentence needs a Change Mode edit.
+
+### Ops script in the Operator Audit (Task 29; AC-013.30, AC-013.31)
+
+`OpsAuditRecorder` wraps each `OpsRunner` command and calls `OperatorAuditTrail.record(actor, action, siteName,
+result)`: actor `ops-script:<user>` (`workspace.sh` passes `id -un` as `TSOLVE_OPS_ACTOR`), result `DONE`,
+`REFUSED: <rule>` or `FAILED: <step>`, never an email. A failed record keeps the command's result, prints that the
+action is not in the Operator Audit and exits non-zero. The `ops` profile refuses to start without the bean; the
+Console records its own actions, so `WorkspaceProvisioning` records none. The task merges only once
+`platform-console`'s bean exists, or the ops script would stop.
+
+### Metrics labelled per Workspace (Task 31; AC-016.1 – AC-016.3, AC-016.7, AC-016.8)
+
+- `micrometer-registry-prometheus` (Boot BOM); exposure `health,info,prometheus` on port 8080. The endpoint is reached
+  only on the stack network: Caddy routes no `/actuator/*` path except `/actuator/health` on `api.`, and every public
+  host answers 404 to `/actuator/prometheus` explicitly (a `common` snippet matcher), so a later route cannot expose it.
+- `TenantMetrics.workspaceTag()`: the site name of the bound Workspace (from `WorkspaceCatalog.findById`, cached by id),
+  `_none` otherwise or without a catalog bean.
+- The HTTP server observation stops after `TenantResolverFilter` has unbound the Workspace (the observation filter
+  wraps the whole chain), so `workspaceTag()` cannot be read there. The resolver stores the site name in the request
+  attribute `tsolve.workspace` when it binds; `TenantServerRequestObservationConvention` (extends
+  `DefaultServerRequestObservationConvention`) adds the low-cardinality key `workspace` from it, `_none` without it
+  (D10). An unknown or invalid site gets `_none`, so a scanner cannot create label values.
+- Allowed labels: `workspace`, `status` and the HTTP and job metrics' own (`method`, `uri` template, `status`,
+  `outcome`, `exception`, `error`); a policy test fails on any other tag or a value shaped like an email or a UUID.
+
+### Workspace gauges (Task 32; AC-016.4 – AC-016.7)
+
+`WorkspaceGaugeCollector` in the web process, every `TENANT_METRICS_INTERVAL_MINUTES` (default 15) and once at
+start-up, over `findAll()`:
+
+| Gauge | Source |
+|-------|--------|
+| `tsolve_workspace_info{workspace, status}` = 1 | the Registry row |
+| `tsolve_workspace_database_bytes{workspace}` | `pg_database_size(db_name)` on the Registry pool; the Registry user gets `pg_read_all_stats` (D3) |
+| `tsolve_workspace_object_storage_bytes{workspace}` | sum of the object sizes under `<workspaceId>/` (paged `ListObjectsV2`) |
+| `tsolve_workspace_jobs_waiting{workspace}` | `jobrunr_jobs` rows in state `ENQUEUED` whose `jobAsJson` contains the Workspace id (D2) |
+| `tsolve_workspace_jobs_failed_24h{workspace}` | the same rows in state `FAILED` with `updatedAt` in the last 24 hours |
+
+Each gauge is a `MultiGauge` rebuilt per run, so a removed Workspace disappears. One failing reading leaves out only
+that Workspace's gauge and logs the site name and the gauge name. Every job request of the code base carries its
+Workspace id as a field (`TenantJobRequest`, `ReviewExpiryJobRequest`, …), so the JSON search needs no change in
+`worker`; a job that names no Workspace is counted for none.
+
+### Monitoring additions (Task 25; AC-016.8 scrape part, AC-016.15)
+
+Prometheus scrapes `backend:8080` and `worker:8080` `/actuator/prometheus` every 15 seconds on the stack network.
+"Service down" alerts for the backend web process, the worker, PostgreSQL (Alloy's postgres exporter `pg_up`) and
+Keycloak (its health endpoint through Alloy's blackbox probe) after 2 minutes. Each alert condition is a recording
+rule with a `promtool` unit test; Grafana-managed alerts fire on the recorded series (D7). `grafana.<base>` has no
+Caddy basic authentication (removed by KAN-584 after Task 33, D5).
+
+### Grafana (Task 33; AC-016.9 – AC-016.11)
+
+- Dashboard `tenant-load` provisioned from `infra/monitoring/dashboards/tenant-load.json`; variable `workspace` from
+  `label_values(tsolve_workspace_info, workspace)`; panels: requests per minute
+  (`sum(rate(http_server_requests_seconds_count{workspace="$workspace"}[1m]))*60`), error rate (5xx share over 5
+  minutes), `tsolve_active_users_24h`, jobs waiting and failed, `increase(tsolve_ai_calls_total[24h])`, storage
+  (database + objects), last synchronisation age and result per `sync`. A metric not published yet shows "No data".
+- `GRAFANA_TENANT_DASHBOARD_URL` = `https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; the Console only
+  replaces `{siteName}`.
+- Sign-in: generic OAuth against the realm `tsolve-ops`, client `grafana` (confidential; it already exists (#434) in
+  `realm-tsolve-ops.json` and the staging realm file, so no realm file changes, D6). Its secret
+  `GRAFANA_OIDC_CLIENT_SECRET` is passed to `keycloak` and `grafana`. `infra/monitoring/grafana-oauth.sh` builds
+  `role_attribute_path` from `PLATFORM_OPERATOR_EMAILS` at container start (`contains([...], email) && 'Viewer'`),
+  with `role_attribute_strict = true` and `email_verified` required, so any other email gets no role and is refused;
+  anonymous access off; login form off (`GRAFANA_DISABLE_LOGIN_FORM`, default true). The Caddy basic authentication
+  is removed (KAN-584, after the sign-in was seen working on staging, D5); Grafana accepts no HTTP basic
+  authentication, Caddy strips `Authorization`, and `/metrics` is off. The Grafana admin account stays for break-glass,
+  through the login form that is turned on from the server.
+
+### Tenant alerts (Task 34; AC-016.12 – AC-016.14)
+
+Recording rules in `infra/monitoring/rules/tenant.yml`. The committed file holds the defaults 24 (hours), 100 (jobs)
+and 15 (minutes); `infra/monitoring/tenant-rules.sh` rewrites them from `.env` when Prometheus starts. Compose gives
+the defaults, so `.env` need not have the names. A bad value falls back to the default, and minutes below the gauge
+refresh interval are raised to it, both with a warning.
+- `tsolve:workspace_sync_stale` = `(time() - tsolve_jira_sync_last_success_timestamp_seconds) > ALERT_STALE_SYNC_HOURS*3600`
+  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`;
+- `tsolve:workspace_jobs_piling` = `tsolve_workspace_jobs_waiting > ALERT_JOBS_WAITING`
+  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`, held for `ALERT_JOBS_WAITING_MINUTES` (the wait is in
+  this recording rule).
+
+Grafana alerts "Workspace not synchronising" and "Workspace jobs piling up" (`for` = 0s), in
+`infra/monitoring/alerts.yml`, fire on those series and resolve when the series ends. The join with `status="ACTIVE"`
+is what keeps a Suspended Workspace silent (AC-016.14). Accepted lag: after a suspension an alert can still fire for up
+to one gauge refresh (15 minutes), until `tsolve_workspace_info` shows the new status.
+
+### Restore one Workspace (Task 35; AC-017.1 – AC-017.8)
+
+```
+restore-workspace.sh --site S --snapshot ID --consent-ref R
+  1. consent reference present                       (else refuse, AC-017.2)
+  2. ops restore-preflight --site S                  (known and Suspended, else refuse, AC-017.3)
+  3. restic restore ID → tmp; dump of S present      (else refuse, AC-017.3)
+  4. terminate S's connections; pg_restore --clean --if-exists into S's database as the owner user
+  5. aws s3 sync --delete tmp/prefix → <workspaceId>/
+  6. ops restore-finish --site S --snapshot-time T --consent-ref R
+       tenant changelog as owner → tenant_identity = S's id → TenantAuditLog (runIn S) → OperatorAuditTrail
+```
+
+The shell does what needs `restic`, `pg_restore` and the S3 client; the `ops` profile does the checks, the migration
+and the two audit entries (D4). The catalog row is never changed. Any failure names its step, keeps the snapshot files,
+leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says "restored but not recorded"
+(AC-017.5). Runbook `docs/runbooks/restore-workspace.md`. AC-014.4 (the drill into staging) stays Task 24.
+
+### Decisions (06/12)
+
+| Id | Decision | Alternatives | Source |
+|----|----------|--------------|--------|
+| D1 | The WP-11 parts of the unbuilt Tasks 7, 9, 12 and 25 are written into them (7 split into 7a and 7b by the size rule) and ride in their Jira sub-tasks; new work is Tasks 27–35 | New WP-11 tasks after them | User, 06/12 (1A) |
+| D2 | Jobs per Workspace counted from `jobrunr_jobs` by the Workspace id in `jobAsJson` | `worker` labels each job with its Workspace on enqueue | User, 06/12 (2A): no change in the modules that queue jobs |
+| D3 | The Registry user gets `pg_read_all_stats` and reads `pg_database_size` | The owner (migration) connection | User, 06/12 (3A); the user stays neither superuser nor `BYPASSRLS` |
+| D4 | Restore: the shell runs `restic`, `pg_restore`, the bucket copy; the `ops` profile runs the checks, the migration and the audit entries | All in Java with a PostgreSQL client in the backend image | User, 06/12 (4A) |
+| D5 | Grafana keeps the Caddy basic authentication from Task 25 until Task 33's sign-in replaces it (done: KAN-584) | Grafana not public until Task 33 | User, 06/12 (5A) |
+| D6 | The `grafana` client of `realm-tsolve-ops.json` already exists (#434); Task 33 changes no realm file | An `identity` task | User, 06/12 (6A) |
+| D7 | Alert conditions are recording rules tested with `promtool test rules`; Grafana alerts fire on them | Grafana alerts only, checked by one live fire | User, 06/12 (7A), with one live fire per alert on staging as the final check |
+| D8 | WP-11 tasks in `iteration-2/tasks.md`, numbered from 27 | A new `iteration-3/` folder | User, 06/12 (8A) |
+| D9 | Lanes, priority and PR split as in `iteration-2/tasks.md` (WP-11 header) | — | User, 06/12 (9A) |
+| D10 | The HTTP label comes from a request attribute set by the resolver, read by a custom observation convention | Read `TenantContext` in the convention (already unbound) | Design (the observation outlives the binding) |
+| D11 (reworded 14/12) | A resend calls the port again; every enqueue through the worker's `WebJobQueue` already gets its own job id, so no rule is needed | A job id derived from the Workspace id (the first plan of Task 8; `WebJobQueue.enqueue` takes no job id) | AC-013.27 needs a second job |
+
+### File structure (new)
+
+```
+backend/src/main/java/vn/tsolve/
+├── common/tenant/TenantMetrics.java
+└── platform/
+    ├── config/TenantServerRequestObservationConvention.java
+    ├── metrics/WorkspaceGaugeCollector.java, JobCountReader.java
+    ├── service/OperatorAuditTrail.java, TenantAuditLog.java
+    ├── service/impl/WorkspaceRules.java
+    └── seed/OpsAuditRecorder.java, RestoreOpsCommands.java
+backend/src/main/resources/db/changelog/catalog/C003-registry-company-name.sql
+infra/monitoring/dashboards/tenant-load.json, grafana-oauth.sh
+infra/monitoring/rules/services.yml, services-test.yml, tenant.yml, tenant-test.yml
+infra/monitoring/alerts.yml, tenant-rules.sh
+infra/ops/restore-workspace.sh
+docs/runbooks/restore-workspace.md, grafana-operators.md
+```
+
+### Configuration (new names in `.env.example`)
+
+`GRAFANA_TENANT_DASHBOARD_URL`, `GRAFANA_OIDC_CLIENT_ID`, `GRAFANA_OIDC_CLIENT_SECRET`, `PLATFORM_OPERATOR_EMAILS` (also
+read by `identity`), `TENANT_METRICS_INTERVAL_MINUTES`, `ALERT_STALE_SYNC_HOURS`, `ALERT_JOBS_WAITING`,
+`ALERT_JOBS_WAITING_MINUTES`. Removed by Task 33: `GRAFANA_BASIC_AUTH_HASH`.

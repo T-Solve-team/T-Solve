@@ -1,7 +1,7 @@
 ---
 module: ticket-repository
 date: 2026-11-07
-total_tasks: 30
+total_tasks: 38
 owner: Dev
 ---
 
@@ -559,3 +559,189 @@ review screen hides an empty section.
 - Test: `FillSolutionRequestTest`/`ImportPreviewServiceImplTest`, `ManualTicketServiceImplTest`, a migration IT, web tests of the two forms and the review screen
 **Dependencies:** none
 **Estimated size:** medium
+
+---
+
+# Issue Assist redesign — Solution scope, Needs update, Update Solution (KAN-514, WP-15)
+
+Design: master design section "Change 2026-12-07"; planning decisions T1–T9 are for the PO to decide. Tests of
+Tasks 33–38 live under `TT/assist/` (added to module.md `paths`), because `import-ticket-list` uses the same AC ids
+011–013. Order: Task 33 first; Tasks 34, 35 and 36 after it, in any order; Task 37 after 34–36; Task 38 after 36 and 37.
+ticket-review Tasks 25–30 (WP-16) depend on Task 33 and call Task 36's `onVersionRejected`.
+
+---
+
+## Task 33: Schema and state machine for scope, versions and Needs update
+
+**Story:** STORY-005, STORY-010, STORY-011, STORY-013
+**Feature:** issue-assist-ticket-schema
+**Description:** Changeset of the design's "Data model" (T1–T3): `solution_scope`, `version`, `replaces_ticket_id`,
+`update_assignee_id`, nullable required sections with the Draft CHECK, `uq_ticket_ticket_id_version`, the partial
+index of open versions, `import_preview_row.has_security_level`, `ticket_report`, decision values NEEDS_UPDATE and
+STILL_RIGHT, audit action `SOLUTION_UPDATE`. `TicketStatus` gains DRAFT and NEEDS_UPDATE with the moves of the design;
+`TicketSource.UPDATE`; `TicketDecision.Decision` gains NEEDS_UPDATE and STILL_RIGHT; `AuditAction.SOLUTION_UPDATE`;
+`TicketTransitions` publishes `TicketsNeedUpdateEvent`. The "taken" checks keep counting every version (AC-013.2);
+the readers by Ticket ID take the highest version (T6). OpenAPI: `TicketStatus` gains DRAFT and NEEDS_UPDATE, the
+source gains UPDATE; regenerate the client.
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/060-ticket-issue-assist.sql` (next free number at merge), `T/entity/SolutionScope.java`, `T/event/TicketsNeedUpdateEvent.java`
+- Modify: `db.changelog-master.xml`, `T/entity/Ticket.java`, `TicketStatus.java`, `TicketSource.java`, `TicketDecision.java`, `ImportPreviewRow.java`, `T/service/impl/TicketTransitions.java`, `T/repository/TicketRepository.java` (`findStatusByTicketId`, `findExistingTicketIds`), `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`, `frontend/openapi/tsolve-api.yaml`
+- Test: `TT/assist/TicketIssueAssistMigrationIT.java` (AC-011.1, AC-013.1: defaults on existing rows, unique per (Ticket ID, version), Draft CHECK), `TT/assist/TicketStatusAssistTest.java` (AC-005.1 new moves, AC-012.8 event), `TT/assist/TicketIdTakenIT.java` (AC-013.2; T6 highest version)
+**Dependencies:** none
+**Estimated size:** medium
+
+---
+
+## Task 34: Solution scope on import and on Ticket Detail
+
+**Story:** STORY-011
+**Feature:** solution-scope
+**Description:** A Jira pull asks for the `security` field and stores `has_security_level` on each row (AC-011.2);
+Finish saves PROJECT for such a row, DEPARTMENT otherwise; CSV and manual entry save DEPARTMENT (AC-011.3).
+`Ticket.widenScope()` refuses a PROJECT Ticket with MSG06 (AC-011.4; ticket-review calls it). Ticket Detail returns
+`solutionScope` (AC-011.5) and the web app shows "Department", "Whole company" or "This Project only" (AC-011.6).
+Ticket Detail access stays AC-008.1 (T9).
+**Files:**
+- Modify: `T/client/JiraRestIssueSource.java`, `T/service/JiraIssue.java`, `T/service/impl/JiraImportServiceImpl.java`, `ImportConfirmServiceImpl.java`, `TicketReviewReadServiceImpl.java`, `T/entity/Ticket.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`
+- Create: `frontend/src/features/tickets/components/SolutionScopeTag.tsx`
+- Test: `TT/assist/SolutionScopeImportIT.java` (AC-011.2, AC-011.3), `TT/assist/SolutionScopeTicketTest.java` (AC-011.4), `TT/assist/SolutionScopeDetailIT.java` (AC-011.5), `SolutionScopeTag.test.tsx` (AC-011.6)
+**Dependencies:** Task 33
+**Estimated size:** medium
+
+---
+
+## Task 35: Report outdated or wrong, and Needs update on Ticket Detail
+
+**Story:** STORY-009, STORY-012
+**Feature:** needs-update-report
+**Description:** `POST /api/v1/tickets/{ticketId}/reports` (roles Ticket Resolver, Project Manager): reason check 400,
+404, access 403, status 409, then in one transaction the report, the move to Needs update and a NEEDS_UPDATE
+decision; 201 (AC-012.1–012.3). Moves by other modules go through `TicketTransitions` with one decision per Ticket
+(AC-012.4). Ticket Detail returns a Needs update Ticket to the same people with its reports (AC-012.5). Unpublish also
+takes a Needs update Ticket (AC-009.1). Web: `NeedsUpdateWarning` with the reports (AC-012.6) and
+`ReportOutdatedButton` with its dialog (AC-012.7).
+**Files:**
+- Create: `T/controller/TicketReportController.java`, `T/service/TicketReportService.java`, `T/service/impl/TicketReportServiceImpl.java`, `T/entity/TicketReport.java`, `T/repository/TicketReportRepository.java`, `T/dto/TicketReportRequest.java`, `frontend/src/features/tickets/components/NeedsUpdateWarning.tsx`, `ReportOutdatedButton.tsx`
+- Modify: `T/service/impl/TicketDecisionServiceImpl.java` (unpublish from Needs update), `TicketReviewReadServiceImpl.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`
+- Test: `TT/assist/TicketReportApiIT.java` (AC-012.1–AC-012.5, AC-009.1), `TT/assist/TicketReportServiceTest.java` (AC-012.4), `NeedsUpdateWarning.test.tsx` (AC-012.6), `ReportOutdatedButton.test.tsx` (AC-012.7)
+**Dependencies:** Task 33
+**Estimated size:** medium
+
+---
+
+## Task 36: Update Solution — start, save, submit, abandon, rejected version
+
+**Story:** STORY-009, STORY-013
+**Feature:** update-solution-backend
+**Description:** `UpdateSolutionController` and `UpdateSolutionService` of the design: start (AC-013.3, 013.4; T2 race
+→ 409), save without required sections (AC-013.5), submit with the section check to Pending review (AC-013.6), abandon
+deletes the Draft and returns the old Ticket to Needs update (AC-013.7, T4), `onVersionRejected` for ticket-review
+(AC-013.8), the replaced Ticket stays Unpublished (AC-013.9), access and wrong-status refusals (AC-013.10, 013.11), one
+`SOLUTION_UPDATE` audit entry per operation with both ids and no text (AC-013.17, T5). Re-publish refuses a Ticket
+with a Published or open newer version (AC-009.2).
+**Files:**
+- Create: `T/controller/UpdateSolutionController.java`, `T/service/UpdateSolutionService.java`, `T/service/impl/UpdateSolutionServiceImpl.java`, `T/dto/TicketDraftRequest.java`, `T/dto/TicketVersionCreated.java`
+- Modify: `T/entity/Ticket.java` (`newVersion`), `T/repository/TicketRepository.java`, `T/service/impl/TicketDecisionServiceImpl.java` (republish), `frontend/openapi/tsolve-api.yaml`
+- Test: `TT/assist/UpdateSolutionApiIT.java` (AC-013.3–AC-013.7, AC-013.10, AC-013.11, AC-013.17), `TT/assist/UpdateSolutionServiceTest.java` (AC-013.8, AC-013.9), `TT/assist/UpdateSolutionRaceIT.java` (AC-013.4 two starts at once), `TT/assist/RepublishReplacedIT.java` (AC-009.2)
+**Dependencies:** Task 33
+**Estimated size:** large
+
+---
+
+## Task 37: Versions and replaced-by on Ticket Detail
+
+**Story:** STORY-013
+**Feature:** solution-versions-detail
+**Description:** Ticket Detail returns `version`, `replacesTicketId`, `replacedByTicketId` and `versions` (id, version,
+status, writer, created time; oldest first; only those the caller may open) (AC-013.12). Web: `VersionList` and
+`VersionCompare` with the word diff of T7 (AC-013.15); `ReplacedByNotice` "Replaced by version N" with its link and no
+Re-publish button (AC-013.16).
+**Files:**
+- Create: `frontend/src/shared/lib/wordDiff.ts`, `frontend/src/features/tickets/components/VersionList.tsx`, `VersionCompare.tsx`, `ReplacedByNotice.tsx`
+- Modify: `T/service/impl/TicketReviewReadServiceImpl.java`, `T/repository/TicketRepository.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`, `frontend/src/features/tickets/components/TicketPublicationActions.tsx`
+- Test: `TT/assist/TicketVersionsDetailIT.java` (AC-013.12), `wordDiff.test.ts`, `VersionCompare.test.tsx` (AC-013.15), `ReplacedByNotice.test.tsx` (AC-013.16)
+**Dependencies:** Tasks 34, 35, 36
+**Estimated size:** medium
+
+---
+
+## Task 38: Update Solution on screen — button and Draft editor
+
+**Story:** STORY-013
+**Feature:** update-solution-web
+**Description:** `UpdateSolutionButton` on Ticket Detail while the Ticket is in Needs update, the caller is allowed by
+D47 and no version is open (AC-013.13); it starts the update and opens `/tickets/:ticketId/edit` (T8) with the copied
+fields and, beside them, the old Ticket's reports. The editor offers Save, Submit and Abandon (with confirmation);
+after Submit it shows the Ticket as Pending review (AC-013.14). MSW handlers and fixtures for a Draft and a chain of
+two versions.
+**Files:**
+- Create: `frontend/src/features/tickets/components/UpdateSolutionButton.tsx`, `frontend/src/features/tickets/pages/TicketDraftEditorPage.tsx`
+- Modify: `frontend/src/features/tickets/routes.ts`, `frontend/src/features/tickets/mocks/handlers.ts`, `ticket-data.ts`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`
+- Test: `UpdateSolutionButton.test.tsx` (AC-013.13), `TicketDraftEditorPage.test.tsx` (AC-013.14)
+**Dependencies:** Tasks 36, 37
+**Estimated size:** medium
+
+---
+
+# Solution uses, scope-aware Ticket Detail, audit action rename (KAN-514, Change 2026-12-08 of the spec)
+
+Design: master design section "Change 2026-12-09"; planning decisions U1–U6 are for the PO to decide. Tests live under
+`TT/assist/`. Order: Task 39 first; Task 40 after it; Task 41 after Task 40 and after the tracker publishes
+`IssueClosedEvent` (U4).
+
+---
+
+## Task 39: Ticket Detail follows the Solution scope; audit action SOLUTION_VERSION_CHANGE
+
+**Story:** STORY-008, STORY-013
+**Feature:** scope-aware-ticket-detail
+**Description:** New `TicketOpenAccess.mayOpen(accountId, ticket)` (U1) with the three scope branches of AC-008.1 and
+the Department of the Ticket's Project read at every call (D54); `TicketReviewReadServiceImpl.detail` and
+`visibleVersions` use it, and so does `TicketReportServiceImpl.report`, whose Department-only copy of the rule goes
+(AC-012.1, AC-012.3; Task 35 review). `mayOpen` also lets the writer of an open new version (D49) read the Ticket it
+replaces (AC-008.2 of 09/12; Task 38 review): the update assignee then reads the old Ticket's reports in the Draft editor. Changeset of U6 (part of `078-ticket-solution-use.sql`, or its own if Task 40 lands later):
+`SOLUTION_UPDATE` → `SOLUTION_VERSION_CHANGE` in the CHECK and in existing audit rows, detail key `operation` → `step`;
+`AuditAction` and `UpdateSolutionServiceImpl` follow (CREATE, SAVE, SUBMIT, ABANDON) (AC-013.17). OpenAPI text and the
+generated client follow.
+**Files:**
+- Create: `T/service/TicketOpenAccess.java`, `T/service/impl/TicketOpenAccessImpl.java`, `backend/src/main/resources/db/changelog/changes/078-ticket-solution-use.sql`
+- Modify: `db.changelog-master.xml`, `T/service/impl/TicketReviewReadServiceImpl.java`, `T/service/impl/TicketReportServiceImpl.java`, `T/service/impl/UpdateSolutionServiceImpl.java`, `backend/src/main/java/vn/tsolve/common/audit/AuditAction.java`, `frontend/openapi/tsolve-api.yaml`
+- Test: `TT/assist/TicketOpenAccessTest.java` (AC-008.1: DEPARTMENT allowed / refused, COMPANY any Department, PROJECT Resolver, PM, outsider), `TT/assist/ScopeTicketDetailIT.java` (AC-008.1 through `GET /tickets/{id}`; AC-008.2: the writer of the open new version reads the old Ticket, and loses it once that version is Published or Rejected), `TT/assist/TicketReportApiIT.java` (AC-012.1 / AC-012.3: COMPANY ticket from another Department → 201, PROJECT ticket by a Department Resolver outside the Project → 403), `SolutionScopeDetailIT.java` (invert or drop `keepsDepartmentAccessRuleForCompanyScopeTicketDetail_AC_011_5`), `TT/assist/UpdateSolutionAuditIT.java` (AC-013.17 action and `step`), `TT/assist/AuditActionRenameMigrationIT.java` (U6: an old row is relabelled)
+**Dependencies:** Task 33
+**Estimated size:** medium
+
+---
+
+## Task 40: Solution uses — record, read, count, gap link
+
+**Story:** STORY-014
+**Feature:** solution-uses
+**Description:** Table `solution_use` of the design (AC-014.7). `SolutionUseServiceImpl` implements
+`SolutionUseRecorder.recordResolverUse` (Ticket by id or `public_id`, U2; status Published or Needs update else
+`SolutionNotUsableException`; `TicketOpenAccess.mayOpen` else `ScopeAccessDeniedException`; upsert of U3) (AC-014.1,
+014.2), `SolutionUses.forIssues` (Resolver uses only, `public_id`) (AC-014.4) and `GapSolutionLinks.solution`
+(AC-014.6). Ticket Detail returns `useCount` (U5) and the web app shows "Used N times" (AC-014.5). The stand-ins of
+dashboard-audit and knowledge-gap give way to these beans (`@ConditionalOnMissingBean` on their side).
+**Files:**
+- Create: `T/service/SolutionUseRecorder.java`, `T/service/SolutionUses.java`, `T/service/SolutionUse.java`, `T/service/impl/SolutionUseServiceImpl.java` (also implements knowledge-gap's own port `vn.tsolve.knowledgegap.service.GapSolutionLinks`, which it reads through `ObjectProvider`; no second interface — user decision 10/12), `T/entity/SolutionUseEntry.java`, `T/repository/SolutionUseRepository.java`, `T/exception/SolutionNotUsableException.java`
+- Modify: `078-ticket-solution-use.sql` (the table), `T/service/impl/TicketReviewReadServiceImpl.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/review/components/ReviewTicketDetail.tsx`
+- Test: `TT/assist/SolutionUseRecorderIT.java` (AC-014.1, AC-014.2, U3 replace), `TT/assist/SolutionUsesIT.java` (AC-014.4), `TT/assist/SolutionUseCountIT.java` (AC-014.5), `TT/assist/GapSolutionLinksIT.java` (AC-014.6), `TT/assist/SolutionUseMigrationIT.java` (AC-014.7: columns, unique issue key, no text column), `ReviewTicketDetail.test.tsx` (AC-014.5 "Used N times")
+**Dependencies:** Task 39
+**Estimated size:** medium
+
+---
+
+## Task 41: Automatic use from the tracker's "issue closed"
+
+**Story:** STORY-014
+**Feature:** solution-uses-tracker
+**Description:** `SolutionUseTrackerListener` on the tracker's `IssueClosedEvent` (U4), after its commit, in a new
+transaction: outcome SOLVED_AUTOMATICALLY with a `bestTicketId` → one use with no Account, `ON CONFLICT DO NOTHING`
+(AC-014.3); other outcomes, no `bestTicketId` or a Ticket that no longer exists → nothing stored. Blocked until the
+tracker publishes the event (tracker TR8; proposed shared change of this pull request).
+**Files:**
+- Create: `T/service/impl/SolutionUseTrackerListener.java`
+- Modify: `T/service/impl/SolutionUseServiceImpl.java` (automatic insert), `T/repository/SolutionUseRepository.java`
+- Test: `TT/assist/SolutionUseTrackerListenerIT.java` (AC-014.3: stored once, an existing Resolver use kept, other outcomes ignored)
+**Dependencies:** Task 40; tracker `IssueClosedEvent`
+**Estimated size:** small

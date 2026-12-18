@@ -38,8 +38,8 @@ describe('Review History mock', () => {
     );
     const snapshot = structuredClone(reviewStore);
     const page = await getReviewHistory({ page: 1, size: 2 });
-    expect(page.page.totalElements).toBe(6);
-    expect(page.content.map((e) => e.decision)).toEqual(['UNPUBLISH', 'REQUEST_CHANGES']);
+    expect(page.page.totalElements).toBe(8);
+    expect(page.content.map((e) => e.decision)).toEqual(['SEND_BACK', 'REPUBLISH']);
     expect((await getReviewHistory({ decision: 'REJECT' })).content[0]?.reason).toBe(
       '<script>reason</script>',
     );

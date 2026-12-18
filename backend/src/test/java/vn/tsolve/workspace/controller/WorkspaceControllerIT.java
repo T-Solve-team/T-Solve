@@ -264,7 +264,7 @@ class WorkspaceControllerIT {
     }
 
     @Test
-    @DisplayName("AC-005.12 setup writes one audit entry with the company name and the site")
+    @DisplayName("AC-005.12 setup writes one audit entry with the company name, the site and the Working hours")
     void auditsSetup() throws Exception {
         perform(setup(input("Fake company", "https://fake.atlassian.net"))).andExpect(status().isCreated());
         var rows = TwoTenantDatabases.tenantA()
@@ -275,8 +275,21 @@ class WorkspaceControllerIT {
         var row = rows.getFirst();
         assertThat(row.get("action")).isEqualTo("TRACKER_CONFIGURATION_CHANGE");
         assertThat(mapper.readTree((String) row.get("details")))
-                .isEqualTo(mapper.valueToTree(
-                        Map.of("companyName", "Fake company", "jiraSiteUrl", "https://fake.atlassian.net")));
+                .isEqualTo(mapper.valueToTree(Map.of(
+                        "companyName",
+                        "Fake company",
+                        "jiraSiteUrl",
+                        "https://fake.atlassian.net",
+                        "workingHours",
+                        Map.of(
+                                "start",
+                                "08:00",
+                                "end",
+                                "17:00",
+                                "weekdays",
+                                List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"),
+                                "timeZone",
+                                "Asia/Ho_Chi_Minh"))));
     }
 
     @Test

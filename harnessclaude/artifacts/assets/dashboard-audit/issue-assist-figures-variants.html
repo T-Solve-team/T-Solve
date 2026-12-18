@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge Dashboard — Issue Assist figures: 3 variants (KAN-549)</title>
+<style>
+  /* T-Solve tokens: frontend/src/app/theme/theme.ts (Figma kit v4) + shared/ui/Cards + app/layout/AppShell. */
+  :root {
+    --primary:#5577FF; --primary-hover:#7792FF; --primary-bg:#EEF1FF; --info-border:#BBC9FF;
+    --success:#52C41A; --success-bg:#F6FFED; --success-border:#B7EB8F; --success-text:#389E0D;
+    --warning:#FAAD14; --warning-bg:#FFFBE6; --warning-border:#FFE58F; --warning-text:#874D00;
+    --error:#FF4D4F; --error-bg:#FFF2F0; --error-text:#CF1322;
+    --text:#060606; --text2:#8E92BC; --text2-strong:#5F6390;
+    --border:#D0D5DD; --border2:#F0F0F0; --bg:#FFFFFF; --bg-subtle:#FAFAFA; --layout:#F5F5F5;
+    --r-control:6px; --r-alert:8px; --r-card:12px;
+    --shadow-card:0 2px 8px 0 rgba(0,0,0,.06);
+    --grey-series:#A3A7C8;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+         font-size:14px; line-height:22px; color:var(--text); background:var(--layout); }
+  .tabs { position:sticky; top:0; z-index:5; display:flex; gap:8px; align-items:center; padding:10px 16px;
+          background:#1d1f2e; color:#fff; font-size:13px; }
+  .tabs a { color:#fff; text-decoration:none; padding:4px 12px; border-radius:var(--r-control); border:1px solid #444862; }
+  .tabs a:hover { background:#2b2e44; }
+  .tabs b { margin-right:8px; font-weight:600; }
+
+  /* App shell: Sider 252 + Header 64, content padding 24 */
+  .shell { display:grid; grid-template-columns:252px 1fr; min-height:100vh; }
+  .sider { background:#fff; border-right:1px solid var(--border2); padding:24px 16px; position:sticky; top:41px; height:calc(100vh - 41px); }
+  .logo { display:flex; align-items:center; gap:8px; padding:0 16px 24px; }
+  .logo i { display:grid; place-items:center; width:28px; height:28px; border-radius:var(--r-alert); background:var(--primary); color:#fff; font-style:normal; font-weight:600; }
+  .logo span { color:var(--primary); font-size:20px; line-height:28px; font-weight:600; }
+  .menu a { display:flex; align-items:center; gap:10px; height:40px; padding:0 16px; margin:2px 0; border-radius:8px; color:var(--text2); text-decoration:none; }
+  .menu a.on { background:var(--primary-bg); color:var(--primary); font-weight:500; }
+  .menu svg { width:16px; height:16px; flex:none; }
+  .main { min-width:0; }
+  .header { height:64px; display:flex; align-items:center; padding:0 24px; gap:12px; }
+  .header h1 { flex:1; margin:0; font-size:24px; line-height:32px; font-weight:600; }
+  .avatar { width:32px; height:32px; border-radius:50%; background:var(--primary-bg); color:var(--primary); display:grid; place-items:center; font-weight:600; font-size:13px; }
+  .content { padding:0 24px 24px; display:flex; flex-direction:column; gap:16px; }
+
+  /* antd-like controls */
+  .filters { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .ctl { height:32px; display:inline-flex; align-items:center; gap:8px; padding:0 11px; background:#fff; border:1px solid var(--border); border-radius:var(--r-control); color:var(--text); min-width:180px; justify-content:space-between; }
+  .ctl small { color:var(--text2); font-size:14px; }
+  .alert { display:flex; gap:8px; align-items:flex-start; padding:8px 12px; border-radius:var(--r-alert); border:1px solid var(--info-border); background:var(--primary-bg); }
+  .alert.warn { background:var(--warning-bg); border-color:var(--warning-border); }
+  .alert svg { width:16px; height:16px; margin-top:3px; flex:none; }
+
+  /* Cards: radius 12, padding 24, shadow/card */
+  .section { background:#fff; border-radius:var(--r-card); box-shadow:var(--shadow-card); }
+  .section-h { display:flex; align-items:center; gap:12px; padding:16px 24px; border-bottom:1px solid var(--border2); font-size:16px; line-height:24px; font-weight:600; }
+  .section-h .tag { margin-left:auto; }
+  .section-b { padding:24px; }
+  .grid { display:grid; gap:16px; }
+  .g4 { grid-template-columns:repeat(4,minmax(0,1fr)); } .g3 { grid-template-columns:repeat(3,minmax(0,1fr)); } .g2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .stat { border:1px solid var(--border2); border-radius:var(--r-card); padding:20px 24px; display:flex; flex-direction:column; gap:8px; }
+  .label { color:var(--text2-strong); }
+  .value { font-size:30px; line-height:38px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .value small { font-size:16px; font-weight:500; color:var(--text2-strong); margin-left:2px; }
+  .parts { font-variant-numeric:tabular-nums; color:var(--text); font-weight:500; }
+  .formula { font-size:12px; line-height:20px; color:var(--text2-strong); border-top:1px dashed var(--border2); padding-top:8px; margin-top:auto; }
+  .formula b { font-weight:500; color:var(--text); }
+  .tag { display:inline-flex; align-items:center; height:22px; padding:0 8px; font-size:12px; line-height:20px; border-radius:4px; border:1px solid var(--border2); background:var(--bg-subtle); color:var(--text); font-weight:400; }
+  .tag.blue { background:var(--primary-bg); border-color:var(--info-border); color:#2F4FD6; }
+  .tag.green { background:var(--success-bg); border-color:var(--success-border); color:var(--success-text); }
+  .tag.gold { background:var(--warning-bg); border-color:var(--warning-border); color:var(--warning-text); }
+  .muted { color:var(--text2-strong); }
+  .small { font-size:12px; line-height:20px; }
+  .up { color:var(--success-text); font-weight:600; }
+  .link { color:var(--primary); cursor:pointer; }
+
+  /* Table (Web/Table): header bg/subtle, cells 12 × 8 */
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:12px 8px; border-bottom:1px solid var(--border2); vertical-align:top; }
+  th { background:var(--bg-subtle); font-weight:500; }
+  th:first-child, td:first-child { padding-left:16px; } th:last-child, td:last-child { padding-right:16px; }
+  td.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.v { font-weight:600; font-size:16px; }
+  tr.grp td { background:#fff; padding-top:20px; font-weight:600; font-size:16px; line-height:24px; border-bottom:1px solid var(--border2); }
+  td.f { color:var(--text2-strong); font-size:12px; line-height:20px; max-width:420px; }
+
+  /* Bars (as BarList: track bg/subtle, radius sm) */
+  .stack { display:flex; height:32px; border-radius:var(--r-control); overflow:hidden; background:var(--bg-subtle); }
+  .stack div { display:flex; align-items:center; padding-left:8px; color:var(--text); font-size:12px; font-weight:500; white-space:nowrap; }
+  .legend { display:flex; flex-wrap:wrap; gap:16px; margin-top:12px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .sw { width:10px; height:10px; border-radius:2px; display:inline-block; }
+  .track { height:12px; border-radius:4px; background:var(--bg-subtle); overflow:hidden; }
+  .track i { display:block; height:100%; border-radius:4px; }
+  .kv { display:flex; justify-content:space-between; gap:8px; }
+  .collapse { margin-top:16px; border:1px solid var(--border2); border-radius:var(--r-alert); }
+  .collapse summary { cursor:pointer; padding:8px 12px; color:var(--primary); list-style:none; }
+  .collapse summary::before { content:'›'; display:inline-block; margin-right:8px; transition:transform .2s; }
+  .collapse[open] summary::before { transform:rotate(90deg); }
+  .collapse ul { margin:0; padding:0 12px 12px 32px; color:var(--text2-strong); font-size:12px; line-height:20px; }
+  .variant-note { background:#fff; border:1px solid var(--border2); padding:12px 16px; border-radius:var(--r-alert); }
+  section.variant { scroll-margin-top:41px; }
+  section.variant + section.variant { border-top:6px solid #1d1f2e; }
+  @media (max-width:1200px) { .g4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<div class="tabs"><b>KAN-549 · Knowledge Dashboard — Issue Assist figures</b>
+  <a href="#A">A · Stat cards with formula</a><a href="#B">B · Formula table</a><a href="#C">C · Charts + formulas</a></div>
+
+<!-- Shared sider markup is repeated per variant so each reads as a full screen. -->
+<template id="sider"></template>
+
+<!-- ========================= A ========================= -->
+<section class="variant" id="A">
+<div class="shell">
+  <aside class="sider">
+    <div class="logo"><i>T</i><span>T-Solve</span></div>
+    <nav class="menu">
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12M2 8h12M2 13h8"/></svg>Review Queue</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>Search</a>
+      <a class="on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 14V8m4 6V4m4 10V7m4 7V2"/></svg>Knowledge Dashboard</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5 6h6M5 9h6"/></svg>Audit Log</a>
+    </nav>
+  </aside>
+  <div class="main">
+    <header class="header"><h1>Knowledge Dashboard</h1><div class="avatar">HA</div></header>
+    <div class="content">
+      <div class="variant-note"><b>A · Stat cards with formula.</b> Each figure is the existing <code>StatCard</code> (label, 30/38 number) plus its parts and the formula under a dashed line. Sections are the existing <code>SectionCard</code>.</div>
+      <div class="filters">
+        <span class="ctl">11/11/2026 → 10/12/2026 <small>▾</small></span>
+        <span class="ctl">Support <small>▾</small></span>
+        <span class="ctl">All Projects <small>▾</small></span>
+      </div>
+      <div class="alert"><svg viewBox="0 0 16 16" fill="none" stroke="#5577FF" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5v.01"/></svg>
+        <span>Figures from Jira and the Chatbot as of 11/12/2026 02:10.</span></div>
+
+      <div class="section">
+        <div class="section-h" role="heading" aria-level="2">Issue Assist <span class="tag blue">142 Issues with an Automatic comment</span></div>
+        <div class="section-b grid">
+          <div class="grid g4">
+            <div class="stat"><span class="label">Solved automatically</span><span class="value">38<small>%</small></span><span class="parts">54 ÷ 142</span>
+              <span class="formula">Issues solved by the Reporter's "Solved" and not reopened ÷ Issues with an Automatic comment</span></div>
+            <div class="stat"><span class="label">Closed for no response</span><span class="value">12<small>%</small></span><span class="parts">17 ÷ 142</span>
+              <span class="formula">Issues Closed for no response ÷ Issues with an Automatic comment</span></div>
+            <div class="stat"><span class="label">Handed to a person</span><span class="value">43<small>%</small></span><span class="parts">61 ÷ 142</span>
+              <span class="formula">Issues handed to a person or reopened ÷ Issues with an Automatic comment</span></div>
+            <div class="stat"><span class="label">Waiting</span><span class="value">7<small>%</small></span><span class="parts">10 ÷ 142</span>
+              <span class="formula">Issues still waiting for the Reporter ÷ Issues with an Automatic comment</span></div>
+          </div>
+          <div class="grid g3">
+            <div class="stat"><span class="label">Suggestion accuracy</span><span class="value">68<small>%</small></span><span class="parts">54 ÷ 79</span>
+              <span class="formula">Answered "Solved" and not reopened ÷ answered "Solved" or "I need a person"</span></div>
+            <div class="stat"><span class="label">Coverage</span><span class="value">71<small>%</small></span><span class="parts">142 ÷ 200</span>
+              <span class="small muted">Thresholds: <span class="tag">SUP 0.78</span> <span class="tag gold">02/12 14:05 · 0.80 → 0.78</span> <span class="tag">OPS 0.80</span></span>
+              <span class="formula">New Issues that were Simple ÷ new Issues with Issue Assist on</span></div>
+            <div class="stat"><span class="label">Resolver use of suggestions</span><span class="value">46<small>%</small></span><span class="parts">18 ÷ 39</span>
+              <span class="formula">Issues handed to a person that the Resolver solved with the suggested Solution ÷ Issues handed to a person with a suggested Solution, resolved in the period</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-h" role="heading" aria-level="2">Time to resolve</div>
+        <div class="section-b grid g4">
+          <div class="stat"><span class="label">MTTR</span><span class="value">6.4<small>h</small></span><span class="parts">96 Issues</span>
+            <span class="formula">Mean of (resolved − created) in Working hours, Issues resolved in the period, Closed for no response left out</span></div>
+          <div class="stat"><span class="label">Baseline MTTR</span><span class="value">9.1<small>h</small></span><span class="parts">212 Issues</span>
+            <span class="formula">The same over the 3 months before Issue Assist was first turned on, same Project (at least 10 Issues)</span></div>
+          <div class="stat"><span class="label">MTTR reduction</span><span class="value up">30<small>%</small></span><span class="parts">(9.1 − 6.4) ÷ 9.1</span>
+            <span class="formula">(baseline MTTR − MTTR) ÷ baseline MTTR</span></div>
+          <div class="stat"><span class="label">Hours saved</span><span class="value">491.4<small>h</small></span><span class="parts">54 Issues × 9.1 h</span>
+            <span class="formula">Issues solved automatically × baseline MTTR, per Project</span></div>
+        </div>
+        <div class="section-b" style="padding-top:0"><span class="small muted">Projects with no baseline: <span class="tag">OPS</span></span></div>
+      </div>
+
+      <div class="grid g3">
+        <div class="section"><div class="section-h" role="heading" aria-level="2">Chatbot</div><div class="section-b">
+          <div class="stat" style="border:0;padding:0"><span class="label">Chatbot deflection</span><span class="value">52<small>%</small></span><span class="parts">83 ÷ 160</span>
+            <span class="small muted">Counted through 07/12/2026 · the last 3 days are not counted yet.</span>
+            <span class="formula">Conversations with an answer rated Helpful and no Issue from the asker within 3 days ÷ conversations with a question</span></div></div></div>
+        <div class="section"><div class="section-h" role="heading" aria-level="2">Solutions</div><div class="section-b grid" style="gap:12px">
+          <div class="kv"><span class="label">Pending review</span><b>12</b></div>
+          <div class="kv"><span class="label">Expired</span><b>4</b></div>
+          <div class="kv"><span class="label">Needs update</span><b>7</b></div></div></div>
+        <div class="section"><div class="section-h" role="heading" aria-level="2">Knowledge gaps</div><div class="section-b">
+          <span class="label">Open topics</span><div class="value">9</div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ========================= B ========================= -->
+<section class="variant" id="B">
+<div class="shell">
+  <aside class="sider">
+    <div class="logo"><i>T</i><span>T-Solve</span></div>
+    <nav class="menu">
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12M2 8h12M2 13h8"/></svg>Review Queue</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>Search</a>
+      <a class="on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 14V8m4 6V4m4 10V7m4 7V2"/></svg>Knowledge Dashboard</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5 6h6M5 9h6"/></svg>Audit Log</a>
+    </nav>
+  </aside>
+  <div class="main">
+    <header class="header"><h1>Knowledge Dashboard</h1><div class="avatar">HA</div></header>
+    <div class="content">
+      <div class="variant-note"><b>B · Formula table.</b> A row of headline stat cards, then one table (the kit's <code>DataTable</code>) with figure, value, parts and formula on the same line. Shown here with a failed last run.</div>
+      <div class="filters">
+        <span class="ctl">11/11/2026 → 10/12/2026 <small>▾</small></span>
+        <span class="ctl">Support <small>▾</small></span>
+        <span class="ctl">All Projects <small>▾</small></span>
+      </div>
+      <div class="alert warn"><svg viewBox="0 0 16 16" fill="none" stroke="#FAAD14" stroke-width="1.5"><path d="M8 1.5 15 14H1z"/><path d="M8 6v4M8 12v.01"/></svg>
+        <span>The last update of these figures failed; the figures shown are from 10/12/2026 02:10.</span></div>
+
+      <div class="grid g4">
+        <div class="section"><div class="section-b stat" style="border:0"><span class="label">Solved automatically</span><span class="value">38<small>%</small></span><span class="parts">54 ÷ 142</span></div></div>
+        <div class="section"><div class="section-b stat" style="border:0"><span class="label">Hours saved</span><span class="value">491.4<small>h</small></span><span class="parts">54 × 9.1 h</span></div></div>
+        <div class="section"><div class="section-b stat" style="border:0"><span class="label">MTTR reduction</span><span class="value up">30<small>%</small></span><span class="parts">9.1 h → 6.4 h</span></div></div>
+        <div class="section"><div class="section-b stat" style="border:0"><span class="label">Chatbot deflection</span><span class="value">52<small>%</small></span><span class="parts">83 ÷ 160</span></div></div>
+      </div>
+
+      <div class="section">
+        <table>
+          <thead><tr><th style="width:24%">Figure</th><th style="width:11%">Value</th><th style="width:17%">Parts</th><th>Formula</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="4">Issue Assist <span class="tag blue" style="margin-left:8px">142 Issues with an Automatic comment</span></td></tr>
+            <tr><td>Solved automatically</td><td class="num v">38%</td><td class="num">54 ÷ 142</td><td class="f">Issues solved by the Reporter's "Solved" and not reopened ÷ Issues with an Automatic comment</td></tr>
+            <tr><td>Closed for no response</td><td class="num v">12%</td><td class="num">17 ÷ 142</td><td class="f">Issues Closed for no response ÷ Issues with an Automatic comment</td></tr>
+            <tr><td>Handed to a person</td><td class="num v">43%</td><td class="num">61 ÷ 142</td><td class="f">Issues handed to a person or reopened ÷ Issues with an Automatic comment</td></tr>
+            <tr><td>Waiting</td><td class="num v">7%</td><td class="num">10 ÷ 142</td><td class="f">Issues still waiting for the Reporter ÷ Issues with an Automatic comment</td></tr>
+            <tr><td>Suggestion accuracy</td><td class="num v">68%</td><td class="num">54 ÷ 79</td><td class="f">Answered "Solved" and not reopened ÷ answered "Solved" or "I need a person"</td></tr>
+            <tr><td>Coverage<div class="small muted" style="margin-top:4px"><span class="tag">SUP 0.78</span> <span class="tag gold">0.80 → 0.78</span> <span class="tag">OPS 0.80</span></div></td><td class="num v">71%</td><td class="num">142 ÷ 200</td><td class="f">New Issues that were Simple ÷ new Issues with Issue Assist on</td></tr>
+            <tr><td>Resolver use of suggestions</td><td class="num muted">No data</td><td class="num muted">—</td><td class="f">Issues handed to a person that the Resolver solved with the suggested Solution ÷ Issues handed to a person with a suggested Solution, resolved in the period</td></tr>
+            <tr class="grp"><td colspan="4">Time to resolve</td></tr>
+            <tr><td>MTTR</td><td class="num v">6.4 h</td><td class="num">96 Issues</td><td class="f">Mean of (resolved − created) in Working hours, Issues resolved in the period, Closed for no response left out</td></tr>
+            <tr><td>Baseline MTTR</td><td class="num v">9.1 h</td><td class="num">212 Issues</td><td class="f">The same over the 3 months before Issue Assist was first turned on, same Project (at least 10 Issues)</td></tr>
+            <tr><td>MTTR reduction</td><td class="num v up">30%</td><td class="num">(9.1 − 6.4) ÷ 9.1</td><td class="f">(baseline MTTR − MTTR) ÷ baseline MTTR</td></tr>
+            <tr><td>Hours saved<div class="small muted" style="margin-top:4px">No baseline: <span class="tag">OPS</span></div></td><td class="num v">491.4 h</td><td class="num">54 × 9.1 h</td><td class="f">Issues solved automatically × baseline MTTR, per Project</td></tr>
+            <tr class="grp"><td colspan="4">Chatbot <span class="small muted" style="font-weight:400;margin-left:8px">Counted through 07/12/2026 · the last 3 days are not counted yet</span></td></tr>
+            <tr><td>Chatbot deflection</td><td class="num v">52%</td><td class="num">83 ÷ 160</td><td class="f">Conversations with an answer rated Helpful and no Issue from the asker within 3 days ÷ conversations with a question</td></tr>
+            <tr class="grp"><td colspan="4">Knowledge</td></tr>
+            <tr><td>Solutions</td><td class="num" colspan="3">Pending review <b>12</b> &nbsp;·&nbsp; Expired <b>4</b> &nbsp;·&nbsp; Needs update <b>7</b></td></tr>
+            <tr><td>Knowledge gaps</td><td class="num v">9</td><td class="num" colspan="2">open topics</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ========================= C ========================= -->
+<section class="variant" id="C">
+<div class="shell">
+  <aside class="sider">
+    <div class="logo"><i>T</i><span>T-Solve</span></div>
+    <nav class="menu">
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12M2 8h12M2 13h8"/></svg>Review Queue</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>Search</a>
+      <a class="on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 14V8m4 6V4m4 10V7m4 7V2"/></svg>Knowledge Dashboard</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5 6h6M5 9h6"/></svg>Audit Log</a>
+    </nav>
+  </aside>
+  <div class="main">
+    <header class="header"><h1>Knowledge Dashboard</h1><div class="avatar">HA</div></header>
+    <div class="content">
+      <div class="variant-note"><b>C · Charts + formulas.</b> The four outcomes as one stacked bar (same colours and track as the existing <code>BarList</code>), MTTR before/after as two bars, hours saved as the headline. Parts stay visible; the formula list sits in a collapse under each card.</div>
+      <div class="filters">
+        <span class="ctl">11/11/2026 → 10/12/2026 <small>▾</small></span>
+        <span class="ctl">All Departments <small>▾</small></span>
+        <span class="ctl">All Projects <small>▾</small></span>
+      </div>
+      <div class="alert"><svg viewBox="0 0 16 16" fill="none" stroke="#5577FF" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5v.01"/></svg>
+        <span>Figures from Jira and the Chatbot as of 11/12/2026 02:10.</span></div>
+
+      <div class="grid g2">
+        <div class="section">
+          <div class="section-h" role="heading" aria-level="2">What Issue Assist did <span class="tag blue">142 Issues</span></div>
+          <div class="section-b">
+            <div class="stack" role="img" aria-label="Solved automatically 54, Closed for no response 17, Handed to a person 61, Waiting 10">
+              <div style="width:38%;background:var(--success)">38% · 54</div>
+              <div style="width:12%;background:var(--grey-series)">17</div>
+              <div style="width:43%;background:var(--primary);color:#fff">43% · 61</div>
+              <div style="width:7%;background:var(--warning)">10</div>
+            </div>
+            <div class="legend small">
+              <span><i class="sw" style="background:var(--success)"></i>Solved automatically</span>
+              <span><i class="sw" style="background:var(--grey-series)"></i>Closed for no response</span>
+              <span><i class="sw" style="background:var(--primary)"></i>Handed to a person</span>
+              <span><i class="sw" style="background:var(--warning)"></i>Waiting</span>
+            </div>
+            <div class="grid g3" style="margin-top:20px">
+              <div><div class="label">Suggestion accuracy</div><div class="value" style="font-size:24px;line-height:32px">68%</div><div class="parts small">54 ÷ 79</div></div>
+              <div><div class="label">Coverage</div><div class="value" style="font-size:24px;line-height:32px">71%</div><div class="parts small">142 ÷ 200</div></div>
+              <div><div class="label">Resolver use</div><div class="value" style="font-size:24px;line-height:32px">46%</div><div class="parts small">18 ÷ 39</div></div>
+            </div>
+            <details class="collapse"><summary>Formulas and thresholds</summary><ul>
+              <li><b>Solved automatically</b>: Issues solved by the Reporter's "Solved" and not reopened ÷ Issues with an Automatic comment</li>
+              <li><b>Closed for no response</b>, <b>Handed to a person</b> (or reopened), <b>Waiting</b>: ÷ Issues with an Automatic comment</li>
+              <li><b>Suggestion accuracy</b>: Answered "Solved" and not reopened ÷ answered "Solved" or "I need a person"</li>
+              <li><b>Coverage</b>: New Issues that were Simple ÷ new Issues with Issue Assist on — SUP 0.78 (02/12: 0.80 → 0.78), OPS 0.80</li>
+              <li><b>Resolver use</b>: Issues handed to a person solved with the suggested Solution ÷ those with a suggested Solution, resolved in the period</li>
+            </ul></details>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-h" role="heading" aria-level="2">Time saved</div>
+          <div class="section-b">
+            <div class="label">Hours saved</div>
+            <div class="value">491.4<small>h</small></div>
+            <div class="parts small">54 Issues solved automatically × baseline 9.1 h</div>
+            <div class="grid" style="gap:12px;margin-top:20px">
+              <div><div class="kv small"><span class="muted">Baseline MTTR · 212 Issues</span><b>9.1 h</b></div><div class="track"><i style="width:100%;background:var(--grey-series)"></i></div></div>
+              <div><div class="kv small"><span class="muted">MTTR · 96 Issues</span><b>6.4 h</b></div><div class="track"><i style="width:70%;background:var(--primary)"></i></div></div>
+            </div>
+            <p style="margin:12px 0 0"><span class="up">30% faster</span> <span class="muted small">(9.1 − 6.4) ÷ 9.1</span> &nbsp; <span class="small muted">No baseline: <span class="tag">OPS</span></span></p>
+            <details class="collapse"><summary>Formulas</summary><ul>
+              <li><b>MTTR</b>: Mean of (resolved − created) in Working hours, Issues resolved in the period, Closed for no response left out</li>
+              <li><b>Baseline MTTR</b>: the same over the 3 months before Issue Assist was first turned on, same Project (at least 10 Issues)</li>
+              <li><b>MTTR reduction</b>: (baseline MTTR − MTTR) ÷ baseline MTTR</li>
+              <li><b>Hours saved</b>: Issues solved automatically × baseline MTTR, per Project</li>
+            </ul></details>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g3">
+        <div class="section"><div class="section-h" role="heading" aria-level="2">Chatbot</div><div class="section-b">
+          <div class="label">Chatbot deflection</div><div class="value">52<small>%</small></div><div class="parts small">83 ÷ 160 conversations</div>
+          <div class="small muted" style="margin-top:8px">Counted through 07/12/2026 · the last 3 days are not counted yet.</div>
+          <details class="collapse"><summary>Formula</summary><ul><li>Conversations with an answer rated Helpful and no Issue from the asker within 3 days ÷ conversations with a question</li></ul></details></div></div>
+        <div class="section"><div class="section-h" role="heading" aria-level="2">Solutions</div><div class="section-b grid" style="gap:12px">
+          <div class="kv"><span class="label">Pending review</span><b>12</b></div>
+          <div class="kv"><span class="label">Expired</span><b>4</b></div>
+          <div class="kv"><span class="label">Needs update</span><b>7</b></div></div></div>
+        <div class="section"><div class="section-h" role="heading" aria-level="2">Knowledge gaps</div><div class="section-b">
+          <span class="label">Open topics</span><div class="value">9</div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+</body>
+</html>

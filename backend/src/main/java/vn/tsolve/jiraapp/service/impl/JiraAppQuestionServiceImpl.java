@@ -168,7 +168,9 @@ public class JiraAppQuestionServiceImpl implements JiraAppQuestionService {
         try {
             // Workspace bindings are per thread; the worker binds it again (BUG-318).
             var future = JiraAppJobs.supply(
-                    () -> tenantScope.runIn(workspace, () -> answers.askForProject(project, reader, question)),
+                    () -> tenantScope.runIn(
+                            workspace,
+                            () -> answers.askForProject(project, request.conversationId(), reader, question)),
                     executor);
             deadline.accept(future, timeout);
             future.whenCompleteAsync(

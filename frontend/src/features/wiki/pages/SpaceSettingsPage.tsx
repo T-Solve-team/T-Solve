@@ -95,16 +95,13 @@ export function SpaceSettingsPage() {
           params={{ grantee: selected.name, space_name: space.name }}
           isDanger
           isConfirming={revoke.isPending}
-          onCancel={() => {
-            if (!revoke.isPending) setSelected(null);
-          }}
-          onConfirm={() => {
-            if (!revoke.isPending)
-              revoke.mutate(
-                { permissionId: selected.permissionId },
-                { onSuccess: () => setSelected(null) },
-              );
-          }}
+          onCancel={() => setSelected(null)}
+          onConfirm={() =>
+            revoke.mutate(
+              { permissionId: selected.permissionId },
+              { onSuccess: () => setSelected(null) },
+            )
+          }
         />
       )}
     </Flex>

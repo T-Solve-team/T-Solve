@@ -6,24 +6,34 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
 
 import type {
   GetSuggestionResultsParams,
+  IssueAssistDecision,
+  IssueAssistDetail,
+  IssueAssistPage,
+  ListIssueAssistParams,
   ProblemResponse,
+  SuggestionAccuracy,
   SuggestionResultDetail,
   SuggestionResultPage,
+  SuggestionResultProject,
+  WrongMarkRequest,
 } from '../model';
 
 import { http } from '../../http';
@@ -204,6 +214,134 @@ export function useGetSuggestionResults<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getGetSuggestionResultProjectsUrl = () => {
+  return `/api/v1/suggestion-results/projects`;
+};
+
+/**
+ * @summary Managed Projects available in Suggestion History, ordered by Jira project key.
+ */
+export const getSuggestionResultProjects = async (
+  options?: Parameters<typeof http>[1],
+): Promise<SuggestionResultProject[]> => {
+  return http<SuggestionResultProject[]>(getGetSuggestionResultProjectsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetSuggestionResultProjectsQueryKey = () => {
+  return [`/api/v1/suggestion-results/projects`] as const;
+};
+
+export const getGetSuggestionResultProjectsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSuggestionResultProjectsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSuggestionResultProjects>>> = ({
+    signal,
+  }) => getSuggestionResultProjects({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSuggestionResultProjectsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSuggestionResultProjects>>
+>;
+export type GetSuggestionResultProjectsQueryError = ErrorType<ProblemResponse>;
+
+export function useGetSuggestionResultProjects<
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+          TError,
+          Awaited<ReturnType<typeof getSuggestionResultProjects>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSuggestionResultProjects<
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+          TError,
+          Awaited<ReturnType<typeof getSuggestionResultProjects>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSuggestionResultProjects<
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Managed Projects available in Suggestion History, ordered by Jira project key.
+ */
+
+export function useGetSuggestionResultProjects<
+  TData = Awaited<ReturnType<typeof getSuggestionResultProjects>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionResultProjects>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSuggestionResultProjectsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getGetSuggestionResultUrl = (issueKey: string) => {
   return `/api/v1/suggestion-results/${issueKey}`;
 };
@@ -343,3 +481,622 @@ export function useGetSuggestionResult<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getGetSuggestionAccuracyUrl = (projectId: string) => {
+  return `/api/v1/projects/${projectId}/suggestion-accuracy`;
+};
+
+/**
+ * Counts results with both a Reporter answer and recorded Confidence. Returns no points if fewer than 30 results qualify. A Project the caller does not manage returns 403 MSG08.
+ * @summary Gets suggestion accuracy by confidence threshold for a managed Project.
+ */
+export const getSuggestionAccuracy = async (
+  projectId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<SuggestionAccuracy> => {
+  return http<SuggestionAccuracy>(getGetSuggestionAccuracyUrl(projectId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetSuggestionAccuracyQueryKey = (projectId: string) => {
+  return [`/api/v1/projects/${projectId}/suggestion-accuracy`] as const;
+};
+
+export const getGetSuggestionAccuracyQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSuggestionAccuracyQueryKey(projectId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSuggestionAccuracy>>> = ({ signal }) =>
+    getSuggestionAccuracy(projectId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSuggestionAccuracyQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSuggestionAccuracy>>
+>;
+export type GetSuggestionAccuracyQueryError = ErrorType<ProblemResponse>;
+
+export function useGetSuggestionAccuracy<
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+          TError,
+          Awaited<ReturnType<typeof getSuggestionAccuracy>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSuggestionAccuracy<
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+          TError,
+          Awaited<ReturnType<typeof getSuggestionAccuracy>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSuggestionAccuracy<
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Gets suggestion accuracy by confidence threshold for a managed Project.
+ */
+
+export function useGetSuggestionAccuracy<
+  TData = Awaited<ReturnType<typeof getSuggestionAccuracy>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSuggestionAccuracy>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSuggestionAccuracyQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListIssueAssistUrl = (params?: ListIssueAssistParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/issue-assist?${stringifiedParams}`
+    : `/api/v1/issue-assist`;
+};
+
+/**
+ * Includes issues of managed Projects, Resolver member Projects and issues reported by the caller. Filters combine with AND. Results are newest first, with the issue key breaking ties. A Project filter is available for managed and Resolver member Projects.
+ * @summary Lists Issue Assist results visible to the caller.
+ */
+export const listIssueAssist = async (
+  params?: ListIssueAssistParams,
+  options?: Parameters<typeof http>[1],
+): Promise<IssueAssistPage> => {
+  return http<IssueAssistPage>(getListIssueAssistUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListIssueAssistQueryKey = (params?: ListIssueAssistParams) => {
+  return [`/api/v1/issue-assist`, ...(params ? [params] : [])] as const;
+};
+
+export const getListIssueAssistQueryOptions = <
+  TData = Awaited<ReturnType<typeof listIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListIssueAssistParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listIssueAssist>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListIssueAssistQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listIssueAssist>>> = ({ signal }) =>
+    listIssueAssist(params, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listIssueAssist>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListIssueAssistQueryResult = NonNullable<Awaited<ReturnType<typeof listIssueAssist>>>;
+export type ListIssueAssistQueryError = ErrorType<ProblemResponse>;
+
+export function useListIssueAssist<
+  TData = Awaited<ReturnType<typeof listIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params: undefined | ListIssueAssistParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listIssueAssist>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIssueAssist>>,
+          TError,
+          Awaited<ReturnType<typeof listIssueAssist>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListIssueAssist<
+  TData = Awaited<ReturnType<typeof listIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListIssueAssistParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listIssueAssist>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIssueAssist>>,
+          TError,
+          Awaited<ReturnType<typeof listIssueAssist>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListIssueAssist<
+  TData = Awaited<ReturnType<typeof listIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListIssueAssistParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listIssueAssist>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Lists Issue Assist results visible to the caller.
+ */
+
+export function useListIssueAssist<
+  TData = Awaited<ReturnType<typeof listIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  params?: ListIssueAssistParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listIssueAssist>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListIssueAssistQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetIssueAssistUrl = (issueKey: string) => {
+  return `/api/v1/issue-assist/${issueKey}`;
+};
+
+/**
+ * @summary Gets one visible Issue Assist result with its sources and timeline.
+ */
+export const getIssueAssist = async (
+  issueKey: string,
+  options?: Parameters<typeof http>[1],
+): Promise<IssueAssistDetail> => {
+  return http<IssueAssistDetail>(getGetIssueAssistUrl(issueKey), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetIssueAssistQueryKey = (issueKey: string) => {
+  return [`/api/v1/issue-assist/${issueKey}`] as const;
+};
+
+export const getGetIssueAssistQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAssist>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetIssueAssistQueryKey(issueKey);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getIssueAssist>>> = ({ signal }) =>
+    getIssueAssist(issueKey, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: issueKey !== null && issueKey !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getIssueAssist>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetIssueAssistQueryResult = NonNullable<Awaited<ReturnType<typeof getIssueAssist>>>;
+export type GetIssueAssistQueryError = ErrorType<ProblemResponse>;
+
+export function useGetIssueAssist<
+  TData = Awaited<ReturnType<typeof getIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAssist>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIssueAssist>>,
+          TError,
+          Awaited<ReturnType<typeof getIssueAssist>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetIssueAssist<
+  TData = Awaited<ReturnType<typeof getIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAssist>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIssueAssist>>,
+          TError,
+          Awaited<ReturnType<typeof getIssueAssist>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetIssueAssist<
+  TData = Awaited<ReturnType<typeof getIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAssist>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Gets one visible Issue Assist result with its sources and timeline.
+ */
+
+export function useGetIssueAssist<
+  TData = Awaited<ReturnType<typeof getIssueAssist>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  issueKey: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAssist>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetIssueAssistQueryOptions(issueKey, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getDecideDuplicateUrl = (issueKey: string) => {
+  return `/api/v1/issue-assist/${issueKey}/duplicate`;
+};
+
+/**
+ * @summary Confirms or dismisses a Possible duplicate as a Resolver of the Project.
+ */
+export const decideDuplicate = async (
+  issueKey: string,
+  issueAssistDecision: IssueAssistDecision,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getDecideDuplicateUrl(issueKey), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(issueAssistDecision),
+  });
+};
+
+export const getDecideDuplicateMutationKey = () => ['decideDuplicate'] as const;
+
+export const getDecideDuplicateMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof decideDuplicate>>,
+    TError,
+    DecideDuplicateMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof decideDuplicate>>,
+  TError,
+  DecideDuplicateMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDecideDuplicateMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof decideDuplicate>>,
+    DecideDuplicateMutationVariables
+  > = (props) => {
+    const { issueKey, data } = props ?? {};
+
+    return decideDuplicate(issueKey, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DecideDuplicateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof decideDuplicate>>
+>;
+export type DecideDuplicateMutationBody = IssueAssistDecision;
+export type DecideDuplicateMutationError = ErrorType<ProblemResponse>;
+export type DecideDuplicateMutationVariables = { issueKey: string; data: IssueAssistDecision };
+
+/**
+ * @summary Confirms or dismisses a Possible duplicate as a Resolver of the Project.
+ */
+export const useDecideDuplicate = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof decideDuplicate>>,
+      TError,
+      DecideDuplicateMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof decideDuplicate>>,
+  TError,
+  DecideDuplicateMutationVariables,
+  TContext
+> => {
+  return useMutation(getDecideDuplicateMutationOptions(options), queryClient);
+};
+export const getMarkSuggestionWrongUrl = (issueKey: string) => {
+  return `/api/v1/issue-assist/${issueKey}/wrong-mark`;
+};
+
+/**
+ * Stores one mark per Ticket source of the suggestion and signals ticket-review per Ticket. Checks in order: 400 MSG01 (reason missing or unknown, OTHER without text), 400 MSG02 (text over 500 characters), 404 MSG04 (no suggestion result), 403 MSG08 (not a Resolver of the issue's Project), 409 MSG06 (no suggested solution, or already marked by the caller).
+ * @summary Marks the suggestion of an issue wrong, once per Resolver of its Project (triage STORY-008).
+ */
+export const markSuggestionWrong = async (
+  issueKey: string,
+  wrongMarkRequest: WrongMarkRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getMarkSuggestionWrongUrl(issueKey), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(wrongMarkRequest),
+  });
+};
+
+export const getMarkSuggestionWrongMutationKey = () => ['markSuggestionWrong'] as const;
+
+export const getMarkSuggestionWrongMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof markSuggestionWrong>>,
+    TError,
+    MarkSuggestionWrongMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof markSuggestionWrong>>,
+  TError,
+  MarkSuggestionWrongMutationVariables,
+  TContext
+> => {
+  const mutationKey = getMarkSuggestionWrongMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof markSuggestionWrong>>,
+    MarkSuggestionWrongMutationVariables
+  > = (props) => {
+    const { issueKey, data } = props ?? {};
+
+    return markSuggestionWrong(issueKey, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MarkSuggestionWrongMutationResult = NonNullable<
+  Awaited<ReturnType<typeof markSuggestionWrong>>
+>;
+export type MarkSuggestionWrongMutationBody = WrongMarkRequest;
+export type MarkSuggestionWrongMutationError = ErrorType<ProblemResponse>;
+export type MarkSuggestionWrongMutationVariables = { issueKey: string; data: WrongMarkRequest };
+
+/**
+ * @summary Marks the suggestion of an issue wrong, once per Resolver of its Project (triage STORY-008).
+ */
+export const useMarkSuggestionWrong = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof markSuggestionWrong>>,
+      TError,
+      MarkSuggestionWrongMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof markSuggestionWrong>>,
+  TError,
+  MarkSuggestionWrongMutationVariables,
+  TContext
+> => {
+  return useMutation(getMarkSuggestionWrongMutationOptions(options), queryClient);
+};

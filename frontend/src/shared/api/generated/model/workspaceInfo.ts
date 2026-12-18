@@ -6,10 +6,12 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { WorkingHours } from './workingHours';
 
 export interface WorkspaceInfo {
   companyName: string;
   jiraSiteUrl: string;
+  workingHours: WorkingHours;
   /** True while the T-Solve Jira App's token is held for the Workspace (KAN-349). */
   jiraAppConnected: boolean;
   /**

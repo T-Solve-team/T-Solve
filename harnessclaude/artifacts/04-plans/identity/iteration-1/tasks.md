@@ -237,7 +237,26 @@ runs before `WebSessionFilter`).
 **Estimated size:** small–medium
 **Verification:** Tests name AC-001.35–.38; design risk row 37. Targeted: `cd backend && mvn -Dtest='JiraLinkSignInTest,JiraAccountLinkRepositoryTest' test`; full `mvn verify` before the commit.
 
-## Task 14: Platform adapters, registry stores and Account tenancy — KAN-247 (stub)
+## Task 14a: The first Admin Account — `AccountFirstAdminCreator.createFirstAdmin` — KAN-247 (first slice; split from Task 14)
+
+> **Changed 2026-12-16 (KAN-247; no acceptance criterion changes).** Task 14 is split in two (Hiếu, 16/12): 14a is this slice, the first Admin port of STORY-010; 14b is the rest of the old Task 14 (below). KAN-247 stays open until 14b merges. Phạm Tùng Dương reviews 14a's PR. Other tasks are not renumbered.
+
+**Story:** STORY-010
+**Feature:** first-admin-creator
+**Acceptance criteria:** AC-010.1…AC-010.8 (the `createFirstAdmin` half of the port `FirstAdminCreator`; traces to platform AC-013.14…AC-013.19). AC-010.9 and AC-010.10 (`hasSignedIn`) are already done in the same class and are not part of this slice.
+**Description:** Replace the `UnsupportedOperationException` in `AccountFirstAdminCreator.createFirstAdmin(UUID workspaceId, String email)` (`identity.account`, design "Ports", `FirstAdminCreator`) with the real method, in one `@Transactional` method: check the bound Workspace against `workspaceId` through `TenantScope.currentWorkspaceId()` (none bound, or another one: throw, create nothing; AC-010.3); trim, lower-case and validate the email (null, blank or invalid: `BusinessRuleException` on `email`; AC-010.4); refuse an Account that already has that email in the Workspace's database, comparing in lower case (`BusinessRuleException` on `email`, passed on unchanged so the provisioning service undoes the creation; AC-010.5); save the `Account` (status `ACTIVE`, empty full name, no sign-in time) and its `AccountRole` Admin together, so both exist or neither (AC-010.1, AC-010.2); return the Account id and nothing else. It never calls `WorkspaceCatalog.claimEmail` (AC-010.6), creates no password, token, link or other credential, and logs neither the email nor the name (AC-010.7). Test-first: unit tests with a test double `TenantScope`, then the IT on the real database, then the start-up test that the `ops` profile boots with this bean (AC-010.8). Afterwards `WorkspaceProvisioningService` (platform #508) can create a Workspace with its first Admin.
+**What Hiếu can see or try:** the unit tests and the IT by name (AC-010.1…AC-010.8); the `ops` profile starts with the bean; in the IT an Account with the lower-cased email, ACTIVE, with its Admin Role row, exists after the call and nothing exists after a refusal.
+**Files (to confirm when building):**
+- Modify: `backend/src/main/java/vn/tsolve/identity/account/AccountFirstAdminCreator.java` (and `AccountRepository.java` only if a lower-case email lookup is missing)
+- Test: `backend/src/test/java/vn/tsolve/identity/account/AccountFirstAdminCreatorTest.java` and `AccountFirstAdminCreatorIT.java` (names cite AC-010.1…AC-010.8; design risk rows 94 to 99: one transaction, the bound-Workspace check, the lower-cased and validated email, a duplicate refused, no `claimEmail` call, no credential, no email in the logs), and the `ops` start-up test (an existing profile start-up test if there is one, else a new one next to it)
+**Dependencies:** platform's `FirstAdminCreator` port and `WorkspaceProvisioningService` (#508) are on `main`; `hasSignedIn` in `AccountFirstAdminCreator` is already done; Task 9b; Task 10.
+**PR / Jira:** its own PR, branch `feat/KAN-247-identity-first-admin`, Jira KAN-247 (Subtask of KAN-103); reviewer Phạm Tùng Dương. KAN-247 stays open until Task 14b merges.
+**Estimated size:** small
+**Verification:** Tests name AC-010.1…AC-010.8; design risk rows 94 to 99. Targeted: `cd backend && mvn -Dtest='AccountFirstAdminCreatorTest' test` and `mvn -Dit.test='AccountFirstAdminCreatorIT' verify`, plus the `ops` start-up test; then the quick local checks (`mvn spotless:check test`); the full suite runs in CI on the PR. identity cannot reach `completed` before Task 14b is done.
+
+## Task 14b: Platform adapters, registry stores and Account tenancy — KAN-247 (stub; the rest of the old Task 14)
+
+> **Changed 2026-12-16 (KAN-247; no acceptance criterion changes).** Split from Task 14 (see Task 14a). 14b keeps everything below except the first Admin port, which is Task 14a and is done by the time 14b starts. Already on `main`, so 14b does not do them: the registry sign-in tables are dropped by Task 24, and `PlatformTenantScope` and `PlatformWorkspaceLookup` exist (see the 2026-11-22 note and the platform tasks). The notes below stay as written. What 14b still carries: the `WorkspaceEmailRegistry` adapter over `WorkspaceCatalog.claimEmail` replacing `AcceptAllWorkspaceEmailRegistry` (the 2026-11-25 precondition, translation, `release` contract change and email backfill), the demo Accounts for the seed Workspaces, and everything else the stub still lists. Re-check the stub against `main` when it is planned in detail.
 
 > **Changed 2026-11-05 (KAN-275).** The sign-in tables no longer move to the registry: they are dropped by Task 24 (so the parts of this stub about `sign_in_states` and `hand_off_code` fall away). The adapters, `workspace_email`, the tenant row guard and the `FirstAdminCreator` stay. `WorkspaceSignInProvisioner` moves into the platform's public API when `WorkspaceProvisioning` exists (design, "Platform change requests").
 
@@ -249,9 +268,9 @@ runs before `WebSessionFilter`).
 > - **`release`:** the adapter needs a `release` (`UserCreationServiceImpl.java:151-154`) that the `WorkspaceCatalog` contract lacks; adding it is a contract change by the time this task starts (platform spec change and re-approval).
 > - **Backfill:** the email backfill of existing Accounts belongs here, not in the adopt script: lower-case the `app_user` emails and `INSERT … ON CONFLICT (email) DO NOTHING` for bluefin's id, in the same deploy as the adapter (until then `AcceptAllWorkspaceEmailRegistry` records nothing).
 
-**Story:** STORY-001, STORY-010
+**Story:** STORY-001
 **Feature:** platform-adapters
-**Acceptance criteria:** AC-010.1…AC-010.8 (the port `FirstAdminCreator`, added 2026-11-04; traces to platform AC-013.14…AC-013.19). For STORY-001 none new. It ends the backend AGENTS.md §7 exception of design Key decisions "Platform gap" (KAN-231 Q10, HLA Q4) and meets the HLA change of 2026-11-03: the sign-in states and hand-off codes in the Platform / Tenant Registry database (Q2), one database per company for the account tables (Q4). The AC-001.7 and AC-001.15 two-Workspace tests keep passing on the platform adapters.
+**Acceptance criteria:** none new (AC-010.1…AC-010.8 moved to Task 14a on 2026-12-16; the text that follows is the old Task 14 record: the port `FirstAdminCreator`, added 2026-11-04; traces to platform AC-013.14…AC-013.19). For STORY-001 none new. It ends the backend AGENTS.md §7 exception of design Key decisions "Platform gap" (KAN-231 Q10, HLA Q4) and meets the HLA change of 2026-11-03: the sign-in states and hand-off codes in the Platform / Tenant Registry database (Q2), one database per company for the account tables (Q4). The AC-001.7 and AC-001.15 two-Workspace tests keep passing on the platform adapters.
 **Description:** Stub, planned in detail when the platform tasks are on `main`. It carries the fixes for the code conflicts of the step-1 check (tasks.md header): (C1, C2) move `sign_in_states` and `hand_off_code` into the registry changelog (`db/changelog/catalog/`) with a new changeset, give `SignInStateRepository` and `HandOffCodeRepository` the registry datasource, never edit Task 8's `004` or Task 9's changesets, and change the `SignInState` javadoc and the `004` comment to "Registry DB"; (C4) replace `NoWorkspaceLookup` by `PlatformWorkspaceLookup`, which reads the Registry DB, and make `SignInStartController` read the Workspace the Tenant Resolver bound (site, status, database mapping) instead of resolving the host itself (`WorkspaceLookup.findBySiteHost`); an unknown or suspended Workspace is refused by the resolver, and AC-001.10 still refuses a suspended Workspace at the callback; (C3) adapt to the Registry DB, the Database Router and the Jobs DB that `platform` builds (identity's own datasource and changelog settings move with them); (C5) check that the platform's tenant step runs before `WebSessionFilter` once be-foundation `roles-security` and `platform` have replaced `AuthSecurityConfig`'s interim chain. Replace `LocalTenantScope` by `PlatformTenantScope` (the `runIn` calls stay; only the beans change), so every `Account`, `user_role` and `jira_account_links` query goes to the bound Workspace's database through the Database Router. Add the adapter for the registry's `workspace_email` (one email in one Workspace across the platform; STORY-005 calls it when an Account is added). If `platform` defines a per-database RLS guard, apply it to `app_user` and `user_role` in a new changeset (no foreign key to a Workspace). Add demo Accounts for the seed Workspaces of platform Task 15. **The port (STORY-010):** implement `vn.tsolve.platform.service.FirstAdminCreator` with `AccountFirstAdminCreator` in `identity.account` (design "Ports", `FirstAdminCreator`): `UUID createFirstAdmin(UUID workspaceId, String email)` runs in one `@Transactional` method, checks the bound Workspace against `workspaceId` (`TenantScope.currentWorkspaceId()`), lower-cases and validates the email, refuses a duplicate Account, saves the `Account` (ACTIVE, empty full name, no sign-in time) and its `AccountRole` Admin, and returns the id; it never calls `claimEmail`, creates no credential, and logs no email. Test-first, with a test double `TenantScope` and then the two-database router test. Write the start-up test that the `ops` profile boots with this bean. Afterwards the whole sign-in can be tried on the local stack.
 **What Hiếu can see or try:** a sign-in on the local stack against a seed Workspace (fake issuer), the sign-in states and hand-off codes found in the Registry DB and not in a company database, and the platform's convention guard test passing for `app_user` and `user_role`.
 **Files (to confirm when planned):**
@@ -260,20 +279,20 @@ runs before `WebSessionFilter`).
 - Delete: `backend/src/main/java/vn/tsolve/identity/signin/port/{NoWorkspaceLookup,LocalTenantScope}.java` and `LocalTenantScopeTest`
 - Test: `backend/src/test/java/vn/tsolve/identity/signin/port/{PlatformWorkspaceLookupTest,PlatformTenantScopeTest}.java`, `backend/src/test/java/vn/tsolve/identity/account/AccountFirstAdminCreatorTest.java` and `…IT.java` (names cite AC-010.1…AC-010.8; design risk rows 94 to 99); extend `SignInStateRepositoryIT` (the registry datasource) and `AccountRepositoryIT` (two company databases through the router; the RLS guard if any)
 **Dependencies:** platform KAN-98 (Task 4 registry, and the tenant-database convention and guard of Task 2) and KAN-99 (Tasks 1 and 5, `runIn`, Tenant Resolver, Database Router) on `main`; platform Task 7 (the `FirstAdminCreator` port and `WorkspaceProvisioning`, KAN-98 numbering of the platform plan) for the port interface; Task 9b; Task 10 (so the sessions already run on Redis).
-**PR / Jira:** its own PR, branch `feat/KAN-247-identity-platform-adapters`, Jira KAN-247 (Subtask of KAN-103, created 2026-11-04 as a stub, blocked by KAN-98 and KAN-99; the key is filled in by a follow-up after the Jira round).
+**PR / Jira:** its own PR, new branch `<type>/KAN-247-identity-platform-adapters` from an up-to-date `main` (one branch per Jira issue; 14a uses `feat/KAN-247-identity-first-admin`), Jira KAN-247 (Subtask of KAN-103, created 2026-11-04 as a stub, blocked by KAN-98 and KAN-99; the key is filled in by a follow-up after the Jira round). KAN-247 closes when this task merges; Task 14a merges first.
 **Estimated size:** medium
-**Verification:** to be set when planned; at least the AC-001.7 and AC-001.15 tests on the router, design risk rows 92 to 99 (94 to 99: the first Admin), the tests of AC-010.1…AC-010.8, and the platform convention guard test, then the full `mvn verify`. identity cannot reach `completed` before this task is done.
+**Verification:** to be set when planned; at least the AC-001.7 and AC-001.15 tests on the router, design risk rows 92 to 93, and the platform convention guard test, then the full `mvn verify`. (Rows 94 to 99 and the tests of AC-010.1…AC-010.8 belong to Task 14a.) identity cannot reach `completed` before this task (14b) is done.
 
-## Task 13: Verify and complete included Project handover — KAN-111 (draft)
+## Task 13: Verify and complete included Project handover — KAN-111 (retired)
 
-**Story:** STORY-008
+**Story:** none — retired 2026-12-05 (KAN-508, identity decision ID2: Project roles come from Jira, so Admins no longer hand over Projects). Its story and criteria AC-008.1–AC-008.9 are retired in the spec; removing the code is planned in the design and tasks of the Issue Assist change (Change Mode step 5).
 **Feature:** project-handover
 **Acceptance criteria:** AC-008.1–AC-008.9
 **Description:** After the current spec is approved, update the issue branch from main with merged KAN-109 and map the existing included handover to the nine criteria. Reuse its popup, generated hooks, eligibility lookup, status/role mutations and atomic MSW handling. Add only missing tests or fixes; if every behavior already exists, deliver verification and traceability rather than duplicate code. Preserve AC-006/007 tests and Space handover behavior.
 **Files:** Existing `frontend/src/features/users/components/HandOverResponsibilitiesModal.tsx`, `UserStatusActions.tsx`, `hooks/useRoleUpdateFlow.ts`, `hooks/useUserMutations.ts`, `mocks/state.ts`, `mocks/handover.ts`, `mocks/status-handlers.ts`, `mocks/roles-handler.ts`, and relevant tests in `pages/`, `mocks/` or `components/`. `docs/bug-log.md` only for reproduced defects. No new endpoint, route, dependency or manual generated-code edit.
-**Dependencies:** User approval of STORY-008; KAN-109 merged into main for the first caller slice, KAN-110 merged before its caller and final completion; branch `feat/KAN-111-identity-project-handover` refreshed from that main. User decision 2026-10-29: wait, do not import dependency branches now. Do not mark the feature in-progress or approve the spec automatically during preparation.
+**Dependencies:** User approval of the (now retired) Project handover story; KAN-109 merged into main for the first caller slice, KAN-110 merged before its caller and final completion; branch `feat/KAN-111-identity-project-handover` refreshed from that main. User decision 2026-10-29: wait, do not import dependency branches now. Do not mark the feature in-progress or approve the spec automatically during preparation.
 **Estimated size:** small verification/gap-filling slice, reassess after examining the merged dependencies.
-**Verification:** Map each AC-008 criterion to tests; run `bun harnessclaude/hooks/sdd.ts trace identity STORY-008`; run frontend `format:check`, `lint`, `typecheck`, `test`, `build`, and `generate:api` with no generated diff. Browser-check caller flows, errors, cancellation and recipients at 1366 × 768. These checks are pending. Report actual changed files and results; propose `feat(identity): complete project handover (KAN-111)` only if implementation changes are needed, or `test(identity): verify project handover (KAN-111)` for a tests-only result. Ask for commit approval before committing or starting KAN-112; never push or merge main without the user's instruction.
+**Verification:** Map each AC-008 criterion to tests; run the identity trace for that story; run frontend `format:check`, `lint`, `typecheck`, `test`, `build`, and `generate:api` with no generated diff. Browser-check caller flows, errors, cancellation and recipients at 1366 × 768. These checks are pending. Report actual changed files and results; propose `feat(identity): complete project handover (KAN-111)` only if implementation changes are needed, or `test(identity): verify project handover (KAN-111)` for a tests-only result. Ask for commit approval before committing or starting KAN-112; never push or merge main without the user's instruction.
 
 ## Task 22: Verify and complete included Space handover — KAN-112
 
@@ -1020,3 +1039,263 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 `identity/jiralink/JiraAccountLinkService.java`; tests `JiraAccountLinkRepositoryIT`, `JiraAccountLinkServiceTest`.
 **Dependencies:** none
 **Estimated size:** small
+
+## Task 43: ProjectRoles for tracker’s ProjectResolvers — backend
+
+**Story:** STORY-015
+**Feature:** jira-project-roles-port
+**Acceptance criteria:** AC-015.1, AC-015.2, AC-015.3, AC-015.6, AC-015.7
+**Description:** Publish the four `ProjectRoles` methods over tenant memberships, using Project public IDs, Active Accounts and Manager precedence. Bind before handling null/unknown IDs. Drop the one-Manager index with a forward changeset and prove ScopeAccessService includes both Managers. Hand the bean to WP-07 for its `ProjectResolvers` adapter and default Resolver.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{service/ProjectRoles,service/impl/ProjectRolesImpl,repository/ProjectRolesRepository}.java`, `backend/src/main/resources/db/changelog/changes/0NN-identity-allow-many-project-managers.sql`.
+- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`. Use `backend/src/main/java/vn/tsolve/identity/repository/ScopeAccessRepository.java` as the existing scope read path.
+- Test: `backend/src/test/java/vn/tsolve/identity/ProjectRolesIT.java` (`resolvesUsingPublicProjectId_AC_015_1`, `givesActiveManagersPrecedence_AC_015_2`, `handlesNullUnknownAndUnbound_AC_015_3`, `readsWithoutWritesAuditOrIdLogs_AC_015_6`), `backend/src/test/java/vn/tsolve/identity/ScopeAccessIT.java` (`countsEachManagerOfOneProject_AC_015_7`).
+**Dependencies:** Existing membership schema and ScopeAccessService. Project-integration Task 18 consumes this port.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; trace STORY-015 after Task 47.
+
+## Task 44: AccountDirectory lookup — backend
+
+**Story:** STORY-015
+**Feature:** jira-account-directory
+**Acceptance criteria:** AC-015.5, AC-015.6
+**Description:** Expose optional lookup by Account UUID with id, email, full name and Active flag for notification and other consumers. Resolve the bound tenant before reading, include Deactivated Accounts, and reuse the existing AccountRepository.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{service/AccountDirectory,service/impl/AccountDirectoryImpl,dto/DirectoryAccount}.java`.
+- Test: `backend/src/test/java/vn/tsolve/identity/AccountDirectoryIT.java` (`returnsBoundAccountIncludingInactive_AC_015_5`, `returnsEmptyForMissingOrOtherWorkspace_AC_015_5`, `readsWithoutWritesAuditOrIdLogs_AC_015_6`).
+**Dependencies:** Existing Account and TenantScope.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`.
+
+## Task 45: Stored Jira mapping — backend
+
+**Story:** STORY-012
+**Feature:** identity-jira-mapping
+**Acceptance criteria:** AC-012.1, AC-012.4, AC-012.5, AC-012.6 (GET/PUT), AC-012.7, AC-012.8
+**Description:** OpenAPI first. Implement Admin GET/PUT and the effective mapping read. Replace the three sorted tenant lists atomically after validation, audit a logical change once, and filter inactive Department rows from the effective mapping. Verify workspace isolation and a no-op save.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{controller/JiraMappingController,service/JiraMappingService,service/impl/JiraMappingServiceImpl,repository/JiraMappingRepository,dto/JiraMappingResponse,dto/ReplaceJiraMappingRequest}.java`, `backend/src/main/resources/db/changelog/changes/0NN-identity-jira-mapping.sql`.
+- Modify: `backend/src/main/resources/db/changelog/db.changelog-master.xml`, `frontend/openapi/tsolve-api.yaml`, regenerate `frontend/src/shared/api/generated/`.
+- Test: `backend/src/test/java/vn/tsolve/identity/JiraMappingIT.java` (`readsSortedBoundMapping_AC_012_1`, `replacesAllListsAtomically_AC_012_4`, `rejectsInvalidShapeDuplicatesRolesOrDepartments_AC_012_5`, `auditsChangedMappingOnly_AC_012_7`, `ignoresInactiveDepartmentInEffectiveMapping_AC_012_8`), `backend/src/test/java/vn/tsolve/identity/controller/JiraMappingControllerTest.java` (`rejectsAnonymousAndNonAdminReadsAndWrites_AC_012_6`).
+**Dependencies:** Existing Department refs and AuditService.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; in frontend `npm run generate:api` leaves no additional generated diff.
+
+## Task 46: Jira mapping options — backend
+
+**Story:** STORY-012
+**Feature:** identity-jira-mapping-options
+**Acceptance criteria:** AC-012.2, AC-012.3, AC-012.6 (options)
+**Description:** OpenAPI first. Add the options GET with the identity-owned Jira reader and workspace credential adapter in [Design decisions](design.md#design-decisions). Fetch and sort all source options outside the tenant transaction using the Workspace's Jira App token. Include Active Department refs and exclude the add-on role. Return 503 MSG06 on missing token, Jira error or the 10-second Jira options deadline (AC-012.3). Cover denied requests without calling Jira.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{service/JiraDirectoryReader,service/impl/JiraDirectoryReaderImpl,dto/JiraMappingOptionsResponse}.java`.
+- Declare the credential port and DTO in identity's `service/` and `dto/`. Workspace supplies the adapter under `backend/src/main/java/vn/tsolve/workspace/service/impl/`.
+- Modify: `backend/src/main/java/vn/tsolve/identity/{controller/JiraMappingController,service/JiraMappingService,service/impl/JiraMappingServiceImpl,repository/JiraMappingRepository}.java`, `frontend/openapi/tsolve-api.yaml`, regenerate `frontend/src/shared/api/generated/`.
+- Test: `backend/src/test/java/vn/tsolve/identity/service/impl/JiraDirectoryReaderImplTest.java` (`paginatesAndFiltersBoundSiteOptions_AC_012_2`, `returnsUnavailableForMissingTokenErrorOrDeadline_AC_012_3`), `backend/src/test/java/vn/tsolve/identity/controller/JiraMappingControllerTest.java` (`rejectsAnonymousAndNonAdminOptionsWithoutJira_AC_012_6`), `backend/src/test/java/vn/tsolve/identity/JiraMappingIT.java` (`includesOnlyActiveDepartmentOptions_AC_012_2`).
+**Dependencies:** Task 45 and the workspace credential adapter over `WorkspaceJiraServiceAccount`.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; in frontend `npm run generate:api` leaves no additional generated diff.
+
+## Task 47: Project category Department lookup — backend
+
+**Story:** STORY-015
+**Feature:** jira-category-department-port
+**Acceptance criteria:** AC-015.4, AC-015.6
+**Description:** Add `ProjectCategoryDepartments.departmentOf` using the existing effective category mapping. Return the public UUID of the Active Department and empty for unknown or inactive mappings. WP-07 uses it for discovery.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{service/ProjectCategoryDepartments,service/impl/ProjectCategoryDepartmentsImpl}.java`.
+- Test: `backend/src/test/java/vn/tsolve/identity/ProjectCategoryDepartmentsIT.java` (`findsOnlyBoundActiveDepartment_AC_015_4`, `readsWithoutWritesAuditOrIdLogs_AC_015_6`).
+**Dependencies:** Task 45.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-015` from the root after Tasks 43–44 and 47.
+
+## Task 48: Jira mapping tab — frontend
+
+**Story:** STORY-012
+**Feature:** identity-jira-mapping-tab
+**Acceptance criteria:** AC-012.9, AC-012.10
+**Description:** Add the Admin-only Jira mapping tab in the User List area. Use generated queries and mutation for the three editors with unmapped choices and Save. Show MSG05, preserve edits on save error, and render saved values with the catalog error and Retry if options fail.
+**Files:**
+- Create: `frontend/src/features/users/{pages/JiraMappingPage.tsx,components/JiraMappingForm.tsx,hooks/useJiraMapping.ts,mocks/jira-mapping-handlers.ts}`.
+- Modify: `frontend/src/features/users/{routes.ts,pages/UserListPage.tsx,mocks/handlers.ts}`, `frontend/src/shared/routing/paths.ts` (FE Lead review).
+- Test: `frontend/src/features/users/pages/JiraMappingPage.test.tsx` (`rendersThreeSectionsAndSavesWithMSG05_AC_012_9`, `leavesStoredMappingReadOnlyAndRetries_AC_012_10`, `keepsChoicesOnSaveError_AC_012_10`), `frontend/src/app/router/guards.test.tsx` (`deniesJiraMappingWithoutAdmin_AC_012_9`).
+**Dependencies:** Tasks 45–46 contracts. Feature tests can use MSW.
+**Verification:** `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` leaves no additional generated diff; `bun harnessclaude/hooks/sdd.ts trace identity STORY-012` from the root.
+
+## Task 49: Jira source and Account response fields — backend
+
+**Story:** STORY-014, STORY-001, STORY-005
+**Feature:** jira-account-source
+**Acceptance criteria:** AC-014.1, AC-001.16, AC-005.9, AC-005.12
+**Description:** Add Account source, deactivation reason and Department-conflict state. Backfill pre-sync Accounts as T_SOLVE and mark existing locally Deactivated Accounts ADMIN. Expose the four required fields via the existing list/detail projections and OpenAPI. Hand-over state starts false and uses Task 52's stored hand-overs once available. Keep fallback creation for Admin/Knowledge Manager and optional Active Department. Apply the source check in the sign-in database update so it cannot overwrite a Jira name during takeover.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/account/{AccountSource,DeactivationReason}.java`, `backend/src/main/resources/db/changelog/changes/0NN-identity-account-jira-source.sql`.
+- Modify: `backend/src/main/java/vn/tsolve/identity/{account/Account,account/AccountRepository,account/AccountSignInService,dto/UserAccountResponse,dto/UserDetailResponse,repository/UserListRepository,repository/UserDetailRepository,service/impl/UserCreationServiceImpl}.java`, `backend/src/main/resources/db/changelog/db.changelog-master.xml`, `frontend/openapi/tsolve-api.yaml`, and required-field fixtures in `frontend/src/features/users/mocks/{data,handlers}.ts`. Regenerate `frontend/src/shared/api/generated/`.
+- Test: `backend/src/test/java/vn/tsolve/identity/{UserListIT,UserDetailIT,UserCreationIT}.java` (`exposesJiraStateInList_AC_014_1`, `exposesJiraStateInDetail_AC_014_1`, `keepsManualCreationAndOptionalDepartment_AC_005_9`, `refusesManualDerivedRoles_AC_005_12`), `backend/src/test/java/vn/tsolve/identity/account/AccountRepositoryIT.java` (`recordsSignInWithoutOverwritingJiraName_AC_001_16`).
+**Dependencies:** Existing creation and sign-in paths. Task 52 adds the open-hand-over read.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; in frontend `npm run typecheck` and `npm run generate:api` leave the generated contract and fixtures consistent.
+
+## Task 49a: Protect Jira-owned Account mutations — backend
+
+**Story:** STORY-013, STORY-014, STORY-006, STORY-007
+**Feature:** jira-account-write-guards
+**Acceptance criteria:** AC-013.16, AC-014.7 (400 contract), AC-006.14, AC-006.15, AC-007.9, AC-007.10, AC-007.13, AC-007.17, AC-007.19
+**Description:** Guard the existing role/status PUTs. Preserve derived roles and the JIRA Department; retain manual roles, Department for T_SOLVE and Space changes. Reject activating REMOVED_FROM_JIRA after validating the request. Use shared membership locking for the sole-Active-Manager check and return MSG_NEW_IDENTITY_2 with sorted Jira keys. Remove legacy manual Project handover writes; the options endpoint returns protected Projects with empty recipient lists. Preserve memberships on Admin deactivation and record reason ADMIN.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/identity/{service/impl/UserRoleUpdateServiceImpl,service/impl/UserStatusUpdateServiceImpl,repository/UserRoleUpdateRepository,repository/UserDetailRepository}.java`.
+- Test: `backend/src/test/java/vn/tsolve/identity/{UserStatusIT,UserDetailIT,UserRoleUpdateIT}.java` (`rejectsJiraRemovalActivationAfterShapeValidation_AC_013_16`, `locksAndBlocksOnlyActiveManager_AC_006_14`, `keepsMembershipOnAdminDeactivation_AC_006_15`, `listsProtectedProjectsWithoutRecipients_AC_007_9`, `updatesOnlyManualFields_AC_007_10`, `rejectsJiraFieldEditWithMSG01_AC_007_13_AC_014_7`, `rejectsProjectHandoverInput_AC_007_17`, `updatesSpacesWithoutChangingMembership_AC_007_19`).
+**Dependencies:** Tasks 43 and 49. Task 51 uses the same locks.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`.
+
+## Task 50: Read and classify the Jira user snapshot — backend
+
+**Story:** STORY-013
+**Feature:** jira-user-sync-snapshot
+**Acceptance criteria:** AC-013.3, AC-013.4, AC-013.18 (read side), AC-013.21 (read side)
+**Description:** Read the opening effective mapping and Active Project references, then fetch all Jira user pages and mapped group/role actors with the Workspace Jira token, expanding group actors. Classify users and report NOT_A_PERSON, INACTIVE, EMAIL_HIDDEN and OUTSIDE_DOMAIN. Return an all-or-nothing typed snapshot to reconciliation. Share a 10-second budget across up to three attempts per read and pass the final failure's HTTP status when present. Fail immediately when the token is missing (AC-013.18 and [Design decisions](design.md#design-decisions)).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{service/JiraUserSnapshotReader,service/impl/JiraUserSnapshotReaderImpl,dto/JiraUserSnapshot}.java`.
+- Modify: `backend/src/main/java/vn/tsolve/identity/{service/JiraDirectoryReader,service/impl/JiraDirectoryReaderImpl}.java`. Declare the Active Project read port and DTO under identity's `service/` and `dto/`. WP-07 supplies the read-only adapter under `backend/src/main/java/vn/tsolve/project/service/impl/`.
+- Test: `backend/src/test/java/vn/tsolve/identity/service/impl/JiraUserSnapshotReaderImplTest.java` (`readsAllPagesAndExpandsGroupActorsForActiveProjects_AC_013_3`, `listsFourSkipReasonsAndMatchesDomainIgnoringCase_AC_013_4`, `failsWholeReadAfterRetryBudget_AC_013_18`, `usesOnlyTheBoundJiraCredentials_AC_013_21`).
+**Dependencies:** Tasks 45–46, WP-07 Active Project adapter and approved Jira scopes.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`. Exercise three failed attempts sharing one deadline, a late success within that deadline, and missing credentials without an HTTP call.
+
+## Task 51: Reconcile Accounts and Project memberships — backend
+
+**Story:** STORY-013, STORY-014, STORY-001
+**Feature:** jira-user-sync-reconcile
+**Acceptance criteria:** AC-013.5, AC-013.6, AC-013.7, AC-013.8, AC-013.9, AC-013.10, AC-013.11, AC-013.12, AC-013.15, AC-013.17, AC-013.20, AC-013.21, AC-013.25, AC-014.5 (takeover), AC-001.79
+**Description:** Apply the full snapshot in one tenant transaction. Reuse the email claim/release and one-link semantics, persist takeover, Department conflict, membership and derived roles, and handle removal/reappearance. Preserve the last Active Admin. Record `LAST_ADMIN_REMOVED_FROM_JIRA` in the run result and in one audit event for that Admin with actor “Jira sync”, including when the warning is the only outcome (AC-013.12). Lock Admins and memberships consistently with Task 49a. Return Account counts, skips and warnings to the run coordinator. Emit one change audit per created or changed Account, including the warning in that event if the Admin's Account also changes (AC-013.20).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{service/JiraUserReconciler,service/impl/JiraUserReconcilerImpl,repository/JiraUserSyncRepository}.java`.
+- Reuse: `backend/src/main/java/vn/tsolve/identity/{service/WorkspaceEmailRegistry,jiralink/JiraAccountLinkRepository,repository/UserRoleUpdateRepository}.java`.
+- Test: `backend/src/test/java/vn/tsolve/identity/JiraUserReconciliationIT.java` (`claimsBeforeCreateAndSkipsRefusal_AC_013_5`, `takesOverManualAccountAndReplacesLink_AC_013_6_AC_014_5_AC_001_79`, `setsClearsAndFlagsDepartment_AC_013_7`, `replacesActiveProjectMembershipsWithManagerPriority_AC_013_8`, `keepsMembershipWithoutRoleMappings_AC_013_9`, `derivesProjectRolesAndKeepsManualRoles_AC_013_10`, `locksRemovedUserOut_AC_013_11`, `preservesThenDeactivatesLastAdmin_AC_013_12`, `auditsWarningOnlyLastAdminRunOnce_AC_013_12`, `reactivatesOnlyJiraRemovals_AC_013_15`, `preservesUnmatchedManualAccount_AC_013_17`, `auditsChangedAccountsOnceAndSkipsNoOps_AC_013_20`, `rollsBackTenantWritesAndCompensatesNewClaims_AC_013_21`).
+- Test AC-013.25 in `JiraUserReconciliationIT.java` with `skipsAllCaseInsensitiveEmailDuplicatesAndPreservesLinks_AC_013_25` and `skipsJiraUserLinkedToAccountUnmatchedByEmail_AC_013_25`.
+
+**Conflict handling:** Before email claims, Account writes or relinking, skip every Jira user in either conflict case from AC-013.25, preserve the existing links and return `IDENTITY_CONFLICT` for each skipped user.
+**Dependencies:** Tasks 42, 43, 49a, 50 and production WorkspaceEmailRegistry. Task 54 enables the runner after Tasks 52–53.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`. Exercise tenant rollback, parallel Admin deactivation and existing session/sign-in invalidation. With a warning as the only outcome, assert that the Admin remains Active, zero Accounts change and both the run result and the sole audit event carry the warning. Assert that the audit actor is “Jira sync”.
+
+## Task 52: Open and complete Space hand-overs from sync — backend
+
+**Story:** STORY-013, STORY-014
+**Feature:** jira-removal-space-handover
+**Acceptance criteria:** AC-013.13, AC-013.14 (backend), AC-014.1 (handoverOpen)
+**Description:** Persist the unresolved Space set during reconciliation under the existing Space locks. Return open state and eligible recipients from the existing detail and options APIs. Apply the existing status route even when the Account is already DEACTIVATED and hand-over is open. Revalidate AC-006.14–.17 and close only once no Space is unresolved.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/repository/AccountHandoverRepository.java`, `backend/src/main/resources/db/changelog/changes/0NN-identity-account-handover.sql`.
+- Modify: `backend/src/main/java/vn/tsolve/identity/{service/impl/JiraUserReconcilerImpl,service/impl/UserStatusUpdateServiceImpl,repository/UserDetailRepository,repository/UserListRepository}.java`, `backend/src/main/resources/db/changelog/db.changelog-master.xml`.
+- Test: `backend/src/test/java/vn/tsolve/identity/JiraUserReconciliationIT.java` (`opensOnlyOrphanedSpacesAndClosesWhenCovered_AC_013_13`), `backend/src/test/java/vn/tsolve/identity/UserStatusIT.java` (`completesOpenHandoverForDeactivatedAccount_AC_013_14`, `refusesStaleRecipientAndKeepsHandoverOpen_AC_013_14`), `backend/src/test/java/vn/tsolve/identity/UserDetailIT.java` (`returnsStoredHandoverFlag_AC_014_1`).
+**Dependencies:** Tasks 49a and 51.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`.
+
+## Task 53: Project Manager hand-over and notification — backend
+
+**Story:** STORY-016
+**Feature:** jira-project-manager-handover
+**Acceptance criteria:** AC-016.1, AC-016.2, AC-016.3, AC-016.4, AC-016.5, AC-016.6
+**Description:** Stage removed Managers with pending Project hand-overs inside reconciliation. After commit, publish `ProjectHandedOver`. The notification-owned synchronous listener invokes `NotificationService.notify` with both sides, PROJECT_HANDED_OVER, the Project target, the name/email text and the origin event key. Wait for recipients if none remain. Replay a failed event/call with the same key and recipients at the next run. Review access follows `ProjectRoles` and WP-13 consumes the event for Knowledge gaps.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{dto/ProjectHandedOver,service/ProjectHandoverService,service/impl/ProjectHandoverServiceImpl,repository/ProjectHandoverRepository}.java`, `backend/src/main/resources/db/changelog/changes/0NN-identity-project-handover-pending.sql`.
+- Modify: `backend/src/main/java/vn/tsolve/identity/service/impl/JiraUserReconcilerImpl.java`, `backend/src/main/resources/db/changelog/db.changelog-master.xml`. WP-14 owns the synchronous listener under `backend/src/main/java/vn/tsolve/notification/service/impl/`.
+- Test: `backend/src/test/java/vn/tsolve/identity/ProjectHandoverIT.java` (`publishesOnlyAfterCommitAndPrefersNewManagers_AC_016_1`, `notifiesBothSidesWithTargetTextAndOriginKey_AC_016_2`, `releasesPendingWhenManagersReturn_AC_016_3`, `retriesListenerAndNotifyFailuresWithoutUndoOrDuplicate_AC_016_4`, `ignoresAddOnlyChanges_AC_016_5`, `followsNewManagersWithoutMovingReviewRows_AC_016_6`).
+**Dependencies:** Tasks 43–44 and 51. WP-14's notification listener and WP-13's event consumer for end-to-end replay verification.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-016` from the root.
+
+## Task 54: Schedule, queue and report Jira sync runs — backend
+
+**Story:** STORY-013
+**Feature:** jira-user-sync-runner
+**Acceptance criteria:** AC-013.1, AC-013.2, AC-013.12 (run result), AC-013.18, AC-013.19 (backend), AC-013.21, AC-013.22, AC-013.25 (run result)
+**Description:** OpenAPI first. Register the recurrence through worker's recurring dispatcher/tenant handler pattern. Use the same per-Workspace queue reservation for recurrence and Admin POST. Reconcile only after the complete Jira read, finalize run success with the data changes, and record FAILED independently with a nullable Jira HTTP status. Persist the last-Admin warning in the successful run result even when zero Accounts change, with the sole warning audit event written by Task 51. Store latest result and history required by the gauges. Keep the last started run visible during queueing and return the empty response from [Design decisions](design.md#design-decisions) before the first start. Verify recovery across JobRunr enqueue or worker interruptions.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{config/JiraSyncProperties,controller/JiraSyncController,service/JiraSyncService,service/impl/JiraSyncServiceImpl,service/impl/JiraSyncRegistration,service/impl/JiraSyncJobHandler,repository/JiraSyncRunRepository,dto/JiraSyncRunResponse}.java`, `backend/src/main/resources/db/changelog/changes/0NN-identity-jira-sync-run.sql`.
+- Modify: `backend/src/main/resources/application.yml`, `backend/src/main/resources/db/changelog/db.changelog-master.xml`, `.env.example`, `frontend/openapi/tsolve-api.yaml`, regenerate `frontend/src/shared/api/generated/`.
+- Test: `backend/src/test/java/vn/tsolve/identity/JiraSyncRunIT.java` (`registersDefaultAndMinimumIntervalForActiveTenants_AC_013_1`, `coalescesConcurrentManualAndRecurringEnqueues_AC_013_1_AC_013_2`, `recoversInterruptedReservations_AC_013_2`, `recordsFailedReadWithoutPartialWritesAndRestartsFromBeginning_AC_013_18`, `returnsLatestRunWithCountsSkipsAndWarnings_AC_013_19`, `isolatesTokenRunAndDatabaseByWorkspace_AC_013_21`), `backend/src/test/java/vn/tsolve/identity/controller/JiraSyncControllerTest.java` (`rejectsAnonymousAndNonAdminWithoutQueueOrResult_AC_013_22`).
+- Test AC-013.25 in `JiraSyncRunIT.java` with `returnsIdentityConflictForEverySkippedUser_AC_013_19_AC_013_25`.
+
+**Conflict reporting:** Add `IDENTITY_CONFLICT` to the OpenAPI `skipped.reason` enum and persist and return it for each conflicting Jira user in the run result.
+**Dependencies:** Tasks 50–53 and worker's JobRunr tenant wiring.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`. Assert the empty response before the first start, the previous result while queued, and the transition to RUNNING on claim. Assert that a warning-only run returns SUCCEEDED with zero Account changes and `LAST_ADMIN_REMOVED_FROM_JIRA`, and that its single “Jira sync” audit event carries the same warning. Assert FAILED with an HTTP code on Jira rejection and null when there is no HTTP response. In frontend, `npm run generate:api` leaves no additional generated diff.
+
+## Task 55: Last run and Sync now on the mapping tab — frontend
+
+**Story:** STORY-013
+**Feature:** jira-user-sync-tab-status
+**Acceptance criteria:** AC-013.2 (button), AC-013.19 (frontend)
+**Description:** Render the last started run, counts, skipped items and warnings. Use null status for the pre-run display and keep the previous result visible while an accepted run is queued. Add Sync now and refresh the status after 202. Use generated hooks and extend feature MSW to exercise pre-run, queued, running, successful and failed states. Preserve mapping edits when the status query fails or refreshes.
+**Files:**
+- Create: `frontend/src/features/users/{components/JiraSyncPanel.tsx,hooks/useJiraSync.ts,mocks/jira-sync-handlers.ts}`.
+- Modify: `frontend/src/features/users/{pages/JiraMappingPage.tsx,mocks/handlers.ts}`.
+- Test: `frontend/src/features/users/pages/JiraMappingPage.test.tsx` (`queuesSyncNowAndRefreshesStatus_AC_013_2`, `showsLatestRunCountsSkipsWarningsAndErrors_AC_013_19`).
+**Dependencies:** Task 48 and Task 54 contract.
+**Verification:** `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` leaves no additional generated diff.
+
+## Task 56: Read-only Jira Account fields — frontend
+
+**Story:** STORY-014, STORY-005
+**Feature:** jira-account-user-ui
+**Acceptance criteria:** AC-014.2, AC-014.3, AC-014.4, AC-014.5, AC-014.7, AC-005.4, AC-005.5
+**Description:** Show From Jira fields, marks, and Added by hand. Keep Add user and allow only manual roles on create/edit and Department editing for T_SOLVE. Keep unsaved form state after a 400 MSG01. Mirror both sources in MSW and verify a refresh after Jira takeover. Role updates use Space-only hand-over choices.
+**Files:**
+- Modify: `frontend/src/features/users/{pages/UserListPage.tsx,components/CreateUserForm.tsx,components/UserAccountDetail.tsx,components/UserRolesForm.tsx,hooks/useRoleUpdateFlow.ts,mocks/data.ts,mocks/handlers.ts,mocks/roles-handler.ts}`.
+- Test: `frontend/src/features/users/pages/{UserDetailPage,UserListPage,UserRolesPage}.test.tsx` (`showsReadOnlyJiraFieldsAndEditableManualFields_AC_014_2`, `showsConflictHandOverAndRemovalMarks_AC_014_3`, `keepsAddUserAndLabelsManualAccounts_AC_014_4`, `showsReadOnlyFieldsAfterTakeover_AC_014_5`, `keepsDraftAfterServerRefusesJiraEdit_AC_014_7`, `restrictsCreationToManualRolesAndOptionalDepartment_AC_005_4_AC_005_5`).
+**Dependencies:** Tasks 49 and 49a. Exercise a real sync takeover with Task 54.
+**Verification:** `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` leaves no additional generated diff.
+
+## Task 56a: Jira removal status and Space hand-over actions — frontend
+
+**Story:** STORY-014, STORY-013, STORY-006
+**Feature:** jira-account-status-ui
+**Acceptance criteria:** AC-014.6, AC-013.14 (frontend), AC-006.6
+**Description:** Disable Activate for REMOVED_FROM_JIRA with its catalog message. Explain the protected-Project refusal before offering any hand-over. Let Admins complete an open Space hand-over from User Detail through the existing popup and status mutation; mirror the refused and completed cases in MSW.
+**Files:**
+- Modify: `frontend/src/features/users/{components/UserAccountDetail.tsx,components/UserStatusActions.tsx,mocks/status-handlers.ts,mocks/handover.ts}`, `frontend/src/shared/messages/catalog.ts` (MSG_NEW_IDENTITY_1/2, FE Lead review).
+- Test: `frontend/src/features/users/pages/UserStatusPage.test.tsx` (`disablesActivationWithCatalogMessage_AC_014_6`, `completesOpenSpaceHandOver_AC_013_14`, `explainsSoleManagerRefusalBeforeHandOver_AC_006_6`).
+**Dependencies:** Tasks 49a, 52 and 56.
+**Verification:** `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` leaves no additional generated diff; `bun harnessclaude/hooks/sdd.ts trace identity STORY-014` from the root.
+
+## Task 57: First Admin sign-in lookup — backend (KAN-529)
+
+**Story:** STORY-010
+**Feature:** first-admin-has-signed-in
+**Acceptance criteria:** AC-010.9, AC-010.10
+**Description:** Implement platform's `FirstAdminCreator.hasSignedIn` with exact binding and Account checks. Read first sign-in time independently of Workspace/Account status, throw for missing binding, mismatched binding or unknown Account, and leave state and logs free of side effects and email.
+**Files:**
+- Modify: platform-owned port `backend/src/main/java/vn/tsolve/platform/service/FirstAdminCreator.java` and Task 14's `backend/src/main/java/vn/tsolve/identity/account/AccountFirstAdminCreator.java`. Reuse `backend/src/main/java/vn/tsolve/identity/account/AccountRepository.java`.
+- Test: `backend/src/test/java/vn/tsolve/identity/account/AccountFirstAdminCreatorIT.java` (`checksFirstSignInForAnyStatus_AC_010_9`, `throwsForUnboundMismatchOrMissingAccount_AC_010_10`).
+**Dependencies:** Platform provisioning's FirstAdminCreator contract and identity Task 14 adapter. The port/adapter are absent on this branch.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-010` from the root.
+
+## Task 58: Active users in the last 24 hours — backend (KAN-529)
+
+**Story:** STORY-001
+**Feature:** active-users-24h-gauge
+**Acceptance criteria:** AC-001.81, AC-001.82
+**Description:** Add a bound Account count reader and wire the gauge into the platform catalog refresh and TenantMetrics tag conventions. Check the rolling 24-hour cutoff, true zero, site-only labels, removal of a failed site's series, and a good reading on its next refresh.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{service/AccountActivityReader,service/impl/AccountActivityReaderImpl}.java`.
+- Modify: `backend/src/main/java/vn/tsolve/identity/account/AccountRepository.java`, `backend/src/main/java/vn/tsolve/platform/metrics/WorkspaceGaugeCollector.java` (platform ownership).
+- Test: `backend/src/test/java/vn/tsolve/identity/account/AccountRepositoryIT.java` (`countsOnlyLastSignInsInRollingWindow_AC_001_81`), `backend/src/test/java/vn/tsolve/identity/metrics/IdentityWorkspaceGaugesTest.java` (`publishesActiveUsersForEveryCatalogWorkspace_AC_001_81`, `removesOnlyFailedSiteGaugeWithoutPii_AC_001_82`, exercising the platform collector through its public refresh).
+**Dependencies:** Platform metric refresh/binding and the existing sign-in timestamps.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; inspect `/actuator/prometheus` for `tsolve_active_users_24h{workspace}`.
+
+## Task 59: Jira user sync outcome gauges — backend (KAN-529)
+
+**Story:** STORY-013
+**Feature:** jira-user-sync-gauges
+**Acceptance criteria:** AC-013.23, AC-013.24
+**Description:** Read the latest end time for each terminal outcome from tenant run history and publish both labelled series on the platform refresh cadence. Skip a missing outcome. Drop the failing Workspace's sync series and log its site name when its read fails. Use a read-only identity port for the platform collector.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/{service/JiraSyncOutcomeReader,service/impl/JiraSyncOutcomeReaderImpl}.java`.
+- Modify: `backend/src/main/java/vn/tsolve/identity/repository/JiraSyncRunRepository.java`, `backend/src/main/java/vn/tsolve/platform/metrics/WorkspaceGaugeCollector.java` (platform ownership).
+- Test: `backend/src/test/java/vn/tsolve/identity/JiraSyncRunIT.java` (`readsLatestSuccessAndFailureSeparately_AC_013_23`), `backend/src/test/java/vn/tsolve/identity/metrics/IdentityWorkspaceGaugesTest.java` (`omitsMissingOutcomesAndPublishesUnixSeconds_AC_013_23`, `dropsOnlyFailingWorkspaceSyncSeries_AC_013_24`).
+**Dependencies:** Tasks 54 and 58, platform Task 34 metrics handoff.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; inspect both series in `/actuator/prometheus`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-013` from the root after Tasks 52, 54–55, 56a and 59.
+
+## Task 60: Grafana client in tsolve-ops — backend/infra review (KAN-529)
+
+**Story:** STORY-001
+**Feature:** ops-grafana-client
+**Acceptance criteria:** AC-001.80
+**Description:** Review the platform Task 33 realm change and add identity-side regression coverage. Verify the confidential grafana client uses only standard flow, requires S256, accepts exactly `https://grafana.<base>/login/generic_oauth` for the deployed realm, emits both email claims and uses the Ops second factor for every user. Coordinate secret injection and a staging SSO smoke test with platform.
+**Files:**
+- Review platform-owned `infra/keycloak/staging/realm-tsolve-ops.json` and any corresponding local realm fixture at `infra/keycloak/realm-tsolve-ops.json`.
+- Test: `backend/src/test/java/vn/tsolve/identity/signin/OpsRealmImportIT.java` (`importsConfidentialGrafanaClientWithExactRedirectAndPkce_AC_001_80`, `requiresOpsMfaAndEmitsVerifiedEmailClaims_AC_001_80`); reuse its shared Keycloak stack.
+**Dependencies:** Platform Task 33 owns the realm configuration and Grafana integration.
+**Verification:** `cd backend && mvn verify && mvn spotless:check`; verify Task 33's Grafana SSO smoke test with the deployed realm and `bun harnessclaude/hooks/sdd.ts trace identity STORY-001` from the root after Tasks 58 and 60.

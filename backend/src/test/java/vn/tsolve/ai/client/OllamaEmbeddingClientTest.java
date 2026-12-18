@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +45,8 @@ class OllamaEmbeddingClientTest {
                 Duration.ofSeconds(5),
                 Duration.ofSeconds(5),
                 2,
-                Duration.ofSeconds(1));
+                Duration.ofSeconds(1),
+                new SimpleMeterRegistry());
         client = new OllamaEmbeddingClient(http, "bge-m3");
     }
 

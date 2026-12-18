@@ -202,3 +202,50 @@
 .showMore {
   margin-block-start: var(--ant-margin-xs);
 }
+
+/* 12.1 Jira issue actions and inline card (STORY-016, variant C). */
+.issueLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ant-margin-xxs);
+  color: var(--ant-color-primary);
+  text-decoration: none;
+}
+
+.issueLink:hover {
+  text-decoration: underline;
+}
+
+.issueHint {
+  margin: 0;
+  font-size: var(--ant-font-size-sm);
+}
+
+.issueCard {
+  border: 1px solid var(--ant-color-info-border);
+  border-radius: var(--ant-border-radius-lg);
+  background: var(--ant-color-bg-container);
+}
+
+.issueHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-lg) var(--ant-border-radius-lg) 0 0;
+  background: var(--ant-color-info-bg);
+  font-weight: 600;
+}
+
+.issueBody {
+  padding: var(--ant-padding);
+}
+
+.issueIntro {
+  margin-block-end: var(--ant-margin);
+}
+
+.issueAlert {
+  margin-block-end: var(--ant-margin);
+}

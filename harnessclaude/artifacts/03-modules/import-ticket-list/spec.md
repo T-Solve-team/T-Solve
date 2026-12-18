@@ -27,6 +27,8 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 | 2026-11-07 | STORY-008 | AC-008.1 and D13: the Jira tab works and the Drafts list is shown, as `ticket-repository` STORY-001 and STORY-004 say; only Manual entry stays disabled; Out of Scope updated | KAN-45 (`ticket-repository`) builds the Jira tab and the Drafts list on this screen; its evaluation found AC-008.1 contradicting the code (user decision 2026-11-07) |
 | 2026-11-14 | STORY-008 | AC-008.1 and D13: the Manual entry tab is enabled and behaves as `ticket-repository` STORY-006 says | KAN-133 (`ticket-repository`) builds manual entry on this screen; AC-008.1 still said "Manual entry disabled" |
 | 2026-11-19 | STORY-017 | New STORY-017: Apply & publish publishes one Valid row of a preview of a file without Solutions or of a Jira preview at once, in an Import Batch of its own (D21); new endpoint `POST /imports/previews/{previewId}/rows/{rowNo}/publish` | KAN-373: the Project Manager wants a ticket published as soon as its Solution is written (user decision 2026-11-19) |
+| 2026-12-07 | STORY-018, STORY-019 (new) | **AI fill on the Import Preview (Issue Assist redesign, WP-03, KAN-502).** New STORY-018 (AC-018.1 to AC-018.16): the Project Manager starts "AI fill" on a preview of a file without Solutions or a Jira preview; a background job drafts up to 100 Needs Solution rows one at a time through `ai` `SolutionAiService.draftBatch` (title, description, and Jira comments), marks each drafted row "AI drafted", keeps the `ai` sensitive-data findings on the row, can be stopped, and stops when the preview ends; a confirmed AI-drafted row is Published as any other row. New STORY-019 (AC-019.1 to AC-019.8): AI fill button, progress and Stop, the "AI drafted" and "Not opened" tags, the findings in the popup, and the warning `MSG_NEW_5` "N AI-drafted rows not opened" before Confirm or Finish. Requirement 5, Non-Functional 4, Out of Scope, Interface Contracts, Required from other modules and New messages follow. Story 55 (Security Level → Project scope) is already `ticket-repository` AC-011.2 and AC-011.3 | Brief `02-discovery/issue-assist-redesign.md` stories 51–55 and "AI drafts" decision; handoff WP-03; `ai` STORY-009 (WP-02). Decisions A1–A10 taken without the PO (user rule 11/11) and listed for the PO to decide in `artifacts/04-plans/import-ticket-list/ai-fill-decisions.md`; changing one changes only the criteria named there |
+| 2026-12-07 | none (Required from other modules) | The `BatchProgress` contract asked of `ai` (decision A5) is now `ai` AC-009.4; the stop-gap "one row at a time" sentence removed. No criterion changed | `02-discovery/issue-assist-spec-conflicts.md` D7 |
 | 2026-11-27 | STORY-001, STORY-002, STORY-013 | D1, D4, AC-001.5, AC-002.2, AC-013.2: `symptoms` and `scope` are optional (column and value); only `root_cause` and `resolution_steps` are required. | User decision 2026-11-27 (KAN-474): a Solution requires only Root cause and Resolution steps; Symptoms, Workaround and Scope of applicability may be empty, everywhere a Solution is written. An empty section is stored as null and not shown, as Workaround already was. |
 
 ## Decisions taken while planning (2026-10-21, with the user)
@@ -69,11 +71,13 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 2. Confirm saves the remaining valid rows as Published Tickets with an approve decision by the PM (GBR-23), and records exactly one Import Batch (Completed or Failed).
 3. The import is all-or-nothing: either every remaining valid row becomes a Ticket, or none does.
 4. The Project Manager chooses the import type: a file of tickets that already have a Solution, or a file of tickets without one, whose Solutions they write on the Import Preview before confirming.
+5. On a preview whose rows need a Solution (a file without Solutions, or a Jira pull), the Project Manager can let AI draft those Solutions in the background ("AI fill"). An AI-drafted row is labelled, is warned about before Confirm while it has not been opened, and is Published on Confirm like any other row: the Confirm is the Project Manager's approval.
 
 ### Non-Functional
 1. A 10 MB CSV file (about 5,000 rows) is validated and its preview returned within 60 seconds (SRS §2.2).
 2. Each PM has at most one unconfirmed preview at a time.
 3. Every endpoint is restricted to the Project Manager role and to Projects the caller manages; the backend re-checks this on every call.
+4. AI fill never makes another request of the preview wait for the LLM: it runs as a background job, at most one per preview, and no row content, draft or sensitive-data match is written to a log.
 
 ## User Stories
 
@@ -254,7 +258,43 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
   - AC-017.9: WHEN Apply & publish succeeds, THE web app SHALL show MSG32, close the popup, and refresh the Summary and the rows.
   - AC-017.10: IF saving the Solution or publishing the row is rejected, THEN THE web app SHALL show the message the backend returned and keep the popup open with what was written.
 
+### STORY-018: AI fill of the rows without a Solution (Issue Assist redesign)
+- As a Project Manager, I want AI to fill the Solution of imported rows that have none, from the Issue's title, description and (for Jira) comments, in the background with progress shown, so that I review drafts instead of writing them and can keep working.
+- Sources: brief stories 51, 52, 54 and the "AI drafts" decision; `ai` STORY-009 (`draftBatch`) and STORY-008 (scan); decisions A1–A10 in `artifacts/04-plans/import-ticket-list/ai-fill-decisions.md`.
+- Acceptance:
+  - AC-018.1: WHEN the Project Manager starts AI fill on their preview of a file without Solutions or their Jira preview, THE system SHALL mark as Drafting the first 100 rows, by row number, that are Needs Solution and neither Drafting nor AI drafted, record the preview's AI fill as `RUNNING` with done 0 and total = the number of rows marked, queue one background job for the preview, and answer 202 with the `ImportPreviewResponse`.
+  - AC-018.2: IF the preview is a file with Solutions or a manual entry, has no row that AC-018.1 would mark, or its AI fill is already `RUNNING`, THEN THE system SHALL reject the start with HTTP 409 (MSG06) and change nothing.
+  - AC-018.3: IF the preview belongs to another user, has been confirmed or finished, or no longer exists, THEN THE system SHALL reject a start or stop of AI fill with HTTP 404 (MSG04); IF the caller no longer manages the preview's Project or the Project is no longer Active, THEN with HTTP 403 (MSG08); in both cases it SHALL change nothing.
+  - AC-018.4: WHEN the background job runs, THE system SHALL draft the Drafting rows one at a time in row-number order through `SolutionAiService.draftBatch`, sending for each row its title as the summary, its description, and for a row of a Jira preview its comments oldest first (no comment for a CSV row).
+  - AC-018.5: WHEN the draft of a row is `DRAFTED` and the row is still Needs Solution and Drafting, THE system SHALL store the sections on the row (trimmed, an empty section as null), mark the row AI drafted and not opened, store the findings of the scan (kind, section, masked excerpt, label) and whether AI checked the text, remove the Drafting mark, mark the row Valid when it has Root cause and Resolution steps and its sections are at most 10,000 characters in total (otherwise keep it Needs Solution with the stored sections), and add 1 to done.
+  - AC-018.6: IF the draft of a row is `FAILED`, THEN THE system SHALL mark the row "AI could not draft", keep it Needs Solution with no Solution, add 1 to done, and go on with the next row.
+  - AC-018.7: IF, when the draft of a row is ready, the row is no longer Needs Solution and Drafting (the Project Manager saved a Solution for it, removed it or published it), THEN THE system SHALL discard that draft and change nothing on the row.
+  - AC-018.8: WHEN the Project Manager stops AI fill while it is `RUNNING`, THE system SHALL answer stop to the `ai` module at the next row, remove the Drafting mark of every row not drafted yet, set the AI fill to `STOPPED`, and answer 202 with the `ImportPreviewResponse`; IF the AI fill is not `RUNNING`, THEN THE system SHALL reject the stop with HTTP 409 (MSG06) and change nothing.
+  - AC-018.9: WHEN the preview is confirmed, finished, deleted (Cancel, a Draft deleted, the daily cleanup) or replaced by a new upload or pull while its AI fill is `RUNNING`, THE job SHALL answer stop to the `ai` module at the next row and store nothing more.
+  - AC-018.10: WHEN every Drafting row of the run has a result, THE system SHALL set the AI fill to `DONE`; IF the job ends with Drafting rows left (application restart or an unexpected error), THEN THE system SHALL remove their Drafting mark, set the AI fill to `STOPPED`, and log at WARN only the preview id and the error class.
+  - AC-018.11: THE system SHALL never write a row's title, description, comments, sections or sensitive-data findings to a log line.
+  - AC-018.12: WHEN the Project Manager saves a Solution for a row by Fill solution or Apply (AC-013.1, `ticket-repository` AC-002.3), THE system SHALL remove the row's AI drafted mark, its findings and its "AI could not draft" mark.
+  - AC-018.13: WHEN the Project Manager opens one row (AC-003.3, `ticket-repository` AC-002.2), THE system SHALL mark an AI-drafted row opened.
+  - AC-018.14: THE `ImportPreviewResponse` SHALL hold `aiFill` (null until AI fill is first started, otherwise its status `RUNNING`, `DONE` or `STOPPED`, done and total) and `aiDraftedNotOpenedCount` (rows AI drafted, not Removed and not opened); each row of the rows list SHALL hold `aiFillStatus` (null, `DRAFTING` or `FAILED`), `aiDrafted`, `opened` and the number of findings; the row detail SHALL also hold the findings and `aiChecked`.
+  - AC-018.15: WHEN Confirm (AC-014.2), Finish (`ticket-repository` AC-003.1) or the publication of one row (AC-017.1) saves an AI-drafted row, THE system SHALL save it as any Valid row — Published, with an approve decision by the Project Manager — and SHALL keep no AI mark and no finding on the Ticket.
+  - AC-018.16: WHEN a preview is deleted, THE system SHALL delete the AI fill state and the findings of its rows with it.
+
+### STORY-019: AI fill on the Import Preview screen (web app)
+- As a Project Manager, I want to start and follow AI fill on the Import Preview, see which rows AI drafted and what it may have leaked, and be warned before I publish drafts I have not read, so that I do not publish unread drafts by mistake.
+- Sources: brief stories 52 and 53; decisions A6–A9.
+- Acceptance:
+  - AC-019.1: WHILE a preview of a file without Solutions or a Jira preview has a row that AC-018.1 would mark and its AI fill is not `RUNNING`, THE web app SHALL enable "AI fill"; otherwise it SHALL disable it; previews of a file with Solutions SHALL not show it.
+  - AC-019.2: WHEN the Project Manager clicks "AI fill", THE web app SHALL start it and, WHILE the AI fill is `RUNNING`, show "AI drafting <done> / <total>" with a progress bar and a Stop button, refresh the Summary and the rows every 5 seconds, and keep every other action of the screen usable.
+  - AC-019.3: WHEN the AI fill becomes `DONE` or `STOPPED`, THE web app SHALL stop refreshing and refresh the Summary and the rows once.
+  - AC-019.4: IF starting or stopping AI fill is rejected, THEN THE web app SHALL show the message the backend returned and refresh the Summary.
+  - AC-019.5: THE web app SHALL show in the rows list and in the popup an "AI drafted" tag on an AI-drafted row, a "Not opened" tag WHILE it is not opened, a "Drafting…" tag on a Drafting row, an "AI could not draft" tag on a row so marked, and a warning icon with the number of findings on a row that has findings.
+  - AC-019.6: WHEN the popup opens an AI-drafted row, THE web app SHALL show its Solution sections as editable fields filled with the draft (AC-015.2, `ticket-repository` STORY-002) and, above them, each finding as "Possible <kind> in <section>: <masked excerpt>"; WHILE `aiChecked` is false, it SHALL also show "AI could not check this text; only the patterns were checked."
+  - AC-019.7: WHEN the Project Manager clicks Confirm or Finish while `aiDraftedNotOpenedCount` is above 0, THE web app SHALL ask `MSG_NEW_5` with that number and send the Confirm or Finish only on confirmation; on refusal it SHALL send nothing and keep the Import Preview as it was.
+  - AC-019.8: WHILE the Summary is shown, THE web app SHALL show the number of AI-drafted rows not opened next to the Valid count when it is above 0.
+
 ## Out of Scope
+- AI fill (STORY-018): starting it by itself when a preview is created (A1, the Project Manager starts it); more than 100 rows per run (A2, the Project Manager starts it again for the next ones); rows of a file with Solutions, Error and Removed rows, and manual entry; a merge check against existing Solutions (`ai` Out of Scope); choosing the model or the prompt per Project; an AI mark or the findings on the Published Ticket (A8); blocking Confirm because of a finding or an unopened draft (A7, A9: warnings only).
+- The Solution scope of an imported Ticket, including PROJECT for a Jira issue with a security level (brief story 55) — `ticket-repository` AC-011.2 and AC-011.3; a CSV row has no security level and gets DEPARTMENT.
 - Save as Draft / reopen / delete Draft on the Import Preview (GBR-26, UC-21 step 7b) — feature "Import Drafts". Until then, preview cleanup (STORY-006) treats every preview as non-Draft.
 - Import History screen (UC-23) — this spec only records the Import Batch.
 - Jira import (UC-20) and manual entry with Evidence (UC-22).
@@ -282,7 +322,11 @@ All under `/api/v1`, role Project Manager, errors as RFC 9457 `ProblemDetail` wi
 | `POST /imports/previews/{previewId}/fill-solution` | `{ rowNumbers: [], symptoms, rootCause, resolutionSteps, workaround?, scope }` | `ImportPreviewResponse` (STORY-013; one row or several) |
 | `POST /imports/previews/{previewId}/confirm` | — | `ImportResultResponse` (importBatchId, created, skipped, message MSG32) |
 | `POST /imports/previews/{previewId}/rows/{rowNo}/publish` | — | `ImportResultResponse` (created 1, skipped 0, message MSG32) (STORY-017) |
+| `POST /imports/previews/{previewId}/ai-fill` | — | 202 `ImportPreviewResponse` (STORY-018) |
+| `POST /imports/previews/{previewId}/ai-fill/stop` | — | 202 `ImportPreviewResponse` (STORY-018) |
 | Event `TicketsPublishedEvent` | in-process, after commit | `{ ticketIds: [] }` |
+
+AI fill (Change 2026-12-07): `ImportPreviewResponse` gains `aiFill` (`{ status: RUNNING | DONE | STOPPED, done, total }`, nullable) and `aiDraftedNotOpenedCount`; `ImportPreviewRowSummary` gains `aiFillStatus` (`DRAFTING`, `FAILED`, nullable), `aiDrafted`, `opened`, `findingCount`; `ImportPreviewRowResponse` gains the same plus `findings` (`[{ kind, section, maskedExcerpt, label? }]`) and `aiChecked` (nullable). Database: a new changeset adds to `import_preview` the AI fill status, done and total, and to `import_preview_row` the AI fill status, `ai_drafted`, `opened`, `ai_checked` and the findings (JSON); no applied changeset is edited. Rejections: start or stop that cannot apply → 409 (MSG06).
 
 Rejections: MSG27, MSG29, MSG04 → 400 · MSG28 → 413 · no PM role or Project not managed → 403 (MSG08) · preview or row not found, or the preview already confirmed → 404 (MSG04) · no Valid row left → 409 (MSG30) · rows not ready on a file without Solutions → 409 (`MSG_NEW_4`) · Fill solution that cannot apply → 409 (MSG06) · MSG40 → 409 · MSG33 because a Ticket ID was taken → 409, because saving failed → 500. Only the two MSG33 cases record a Failed Import Batch.
 
@@ -291,12 +335,18 @@ Rejections: MSG27, MSG29, MSG04 → 400 · MSG28 → 413 · no PM role or Projec
 |---|---|---|
 | Current user id and role | Spring Security `Authentication` | `@WithMockUser` in tests |
 | Projects the user manages; whether a Project is Active | `ProjectAccess` | Stub implementation reading a seeded list |
+| Draft many Solutions with progress and stop; sensitive-data findings (STORY-018) | `ai` `SolutionAiService.draftBatch(List<IssueContent>, BatchProgress)` → `List<BatchDraft>` (`ai` STORY-009, STORY-008, WP-02) | Stubbed in tests; until `ai` merges its STORY-009, AI fill is not shipped |
+| Run AI fill in the background, one job per preview (STORY-018) | `platform` worker `TenantJobService` / `TenantJobHandler` | — (on `main`) |
+| Jira comments of a row; Finish of a Jira preview; Apply on a Jira row (STORY-018, STORY-019) | `ticket-repository` AC-001.2, AC-002.2, AC-002.3, AC-003.1 | — (on `main`) |
+
+Contract pair WP-02 ↔ WP-03 (decision A5), agreed in `ai` AC-009.4 on 07/12: `BatchProgress.onIssueDone` also receives the `BatchDraft` of that issue, so each row is stored as soon as it is drafted (AC-018.5) rather than when the whole batch returns.
 
 ## New messages (to add to SRS V.2)
 | Code | Where | Text |
 |---|---|---|
 | `MSG_NEW_3` | Inline (error row in the preview) | *Ticket ID [ticket_id] appears more than once in this file.* (placeholder written as in SRS V.2 with braces; provisional key until System_Messages numbers it, D14) |
 | `MSG_NEW_4` | Inline (Import Preview of a file without Solutions) | *[count] row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.* (placeholder written as in SRS V.2 with braces; provisional key until System_Messages numbers it, D20) |
+| `MSG_NEW_5` | Confirm dialog (Import Preview, before Confirm or Finish) | *[count] AI-drafted row(s) have not been opened. Publish them anyway?* (provisional key until System_Messages numbers it, like `MSG_NEW_3`; decision A9) |
 
 ## Definition of Done
 - [ ] Every acceptance criterion has a test whose name starts with its AC id
@@ -305,6 +355,8 @@ Rejections: MSG27, MSG29, MSG04 → 400 · MSG28 → 413 · no PM role or Projec
 - [ ] Liquibase changeset added; no applied changeset edited
 - [ ] The SRS owner is told about D1 (GBR-33 fix), `MSG_NEW_3` and MSG39 used for the resolved date (D14), and about the new import type: UC-21, the CSV sentence of the business rules ("each row must contain the required Solution sections") and `MSG_NEW_4` (D15–D20)
 - [ ] Web app: `npm run format:check`, `lint`, `typecheck`, `test` and `build` pass, and `npm run generate:api` leaves no diff in `src/shared/api/generated`
+- [ ] AI fill (STORY-018) is tested with a stubbed `SolutionAiService`; no test calls Ollama
+- [ ] The SRS owner is told about AI fill on UC-20 / UC-21 and `MSG_NEW_5`
 - [ ] The pull request asks the FE Lead to review `src/shared/ui/CsvUpload` (D12) and `src/shared/ui/DetailModal` (design D15)
 
 <!-- ACCEPTANCE CRITERIA: one testable statement per item, id AC-<story>.<n> (never reuse a

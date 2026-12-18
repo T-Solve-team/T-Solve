@@ -91,6 +91,18 @@ class ChatbotIssueServiceImplTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void readsOnlyTheUsersJiraAccountLink_AC_017_1_AC_017_2(boolean matched) {
+        when(targets.linkedJiraAccountId(USER.id())).thenReturn(matched ? Optional.of("jira-user") : Optional.empty());
+
+        assertThat(service.getIssueAccess(USER).jiraAccountMatched()).isEqualTo(matched);
+
+        verify(targets).linkedJiraAccountId(USER.id());
+        verifyNoMoreInteractions(targets);
+        verifyNoInteractions(answers, conversations, llm, accounts, creator);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"ANSWERED", "NO_SOURCE"})
     void draftsEitherOwnAnswerOutcome_AC_010_1(String outcome) {
         when(answers.findByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.of(answer(outcome)));

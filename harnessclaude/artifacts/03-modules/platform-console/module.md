@@ -8,6 +8,8 @@ paths:
   - backend/src/main/java/vn/tsolve/console/**
   - backend/src/test/java/vn/tsolve/console/**
   - frontend/src/features/platform-console/**
+  - frontend/src/features/signup/**
+  - .env.example
   - backend/src/main/resources/db/changelog/**
   - frontend/openapi/**
   - frontend/src/shared/api/generated/**

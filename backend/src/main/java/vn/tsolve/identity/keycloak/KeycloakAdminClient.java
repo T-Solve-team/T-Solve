@@ -235,7 +235,7 @@ public class KeycloakAdminClient {
     }
 
     private String trimmedBaseUrl() {
-        String base = properties.baseUrl();
+        String base = properties.adminApiBaseUrl();
         return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
 

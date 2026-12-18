@@ -1,0 +1,6 @@
+# The owner role migrates; DB_USER only reads and writes. A file of its own: TenantStartupMigratorTest loads
+# application.yml alone and expects Boot's Liquibase on the primary DataSource.
+spring:
+  liquibase:
+    user: ${DB_MIGRATION_USER:}
+    password: ${DB_MIGRATION_PASSWORD:}

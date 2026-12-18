@@ -1,8 +1,9 @@
 import { LoadingOutlined } from '@ant-design/icons';
 import { Button, Checkbox, Flex, Form, Select, Typography } from 'antd';
-import { useId } from 'react';
+import { Fragment, useId } from 'react';
 import {
   Role,
+  UserAccountSource,
   useGetUserCreationOptions,
   useGetUserDepartments,
   type UpdateUserRolesRequest,
@@ -11,19 +12,15 @@ import {
 import { ROLE_LABELS, ROLES } from '@/shared/auth';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { msg, showMessage } from '@/shared/messages';
-import {
-  AppForm,
-  ConfirmDialog,
-  EmptyState,
-  ErrorState,
-  FormField,
-  LoadingState,
-  SectionCard,
-} from '@/shared/ui';
+import { AppForm, EmptyState, ErrorState, FormField, LoadingState, SectionCard } from '@/shared/ui';
 import { useRoleUpdateFlow } from '../hooks/useRoleUpdateFlow';
+import { FromJiraLabel } from './FromJiraLabel';
 import { HandOverResponsibilitiesModal } from './HandOverResponsibilitiesModal';
 
 type UserRolesFormProps = { user: UserDetail };
+
+/** AC-014.2: these Roles come from the Jira synchronisation and are never assigned by hand. */
+const DERIVED_ROLES: readonly string[] = [Role.PROJECT_MANAGER, Role.TICKET_RESOLVER];
 
 export function UserRolesForm({ user }: UserRolesFormProps) {
   const adminHelpId = useId();
@@ -34,7 +31,8 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
   const flow = useRoleUpdateFlow(user, (error) => {
     if (!applyApiErrors(form, error)) showMessage(error.code, error.params);
   });
-  const isProjectManager = roles.includes(Role.PROJECT_MANAGER);
+  const derivedHelpId = useId();
+  const isJira = user.source === UserAccountSource.JIRA;
   const isKnowledgeManager = roles.includes(Role.KNOWLEDGE_MANAGER);
   const isBusy = flow.isPending || flow.step !== null;
   const protectsAdmin = user.isCurrentUser && user.roles.includes(Role.ADMIN);
@@ -65,10 +63,11 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
         <FormField<UpdateUserRolesRequest>
           name="departmentId"
           label="Department"
-          rules={isProjectManager ? [rules.required('Department')] : []}
+          extra={isJira ? <FromJiraLabel /> : undefined}
         >
           <Select
             allowClear
+            disabled={isJira}
             virtual={false}
             options={departments.data.map((department) => ({
               value: department.departmentId,
@@ -88,18 +87,33 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
           }
         >
           <Checkbox.Group>
-            {ROLES.map((value) => (
-              <Checkbox
-                key={value}
-                value={value}
-                disabled={
-                  isBusy || value === Role.EMPLOYEE || (value === Role.ADMIN && protectsAdmin)
-                }
-                aria-describedby={value === Role.ADMIN && protectsAdmin ? adminHelpId : undefined}
-              >
-                {ROLE_LABELS[value]}
-              </Checkbox>
-            ))}
+            {ROLES.map((value) => {
+              const isDerived = DERIVED_ROLES.includes(value);
+              const labelId = `${derivedHelpId}-${value}`;
+              return (
+                <Fragment key={value}>
+                  <Checkbox
+                    value={value}
+                    disabled={
+                      isBusy ||
+                      value === Role.EMPLOYEE ||
+                      isDerived ||
+                      (value === Role.ADMIN && protectsAdmin)
+                    }
+                    aria-describedby={
+                      isDerived && isJira
+                        ? labelId
+                        : value === Role.ADMIN && protectsAdmin
+                          ? adminHelpId
+                          : undefined
+                    }
+                  >
+                    {ROLE_LABELS[value]}
+                  </Checkbox>
+                  {isDerived && isJira && <FromJiraLabel id={labelId} />}
+                </Fragment>
+              );
+            })}
           </Checkbox.Group>
         </FormField>
         {isKnowledgeManager && (
@@ -134,17 +148,6 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
           </Button>
         </Flex>
       </AppForm>
-      {flow.step === 'confirm-tr' && (
-        <ConfirmDialog
-          isOpen
-          code="MSG78"
-          isDanger
-          params={flow.confirmationParams}
-          isConfirming={flow.isPending}
-          onConfirm={flow.confirmRemoval}
-          onCancel={flow.cancelStep}
-        />
-      )}
       {flow.step === 'handover' && (
         <HandOverResponsibilitiesModal
           userId={user.id}

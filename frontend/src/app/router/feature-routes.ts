@@ -4,7 +4,9 @@ import { chatbotRoutes } from '@/features/chatbot';
 import { feedbackRoutes } from '@/features/feedback';
 import { jiraIntegrationRoutes } from '@/features/jira-integration';
 import { knowledgeDashboardRoutes } from '@/features/knowledge-dashboard';
+import { knowledgeGapRoutes } from '@/features/knowledge-gap';
 import { myProfileRoutes } from '@/features/my-profile';
+import { notificationsRoutes } from '@/features/notifications';
 import { reviewRoutes } from '@/features/review';
 import { searchRoutes } from '@/features/search';
 import { ticketImportRoutes } from '@/features/ticket-import';
@@ -32,8 +34,10 @@ export const featureRoutes: readonly FeatureRoute[] = [
   ...reviewRoutes,
   ...feedbackRoutes,
   ...knowledgeDashboardRoutes,
+  ...knowledgeGapRoutes,
   ...auditLogRoutes,
   ...triageRoutes,
   ...wikiRoutes,
   ...chatbotRoutes,
+  ...notificationsRoutes,
 ];

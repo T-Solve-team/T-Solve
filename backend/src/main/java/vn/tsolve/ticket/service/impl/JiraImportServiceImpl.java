@@ -165,7 +165,12 @@ public class JiraImportServiceImpl implements JiraImportService {
         List<ImportPreviewRow> rows = new ArrayList<>(pulled.issues().size());
         for (JiraIssue issue : pulled.issues()) {
             rows.add(ImportPreviewRow.jiraIssue(
-                    preview.getId(), rows.size() + 1, values(issue), issue.url(), issue.comments()));
+                    preview.getId(),
+                    rows.size() + 1,
+                    values(issue),
+                    issue.url(),
+                    issue.comments(),
+                    issue.hasSecurityLevel()));
         }
         previewRows.saveAll(rows);
 

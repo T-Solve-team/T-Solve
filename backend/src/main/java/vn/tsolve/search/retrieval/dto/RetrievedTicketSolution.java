@@ -10,4 +10,5 @@ public record RetrievedTicketSolution(
         String resolutionSteps,
         String workaround,
         String scopeOfApplicability,
+        String solutionScope,
         double similarity) {}

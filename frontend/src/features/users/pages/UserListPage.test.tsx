@@ -5,6 +5,7 @@ import { server } from '@/mocks/server';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
+import { store } from '../mocks/state';
 
 describe('UserListPage', () => {
   beforeAll(async () => {
@@ -41,7 +42,7 @@ describe('UserListPage', () => {
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('USER24');
   });
 
-  it('AC-004.8 shows MSG02 for a search over 100 characters without changing the query', async () => {
+  it('AC-004.8 AC-004.2 shows MSG02 for a search over 100 characters without changing the query or asking the server, and clears it when Back restores q (BUG-015)', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/users?q=USER24', { role: 'ADMIN' });
     await screen.findByRole('link', { name: 'Vương Khánh Linh' }, { timeout: 5000 });
@@ -49,35 +50,29 @@ describe('UserListPage', () => {
     server.use(
       http.get('*/api/v1/users', () => {
         requests += 1;
-        return problem(500);
+        return undefined;
       }),
     );
     const search = screen.getByRole('searchbox', { name: 'Search' });
     await user.clear(search);
+    await user.type(search, 'Bùi Anh{Enter}');
+    await screen.findByRole('link', { name: 'Bùi Anh Tuấn' });
+    const searched = requests;
+    const searchedQuery = router.state.location.search;
+    await user.clear(screen.getByRole('searchbox', { name: 'Search' }));
     await user.paste('x'.repeat(101));
     await user.keyboard('{Enter}');
     expect(screen.getByRole('alert')).toHaveTextContent(
       msg('MSG02', { field_name: 'Search', max_length: 100 }),
     );
-    expect(search).toHaveAttribute('aria-invalid', 'true');
-    expect(search).toHaveValue('x'.repeat(101));
-    expect(router.state.location.search).toBe('?q=USER24');
-    expect(screen.getByRole('link', { name: 'Vương Khánh Linh' })).toBeInTheDocument();
-    expect(requests).toBe(0);
-  });
-
-  it('AC-004.2 clears stale search validation when Back restores q (BUG-015)', async () => {
-    const user = userEvent.setup();
-    const { router } = renderApp('/users?q=USER24', { role: 'ADMIN' });
-    await screen.findByRole('link', { name: 'Vương Khánh Linh' }, { timeout: 5000 });
-    const search = screen.getByRole('searchbox', { name: 'Search' });
-    await user.clear(search);
-    await user.type(search, 'Bùi Anh{Enter}');
-    await screen.findByRole('link', { name: 'Bùi Anh Tuấn' });
-    await user.clear(screen.getByRole('searchbox', { name: 'Search' }));
-    await user.paste('x'.repeat(101));
-    await user.keyboard('{Enter}');
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('x'.repeat(101));
+    expect(router.state.location.search).toBe(searchedQuery);
+    expect(screen.getByRole('link', { name: 'Bùi Anh Tuấn' })).toBeInTheDocument();
+    expect(requests).toBe(searched);
     await act(() => router.navigate(-1));
     await screen.findByRole('link', { name: 'Vương Khánh Linh' });
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('USER24');
@@ -140,7 +135,7 @@ describe('UserListPage', () => {
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent('user1@company.example');
   });
 
-  it('AC-004.4 displays loading while the list request is pending', async () => {
+  it('AC-004.4 AC-004.6 displays loading while the list request is pending, then MSG04 when no users match', async () => {
     let finish: (() => void) | undefined;
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
@@ -181,15 +176,16 @@ describe('UserListPage', () => {
   });
 
   it('AC-004.5 surfaces Department lookup failure with retry', async () => {
-    server.use(http.get('*/api/v1/users/departments', () => problem(500)));
+    let fails = true;
+    server.use(http.get('*/api/v1/users/departments', () => (fails ? problem(500) : undefined)));
+    const user = userEvent.setup();
     renderApp('/users', { role: 'ADMIN' });
     expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG06'));
     expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled();
-  });
-
-  it('AC-004.6 displays MSG04 when no users match', async () => {
-    renderApp('/users?q=not-present', { role: 'ADMIN' });
-    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
+    fails = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Department' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('AC-004.1 leaves missing names empty and links the email to User Detail (BUG-012)', async () => {
@@ -205,6 +201,10 @@ describe('UserListPage', () => {
               department: null,
               status: 'ACTIVE',
               lastSignInAt: null,
+              source: 'T_SOLVE',
+              deactivationReason: null,
+              departmentConflict: false,
+              handoverOpen: false,
             },
           ],
           page: { size: 20, number: 0, totalElements: 1, totalPages: 1 },
@@ -219,6 +219,38 @@ describe('UserListPage', () => {
       'href',
       '/users/10000000-0000-4000-8000-000000000025',
     );
+  });
+
+  it('AC-014.3 shows the conflict, hand-over and removal marks beside the Account', async () => {
+    const target = store.users.find((item) => item.email === 'user3@company.example');
+    if (!target) throw new Error('Missing fixture');
+    target.source = 'JIRA';
+    target.departmentConflict = true;
+    target.handoverOpen = true;
+    target.status = 'DEACTIVATED';
+    target.deactivationReason = 'REMOVED_FROM_JIRA';
+    renderApp('/users?q=user3@', { role: 'ADMIN' });
+    const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
+    const row = within(table).getByRole('row', { name: /user3@company.example/ });
+    for (const mark of ['Department conflict', 'Hand-over open', 'Removed from Jira']) {
+      expect(within(row).getByText(mark)).toBeInTheDocument();
+    }
+    expect(within(row).queryByText('Added by hand')).not.toBeInTheDocument();
+  });
+
+  it('AC-014.4 keeps Add user and labels only T_SOLVE Accounts "Added by hand" in the list', async () => {
+    const jira = store.users.find((item) => item.email === 'user2@company.example');
+    if (!jira) throw new Error('Missing fixture');
+    jira.source = 'JIRA';
+    renderApp('/users?q=company.example', { role: 'ADMIN' });
+    expect(
+      await screen.findByRole('button', { name: 'Add user' }, { timeout: 5000 }),
+    ).toBeVisible();
+    const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
+    const jiraRow = await within(table).findByRole('row', { name: /user2@company.example/ });
+    expect(within(jiraRow).queryByText('Added by hand')).not.toBeInTheDocument();
+    const manualRow = within(table).getByRole('row', { name: /user1@company.example/ });
+    expect(within(manualRow).getByText('Added by hand')).toBeInTheDocument();
   });
 
   it.each(['/users', '/users/new', '/users/10000000-0000-4000-8000-000000000001'])(

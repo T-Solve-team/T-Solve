@@ -21,6 +21,7 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import vn.tsolve.common.security.JiraAppSecurityConfig;
 import vn.tsolve.common.security.SecurityProblemWriter;
+import vn.tsolve.common.tenant.TenantMetrics;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
@@ -40,6 +41,7 @@ public class TenantResolverFilter implements Filter {
     /** AC-002.19: served on every host. */
     private static final RequestMatcher ANY_HOST = new OrRequestMatcher(Stream.of(
                     "/actuator/health",
+                    "/actuator/prometheus",
                     "/v3/api-docs",
                     "/v3/api-docs/**",
                     "/v3/api-docs.yaml",
@@ -92,6 +94,7 @@ public class TenantResolverFilter implements Filter {
             return;
         }
         UUID workspaceId = null;
+        String siteName = null;
         if (kind instanceof HostKind.Site site) {
             Optional<WorkspaceSummary> found;
             try {
@@ -115,6 +118,7 @@ public class TenantResolverFilter implements Filter {
                 return;
             }
             workspaceId = found.get().id();
+            siteName = found.get().siteName();
         }
         // The Jira App paths live on api. only, and api. serves nothing else (AC-005.7, AC-005.8).
         if (JIRA_APP.matches(request) != (kind instanceof HostKind.Api)) {
@@ -126,6 +130,7 @@ public class TenantResolverFilter implements Filter {
             return;
         }
         request.setAttribute(RESOLVED_ID, workspaceId);
+        request.setAttribute(TenantMetrics.REQUEST_ATTRIBUTE, siteName);
         runBound(workspaceId, request, response, chain);
     }
 

@@ -8,7 +8,7 @@
 #                       A comma without a space ("a.x,b.x") is rejected by Caddy: compose must use spaces.
 #   ACME_EMAIL          optional, Let's Encrypt contact (empty = none)
 #
-# Compose upstreams: backend:8080, web:8080, keycloak:8080.
+# Compose upstreams: backend:8080, web:8080, keycloak:8080, grafana:3000.
 #
 # COMPOSE NOTE: the backend calls https://login.{$TSOLVE_DOMAIN} for token/JWKS and the issuer must match,
 # so the caddy service needs a network alias `login.<TSOLVE_DOMAIN>` on the internal network (set in compose).
@@ -37,6 +37,10 @@
 	log {
 		output stdout
 		format json
+	}
+	# A path matcher, not a named one: Caddy sorts it before every wider `handle` and every named matcher.
+	handle /actuator/prometheus* {
+		respond 404
 	}
 }
 
@@ -133,9 +137,50 @@ api.{$TSOLVE_DOMAIN} {
 	}
 }
 
-# ---- apex and www: nothing served -------------------------------------------
+# ---- www: permanent redirect to the bare domain ------------------------------
 
-{$TSOLVE_DOMAIN}, www.{$TSOLVE_DOMAIN} {
+www.{$TSOLVE_DOMAIN} {
 	import common
-	respond 404
+	handle {
+		redir https://{$TSOLVE_DOMAIN}{uri} 308
+	}
+}
+
+# ---- bare base domain: /api -> backend, everything else -> web (sign-up pages) ----
+
+{$TSOLVE_DOMAIN} {
+	import common
+
+	handle /api/* {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy backend:8080 {
+			import proxy_headers
+			lb_try_duration 30s
+			lb_try_interval 1s
+		}
+	}
+
+	handle {
+		reverse_proxy web:8080 {
+			import proxy_headers
+			lb_try_duration 30s
+			lb_try_interval 1s
+		}
+	}
+}
+
+# ---- grafana: Grafana signs people in itself, through the realm tsolve-ops ----
+
+grafana.{$TSOLVE_DOMAIN} {
+	import common
+
+	handle {
+		reverse_proxy grafana:3000 {
+			import proxy_headers
+			# a password or token sent from outside never reaches Grafana
+			header_up -Authorization
+		}
+	}
 }

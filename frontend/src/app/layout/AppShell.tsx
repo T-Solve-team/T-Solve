@@ -1,5 +1,6 @@
 import { Layout, Typography } from 'antd';
 import { Outlet } from 'react-router';
+import { NotificationBell } from '@/features/notifications';
 import { useSession } from '@/shared/auth';
 import { usePageTitle } from '../router/usePageTitle';
 import { SideMenu } from './SideMenu';
@@ -29,6 +30,7 @@ export function AppShell() {
           <Typography.Title level={1} className={styles.title} ellipsis>
             {title}
           </Typography.Title>
+          <NotificationBell />
           <UserMenu fullName={session.user.fullName} />
         </Layout.Header>
         <Layout.Content className={styles.content}>

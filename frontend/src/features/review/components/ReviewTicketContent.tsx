@@ -1,9 +1,17 @@
 import { Descriptions, Flex, Typography } from 'antd';
-import type { ReviewTicketDetail } from '@/shared/api';
+import type { ReactNode } from 'react';
+import type { ReviewTicketDetail, SolutionScope } from '@/shared/api';
 import { formatDate, formatDateTime, TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { SectionCard, StatusTag } from '@/shared/ui';
 import styles from './ReviewTicketDetail.module.css';
+import { VersionTag } from './VersionTag';
+
+const SOLUTION_SCOPE_LABELS: Record<SolutionScope, string> = {
+  DEPARTMENT: 'Department',
+  COMPANY: 'Whole company',
+  PROJECT: 'This Project only',
+};
 
 function safeReference(value: string | null): string | undefined {
   if (!value || /^[/\\]{2}/.test(value.trim())) return undefined;
@@ -31,12 +39,23 @@ function sourceReference(value: string | null | undefined): string | undefined {
   }
 }
 
-export function ReviewTicketContent({ ticket }: { ticket: ReviewTicketDetail }) {
+export function ReviewTicketContent({
+  ticket,
+  renderSolutionScope,
+}: {
+  ticket: ReviewTicketDetail;
+  renderSolutionScope?: (scope: SolutionScope) => ReactNode;
+}) {
   const sourceHref = sourceReference(ticket.sourceLink);
   return (
     <Flex vertical gap="large" className={styles.content}>
       <SectionCard title="Ticket">
-        <Typography.Title level={2}>{ticket.sourceTicketId}</Typography.Title>
+        <Flex align="center" gap="small" wrap>
+          <Typography.Title level={2}>{ticket.sourceTicketId}</Typography.Title>
+          {ticket.source === 'UPDATE' && ticket.version !== undefined && (
+            <VersionTag version={ticket.version} replacesTicketId={ticket.replacesTicketId} />
+          )}
+        </Flex>
         <Descriptions
           column={1}
           items={[
@@ -66,6 +85,20 @@ export function ReviewTicketContent({ ticket }: { ticket: ReviewTicketDetail }) 
             },
             { key: 'source', label: 'Source', children: TICKET_SOURCE_LABELS[ticket.source] },
             { key: 'status', label: 'Status', children: <StatusTag status={ticket.status} /> },
+            ...(ticket.version !== undefined
+              ? [{ key: 'version', label: 'Version', children: `Version ${ticket.version}` }]
+              : []),
+            ...(ticket.solutionScope
+              ? [
+                  {
+                    key: 'solutionScope',
+                    label: 'Solution scope',
+                    children: renderSolutionScope
+                      ? renderSolutionScope(ticket.solutionScope)
+                      : SOLUTION_SCOPE_LABELS[ticket.solutionScope],
+                  },
+                ]
+              : []),
             { key: 'author', label: 'Author', children: ticket.authorName ?? '—' },
             ...(ticket.status === 'PENDING_REVIEW'
               ? [
@@ -78,9 +111,9 @@ export function ReviewTicketContent({ ticket }: { ticket: ReviewTicketDetail }) 
               : []),
           ]}
         />
-        {ticket.source !== 'SOLUTION_FORM' && ticket.status === 'PUBLISHED' && (
-          <p role="note">{msg('MSG18')}</p>
-        )}
+        {ticket.source !== 'SOLUTION_FORM' &&
+          ticket.source !== 'UPDATE' &&
+          ticket.status === 'PUBLISHED' && <p role="note">{msg('MSG18')}</p>}
       </SectionCard>
       <SectionCard title="Solution">
         <Descriptions

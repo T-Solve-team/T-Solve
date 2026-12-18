@@ -7,7 +7,9 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 import type { PageParameter } from './pageParameter';
+import type { SearchTicketsStatus } from './searchTicketsStatus';
 import type { SizeParameter } from './sizeParameter';
+import type { SolutionScope } from './solutionScope';
 import type { TicketSource } from './ticketSource';
 
 export type SearchTicketsParams = {
@@ -19,7 +21,13 @@ export type SearchTicketsParams = {
   q: string;
   /** One Department; omitted = every Department of the user. */
   departmentId?: string;
+  /** One Project; omitted = every Project usable by the user. */
+  projectId?: string;
   source?: TicketSource;
+  status?: SearchTicketsStatus;
+  scope?: SolutionScope;
+  /** True keeps only Solutions written by the signed-in user. */
+  mine?: boolean;
   /** First resolved day, included. */
   resolvedFrom?: string;
   /** Last resolved day, included. */

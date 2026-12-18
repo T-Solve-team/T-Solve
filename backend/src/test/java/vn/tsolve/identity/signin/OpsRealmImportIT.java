@@ -55,6 +55,12 @@ class OpsRealmImportIT {
     private static final String REALM = "tsolve-ops";
     private static final String CLIENT_ID = "tsolve-console";
     private static final String CONSOLE_CLIENT_SECRET = "it-keycloak-console-client-secret";
+    private static final String GRAFANA_CLIENT_ID = "grafana";
+    private static final String GRAFANA_CLIENT_SECRET = "it-keycloak-grafana-client-secret";
+    // The dev value of the redirect URI: Grafana's own port on the dev host; the deployed realm has
+    // https://grafana.<base>
+    private static final String GRAFANA_REDIRECT_URI = "http://grafana.localhost:3000/login/generic_oauth";
+    private static final String PKCE_VERIFIER = "a-verifier-of-at-least-43-characters-for-s256-test";
     private static final String IDP_ALIAS = "google-operators";
     private static final String EXPECTED_REDIRECT_URI = "http://admin.localhost:8080/api/v1/auth/callback";
     private static final Path REALM_FILE =
@@ -87,6 +93,7 @@ class OpsRealmImportIT {
         keycloak = new KeycloakContainer("quay.io/keycloak/keycloak:26.4.7")
                 .withNetwork(network)
                 .withEnv("KEYCLOAK_CONSOLE_CLIENT_SECRET", CONSOLE_CLIENT_SECRET)
+                .withEnv("GRAFANA_OIDC_CLIENT_SECRET", GRAFANA_CLIENT_SECRET)
                 .withCopyFileToContainer(
                         // the container adds --import-realm itself, as it does for withRealmImportFile
                         MountableFile.forHostPath(REALM_FILE), "/opt/keycloak/data/import/realm-tsolve-ops.json");
@@ -364,6 +371,145 @@ class OpsRealmImportIT {
                 .extracting(AuthenticationExecutionInfoRepresentation::getProviderId)
                 .as("steps of the browser flow")
                 .doesNotContain("auth-cookie");
+    }
+
+    @Test
+    @DisplayName("AC-001.80 gives the grafana client confidential standard flow, S256 and one exact redirect URI")
+    void importsConfidentialGrafanaClientWithExactRedirectAndPkce_AC_001_80() {
+        List<ClientRepresentation> found = realm().clients().findByClientId(GRAFANA_CLIENT_ID);
+        assertThat(found).as("the realm has the client " + GRAFANA_CLIENT_ID).hasSize(1);
+        ClientRepresentation rep = realm().clients().get(found.get(0).getId()).toRepresentation();
+
+        assertThat(rep.isPublicClient()).as("publicClient").isFalse();
+        assertThat(rep.getClientAuthenticatorType()).isEqualTo("client-secret");
+        assertThat(rep.isStandardFlowEnabled()).as("standardFlowEnabled").isTrue();
+        assertThat(rep.isImplicitFlowEnabled()).as("implicitFlowEnabled").isFalse();
+        assertThat(rep.isDirectAccessGrantsEnabled())
+                .as("directAccessGrantsEnabled")
+                .isFalse();
+        assertThat(rep.isServiceAccountsEnabled()).as("serviceAccountsEnabled").isFalse();
+        assertThat(rep.getAttributes()).containsEntry("pkce.code.challenge.method", "S256");
+        assertThat(rep.getRedirectUris()).as("redirect URIs").containsExactly(GRAFANA_REDIRECT_URI);
+        assertThat(rep.getWebOrigins() == null ? List.<String>of() : rep.getWebOrigins())
+                .noneMatch(o -> o.contains("*"));
+
+        // the secret from the environment is the one Keycloak holds, not the literal placeholder
+        assertThat(realm().clients().get(found.get(0).getId()).getSecret().getValue())
+                .isEqualTo(GRAFANA_CLIENT_SECRET);
+
+        // PKCE S256 is required: no challenge and the plain method are refused, the exact URI starts the sign-in
+        for (Map<String, String> pkce : List.of(
+                Map.<String, String>of(),
+                Map.of("code_challenge", pkceChallenge(), "code_challenge_method", "plain"))) {
+            HttpResponse<String> response = authorize(GRAFANA_CLIENT_ID, GRAFANA_REDIRECT_URI, pkce);
+            String location = response.headers().firstValue("Location").orElse("");
+            assertThat(response.statusCode()).as("PKCE " + pkce).isEqualTo(302);
+            assertThat(location).startsWith(GRAFANA_REDIRECT_URI);
+            assertThat(List.of(URI.create(location).getRawQuery().split("&"))).contains("error=invalid_request");
+        }
+        HttpResponse<String> exact = authorize(GRAFANA_CLIENT_ID, GRAFANA_REDIRECT_URI, s256());
+        assertRedirectsToTheBrokerLogin(
+                String.valueOf(exact.statusCode()),
+                exact.headers().firstValue("Location").orElse("no Location, status " + exact.statusCode()));
+
+        // any other redirect URI is refused without a redirect
+        for (String other : List.of(
+                GRAFANA_REDIRECT_URI + "/",
+                GRAFANA_REDIRECT_URI + "/x",
+                GRAFANA_REDIRECT_URI + "?x=1",
+                GRAFANA_REDIRECT_URI.replace(":3000", ":3001"),
+                GRAFANA_REDIRECT_URI.replaceFirst("^http:", "https:"),
+                "http://acme.localhost:3000/login/generic_oauth",
+                EXPECTED_REDIRECT_URI)) {
+            HttpResponse<String> response = authorize(GRAFANA_CLIENT_ID, other, s256());
+            assertThat(response.statusCode()).as("status for " + other).isGreaterThanOrEqualTo(400);
+            assertThat(response.headers().firstValue("Location")).isEmpty();
+            assertThat(response.body()).contains("Invalid parameter: redirect_uri");
+        }
+        // and the Console redirect URI is not accepted for grafana the other way round
+        assertThat(consoleClient().toRepresentation().getRedirectUris()).containsExactly(EXPECTED_REDIRECT_URI);
+    }
+
+    @Test
+    @DisplayName("AC-001.80 asks every grafana user for the second factor and puts both email claims in the token")
+    void requiresOpsMfaAndEmitsVerifiedEmailClaims_AC_001_80() throws Exception {
+        // the client sends the email scope by default (claims email and email_verified), whatever scope is asked
+        List<ClientRepresentation> found = realm().clients().findByClientId(GRAFANA_CLIENT_ID);
+        assertThat(found).hasSize(1);
+        assertThat(found.get(0).getDefaultClientScopes()).contains("email");
+        assertThat(found.get(0).getAuthenticationFlowBindingOverrides() == null
+                        || found.get(0).getAuthenticationFlowBindingOverrides().isEmpty())
+                .as("no flow override: grafana runs the realm's browser and post-broker flows")
+                .isTrue();
+
+        // first sign-in: the brokered user is sent to the TOTP setup and no code is issued before it
+        TestBrowser browser = newBrowser();
+        TestBrowser.Reply start = browser.get(authorizeUrl(GRAFANA_CLIENT_ID, GRAFANA_REDIRECT_URI, s256()));
+        assertRedirectsToTheBrokerLogin(String.valueOf(start.status()), String.valueOf(start.location()));
+        TestBrowser.Reply setup = browser.followUntilSettled(browser.get(start.location()), GRAFANA_REDIRECT_URI, true);
+        assertThat(setup.location()).as("no code before the second factor").isNull();
+        assertThat(browser.lastUrl()).doesNotStartWith(GRAFANA_REDIRECT_URI);
+        assertThat(setup.body().toLowerCase()).as("TOTP setup page").containsPattern("<input[^>]*name=\"totp\"");
+
+        // completing the setup with a valid code issues the code; the ID token carries both email claims
+        java.util.regex.Matcher action =
+                java.util.regex.Pattern.compile("<form[^>]*action=\"([^\"]+)\"").matcher(setup.body());
+        assertThat(action.find()).isTrue();
+        String secret = java.util.regex.Pattern.compile(
+                        "name=\"totpSecret\"[^>]*value=\"([^\"]+)\"|value=\"([^\"]+)\"[^>]*name=\"totpSecret\"")
+                .matcher(setup.body())
+                .results()
+                .map(m -> m.group(1) != null ? m.group(1) : m.group(2))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no totpSecret on the TOTP setup page"));
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA1");
+        mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        byte[] hash = mac.doFinal(java.nio.ByteBuffer.allocate(8)
+                .putLong(System.currentTimeMillis() / 1000 / 30)
+                .array());
+        int offset = hash[hash.length - 1] & 0xf;
+        int binary = ((hash[offset] & 0x7f) << 24)
+                | ((hash[offset + 1] & 0xff) << 16)
+                | ((hash[offset + 2] & 0xff) << 8)
+                | (hash[offset + 3] & 0xff);
+        Map<String, String> form = new java.util.LinkedHashMap<>();
+        form.put("totp", String.format("%06d", binary % 1_000_000));
+        form.put("totpSecret", secret);
+        form.put("userLabel", "it");
+        TestBrowser.Reply done = browser.post(action.group(1).replace("&amp;", "&"), form);
+        TestBrowser.Reply settled = browser.followUntilSettled(done, GRAFANA_REDIRECT_URI, true);
+        assertThat(settled.location()).as("code after the second factor").startsWith(GRAFANA_REDIRECT_URI);
+        String code = java.util.regex.Pattern.compile("[?&]code=([^&]+)")
+                .matcher(settled.location())
+                .results()
+                .map(m -> m.group(1))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no code in " + settled.location()));
+
+        String body = "grant_type=authorization_code&code=" + code + "&redirect_uri="
+                + URLEncoder.encode(GRAFANA_REDIRECT_URI, StandardCharsets.UTF_8)
+                + "&client_id=" + GRAFANA_CLIENT_ID
+                + "&client_secret=" + GRAFANA_CLIENT_SECRET
+                + "&code_verifier=" + PKCE_VERIFIER;
+        HttpResponse<String> token = http.send(
+                HttpRequest.newBuilder(URI.create(
+                                keycloak.getAuthServerUrl() + "/realms/" + REALM + "/protocol/openid-connect/token"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        String idToken = json.readTree(token.body()).path("id_token").asText();
+        com.fasterxml.jackson.databind.JsonNode claims =
+                json.readTree(Base64.getUrlDecoder().decode(idToken.split("\\.")[1]));
+        assertThat(claims.path("email").asText()).as("email claim").isNotBlank();
+        assertThat(claims.path("email_verified").isBoolean())
+                .as("email_verified claim is present")
+                .isTrue();
+        assertThat(claims.path("email_verified").asBoolean())
+                .as("email_verified")
+                .isTrue();
     }
 
     @Test

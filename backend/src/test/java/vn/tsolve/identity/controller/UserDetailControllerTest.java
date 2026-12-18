@@ -34,7 +34,9 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
+import vn.tsolve.identity.account.DeactivationReason;
 import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.dto.UserDetailResponse;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse;
@@ -116,7 +118,11 @@ class UserDetailControllerTest {
                         List.of(Role.EMPLOYEE),
                         null,
                         AccountStatus.DEACTIVATED,
-                        null),
+                        null,
+                        AccountSource.T_SOLVE,
+                        DeactivationReason.ADMIN,
+                        false,
+                        false),
                 false,
                 List.of(),
                 List.of(),

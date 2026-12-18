@@ -14,5 +14,14 @@ public record TicketSummaryResponse(
         TicketDepartmentRef department,
         String source,
         String status,
-        @Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED) Instant reviewDueDate,
+        String solutionScope,
+
+        @Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
+        Integer helpfulRate,
+
+        long ratingCount,
+
+        @Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
+        Instant reviewDueDate,
+
         Instant updatedAt) {}

@@ -96,6 +96,17 @@ class AuditLogEntryIT {
     }
 
     @Test
+    void storesKnowledgeSourceChangeOnWikiSpace_AC_002_16() {
+        new TransactionTemplate(manager)
+                .executeWithoutResult(s -> audit.record(AuditAction.KNOWLEDGE_SOURCE_CHANGE, "WIKI_SPACE", target));
+
+        assertThat(jdbc.queryForMap("select * from audit_log_entry where target_id = ?", target))
+                .containsEntry("action", "KNOWLEDGE_SOURCE_CHANGE")
+                .containsEntry("target_type", "WIKI_SPACE")
+                .containsEntry("target_id", target);
+    }
+
+    @Test
     void refusesWithoutTransaction_AC_002_2() {
         assertThatThrownBy(() -> audit.record(AuditAction.DELETE, "TICKET", target))
                 .isInstanceOf(IllegalStateException.class);

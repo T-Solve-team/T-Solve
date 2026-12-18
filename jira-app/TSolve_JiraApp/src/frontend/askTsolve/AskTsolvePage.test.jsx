@@ -5,11 +5,16 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useProductContext } from '@forge/react';
 import { invokeRemote } from '@forge/bridge';
 import { CreateIssueModal } from '@forge/jira-bridge';
-import { askQuestion, getEligibility, rateAnswer } from '../api/tsolveClient';
+import { askQuestion, getEligibility, linkConversationIssues, rateAnswer } from '../api/tsolveClient';
 import { message } from '../messages';
 import { AskTsolvePage } from './AskTsolvePage';
 
-jest.mock('../api/tsolveClient', () => ({ getEligibility: jest.fn(), askQuestion: jest.fn(), rateAnswer: jest.fn() }));
+jest.mock('../api/tsolveClient', () => ({
+  getEligibility: jest.fn(),
+  askQuestion: jest.fn(),
+  rateAnswer: jest.fn(),
+  linkConversationIssues: jest.fn(),
+}));
 jest.mock('@forge/jira-bridge', () => ({ CreateIssueModal: jest.fn() }));
 jest.mock('@forge/bridge', () => ({ invokeRemote: jest.fn() }));
 
@@ -43,6 +48,9 @@ beforeEach(() => {
   useProductContext.mockReturnValue({ extension: { project: { id: '10001', key: 'SAM1' } } });
   getEligibility.mockResolvedValue({ status: 'CONNECTED' });
   rateAnswer.mockResolvedValue(undefined);
+  linkConversationIssues.mockResolvedValue(undefined);
+  let n = 0;
+  globalThis.crypto.randomUUID = jest.fn(() => `conversation-${(n += 1)}`);
 });
 
 afterEach(() => jest.useRealTimers());
@@ -91,7 +99,9 @@ describe('AskTsolvePage', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Not solved, create ticket' }));
 
-    expect(CreateIssueModal).toHaveBeenCalledWith({ context: { projectId: '10001' } });
+    expect(CreateIssueModal).toHaveBeenCalledWith(expect.objectContaining({ context: { projectId: '10001' } }));
+    CreateIssueModal.mock.calls[0][0].onClose({ payload: [{ issueId: '12002' }] });
+    expect(linkConversationIssues).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalled();
   });
 
@@ -121,14 +131,36 @@ describe('AskTsolvePage', () => {
 
     await ask('Still failing', NO_SOURCE);
 
-    expect(askQuestion).toHaveBeenNthCalledWith(1, 'VPN fails', [], undefined, { signal: expect.any(AbortSignal) });
+    const options = { signal: expect.any(AbortSignal), conversationId: 'conversation-1' };
+    expect(askQuestion).toHaveBeenNthCalledWith(1, 'VPN fails', [], undefined, options);
     expect(askQuestion).toHaveBeenNthCalledWith(
       2,
       'Still failing',
       [{ question: 'VPN fails', answer: 'Update the VPN client [1] [2]' }],
       undefined,
-      { signal: expect.any(AbortSignal) },
+      options,
     );
+  });
+
+  it.each([
+    [{ payload: [{ issueId: '12002' }, { issueId: '12003' }] }, ['12002', '12003']],
+    [{ payload: [] }, null],
+    [undefined, null],
+  ])('AC-010.20 links the conversation to the issues Jira created (%j)', async (closed, ids) => {
+    await renderLinked();
+    await ask('VPN fails', ANSWERED);
+    fireEvent.click(screen.getByRole('button', { name: 'Not solved, create ticket' }));
+
+    const linked = Promise.reject(new Error('down'));
+    linkConversationIssues.mockReturnValueOnce(linked);
+    CreateIssueModal.mock.calls[0][0].onClose(closed);
+    await linked.catch(() => {});
+
+    if (ids) {
+      expect(linkConversationIssues).toHaveBeenCalledWith('conversation-1', ids);
+    } else {
+      expect(linkConversationIssues).not.toHaveBeenCalled();
+    }
   });
 
   it('AC-010.3 AC-010.15 shows the answer from a pending job and rates its answerId (BUG-343)', async () => {

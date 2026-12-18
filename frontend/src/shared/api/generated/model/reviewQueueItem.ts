@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 import type { ProjectRef } from './projectRef';
+import type { SolutionScope } from './solutionScope';
 import type { TicketSource } from './ticketSource';
 
 export interface ReviewQueueItem {
@@ -27,4 +28,15 @@ export interface ReviewQueueItem {
    */
   enteredQueueAt: string | null;
   reviewDueDate: string;
+  solutionScope?: SolutionScope;
+  /**
+   * Version number of this Solution, starting at 1 (STORY-016).
+   * @minimum 1
+   */
+  version?: number;
+  /**
+   * Previous version replaced by this Ticket, or null for version 1.
+   * @nullable
+   */
+  replacesTicketId?: string | null;
 }

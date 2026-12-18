@@ -1,6 +1,12 @@
 // Runs before every test file (vite.config.ts → test.setupFiles).
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
 import type { SetupServer } from 'msw/node';
+
+// BUG-202, BUG-239, BUG-262, BUG-310, BUG-375 – BUG-381, BUG-385: under full-suite load (or with mvn verify running)
+// a findBy / waitFor misses its 1 s default although the screen is right a moment later. 5 s waits only on a real
+// failure; testTimeout in vite.config.ts is raised with it.
+configure({ asyncUtilTimeout: 5_000 });
 
 // The app modules are imported inside beforeAll, never at the top of this file. Vitest caches what a setup file
 // imports, and a test file's vi.mock() does not reach modules that are already cached: a test that mocks

@@ -6,12 +6,14 @@ import { msg, showMessage } from '@/shared/messages';
 import { ErrorState, FormField, FormModal, LoadingState } from '@/shared/ui';
 import { useUserHandoverOptions } from '../hooks/useUserDetail';
 
-type Handovers = Pick<UpdateUserStatusRequest, 'projectHandovers' | 'spaceHandovers'>;
+type Handovers = Pick<UpdateUserStatusRequest, 'spaceHandovers'>;
 type HandOverResponsibilitiesModalProps = {
   userId: string;
   userName: string;
   isSubmitting: boolean;
-  scope?: { projectIds: string[]; spaceIds: string[] };
+  scope?: { spaceIds: string[] };
+  /** The Account is already Deactivated: the popup completes an open hand-over (AC-013.14). */
+  isCompletion?: boolean;
   onCancel: () => void;
   onSubmit: (values: Handovers, onError: (error: ApiError) => void) => void;
 };
@@ -21,43 +23,26 @@ export function HandOverResponsibilitiesModal({
   userName,
   isSubmitting,
   scope,
+  isCompletion = false,
   onCancel,
   onSubmit,
 }: HandOverResponsibilitiesModalProps) {
   const options = useUserHandoverOptions(userId);
   const [form] = Form.useForm<Handovers>();
-  const projects = (options.data?.projects ?? []).filter(
-    (item) => !scope || scope.projectIds.includes(item.project.projectId),
-  );
   const spaces = (options.data?.spaces ?? []).filter(
     (item) => !scope || scope.spaceIds.includes(item.space.spaceId),
   );
-  const fields = [
-    ...projects.map(({ project, recipients }, index) => ({
-      id: project.projectId,
-      label: project.name,
-      recipients,
-      name: ['projectHandovers', index, 'recipientId'] satisfies [
-        'projectHandovers',
-        number,
-        'recipientId',
-      ],
-      error: recipients.length
-        ? undefined
-        : msg('MSG59', { department_name: project.department.name }),
-    })),
-    ...spaces.map(({ space, recipients }, index) => ({
-      id: space.spaceId,
-      label: space.name,
-      recipients,
-      name: ['spaceHandovers', index, 'recipientId'] satisfies [
-        'spaceHandovers',
-        number,
-        'recipientId',
-      ],
-      error: recipients.length ? undefined : msg('MSG118'),
-    })),
-  ];
+  const fields = spaces.map(({ space, recipients }, index) => ({
+    id: space.spaceId,
+    label: space.name,
+    recipients,
+    name: ['spaceHandovers', index, 'recipientId'] satisfies [
+      'spaceHandovers',
+      number,
+      'recipientId',
+    ],
+    error: recipients.length ? undefined : msg('MSG118'),
+  }));
   const unavailable =
     !options.isSuccess || options.isFetching || fields.some((field) => !field.recipients.length);
 
@@ -65,10 +50,6 @@ export function HandOverResponsibilitiesModal({
     if (!options.data || unavailable || isSubmitting) return;
     onSubmit(
       {
-        projectHandovers: projects.map((item, index) => ({
-          projectId: item.project.projectId,
-          recipientId: values.projectHandovers?.[index]?.recipientId ?? '',
-        })),
         spaceHandovers: spaces.map((item, index) => ({
           spaceId: item.space.spaceId,
           recipientId: values.spaceHandovers?.[index]?.recipientId ?? '',
@@ -95,8 +76,8 @@ export function HandOverResponsibilitiesModal({
       isOpen
       title="Hand Over Responsibilities"
       form={form}
-      okText={scope ? 'Save' : 'Deactivate'}
-      isOkDanger={!scope}
+      okText={scope ? 'Save' : isCompletion ? 'Hand over' : 'Deactivate'}
+      isOkDanger={!scope && !isCompletion}
       isOkDisabled={unavailable}
       isSubmitting={isSubmitting}
       onSubmit={submit}
@@ -108,7 +89,7 @@ export function HandOverResponsibilitiesModal({
           showIcon
           title={msg('MSG_NEW_2', {
             user_name: userName,
-            responsibilities: 'Projects and Spaces',
+            responsibilities: 'Spaces',
             action: scope ? 'updating roles and assignments' : 'deactivation',
           })}
         />

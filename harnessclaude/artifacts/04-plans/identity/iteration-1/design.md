@@ -8,6 +8,9 @@ date: 2026-10-25
 Master: artifacts/04-plans/identity/design.md
 Spec: artifacts/03-modules/identity/spec.md
 
+The opening sections document the original frontend delivery. See [KAN-539](#jira-identity-synchronisation--kan-539)
+for the Jira synchronisation and its backend and frontend slices.
+
 ## Architecture Overview
 
 Deliver KAN-107–110 sequentially using the existing Admin routes, shared UI kit, generated API hooks and MSW data. This file groups the requested frontend work under the workspace's current iteration; Jira's S2 labels and dates are unchanged.
@@ -319,3 +322,156 @@ Spec: identity changelog 2026-11-17 (14 reworded criteria) and wiki changelog 20
 - Two Admins removing the two co-managers of one Space at the same time: the row locks make the second request see
   itself as the last and require a handover (409 MSG118 when nobody else is eligible).
 - Mock seed (`MockUserListSeeder`, AC-006.19) unchanged: the second Knowledge Manager still manages no Space.
+
+## Jira identity synchronisation — KAN-539
+
+Spec: artifacts/03-modules/identity/spec.md, STORY-012–016, decisions ID1–ID19 and the KAN-529 changelog.
+ADR: [0005 — One-way sync from the tracker](../../../../../docs/adr/0005-one-way-sync-from-tracker.md).
+Tasks 43–60 implement WP-09 and record the WP-11 handoffs. This section supersedes the earlier manual Project
+role, hand-over and Jira-link designs where the current spec changed them.
+
+### Ports and ownership (STORY-015)
+
+- Ship `vn.tsolve.identity.service.ProjectRoles` first. Its four methods take the Project public UUID and, for
+  the predicates, the Account UUID. Resolve the Workspace through `TenantScope` before evaluating the arguments.
+  Return sets of Active Account IDs from `project_membership` (PROJECT_MANAGER and MEMBER respectively), with
+  Manager precedence in the same Project. Null and unknown IDs produce empty/false. An unbound call fails.
+  Cover both Managers in `ScopeAccessService` and remove the single-Manager index in a forward tenant migration.
+- WP-07 owns the `ProjectResolvers` adapter. It delegates Manager and Resolver reads to identity's `ProjectRoles`
+  and serves its stored default only while that Account is a Resolver. Tracker and review use the published ports.
+  See `03-modules/identity/spec.md` (ID1) and `03-modules/project-integration/spec.md` (AC-022.3, AC-020.5).
+- `ProjectCategoryDepartments.departmentOf(String jiraCategoryId)` returns the mapped Active Department's public
+  UUID or empty. `AccountDirectory` resolves a UUID to an optional ID, email, full name and Active flag in the
+  bound database, including a Deactivated Account if it exists. Port calls are read-only and emit no audit or ID logs.
+
+### Jira mapping (STORY-012)
+
+- Store the Jira ID/name and destination in the tenant tables `jira_role_mapping`, `jira_group_mapping` and
+  `jira_category_mapping`. Use a unique Jira ID within each list and Department references for groups/categories.
+  Keep the saved rows available to Admins when their Department becomes inactive. Exclude those rows from the
+  effective mapping for sync and category discovery.
+- Admin-only `GET/PUT /api/v1/identity/jira-mapping` (`getJiraMapping` / `updateJiraMapping`) return the three
+  saved lists ordered by Jira name ignoring case. Protect PUT with CSRF and validate the whole body before replacing
+  it atomically. A bad shape, duplicate ID, unsupported role or
+  Department outside the bound Workspace's Active set gives 400 MSG01 (Jira mapping). Compare logical lists
+  before writing the single ROLE_CHANGE audit with before/after. The running job uses its opening mapping snapshot.
+- Admin-only `GET /api/v1/identity/jira-mapping/options` (`getJiraMappingOptions`) reads site project roles, groups and categories with
+  the bound Workspace's `JiraServiceAccount`. Exclude `atlassian-addons-project-access`, sort by name ignoring case,
+  and include Active Department refs. Keep outbound reads outside transactions. A missing token, Jira error or
+  10-second deadline for fetching the Jira options gives 503 MSG06, logging only the Jira status code when available
+  (`03-modules/identity/spec.md`, AC-012.3). Authenticate and authorize before any service or Jira access (401 MSG07 /
+  403 MSG08).
+- Add the User List area's Admin-only `/users/jira-mapping` tab. Follow the OpenAPI-first workflow, feature-local
+  generated hooks, TanStack Query and MSW. Provide the three selectors, an unmapped option, Save and MSG05.
+  With unavailable options, show the saved mapping read-only, the catalog error and Retry. A failed save keeps
+  unsaved selections. Shared routing or catalog work follows FE Lead review.
+
+### Sync run and Account rules (STORY-013–014)
+
+1. Use worker's tenant execution for the Active Workspace recurrence and CSRF-protected Admin
+   `POST /api/v1/identity/jira-sync` (`startJiraSync`).
+   `IDENTITY_JIRA_SYNC_INTERVAL_MINUTES` defaults to 15 and accepts values of at least 5. Both triggers use the same
+   durable queue reservation. A concurrent enqueue returns 202 without creating a second run. Persist queued work
+   with recovery for enqueue or worker interruption and claim it once for execution in the bound Workspace.
+2. Read a consistent configuration snapshot, then gather all required Jira pages before account writes. Fetch site
+   users, mapped groups and actors of mapped roles in Active Projects, including group-actor members. Use the
+   Workspace's Jira App token and company domain. Apply the Jira read budget below. An incomplete read changes no
+   identity data. Record FAILED independently with the final attempt's HTTP status when available and start the
+   next run from the beginning. Use `jira_sync_run` to retain completed outcomes for both metrics.
+3. Reconcile Accounts, Jira links and memberships atomically. Include only Active Jira people with visible matching
+   company emails, compare email case-insensitively, report each skip and claim new emails via
+   `WorkspaceEmailRegistry`. Compensate newly acquired claims if tenant writes roll back, following the existing
+   creation flow. New Accounts are Active and JIRA. Take over matching T_SOLVE Accounts; keep unmatched T_SOLVE
+   Accounts intact. Store the first 100 characters of the Jira display name and apply Task 42's one-to-one link
+   in the same transaction. Before creating or updating Accounts, skip every Jira user whose email is shared by two
+   or more users in the synchronised set (ignoring case), and every Jira user whose Jira account id is already linked
+   to an Account the run does not match by email. Report each as `IDENTITY_CONFLICT` and preserve the existing links
+   (AC-013.25). Compare unchanged links without refreshing their timestamps. One distinct mapped
+   Active Department sets it, multiple clear it and flag a conflict, and zero clears both.
+4. With mapped project roles, replace membership sets of Active Projects only. A mapped Manager outranks a
+   mapped Resolver in the same Project. With no mappings preserve the rows. Derive PROJECT_MANAGER and
+   TICKET_RESOLVER from resulting rows across Projects and preserve ADMIN and KNOWLEDGE_MANAGER. Serialize
+   membership and account changes with the existing peer paths, sharing locks for the sole Active Project
+   Manager check (AC-006.14) and last-Admin guard. Keep tenant bindings outside tenant transactions.
+5. A missing Active JIRA Account becomes DEACTIVATED with REMOVED_FROM_JIRA. Preserve the last Active Admin and
+   record `LAST_ADMIN_REMOVED_FROM_JIRA` in the run result and in one `ROLE_CHANGE` audit event for that Admin
+   with actor “Jira sync” (ID10, AC-013.12). A warning-only run therefore records exactly one audit event.
+   If the Admin's Account also changes, include the warning in the same event as its before/after values.
+   Keep one audit per created or changed Account with actor “Jira sync” and before/after values. The AC-013.20
+   no-event case applies to runs with neither Account changes nor the last-Admin warning.
+   Reappearance reactivates only Accounts with REMOVED_FROM_JIRA. Existing sign-in and session rechecks apply.
+6. Record `account_handover` and its unresolved Spaces when sync deactivates the only Active Knowledge Manager of a
+   Space. Under the existing Space locks, close the hand-over once there are no unresolved Spaces. The Admin can
+   complete an open hand-over from User Detail via the existing popup and DEACTIVATED status PUT with
+   `spaceHandovers`, reusing AC-006.14–.17 and validating recipients again inside the transaction.
+7. Expose the Admin-only last-run GET (`getJiraSyncRun`), including start/end, RUNNING/SUCCEEDED/FAILED, four Account
+   counts, skipped Jira display names and reasons, and warnings. Before the first start, return the empty response
+   defined below. A queued reservation leaves the previous response visible until execution starts
+   (`03-modules/identity/spec.md`, AC-013.2, AC-013.19 and “Exposed by this module” → `JiraSyncRun`).
+   The mapping tab reads it and has a separate Sync now action.
+   Reuse the generated client and invalidate the run query after an accepted POST. Refresh active run status with
+   the existing background request convention, including after an accepted POST while the reservation can still be
+   queued. Both endpoints enforce 401/403 before returning results or queuing.
+8. Add `source`, nullable `deactivationReason`, `departmentConflict` and `handoverOpen` to UserAccount and UserDetail.
+   ID12 keeps Add user and the optional manually assigned Department. Newly added and first-Admin Accounts have
+   source T_SOLVE. A JIRA Account keeps its Jira name through sign-in. Backend role/status mutations reject changes
+   to derived roles and the JIRA Department, retain manual roles and managed Spaces, and refuse manual activation
+   for REMOVED_FROM_JIRA with 409 MSG_NEW_IDENTITY_1 after request-shape validation. Keep the sole Active Project
+   Manager deactivation refusal (MSG_NEW_IDENTITY_2); sync itself can deactivate that Manager.
+   Coordinate the retirement of the manual Jira-link confirmation with WP-01, keeping the existing link lookup
+   for consumers. Coordinate removal of the Project member write entry points with WP-07 under decision ID2.
+9. User List/Detail show the exact source, conflict, hand-over and removal marks from STORY-014. JIRA email, full
+   name, Department and derived roles are labelled “From Jira” and read-only. T_SOLVE Department remains editable.
+   Disable Activate for REMOVED_FROM_JIRA with the catalog message. Keep unsaved form state on 400 MSG01.
+   Keep the Add user route and show “Added by hand” for T_SOLVE.
+
+### Project Manager hand-over (STORY-016)
+
+Compare Active Project Manager sets inside the committed reconciliation. Stage one `project_handover_pending` entry
+per affected Project and previous Manager with the originating run ID. A removed PROJECT_MANAGER row or sync
+deactivation qualifies; adding Managers alone does not. Use Managers added in that run, otherwise those remaining.
+With no Manager, keep the entry until the first later run that supplies Managers. Save the chosen recipients before
+delivery so a retry can replay the same target, recipients and event key.
+
+After commit, publish `ProjectHandedOver` (Project public ID, previous Account ID, recipient Account IDs, time).
+The notification-owned synchronous listener calls `NotificationService.notify` with both sides,
+PROJECT_HANDED_OVER and target PROJECT (public ID, Jira key as
+title, Department name as projectName). Text is “Handed over from <previous> to <recipients>” with full names or
+email fallbacks, recipients comma-separated. Keep the entry pending if the listener or notification throws and retry
+at the next run with the original `<run id>:<previous Account id>`. Notification deduplicates by recipient, type and
+target; coordinate replay-safe Knowledge gap processing with WP-13. Review follows `ProjectRoles` and the Project;
+identity moves no review, Solution, decision or Knowledge gap rows.
+
+### Platform handoff — KAN-529
+
+- `FirstAdminCreator.hasSignedIn(workspaceId, accountId)` uses the caller's existing `TenantContext.runIn` binding,
+  requires an exact Workspace match and a present Account, and returns whether `first_sign_in_at` is set, independent
+  of Workspace or Account status. It is a read-only lookup with no email logging. Platform owns the interface
+  and resend flow (platform Task 28).
+- Follow the platform collector and `TenantMetrics` conventions. Read all catalog Workspaces under individual
+  bindings at startup and every `TENANT_METRICS_INTERVAL_MINUTES` (default 15). Count Accounts by
+  `last_sign_in_at` in the preceding 24 hours for `tsolve_active_users_24h{workspace}`, including real zeroes.
+  Read the latest SUCCEEDED and FAILED end times independently in Unix seconds for
+  `tsolve_jira_sync_last_success_timestamp_seconds` and `tsolve_jira_sync_last_failure_timestamp_seconds`,
+  each with `workspace` (site name) and `sync="users"`. A missing outcome has no series. A tenant read failure
+  removes just the affected series and logs the site name and gauge name. Expose via `/actuator/prometheus`.
+- Platform Task 33 owns the Grafana deployment and realm addition. Identity reviews the confidential `grafana`
+  client in `tsolve-ops` and verifies standard flow only, S256, the exact `https://grafana.<base>/login/generic_oauth`
+  redirect, `email` and `email_verified` claims, and the AC-001.66 second factor for every user.
+
+### Design decisions
+
+| Decision | Choice | Alternative considered | Reason |
+|---|---|---|---|
+| Empty last-run fields (Tasks 54–55) | Before the first start, return 200 with `status`, `startedAt` and `finishedAt` null, four zero counts, and empty `skipped` and `warnings` arrays. Keep `finishedAt` null while running. | Nullable counts and arrays | The `JiraSyncRun` contract in `03-modules/identity/spec.md` calls for null fields before the first run and types counts and lists as integers and arrays. The UI can use `status == null` to recognize the empty state. |
+| Jira read retries (Task 50) | Give each required Jira HTTP read, including a paginated request, one 10-second budget shared by up to three attempts. Cap early attempts to leave time for the remaining attempts. With no App token, fail immediately. | Restart the 10-second clock on each attempt | This bounds the time spent on each read and permits all three attempts under AC-013.18. The options request uses its own 10-second deadline under AC-012.3. Both criteria are in `03-modules/identity/spec.md`. |
+| Missing Jira HTTP status (Tasks 50, 54) | Persist run status `FAILED` and a nullable integer `jiraStatusCode`. Store null when the final failure has no HTTP response, including missing token or timeout. | Store a synthetic HTTP code | AC-013.18 requires a failed run. A nullable column preserves the distinction between a transport failure and a response from Jira. The last-run response follows AC-013.19. |
+| Jira directory wiring (Tasks 46, 50) | Identity owns `JiraDirectoryReader` and a narrow credential port with an identity DTO. A workspace adapter implements the credential port using the same bound lookup as `WorkspaceJiraServiceAccount.current()`. Identity's reader follows the existing gateway Bearer and status-only error handling in `tracker/client/JiraClient.java`. | Import the tracker client or workspace implementation into identity | Workspace already depends on identity. Implementing the consumer's port on the provider side keeps imports in one direction and reuses token lookup. Sources are `backend/AGENTS.md` §1 and `backend/src/main/java/vn/tsolve/workspace/service/impl/WorkspaceJiraServiceAccount.java`. |
+| Active Project read wiring (Task 50, WP-07) | Identity declares a read port with a small DTO for the Active Project public UUID, Jira ID/key and Department name for hand-over. A dedicated project-owned adapter implements it against its own read repository. Its lookup only queries the bound database and has no callback to identity services. | Call the general `ProjectService` from identity | The project module can consume `ProjectRoles` without identity importing project types or introducing a cyclic service call. See `03-modules/identity/spec.md` (AC-013.3, AC-016.2 and “Required from other modules”), `03-modules/project-integration/spec.md` (“Required from other modules”), and `backend/AGENTS.md` §1. |
+| Hand-over notification wiring (Task 53, WP-14) | Notification owns a synchronous `ProjectHandedOver` listener and calls its own `NotificationService.notify`. Use the staged delivery data and propagate the failure to identity's after-commit dispatcher so it keeps the entry pending. | Inject `NotificationService` into identity or deliver asynchronously | Notification already consumes identity's Account directory. The listener gives dependency flow from notification to identity and lets AC-016.4 observe delivery failure. See `03-modules/architecture.md` (“Communication Patterns”) and `03-modules/notification/spec.md` (“Exposed by this module” and “Required from other modules”). |
+
+### Risks and verification
+
+- Test two Workspace bindings, queue races, a worker interrupted after claiming, failed/partial Jira reads, tenant
+  rollback after a registry claim, retries after committed delivery failure, two Active Managers and a last Admin.
+  Test a stale role edit and a hand-over recipient who loses eligibility between loading and submitting.

@@ -25,9 +25,12 @@ import vn.tsolve.chatbot.conversation.exception.ChatbotConversationNotFoundExcep
 import vn.tsolve.chatbot.conversation.repository.ChatMessageRepository;
 import vn.tsolve.chatbot.conversation.repository.ChatSessionRepository;
 import vn.tsolve.chatbot.conversation.service.ChatbotConversationService;
+import vn.tsolve.chatbot.issue.dto.ChatbotJiraIssueResponse;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 
 @Service
 public class ChatbotConversationServiceImpl implements ChatbotConversationService {
@@ -37,18 +40,21 @@ public class ChatbotConversationServiceImpl implements ChatbotConversationServic
     private final ChatbotAnswerRepository answers;
     private final ObjectMapper json;
     private final AuditService audit;
+    private final JiraServiceAccount jiraAccounts;
 
     public ChatbotConversationServiceImpl(
             ChatSessionRepository sessions,
             ChatMessageRepository messages,
             ChatbotAnswerRepository answers,
             ObjectMapper json,
-            AuditService audit) {
+            AuditService audit,
+            JiraServiceAccount jiraAccounts) {
         this.sessions = sessions;
         this.messages = messages;
         this.answers = answers;
         this.json = json;
         this.audit = audit;
+        this.jiraAccounts = jiraAccounts;
     }
 
     @Override
@@ -68,15 +74,28 @@ public class ChatbotConversationServiceImpl implements ChatbotConversationServic
         var ids = stored.stream().map(message -> message.getChatbotAnswerId()).toList();
         var current =
                 answers.findAllById(ids).stream().collect(Collectors.toMap(ChatbotAnswer::getId, Function.identity()));
+        String jiraSite = current.values().stream().anyMatch(answer -> answer.getJiraIssueKey() != null)
+                ? jiraAccounts.current().map(JiraAccount::siteUrl).orElse(null)
+                : null;
         var turns = stored.stream()
-                .map(message -> new ChatbotConversationTurnResponse(
-                        message.getQuestion(),
-                        new ChatbotAnswerResponse(
-                                message.getChatbotAnswerId(),
-                                ChatbotAnswerResponse.Outcome.valueOf(message.getOutcome()),
-                                message.getAnswerText(),
-                                readCitations(message.getCitations())),
-                        current.get(message.getChatbotAnswerId()).getRating()))
+                .map(message -> {
+                    var answer = current.get(message.getChatbotAnswerId());
+                    String issueKey = answer.getJiraIssueKey();
+                    var jiraIssue = jiraSite != null && issueKey != null
+                            ? ChatbotJiraIssueResponse.fromSite(jiraSite, issueKey)
+                            : null;
+                    return new ChatbotConversationTurnResponse(
+                            message.getQuestion(),
+                            new ChatbotAnswerResponse(
+                                    message.getChatbotAnswerId(),
+                                    ChatbotAnswerResponse.Outcome.valueOf(message.getOutcome()),
+                                    message.getAnswerText(),
+                                    readCitations(message.getCitations()),
+                                    null,
+                                    null,
+                                    jiraIssue),
+                            answer.getRating());
+                })
                 .toList();
         return new ChatbotConversationResponse(session.getId(), session.getTitle(), session.getStartedAt(), turns);
     }

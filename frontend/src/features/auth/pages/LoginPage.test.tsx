@@ -17,7 +17,7 @@ const BUTTON = /sign in with google/i;
 /** Opens the Login screen signed out and waits for its lazy page (guideline 10 §6: first findBy is slower). */
 async function openLogin(search = '') {
   const rendered = renderApp(`/login${search}`, { user: null });
-  const button = await screen.findByRole('button', { name: BUTTON }, { timeout: 2500 });
+  const button = await screen.findByRole('button', { name: BUTTON });
   return { ...rendered, button };
 }
 

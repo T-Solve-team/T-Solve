@@ -9,6 +9,7 @@ import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -76,6 +77,7 @@ class IssueCreatedServiceImplTest {
                 .thenReturn(Optional.of(new WorkspaceSummary(
                         WORKSPACE,
                         "acme",
+                        "Acme Co",
                         WorkspaceStatus.ACTIVE,
                         "acme.test",
                         Optional.empty(),
@@ -107,6 +109,30 @@ class IssueCreatedServiceImplTest {
 
         assertThat(bound).containsExactly(Optional.of(WORKSPACE), Optional.of(WORKSPACE), Optional.of(WORKSPACE));
         assertThat(tenants.currentWorkspaceId()).isEmpty();
+    }
+
+    // The web process queues through WebJobs, which reads the Workspace of the thread; with none bound it throws and
+    // WebSuggestionJobQueue only logs, so the issue stayed with "0 Tickets, 0 Wiki" and no suggestion.
+    @Test
+    void queuesTheSuggestionJobForTheWorkspaceOfTheCallersSite_BUG_393() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        savesRowWithId(SUGGESTION_ID);
+        List<UUID> queuedFor = new ArrayList<>();
+        SuggestionJobQueue webQueue = new WebSuggestionJobQueue((type, recordId) -> {
+            queuedFor.add(tenants.requireWorkspaceId());
+            return recordId;
+        });
+        IssueCreatedServiceImpl service = new IssueCreatedServiceImpl(
+                new StaticListableBeanFactory(Map.of("workspaceCatalog", catalog))
+                        .getBeanProvider(WorkspaceCatalog.class),
+                tenants,
+                projectService,
+                repository,
+                webQueue);
+
+        service.receive(SITE, PAYLOAD);
+
+        assertThat(queuedFor).containsExactly(WORKSPACE);
     }
 
     @Test
@@ -242,12 +268,32 @@ class IssueCreatedServiceImplTest {
     }
 
     @Test
-    void storesNothingAndEnqueuesNoJobForAnIssueCreatedFromAskTsolve_AC_011_8() {
+    void storesAnIssueCreatedFromAskTsolveWithTheFlagAndEnqueuesOneJob_AC_011_8() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        savesRowWithId(SUGGESTION_ID);
+
         service()
                 .receive(
                         SITE, payload("VPN drops every hour", adf("Reconnect fails."), List.of("vpn", "tsolve-asked")));
 
-        verifyNoInteractions(projectService, repository, jobQueue);
+        ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
+        verify(repository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().isAskedBefore()).isTrue();
+        assertThat(saved.getValue().getIssueSummary()).isEqualTo("VPN drops every hour");
+        verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
+    }
+
+    @Test
+    void storesTheFlagFalseForAChatbotOrUnlabelledIssue_AC_011_8() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        savesRowWithId(SUGGESTION_ID);
+
+        service().receive(SITE, payload("VPN drops every hour", adf("Reconnect fails."), List.of("tsolve-chatbot")));
+        service().receive(SITE, PAYLOAD);
+
+        ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
+        verify(repository, times(2)).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues()).noneMatch(SuggestionResult::isAskedBefore);
     }
 
     // The database gives the row its UUID key on insert; the job is queued with that id.

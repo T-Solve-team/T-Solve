@@ -15,7 +15,8 @@ type MessageDefinition = {
  * type = how Report3 says it is shown: field (red text under the field or the upload area) · inline (in the
  * page, a table row, a preview row or a chat answer) · toast · confirm (confirm dialog) · tooltip.
  * Left out: the Jira App's messages (tracker panel, tracker comment); the Retired codes (Context "Retired");
- * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module); MSG20 and MSG70 (decision D2: a Solution is
+ * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG128-MSG132
+ * and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
  * never empty); MSG58 and MSG79 (decision D3: the Hand Over popup with MSG_NEW_2 replaces them).
  * MSG_NEW_3 (import-ticket-list D14): MSG78, asked for by the CSV import, was given to another message in v3460.
  * Workspace v3460 (KAN-119 D2): MSG61 is active again; MSG153 and MSG156 are field messages.
@@ -257,7 +258,33 @@ export const MESSAGES = {
     text: 'This Google account does not belong to your company ({google_domain}). Sign in with your company account.',
   },
   MSG123: { type: 'inline', text: 'Your session is not valid on this site. Please log in again.' },
+  MSG125: { type: 'field', text: 'This site name is already used. Choose another one.' },
+  MSG126: {
+    type: 'field',
+    text: 'Site name can only contain lowercase letters, digits and hyphens, must start and end with a letter or a digit, and must not exceed 63 characters.',
+  },
+  MSG128: {
+    type: 'toast',
+    level: 'success',
+    text: 'Workspace created. Its site is https://{site_name}.tsolve.io.vn.',
+  },
+  MSG129: {
+    type: 'confirm',
+    text: 'Suspend {company_name}? Its users will no longer be able to use its site or the T-Solve app in their ticket tracker. Its data is kept.',
+  },
+  MSG130: { type: 'toast', level: 'success', text: 'Workspace suspended.' },
+  MSG131: {
+    type: 'confirm',
+    text: 'Reactivate {company_name}? Its users will be able to use T-Solve again.',
+  },
+  MSG132: { type: 'toast', level: 'success', text: 'Workspace reactivated.' },
   MSG134: { type: 'field', text: 'The email must belong to {google_domain}.' },
+  MSG138: { type: 'field', text: 'This Google domain is already used by another Workspace.' },
+  MSG139: { type: 'field', text: 'This site name is reserved. Choose another one.' },
+  MSG140: {
+    type: 'inline',
+    text: "An Admin of this Workspace has already signed in. New users are added by the Workspace's Admin.",
+  },
   MSG141: {
     type: 'inline',
     text: 'This sign-in request is not valid or has expired. Please start the sign-in again.',
@@ -288,6 +315,13 @@ export const MESSAGES = {
   /** Provisional keys (ticket-review STORY-015) until System_Messages numbers them: the spec's texts for AI check. */
   MSG_NEW_AI_REVIEW_1: { type: 'inline', text: 'AI check unavailable' },
   MSG_NEW_AI_REVIEW_2: { type: 'inline', text: 'No issues found' },
+  /** Provisional keys (ticket-review STORY-018, P5) until System_Messages numbers them: Needs update actions. */
+  MSG_NEW_REVIEW_3: { type: 'toast', level: 'success', text: 'Update assigned to {name}.' },
+  MSG_NEW_REVIEW_4: {
+    type: 'toast',
+    level: 'success',
+    text: '{count} Solution(s) confirmed still right and published again.',
+  },
   // KAN-121 K121-D41: the Messages-file text; not yet in report3-messages.json.
   MSG157: {
     type: 'field',
@@ -298,6 +332,15 @@ export const MESSAGES = {
     type: 'inline',
     text: '{user_name} is responsible for the {responsibilities} below. Choose who takes over each one before {action}.',
   },
+  /** Provisional keys (identity AC-013.16, AC-014.6, AC-006.6) until System_Messages numbers them: the spec texts. */
+  MSG_NEW_IDENTITY_1: {
+    type: 'inline',
+    text: 'This user was removed from Jira. Add them back in Jira; T-Solve reactivates them at the next synchronisation.',
+  },
+  MSG_NEW_IDENTITY_2: {
+    type: 'inline',
+    text: 'This user is the only Project Manager of {project_names}. Change the Project Manager in Jira and run Sync now, then deactivate this user.',
+  },
   /** Provisional key (import-ticket-list D14) until System_Messages numbers it: a Ticket ID twice in one CSV file. */
   MSG_NEW_3: {
     type: 'inline',
@@ -307,6 +350,86 @@ export const MESSAGES = {
   MSG_NEW_4: {
     type: 'inline',
     text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
+  },
+  /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
+  MSG144: {
+    type: 'inline',
+    text: 'Check the issue T-Solve prepared for you before creating it in Jira.',
+  },
+  MSG145: {
+    type: 'inline',
+    text: 'Create issue anyway',
+  },
+  MSG148: {
+    type: 'inline',
+    text: 'Jira refused to create the issue. Check your Jira account, then try again.',
+  },
+  MSG149: {
+    type: 'inline',
+    text: 'Jira cannot be reached right now. Try again later.',
+  },
+  MSG_NEW_CHATBOT_1: {
+    type: 'inline',
+    text: 'You cannot create a Jira issue here: your T-Solve account matches no Jira account. Ask your Admin to use the same email in Jira.',
+  },
+  /** Provisional keys (knowledge-gap STORY-004, 005, 010) until System_Messages numbers them. */
+  MSG_NEW_KG_1: { type: 'field', text: 'The due date cannot be in the past.' },
+  MSG_NEW_KG_2: { type: 'inline', text: 'This Knowledge gap is closed.' },
+  MSG_NEW_KG_3: {
+    type: 'inline',
+    text: 'Choose a Published Solution or a Wiki page you can open.',
+  },
+  MSG_NEW_KG_4: { type: 'inline', text: 'No Knowledge gaps here.' },
+  /** Provisional keys (workspace STORY-016, STORY-017, KAN-507) until System_Messages numbers them. */
+  MSG_NEW_WS_1: { type: 'field', text: 'Choose a time on the hour or the half hour.' },
+  MSG_NEW_WS_2: {
+    type: 'field',
+    text: 'The end of the working hours must be later than the start.',
+  },
+  MSG_NEW_WS_3: { type: 'field', text: 'Choose at least one working day.' },
+  MSG_NEW_WS_4: { type: 'field', text: 'Choose a time zone from the list.' },
+  MSG_NEW_TRIAGE_1: {
+    type: 'confirm',
+    text: 'Confirm that {issue_key} is a duplicate of {candidate_key}?',
+  },
+  MSG_NEW_TRIAGE_2: {
+    type: 'confirm',
+    text: 'Dismiss the possible duplicate {candidate_key}?',
+  },
+  /** Provisional keys (project-integration STORY-013..021, KAN-506) until System_Messages numbers them. */
+  MSG_NEW_PI_1: {
+    type: 'field',
+    text: 'The confidence threshold must be from 0.50 to 0.95, in steps of 0.05.',
+  },
+  MSG_NEW_PI_2: {
+    type: 'field',
+    text: 'The reminder needs at least 2 working hours, the closing at least 1, and the two together at most 40.',
+  },
+  MSG_NEW_PI_3: { type: 'field', text: '{field_name} must be from {min} to {max}.' },
+  MSG_NEW_PI_4: {
+    type: 'field',
+    text: 'This person is not a Resolver of this Project. Choose another one.',
+  },
+  MSG_NEW_PI_5: {
+    type: 'inline',
+    text: 'Automatic closing cannot be turned on: the Jira project {project_key} has no status in the Done category.',
+  },
+  MSG_NEW_PI_6: {
+    type: 'confirm',
+    text: 'Deactivate {project_key}? T-Solve stops answering its new Issues. Its Solutions, members and settings are kept.',
+  },
+  MSG_NEW_PI_7: { type: 'inline', text: 'This Jira project is already active in T-Solve.' },
+  MSG_NEW_PI_8: {
+    type: 'inline',
+    text: 'No Project Manager. In Jira, add a person to the project’s role mapped to Project Manager.',
+  },
+  MSG_NEW_PI_9: {
+    type: 'inline',
+    text: 'Its Project Managers belong to different Departments: {people}. In Jira, give the project a category mapped to a Department.',
+  },
+  MSG_NEW_PI_10: {
+    type: 'inline',
+    text: '{user_name} has no Department. In Jira, add {user_name} to a group mapped to a Department, or give the project a mapped category.',
   },
 } as const satisfies Record<string, MessageDefinition>;
 

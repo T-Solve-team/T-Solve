@@ -162,13 +162,37 @@ class TicketListRepositoryIT {
         ticket(project(deleted, "OLD"), "OLD-1", "REJECTED", USER.id(), "Deleted Department");
         ticket(UUID.randomUUID(), "ORPHAN-1", "PUBLISHED", USER.id(), "No Project");
         when(scope.of(any()))
-                .thenReturn(new VisibleScope.Scope(Set.of(department), Set.of(managedProject), Optional.of(USER.id())));
+                .thenReturn(new VisibleScope.Scope(
+                        Set.of(department), Set.of(managedProject), Set.of(managedProject), Optional.of(USER.id())));
     }
 
     @Test
     void returnsOnlyVisibleTicketsAndHidesDeletedOrOrphaned_AC_006_1_BUG_153() {
         assertThat(list(null, null, null, null).stream().map(TicketSummaryResponse::sourceTicketId))
                 .containsExactlyInAnyOrder("IT-1", "IT-2", "HR-1", "HR-3");
+    }
+
+    @Test
+    void appliesSolutionScopeToBothSearchableStatuses_AC_006_1() {
+        long memberProject =
+                jdbc.queryForObject("SELECT project_id FROM project WHERE public_id = ?", Long.class, itProject);
+        when(scope.of(any()))
+                .thenReturn(new VisibleScope.Scope(
+                        Set.of(department), Set.of(), Set.of(memberProject), Optional.of(USER.id())));
+        jdbc.update(
+                "UPDATE ticket SET status = 'NEEDS_UPDATE', solution_scope = 'PROJECT' WHERE source_ticket_id = 'IT-1'");
+        jdbc.update("UPDATE ticket SET solution_scope = 'COMPANY' WHERE source_ticket_id IN ('HR-2', 'ORPHAN-1')");
+        jdbc.update(
+                "UPDATE ticket SET solution_scope = 'PROJECT', status = 'NEEDS_UPDATE' WHERE source_ticket_id = 'HR-4'");
+        jdbc.update(
+                "UPDATE ticket SET solution_scope = 'COMPANY', status = 'PUBLISHED' WHERE source_ticket_id = 'OLD-1'");
+        ticket(itProject, "IT-4", "PUBLISHED", null, "Department solution");
+        ticket(managedProjectPublicId, "HR-6", "PUBLISHED", null, "Project solution without membership");
+        jdbc.update("UPDATE ticket SET solution_scope = 'PROJECT' WHERE source_ticket_id = 'HR-6'");
+
+        assertThat(list(null, null, null, null))
+                .extracting(TicketSummaryResponse::sourceTicketId)
+                .containsExactlyInAnyOrder("IT-1", "IT-2", "IT-4", "HR-2", "HR-3");
     }
 
     @Test
@@ -192,9 +216,35 @@ class TicketListRepositoryIT {
     }
 
     @Test
-    void outsideDepartmentExcludesOwnAndManagedTickets_AC_006_4() {
-        assertThat(list(null, otherPublicId.toString(), null, null)).isEmpty();
+    void departmentFilterIncludesVisibleOwnAndManagedTickets_AC_006_4() {
+        assertThat(list(null, otherPublicId.toString(), null, null))
+                .extracting(TicketSummaryResponse::sourceTicketId)
+                .containsExactlyInAnyOrder("HR-1", "HR-3");
         assertThat(list(null, UUID.randomUUID().toString(), null, null)).isEmpty();
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void combinesProjectScopeAndMineWithinVisibility_AC_006_4() throws Exception {
+        jdbc.update("UPDATE ticket SET solution_scope = 'COMPANY' WHERE source_ticket_id IN ('IT-1', 'IT-2', 'HR-3')");
+        mvc.perform(get("/api/v1/tickets")
+                        .param("projectId", itProject.toString())
+                        .param("scope", "COMPANY")
+                        .param("mine", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].sourceTicketId").value("IT-2"))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+        mvc.perform(get("/api/v1/tickets")
+                        .param("projectId", itProject.toString())
+                        .param("scope", "COMPANY")
+                        .param("mine", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2));
+
+        when(scope.of(any())).thenReturn(VisibleScope.Scope.empty());
+        mvc.perform(get("/api/v1/tickets").param("mine", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
     }
 
     @Test
@@ -220,7 +270,7 @@ class TicketListRepositoryIT {
         // A Published ticket keeps the column from its review; the list must not show it.
         jdbc.update("UPDATE ticket SET review_due_date = '2026-11-01' WHERE source_ticket_id = 'IT-1'");
 
-        var rows = tickets.list(USER, new TicketListQuery(null, null, null, null, 0, 20, "reviewDueDate,asc"))
+        var rows = tickets.list(USER, listQuery(null, null, null, null, 0, 20, "reviewDueDate,asc"))
                 .getContent();
 
         assertThat(rows)
@@ -292,8 +342,8 @@ class TicketListRepositoryIT {
     @ParameterizedTest
     @ValueSource(strings = {"sourceTicketId,asc", "title,desc", "project,asc", "updatedAt,desc", "reviewDueDate,asc"})
     void acceptsEverySortWithStablePaging_AC_006_3(String sort) {
-        var first = tickets.list(USER, new TicketListQuery(null, null, null, null, 0, 2, sort));
-        var second = tickets.list(USER, new TicketListQuery(null, null, null, null, 1, 2, sort));
+        var first = tickets.list(USER, listQuery(null, null, null, null, 0, 2, sort));
+        var second = tickets.list(USER, listQuery(null, null, null, null, 1, 2, sort));
         assertThat(first.getTotalElements()).isEqualTo(4);
         assertThat(first.getContent()).hasSize(2);
         assertThat(second.getContent()).hasSize(2).doesNotContainAnyElementsOf(first.getContent());
@@ -321,9 +371,38 @@ class TicketListRepositoryIT {
                 .andExpect(jsonPath("$.page.totalElements").value(1));
     }
 
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void returnsStoredScopeAndRoundedFeedbackStats_AC_006_5() throws Exception {
+        UUID thirdWriter = account(UUID.randomUUID(), "third@example.test", null);
+        jdbc.update("UPDATE ticket SET solution_scope = 'COMPANY' WHERE source_ticket_id = 'IT-1'");
+        jdbc.update("""
+                INSERT INTO ticket_feedback (ticket_id, user_id, rating, channel)
+                SELECT ticket_id, r.user_id, r.rating, 'WEB'
+                FROM ticket CROSS JOIN (VALUES (?::uuid, 'HELPFUL'), (?::uuid, 'HELPFUL'), (?::uuid, 'NOT_HELPFUL'))
+                    AS r(user_id, rating)
+                WHERE source_ticket_id = 'IT-1'
+                """, USER.id(), otherWriter, thirdWriter);
+
+        mvc.perform(get("/api/v1/tickets").param("keyword", "IT-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].solutionScope").value("COMPANY"))
+                .andExpect(jsonPath("$.content[0].helpfulRate").value(67))
+                .andExpect(jsonPath("$.content[0].ratingCount").value(3));
+        mvc.perform(get("/api/v1/tickets").param("keyword", "IT-2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].helpfulRate").isEmpty())
+                .andExpect(jsonPath("$.content[0].ratingCount").value(0));
+    }
+
     private List<TicketSummaryResponse> list(String keyword, String departmentId, String source, String status) {
-        return tickets.list(USER, new TicketListQuery(keyword, departmentId, source, status, null, null, null))
+        return tickets.list(USER, listQuery(keyword, departmentId, source, status, null, null, null))
                 .getContent();
+    }
+
+    private static TicketListQuery listQuery(
+            String keyword, String department, String source, String status, Integer page, Integer size, String sort) {
+        return new TicketListQuery(keyword, department, null, source, status, null, null, page, size, sort);
     }
 
     private List<String> visibleTo(MembershipVisibleScope membershipScope, UUID accountId, Role role) {
@@ -331,7 +410,7 @@ class TicketListRepositoryIT {
         doAnswer(call -> membershipScope.of(call.getArgument(0))).when(scope).of(any());
         return tenantScope.runIn(
                 UUID.fromString(WORKSPACE_ID),
-                () -> tickets.list(user, new TicketListQuery(null, null, null, null, null, null, null)).stream()
+                () -> tickets.list(user, listQuery(null, null, null, null, null, null, null)).stream()
                         .map(TicketSummaryResponse::sourceTicketId)
                         .toList());
     }

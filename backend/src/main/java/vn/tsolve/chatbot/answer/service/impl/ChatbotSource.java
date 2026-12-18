@@ -22,7 +22,8 @@ public record ChatbotSource(int number, UUID id, double similarity, String text,
                 solution.rootCause(),
                 solution.resolutionSteps(),
                 workaround,
-                solution.scopeOfApplicability());
+                solution.scopeOfApplicability(),
+                solution.status());
         String text = String.join(
                 "\n",
                 "Symptoms: " + orEmpty(cited.symptoms()),
@@ -43,6 +44,7 @@ public record ChatbotSource(int number, UUID id, double similarity, String text,
                 solution.resolutionSteps(),
                 solution.workaround(),
                 solution.scopeOfApplicability(),
+                "PUBLISHED",
                 solution.similarity()));
     }
 

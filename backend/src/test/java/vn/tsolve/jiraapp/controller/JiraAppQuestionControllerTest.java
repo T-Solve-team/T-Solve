@@ -85,7 +85,10 @@ class JiraAppQuestionControllerTest {
                 .andExpect(jsonPath("$.jobId").value(JOB_ID.toString()))
                 .andExpect(jsonPath("$.answer").doesNotExist());
         verify(questions)
-                .start(CALLER, new JiraAppQuestionRequest("VPN fails", List.of(new ChatbotTurnRequest("q", "a"))));
+                .start(
+                        CALLER,
+                        new JiraAppQuestionRequest(
+                                "VPN fails", List.of(new ChatbotTurnRequest("q", "a")), UUID.fromString(CONVERSATION)));
     }
 
     @Test
@@ -261,12 +264,15 @@ class JiraAppQuestionControllerTest {
         verifyNoInteractions(questions);
     }
 
+    // Every question carries the page's conversation id (AC-010.3); the tests vary the other fields.
     private static MockHttpServletRequestBuilder ask(String body) {
         return post(QUESTIONS)
                 .with(authentication(fit()))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body);
+                .content(body.replaceFirst("\\{", "{\"conversationId\":\"" + CONVERSATION + "\","));
     }
+
+    private static final String CONVERSATION = "00000000-0000-0000-0000-0000000000c1";
 
     private static JiraAppAuthentication fit() {
         return new JiraAppAuthentication(CALLER, List.of(new SimpleGrantedAuthority("ROLE_" + Roles.JIRA_APP)));

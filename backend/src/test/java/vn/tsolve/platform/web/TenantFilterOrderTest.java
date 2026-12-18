@@ -142,6 +142,6 @@ class TenantFilterOrderTest {
 
     private static Optional<WorkspaceSummary> acme(WorkspaceStatus status) {
         return Optional.of(new WorkspaceSummary(
-                A, "acme", status, "acme.example", Optional.empty(), Optional.empty(), Optional.empty()));
+                A, "acme", "Acme Co", status, "acme.example", Optional.empty(), Optional.empty(), Optional.empty()));
     }
 }
