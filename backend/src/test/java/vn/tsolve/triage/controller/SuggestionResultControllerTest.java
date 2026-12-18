@@ -22,9 +22,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import vn.tsolve.common.config.MethodSecurityConfig;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
+import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.triage.dto.HistoryQuery;
 import vn.tsolve.triage.dto.SuggestionProject;
@@ -34,11 +34,12 @@ import vn.tsolve.triage.exception.ProjectNotManagedException;
 import vn.tsolve.triage.service.SuggestionResultService;
 
 @WebMvcTest(SuggestionResultController.class)
-@Import(MethodSecurityConfig.class)
+@Import(SecurityConfig.class)
 @TestPropertySource(properties = {"tsolve.cors.allowed-origins=http://localhost:5173", "server.port=0"})
 class SuggestionResultControllerTest {
 
     private static final String LIST = "/api/v1/suggestion-results";
+    private static final String PROJECTS = LIST + "/projects";
     private static final String PM = "pm@example.test";
     private static final String ACCOUNT_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -84,6 +85,35 @@ class SuggestionResultControllerTest {
         mvc.perform(get(LIST))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
+    @WithTSolveUser(id = ACCOUNT_ID, roles = Role.PROJECT_MANAGER)
+    void AC_003_7_routesProjectsToTheOptionsListInsteadOfIssueDetail() throws Exception {
+        String projectId = "00000000-0000-4000-8000-000000000101";
+        when(results.projects(ACCOUNT_ID)).thenReturn(List.of(new SuggestionProject(projectId, "ITSUP")));
+
+        mvc.perform(get(PROJECTS))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].projectId").value(projectId))
+                .andExpect(jsonPath("$[0].key").value("ITSUP"));
+    }
+
+    @Test
+    void AC_003_7_requiresASessionForProjectOptions() throws Exception {
+        mvc.perform(get(PROJECTS))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        verifyNoInteractions(results);
+    }
+
+    @Test
+    @WithTSolveUser(id = ACCOUNT_ID, roles = Role.TICKET_RESOLVER)
+    void AC_003_7_requiresProjectManagerForProjectOptions() throws Exception {
+        mvc.perform(get(PROJECTS))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(results);
     }
 
     @Test

@@ -454,6 +454,21 @@ describe('KnowledgeChatbotPage', () => {
     expect(thread().querySelector('.ant-avatar')).toHaveTextContent('');
   });
 
+  it('AC-001.8 leaves [100] and [0] as plain text and joins only [1]-[99] markers (BUG-448)', async () => {
+    answerWith({ text: 'see list [100], [0] and [05]. Sources [1] and [99].' });
+    const { user, box } = await openChatbot();
+
+    await enter(user, box, `${VPN_QUESTION}{Enter}`);
+
+    const answer = await within(thread()).findByText(/see list/);
+    expect(answer.textContent).toBe('see list [100], [0] and [05]. Sources[1] and[99].');
+    expect(
+      within(answer)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['[1]', '[99]']);
+  });
+
   it('AC-002.9 shows MSG110 in place of the link of a Wiki document that is no longer available, checks the Wiki documents of every turn, and keeps MSG110 while it checks again', async () => {
     const checked = recordAvailabilityChecks();
     const { user, box } = await openChatbot();

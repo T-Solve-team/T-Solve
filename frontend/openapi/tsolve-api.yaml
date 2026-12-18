@@ -4152,6 +4152,23 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/suggestion-results/projects:
+    get:
+      tags: [triage]
+      operationId: getSuggestionResultProjects
+      summary: Managed Projects available in Suggestion History, ordered by Jira project key.
+      responses:
+        '200':
+          description: Project options for the signed-in Project Manager.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SuggestionResultProject' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/suggestion-results/{issueKey}:
     parameters:
       - name: issueKey
@@ -6688,6 +6705,12 @@ components:
                 minimum: 0
                 maximum: 1
                 description: Share of those results answered Solved, rounded to three decimals, or null when answered is zero.
+    SuggestionResultProject:
+      type: object
+      required: [projectId, key]
+      properties:
+        projectId: { type: string, format: uuid }
+        key: { type: string }
     SuggestionResultSummary:
       type: object
       required: [issueKey, jiraIssueUrl, project, createdAt, ticketSourceCount, wikiSourceCount, suggestedSolutionExcerpt, reporterAnswer]
