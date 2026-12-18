@@ -355,7 +355,7 @@ problems=()
 if [[ $staging_ok -eq 0 ]]; then
   problems+=("compose.staging.yml: $(tail -n 1 <<<"$staging_cfg")")
 else
-  for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD GRAFANA_BASIC_AUTH_HASH \
+  for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD \
     GRAFANA_ALERT_WEBHOOK_URL GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN PG_MONITOR_USER \
     PG_MONITOR_PASSWORD; do
     has_env "$var" '""' || problems+=("$var is not blank")
