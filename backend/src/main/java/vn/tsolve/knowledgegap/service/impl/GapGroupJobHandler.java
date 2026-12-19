@@ -34,10 +34,10 @@ public class GapGroupJobHandler implements TenantJobHandler {
         try {
             groupingService.group(recordId);
         } catch (RuntimeException failure) {
-            KnowledgeGapGroupingException sanitized =
-                    failure instanceof KnowledgeGapGroupingException existing && existing.getCause() == null
-                            ? existing
-                            : new KnowledgeGapGroupingException(recordId, failure);
+            // The exception is final and always built with a null cause, so an existing one is already sanitised.
+            KnowledgeGapGroupingException sanitized = failure instanceof KnowledgeGapGroupingException existing
+                    ? existing
+                    : new KnowledgeGapGroupingException(recordId, failure);
             log.warn(sanitized.getMessage());
             throw sanitized;
         }

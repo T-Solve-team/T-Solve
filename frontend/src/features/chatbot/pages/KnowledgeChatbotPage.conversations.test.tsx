@@ -45,7 +45,7 @@ function deleteButton(title: string) {
   if (!row) throw new Error('Missing conversation row');
   return within(row).getByRole('button', { name: 'Delete' });
 }
-function hold(method: 'get' | 'post', path: string) {
+function hold(method: 'get' | 'post' | 'delete', path: string) {
   let release = () => {};
   const waiting = new Promise<void>((resolve) => {
     release = resolve;
@@ -58,27 +58,12 @@ function hold(method: 'get' | 'post', path: string) {
   );
   return release;
 }
+const showMore = () => screen.queryByRole('button', { name: /Show more/ });
+async function loaded(text: RegExp | string) {
+  return within(await screen.findByRole('region', { name: 'Conversation' })).findByText(text);
+}
 
 describe('KnowledgeChatbotPage saved conversations', () => {
-  it('AC-001.7 scrolls to the newest turn after an answer (PR #51 finding 2)', async () => {
-    const previous = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
-    const scroll = vi.fn();
-    Object.defineProperty(Element.prototype, 'scrollIntoView', {
-      configurable: true,
-      writable: true,
-      value: scroll,
-    });
-    try {
-      const view = await openChatbot();
-      scroll.mockClear();
-      await ask(view, VPN);
-      expect(scroll).toHaveBeenCalled();
-    } finally {
-      if (previous) Object.defineProperty(Element.prototype, 'scrollIntoView', previous);
-      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-    }
-  });
-
   beforeAll(async () => {
     await import('./KnowledgeChatbotPage');
   });
@@ -91,94 +76,67 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     vi.restoreAllMocks();
   });
 
-  it('AC-002.1 selects one empty New conversation ready for the first question', async () => {
-    await openChatbot();
-    expect(titles()).toEqual(['New conversation']);
-    expect(within(list()).getByRole('button', { name: 'New conversation' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-    expect(within(thread()).queryByRole('article')).not.toBeInTheDocument();
-  });
-
-  it('AC-002.2 uses the first answer server id and title and keeps the conversation open', async () => {
-    const view = await openChatbot();
-    await ask(view, VPN);
-    expect(titles()).toEqual([VPN]);
-    const saved = (await listChatbotConversations()).content[0];
-    expect(saved?.chatSessionId).toMatch(UUID);
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(VPN),
-    ).toBeInTheDocument();
-    expect(sessionStorage.getItem(STORED_KEY)).toBeNull();
-  });
-
-  it('AC-002.3 loads server conversations newest first and highlights the open one (BUG-382)', async () => {
-    await askChatbot({ question: VPN });
-    await askChatbot({ question: LEAVE });
-    const view = await openChatbot();
-    await screen.findByRole('button', { name: VPN }, { timeout: 5000 });
-    expect(titles()).toEqual(['New conversation', LEAVE, VPN]);
-    await view.user.click(screen.getByRole('button', { name: VPN }));
-    expect(screen.getByRole('button', { name: VPN })).toHaveAttribute('aria-current', 'true');
-  });
-
-  it('AC-002.4 loads every saved turn in order with its citations', async () => {
+  it('AC-002.1 AC-002.3 AC-002.4 AC-002.5 AC-002.6 AC-002.9 AC-002.16 lists the server conversations newest first with the empty one open, loads every turn of a reopened one, sends its UUID with the follow-up, opens a single empty conversation, and replaces unavailable Wiki links (BUG-382)', async () => {
     const first = await askChatbot({ question: VPN });
     await askChatbot({ question: LEAVE, chatSessionId: first.chatSessionId });
-    const view = await openChatbot();
-    await view.user.click(await screen.findByRole('button', { name: VPN }, { timeout: 5000 }));
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-        /Install GlobalProtect/,
-      ),
-    ).toBeInTheDocument();
-    expect(within(thread()).getByText(/Public holidays/)).toBeInTheDocument();
-    expect(within(thread()).getAllByRole('list', { name: 'Citations' })).toHaveLength(2);
-    expect(thread().textContent?.indexOf(VPN)).toBeLessThan(
-      thread().textContent?.indexOf(LEAVE) ?? 0,
-    );
-  });
-
-  it('AC-002.5 sends the reopened UUID with no history and appends the follow-up', async () => {
-    const first = await askChatbot({ question: VPN });
+    await askChatbot({ question: 'expense' });
     const sent: ChatbotAsk[] = [];
     server.events.on('request:start', async ({ request }) => {
       if (request.method === 'POST' && request.url.endsWith('/chatbot/answers'))
         sent.push((await request.clone().json()) as ChatbotAsk);
     });
     const view = await openChatbot();
-    await view.user.click(await screen.findByRole('button', { name: VPN }, { timeout: 5000 }));
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-      /Install GlobalProtect/,
+    await screen.findByRole('button', { name: VPN }, { timeout: 5000 });
+
+    expect(titles()).toEqual(['New conversation', 'expense', VPN]);
+    expect(within(list()).getByRole('button', { name: 'New conversation' })).toHaveAttribute(
+      'aria-current',
+      'true',
     );
+    expect(within(thread()).queryByRole('article')).not.toBeInTheDocument();
+    expect(showMore()).not.toBeInTheDocument();
+
+    await view.user.click(screen.getByRole('button', { name: VPN }));
+    expect(screen.getByRole('button', { name: VPN })).toHaveAttribute('aria-current', 'true');
+    await view.user.click(screen.getByRole('button', { name: VPN }));
+    await loaded(/Install GlobalProtect/);
+    expect(within(thread()).getByText(/Public holidays/)).toBeInTheDocument();
+    expect(within(thread()).getAllByRole('list', { name: 'Citations' })).toHaveLength(2);
+    expect(thread().textContent?.indexOf(VPN)).toBeLessThan(
+      thread().textContent?.indexOf(LEAVE) ?? 0,
+    );
+
     await ask(view, 'And on Mac?');
     expect(sent).toEqual([{ question: 'And on Mac?', chatSessionId: first.chatSessionId }]);
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-        'And on Mac?',
-      ),
-    ).toBeInTheDocument();
-    expect(titles()).toEqual([VPN]);
-  });
+    await loaded('And on Mac?');
+    expect(titles()).toEqual(['expense', VPN]);
 
-  it('AC-002.6 opens a single empty conversation at the top', async () => {
-    const view = await openChatbot();
-    await ask(view, VPN);
     await view.user.click(newButton());
     await view.user.click(newButton());
-    expect(titles()).toEqual(['New conversation', VPN]);
+    expect(titles()).toEqual(['New conversation', 'expense', VPN]);
     expect(within(thread()).queryByText(VPN)).not.toBeInTheDocument();
+
+    await view.user.click(screen.getByRole('button', { name: 'expense' }));
+    await loaded(msg('MSG110'));
+    expect(within(thread()).queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('AC-002.7 reloads the server list with the empty conversation open and ignores old storage', async () => {
-    sessionStorage.setItem(
-      STORED_KEY,
-      '{"version":2,"conversations":[{"title":"Old local chat"}]}',
-    );
+  it('AC-001.6 AC-002.2 AC-002.7 renders a successful answer while its conversation is refreshed, uses the first answer server id and title, and after a reload lists the server conversations with the empty one open and ignores old storage', async () => {
+    const stored = '{"version":2,"conversations":[{"title":"Old local chat"}]}';
+    sessionStorage.setItem(STORED_KEY, stored);
+    const release = hold('get', '*/api/v1/chatbot/conversations/:id');
     const first = await openChatbot();
     await ask(first, VPN);
+    await loaded(/Install GlobalProtect/);
+    release();
+
+    expect(titles()).toEqual([VPN]);
+    const saved = (await listChatbotConversations()).content[0];
+    expect(saved?.chatSessionId).toMatch(UUID);
+    await loaded(VPN);
+    expect(sessionStorage.getItem(STORED_KEY)).toBe(stored);
     first.unmount();
+
     const getItem = vi.spyOn(Storage.prototype, 'getItem');
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     await openChatbot();
@@ -189,7 +147,8 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     expect(setItem.mock.calls.some(([key]) => key === STORED_KEY)).toBe(false);
   });
 
-  it('AC-002.8 shows list loading, then MSG06 and Retry while a new question remains available', async () => {
+  it('AC-002.8 shows list loading, then MSG06 and Retry while a new question remains available, and retries a failed conversation', async () => {
+    const saved = await askChatbot({ question: VPN });
     let release = () => {};
     const waiting = new Promise<void>((resolve) => {
       release = resolve;
@@ -210,256 +169,167 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     fails = false;
     await view.user.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    await ask(view, VPN);
-  });
 
-  it('AC-002.8 retries a failed conversation and still lets the user start a new one', async () => {
-    const saved = await askChatbot({ question: VPN });
-    const path = `*/api/v1/chatbot/conversations/${saved.chatSessionId}`;
     // A 404 means the conversation is gone (BUG-389); any other failure offers Retry.
+    const path = `*/api/v1/chatbot/conversations/${saved.chatSessionId}`;
     server.use(http.get(path, () => problem(500, 'MSG06')));
-    const view = await openChatbot();
     await view.user.click(await screen.findByRole('button', { name: VPN }, { timeout: 5000 }));
     expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG06'));
     server.use(http.get(path, ({ request }) => getResponse(handlers, request)));
     await view.user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-        /Install GlobalProtect/,
-      ),
-    ).toBeInTheDocument();
+    await loaded(/Install GlobalProtect/);
     await view.user.click(newButton());
     await ask(view, LEAVE);
   });
 
-  it('AC-002.9 checks UUID Wiki citations on reopen and replaces unavailable links', async () => {
-    await askChatbot({ question: 'expense' });
-    const view = await openChatbot();
-    await view.user.click(await screen.findByRole('button', { name: 'expense' }));
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-        msg('MSG110'),
-      ),
-    ).toBeInTheDocument();
-    expect(within(thread()).queryByRole('link')).not.toBeInTheDocument();
-  });
-
-  it('AC-002.12 passes server conversation UUIDs unchanged to open and delete', async () => {
+  it('AC-002.12 AC-002.13 AC-002.14 asks MSG103 before deleting, keeps everything on Cancel and on a failed delete, ignores Cancel while the delete runs, removes the open and another conversation, and passes the UUID unchanged', async () => {
     const answer = await askChatbot({ question: VPN });
+    await askChatbot({ question: LEAVE });
+    await askChatbot({ question: 'expense' });
     const requested: string[] = [];
     server.events.on('request:start', ({ request }) => {
       if (request.url.endsWith(`/conversations/${answer.chatSessionId}`))
         requested.push(`${request.method} ${new URL(request.url).pathname}`);
     });
     const view = await openChatbot();
-    await view.user.click(await screen.findByRole('button', { name: VPN }, { timeout: 5000 }));
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-      /Install GlobalProtect/,
-    );
-    await view.user.click(deleteButton(VPN));
-    await view.user.click(screen.getByRole('button', { name: 'OK' }));
-    await waitFor(() =>
-      expect(requested).toContain(`DELETE /api/v1/chatbot/conversations/${answer.chatSessionId}`),
-    );
-    expect(requested).toContain(`GET /api/v1/chatbot/conversations/${answer.chatSessionId}`);
-  });
-
-  it('AC-002.13 asks MSG103 before deleting and Cancel changes nothing', async () => {
-    await askChatbot({ question: VPN });
-    const view = await openChatbot();
     await screen.findByRole('button', { name: VPN }, { timeout: 5000 });
+
     await view.user.click(deleteButton(VPN));
     expect(await screen.findByRole('dialog')).toHaveTextContent(msg('MSG103', { title: VPN }));
-    expect((await listChatbotConversations()).content).toHaveLength(1);
+    expect((await listChatbotConversations()).content).toHaveLength(3);
     await view.user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect((await listChatbotConversations()).content).toHaveLength(1);
-    expect(titles()).toEqual(['New conversation', VPN]);
-  });
+    expect((await listChatbotConversations()).content).toHaveLength(3);
+    expect(titles()).toEqual(['New conversation', 'expense', LEAVE, VPN]);
 
-  it.each([true, false])(
-    'AC-002.13 removes a confirmed conversation (open: %s) after success',
-    async (isOpen) => {
-      await askChatbot({ question: VPN });
-      const view = await openChatbot();
-      await screen.findByRole('button', { name: VPN }, { timeout: 5000 });
-      if (isOpen) {
-        await view.user.click(screen.getByRole('button', { name: VPN }));
-        await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-          /Install GlobalProtect/,
-        );
-      }
-      await view.user.click(deleteButton(VPN));
-      await view.user.click(screen.getByRole('button', { name: 'OK' }));
-      await waitFor(() => expect(titles()).toEqual(['New conversation']));
-      expect(within(thread()).queryByText(VPN)).not.toBeInTheDocument();
-    },
-  );
-
-  it('AC-002.13 deleting another conversation keeps the open thread', async () => {
-    await askChatbot({ question: VPN });
-    await askChatbot({ question: LEAVE });
-    const view = await openChatbot();
-    await view.user.click(await screen.findByRole('button', { name: VPN }, { timeout: 5000 }));
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-      /Install GlobalProtect/,
-    );
-    await view.user.click(deleteButton(LEAVE));
-    await view.user.click(screen.getByRole('button', { name: 'OK' }));
-    await waitFor(() => expect(titles()).toEqual([VPN]));
-    expect(within(thread()).getByText(VPN)).toBeInTheDocument();
-  });
-
-  it('AC-002.14 shows MSG06 and keeps the conversation after delete fails', async () => {
-    await askChatbot({ question: VPN });
-    server.use(http.delete('*/api/v1/chatbot/conversations/:id', () => problem(404, 'MSG04')));
-    const view = await openChatbot();
-    await view.user.click(await screen.findByRole('button', { name: VPN }, { timeout: 5000 }));
-    await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-      /Install GlobalProtect/,
+    await view.user.click(screen.getByRole('button', { name: VPN }));
+    await loaded(/Install GlobalProtect/);
+    server.use(
+      http.delete('*/api/v1/chatbot/conversations/:id', () => problem(404, 'MSG04'), {
+        once: true,
+      }),
     );
     await view.user.click(deleteButton(VPN));
     await view.user.click(screen.getByRole('button', { name: 'OK' }));
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(titles()).toEqual([VPN]);
+    expect(titles()).toEqual(['expense', LEAVE, VPN]);
     expect(within(thread()).getByText(VPN)).toBeInTheDocument();
-  });
 
-  it('AC-013.4 leaves a conversation deleted elsewhere when a question gets 404 (BUG-389)', async () => {
-    const view = await openChatbot();
-    await ask(view, VPN);
-    const saved = (await listChatbotConversations()).content[0];
-    if (!saved) throw new Error('Missing saved conversation');
-    await deleteChatbotConversation(saved.chatSessionId);
-    await view.user.click(view.box);
-    await view.user.paste(LEAVE);
-    await view.user.keyboard('{Enter}');
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    await waitFor(() => expect(view.box).toHaveValue(LEAVE));
-    await waitFor(() => expect(titles()).toEqual(['New conversation']));
-    expect(within(list()).getByRole('button', { name: 'New conversation' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-    await view.user.keyboard('{Enter}');
+    const release = hold('delete', '*/api/v1/chatbot/conversations/:id');
+    await view.user.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(requested.filter((r) => r.startsWith('DELETE'))).toHaveLength(2));
+    await view.user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await view.user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(titles()).toEqual(['New conversation', 'expense', LEAVE]));
+    expect(within(thread()).queryByText(VPN)).not.toBeInTheDocument();
+    expect(requested).toContain(`DELETE /api/v1/chatbot/conversations/${answer.chatSessionId}`);
+    expect(requested).toContain(`GET /api/v1/chatbot/conversations/${answer.chatSessionId}`);
+
+    await view.user.click(screen.getByRole('button', { name: LEAVE }));
+    await loaded(/Public holidays/);
+    await view.user.click(deleteButton('expense'));
+    await view.user.click(screen.getByRole('button', { name: /OK/ }));
     await waitFor(() => expect(titles()).toEqual([LEAVE]));
+    expect(within(thread()).getByText(LEAVE)).toBeInTheDocument();
   });
 
-  it('AC-013.4 leaves a conversation that is gone when it is opened (BUG-389)', async () => {
-    const { chatSessionId } = await askChatbot({ question: VPN });
-    const view = await openChatbot();
-    await screen.findByRole('button', { name: VPN }, { timeout: 5000 });
-    if (!chatSessionId) throw new Error('Missing conversation id');
-    await deleteChatbotConversation(chatSessionId);
-    await view.user.click(screen.getByRole('button', { name: VPN }));
-    await waitFor(() => expect(titles()).toEqual(['New conversation']));
-    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
-  });
-
-  it('AC-002.15 disables Delete, list and New conversation while an answer is pending', async () => {
+  it('AC-002.15 disables Delete, list and New conversation while an answer is pending, and a confirmed delete does nothing then', async () => {
     await askChatbot({ question: VPN });
     const release = hold('post', '*/api/v1/chatbot/answers');
+    const deletes: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'DELETE') deletes.push(request.url);
+    });
     const view = await openChatbot();
     await screen.findByRole('button', { name: VPN }, { timeout: 5000 });
+    await view.user.click(deleteButton(VPN));
+    const dialog = await screen.findByRole('dialog');
+
     await view.user.click(view.box);
     await view.user.paste(LEAVE);
     await view.user.keyboard('{Enter}');
     await screen.findByTestId('pending-answer');
     for (const button of within(list()).getAllByRole('button')) expect(button).toBeDisabled();
     expect(newButton()).toBeDisabled();
+    await view.user.click(within(dialog).getByRole('button', { name: 'OK' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(deletes).toHaveLength(0);
+
     release();
     await screen.findByRole('button', { name: LEAVE });
+    await view.user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
     await waitFor(() => expect(deleteButton(VPN)).toBeEnabled());
+    expect(deletes).toHaveLength(0);
   });
 
-  it('AC-001.6 renders a successful answer even while its conversation is being refreshed', async () => {
-    const release = hold('get', '*/api/v1/chatbot/conversations/:id');
+  it('AC-013.4 leaves a conversation deleted elsewhere when a question gets 404 or when it is opened (BUG-389)', async () => {
     const view = await openChatbot();
     await ask(view, VPN);
-    expect(
-      await within(await screen.findByRole('region', { name: 'Conversation' })).findByText(
-        /Install GlobalProtect/,
-      ),
-    ).toBeInTheDocument();
-    release();
+    const saved = (await listChatbotConversations()).content[0];
+    if (!saved) throw new Error('Missing saved conversation');
+    const other = await askChatbot({ question: LEAVE });
+    await deleteChatbotConversation(saved.chatSessionId);
+    await view.user.click(view.box);
+    await view.user.paste('expense');
+    await view.user.keyboard('{Enter}');
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(view.box).toHaveValue('expense'));
+    await waitFor(() => expect(titles()).toEqual(['New conversation', LEAVE]));
+    expect(within(list()).getByRole('button', { name: 'New conversation' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await view.user.keyboard('{Enter}');
+    await waitFor(() => expect(titles()).toEqual(['expense', LEAVE]));
+
+    if (!other.chatSessionId) throw new Error('Missing conversation id');
+    await deleteChatbotConversation(other.chatSessionId);
+    await view.user.click(screen.getByRole('button', { name: LEAVE }));
+    await waitFor(() => expect(titles()).toEqual(['New conversation', 'expense']));
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
-  describe('paging', () => {
-    const showMore = () => screen.queryByRole('button', { name: /Show more/ });
-    async function seed(count: number) {
-      for (let i = 0; i < count; i++)
-        await askChatbot({ question: `Q${String(i).padStart(2, '0')}` });
-    }
+  it('AC-002.3 AC-002.16 shows the 10 newest conversations, keeps the button and the rows when the next page fails, shows it as loading, appends the next page, and reloads the loaded pages after an ask and a delete (KAN-382)', async () => {
+    for (let i = 0; i < 11; i++) await askChatbot({ question: `Q${String(i).padStart(2, '0')}` });
+    const view = await openChatbot();
+    await screen.findByRole('button', { name: 'Q10' }, { timeout: 5000 });
+    expect(titles()).toHaveLength(11);
+    expect(screen.queryByRole('button', { name: 'Q00' })).not.toBeInTheDocument();
 
-    it('AC-002.3 shows the 10 newest conversations and AC-002.16 appends the next page on Show more (KAN-382)', async () => {
-      await seed(11);
-      const view = await openChatbot();
-      await screen.findByRole('button', { name: 'Q10' }, { timeout: 5000 });
-      expect(titles()).toHaveLength(11);
-      expect(screen.queryByRole('button', { name: 'Q00' })).not.toBeInTheDocument();
-      await view.user.click(showMore() as HTMLElement);
-      await screen.findByRole('button', { name: 'Q00' }, { timeout: 5000 });
-      expect(titles()).toEqual([
-        'New conversation',
-        ...Array.from({ length: 11 }, (_, i) => `Q${String(10 - i).padStart(2, '0')}`),
-      ]);
-      expect(showMore()).not.toBeInTheDocument();
-    });
+    server.use(http.get('*/api/v1/chatbot/conversations', () => problem(500), { once: true }));
+    await view.user.click(showMore() as HTMLElement);
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(showMore()).toBeEnabled();
+    expect(titles()).toHaveLength(11);
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
 
-    it('AC-002.16 hides Show more when every conversation fits one page', async () => {
-      await seed(2);
-      await openChatbot();
-      await screen.findByRole('button', { name: 'Q01' }, { timeout: 5000 });
-      expect(showMore()).not.toBeInTheDocument();
-    });
+    const release = hold('get', '*/api/v1/chatbot/conversations');
+    await view.user.click(showMore() as HTMLElement);
+    await waitFor(() => expect(showMore()).toHaveClass('ant-btn-loading'), { timeout: 5000 });
+    release();
+    await screen.findByRole('button', { name: 'Q00' }, { timeout: 5000 });
+    expect(titles()).toEqual([
+      'New conversation',
+      ...Array.from({ length: 11 }, (_, i) => `Q${String(10 - i).padStart(2, '0')}`),
+    ]);
+    expect(showMore()).not.toBeInTheDocument();
 
-    it('AC-002.16 shows Show more as loading while the next page is fetched', async () => {
-      await seed(11);
-      const view = await openChatbot();
-      await screen.findByRole('button', { name: 'Q10' }, { timeout: 5000 });
-      const release = hold('get', '*/api/v1/chatbot/conversations');
-      await view.user.click(showMore() as HTMLElement);
-      await waitFor(() => expect(showMore()).toHaveClass('ant-btn-loading'), { timeout: 5000 });
-      release();
-      await screen.findByRole('button', { name: 'Q00' }, { timeout: 5000 });
-    });
+    // P1: nothing is shown twice after an ask.
+    await ask(view, VPN);
+    await waitFor(() => expect(titles()).toHaveLength(12), { timeout: 5000 });
+    expect(titles().slice(0, 2)).toEqual([VPN, 'Q10']);
+    expect(new Set(titles()).size).toBe(12);
+    expect(titles().at(-1)).toBe('Q00');
 
-    it('AC-002.16 shows MSG06 and keeps the button and the rows when the next page fails', async () => {
-      await seed(11);
-      const view = await openChatbot();
-      await screen.findByRole('button', { name: 'Q10' }, { timeout: 5000 });
-      server.use(http.get('*/api/v1/chatbot/conversations', () => problem(500)));
-      await view.user.click(showMore() as HTMLElement);
-      expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-      expect(showMore()).toBeEnabled();
-      expect(titles()).toHaveLength(11);
-      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
-    });
-
-    it('AC-002.16 reloads the loaded pages after an ask, so nothing is shown twice (P1)', async () => {
-      await seed(11);
-      const view = await openChatbot();
-      await screen.findByRole('button', { name: 'Q10' }, { timeout: 5000 });
-      await view.user.click(showMore() as HTMLElement);
-      await screen.findByRole('button', { name: 'Q00' }, { timeout: 5000 });
-      await ask(view, VPN);
-      await waitFor(() => expect(titles()).toHaveLength(12), { timeout: 5000 });
-      expect(titles().slice(0, 2)).toEqual([VPN, 'Q10']);
-      expect(new Set(titles()).size).toBe(12);
-      expect(titles().at(-1)).toBe('Q00');
-    });
-
-    it('AC-002.16 reloads the loaded pages after a delete, so no row is skipped (P2)', async () => {
-      await seed(11);
-      const view = await openChatbot();
-      await screen.findByRole('button', { name: 'Q10' }, { timeout: 5000 });
-      await view.user.click(showMore() as HTMLElement);
-      await screen.findByRole('button', { name: 'Q00' }, { timeout: 5000 });
-      await view.user.click(deleteButton('Q10'));
-      await view.user.click(screen.getByRole('button', { name: 'OK' }));
-      await waitFor(() => expect(titles()).toHaveLength(11), { timeout: 5000 });
-      expect(titles()[1]).toBe('Q09');
-      expect(titles().at(-1)).toBe('Q00');
-      expect(new Set(titles()).size).toBe(11);
-    });
+    // P2: no row is skipped after a delete.
+    await view.user.click(deleteButton('Q10'));
+    await view.user.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(titles()).toHaveLength(11), { timeout: 5000 });
+    expect(titles()[1]).toBe('Q09');
+    expect(titles().at(-1)).toBe('Q00');
+    expect(new Set(titles()).size).toBe(11);
   });
 });

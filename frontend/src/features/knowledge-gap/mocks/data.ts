@@ -14,10 +14,13 @@ export const DEPARTMENT_IDS = {
   hr: '00000000-0000-4000-8000-0000000000d2',
 } as const;
 
-const IT_DEPARTMENT: KnowledgeGapDepartment = { id: DEPARTMENT_IDS.it, name: 'IT' };
-const HR_DEPARTMENT: KnowledgeGapDepartment = { id: DEPARTMENT_IDS.hr, name: 'HR' };
+/** A Department with an id (the lookup's "No Department" choice has none and is added by the handler). */
+type MockDepartment = KnowledgeGapDepartment & { id: string };
 
-export const MOCK_DEPARTMENTS: readonly KnowledgeGapDepartment[] = [HR_DEPARTMENT, IT_DEPARTMENT];
+const IT_DEPARTMENT: MockDepartment = { id: DEPARTMENT_IDS.it, name: 'IT' };
+const HR_DEPARTMENT: MockDepartment = { id: DEPARTMENT_IDS.hr, name: 'HR' };
+
+export const MOCK_DEPARTMENTS: readonly MockDepartment[] = [HR_DEPARTMENT, IT_DEPARTMENT];
 
 /** Eligible Accounts (Active PM, TR or KM) match the fixture users in src/mocks/session.ts. */
 export const ASSIGNEE_IDS = {
@@ -32,7 +35,10 @@ export const ASSIGNEE_IDS = {
 /** Employee-only fixture account id (ineligible for Knowledge gap assignment, AC-004.6). */
 export const INELIGIBLE_ASSIGNEE_ID = '00000000-0000-4000-8000-000000000002';
 
-export const MOCK_ASSIGNEES: readonly KnowledgeGapAssignee[] = [
+/** Every seeded Account has a full name, so the handlers never fall back to the email. */
+type MockAssignee = KnowledgeGapAssignee & { fullName: string };
+
+export const MOCK_ASSIGNEES: readonly MockAssignee[] = [
   { id: ASSIGNEE_IDS.pm, fullName: 'Đỗ Minh Quân', email: 'quan.do@company.example' },
   { id: ASSIGNEE_IDS.adminTr, fullName: 'Hoàng Minh Đức', email: 'duc.hoang@company.example' },
   { id: ASSIGNEE_IDS.km, fullName: 'Lê Thu Hương', email: 'huong.le@company.example' },
@@ -170,16 +176,15 @@ export function todayInWorkspaceZone(now = new Date()): string {
     month: '2-digit',
     day: '2-digit',
   }).formatToParts(now);
-  const year = parts.find((part) => part.type === 'year')?.value ?? '1970';
-  const month = parts.find((part) => part.type === 'month')?.value ?? '01';
-  const day = parts.find((part) => part.type === 'day')?.value ?? '01';
+  // formatToParts always returns the year, month and day parts asked for above.
+  const { year, month, day } = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  ) as Record<'year' | 'month' | 'day', string>;
   return `${year}-${month}-${day}`;
 }
 
 function addDays(isoDate: string, days: number): string {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  const utc = Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + days);
-  return new Date(utc).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
 /**

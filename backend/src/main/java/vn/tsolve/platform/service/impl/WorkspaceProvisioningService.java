@@ -161,11 +161,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         try {
             invitationJobQueue.queueFirstAdminInvitation(workspaceId, firstAdminAccountId);
         } catch (RuntimeException failure) {
-            LOG.error(
-                    "Failed to queue first-Admin invitation for Workspace {} ({}): {}",
-                    normalizedSiteName,
-                    workspaceId,
-                    failure.getClass().getSimpleName());
+            logQueueFailure(normalizedSiteName, workspaceId, failure);
         }
 
         return summary;
@@ -194,6 +190,35 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                 }
             });
         });
+    }
+
+    @Override
+    public void resendFirstAdminInvitation(String siteName) {
+        String normalized = siteName == null ? "" : siteName.trim().toLowerCase(Locale.ROOT);
+        UUID workspaceId = registry.findBySiteName(normalized)
+                .orElseThrow(() ->
+                        new WorkspaceRuleException(null, "siteName", "There is no Workspace with that site name."))
+                .id();
+        UUID accountId = registry.findFirstAdminAccountId(workspaceId)
+                .orElseThrow(() ->
+                        new WorkspaceRuleException(null, "siteName", "The Workspace has no first Admin recorded."));
+        if (tenantContext.runIn(workspaceId, () -> firstAdminCreator.hasSignedIn(workspaceId, accountId))) {
+            throw new WorkspaceRuleException("MSG140", "siteName", "The first Admin has already signed in.");
+        }
+        try {
+            invitationJobQueue.queueFirstAdminInvitation(workspaceId, accountId);
+        } catch (RuntimeException failure) {
+            logQueueFailure(normalized, workspaceId, failure);
+            throw failure;
+        }
+    }
+
+    private static void logQueueFailure(String siteName, UUID workspaceId, RuntimeException failure) {
+        LOG.error(
+                "Failed to queue first-Admin invitation for Workspace {} ({}): {}",
+                siteName,
+                workspaceId,
+                failure.getClass().getSimpleName());
     }
 
     /** The rule never holds the refused site name. */

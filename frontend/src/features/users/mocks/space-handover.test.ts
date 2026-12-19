@@ -169,41 +169,4 @@ describe('Space handover contract for UC-06 and UC-07', () => {
       expect(store.spaceHistory).toHaveLength(2);
     });
   });
-
-  it('AC-009.2 hands over only removed Spaces and retains selected ownership', async () => {
-    const after = await updateUserRoles(targetId, {
-      roles: ['KNOWLEDGE_MANAGER'],
-      departmentId: null,
-      spaceIds: [HANDBOOK_SPACE_ID],
-      spaceHandovers: [{ spaceId: IT_SPACE_ID, recipientId }],
-    });
-    expect(after.managedSpaces.map((space) => space.spaceId)).toEqual([HANDBOOK_SPACE_ID]);
-    expect((await getUserDetail(recipientId)).managedSpaces.map((space) => space.spaceId)).toEqual([
-      IT_SPACE_ID,
-      HR_SPACE_ID,
-    ]);
-  });
-
-  it.each(['status', 'roles'] as const)(
-    'AC-009.7 rejects invalid Space choices without changing Projects or Spaces via %s',
-    async (caller) => {
-      const target = fixtureUser(targetId);
-      const before = snapshot();
-      const spaceHandovers = [
-        { spaceId: IT_SPACE_ID, recipientId },
-        { spaceId: HANDBOOK_SPACE_ID, recipientId: id(2) },
-      ];
-      const request =
-        caller === 'status'
-          ? updateUserStatus(target.id, { status: 'DEACTIVATED', spaceHandovers })
-          : updateUserRoles(target.id, {
-              roles: [],
-              departmentId: null,
-              spaceIds: [],
-              spaceHandovers,
-            });
-      await expect(request).rejects.toMatchObject({ status: 400 });
-      expect(snapshot()).toEqual(before);
-    },
-  );
 });

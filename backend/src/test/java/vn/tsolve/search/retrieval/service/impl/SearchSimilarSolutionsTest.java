@@ -17,6 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -46,40 +48,27 @@ class SearchSimilarSolutionsTest {
     private final TSolveUser viewer = new TSolveUser(UUID.randomUUID(), "viewer@example.test", "Viewer", Set.of());
     private final Scope scope = new Scope(Set.of(7L), Set.of(), Set.of(12L), Optional.of(viewer.id()));
 
-    @Test
-    void returnsEmptyForUnknownAccount_AC_015_2() {
+    @ParameterizedTest
+    @ValueSource(strings = {"unknownAccount", "noCandidate", "emptyScope"})
+    void returnsEmptyForAnUnknownAccountAnEmptyScopeOrWhenNoCandidateIsFound_AC_015_2(String reason) {
         when(embeddings.embed(List.of(CONTENT.summary()))).thenReturn(List.of(VECTOR));
-        when(accounts.findActive(viewer.id())).thenReturn(Optional.empty());
-
-        assertThat(service.closest(viewer.id(), CONTENT)).isEmpty();
-
-        verify(embeddings).embed(List.of(CONTENT.summary()));
-        verify(accounts).findActive(viewer.id());
-        verifyNoInteractions(visibleScope, repository);
-    }
-
-    @Test
-    void returnsEmptyWhenQueryFindsNoCandidate_AC_015_2() {
-        when(embeddings.embed(List.of(CONTENT.summary()))).thenReturn(List.of(VECTOR));
-        when(accounts.findActive(viewer.id())).thenReturn(Optional.of(viewer));
-        when(visibleScope.of(viewer)).thenReturn(scope);
+        when(accounts.findActive(viewer.id()))
+                .thenReturn("unknownAccount".equals(reason) ? Optional.empty() : Optional.of(viewer));
+        when(visibleScope.of(viewer)).thenReturn("emptyScope".equals(reason) ? Scope.empty() : scope);
         when(repository.closestVisible(PgVector.literal(VECTOR), scope.departmentIds(), scope.memberProjectIds()))
                 .thenReturn(Optional.empty());
 
         assertThat(service.closest(viewer.id(), CONTENT)).isEmpty();
 
-        verify(repository).closestVisible(PgVector.literal(VECTOR), scope.departmentIds(), scope.memberProjectIds());
-    }
-
-    @Test
-    void returnsEmptyWhenScopeIsEmpty_AC_015_2() {
-        when(embeddings.embed(List.of(CONTENT.summary()))).thenReturn(List.of(VECTOR));
-        when(accounts.findActive(viewer.id())).thenReturn(Optional.of(viewer));
-        when(visibleScope.of(viewer)).thenReturn(Scope.empty());
-
-        assertThat(service.closest(viewer.id(), CONTENT)).isEmpty();
-
-        verifyNoInteractions(repository);
+        verify(embeddings).embed(List.of(CONTENT.summary()));
+        verify(accounts).findActive(viewer.id());
+        switch (reason) {
+            case "unknownAccount" -> verifyNoInteractions(visibleScope, repository);
+            case "emptyScope" -> verifyNoInteractions(repository);
+            default ->
+                verify(repository)
+                        .closestVisible(PgVector.literal(VECTOR), scope.departmentIds(), scope.memberProjectIds());
+        }
     }
 
     @Test

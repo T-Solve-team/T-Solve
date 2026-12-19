@@ -99,6 +99,10 @@ public class SuggestionGenerator implements SuggestionSearch {
             throw unavailable;
         } catch (RuntimeException failure) {
             // Database and publisher exceptions may include issue text or the entire vector.
+            log.warn(
+                    "Suggestion generation failed for {}: {}",
+                    issueKey,
+                    failure.getClass().getName());
             throw new IllegalStateException("Cannot generate issue suggestion");
         }
     }

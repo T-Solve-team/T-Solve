@@ -15,7 +15,7 @@ backend (web), the worker and the web app. Ollama and Docling run on a separate 
 | `scripts/garage-init.sh` | idempotently makes the node layout, the private bucket and its read/write key (`garage-init`) |
 | `scripts/registry-adopt-workspace.sh` | adopts the existing Workspace into the Tenant Registry |
 | `scripts/seed-first-admin.sh` | creates the first admin Account |
-| `ops/workspace.sh` | creates, suspends and reactivates a company Workspace (section 15) |
+| `ops/workspace.sh` | creates, suspends and reactivates a company Workspace, and resends the first-Admin invitation (section 15) |
 
 Hosts (all under `TSOLVE_DOMAIN`): `<slug>.<domain>` (company site and `/api`), `admin.<domain>` (Platform Console and
 `/api`), `login.<domain>` (Keycloak, `/admin` blocked), `api.<domain>` (Jira app and health only).
@@ -555,27 +555,39 @@ dependency).
 ## 13. Monitoring (Prometheus, Alloy, Grafana, Loki)
 
 `infra/compose.monitoring.yml` overlays `infra/compose.staging.yml` on the same `tsolve` network (no host port is
-published). Grafana shows one provisioned dashboard ("T-Solve platform": backend, worker, PostgreSQL, Redis memory,
-clients and command rate, Garage, Keycloak) and container logs from Loki. Alloy reads the logs through
+published). Grafana shows two provisioned dashboards ("T-Solve platform": backend, worker, PostgreSQL, Redis memory,
+clients and command rate, Garage, Keycloak; "Tenant load": one Workspace's requests, errors, users, jobs, AI calls,
+storage and Jira synchronisation) and container logs from Loki. Alloy reads the logs through
 `docker-socket-proxy`, the only service that mounts `/var/run/docker.sock` (read-only; POST and every write are off).
 The proxy allows CONTAINERS (list, inspect, logs, and also export and archive) and NETWORKS; EVENTS, `_ping` and
 `version` are on by default. Because inspect shows every container's environment, the proxy sits only on the internal
 network `docker-api`, shared with Alloy and nothing else (not on `tsolve`). Caddy and Keycloak logs are kept in Loki
 for 15 days, redacted in Alloy first: no client IP and no query string for Caddy; no email and no token-like value
-(`code`, `session_code`, `code_id`, `state`, access, refresh and id tokens, bearer, JWT) for Keycloak. The public host `grafana.<base>` is served by Caddy behind basic authentication (user `admin`) until Task 33
-replaces it; it needs a DNS record like the other hosts.
+(`code`, `session_code`, `code_id`, `state`, access, refresh and id tokens, bearer, JWT) for Keycloak. The public host `grafana.<base>` needs a DNS record like the other hosts. Operators sign in with Google through the realm
+`tsolve-ops` (only `PLATFORM_OPERATOR_EMAILS`, role Viewer; `docs/runbooks/grafana-operators.md`). That is the only
+sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic authentication.
 
 1. **Before merging**, add these names from `infra/staging.env.example` to `/srv/tsolve/staging/.env` (`deploy.sh`
    fails while any name is missing):
    - `GRAFANA_ADMIN_USER`
    - `GRAFANA_ADMIN_PASSWORD` (step 2 fails while it or the user is empty; read on Grafana's first start only)
-   - `GRAFANA_BASIC_AUTH_HASH` (may stay empty: the host then answers 401 to everyone; for the login `admin` run
-     `docker run --rm caddy:2.11.7-alpine caddy hash-password`, and put the result in single quotes)
    - `GRAFANA_ALERT_WEBHOOK_URL` (your Discord webhook URL, or empty if no channel is configured yet)
    - `PG_MONITOR_USER` and `PG_MONITOR_PASSWORD` (the role of step 4): both empty until step 4 creates the role, then
      both set together. A half-set pair makes `db-init` exit 1, which keeps keycloak, backend and worker from starting
      on a plain `dc up` (CD uses `--no-deps`, so it is not affected). The monitoring `compose up` does not reject it:
      Alloy then falls back to the superuser pair. Both empty or both set.
+   - `GRAFANA_OIDC_CLIENT_SECRET` (`openssl rand -hex 32`; must not be empty, compose refuses it). The running realm
+     `tsolve-ops` needs the client `grafana` with the same value: see "The Keycloak client `grafana`" in
+     `docs/runbooks/grafana-operators.md`.
+
+   For the Operator sign-in also check: your email is in `PLATFORM_OPERATOR_EMAILS`; the Google OAuth client has the
+   redirect URI `https://login.<base>/realms/tsolve-ops/broker/google-operators/endpoint`; the consent screen allows the
+   account; DNS resolves `grafana.<base>`.
+
+   The Workspace alert thresholds are optional (commented in the example, so `deploy.sh` does not require them):
+   `ALERT_STALE_SYNC_HOURS` (default 24), `ALERT_JOBS_WAITING` (default 100) and `ALERT_JOBS_WAITING_MINUTES`
+   (default 15, never shorter than `TENANT_METRICS_INTERVAL_MINUTES`). To apply a change, run `compose up -d` for the
+   monitoring overlay (the command of step 2); CD does not.
 2. **Start the monitoring stack** on the VPS, after the deploy, in `/srv/tsolve/src`. CD does not start or update these
    services: run the same command again after a change to `compose.monitoring.yml` or `monitoring/`.
 
@@ -583,9 +595,6 @@ replaces it; it needs a DNS record like the other hosts.
    docker compose -f infra/compose.staging.yml -f infra/compose.monitoring.yml \
      --env-file "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" up -d --force-recreate --wait prometheus loki docker-socket-proxy alloy grafana
    ```
-
-   Caddy reads `GRAFANA_BASIC_AUTH_HASH` when it starts: after setting it, recreate it once
-   (`... up -d --no-deps --force-recreate caddy`).
 
 3. **Fire the "Redis unreachable" alert once and restore** (brief Redis outage on staging):
 
@@ -628,6 +637,23 @@ replaces it; it needs a DNS record like the other hosts.
    - Garage: Alloy always scrapes `garage:3903`, so "Garage unreachable" fires as soon as step 2 runs against a Garage
      without that admin API. Run step 2 after the switch in section 14; then `dc stop garage` fires it once.
    - Nightly backup: silent until Task 24 writes `tsolve_backup_last_run_success`.
+   - Workspace jobs waiting: make more than `ALERT_JOBS_WAITING` jobs wait in one Active Workspace (lower it first, as
+     below, if needed); wait `ALERT_JOBS_WAITING_MINUTES` plus one metrics refresh for one firing message; let the jobs
+     drain and wait for the resolved message.
+   - Workspace stale sync: set `ALERT_STALE_SYNC_HOURS` low in `.env`, run `up -d` (step 2), see the firing message;
+     restore the value, run `up -d` again and see the resolved message.
+
+6. **Check the Operator sign-in once** (after step 2; record the results in the PR):
+   - M1: open the dashboard URL for a Workspace (`https://grafana.<base>/d/tenant-load?var-workspace=<site name>`, the
+     Console's link). There is no Grafana login form; Google and TOTP sign-in open
+     "Tenant load" on that Workspace with its data over time, and the profile shows the role Viewer.
+   - M2: an account the consent screen allows but that is not in `PLATFORM_OPERATOR_EMAILS` gets a sign-in error, no
+     dashboard and no Grafana user.
+   - M3: `dc stop keycloak`, open the URL in a private window: sign-in fails, no dashboard. `dc start keycloak`; M1 works
+     again.
+   - M4 (optional): empty `PLATFORM_OPERATOR_EMAILS` and recreate Grafana: M1 is refused and the break-glass steps of
+     `docs/runbooks/grafana-operators.md` still get the admin in. Restore the list and recreate again.
+   - M5: a panel without its series (Jira sync of a Workspace with no Jira) shows "No data".
 
 ## 14. Garage: the one-time switch to `compose.staging.yml` (KAN-249)
 
@@ -702,11 +728,19 @@ arguments on. Run it on the VPS from the repo folder, with the stack up; it uses
 infra/ops/workspace.sh create --site acme --admin-email admin@acme.test --google-domain acme.test --company-name "Acme Ltd"
 infra/ops/workspace.sh suspend --site acme
 infra/ops/workspace.sh reactivate --site acme
+infra/ops/workspace.sh resend-invitation --site acme
 ```
+
+`resend-invitation` queues the first Admin's invitation email again; it is refused once that Admin has signed in.
 
 `create` prints the company's address and queues the invitation email, which the worker sends. Exit code 0 means done,
 1 refused or failed (the output names the rule or the step), 2 wrong usage. The new host also needs a DNS record and an
 entry in `TSOLVE_SITE_HOSTS`, then `dc up -d --no-deps --force-recreate caddy`.
+
+Each command that names a site writes one Operator Audit entry. If the entry cannot be written, the command keeps its
+result but exits 1: the output says the action is not in the Operator Audit, so read it before you run the command
+again. The `ops` profile refuses a command without `TSOLVE_OPS_ACTOR`, which `workspace.sh` sets to the OS user. On the
+VPS that is the shared `deploy` user, so an entry does not name a person (accepted limit).
 
 ### Orphan databases
 
@@ -794,7 +828,7 @@ TSOLVE_COMPOSE_FILE=docker-compose.yml TSOLVE_ENV_FILE=.env infra/ops/workspace.
   --admin-email admin@acme.test --google-domain acme.test --company-name "Acme Ltd"
 ```
 
-`suspend --site acme` and `reactivate --site acme` run the same way. Locally `create` makes no Keycloak Organization:
+`suspend --site acme`, `reactivate --site acme` and `resend-invitation --site acme` run the same way. Locally `create` makes no Keycloak Organization:
 the `ops` container cannot reach Keycloak at `localhost:8180`, so its Keycloak and Google secrets are left empty.
 
 The invitation email is sent by the worker, which runs on the host and needs the file storage:
