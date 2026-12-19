@@ -414,9 +414,9 @@
         "solutions-filter-options": "passing",
         "retrieval-solution-scope": "passing",
         "similar-solutions": "passing",
-        "nearest-jira-tickets": "evaluating"
+        "nearest-jira-tickets": "passing"
       },
-      "lastUpdated": "2026-12-19T21:37:13.081Z",
+      "lastUpdated": "2026-12-19T22:15:42.649Z",
       "branch": "feat/search",
       "repos": [
         "default"
@@ -794,10 +794,10 @@
         "answer-reason": "evaluating",
         "answer-page": "pending",
         "issue-reopen-recorded": "evaluating",
-        "auto-assign-jira-reads": "evaluating",
-        "auto-assign-handover": "evaluating"
+        "auto-assign-jira-reads": "passing",
+        "auto-assign-handover": "passing"
       },
-      "lastUpdated": "2026-12-19T21:37:12.019Z",
+      "lastUpdated": "2026-12-19T22:15:42.207Z",
       "branch": "feat/tracker",
       "repos": [
         "default"

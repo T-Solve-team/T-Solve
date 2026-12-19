@@ -3708,3 +3708,6 @@
 {"ts":"2026-12-19T21:37:10.938Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-19T21:37:12.032Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"7420dd91fe89844542e2c13f0b36b30d787c2c32"}
 {"ts":"2026-12-19T21:37:13.090Z","type":"commit-recorded","module":"search","repo":"default","sha":"7420dd91fe89844542e2c13f0b36b30d787c2c32"}
+{"ts":"2026-12-19T22:15:41.744Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T22:15:42.210Z","type":"feature-status","module":"tracker","feature":"auto-assign-handover","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T22:15:42.652Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":"evaluating","to":"passing"}
