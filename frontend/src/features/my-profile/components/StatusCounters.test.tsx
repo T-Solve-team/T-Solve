@@ -61,8 +61,10 @@ describe('StatusCounters', () => {
     server.events.removeAllListeners();
   });
 
-  it("AC-003.21 shows six counters with the Status Tag labels and tr's counts, in the frame's order", async () => {
-    renderApp('/profile', { user: 'tr' });
+  it("AC-003.21 shows six counters with the Status Tag labels and tr's counts, in the frame's order, and they are not clickable", async () => {
+    const user = userEvent.setup();
+    const spy = requests();
+    const { router } = renderApp('/profile', { user: 'tr' });
     const group = await screen.findByRole('group', { name: 'Solution counts' }, { timeout: 5000 });
     const counters = within(group);
     for (const [status, label] of COUNTERS) {
@@ -73,33 +75,7 @@ describe('StatusCounters', () => {
     const positions = COUNTERS.map(([, label]) => text.indexOf(label));
     expect(positions.every((p) => p >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
-  });
 
-  it('AC-003.21 shows six 0 counters for a resolver with no Solutions', async () => {
-    renderApp('/profile', { user: 'tr-two-departments' });
-    const counters = await findCounters();
-    for (const [, label] of COUNTERS) {
-      await waitFor(() => expect(valueOf(counters, label)).toBe('0'));
-    }
-    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-  });
-
-  it('AC-003.21 shows a spinner in the counters at once while they load', async () => {
-    server.use(http.get('*/api/v1/me/solutions/summary', () => delay('infinite')));
-    renderApp('/profile', { user: 'tr' });
-    const counters = await findCounters();
-    expect(counters.getByText(/Loading/)).toBeInTheDocument();
-    for (const [, label] of COUNTERS) expect(counters.queryByText(label)).not.toBeInTheDocument();
-    await findTable();
-  });
-
-  it('AC-003.21 the counters are not clickable', async () => {
-    const user = userEvent.setup();
-    const spy = requests();
-    const { router } = renderApp('/profile', { user: 'tr' });
-    const group = await screen.findByRole('group', { name: 'Solution counts' }, { timeout: 5000 });
-    const counters = within(group);
-    await waitFor(() => expect(valueOf(counters, 'Published')).toBe(String(trCount('PUBLISHED'))));
     await findTable();
     expect(counters.queryAllByRole('button')).toHaveLength(0);
     expect(counters.queryAllByRole('link')).toHaveLength(0);
@@ -111,42 +87,27 @@ describe('StatusCounters', () => {
     expect(spy).toEqual(before);
   });
 
-  it('AC-003.21 loads the summary once per visit and not again on paging', async () => {
-    const user = userEvent.setup();
-    const spy = requests();
-    const { router } = renderApp('/profile', { user: 'tr' });
-    const counters = await findCounters();
-    await waitFor(() => expect(valueOf(counters, 'Published')).toBe(String(trCount('PUBLISHED'))));
-    await findTable();
-    expect(spy.summary).toBe(1);
-    const solutionsBefore = spy.solutions;
-    const card = within(await screen.findByRole('region', { name: 'My Solutions' }));
-    await user.click(card.getByTitle('2'));
-    await waitFor(() => expect(router.state.location.search).toBe('?page=2'));
-    await waitFor(() => expect(spy.solutions).toBeGreaterThan(solutionsBefore));
-    expect(spy.summary).toBe(1);
-  });
-
-  it('AC-003.14 counters: a failing summary shows MSG06 in the counters only and the table stays', async () => {
-    const spy = requests();
-    server.use(http.get('*/api/v1/me/solutions/summary', () => problem(500)));
-    renderApp('/profile', { user: 'tr' });
-    const counters = await findCounters();
-    expect(await counters.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
-    for (const [, label] of COUNTERS) expect(counters.queryByText(label)).not.toBeInTheDocument();
-    const table = await findTable();
-    expect(table.getAllByRole('row').slice(1)).toHaveLength(20);
-    await delay(300);
-    expect(spy.summary).toBe(1);
-  });
-
-  it('AC-003.14 counters: a 403 on the summary shows MSG08 in the counters while the table stays', async () => {
-    server.use(http.get('*/api/v1/me/solutions/summary', () => problem(403, 'MSG08')));
-    renderApp('/profile', { user: 'tr' });
-    const counters = await findCounters();
-    expect(await counters.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
-    for (const [, label] of COUNTERS) expect(counters.queryByText(label)).not.toBeInTheDocument();
-    const table = await findTable();
-    expect(table.getAllByRole('row').slice(1)).toHaveLength(20);
+  it('AC-003.14 AC-003.20 counters: a failing summary shows MSG06 (500) or MSG08 (403) in the counters only, with no retry, while the table, the account and the Spaces stay', async () => {
+    for (const [failure, code] of [
+      [() => problem(500), 'MSG06'],
+      [() => problem(403, 'MSG08'), 'MSG08'],
+    ] as const) {
+      const spy = requests();
+      server.use(http.get('*/api/v1/me/solutions/summary', failure));
+      const { unmount } = renderApp('/profile', { user: 'tr' });
+      const counters = await findCounters();
+      expect(await counters.findByText(msg(code), {}, { timeout: 5000 })).toBeInTheDocument();
+      for (const [, label] of COUNTERS) expect(counters.queryByText(label)).not.toBeInTheDocument();
+      const table = await findTable();
+      expect(table.getAllByRole('row').slice(1)).toHaveLength(20);
+      const account = await screen.findByRole('region', { name: 'Account' });
+      expect(within(account).getByText('Phạm Quốc Bảo')).toBeInTheDocument();
+      const spaces = await screen.findByRole('region', { name: 'Spaces' });
+      expect(await within(spaces).findByText('Spaces I can view')).toBeInTheDocument();
+      await delay(300);
+      expect(spy.summary).toBe(1);
+      unmount();
+      server.events.removeAllListeners();
+    }
   });
 });

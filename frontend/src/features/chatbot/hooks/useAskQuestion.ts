@@ -13,12 +13,13 @@ export function useAskQuestion() {
     mutation: {
       meta: { handlesOwnErrors: true },
       onSuccess: async (answer, { data: { question } }) => {
-        if (!answer.chatSessionId) return;
-        const key = getGetChatbotConversationQueryKey(answer.chatSessionId);
+        const { chatSessionId } = answer;
+        if (!chatSessionId) return;
+        const key = getGetChatbotConversationQueryKey(chatSessionId);
         await client.cancelQueries({ queryKey: key });
         // Show the confirmed answer immediately, including if the refresh is slow or unavailable.
         client.setQueryData<ChatbotConversation>(key, (current) => ({
-          chatSessionId: answer.chatSessionId ?? '',
+          chatSessionId,
           title: current?.title ?? question,
           startedAt: current?.startedAt ?? new Date().toISOString(),
           turns: [...(current?.turns ?? []), { question, answer, rating: null }],

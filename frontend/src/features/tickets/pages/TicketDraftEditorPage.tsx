@@ -375,9 +375,7 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
         isDanger
         isConfirming={abandon.isPending}
         onConfirm={handleAbandon}
-        onCancel={() => {
-          if (!abandon.isPending) setIsAbandoning(false);
-        }}
+        onCancel={() => setIsAbandoning(false)} // antd ignores Cancel and Escape while isConfirming (confirmLoading)
       />
     </Flex>
   );
@@ -389,17 +387,19 @@ function PreviousVersionReports({ ticketId }: { ticketId: string }) {
     query: { enabled: UUID_PATTERN.test(ticketId) },
   });
 
+  const reports = oldDetail.data?.reports ?? [];
+
   return (
     <SectionCard title="Reports on previous version">
       {oldDetail.isPending ? (
         <LoadingState />
       ) : oldDetail.isError ? (
         <ErrorState error={oldDetail.error} onRetry={() => void oldDetail.refetch()} />
-      ) : (oldDetail.data?.reports ?? []).length === 0 ? (
+      ) : reports.length === 0 ? (
         <EmptyState />
       ) : (
         <Flex vertical gap="small">
-          {(oldDetail.data?.reports ?? []).map((report, index) => (
+          {reports.map((report, index) => (
             <Flex
               key={`${report.reportedAt}-${index}`}
               vertical

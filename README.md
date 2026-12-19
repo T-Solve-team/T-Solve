@@ -107,7 +107,7 @@ Sign-in runs on Keycloak. Besides the DB values, `.env` needs: `REDIS_PASSWORD` 
 `KEYCLOAK_DB_PASSWORD` (password of the Keycloak database user, created by `db-init`), `KEYCLOAK_WEB_CLIENT_SECRET`
 (secret of the Keycloak client `tsolve-web`; Keycloak and the backend read the same value),
 `KEYCLOAK_CONSOLE_CLIENT_SECRET` (secret of the client `tsolve-console` in the realm `tsolve-ops`; never commit a real
-value) and `TSOLVE_LOGIN_ORIGIN` (locally `http://localhost:8180`, the Keycloak origin). At start-up the backend
+value), `GRAFANA_OIDC_CLIENT_SECRET` (client `grafana` of `tsolve-ops`; any value locally) and `TSOLVE_LOGIN_ORIGIN` (locally `http://localhost:8180`, the Keycloak origin). At start-up the backend
 refuses to start when the realm `tsolve-ops` is missing (404) or serves a wrong issuer; an unreachable Keycloak is only
 a warning. The realm file is `infra/keycloak/realm-tsolve-ops.json` (dev/CI values; production values come from the
 deploy runbook). Start the local stack with `docker compose up -d db db-init keycloak fake-google`

@@ -181,21 +181,13 @@ class ProjectSettingsRepositoryIT {
         assertThat(memberRepository.findProject(NULL_DEPT_PROJECT)).hasValueSatisfying(summary -> {
             assertThat(summary.id()).isEqualTo(NULL_DEPT_PROJECT);
             assertThat(summary.jiraProjectKey()).isEqualTo("PSTNUL");
-            assertThat(summary.departmentName()).isNull();
             assertThat(summary.status()).isEqualTo(ProjectStatus.ACTIVE);
         });
 
-        assertThat(linkRepository.findLink("PSTNUL")).hasValueSatisfying(link -> {
-            assertThat(link.projectId()).isEqualTo(NULL_DEPT_PROJECT);
-            assertThat(link.departmentId()).isNull();
-            assertThat(link.departmentName()).isNull();
-        });
-
-        assertThat(linkRepository.allLinks()).anySatisfy(link -> {
-            assertThat(link.projectId()).isEqualTo(NULL_DEPT_PROJECT);
-            assertThat(link.jiraProjectKey()).isEqualTo("PSTNUL");
-            assertThat(link.departmentId()).isNull();
-            assertThat(link.departmentName()).isNull();
+        assertThat(settingsRepository.findDetailByProjectId(NULL_DEPT_PROJECT)).hasValueSatisfying(detail -> {
+            assertThat(detail.jiraProjectKey()).isEqualTo("PSTNUL");
+            assertThat(detail.departmentName()).isNull();
+            assertThat(detail.settings().departmentId()).isNull();
         });
 
         assertThat(linkRepository.readProject(NULL_DEPT_PROJECT)).hasValueSatisfying(project -> {
@@ -215,9 +207,12 @@ class ProjectSettingsRepositoryIT {
         assertThat(memberRepository.findProject(NULL_DEPT_PROJECT)).hasValueSatisfying(summary -> {
             assertThat(summary.id()).isEqualTo(NULL_DEPT_PROJECT);
             assertThat(summary.jiraProjectKey()).isEqualTo("PSTNL2");
-            assertThat(summary.departmentName()).isNull();
-            assertThat(summary.projectManagerName()).isNull();
             assertThat(summary.status()).isEqualTo(ProjectStatus.ACTIVE);
+        });
+
+        assertThat(settingsRepository.findDetailByProjectId(NULL_DEPT_PROJECT)).hasValueSatisfying(detail -> {
+            assertThat(detail.departmentName()).isNull();
+            assertThat(detail.reviewRange()).isEqualTo(5);
         });
 
         assertThat(linkRepository.readProject(NULL_DEPT_PROJECT)).hasValueSatisfying(project -> {

@@ -111,6 +111,17 @@ class TenantJobServiceImplTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Enqueue requires a bound workspace");
         assertThat(storage.getJobStats().getTotal()).isEqualTo(1);
+
+        // One Active Workspace and nothing bound: the job is queued for it, bound only while enqueuing.
+        var single =
+                new FixedWorkerTenantService(Set.of(workspace), Set.of(), new ThreadLocalTenantContext(id -> true));
+        UUID singleJobId = new TenantJobServiceImpl(single, new JobRequestScheduler(storage), handler)
+                .enqueueFromRequest("test-record", recordId);
+        var singleRequest = (TenantJobRequest)
+                storage.getJobById(singleJobId).getJobDetails().getJobParameterValues()[0];
+        assertThat(singleRequest.workspaceId()).isEqualTo(workspace);
+        assertThat(single.currentWorkspaceId()).isEmpty();
+        assertThat(storage.getJobStats().getTotal()).isEqualTo(2);
     }
 
     @Test
@@ -188,9 +199,20 @@ class TenantJobServiceImplTest {
     }
 
     @Test
-    void rejectsDuplicateHandlerTypes() {
-        assertThatThrownBy(() -> new TenantJobRequestHandler(
-                        new TenantExecutionServiceImpl(context), List.of(businessHandler, businessHandler)))
+    void rejectsDuplicateNullAndBlankHandlerTypes() {
+        var execution = new TenantExecutionServiceImpl(context);
+        assertThatThrownBy(() -> new TenantJobRequestHandler(execution, List.of(businessHandler, businessHandler)))
                 .isInstanceOf(IllegalArgumentException.class);
+        for (String type : java.util.Arrays.asList(null, " ")) {
+            var typed = new TenantJobHandler() {
+                public String handlerType() {
+                    return type;
+                }
+
+                public void execute(UUID id) {}
+            };
+            assertThatThrownBy(() -> new TenantJobRequestHandler(execution, List.of(typed)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }

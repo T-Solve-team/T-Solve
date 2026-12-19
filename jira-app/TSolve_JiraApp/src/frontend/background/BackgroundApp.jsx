@@ -74,13 +74,16 @@ export function BackgroundApp() {
         return;
       }
       try {
-        const issue = await readIssue(requestJira, issueKey);
+        // The viewer can comment before the next poll sees T-Solve's Done transition (AC-016.5).
+        // When Jira supplies a status author, that author takes precedence over the event's actor.
+        const issue = await readIssue(requestJira, issueKey, { changelog: true });
         const previous = lastCategory.current;
         lastCategory.current = issue.category;
         if (issue.category !== DONE) {
           asked = false;
         }
-        if (movedIntoDone(previous, issue.category)) {
+        const ownMove = !issue.lastStatusChange || issue.lastStatusChange.accountId === accountId;
+        if (movedIntoDone(previous, issue.category) && ownMove) {
           await offerForm(issue);
         }
       } catch {
