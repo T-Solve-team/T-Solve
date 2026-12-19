@@ -282,7 +282,7 @@ class OllamaHttpTest {
 
     @Test
     @DisplayName("AC-009.8 batches hold at most AI_MAX_CONCURRENT - 1 slots, so another call still gets one")
-    void AC_009_8_batchesLeaveOneSlotForOtherCalls() throws Exception {
+    void AC_009_8_BUG_526_batchesLeaveOneSlotForOtherCalls() throws Exception {
         ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}").withFixedDelay(1500)));
         OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 2, Duration.ofMillis(200));
         CompletableFuture<?> firstBatch =
