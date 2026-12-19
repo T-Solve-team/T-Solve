@@ -8,7 +8,7 @@ Rà 21 spec ngày 15/12, đối chiếu lại với `origin/main` (`164db982`) n
 | Điểm | Trạng thái |
 |---|---|
 | Solution scope PROJECT lọt vào comment tự động và Issue Assist | Đã sửa spec và code trên nhánh `fix/KAN-538-triage-restricted-sources` (triage AC-005.15, AC-009.12; BUG-485, BUG-486). Chưa merge. |
-| A3. Bản Update bị Request Changes không sửa tiếp được | Chốt 18/12: sửa trên web. Spec đã sửa: ticket-repository D56, AC-013.5/6/10/11, mới AC-013.18, AC-013.19; ticket-review AC-010.1 (bản Update không có nút "Update in Jira"). Đã approve 18/12, chưa code (KAN-585). |
+| A3. Bản Update bị Request Changes không sửa tiếp được | Chốt 18/12: sửa trên web. Spec đã sửa: ticket-repository D58, AC-013.5/6/10/11, mới AC-013.18, AC-013.19; ticket-review AC-010.1 (bản Update không có nút "Update in Jira"). Đã approve 18/12, chưa code (KAN-585). |
 | A4. Issue do người đóng trong Jira vẫn bị coi là đang mở | Chốt 18/12 theo đề xuất: tracker phát event cả hai chiều. Spec đã sửa: tracker AC-019.6 (ra khỏi Done luôn phát "issue reopened", `wrongSuggestion = false`), mới AC-019.7 (vào Done luôn phát "issue closed" với `CLOSED_IN_JIRA`, giá trị chỉ dùng trong event, không lưu làm outcome), TR6, TR8, Interface Contracts; triage T5. Đã approve 19/12, commit `9d234b8a` trên nhánh `docs/KAN-587-tracker-done-events` (KAN-587), chưa merge, chưa code. |
 | Mất tín hiệu Knowledge gap khi job chạy lại | Main đã sửa ở #571: embedding và event nằm trong cùng một transaction (triage AC-011.1). |
 

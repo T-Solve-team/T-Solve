@@ -2484,6 +2484,24 @@
 {"ts":"2026-11-27T15:07:10.533Z","type":"feature-status","module":"platform","feature":"startup-migrator","from":"pending","to":"in-progress"}
 {"ts":"2026-11-27T15:07:10.849Z","type":"feature-status","module":"platform","feature":"startup-migrator","from":"in-progress","to":"evaluating"}
 {"ts":"2026-11-27T15:07:11.119Z","type":"feature-status","module":"platform","feature":"startup-migrator","from":"evaluating","to":"passing"}
+{"ts":"2026-11-30T10:47:42.332Z","type":"quick-opened","what":"BUG-252 rename Docker-backed session tests to IT batch 1 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/common/security/SecurityConfigCsrfOrderTest.java","backend/src/test/java/vn/tsolve/common/security/SecurityConfigCsrfOrderIT.java","backend/src/test/java/vn/tsolve/identity/dev/DevSessionWhoAmITest.java","backend/src/test/java/vn/tsolve/identity/dev/DevSessionWhoAmIIT.java"]}
+{"ts":"2026-11-30T10:48:43.574Z","type":"quick-closed","what":"BUG-252 rename Docker-backed session tests to IT batch 1 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/common/security/SecurityConfigCsrfOrderTest.java","backend/src/test/java/vn/tsolve/common/security/SecurityConfigCsrfOrderIT.java","backend/src/test/java/vn/tsolve/identity/dev/DevSessionWhoAmITest.java","backend/src/test/java/vn/tsolve/identity/dev/DevSessionWhoAmIIT.java"]}
+{"ts":"2026-11-30T10:48:51.035Z","type":"quick-opened","what":"BUG-252 rename Docker-backed session tests to IT batch 2 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/jiralink/JiraLinkControllerTest.java","backend/src/test/java/vn/tsolve/identity/jiralink/JiraLinkControllerIT.java","backend/src/test/java/vn/tsolve/identity/jiralink/JiraLinkRequestServiceTest.java","backend/src/test/java/vn/tsolve/identity/jiralink/JiraLinkRequestServiceIT.java","backend/src/test/java/vn/tsolve/identity/jiralink/JiraAccountLinkRepositoryIT.java"]}
+{"ts":"2026-11-30T10:49:46.616Z","type":"quick-closed","what":"BUG-252 rename Docker-backed session tests to IT batch 2 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/jiralink/JiraLinkControllerTest.java","backend/src/test/java/vn/tsolve/identity/jiralink/JiraLinkControllerIT.java","backend/src/test/java/vn/tsolve/identity/jiralink/JiraLinkRequestServiceTest.java","backend/src/test/java/vn/tsolve/identity/jiralink/JiraLinkRequestServiceIT.java","backend/src/test/java/vn/tsolve/identity/jiralink/JiraAccountLinkRepositoryIT.java"]}
+{"ts":"2026-11-30T10:50:04.055Z","type":"quick-opened","what":"BUG-252 rename Docker-backed session tests to IT batch 3 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/LogoutControllerTest.java","backend/src/test/java/vn/tsolve/identity/session/LogoutControllerIT.java","backend/src/test/java/vn/tsolve/identity/session/OperatorSessionTest.java","backend/src/test/java/vn/tsolve/identity/session/OperatorSessionIT.java"]}
+{"ts":"2026-11-30T10:50:55.408Z","type":"quick-closed","what":"BUG-252 rename Docker-backed session tests to IT batch 3 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/LogoutControllerTest.java","backend/src/test/java/vn/tsolve/identity/session/LogoutControllerIT.java","backend/src/test/java/vn/tsolve/identity/session/OperatorSessionTest.java","backend/src/test/java/vn/tsolve/identity/session/OperatorSessionIT.java"]}
+{"ts":"2026-11-30T10:51:13.427Z","type":"quick-opened","what":"BUG-252 rename Docker-backed session tests to IT batch 4 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/RoleChangeTest.java","backend/src/test/java/vn/tsolve/identity/session/RoleChangeIT.java","backend/src/test/java/vn/tsolve/identity/session/SessionAsyncDispatchTest.java","backend/src/test/java/vn/tsolve/identity/session/SessionAsyncDispatchIT.java","backend/src/test/java/vn/tsolve/identity/controller/MyProfileControllerTest.java"]}
+{"ts":"2026-11-30T10:52:11.452Z","type":"quick-closed","what":"BUG-252 rename Docker-backed session tests to IT batch 4 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/RoleChangeTest.java","backend/src/test/java/vn/tsolve/identity/session/RoleChangeIT.java","backend/src/test/java/vn/tsolve/identity/session/SessionAsyncDispatchTest.java","backend/src/test/java/vn/tsolve/identity/session/SessionAsyncDispatchIT.java","backend/src/test/java/vn/tsolve/identity/controller/MyProfileControllerTest.java"]}
+{"ts":"2026-11-30T11:02:24.426Z","type":"quick-opened","what":"BUG-252 rename Docker-backed session tests to IT batch 5 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/SessionRedisDownTest.java","backend/src/test/java/vn/tsolve/identity/session/SessionRedisDownIT.java","backend/src/test/java/vn/tsolve/identity/session/WebSessionFilterTest.java","backend/src/test/java/vn/tsolve/identity/session/WebSessionFilterIT.java"]}
+{"ts":"2026-11-30T11:03:16.674Z","type":"quick-closed","what":"BUG-252 rename Docker-backed session tests to IT batch 5 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/SessionRedisDownTest.java","backend/src/test/java/vn/tsolve/identity/session/SessionRedisDownIT.java","backend/src/test/java/vn/tsolve/identity/session/WebSessionFilterTest.java","backend/src/test/java/vn/tsolve/identity/session/WebSessionFilterIT.java"]}
+{"ts":"2026-11-30T11:04:59.126Z","type":"quick-opened","what":"BUG-252 rename Docker-backed session tests to IT batch 6 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/WorkspaceBindingTest.java","backend/src/test/java/vn/tsolve/identity/session/WorkspaceBindingIT.java","backend/src/test/java/vn/tsolve/identity/signin/OperatorSignInTest.java","backend/src/test/java/vn/tsolve/identity/signin/OperatorSignInIT.java","backend/src/test/java/vn/tsolve/identity/service/impl/MyProfileServiceImplTest.java"]}
+{"ts":"2026-11-30T11:05:51.399Z","type":"quick-closed","what":"BUG-252 rename Docker-backed session tests to IT batch 6 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/WorkspaceBindingTest.java","backend/src/test/java/vn/tsolve/identity/session/WorkspaceBindingIT.java","backend/src/test/java/vn/tsolve/identity/signin/OperatorSignInTest.java","backend/src/test/java/vn/tsolve/identity/signin/OperatorSignInIT.java","backend/src/test/java/vn/tsolve/identity/service/impl/MyProfileServiceImplTest.java"]}
+{"ts":"2026-11-30T11:07:25.742Z","type":"quick-opened","what":"BUG-252 rename Docker-backed session tests to IT batch 7 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/signin/SessionCreationTest.java","backend/src/test/java/vn/tsolve/identity/signin/SessionCreationIT.java","backend/src/test/java/vn/tsolve/identity/signin/SessionReplacedEventTest.java","backend/src/test/java/vn/tsolve/identity/signin/SessionReplacedEventIT.java","docs/bug-log.md"]}
+{"ts":"2026-11-30T11:09:49.470Z","type":"quick-closed","what":"BUG-252 rename Docker-backed session tests to IT batch 7 of 7 (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/signin/SessionCreationTest.java","backend/src/test/java/vn/tsolve/identity/signin/SessionCreationIT.java","backend/src/test/java/vn/tsolve/identity/signin/SessionReplacedEventTest.java","backend/src/test/java/vn/tsolve/identity/signin/SessionReplacedEventIT.java","docs/bug-log.md"]}
+{"ts":"2026-11-30T11:10:21.574Z","type":"quick-opened","what":"BUG-252 rename SessionEndedEventTest to IT, found in review (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/SessionEndedEventTest.java","backend/src/test/java/vn/tsolve/identity/session/SessionEndedEventIT.java","docs/bug-log.md"]}
+{"ts":"2026-11-30T11:18:27.188Z","type":"quick-closed","what":"BUG-252 rename SessionEndedEventTest to IT, found in review (KAN-486)","files":["backend/src/test/java/vn/tsolve/identity/session/SessionEndedEventTest.java","backend/src/test/java/vn/tsolve/identity/session/SessionEndedEventIT.java","docs/bug-log.md"]}
+{"ts":"2026-11-30T02:56:45.990Z","type":"quick-opened","what":"BUG-370 TypedChunker keeps inline Markdown marks (KAN-392)","files":["backend/src/main/java/vn/tsolve/wiki/service/TypedChunker.java","backend/src/test/java/vn/tsolve/wiki/service/TypedChunkerTest.java","docs/bug-log.md"]}
+{"ts":"2026-11-30T04:28:41.943Z","type":"quick-closed","what":"BUG-370 TypedChunker keeps inline Markdown marks (KAN-392)","files":["backend/src/main/java/vn/tsolve/wiki/service/TypedChunker.java","backend/src/test/java/vn/tsolve/wiki/service/TypedChunkerTest.java","docs/bug-log.md"]}
 {"ts":"2026-11-30T04:32:11.290Z","type":"quick-opened","what":"BUG-366 raise poi-ooxml to 5.4 for CVE-2025-31672 (KAN-484)","files":["backend/pom.xml","docs/bug-log.md"]}
 {"ts":"2026-11-30T04:36:14.681Z","type":"quick-closed","what":"BUG-366 raise poi-ooxml to 5.4 for CVE-2025-31672 (KAN-484)","files":["backend/pom.xml","docs/bug-log.md"]}
 {"ts":"2026-11-30T04:44:37.278Z","type":"quick-opened","what":"BUG-366 raise poi-ooxml to 5.4 for CVE-2025-31672 with regression test (KAN-484)","files":["backend/pom.xml","backend/src/test/java/vn/tsolve/wiki/service/TextExtractorTest.java","docs/bug-log.md"]}
@@ -3216,6 +3234,30 @@
 {"ts":"2026-12-11T19:34:48.523Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-bar","from":null,"to":"pending"}
 {"ts":"2026-12-11T19:34:48.816Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-tags","from":null,"to":"pending"}
 {"ts":"2026-12-11T19:34:49.126Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-unopened-warning","from":null,"to":"pending"}
+{"ts":"2026-12-11T20:10:15.458Z","type":"module-status","module":"import-ticket-list","from":"planned","to":"implementing"}
+{"ts":"2026-12-11T20:10:15.770Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-contract","from":"pending","to":"in-progress"}
+{"ts":"2026-12-11T20:33:30.566Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"6431f67a6616e49e21b004c1dab310761aa2003b"}
+{"ts":"2026-12-11T20:33:30.876Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-contract","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T20:34:02.717Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-schema","from":"pending","to":"in-progress"}
+{"ts":"2026-12-11T21:11:38.122Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"41ced022538f598a4b4d3af85faa4db333cce105"}
+{"ts":"2026-12-11T21:11:38.476Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-schema","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-11T21:11:56.782Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"26f4439912f9c04928becfd350b4c661ac8d322a"}
+{"ts":"2026-12-12T16:31:52.542Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-start-stop","from":"pending","to":"in-progress"}
+{"ts":"2026-12-12T16:38:37.655Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"b9033757c1e18f10ee445096211947dc2071e9a2"}
+{"ts":"2026-12-12T21:36:07.422Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-start-stop","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-12T22:15:43.980Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-job","from":"pending","to":"in-progress"}
+{"ts":"2026-12-12T22:54:16.735Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-job","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T12:07:46.436Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"595f7eea2c0b1acfbb0573d1d7192e93907f772a"}
+{"ts":"2026-12-13T12:15:51.153Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-bar","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T14:49:57.214Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"ca2ee9be3df55ff274b914a6b7b64f3062d16dd0"}
+{"ts":"2026-12-13T14:49:57.657Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-bar","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T18:17:39.523Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-tags","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T19:39:09.273Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"576eb37185f8d5ef9e908afc2ac11c45216565dd"}
+{"ts":"2026-12-13T19:39:09.311Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-tags","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-13T19:40:17.626Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-unopened-warning","from":"pending","to":"in-progress"}
+{"ts":"2026-12-13T19:43:45.250Z","type":"spec-approved","module":"import-ticket-list","specHash":"cf0b55919ea3438495968f6386d8eccb89baff4b32ab089987b33293ec3a1818"}
+{"ts":"2026-12-13T20:35:03.168Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"bdca6a7bf9fd8da4ca109899be4bde0691a60ff1"}
+{"ts":"2026-12-13T20:35:03.200Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-unopened-warning","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-13T02:13:18.337Z","type":"feature-status","module":"dashboard-audit","feature":"issue-assist-figures","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-13T02:13:19.260Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-read-model","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-13T02:13:19.913Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-formulas-ui","from":"in-progress","to":"evaluating"}
@@ -3342,6 +3384,39 @@
 {"ts":"2026-12-14T06:04:57.915Z","type":"feature-status","module":"jira-app","feature":"ask-log-modal","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T06:04:58.213Z","type":"feature-status","module":"jira-app","feature":"ask-log-modal","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-14T06:04:58.741Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"6c3c379d0d094ec83504be77528e9466b9d44ae6"}
+{"ts":"2026-12-15T07:26:51.875Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-contract","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T07:26:51.900Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-schema","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T07:26:51.922Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-start-stop","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T07:26:51.944Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-job","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T07:26:51.965Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-tags","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T07:26:51.986Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-unopened-warning","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T07:26:52.009Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-bar","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-15T14:43:28.724Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"6b183ae04c4342630f9365fdbb598a212f488a09"}
+{"ts":"2026-12-15T14:43:28.756Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-bar","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-15T14:51:31.466Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-bar","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T18:40:40.675Z","type":"spec-approved","module":"import-ticket-list","specHash":"b432efbff806ccc7b527ec18387fd89fc66ed304a7164ff2008c73d4e473547e"}
+{"ts":"2026-12-15T18:40:42.407Z","type":"spec-approved","module":"ai","specHash":"d5342a18eba045d8725a0623c5482d59b6bff477c57a8b9fa2151dd6869da528"}
+{"ts":"2026-12-15T18:41:33.732Z","type":"feature-status","module":"import-ticket-list","feature":"csv-optional-sections-tests","from":null,"to":"pending"}
+{"ts":"2026-12-15T18:41:33.758Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-workspace-limit","from":null,"to":"pending"}
+{"ts":"2026-12-15T18:41:33.782Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-replace-incomplete","from":null,"to":"pending"}
+{"ts":"2026-12-15T18:41:33.807Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":null,"to":"pending"}
+{"ts":"2026-12-15T18:41:33.834Z","type":"feature-status","module":"import-ticket-list","feature":"csv-optional-sections-tests","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T18:44:18.817Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"08f6c272a3d3048bdf27db24c657f4ff2fe0b2bd"}
+{"ts":"2026-12-15T18:44:18.843Z","type":"feature-status","module":"import-ticket-list","feature":"csv-optional-sections-tests","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T18:44:18.868Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T18:52:04.703Z","type":"commit-recorded","module":"ai","repo":"default","sha":"8b689209e46d31fe0aab3f23065cd7df830a1006"}
+{"ts":"2026-12-15T18:52:04.729Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T18:52:04.768Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-workspace-limit","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T19:49:44.463Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"9cf30c7bf919a7c37a1c53b4499c6c7dc95f5467"}
+{"ts":"2026-12-15T19:49:44.490Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-workspace-limit","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T19:49:44.515Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-replace-incomplete","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T20:19:51.737Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"1f8bd78092bb138186bc78479ec823e7c0404489"}
+{"ts":"2026-12-15T20:19:51.759Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-replace-incomplete","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T20:35:32.567Z","type":"feature-status","module":"import-ticket-list","feature":"csv-optional-sections-tests","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T20:35:32.589Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-workspace-limit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T20:35:32.613Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-replace-incomplete","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T20:35:32.635Z","type":"feature-status","module":"ai","feature":"batch-permit-wait","from":"evaluating","to":"passing"}
+{"ts":"2026-12-16T03:51:04.086Z","type":"spec-approved","module":"import-ticket-list","specHash":"562c41d632a3d2b5a374d9448ddbe8eab83332a1e775ffa8bcc041a906d4c8aa"}
 {"ts":"2026-12-14T09:58:37.388Z","type":"feature-status","module":"project-integration","feature":"project-sync-metrics","from":null,"to":"pending"}
 {"ts":"2026-12-14T10:37:19.516Z","type":"feature-status","module":"tracker","feature":"issue-answer-storage","from":"pending","to":"in-progress"}
 {"ts":"2026-12-14T10:41:44.266Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"fa7922999cba79489cbba48b9b9bd0aab0e8a746"}
@@ -3463,9 +3538,39 @@
 {"ts":"2026-12-15T16:23:52.010Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"pending","to":"in-progress"}
 {"ts":"2026-12-15T16:23:52.382Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-15T16:23:52.680Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T19:54:53.408Z","type":"spec-approved","module":"ticket-repository","specHash":"e51ac374561cbb886212ce7bf80749e43effa695db18c78e99116e99723a42c9"}
+{"ts":"2026-12-15T20:02:50.763Z","type":"spec-approved","module":"jira-app","specHash":"df8ae63b0bea704e3545972932de1a818e99d20690ad5feabc1c6f0a7c1f67b0"}
+{"ts":"2026-12-15T20:05:41.997Z","type":"feature-status","module":"ticket-repository","feature":"solution-form-scope","from":null,"to":"pending"}
+{"ts":"2026-12-15T20:05:42.292Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope-correction","from":null,"to":"pending"}
+{"ts":"2026-12-15T20:05:42.592Z","type":"feature-status","module":"jira-app","feature":"finish-security-level","from":null,"to":"pending"}
+{"ts":"2026-12-15T20:07:25.897Z","type":"feature-status","module":"ticket-repository","feature":"solution-form-scope","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T02:47:57.036Z","type":"quick-opened","what":"BUG-481: a closing Spring context removes only its own metrics wiring","files":["backend/src/main/java/vn/tsolve/common/tenant/TenantMetrics.java","backend/src/main/java/vn/tsolve/platform/config/TenantMetricsInstaller.java","backend/src/test/java/vn/tsolve/platform/config/TenantMetricsInstallerTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-16T03:44:53.417Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"0dcefb760af3e5de84c6cef0b0f0a4975d1284f3"}
+{"ts":"2026-12-16T03:44:53.693Z","type":"feature-status","module":"ticket-repository","feature":"solution-form-scope","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T03:44:53.976Z","type":"quick-closed","what":"BUG-481: a closing Spring context removes only its own metrics wiring","files":["backend/src/main/java/vn/tsolve/common/tenant/TenantMetrics.java","backend/src/main/java/vn/tsolve/platform/config/TenantMetricsInstaller.java","backend/src/test/java/vn/tsolve/platform/config/TenantMetricsInstallerTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-16T03:46:49.361Z","type":"feature-status","module":"jira-app","feature":"finish-security-level","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T06:24:00.433Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"63cb7d91a54c047dad30422129d53462c0724e77"}
+{"ts":"2026-12-16T06:24:00.960Z","type":"feature-status","module":"jira-app","feature":"finish-security-level","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T06:24:49.226Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope-correction","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T10:33:14.434Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"9b550dee8120be9b6e3e2d43fb220a60c9189573"}
+{"ts":"2026-12-16T10:33:14.954Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope-correction","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T18:43:58.943Z","type":"spec-approved","module":"triage","specHash":"47b43b48a175a183da1cdfb8a91ffaff12b43fe6cca756d34131063b66392013"}
+{"ts":"2026-12-15T18:48:30.598Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":null,"to":"pending"}
+{"ts":"2026-12-15T18:48:30.916Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T18:52:57.151Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T18:53:14.512Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-15T19:25:27.446Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-15T19:25:37.457Z","type":"commit-recorded","module":"triage","repo":"default","sha":"9e21f2c9f5e6feeb2c72761c24d3cb9d59f0ba94"}
+{"ts":"2026-12-16T06:34:46.104Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":null,"to":"pending"}
+{"ts":"2026-12-16T06:34:46.132Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T10:00:28.822Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"6b30d9629b1b63a85673a84d4b0f8e23efc9d03f"}
+{"ts":"2026-12-16T10:00:28.851Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T10:08:21.044Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"evaluating","to":"passing"}
 {"ts":"2026-12-16T02:40:43.495Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":null,"to":"pending"}
 {"ts":"2026-12-16T02:40:44.020Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T02:40:44.528Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T19:24:55.860Z","type":"spec-approved","module":"ticket-repository","specHash":"e27a7d55f603eff2e0d65300ed1d23fee279d8912b2544b632fa3b57cbacb9eb"}
+{"ts":"2026-12-16T19:25:44.612Z","type":"spec-approved","module":"jira-app","specHash":"626ee5b6c9e92d92c552d7efe3d7a2f8ec12b7eed40a84375280431122ae3c67"}
 {"ts":"2026-12-16T11:24:48.181Z","type":"feature-status","module":"dashboard-audit","feature":"outcomes-update-source","from":null,"to":"pending"}
 {"ts":"2026-12-16T11:25:34.749Z","type":"spec-approved","module":"dashboard-audit","specHash":"a06c68da4cc9ef450a5d12022ffcea681ab782f63d9f1883e7ab0415fadf2e60"}
 {"ts":"2026-12-16T11:25:44.618Z","type":"module-status","module":"dashboard-audit","from":"completed","to":"planned"}
@@ -3520,6 +3625,17 @@
 {"ts":"2026-12-17T12:04:24.833Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T12:04:24.884Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T12:04:24.957Z","type":"feature-status","module":"project-integration","feature":"project-settings-tab","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T14:51:37.785Z","type":"feature-status","module":"triage","feature":"knowledge-gap-event","from":"evaluating","to":"passing"}
+{"ts":"2026-12-17T14:51:38.421Z","type":"module-status","module":"triage","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T14:51:39.118Z","type":"module-status","module":"triage","from":"evaluating","to":"completed"}
+{"ts":"2026-12-17T14:56:18.822Z","type":"quick-opened","what":"Fix BUG-513: log the exception class and issue key when suggestion generation fails","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T15:04:21.933Z","type":"quick-closed","what":"Fix BUG-513: log the exception class and issue key when suggestion generation fails","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T16:13:19.028Z","type":"quick-opened","what":"Fix BUG-448: join only the [1]-[99] source markers in a chatbot answer","files":["frontend/src/features/chatbot/components/ChatAnswer.tsx","frontend/src/features/chatbot/pages/KnowledgeChatbotPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-17T16:18:28.132Z","type":"quick-closed","what":"Fix BUG-448: join only the [1]-[99] source markers in a chatbot answer","files":["frontend/src/features/chatbot/components/ChatAnswer.tsx","frontend/src/features/chatbot/pages/KnowledgeChatbotPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-17T15:18:01.582Z","type":"quick-opened","what":"Fix BUG-475: add the SourceTicketAccess bean so Issue Assist shows Ticket sources","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SourceTicketAccessImpl.java","backend/src/test/java/vn/tsolve/triage/service/impl/SourceTicketAccessImplTest.java","backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java","backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T15:28:05.510Z","type":"quick-closed","what":"Fix BUG-475: add the SourceTicketAccess bean so Issue Assist shows Ticket sources","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SourceTicketAccessImpl.java","backend/src/test/java/vn/tsolve/triage/service/impl/SourceTicketAccessImplTest.java","backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java","backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T15:13:32.719Z","type":"quick-opened","what":"Close BUG-246: confirmed fixed by the user (KAN-578)","files":["docs/bug-log.md"]}
+{"ts":"2026-12-17T15:13:57.536Z","type":"quick-closed","what":"Close BUG-246: confirmed fixed by the user (KAN-578)","files":["docs/bug-log.md"]}
 {"ts":"2026-12-17T14:39:24.653Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T14:39:24.877Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-17T14:39:25.143Z","type":"feature-status","module":"platform","feature":"grafana-tenant-dashboard","from":"evaluating","to":"passing"}
@@ -3541,3 +3657,35 @@
 {"ts":"2026-12-17T19:55:18.330Z","type":"feature-status","module":"ticket-review","feature":"update-version-email-no-jira","from":"pending","to":"in-progress"}
 {"ts":"2026-12-17T20:35:03.202Z","type":"commit-recorded","module":"ticket-review","repo":"default","sha":"b68f167ddf4687b2577b00cc39847f94188ed418"}
 {"ts":"2026-12-17T20:35:03.927Z","type":"feature-status","module":"ticket-review","feature":"update-version-email-no-jira","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T17:08:38.994Z","type":"spec-approved","module":"triage","specHash":"4e1325c1279b2c39e0245239a9c5836201c118d4f9beb1dae479b27f6168f338"}
+{"ts":"2026-12-17T17:09:03.573Z","type":"feature-status","module":"triage","feature":"history-project-options","from":null,"to":"pending"}
+{"ts":"2026-12-17T17:09:22.210Z","type":"feature-status","module":"triage","feature":"history-project-options","from":"pending","to":"in-progress"}
+{"ts":"2026-12-17T17:22:16.746Z","type":"feature-status","module":"triage","feature":"history-project-options","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-17T16:37:05.879Z","type":"quick-opened","what":"Fix BUG-511: restore the Project rows that two ITs set INACTIVE","files":["backend/src/test/java/vn/tsolve/analytics/DashboardReadModelIT.java","backend/src/test/java/vn/tsolve/chatbot/issue/IssueTargetRepositoryIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T16:43:29.723Z","type":"quick-closed","what":"Fix BUG-511: restore the Project rows that two ITs set INACTIVE","files":["backend/src/test/java/vn/tsolve/analytics/DashboardReadModelIT.java","backend/src/test/java/vn/tsolve/chatbot/issue/IssueTargetRepositoryIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-17T17:39:27.555Z","type":"module-status","module":"ai","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T17:39:27.931Z","type":"module-status","module":"chatbot","from":"implementing","to":"evaluating"}
+{"ts":"2026-12-17T17:39:31.862Z","type":"module-status","module":"ai","from":"evaluating","to":"completed"}
+{"ts":"2026-12-17T17:39:32.139Z","type":"module-status","module":"chatbot","from":"evaluating","to":"completed"}
+{"ts":"2026-12-19T04:57:11.599Z","type":"spec-approved","module":"platform","specHash":"71f75c8edeca7458c62a8860c47d69a628bbed73ec0a35b7b022a80311213226"}
+{"ts":"2026-12-19T04:09:11.901Z","type":"feature-status","module":"platform-console","feature":"signup-email-code","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T04:41:12.907Z","type":"feature-status","module":"platform-console","feature":"signup-email-code","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T04:41:13.769Z","type":"commit-recorded","module":"platform-console","repo":"default","sha":"ef610502fd65a7e1989c8c846dd2020a5620431f"}
+{"ts":"2026-12-19T03:56:37.343Z","type":"spec-approved","module":"tracker","specHash":"e17508db7eee7df46a32176ce6830a860640ae16c69ae87cee16ca71ecf8f9a2"}
+{"ts":"2026-12-19T04:14:32.197Z","type":"feature-status","module":"tracker","feature":"suggestion-answer","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T04:17:04.839Z","type":"spec-approved","module":"jira-app","specHash":"10e06957535c049bfdc3c5dc599f72cb458d305b83fd36c5e1947e49d2af61c9"}
+{"ts":"2026-12-19T04:17:32.293Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":null,"to":"pending"}
+{"ts":"2026-12-19T04:35:23.241Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T05:53:30.303Z","type":"spec-approved","module":"ai","specHash":"636a9d611738a08a9018159c1909fa5b67a073dcae3748d0b270a04bc30c1b35"}
+{"ts":"2026-12-19T05:54:25.550Z","type":"feature-status","module":"ai","feature":"batch-slot-limit","from":null,"to":"pending"}
+{"ts":"2026-12-19T05:54:25.862Z","type":"module-status","module":"ai","from":"completed","to":"planned"}
+{"ts":"2026-12-19T06:30:57.756Z","type":"module-status","module":"ai","from":"planned","to":"implementing"}
+{"ts":"2026-12-19T06:31:20.759Z","type":"feature-status","module":"ai","feature":"batch-slot-limit","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T06:55:30.507Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T06:55:30.682Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T06:59:28.206Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T14:21:34.956Z","type":"quick-opened","what":"Name the BUG-526 test with its bug id","files":["backend/src/test/java/vn/tsolve/ai/client/OllamaHttpTest.java"]}
+{"ts":"2026-12-19T14:22:10.896Z","type":"quick-closed","what":"Name the BUG-526 test with its bug id","files":["backend/src/test/java/vn/tsolve/ai/client/OllamaHttpTest.java"]}
+{"ts":"2026-12-19T14:41:52.669Z","type":"quick-opened","what":"BUG-527: skip the Automatic comment when a stored ticket source is PROJECT-scope (PR 576 review)","files":["backend/src/main/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImpl.java","backend/src/main/java/vn/tsolve/tracker/repository/SuggestionResultRepository.java","backend/src/test/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImplTest.java","backend/src/test/java/vn/tsolve/tracker/repository/SuggestionResultRepositoryIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-19T14:43:34.437Z","type":"quick-closed","what":"BUG-527: skip the Automatic comment when a stored ticket source is PROJECT-scope (PR 576 review)","files":["backend/src/main/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImpl.java","backend/src/main/java/vn/tsolve/tracker/repository/SuggestionResultRepository.java","backend/src/test/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImplTest.java","backend/src/test/java/vn/tsolve/tracker/repository/SuggestionResultRepositoryIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-19T20:01:27.938Z","type":"spec-approved","module":"ticket-repository","specHash":"b0ddacc074f8a4e741af4a742945c63c89c6bfba8829bacd1e28c11d38654ea3"}

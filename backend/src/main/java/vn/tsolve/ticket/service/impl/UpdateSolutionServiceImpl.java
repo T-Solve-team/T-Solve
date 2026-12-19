@@ -195,7 +195,7 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
 
     /**
      * The new version of a save or submit: only its writer, and only while it is editable — a Draft, or sent back by
-     * Request Changes (AC-013.10, AC-013.11, D56). The row lock makes an expiry wait or win before the status check.
+     * Request Changes (AC-013.10, AC-013.11, D58). The row lock makes an expiry wait or win before the status check.
      */
     private Ticket writableDraft(UUID accountId, UUID draftId) {
         Objects.requireNonNull(accountId, "Verified Account is required");

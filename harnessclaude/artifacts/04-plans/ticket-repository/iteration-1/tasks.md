@@ -1,7 +1,7 @@
 ---
 module: ticket-repository
 date: 2026-11-07
-total_tasks: 38
+total_tasks: 43
 owner: Dev
 ---
 
@@ -748,19 +748,60 @@ tracker publishes the event (tracker TR8; proposed shared change of this pull re
 
 ---
 
+# Solution Form tickets follow the issue's security level (BUG-495, KAN-537, Change 2026-12-16 of the spec)
+
+Design: master design section "Change 2026-12-16" (decisions V1–V5, edge cases W1–W8). Branch
+`fix/KAN-537-jira-app-solution-security-level`. Order: Task 42 → jira-app Task 42 → Task 43.
+
+---
+
+## Task 42: Read an issue's security level; the submission carries the scope
+
+**Story:** STORY-011
+**Feature:** solution-form-scope
+**Description:** The port `IssueSecurityLevels` and its REST client (V1, V2), and `SolutionScope solutionScope` in
+`SolutionFormSubmission`, written by the insert and only narrowed by the resubmit `UPDATE` (V3; AC-011.3, AC-011.7).
+Until jira-app Task 42, `JiraAppSolutionServiceImpl` passes DEPARTMENT, which is today's behaviour.
+**Files:**
+- Create: `T/service/IssueSecurityLevels.java`, `T/client/JiraRestIssueSecurityLevels.java`
+- Modify: `T/dto/SolutionFormSubmission.java`, `T/repository/TicketRepository.java` (`insertSolutionFormTicket`, `resubmitSolutionFormTicket`), `T/service/impl/SolutionFormTicketServiceImpl.java`, `backend/src/main/java/vn/tsolve/jiraapp/service/impl/JiraAppSolutionServiceImpl.java`
+- Test: `TT/client/JiraRestIssueSecurityLevelsTest.java` (level, no level, 401 / 403 / 404 / 429 / 5xx, timeout, no account, body without `fields`, bad key never sent, no token in the log), `TT/assist/SubmittedSolutionScopeIT.java` (AC-011.3 PROJECT and DEPARTMENT stored; AC-011.4 a PROJECT Solution Form ticket is not widened by an approval for the whole company; AC-011.7 narrowed, and W2 never widened), and the callers of the changed signatures: `SolutionFormTicketServiceImplTest`, `SolutionFormTicketIT`, `TicketIdTakenIT`, `NotificationSenderPortsIT`, `JiraAppSolutionServiceImplTest`
+**Dependencies:** Task 34
+**Estimated size:** medium
+
+---
+
+## Task 43: Correct the scope of the stored tickets once
+
+**Story:** STORY-011
+**Feature:** solution-scope-correction
+**Description:** The worker job of V4 and V5: for each active Workspace, the Solution Form and Jira-imported tickets
+whose issue has a security level become PROJECT with every version of their chain (AC-011.8); an unreadable issue is
+listed and left unchanged (AC-011.9); a second run changes nothing more (AC-011.10). Off unless
+`TICKET_SCOPE_CORRECTION_ENABLED=true`. After the deployment: set it for one start of the worker, pass the listed keys
+to the Project Managers, then unset it.
+**Files:**
+- Create: `T/dto/SolutionScopeCorrectionRequest.java`, `T/service/impl/SolutionScopeCorrection.java`, `T/service/impl/SolutionScopeCorrectionHandler.java`, `T/service/impl/SolutionScopeCorrectionRegistration.java`
+- Modify: `T/repository/TicketRepository.java`, `.env.example`
+- Test: `TT/assist/SolutionScopeCorrectionIT.java` (AC-011.8 with W3, W4, W5; AC-011.9 with W6 and the next issue still read; AC-011.10), `TT/service/impl/SolutionScopeCorrectionJobTest.java` (off by default; one job per active Workspace when on; inactive Workspace skipped; the log lists the unreadable keys)
+**Dependencies:** Task 42
+**Estimated size:** medium
+
+---
+
 # Edit and resubmit a new version after Request Changes (KAN-585, Change 2026-12-18 of the spec)
 
-Spec: STORY-013, D56 (open point A3 of `02-discovery/spec-open-points-2026-12-16.vi.md`). Order: Task 42, then Task 43.
+Spec: STORY-013, D58 (open point A3 of `02-discovery/spec-open-points-2026-12-16.vi.md`). Order: Task 44, then Task 45.
 The ticket-review side (no `jiraIssueKey` for a Ticket of source Update) is ticket-review Task 32.
 
 ---
 
-## Task 42: Save and submit a new version in Changes requested
+## Task 44: Save and submit a new version in Changes requested
 
 **Story:** STORY-013
 **Feature:** update-resubmit-api
 **Description:** `UpdateSolutionServiceImpl` accepts save and submit for an "editable new version" (source Update in
-Draft or Changes requested, D56) instead of a Draft only. Save keeps the status (AC-013.5). Submit checks the Solution
+Draft or Changes requested, D58) instead of a Draft only. Save keeps the status (AC-013.5). Submit checks the Solution
 as today, moves Draft or Changes requested to Pending review through the transition step with a new Review Queue entry
 time and due date, and clears the change request comment (AC-013.6). Only the writer (AC-013.10); any other status,
 for example Expired meanwhile, or another source → 409 MSG06 and nothing changes (AC-013.11). The guard and the write
@@ -780,7 +821,7 @@ today (AC-013.17). Test first.
 
 ---
 
-## Task 43: "Edit and resubmit" on Ticket Detail
+## Task 45: "Edit and resubmit" on Ticket Detail
 
 **Story:** STORY-013
 **Feature:** update-resubmit-web
@@ -797,6 +838,6 @@ the detail DTO and the OpenAPI. MSW handlers and a fixture for a version in Chan
   `ticket-data.ts`; if needed `frontend/openapi/tsolve-api.yaml` and the Ticket Detail DTO; generate only:
   `frontend/src/shared/api/generated/**`
 - Test: `ResubmitVersionButton.test.tsx` (AC-013.18), `TicketDraftEditorPage.test.tsx` (AC-013.18, AC-013.19)
-**Dependencies:** Task 42
+**Dependencies:** Task 44
 **Estimated size:** medium
 **Verification:** tests named with the AC ids; the frontend checks of the project rules; `generate:api` with no diff.

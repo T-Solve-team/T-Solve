@@ -490,7 +490,7 @@ feedback; `generate:api` with no diff; `sdd.ts trace ticket-review STORY-009`.
 **Feature:** update-version-email-no-jira
 **Description:** `SolutionNotifier.decided` gives the target no `jiraIssueKey` when the decided Ticket is of source
 Update, so notification AC-005.10 composes its SOLUTION_REJECTED and SOLUTION_CHANGES_REQUESTED email with only "Open
-in T-Solve" (AC-010.1, ticket-repository D56). The source ticket key stays for display. Test first.
+in T-Solve" (AC-010.1, ticket-repository D58). The source ticket key stays for display. Test first.
 **Files:**
 - Modify: `backend/src/main/java/vn/tsolve/ticket/service/impl/SolutionNotifier.java`
 - Test: the `SolutionNotifier` unit test (create it if there is none) — AC-010.1: Solution Form ticket keeps

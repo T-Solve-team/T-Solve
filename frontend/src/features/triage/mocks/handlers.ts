@@ -14,6 +14,7 @@ import {
   type IssueAssistWrongMark,
   type SuggestionResultDetail,
   type SuggestionResultPage,
+  type SuggestionResultProject,
   type SuggestionResultSummary,
   type WrongMarkRequest,
 } from '@/shared/api';
@@ -25,6 +26,7 @@ import {
   MOCK_ISSUE_ASSIST,
   MOCK_SUGGESTION_RESULTS,
   MOCK_WORKSPACE,
+  PROJECTS,
   type MockSuggestionResult,
 } from './data';
 
@@ -179,6 +181,18 @@ export const handlers: HttpHandler[] = [
         totalPages: Math.ceil(rows.length / size),
       },
     });
+  }),
+  http.get('*/api/v1/suggestion-results/projects', async () => {
+    await delay(MOCK_DELAY_MS);
+    const user = await projectManager();
+    if (!isUser(user)) return user;
+    const managed = managedIds(user);
+    // The Jira fixture marks ITNET Removed, but /me still includes its membership (BUG-321).
+    const projects = user.projects
+      .filter(({ projectId }) => managed.has(projectId) && projectId !== PROJECTS.ITNET.projectId)
+      .map(({ projectId, jiraProjectKey }) => ({ projectId, key: jiraProjectKey }))
+      .sort((a, b) => a.key.localeCompare(b.key));
+    return HttpResponse.json<SuggestionResultProject[]>(projects);
   }),
   http.get('*/api/v1/suggestion-results/:issueKey', async ({ params }) => {
     await delay(MOCK_DELAY_MS);

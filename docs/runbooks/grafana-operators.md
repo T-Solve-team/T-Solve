@@ -1,7 +1,7 @@
 # Runbook: Operator sign-in to Grafana
 
-For the Platform Operator on staging. `https://grafana.<domain>` asks for the Caddy basic authentication (user `admin`)
-and then signs in with Google through the Keycloak realm `tsolve-ops` (TOTP included). Only an email of
+For the Platform Operator on staging. `https://grafana.<domain>` signs in with Google through the Keycloak realm
+`tsolve-ops` (TOTP included). Only an email of
 `PLATFORM_OPERATOR_EMAILS` that Keycloak holds as verified gets in, with the role Viewer; every other account is refused.
 The dashboard "Tenant load" (`/d/tenant-load?var-workspace=<site name>`) is what the Console's link opens.
 
@@ -36,7 +36,7 @@ For when `tsolve-ops` sign-in is down, or to manage Grafana users. It brings the
 GRAFANA_DISABLE_LOGIN_FORM=false mon up -d --no-deps --force-recreate --wait grafana
 ```
 
-Open `https://grafana.<domain>`, pass the basic authentication, then sign in with `GRAFANA_ADMIN_USER` and
+Open `https://grafana.<domain>`, then sign in with `GRAFANA_ADMIN_USER` and
 `GRAFANA_ADMIN_PASSWORD`. The password is read on Grafana's first start only; if the `.env` one is refused, set a new one:
 `mon exec grafana grafana cli admin reset-admin-password --password-from-stdin` (type it, then Enter).
 

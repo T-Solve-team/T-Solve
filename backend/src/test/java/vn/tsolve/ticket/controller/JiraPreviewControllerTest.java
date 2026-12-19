@@ -39,6 +39,7 @@ import vn.tsolve.ticket.dto.ImportPreviewResponse;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.exception.SolutionTooLongException;
+import vn.tsolve.ticket.service.AiFillService;
 import vn.tsolve.ticket.service.CsvImportService;
 import vn.tsolve.ticket.service.ImportConfirmService;
 import vn.tsolve.ticket.service.ImportPreviewService;
@@ -61,6 +62,9 @@ class JiraPreviewControllerTest {
 
     @MockBean
     private ImportConfirmService confirms;
+
+    @MockBean
+    private AiFillService aiFills;
 
     @Test
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")

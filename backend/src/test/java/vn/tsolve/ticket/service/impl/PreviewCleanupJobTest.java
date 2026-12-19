@@ -31,6 +31,7 @@ import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
+import vn.tsolve.ticket.service.AiFillService;
 
 @ExtendWith(OutputCaptureExtension.class)
 class PreviewCleanupJobTest {
@@ -39,8 +40,9 @@ class PreviewCleanupJobTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneId.of("Asia/Ho_Chi_Minh"));
 
     private final ImportPreviewRepository previews = mock(ImportPreviewRepository.class);
+    private final AiFillService aiFills = mock(AiFillService.class);
     private final TenantContext tenants = new ThreadLocalTenantContext(id -> true);
-    private final PreviewCleanupJob job = new PreviewCleanupJob(previews, CLOCK, "", emptyProvider(), tenants);
+    private final PreviewCleanupJob job = new PreviewCleanupJob(previews, aiFills, CLOCK, "", emptyProvider(), tenants);
 
     @Test
     void deletesEveryPreviewOlderThanTwentyFourHours_AC_006_1() {
@@ -77,6 +79,22 @@ class PreviewCleanupJobTest {
     }
 
     @Test
+    void endsStuckAiFillRunsInEachActiveWorkspace_AC_018_10() {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
+        when(catalog.findActive()).thenReturn(List.of(active(a), active(b)));
+        List<Optional<UUID>> sweptIn = new ArrayList<>();
+        doAnswer(call -> sweptIn.add(tenants.currentWorkspaceId()))
+                .when(aiFills)
+                .stopStuckRuns();
+
+        new PreviewCleanupJob(previews, aiFills, CLOCK, "", providerWith(catalog), tenants).deleteExpiredPreviews();
+
+        assertThat(sweptIn).containsExactly(Optional.of(a), Optional.of(b));
+    }
+
+    @Test
     void runsDailyAtOneInVietnamByDefault_AC_006_1() {
         assertThat(job.trigger().getExpression()).isEqualTo("0 0 1 * * *");
         assertThat(PreviewCleanupJob.ZONE).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
@@ -84,14 +102,15 @@ class PreviewCleanupJobTest {
 
     @Test
     void takesTheRunTimeFromTheEnvironment_AC_006_1() {
-        PreviewCleanupJob configured = new PreviewCleanupJob(previews, CLOCK, " 30 2 * * * ", emptyProvider(), tenants);
+        PreviewCleanupJob configured =
+                new PreviewCleanupJob(previews, aiFills, CLOCK, " 30 2 * * * ", emptyProvider(), tenants);
 
         assertThat(configured.trigger().getExpression()).isEqualTo("0 30 2 * * *");
     }
 
     @Test
     void refusesToStartWithAnInvalidCronNamingTheVariable_AC_006_1() {
-        assertThatThrownBy(() -> new PreviewCleanupJob(previews, CLOCK, "1am", emptyProvider(), tenants))
+        assertThatThrownBy(() -> new PreviewCleanupJob(previews, aiFills, CLOCK, "1am", emptyProvider(), tenants))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("IMPORT_PREVIEW_CLEANUP_CRON");
     }
@@ -114,7 +133,7 @@ class PreviewCleanupJobTest {
                 .when(previews)
                 .deleteById(3L);
 
-        new PreviewCleanupJob(previews, CLOCK, "", providerWith(catalog), refusingA).deleteExpiredPreviews();
+        new PreviewCleanupJob(previews, aiFills, CLOCK, "", providerWith(catalog), refusingA).deleteExpiredPreviews();
 
         assertThat(searchedIn).containsExactly(Optional.of(b));
         assertThat(deletedIn).containsExactly(Optional.of(b));
@@ -145,7 +164,8 @@ class PreviewCleanupJobTest {
         var failure = new DataAccessResourceFailureException("registry down");
         when(catalog.findActive()).thenThrow(failure);
         ImportPreviewRepository untouched = mock(ImportPreviewRepository.class);
-        PreviewCleanupJob failing = new PreviewCleanupJob(untouched, CLOCK, "", providerWith(catalog), tenants);
+        PreviewCleanupJob failing =
+                new PreviewCleanupJob(untouched, aiFills, CLOCK, "", providerWith(catalog), tenants);
 
         assertThatThrownBy(failing::deleteExpiredPreviews).isSameAs(failure);
         verifyNoInteractions(untouched);

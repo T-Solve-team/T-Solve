@@ -8,6 +8,11 @@
  */
 
 export * from './activateProjectRequest';
+export * from './aiFillState';
+export * from './aiFillStateStatus';
+export * from './aiFinding';
+export * from './aiFindingKind';
+export * from './aiFindingSection';
 export * from './aiReply';
 export * from './aiReviewFinding';
 export * from './aiReviewFindingField';
@@ -111,6 +116,7 @@ export * from './importPreviewRowResponse';
 export * from './importPreviewRowStatus';
 export * from './importPreviewRowSummary';
 export * from './importResultResponse';
+export * from './importRowAiFillStatus';
 export * from './importSource';
 export * from './importType';
 export * from './invitationResent';
@@ -303,10 +309,16 @@ export * from './submitSolutionRequest';
 export * from './submittedTicket';
 export * from './suggestionAccuracy';
 export * from './suggestionAccuracyPointsItem';
+export * from './suggestionAnswerRequest';
+export * from './suggestionAnswerResponse';
+export * from './suggestionAnswerResponseCode';
 export * from './suggestionProject';
+export * from './suggestionQuestion';
+export * from './suggestionQuestionCode';
 export * from './suggestionResultDetail';
 export * from './suggestionResultDetailReporterAnswer';
 export * from './suggestionResultPage';
+export * from './suggestionResultProject';
 export * from './suggestionResultSummary';
 export * from './suggestionResultSummaryReporterAnswer';
 export * from './suggestionWikiSource';

@@ -25,6 +25,7 @@ import vn.tsolve.tracker.service.JiraServiceAccount;
  *
  * <ol>
  *   <li>a row that already has its comment id → nothing (AC-012.4);
+ *   <li>a row with a Ticket source of Solution scope PROJECT → nothing (triage AC-005.15, BUG-527);
  *   <li>{@code tsolve.assist} says {@code commented} → the comment found by its prefix is adopted, nothing else is
  *       stored (AC-016.3, AC-012.5); a read failure throws so the job retries (AC-016.5);
  *   <li>a comment with the prefix posted by an earlier run whose property write failed → adopted (edge row 118);
@@ -88,6 +89,11 @@ public class AutomaticCommentPosterImpl implements AutomaticCommentPoster {
         }
         if (!row.hasSuggestion()) {
             log.info("Automatic comment not posted for {}: no suggestion", issueKey);
+            return;
+        }
+        if (repository.hasProjectScopeSource(suggestionId)) {
+            // Triage AC-005.15: text built from a Solution restricted to its Project is never posted (BUG-527).
+            log.info("Automatic comment not posted for {}: a source is restricted to its Project", issueKey);
             return;
         }
         Optional<JiraAccount> account = serviceAccount.current();

@@ -14,9 +14,14 @@ import vn.tsolve.platform.service.WorkspaceCatalog;
 @Configuration(proxyBeanMethods = false)
 public class TenantMetricsInstaller {
 
+    private final TenantContext tenantContext;
+
+    TenantMetricsInstaller(TenantContext tenantContext) {
+        this.tenantContext = tenantContext;
+    }
+
     @Bean
-    SmartInitializingSingleton tenantMetricsCatalogWiring(
-            TenantContext tenantContext, ObjectProvider<WorkspaceCatalog> catalog) {
+    SmartInitializingSingleton tenantMetricsCatalogWiring(ObjectProvider<WorkspaceCatalog> catalog) {
         return () -> {
             WorkspaceCatalog workspaces = catalog.getIfAvailable();
             if (workspaces != null) {
@@ -28,6 +33,6 @@ public class TenantMetricsInstaller {
 
     @PreDestroy
     void resetMetrics() {
-        TenantMetrics.reset();
+        TenantMetrics.uninstall(tenantContext);
     }
 }

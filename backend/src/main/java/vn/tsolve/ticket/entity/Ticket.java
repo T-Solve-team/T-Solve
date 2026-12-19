@@ -12,11 +12,15 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 import vn.tsolve.common.exception.BusinessRuleException;
 
 /** A resolved issue with its Solution (GBR-33). projectId points at the workspace module's Project. */
+// A write holds only the changed columns, so a request that loaded the row earlier cannot put back an old
+// solution_scope over the correction's PROJECT (AC-011.8, BUG-528).
 @Entity
 @Table(name = "ticket")
+@DynamicUpdate
 public class Ticket {
 
     @Id
@@ -243,7 +247,7 @@ public class Ticket {
 
     /**
      * A new version its writer may still save and submit: source Update, in Draft or sent back by Request Changes
-     * (ticket-repository D56).
+     * (ticket-repository D58).
      */
     public boolean isEditableNewVersion() {
         return source == TicketSource.UPDATE

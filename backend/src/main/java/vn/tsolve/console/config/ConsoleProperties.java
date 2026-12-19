@@ -1,5 +1,6 @@
 package vn.tsolve.console.config;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -26,13 +27,21 @@ public record ConsoleProperties(
         @DefaultValue("100") int heavyJobsWaiting,
         @DefaultValue("30") int refreshSeconds,
         String grafanaTenantDashboardUrl,
-        String prometheusUrl) {
+        String prometheusUrl,
+        String signupTokenSecret,
+        @DefaultValue("3s") Duration signupMxTimeout,
+        @DefaultValue("24h") Duration signupCodeRetention) {
 
     /** The placeholder of {@code GRAFANA_TENANT_DASHBOARD_URL} that the Workspace's site name replaces (AC-007.9). */
     public static final String SITE_NAME_TOKEN = "{siteName}";
 
     public ConsoleProperties {
         signupFreeEmailDomains = signupFreeEmailDomains == null ? List.of() : List.copyOf(signupFreeEmailDomains);
+    }
+
+    @Override
+    public String toString() {
+        return "ConsoleProperties[redacted]";
     }
 
     /** False when the variable is unset or holds no {@code {siteName}}: the Console then shows no link (AC-007.10). */

@@ -1,5 +1,6 @@
 package vn.tsolve.tracker.repository;
 
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,15 @@ import vn.tsolve.tracker.entity.SuggestionResult;
 public interface SuggestionResultRepository extends JpaRepository<SuggestionResult, UUID> {
 
     Optional<SuggestionResult> findByJiraIssueKey(String jiraIssueKey);
+
+    /** Both channels lock the same suggestion before touching either token, after the Jira read. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select r from SuggestionResult r
+             where r.id = :id and r.reporterAnswer is null
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+            """)
+    Optional<SuggestionResult> lockForAnswer(@Param("id") UUID id);
 
     /**
      * Stores what search returned (AC-011.4): the sources, the suggested solution (null when a COMPLEX classification
@@ -45,6 +56,25 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             @Param("complexReason") String complexReason,
             @Param("duplicateIssueKey") String duplicateIssueKey,
             @Param("duplicateSimilarity") BigDecimal duplicateSimilarity);
+
+    /**
+     * True when a Ticket source stored with the suggestion has Solution scope PROJECT (triage AC-005.15). Read at post
+     * time, so a suggestion stored before that filter existed never reaches a public comment (BUG-527). Unreadable
+     * sources count as none.
+     */
+    @Query(value = """
+            select exists (
+                select 1
+                  from suggestion_result r
+                  cross join lateral jsonb_array_elements(case when jsonb_typeof(r.sources_used) = 'array'
+                                                               then r.sources_used
+                                                               else cast('[]' as jsonb) end) s
+                  join ticket t on cast(t.public_id as text) = s ->> 'id'
+                 where r.suggestion_id = :id
+                   and s ->> 'type' = 'TICKET'
+                   and t.solution_scope = 'PROJECT')
+            """, nativeQuery = true)
+    boolean hasProjectScopeSource(@Param("id") UUID id);
 
     /** The sources and suggested solution only, with no classification fields (the shape before TP1). */
     default int fillSuggestion(String jiraIssueKey, String sourcesUsed, String suggestedSolution) {

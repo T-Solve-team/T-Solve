@@ -52,7 +52,7 @@ public class SolutionNotifier {
                             ticket.getId(),
                             ticket.getTicketId(),
                             // A new version is fixed on the web, so its email offers no "Update in Jira" (AC-010.1,
-                            // D56).
+                            // D58).
                             ticket.getSource() == TicketSource.UPDATE ? null : ticket.getTicketId(),
                             ticket.getTitle()),
                     NotificationTexts.fit(decision.getFeedback()),
