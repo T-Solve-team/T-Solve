@@ -3701,3 +3701,10 @@
 {"ts":"2026-12-19T20:57:35.206Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":"pending","to":"in-progress"}
 {"ts":"2026-12-19T20:59:23.757Z","type":"commit-recorded","module":"search","repo":"default","sha":"e91d2f3438eafb274d019efdc74337ceb3e1d764"}
 {"ts":"2026-12-19T21:04:40.780Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"245720be9195b6b26e896e1d15d660977c639cc4"}
+{"ts":"2026-12-19T21:05:22.348Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T21:30:27.608Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-19T21:37:10.012Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-19T21:37:10.481Z","type":"feature-status","module":"tracker","feature":"auto-assign-handover","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T21:37:10.938Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T21:37:12.032Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"7420dd91fe89844542e2c13f0b36b30d787c2c32"}
+{"ts":"2026-12-19T21:37:13.090Z","type":"commit-recorded","module":"search","repo":"default","sha":"7420dd91fe89844542e2c13f0b36b30d787c2c32"}
