@@ -937,8 +937,8 @@
     }
   },
   "search": {
-    "specHash": "12930b7d9ba7acc284b8dafed12f4553f49fd890c62c836272a1675955dd9620",
-    "approvedAt": "2026-12-07T19:18:59.309Z",
+    "specHash": "ecf3dd035137baed5a8793a2ec16c4261cd38d9b17675dff6ef20ce225873b95",
+    "approvedAt": "2026-12-19T20:56:16.379Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1066,7 +1066,12 @@
       "AC-015.3": "IF the embedding fails or times out (), THEN THE service SHALL throw it on and",
       "AC-015.4": "IF  or  is null, THEN THE service SHALL throw  and call",
       "AC-015.5": "THE service SHALL call the embedding outside any database transaction, write no  row and",
-      "AC-015.6": "THE backend SHALL provide the only  bean, so that 's stand-in that returns no"
+      "AC-015.6": "THE backend SHALL provide the only  bean, so that 's stand-in that returns no",
+      "AC-016.1": "WHEN  is called, THE backend SHALL return at most  tickets of the Project whose  is , of source ,  or , with status  or  and a  row whose cosine similarity to  is at least , most similar first, the internal ticket id as the tie-breaker.",
+      "AC-016.2": "THE backend SHALL return each hit as  with the ticket's Ticket ID (, the Jira key) and the similarity only; it SHALL return no title, Solution text, writer or Solution scope.",
+      "AC-016.3": "IF a ticket is of another Project, of another source, in any other status or below , THEN THE backend SHALL leave it out, and SHALL return an empty list when no Project has  .",
+      "AC-016.4": "IF an argument is out of range, THEN THE service SHALL throw  and SHALL run no query ( null,  without 1024 dimensions,  outside 0 to 1, or  below 1).",
+      "AC-016.5": "THE service SHALL take no user argument and SHALL call no , write no  row and log no ticket key or text."
     }
   },
   "dashboard-audit": {
@@ -1187,8 +1192,8 @@
     }
   },
   "tracker": {
-    "specHash": "f2906f19e85fbc6dddcba9b9bb2df496d7b5c53adccf39338178a4e868c52e86",
-    "approvedAt": "2026-12-19T20:36:29.015Z",
+    "specHash": "6be6cac003426510ac10d8d31af4cbb14945f05c95ef5ccce4889d29fbedc5d5",
+    "approvedAt": "2026-12-19T20:57:26.814Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",

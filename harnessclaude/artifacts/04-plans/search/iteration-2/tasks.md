@@ -236,3 +236,24 @@ checks, `EmbeddingText` from `SolutionContent`, embedding outside a transaction,
   (AC-015.1, AC-015.6)
 **Dependencies:** ai's port `SimilarSolutions`, `SimilarSolution`, `SolutionContent` on `main` (ai KAN-501); Task 34
 **Estimated size:** small
+
+---
+
+## Task 38: Nearest Jira tickets of a Project for tracker auto-assign
+
+**Story:** STORY-016
+**Feature:** nearest-jira-tickets
+**Description:** `SolutionRetrieval.nearestJiraTicketsOfProject(projectId, vector, minSimilarity, limit)` returning
+`List<SimilarJiraTicket(issueKey, similarity)>`: a native query on `ticket_embedding` joined to `ticket` and the
+requested `project` (same `public_id` / legacy hex id join as `nearestInProjectDepartment`), `t.source IN
+('JIRA_IMPORT', 'SOLUTION_FORM', 'UPDATE')`, `t.status IN ('PUBLISHED', 'NEEDS_UPDATE')`, similarity ≥ min, ordered
+by distance then `ticket_id`, `LIMIT :limit`. Argument checks reuse `checkedVector` plus the null `projectId` check.
+**Files:**
+- Create: `search/retrieval/dto/SimilarJiraTicket.java`
+- Modify: `search/retrieval/service/SolutionRetrieval.java`, `search/retrieval/service/impl/SolutionRetrievalImpl.java`, `search/retrieval/repository/SolutionRetrievalRepository.java`
+- Test: `test/search/retrieval/service/impl/SolutionRetrievalImplTest.java`, `test/search/retrieval/SolutionRetrievalIT.java` (or the existing retrieval IT)
+**Tests:** AC-016.1 order, limit, Project and source filter; AC-016.2 only key and similarity; AC-016.3 other Project,
+MANUAL/CSV, DRAFT, below min and unknown Project left out; AC-016.4 bad arguments throw before any query; AC-016.5 no
+embedding call, no `search_log`.
+**Dependencies:** none
+**Estimated size:** small
