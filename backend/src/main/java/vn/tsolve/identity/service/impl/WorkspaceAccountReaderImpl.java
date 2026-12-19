@@ -1,8 +1,12 @@
 package vn.tsolve.identity.service.impl;
 
+import java.util.List;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import vn.tsolve.identity.account.AccountRepository;
+import vn.tsolve.identity.account.AccountRoleRepository;
 import vn.tsolve.identity.account.AccountStatus;
 import vn.tsolve.identity.service.WorkspaceAccountReader;
 import vn.tsolve.identity.signin.port.TenantScope;
@@ -12,14 +16,21 @@ public class WorkspaceAccountReaderImpl implements WorkspaceAccountReader {
 
     private final TenantScope tenantScope;
     private final AccountRepository accounts;
+    private final AccountRoleRepository roles;
 
-    public WorkspaceAccountReaderImpl(TenantScope tenantScope, AccountRepository accounts) {
+    public WorkspaceAccountReaderImpl(TenantScope tenantScope, AccountRepository accounts, DataSource dataSource) {
         this.tenantScope = tenantScope;
         this.accounts = accounts;
+        this.roles = new AccountRoleRepository(new JdbcTemplate(dataSource));
     }
 
     @Override
     public long countActiveAccounts(UUID workspaceId) {
         return tenantScope.runIn(workspaceId, () -> accounts.countByStatus(AccountStatus.ACTIVE));
+    }
+
+    @Override
+    public List<String> activeAdminEmails(UUID workspaceId) {
+        return tenantScope.runIn(workspaceId, roles::findActiveAdminEmails);
     }
 }
