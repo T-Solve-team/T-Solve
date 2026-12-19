@@ -12,7 +12,7 @@ iteration: 1
 # Review: wiki — Task 27: Synchronisation job and Sync now
 
 ## Summary
-Attempt 2 reviews the BUG-516 fix `default@871d37d9` (range `7835f4c9~2..871d37d9`) against STORY-009, mainly AC-009.5, AC-009.6 and AC-009.15.
+Attempt 2 reviews the BUG-531 fix `default@871d37d9` (range `7835f4c9~2..871d37d9`) against STORY-009, mainly AC-009.5, AC-009.6 and AC-009.15.
 
 The attempt-1 CRITICAL is resolved:
 - `unlink` now takes the link row (`lockBySpaceId`, PESSIMISTIC_WRITE) before the Space row (`lockActiveSpace`, `FOR UPDATE OF s`).
@@ -46,14 +46,14 @@ The fix adds no new deadlock (lock-order analysis below). Verdict: pass.
 | Criterion | Result | Detail |
 |-----------|--------|--------|
 | Functionality | pass | AC-009.15 holds for an unlink during the read phase and during the write phase. AC-009.5/AC-009.6 are unchanged: reservation and claim are untouched, and `replaceCredential` no longer overwrites `sync_state` |
-| Completeness | pass | Every AC owned by Task 27 has a named test. The new IT names BUG-516 and AC-009.15 |
+| Completeness | pass | Every AC owned by Task 27 has a named test. The new IT names BUG-531 and AC-009.15 |
 | Correctness | pass | Targeted suites green, twice (Test Report). No new deadlock found |
 | Integration | pass | No interface change. One repository method was added (`lockBySpaceId`) |
 
 ## Traceability
 `bun harnessclaude/hooks/sdd.ts trace wiki STORY-009`: 21/22.
 - Every AC owned by Task 27 is covered: AC-009.5 to AC-009.11, AC-009.14, AC-009.15 and AC-009.16.
-- AC-009.15: WikiConfluenceControllerTest, WikiConfluenceServiceImplTest, WikiConfluenceSyncIT (now with `anUnlinkDuringTheWritePhaseLeavesNoPageBehind_BUG_516_AC_009_15`).
+- AC-009.15: WikiConfluenceControllerTest, WikiConfluenceServiceImplTest, WikiConfluenceSyncIT (now with `anUnlinkDuringTheWritePhaseLeavesNoPageBehind_BUG_531_AC_009_15`).
 - AC-009.21 has no test under the module paths. Task 27 does not own it (see Assumptions).
 
 ## Issues
@@ -62,14 +62,14 @@ No blocking issue.
 Informational (does not block):
 1. `backend/src/test/java/vn/tsolve/wiki/WikiConfluenceSyncIT.java:396-402`: the new IT takes about 6 s in both of my runs (5.998 s, 5.94 s). The other tests take about 0.3 s. So the `pg_stat_activity WHERE wait_event_type = 'Lock'` poll most likely never sees the unlink waiting, and the 5 s fallback releases the write phase.
    - The interleaving is still exercised: the write phase holds the link row for those 5 s, so the unlink reaches its lock wait.
-   - The developer reports in BUG-516 that the IT fails with `deadlock detected` on the old code. That is consistent with this, but I did not verify it myself (I may run only the given command).
+   - The developer reports in BUG-531 that the IT fails with `deadlock detected` on the old code. That is consistent with this, but I did not verify it myself (I may run only the given command).
    - Fix: poll `SELECT count(*) FROM pg_locks WHERE NOT granted` (or `pg_blocking_pids`) instead, and fail the test if no waiter appears. The test then proves the overlap, and its cost drops from about 6 s to under 1 s (AGENTS.md §8, keep the CI fast).
 2. `WikiConfluenceSyncJobHandler.java:108`: carried over from attempt 1, issue 2. An exception in the write transaction leaves the link `RUNNING` with no failure recorded until the stale takeover.
 3. Attempt-1 issues 4 to 7 are unchanged: restriction lift not counted, whole space read into memory, binding error names the property, no Active re-check in the job. They remain informational.
 
 ## Previous attempt
 Attempt 1 (fail):
-- Issue 1, CRITICAL, unlink vs write-phase race (AC-009.15): **resolved** by `871d37d9`. The real failure was a deadlock, not leftover pages (BUG-516).
+- Issue 1, CRITICAL, unlink vs write-phase race (AC-009.15): **resolved** by `871d37d9`. The real failure was a deadlock, not leftover pages (BUG-531).
 - Issue 3, `replaceCredential` without a lock: **resolved** by the same commit (`lockBySpaceId`).
 - Issues 2 and 4 to 7, informational: open, listed above.
 
@@ -79,11 +79,11 @@ Attempt 1 (fail):
 - I did not run the IT against the pre-fix code. The claim that it fails there comes from the bug log.
 
 ## Test Report
-See `harnessclaude/artifacts/06-evaluation/wiki/task-27-wiki-confluence-sync-test-report.md` (main session full run at `adcf1a7e`, plus the developer's BUG-516 runs).
+See `harnessclaude/artifacts/06-evaluation/wiki/task-27-wiki-confluence-sync-test-report.md` (main session full run at `adcf1a7e`, plus the developer's BUG-531 runs).
 
 Run by the reviewer at `871d37d9`, twice, with exit code 0 both times:
 `cd backend && mvn -q verify -Dtest=WikiConfluenceServiceImplTest -Dit.test=WikiConfluenceSyncIT`
 - WikiConfluenceServiceImplTest: 21/21 passed.
-- WikiConfluenceSyncIT: 12/12 passed. The BUG-516 test took 5.998 s and 5.94 s.
+- WikiConfluenceSyncIT: 12/12 passed. The BUG-531 test took 5.998 s and 5.94 s.
 
 Not run: the full `mvn verify` (local rule: it runs on CI) and spotless.

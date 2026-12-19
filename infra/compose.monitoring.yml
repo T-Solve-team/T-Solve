@@ -164,6 +164,9 @@ services:
       GF_AUTH_LOGIN_MAXIMUM_LIFETIME_DURATION: 1d
       # false only for break-glass (docs/runbooks/grafana-operators.md)
       GF_AUTH_DISABLE_LOGIN_FORM: ${GRAFANA_DISABLE_LOGIN_FORM:-true}
+      # grafana.<domain> is public: no HTTP basic sign-in, and no unauthenticated /metrics
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_METRICS_ENABLED: "false"
     volumes:
       - ./monitoring/grafana-oauth.sh:/etc/grafana/grafana-oauth.sh:ro
       - ./monitoring/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro

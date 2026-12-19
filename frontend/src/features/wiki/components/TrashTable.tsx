@@ -52,9 +52,7 @@ export function TrashTable({ spaceId, isReadOnly = false }: TrashTableProps) {
           <Button
             disabled={isBusy}
             loading={restore.isPending && restore.variables?.documentId === row.documentId}
-            onClick={() => {
-              if (!isBusy) restore.mutate({ documentId: row.documentId });
-            }}
+            onClick={() => restore.mutate({ documentId: row.documentId })}
           >
             Restore
           </Button>
@@ -98,9 +96,7 @@ export function TrashTable({ spaceId, isReadOnly = false }: TrashTableProps) {
           params={{ title: selected.title }}
           isDanger
           isConfirming={permanent.isPending}
-          onCancel={() => {
-            if (!permanent.isPending) setSelected(null);
-          }}
+          onCancel={() => setSelected(null)}
           onConfirm={() => {
             if (!selected || isBusy) return;
             permanent.mutate(

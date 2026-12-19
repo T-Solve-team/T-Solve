@@ -9,13 +9,13 @@ iteration: 1
 
 # Test report: wiki — Task 28: wiki-confluence-read-only
 
-One full run on `feat/KAN-509-wiki-confluence-source` at `adcf1a7e` (Tasks 24 to 29 committed, before the BUG-516 fix), by the main session.
+One full run on `feat/KAN-509-wiki-confluence-source` at `adcf1a7e` (Tasks 24 to 29 committed, before the BUG-531 fix), by the main session.
 
 | Suite | Result |
 |-------|--------|
 | Backend unit (`mvn verify`, surefire) | 5366 passed, 0 failed |
 | Backend IT (`mvn verify`, failsafe) | 1635/1636 passed; only `HttpMetricsLabelIT.labelsAJiraAppCallWithTheWorkspaceItBinds_BUG_431_AC_016_1` failed, the known flaky BUG-514 (outside wiki) |
-| `mvn spotless:check` | not reached: Maven stopped at the failsafe verify after BUG-514; clean in each task's own run and in the BUG-516 run |
+| `mvn spotless:check` | not reached: Maven stopped at the failsafe verify after BUG-514; clean in each task's own run and in the BUG-531 run |
 | Frontend `format:check`, `lint`, `typecheck` | clean |
 | Frontend `test` | 168 files, 2070/2070 passed |
 | Frontend `build` | OK |

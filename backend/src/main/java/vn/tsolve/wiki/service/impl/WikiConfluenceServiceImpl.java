@@ -131,7 +131,7 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
     public void unlink(UUID userId, UUID spaceId) {
         long space = requireManager(userId, spaceId);
         transaction.executeWithoutResult(status -> {
-            // BUG-516: the link row before the Space row, the order of a sync's write phase (its inserts take the
+            // BUG-531: the link row before the Space row, the order of a sync's write phase (its inserts take the
             // Space row by foreign key), so an unlink waits for that phase instead of deadlocking with it.
             var link = links.lockBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
             access.lockActiveSpace(spaceId).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);

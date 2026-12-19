@@ -14,7 +14,8 @@ type MessageDefinition = {
  *
  * type = how Report3 says it is shown: field (red text under the field or the upload area) · inline (in the
  * page, a table row, a preview row or a chat answer) · toast · confirm (confirm dialog) · tooltip.
- * Left out: the Jira App's messages (tracker panel, tracker comment); the Retired codes (Context "Retired");
+ * Left out: the Jira App's messages (tracker panel, tracker comment) except MSG64, which Ticket Detail shows too
+ * (ticket-repository AC-013.18); the Retired codes (Context "Retired");
  * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG128-MSG132
  * and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
  * never empty); MSG58 and MSG79 (decision D3: the Hand Over popup with MSG_NEW_2 replaces them).
@@ -171,6 +172,11 @@ export const MESSAGES = {
     text: 'Please enter a valid site address, e.g. https://company.atlassian.net.',
   },
   MSG62: { type: 'inline', text: 'Sign in to T-Solve to use the T-Solve panel.' },
+  // Jira App banner reused on the web: Ticket Detail of a new version in Changes requested (ticket-repository AC-013.18).
+  MSG64: {
+    type: 'inline',
+    text: 'Changes requested by {manager_name}: "{comment}". Update the solution and resubmit.',
+  },
   MSG65: { type: 'inline', text: 'Solution submitted – awaiting review.' },
   MSG66: {
     type: 'toast',
@@ -350,6 +356,17 @@ export const MESSAGES = {
   MSG_NEW_4: {
     type: 'inline',
     text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
+  },
+  /** Provisional key (import-ticket-list STORY-019) until System_Messages numbers it: AI drafts nobody opened. */
+  MSG_NEW_IMPORT_1: {
+    type: 'confirm',
+    text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+  },
+  /** Provisional key (import-ticket-list STORY-018) until System_Messages numbers it: one AI fill per Workspace. */
+  MSG_NEW_IMPORT_2: {
+    type: 'toast',
+    level: 'error',
+    text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
   },
   /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
   MSG144: {

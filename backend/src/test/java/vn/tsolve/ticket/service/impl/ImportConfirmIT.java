@@ -19,6 +19,8 @@ import java.util.concurrent.Future;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -164,6 +166,29 @@ class ImportConfirmIT {
                 .isEqualTo("WITHOUT_SOLUTION");
         assertThat(jdbc.queryForObject("select status from import_preview_row where preview_id = ?", String.class, id))
                 .isEqualTo("NEEDS_SOLUTION");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "ticket_id,title,root_cause,resolution_steps\nT-1,Login fails,Bad token,Restart\n",
+                "ticket_id,title,symptoms,root_cause,resolution_steps,workaround,scope\n"
+                        + "T-1,Login fails,,Bad token,Restart,  ,\n"
+            })
+    void storesMissingOrEmptyOptionalSectionsAsNull_AC_001_5_AC_002_2(String csv) {
+        MockMultipartFile file =
+                new MockMultipartFile("file", "tickets.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+        long id = csvImports
+                .upload("pm-a", UUID.fromString("00000000-0000-0000-0000-000000000001"), ImportType.WITH_SOLUTION, file)
+                .previewId();
+
+        confirms.confirm("pm-a", id);
+
+        assertThat(jdbc.queryForMap("select symptoms, root_cause, workaround, scope from ticket"))
+                .containsEntry("symptoms", null)
+                .containsEntry("root_cause", "Bad token")
+                .containsEntry("workaround", null)
+                .containsEntry("scope", null);
     }
 
     private long uploadWithoutSolutions(String... ids) {

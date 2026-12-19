@@ -51,6 +51,7 @@ import vn.tsolve.ticket.entity.PreviewRowStatus;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.exception.ImportFailedException;
 import vn.tsolve.ticket.exception.UploadTooLargeException;
+import vn.tsolve.ticket.service.AiFillService;
 import vn.tsolve.ticket.service.CsvImportService;
 import vn.tsolve.ticket.service.ImportConfirmService;
 import vn.tsolve.ticket.service.ImportPreviewService;
@@ -74,6 +75,9 @@ class ImportControllerTest {
 
     @MockBean
     private ImportConfirmService confirms;
+
+    @MockBean
+    private AiFillService aiFills;
 
     @Test
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
@@ -399,5 +403,38 @@ class ImportControllerTest {
                         .content("{\"rowNumbers\":[1]," + SOLUTION + "}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(previews);
+    }
+
+    @Test
+    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
+    void startsAndStopsAiFillWith202_AC_018_1_AC_018_8() throws Exception {
+        when(aiFills.start("pm@company.vn", 42L)).thenReturn(preview(ImportType.WITHOUT_SOLUTION));
+        when(aiFills.stop("pm@company.vn", 42L)).thenReturn(preview(ImportType.WITHOUT_SOLUTION));
+
+        mvc.perform(post("/api/v1/imports/previews/42/ai-fill").with(csrf()))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.previewId").value(42));
+        mvc.perform(post("/api/v1/imports/previews/42/ai-fill/stop").with(csrf()))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.previewId").value(42));
+    }
+
+    @Test
+    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
+    void aStartThatCannotApplyIs409WithMsg06_AC_018_2() throws Exception {
+        when(aiFills.start("pm@company.vn", 42L)).thenThrow(new BusinessRuleException("MSG06", Map.of()));
+
+        mvc.perform(post("/api/v1/imports/previews/42/ai-fill").with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+    }
+
+    @Test
+    @WithMockUser(username = "staff@company.vn", roles = "STAFF")
+    void aiFillNeedsProjectManagerRole_AC_018_3() throws Exception {
+        mvc.perform(post("/api/v1/imports/previews/42/ai-fill").with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/imports/previews/42/ai-fill/stop").with(csrf()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(aiFills);
     }
 }

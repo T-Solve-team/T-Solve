@@ -31,11 +31,15 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.ticket.csv.RowError;
+import vn.tsolve.ticket.dto.AiFillState;
+import vn.tsolve.ticket.dto.AiFinding;
 import vn.tsolve.ticket.dto.FillSolutionRequest;
 import vn.tsolve.ticket.dto.ImportPreviewResponse;
 import vn.tsolve.ticket.dto.ImportPreviewRowResponse;
 import vn.tsolve.ticket.dto.ImportPreviewRowSummary;
 import vn.tsolve.ticket.dto.MessageRef;
+import vn.tsolve.ticket.entity.AiFillRowStatus;
+import vn.tsolve.ticket.entity.AiFillStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
@@ -453,5 +457,89 @@ class ImportPreviewServiceImplTest {
         assertThat(row.getStatus()).isEqualTo(PreviewRowStatus.VALID);
         assertThat(row.getValues().symptoms()).isEqualTo("New");
         assertThat(row.getValues().workaround()).isNull();
+    }
+
+    private static final AiFinding FINDING = new AiFinding("PASSWORD", "ROOT_CAUSE", "pass•••", null);
+
+    private ImportPreview jiraPreview() {
+        ImportPreview preview = ImportPreview.jira(PM, PROJECT, null, null, false, Instant.EPOCH);
+        ReflectionTestUtils.setField(preview, "id", ID);
+        when(previews.findByIdAndOwner(ID, PM)).thenReturn(Optional.of(preview));
+        when(previews.lockByIdAndOwner(ID, PM)).thenReturn(Optional.of(preview));
+        return preview;
+    }
+
+    private static ImportPreviewRow aiDraftedRow() {
+        ImportPreviewRow row = ImportPreviewRow.jiraIssue(
+                ID,
+                5,
+                new ImportPreviewRow.Values("T-5", "VPN", null, null, null, null, null, null, null, null),
+                null,
+                List.of());
+        row.markDrafting();
+        row.storeAiDraft(new ImportPreviewRow.Sections(null, "a", "b", null, null), List.of(FINDING), false);
+        return row;
+    }
+
+    @Test
+    void thePreviewHoldsItsAiFill_AC_018_14() {
+        when(rows.findByIdPreviewIdOrderByIdRowNo(eq(ID), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(aiDraftedRow())));
+        ImportPreview preview = jiraPreview();
+
+        assertThat(service.preview(PM, ID).aiFill()).isNull();
+
+        preview.startAiFill(UUID.randomUUID(), 7);
+        preview.aiFillRowDone(Instant.EPOCH);
+        when(rows.countAiDraftedNotOpened(ID)).thenReturn(1L);
+        when(rows.countAiFillEligible(ID)).thenReturn(3L);
+
+        ImportPreviewResponse response = service.preview(PM, ID);
+
+        assertThat(response.aiFill()).isEqualTo(new AiFillState(AiFillStatus.RUNNING, 1, 7));
+        assertThat(response.aiDraftedNotOpenedCount()).isEqualTo(1);
+        assertThat(response.aiFillEligibleCount()).isEqualTo(3);
+        ImportPreviewRowSummary row = response.rows().getContent().get(0);
+        assertThat(row.aiFillStatus()).isNull();
+        assertThat(row.aiDrafted()).isTrue();
+        assertThat(row.opened()).isFalse();
+        assertThat(row.findingCount()).isEqualTo(1);
+    }
+
+    @Test
+    void openingARowMarksItOpenedAndShowsItsFindings_AC_018_13_AC_018_14() {
+        jiraPreview();
+        ImportPreviewRow drafted = aiDraftedRow();
+        when(rows.findById(new ImportPreviewRow.Id(ID, 5))).thenReturn(Optional.of(drafted));
+
+        ImportPreviewRowResponse response = service.row(PM, ID, 5);
+
+        assertThat(drafted.isOpened()).isTrue();
+        assertThat(response.opened()).isTrue();
+        assertThat(response.aiDrafted()).isTrue();
+        assertThat(response.findings()).containsExactly(FINDING);
+        assertThat(response.findingCount()).isEqualTo(1);
+        assertThat(response.aiChecked()).isFalse();
+    }
+
+    @Test
+    void aRowWithoutAnAiDraftHasNoAiMarks_AC_018_14() {
+        jiraPreview();
+        ImportPreviewRow failed = ImportPreviewRow.jiraIssue(
+                ID,
+                6,
+                new ImportPreviewRow.Values("T-6", "VPN", null, null, null, null, null, null, null, null),
+                null,
+                List.of());
+        failed.markAiFailed();
+        when(rows.findById(new ImportPreviewRow.Id(ID, 6))).thenReturn(Optional.of(failed));
+
+        ImportPreviewRowResponse response = service.row(PM, ID, 6);
+
+        assertThat(response.aiFillStatus()).isEqualTo(AiFillRowStatus.FAILED);
+        assertThat(response.aiDrafted()).isFalse();
+        assertThat(response.opened()).isFalse();
+        assertThat(response.findings()).isEmpty();
+        assertThat(response.aiChecked()).isNull();
     }
 }

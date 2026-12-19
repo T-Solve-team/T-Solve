@@ -23,7 +23,7 @@ public interface SpaceConfluenceLinkRepository extends JpaRepository<SpaceConflu
     @Query("select l from SpaceConfluenceLink l where l.id = :id")
     Optional<SpaceConfluenceLink> lockById(@Param("id") UUID id);
 
-    /** BUG-516: unlink and a credential change take the row the synchronisation writes under. */
+    /** BUG-531: unlink and a credential change take the row the synchronisation writes under. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select l from SpaceConfluenceLink l where l.spaceId = :spaceId")
     Optional<SpaceConfluenceLink> lockBySpaceId(@Param("spaceId") long spaceId);

@@ -806,7 +806,7 @@ compose.host-dev.yml                    loopback ports for a backend run on the 
 | `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL` | `ai`; local `ollama-pull` | none |
 | `CLOUDFLARE_API_TOKEN`, `STAGING_BASIC_AUTH_HASH` | edge Caddy (server `.env` only); the smoke test's plaintext credential is a repository secret of `cd-staging.yml`, not a variable | none |
 | `RESTIC_PASSWORD`, `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY`, `BACKUP_R2_SECRET_KEY` | `backup-db.sh` (server `.env` only; Task 24) | none |
-| `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_BASIC_AUTH_HASH`, `GRAFANA_ALERT_WEBHOOK_URL` | monitoring stack, edge Caddy (Task 25) | none |
+| `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_ALERT_WEBHOOK_URL` | monitoring stack (Task 25) | none |
 | `SERVER_PORT`, `CORS_ALLOWED_ORIGINS` | backend (existing) | as today |
 
 `FILE_STORAGE_ROOT`, `TSOLVE_DATABASES` and the per-database `<DB>_APP_PASSWORD` of the pool model are removed.
@@ -1073,6 +1073,9 @@ the sites.
 Changeset `C003`: `company_name` (backfilled with `site_name`, then `NOT NULL`, 1–200 characters after trimming),
 `first_admin_account_id UUID NULL`, unique index on `google_domain`. `WorkspaceSummary(…, companyName, …)`.
 `findAll()` orders by `lower(company_name)`, then site name; `countByStatus()` always returns both statuses.
+Every lookup and list projects `status` and `version` in the same query (AC-004.17). The last component of
+`WorkspaceSummary` is `int version`. A separate query could pair an older status with a newer version during a
+concurrent action, defeating the stale request check in Console Task 6 (KAN-551, AC-008.6).
 
 ### Provisioning (Tasks 7a, 7b, 9, 12; AC-013.1, .13, .19, .21, .25, .26, AC-001.35)
 
@@ -1140,8 +1143,8 @@ Workspace id as a field (`TenantJobRequest`, `ReviewExpiryJobRequest`, …), so 
 Prometheus scrapes `backend:8080` and `worker:8080` `/actuator/prometheus` every 15 seconds on the stack network.
 "Service down" alerts for the backend web process, the worker, PostgreSQL (Alloy's postgres exporter `pg_up`) and
 Keycloak (its health endpoint through Alloy's blackbox probe) after 2 minutes. Each alert condition is a recording
-rule with a `promtool` unit test; Grafana-managed alerts fire on the recorded series (D7). `grafana.<base>` keeps the
-Caddy basic authentication until Task 33 (D5).
+rule with a `promtool` unit test; Grafana-managed alerts fire on the recorded series (D7). `grafana.<base>` has no
+Caddy basic authentication (removed by KAN-584 after Task 33, D5).
 
 ### Grafana (Task 33; AC-016.9 – AC-016.11)
 
@@ -1158,8 +1161,9 @@ Caddy basic authentication until Task 33 (D5).
   `role_attribute_path` from `PLATFORM_OPERATOR_EMAILS` at container start (`contains([...], email) && 'Viewer'`),
   with `role_attribute_strict = true` and `email_verified` required, so any other email gets no role and is refused;
   anonymous access off; login form off (`GRAFANA_DISABLE_LOGIN_FORM`, default true). The Caddy basic authentication
-  stays in this task; a follow-up PR removes it after the sign-in is seen working on staging (D5). The Grafana admin
-  account stays for break-glass on the server only.
+  is removed (KAN-584, after the sign-in was seen working on staging, D5); Grafana accepts no HTTP basic
+  authentication, Caddy strips `Authorization`, and `/metrics` is off. The Grafana admin account stays for break-glass,
+  through the login form that is turned on from the server.
 
 ### Tenant alerts (Task 34; AC-016.12 – AC-016.14)
 
@@ -1204,7 +1208,7 @@ leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says
 | D2 | Jobs per Workspace counted from `jobrunr_jobs` by the Workspace id in `jobAsJson` | `worker` labels each job with its Workspace on enqueue | User, 06/12 (2A): no change in the modules that queue jobs |
 | D3 | The Registry user gets `pg_read_all_stats` and reads `pg_database_size` | The owner (migration) connection | User, 06/12 (3A); the user stays neither superuser nor `BYPASSRLS` |
 | D4 | Restore: the shell runs `restic`, `pg_restore`, the bucket copy; the `ops` profile runs the checks, the migration and the audit entries | All in Java with a PostgreSQL client in the backend image | User, 06/12 (4A) |
-| D5 | Grafana keeps the Caddy basic authentication from Task 25 until Task 33 replaces it | Grafana not public until Task 33 | User, 06/12 (5A) |
+| D5 | Grafana keeps the Caddy basic authentication from Task 25 until Task 33's sign-in replaces it (done: KAN-584) | Grafana not public until Task 33 | User, 06/12 (5A) |
 | D6 | The `grafana` client of `realm-tsolve-ops.json` already exists (#434); Task 33 changes no realm file | An `identity` task | User, 06/12 (6A) |
 | D7 | Alert conditions are recording rules tested with `promtool test rules`; Grafana alerts fire on them | Grafana alerts only, checked by one live fire | User, 06/12 (7A), with one live fire per alert on staging as the final check |
 | D8 | WP-11 tasks in `iteration-2/tasks.md`, numbered from 27 | A new `iteration-3/` folder | User, 06/12 (8A) |

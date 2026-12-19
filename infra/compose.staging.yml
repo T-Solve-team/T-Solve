@@ -28,7 +28,6 @@ x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
   POSTGRES_PASSWORD: ""
   KEYCLOAK_DB_PASSWORD: ""
   GRAFANA_ADMIN_PASSWORD: ""
-  GRAFANA_BASIC_AUTH_HASH: ""
   GRAFANA_ALERT_WEBHOOK_URL: ""
   GRAFANA_OIDC_CLIENT_SECRET: ""
   GARAGE_RPC_SECRET: ""
@@ -56,8 +55,6 @@ services:
       TSOLVE_DOMAIN: ${TSOLVE_DOMAIN:?set TSOLVE_DOMAIN in the env file}
       TSOLVE_SITE_HOSTS: ${TSOLVE_SITE_HOSTS:?set TSOLVE_SITE_HOSTS in the env file}
       ACME_EMAIL: ${ACME_EMAIL:-}
-      # Empty would make Caddy's basic_auth invalid, so an unset hash falls back to a base64 value no password matches
-      GRAFANA_BASIC_AUTH_HASH: ${GRAFANA_BASIC_AUTH_HASH:-bm8gcGFzc3dvcmQgbWF0Y2hlcyB0aGlzIHZhbHVl}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

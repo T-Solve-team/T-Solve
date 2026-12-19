@@ -17,10 +17,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -73,6 +75,9 @@ class KnowledgeGapCloseTest {
     private static final UUID HIDDEN_LINK_ID = UUID.fromString("13000000-0000-0000-0000-000000000032");
     private static final UUID EXISTING_LINK_ID = UUID.fromString("13000000-0000-0000-0000-000000000033");
 
+    private static final ProjectMembership PM_OF_DEPT_A =
+            new ProjectMembership(UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER);
+
     private KnowledgeGapTopicRepository topics;
     private ProjectMembershipLookup membershipLookup;
     private GapSolutionLinks solutionLinksPort;
@@ -94,169 +99,115 @@ class KnowledgeGapCloseTest {
         scopeResolver = new GapScopeResolver(membershipLookup);
     }
 
-    @Test
-    void closesOpenTopicWithSolutionLinkByAssigneeAndKeepsAssignmentAndSignals_AC_005_1_AC_005_2() {
-        TSolveUser resolver = user(Role.TICKET_RESOLVER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", CALLER_ID, DUE_DATE);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("closers")
+    void closesOpenTopicWithSolutionOrWikiLinkAndKeepsAssignmentAndSignals_AC_005_1_AC_005_2(
+            String label,
+            Role role,
+            List<ProjectMembership> memberships,
+            UUID departmentId,
+            UUID assigneeId,
+            LocalDate dueDate,
+            GapLinkType linkType,
+            UUID linkId,
+            String linkTitle) {
+        TSolveUser caller = user(role);
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(memberships);
+        KnowledgeGapTopic topic = openTopic(TOPIC_ID, departmentId, "VPN handshake timeout", assigneeId, dueDate);
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(solutionLinksPort.solution(CALLER_ID, SOLUTION_ID)).thenReturn(Optional.of("VPN Fix Runbook"));
-
+        when(solutionLinksPort.solution(CALLER_ID, SOLUTION_ID)).thenReturn(Optional.of(linkTitle));
+        when(wikiLinksPort.wikiPage(CALLER_ID, WIKI_ID)).thenReturn(Optional.of(linkTitle));
         KnowledgeGapDetailResponse expected = closedDetailOf(
                 TOPIC_ID,
                 "VPN handshake timeout",
-                new GapDepartmentResponse(DEPT_A, "IT Support"),
-                new GapPersonResponse(CALLER_ID, "Caller"),
-                DUE_DATE,
+                departmentId == null ? null : new GapDepartmentResponse(departmentId, "IT Support"),
+                assigneeId == null ? null : new GapPersonResponse(assigneeId, "Assignee"),
+                dueDate,
                 "Caller",
-                new KnowledgeGapLinkResponse(GapLinkType.SOLUTION, SOLUTION_ID, "VPN Fix Runbook"));
-        when(queryService.detail(resolver, TOPIC_ID.toString())).thenReturn(expected);
+                new KnowledgeGapLinkResponse(linkType, linkId, linkTitle));
+        when(queryService.detail(caller, TOPIC_ID.toString())).thenReturn(expected);
 
         KnowledgeGapDetailResponse actual = commandService(CLOSED_AT)
-                .close(resolver, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, SOLUTION_ID));
+                .close(caller, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(linkType, linkId));
 
         assertThat(actual).isEqualTo(expected);
         assertThat(topic.getStatus()).isEqualTo(GapStatus.CLOSED);
         assertThat(topic.getClosedAt()).isEqualTo(CLOSED_AT);
         assertThat(topic.getClosedBy()).isEqualTo(CALLER_ID);
-        assertThat(topic.getLinkType()).isEqualTo(GapLinkType.SOLUTION);
-        assertThat(topic.getLinkId()).isEqualTo(SOLUTION_ID);
-        assertThat(topic.getLinkTitle()).isEqualTo("VPN Fix Runbook");
+        assertThat(topic.getLinkType()).isEqualTo(linkType);
+        assertThat(topic.getLinkId()).isEqualTo(linkId);
+        assertThat(topic.getLinkTitle()).isEqualTo(linkTitle);
 
         // AC-005.2: assignee, due date, assignment metadata and signal metadata stay intact.
-        assertThat(topic.getAssigneeId()).isEqualTo(CALLER_ID);
-        assertThat(topic.getDueDate()).isEqualTo(DUE_DATE);
-        assertThat(topic.getAssignedBy()).isEqualTo(ASSIGNER_ID);
-        assertThat(topic.getAssignedAt()).isEqualTo(ASSIGNED_AT);
+        assertThat(topic.getAssigneeId()).isEqualTo(assigneeId);
+        assertThat(topic.getDueDate()).isEqualTo(dueDate);
+        assertThat(topic.getAssignedBy()).isEqualTo(assigneeId != null ? ASSIGNER_ID : null);
+        assertThat(topic.getAssignedAt()).isEqualTo(assigneeId != null ? ASSIGNED_AT : null);
         assertThat(topic.getSignalCount()).isEqualTo(5);
         assertThat(topic.getLastSignalAt()).isEqualTo(LAST_SIGNAL_AT);
 
         verify(topics).findByIdForUpdate(TOPIC_ID);
-        verify(solutionLinksPort).solution(CALLER_ID, SOLUTION_ID);
         verify(topics).save(topic);
-        verify(queryService).detail(resolver, TOPIC_ID.toString());
-        verifyNoInteractions(wikiLinksPort, events);
+        verify(queryService).detail(caller, TOPIC_ID.toString());
+        if (linkType == GapLinkType.SOLUTION) {
+            verify(solutionLinksPort).solution(CALLER_ID, SOLUTION_ID);
+            verifyNoInteractions(wikiLinksPort);
+        } else {
+            verify(wikiLinksPort).wikiPage(CALLER_ID, WIKI_ID);
+            verifyNoInteractions(solutionLinksPort);
+        }
+        verifyNoInteractions(events);
     }
 
-    @Test
-    void closesOpenTopicWithWikiPageLinkByProjectManagerAndKnowledgeManager_AC_005_1_AC_005_2() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        KnowledgeGapTopic deptTopic = openTopic(TOPIC_ID, DEPT_A, "SSO login error", OTHER_USER_ID, DUE_DATE);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(deptTopic));
-        when(wikiLinksPort.wikiPage(CALLER_ID, WIKI_ID)).thenReturn(Optional.of("SSO Login Guide"));
-
-        KnowledgeGapDetailResponse expectedPm = closedDetailOf(
-                TOPIC_ID,
-                "SSO login error",
-                new GapDepartmentResponse(DEPT_A, "IT Support"),
-                new GapPersonResponse(OTHER_USER_ID, "Other Assignee"),
-                DUE_DATE,
-                "Caller",
-                new KnowledgeGapLinkResponse(GapLinkType.WIKI_PAGE, WIKI_ID, "SSO Login Guide"));
-        when(queryService.detail(pm, TOPIC_ID.toString())).thenReturn(expectedPm);
-
-        assertThat(commandService(CLOSED_AT)
-                        .close(pm, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(GapLinkType.WIKI_PAGE, WIKI_ID)))
-                .isEqualTo(expectedPm);
-        assertThat(deptTopic.getStatus()).isEqualTo(GapStatus.CLOSED);
-        assertThat(deptTopic.getClosedBy()).isEqualTo(CALLER_ID);
-        assertThat(deptTopic.getLinkType()).isEqualTo(GapLinkType.WIKI_PAGE);
-        assertThat(deptTopic.getLinkId()).isEqualTo(WIKI_ID);
-        assertThat(deptTopic.getLinkTitle()).isEqualTo("SSO Login Guide");
-        assertThat(deptTopic.getAssigneeId()).isEqualTo(OTHER_USER_ID);
-        assertThat(deptTopic.getDueDate()).isEqualTo(DUE_DATE);
-
-        // Knowledge Manager closes an unassigned No Department topic with a Wiki page.
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("incompleteRequests")
+    void rejectsMissingLinkTypeOrLinkIdWith400Msg01BeforeLoadingTopic_Edge25_AC_005_3(
+            String label, CloseKnowledgeGapRequest request, String expectedField) {
         TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-        KnowledgeGapTopic noDeptTopic = openTopic(TOPIC_ID, null, "Office badge reset", null, null);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(noDeptTopic));
-        KnowledgeGapDetailResponse expectedKm = closedDetailOf(
-                TOPIC_ID,
-                "Office badge reset",
-                null,
-                null,
-                null,
-                "Caller",
-                new KnowledgeGapLinkResponse(GapLinkType.WIKI_PAGE, WIKI_ID, "SSO Login Guide"));
-        when(queryService.detail(km, TOPIC_ID.toString())).thenReturn(expectedKm);
 
-        assertThat(commandService(CLOSED_AT)
-                        .close(km, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(GapLinkType.WIKI_PAGE, WIKI_ID)))
-                .isEqualTo(expectedKm);
-        assertThat(noDeptTopic.getStatus()).isEqualTo(GapStatus.CLOSED);
-        assertThat(noDeptTopic.getAssigneeId()).isNull();
-        assertThat(noDeptTopic.getDueDate()).isNull();
-
-        verifyNoInteractions(solutionLinksPort, events);
-    }
-
-    @Test
-    void rejectsMissingLinkTypeOrLinkIdWith400Msg01BeforeLoadingTopic_Edge25_AC_005_3() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        KnowledgeGapCommandServiceImpl svc = commandService(CLOSED_AT);
-
-        assertThatThrownBy(() -> svc.close(km, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(null, SOLUTION_ID)))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error -> {
-                    MessageCodeException coded = (MessageCodeException) error;
-                    assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(coded.getCode()).isEqualTo("MSG01");
-                    assertThat(coded.getField()).isEqualTo("linkType");
-                    assertThat(coded.getParams()).containsEntry("field_name", "linkType");
-                });
-
-        assertThatThrownBy(() ->
-                        svc.close(km, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, null)))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error -> {
-                    MessageCodeException coded = (MessageCodeException) error;
-                    assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(coded.getCode()).isEqualTo("MSG01");
-                    assertThat(coded.getField()).isEqualTo("linkId");
-                    assertThat(coded.getParams()).containsEntry("field_name", "linkId");
-                });
-
-        assertThatThrownBy(() -> svc.close(km, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(null, null)))
-                .isInstanceOf(InvalidFieldsException.class)
-                .satisfies(error -> {
-                    InvalidFieldsException invalid = (InvalidFieldsException) error;
-                    assertThat(invalid.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(invalid.getCode()).isEqualTo("MSG01");
-                    assertThat(invalid.getErrors()).hasSize(2);
-                });
-
-        assertThatThrownBy(() -> svc.close(km, TOPIC_ID.toString(), null))
-                .isInstanceOf(InvalidFieldsException.class)
-                .satisfies(error -> {
-                    InvalidFieldsException invalid = (InvalidFieldsException) error;
-                    assertThat(invalid.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(invalid.getCode()).isEqualTo("MSG01");
-                    assertThat(invalid.getErrors()).hasSize(2);
-                });
+        if (expectedField == null) {
+            assertThatThrownBy(() -> commandService(CLOSED_AT).close(km, TOPIC_ID.toString(), request))
+                    .isInstanceOf(InvalidFieldsException.class)
+                    .satisfies(error -> {
+                        InvalidFieldsException invalid = (InvalidFieldsException) error;
+                        assertThat(invalid.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(invalid.getCode()).isEqualTo("MSG01");
+                        assertThat(invalid.getErrors()).hasSize(2);
+                    });
+        } else {
+            assertThatThrownBy(() -> commandService(CLOSED_AT).close(km, TOPIC_ID.toString(), request))
+                    .isInstanceOf(MessageCodeException.class)
+                    .satisfies(error -> {
+                        MessageCodeException coded = (MessageCodeException) error;
+                        assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(coded.getCode()).isEqualTo("MSG01");
+                        assertThat(coded.getField()).isEqualTo(expectedField);
+                        assertThat(coded.getParams()).containsEntry("field_name", expectedField);
+                    });
+        }
 
         verifyNoInteractions(topics, membershipLookup, solutionLinksPort, wikiLinksPort, queryService, events);
     }
 
-    @Test
-    void rejectsUnopenableSolutionLinkWith400MsgNewKg3WithoutReturningHiddenTitle_Edge23_AC_005_3() {
-        TSolveUser resolver = user(Role.TICKET_RESOLVER);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unopenableLinks")
+    void rejectsUnopenableLinkOrMissingLinkPortWith400MsgNewKg3WithoutReturningHiddenTitle_Edge23_AC_005_3(
+            String label, GapLinkType linkType, boolean portRegistered) {
+        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
         when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
 
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", CALLER_ID, DUE_DATE);
+        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", null, null);
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
         when(solutionLinksPort.solution(CALLER_ID, HIDDEN_LINK_ID)).thenReturn(Optional.empty());
+        when(wikiLinksPort.wikiPage(CALLER_ID, HIDDEN_LINK_ID)).thenReturn(Optional.empty());
+        if (!portRegistered) {
+            // OD7 / OD8 fail-closed defaults: no adapter bean registered.
+            solutionLinksPort = null;
+            wikiLinksPort = null;
+        }
 
         assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(
-                                resolver,
-                                TOPIC_ID.toString(),
-                                new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, HIDDEN_LINK_ID)))
+                        .close(km, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(linkType, HIDDEN_LINK_ID)))
                 .isInstanceOf(MessageCodeException.class)
                 .satisfies(error -> {
                     MessageCodeException coded = (MessageCodeException) error;
@@ -272,50 +223,6 @@ class KnowledgeGapCloseTest {
         assertThat(topic.getLinkType()).isNull();
         assertThat(topic.getLinkId()).isNull();
         assertThat(topic.getLinkTitle()).isNull();
-        verify(topics, never()).save(any());
-        verifyNoInteractions(wikiLinksPort, queryService, events);
-    }
-
-    @Test
-    void rejectsUnopenableWikiPageAndFailsClosedWhenLinkPortsHaveNoBeans_Edge23_AC_005_3() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", null, null);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(wikiLinksPort.wikiPage(CALLER_ID, HIDDEN_LINK_ID)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(
-                                km,
-                                TOPIC_ID.toString(),
-                                new CloseKnowledgeGapRequest(GapLinkType.WIKI_PAGE, HIDDEN_LINK_ID)))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error -> {
-                    MessageCodeException coded = (MessageCodeException) error;
-                    assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(coded.getCode()).isEqualTo("MSG_NEW_KG_3");
-                    assertThat(coded.getParams()).isEmpty();
-                });
-
-        // No adapter beans registered (OD7 / OD8 fail-closed defaults): both link types answer 400 MSG_NEW_KG_3.
-        solutionLinksPort = null;
-        wikiLinksPort = null;
-        assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(
-                                km,
-                                TOPIC_ID.toString(),
-                                new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, SOLUTION_ID)))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error ->
-                        assertThat(((MessageCodeException) error).getCode()).isEqualTo("MSG_NEW_KG_3"));
-        assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(km, TOPIC_ID.toString(), new CloseKnowledgeGapRequest(GapLinkType.WIKI_PAGE, WIKI_ID)))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error ->
-                        assertThat(((MessageCodeException) error).getCode()).isEqualTo("MSG_NEW_KG_3"));
-
-        assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
         verify(topics, never()).save(any());
         verifyNoInteractions(queryService, events);
     }
@@ -352,9 +259,7 @@ class KnowledgeGapCloseTest {
         // Ticket Resolver without PM/KM role who still sees DEPT_A via project membership, but is not the assignee.
         // 403 MSG08 must fire before 409 MSG_NEW_KG_2 and before link lookup, storing nothing.
         TSolveUser resolver = user(Role.TICKET_RESOLVER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of(PM_OF_DEPT_A));
 
         KnowledgeGapTopic closed = closedTopic(TOPIC_ID, DEPT_A, "Assigned to someone else");
         ReflectionTestUtils.setField(closed, "assigneeId", OTHER_USER_ID);
@@ -372,73 +277,32 @@ class KnowledgeGapCloseTest {
         verifyNoInteractions(solutionLinksPort, wikiLinksPort, queryService, events);
     }
 
-    @Test
-    void rejectsOutOfScopeAndUnknownTopicWith404Msg04BeforeCloseAndLinkChecks_AC_005_5() {
-        TSolveUser resolver = user(Role.TICKET_RESOLVER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("topicsThatAreNotFound")
+    void rejectsOutOfScopeUnknownAndNonUuidTopicWith404Msg04BeforeCloseAndLinkChecks_AC_005_5(
+            String label, Role role, List<ProjectMembership> memberships, KnowledgeGapTopic topic, String gapId) {
+        TSolveUser caller = user(role);
+        GapStatus statusBefore = topic == null ? null : topic.getStatus();
+        UUID linkBefore = topic == null ? null : topic.getLinkId();
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(memberships);
+        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.ofNullable(topic));
 
-        KnowledgeGapTopic otherAssigned = openTopic(TOPIC_ID, DEPT_A, "Not mine", OTHER_USER_ID, DUE_DATE);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(otherAssigned));
         assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(
-                                resolver,
-                                TOPIC_ID.toString(),
-                                new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, SOLUTION_ID)))
+                        .close(caller, gapId, new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, SOLUTION_ID)))
                 .isInstanceOf(KnowledgeGapNotFoundException.class)
                 .satisfies(error -> assertThat(((KnowledgeGapNotFoundException) error).getCode())
                         .isEqualTo("MSG04"));
 
-        // PM of DEPT_A attempting to close an unassigned DEPT_B topic (even closed) -> 404 MSG04 (not 403/409).
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-        KnowledgeGapTopic hidden = closedTopic(TOPIC_ID, DEPT_B, "Other department topic");
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(hidden));
-        assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(
-                                pm,
-                                TOPIC_ID.toString(),
-                                new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, SOLUTION_ID)))
-                .isInstanceOf(KnowledgeGapNotFoundException.class);
-
-        // PM of DEPT_A attempting to close an unassigned No Department topic -> 404 MSG04.
-        KnowledgeGapTopic noDept = openTopic(TOPIC_ID, null, "No department topic", null, null);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(noDept));
-        assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(
-                                pm,
-                                TOPIC_ID.toString(),
-                                new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, SOLUTION_ID)))
-                .isInstanceOf(KnowledgeGapNotFoundException.class);
-
-        // Unknown topic id -> 404 MSG04.
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(
-                                pm,
-                                TOPIC_ID.toString(),
-                                new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, SOLUTION_ID)))
-                .isInstanceOf(KnowledgeGapNotFoundException.class);
-
-        assertThat(otherAssigned.getStatus()).isEqualTo(GapStatus.OPEN);
-        assertThat(noDept.getStatus()).isEqualTo(GapStatus.OPEN);
+        if (!gapId.equals(TOPIC_ID.toString())) {
+            verify(topics, never()).findByIdForUpdate(any());
+            verifyNoInteractions(membershipLookup);
+        }
+        if (topic != null) {
+            assertThat(topic.getStatus()).isEqualTo(statusBefore);
+            assertThat(topic.getLinkId()).isEqualTo(linkBefore);
+        }
         verify(topics, never()).save(any());
         verifyNoInteractions(solutionLinksPort, wikiLinksPort, queryService, events);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"abc", "1-1-1-1-1", "", "   "})
-    void rejectsNonUuidGapIdWith404Msg04WithoutQueryingRepositories_AC_005_5(String rawId) {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-
-        assertThatThrownBy(() -> commandService(CLOSED_AT)
-                        .close(km, rawId, new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, SOLUTION_ID)))
-                .isInstanceOf(KnowledgeGapNotFoundException.class)
-                .satisfies(error -> assertThat(((KnowledgeGapNotFoundException) error).getCode())
-                        .isEqualTo("MSG04"));
-
-        verifyNoInteractions(topics, membershipLookup, solutionLinksPort, wikiLinksPort, queryService, events);
     }
 
     @Test
@@ -468,6 +332,84 @@ class KnowledgeGapCloseTest {
         open.close(GapLinkType.SOLUTION, SOLUTION_ID, "Title", CALLER_ID, CLOSED_AT);
         assertThatThrownBy(() -> open.close(GapLinkType.WIKI_PAGE, WIKI_ID, "Other", CALLER_ID, CLOSED_AT))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    private static Stream<Arguments> closers() {
+        return Stream.of(
+                Arguments.of(
+                        "ticket resolver closes own topic with a Solution",
+                        Role.TICKET_RESOLVER,
+                        List.of(),
+                        DEPT_A,
+                        CALLER_ID,
+                        DUE_DATE,
+                        GapLinkType.SOLUTION,
+                        SOLUTION_ID,
+                        "VPN Fix Runbook"),
+                Arguments.of(
+                        "project manager closes a department topic with a Wiki page",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        DEPT_A,
+                        OTHER_USER_ID,
+                        DUE_DATE,
+                        GapLinkType.WIKI_PAGE,
+                        WIKI_ID,
+                        "SSO Login Guide"),
+                Arguments.of(
+                        "knowledge manager closes an unassigned No Department topic",
+                        Role.KNOWLEDGE_MANAGER,
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        GapLinkType.WIKI_PAGE,
+                        WIKI_ID,
+                        "SSO Login Guide"));
+    }
+
+    private static Stream<Arguments> incompleteRequests() {
+        return Stream.of(
+                Arguments.of("no link type", new CloseKnowledgeGapRequest(null, SOLUTION_ID), "linkType"),
+                Arguments.of("no link id", new CloseKnowledgeGapRequest(GapLinkType.SOLUTION, null), "linkId"),
+                Arguments.of("neither", new CloseKnowledgeGapRequest(null, null), null),
+                Arguments.of("no request body", null, null));
+    }
+
+    private static Stream<Arguments> unopenableLinks() {
+        return Stream.of(
+                Arguments.of("Solution the caller cannot open", GapLinkType.SOLUTION, true),
+                Arguments.of("Wiki page the caller cannot open", GapLinkType.WIKI_PAGE, true),
+                Arguments.of("no Solution port registered", GapLinkType.SOLUTION, false),
+                Arguments.of("no Wiki port registered", GapLinkType.WIKI_PAGE, false));
+    }
+
+    private static Stream<Arguments> topicsThatAreNotFound() {
+        String topicId = TOPIC_ID.toString();
+        return Stream.of(
+                Arguments.of(
+                        "ticket resolver and a topic assigned to someone else",
+                        Role.TICKET_RESOLVER,
+                        List.of(),
+                        openTopic(TOPIC_ID, DEPT_A, "Not mine", OTHER_USER_ID, DUE_DATE),
+                        topicId),
+                Arguments.of(
+                        "PM of another department and an unassigned topic",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        closedTopic(TOPIC_ID, DEPT_B, "Other department topic"),
+                        topicId),
+                Arguments.of(
+                        "PM and an unassigned No Department topic",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        openTopic(TOPIC_ID, null, "No department topic", null, null),
+                        topicId),
+                Arguments.of("unknown topic id", Role.PROJECT_MANAGER, List.of(PM_OF_DEPT_A), null, topicId),
+                Arguments.of("not a UUID", Role.KNOWLEDGE_MANAGER, List.of(), null, "abc"),
+                Arguments.of("malformed UUID", Role.KNOWLEDGE_MANAGER, List.of(), null, "1-1-1-1-1"),
+                Arguments.of("empty id", Role.KNOWLEDGE_MANAGER, List.of(), null, ""),
+                Arguments.of("blank id", Role.KNOWLEDGE_MANAGER, List.of(), null, "   "));
     }
 
     private KnowledgeGapCommandServiceImpl commandService(Instant now) {

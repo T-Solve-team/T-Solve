@@ -336,7 +336,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
     }
 
     @Test
-    void anUnlinkDuringTheWritePhaseLeavesNoPageBehind_BUG_516_AC_009_15() throws Exception {
+    void anUnlinkDuringTheWritePhaseLeavesNoPageBehind_BUG_531_AC_009_15() throws Exception {
         manager();
         pages(page("101", "Written while unlinking", MODIFIED, List.of()));
         var inWrite = new CountDownLatch(1);

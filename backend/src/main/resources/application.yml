@@ -88,6 +88,10 @@ tsolve:
   # Platform Console and sign-up (platform-console). Thresholds and limits carry the spec's defaults; the two URLs have
   # none. GRAFANA_TENANT_DASHBOARD_URL holds {siteName}; unset or without it, the Console shows no Grafana link.
   console:
+    signup-token-secret: ${SIGNUP_TOKEN_SECRET:}
+    signup-mx-timeout: ${SIGNUP_MX_TIMEOUT:3s}
+    signup-code-retention: ${SIGNUP_CODE_RETENTION:24h}
+    signup-cleanup-interval: ${SIGNUP_CLEANUP_INTERVAL:PT1H}
     signup-free-email-domains: ${SIGNUP_FREE_EMAIL_DOMAINS:gmail.com,yahoo.com,outlook.com,hotmail.com,live.com,icloud.com}
     signup-code-ttl-minutes: ${SIGNUP_CODE_TTL_MINUTES:10}
     signup-code-max-attempts: ${SIGNUP_CODE_MAX_ATTEMPTS:5}

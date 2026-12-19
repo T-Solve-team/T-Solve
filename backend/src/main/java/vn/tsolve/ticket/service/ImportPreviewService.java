@@ -18,6 +18,7 @@ public interface ImportPreviewService {
     /** One page of rows by row number; status null = all rows. Pages hold at most 100 rows. */
     PagedModel<ImportPreviewRowSummary> rows(String user, long previewId, PreviewRowStatus status, Pageable page);
 
+    /** One row in full; an AI-drafted row is marked opened (AC-018.13). */
     ImportPreviewRowResponse row(String user, long previewId, int rowNo);
 
     /** Marks the rows Removed (Valid or Error alike); row numbers not in the preview are ignored. */

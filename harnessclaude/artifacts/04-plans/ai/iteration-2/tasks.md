@@ -203,3 +203,31 @@ tests) pass the registry. Test-first, names with the AC ids; edge cases 42–45.
 **Estimated size:** small
 **Verification:** `bun harnessclaude/hooks/sdd.ts trace ai` shows AC-003.9 and AC-003.10 covered; `mvn verify`. Tell
 Hiếu (platform) the counter is on `main`.
+
+## Task 11: A batch waits for a free slot
+
+**Story:** STORY-009, STORY-003
+**Feature:** batch-permit-wait
+**Jira:** KAN-502 · branch `feat/KAN-502-import-ticket-list-ai-fill`
+**Description:** AC-009.8 and AC-003.5: master design "Change 2026-12-15".
+**Files:**
+- Modify: `B/client/OllamaHttp.java`, `B/client/LlmClient.java`, `B/client/OllamaLlmClient.java`, `B/service/SensitiveDataScanner.java`,
+  `B/service/impl/SensitiveDataScannerImpl.java`, `B/service/impl/SolutionAiServiceImpl.java`, `.env.example`, `infra/staging.env.example`
+- Test: `OllamaHttpTest`, `OllamaLlmClientTest`, `DraftBatchTest`, `SensitiveDataScannerImplTest`
+**Dependencies:** Task 9
+**Estimated size:** small
+
+## Task 12: Batches leave one slot free
+
+**Story:** STORY-009
+**Feature:** batch-slot-limit
+**Jira:** KAN-502 · branch `feat/KAN-502-import-ticket-list-ai-fill`
+**Description:** AC-009.8 (2026-12-19): calls of batches take a second semaphore of `AI_MAX_CONCURRENT` − 1
+permits (at least 1) before a slot, within the same `AI_BATCH_PERMIT_WAIT`. PR #551 review; replaces the follow-up
+KAN-571.
+**Files:**
+- Modify: `B/client/OllamaHttp.java`
+- Test: `BT/client/OllamaHttpTest.java` (two batch calls in flight with 2 slots: another call still gets a slot)
+**Dependencies:** Task 11
+**Estimated size:** small
+**Verification:** `mvn test -Dtest=OllamaHttpTest`; `mvn verify`.

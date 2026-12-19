@@ -23,6 +23,8 @@ const JIRA_APP_ONLY = [
   'Banner (tracker panel)',
   'Tracker comment',
 ];
+/** Jira App messages the web shows too: MSG64 on Ticket Detail of a new version (ticket-repository AC-013.18). */
+const ON_WEB_TOO = ['MSG64'];
 /** D2 (no empty Solution) and D3 (the Hand Over popup replaces the confirm dialogs). */
 const LEFT_OUT = ['MSG20', 'MSG70', 'MSG58', 'MSG79'];
 /** AC-006.3: codes the catalog holds that report3-messages.json does not; System_Messages will number them. */
@@ -94,7 +96,7 @@ describe('message catalog', () => {
     const retired = Object.entries(report3).filter(([, message]) => isRetired(message));
     const platform = Object.keys(report3).filter(isPlatformConsole);
     for (const code of [
-      ...jiraApp.map(([c]) => c),
+      ...jiraApp.map(([c]) => c).filter((c) => !ON_WEB_TOO.includes(c)),
       ...LEFT_OUT,
       ...retired.map(([c]) => c),
       ...platform,
@@ -128,6 +130,10 @@ describe('message catalog', () => {
     expect(entry('MSG134')?.text).toContain('{google_domain}');
   });
 
+  it('AC-013.18 holds the Jira App banner MSG64 as an inline message with the Report3 text', () => {
+    expect(entry('MSG64')).toEqual({ type: 'inline', text: report3.MSG64?.text });
+  });
+
   it('AC-006.1 holds no Retired code (MSG73, edge 20)', () => {
     expect(MESSAGES).not.toHaveProperty('MSG73');
   });
@@ -148,6 +154,7 @@ describe('message catalog', () => {
       'MSG06',
       'MSG33',
       'MSG69',
+      'MSG_NEW_IMPORT_2',
     ]);
     expect(levels.filter(([, level]) => level !== 'error' && level !== 'success')).toEqual([]);
   });
@@ -187,6 +194,21 @@ describe('message catalog', () => {
     expect(entry('MSG_NEW_4')).toEqual({
       type: 'inline',
       text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
+    });
+  });
+
+  it('AC-019.7 holds MSG_NEW_IMPORT_1 with the spec text as a confirm message', () => {
+    expect(entry('MSG_NEW_IMPORT_1')).toEqual({
+      type: 'confirm',
+      text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+    });
+  });
+
+  it('AC-018.17 holds MSG_NEW_IMPORT_2 with the spec text as an error toast', () => {
+    expect(entry('MSG_NEW_IMPORT_2')).toEqual({
+      type: 'toast',
+      level: 'error',
+      text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
     });
   });
 
@@ -312,12 +334,17 @@ describe('message catalog', () => {
   it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
+      ...ON_WEB_TOO,
       'MSG_NEW_2',
       'MSG_NEW_3',
       'MSG_NEW_4',
       'MSG_NEW_5',
       'MSG_NEW_6',
       'MSG_NEW_7',
+      // import-ticket-list STORY-019: before Confirm or Finish with AI drafts not opened.
+      'MSG_NEW_IMPORT_1',
+      // import-ticket-list STORY-018: another AI fill runs in the Workspace.
+      'MSG_NEW_IMPORT_2',
       'MSG_NEW_IDENTITY_1',
       'MSG_NEW_IDENTITY_2',
       // ticket-review STORY-015: AI check.

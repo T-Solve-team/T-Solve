@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useProductContext } from '@forge/react';
-import { events, requestJira } from '@forge/bridge';
+import { events, invokeRemote, requestJira } from '@forge/bridge';
 import {
   getAskLog,
   getIssuePanel,
@@ -31,6 +31,7 @@ jest.mock('../api/tsolveClient', () => {
 });
 
 const PANEL = { linked: true, ticketStatus: null, hasDraft: false, mayOpenForm: true };
+const QUESTION = { code: 'MSG81', answers: ['SOLVED', 'NOT_SOLVED'] };
 const SECTIONS = { symptoms: 'Drops', rootCause: 'Old', resolutionSteps: 'Update', workaround: '', scopeOfApplicability: 'All' };
 
 function issueIn(category) {
@@ -53,7 +54,50 @@ async function show(panel) {
 }
 
 describe('IssuePanel', () => {
-  it('AC-008.1 tells an unmatched Jira account to ask its T-Solve Admin, with no link or button', async () => {
+  it.each([
+    [true, message('MSG65')],
+    [false, PANEL_LABELS.notMatched],
+  ])('AC-016.1 AC-008.1 puts the Reporter question first when linked is %s', async (linked, below) => {
+    await show({ ...PANEL, linked, suggestionQuestion: QUESTION, ticketStatus: 'PENDING_REVIEW', mayOpenForm: false });
+
+    const title = screen.getByRole('heading', { name: 'Did this suggestion solve your problem?' });
+    expect(title.closest('section')).toHaveAttribute('data-appearance', 'information');
+    expect(title.compareDocumentPosition(screen.getByText(below))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Solved' })).toHaveAttribute('data-appearance', 'primary');
+    expect(screen.getByRole('button', { name: 'Not solved' })).not.toHaveAttribute('data-appearance');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('AC-016.3 keeps the rest of the panel in place when the answer is refused', async () => {
+    await show({ ...PANEL, suggestionQuestion: QUESTION });
+    const writeSolution = screen.getByRole('button', { name: PANEL_LABELS.writeSolution });
+    invokeRemote.mockResolvedValueOnce({ status: 409, body: { code: 'MSG06' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Solved' }));
+
+    expect(await screen.findByText(message('MSG06'))).toBeInTheDocument();
+    expect(writeSolution).toBeInTheDocument();
+    expect(writeSolution).toBeEnabled();
+    expect(getIssuePanel).toHaveBeenCalledTimes(1);
+  });
+
+  it('AC-016.4 clears the answer when a panel refresh no longer includes the question', async () => {
+    await show({ ...PANEL, suggestionQuestion: QUESTION });
+    invokeRemote.mockResolvedValueOnce({ status: 200, body: { code: 'MSG82' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Solved' }));
+    expect(await screen.findByText(message('MSG82'))).toBeInTheDocument();
+
+    getIssuePanel.mockResolvedValue(PANEL);
+    await act(async () => events.on.mock.calls[0][1]());
+
+    expect(screen.queryByText(message('MSG81'))).not.toBeInTheDocument();
+    expect(screen.queryByText(message('MSG82'))).not.toBeInTheDocument();
+    expect(screen.queryByText(message('MSG83'))).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: PANEL_LABELS.writeSolution })).toBeInTheDocument();
+  });
+
+  it('AC-008.1 AC-016.4 shows only the unmatched account text without a Reporter question', async () => {
     await show({ linked: false, ticketStatus: null, hasDraft: false, mayOpenForm: false });
 
     expect(
