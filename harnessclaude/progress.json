@@ -779,7 +779,7 @@
         "automatic-comment": "evaluating",
         "answer-open": "evaluating",
         "answer-reason": "evaluating",
-        "answer-page": "pending",
+        "answer-page": "evaluating",
         "issue-reopen-recorded": "evaluating"
       },
       "lastUpdated": "2026-12-19T04:14:32.194Z",
@@ -788,7 +788,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "330c36b752020466850b9b82f067dd9d04c9f948"
+        "default": "21a6177e8bc9facdc581cd44c7dde691959e7eaa"
       }
     },
     "ticket-review": {

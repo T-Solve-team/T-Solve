@@ -57,7 +57,7 @@ function buildSignupRoutes(): RouteObject[] {
 
 /**
  * Route tree chosen by host (guideline 08): the Platform Console host gets only the Console routes; every other
- * host gets the Workspace tree below — guest screens · signed-in screens inside the AppShell, behind the Workspace Setup
+ * host gets the Workspace tree below — guest screens · public screens · signed-in screens inside the AppShell, behind the Workspace Setup
  * redirect and each behind its role guard · "/" → landing page · unknown paths → 404. Built from `featureRoutes`.
  */
 export function buildRoutes(
@@ -67,8 +67,9 @@ export function buildRoutes(
   if (isPlatformConsoleHost(host)) return buildConsoleRoutes();
   if (isBaseDomainHost(host)) return buildSignupRoutes();
   const guest = routes.flatMap((route) => (route.roles === 'GUEST' ? [route] : []));
+  const open = routes.flatMap((route) => (route.roles === 'PUBLIC' ? [route] : []));
   const signedIn = routes.flatMap((route) =>
-    route.roles === 'GUEST' ? [] : [{ ...route, roles: route.roles }],
+    route.roles === 'GUEST' || route.roles === 'PUBLIC' ? [] : [{ ...route, roles: route.roles }],
   );
 
   return [
@@ -86,6 +87,12 @@ export function buildRoutes(
             children: [toPageRoute(route)],
           })),
         },
+        // Public screens (AC-002.6): signed in or out, no guard and no AppShell.
+        ...open.map((route) => ({
+          path: route.path,
+          handle: { title: route.title },
+          children: [toPageRoute(route)],
+        })),
         // Dev builds only: the mock sign-in page, reachable signed out and signed in (Q5).
         ...(import.meta.env.DEV
           ? [
