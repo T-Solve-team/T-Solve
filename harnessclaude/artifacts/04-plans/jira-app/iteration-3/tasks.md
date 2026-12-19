@@ -159,6 +159,27 @@ AC-013.2 unchanged; no `account-link` call in the client.
 
 ---
 
+## Task 42: The Reporter answers in the panel (Forge, KAN-353)
+
+**Story:** STORY-016
+**Feature:** panel-reporter-answer
+**Description:** Branch `feat/KAN-353-…` (backend in PR #623). `tsolveClient.answerSuggestion(issueKey, answer)` →
+`POST …/suggestion-answer`. New `ReporterQuestion.jsx` at the top of `IssuePanel.jsx` (linked or not): information
+`SectionMessage` titled MSG81, primary "Solved" and default "Not solved" (variant A,
+`plans/261219-kan353-panel-answer-designs/`); buttons disabled while the call runs; then a success `SectionMessage`
+MSG82 or an information one MSG83; on failure a warning `SectionMessage` with MSG08 / MSG06. Add MSG81–83 to
+`messages.js` word for word from `report3-messages.json`. AC-016.5: remember the answer in the panel session and skip the
+Done auto-open of `watchDone` for that issue.
+**Files:**
+- Create: `forge/src/frontend/panel/ReporterQuestion.jsx`, `forge/src/frontend/panel/ReporterQuestion.test.jsx`
+- Modify: `forge/src/frontend/panel/IssuePanel.jsx`, `forge/src/frontend/panel/IssuePanel.test.jsx`, `forge/src/frontend/api/tsolveClient.js`, `forge/src/frontend/messages.js`, `forge/src/frontend/background/watchDone.js`
+**Tests:** AC-016.1 linked and unlinked; AC-016.2 both answers, buttons disabled; AC-016.3 403 / 409 / 5xx; AC-016.4 no
+question; AC-016.5 no form after Solved.
+**Dependencies:** tracker Task 13 (PR #623)
+**Estimated size:** small
+
+---
+
 ## Later parts of KAN-554 (not in this iteration)
 
 Part 2 (Possible duplicate: "Link as duplicate" / "Not a duplicate") keeps the feature `issue-assist-actions-backend`

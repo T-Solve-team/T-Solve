@@ -549,9 +549,10 @@
         "retire-account-page": "evaluating",
         "ask-conversation-link-backend": "evaluating",
         "ask-conversation-link-forge": "evaluating",
-        "ask-log-modal": "evaluating"
+        "ask-log-modal": "evaluating",
+        "panel-reporter-answer": "pending"
       },
-      "lastUpdated": "2026-12-14T06:04:58.740Z",
+      "lastUpdated": "2026-12-19T04:17:32.291Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
