@@ -413,15 +413,16 @@
         "solutions-search-scope": "passing",
         "solutions-filter-options": "passing",
         "retrieval-solution-scope": "passing",
-        "similar-solutions": "passing"
+        "similar-solutions": "passing",
+        "nearest-jira-tickets": "passing"
       },
-      "lastUpdated": "2026-12-09T16:03:28.174Z",
+      "lastUpdated": "2026-12-19T22:15:42.649Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "1f6db2cdbc2d0b23a8ddd5382b1c286b4aa09c9e"
+        "default": "7420dd91fe89844542e2c13f0b36b30d787c2c32"
       }
     },
     "triage": {
@@ -792,15 +793,17 @@
         "answer-open": "evaluating",
         "answer-reason": "evaluating",
         "answer-page": "pending",
-        "issue-reopen-recorded": "evaluating"
+        "issue-reopen-recorded": "evaluating",
+        "auto-assign-jira-reads": "passing",
+        "auto-assign-handover": "passing"
       },
-      "lastUpdated": "2026-12-19T04:14:32.194Z",
+      "lastUpdated": "2026-12-19T22:15:42.207Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "330c36b752020466850b9b82f067dd9d04c9f948"
+        "default": "7420dd91fe89844542e2c13f0b36b30d787c2c32"
       }
     },
     "ticket-review": {

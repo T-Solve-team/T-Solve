@@ -170,6 +170,12 @@ tsolve:
       read-timeout: 10s
     # STORY-019: an Issue T-Solve closed and moved out of Done within this many calendar days is recorded as reopened.
     reopen-days: ${TRACKER_REOPEN_DAYS:7}
+    # STORY-023: assign a handed-over Issue with no assignee to the Resolver who solved the most similar tickets.
+    auto-assign:
+      enabled: ${TRACKER_AUTO_ASSIGN_ENABLED:false}
+      min-similarity: ${TRACKER_AUTO_ASSIGN_MIN_SIMILARITY:0.5}
+      min-score: ${TRACKER_AUTO_ASSIGN_MIN_SCORE:1.0}
+      load-penalty: ${TRACKER_AUTO_ASSIGN_LOAD_PENALTY:0.1}
   # Central sign-in (identity). All from the environment with no default: startup fails while one is missing.
   auth:
     login-origin: ${TSOLVE_LOGIN_ORIGIN}

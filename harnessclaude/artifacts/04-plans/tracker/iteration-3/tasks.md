@@ -240,3 +240,58 @@ and reopen → a new reopen; hand-over Jira 503 → webhook still 202, follow-up
 tokens; jira-app's existing AC-005.x tests stay green.
 **Dependencies:** Tasks 37, 44 (follow-up job)
 **Estimated size:** medium
+
+---
+
+## Task 48: Jira reads for auto-assign
+
+**Story:** STORY-023
+**Feature:** auto-assign-jira-reads
+**Description:** Two reads on `TicketTrackerClient` / `JiraClient`, both one `POST /rest/api/3/search/jql` call with
+`fields=assignee`, the gateway Bearer auth and timeouts of AC-013.10, persisting nothing:
+`Map<String, String> assignees(JiraAccount, Collection<String> issueKeys)` (JQL `key in (...)`, issue key → assignee
+accountId, unassigned keys left out; at most 20 keys) and
+`Map<String, Integer> openIssueCounts(JiraAccount, String projectKey, Collection<String> accountIds)` (JQL
+`project = X AND assignee in (...) AND statusCategory != Done`, counted per assignee, at most 5 pages of 100).
+Empty input → empty map, no call. Errors map to the existing `JiraRejectedException` / `JiraUnavailableException`.
+**Files:**
+- Modify: `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`
+- Test: `test/tracker/client/JiraClientTest.java`
+**Tests:** AC-023.2 one call each, JQL quoted (keys and accountIds validated against `[A-Za-z0-9:_-]+`, others
+dropped), Bearer header; unassigned issue omitted; empty input makes no call; 5xx → unavailable, 4xx → rejected.
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 49: Recommend and assign a Resolver in the hand-over
+
+**Story:** STORY-023, STORY-021
+**Feature:** auto-assign-handover
+**Description:** `ResolverRecommender` (package-private service in `tracker/service/impl`): embeds the Issue's summary
+and description (`EmbeddingClient`), calls `SolutionRetrieval.nearestInProjectDepartment(projectId, vector,
+minSimilarity, 20)`, keeps neighbours of the same Project whose ticket has a Jira Ticket ID (look up
+`source_ticket_id` by ticket id through the `ticket` repository read already used by tracker, else a new
+`TicketRepository` projection), reads their assignees (Task 48), maps accountIds to users with
+`JiraAccountLinkLookup`, keeps candidates from `ProjectResolvers` that are Active and linked, reads open counts
+(Task 48), scores (pure static method `score(...)`, ties per AC-023.4) and returns `Optional<Recommendation(userId,
+jiraAccountId, score)>`. Any exception → empty + one warn log (issue key, error type). `IssueHandoverImpl.handOver`
+calls it when the current assignee is blank and auto-assign is on, before the default Resolver; assigns, records
+the Resolver, adds timeline event `AUTO_ASSIGNED` (new `TimelineEventType`; reason = score `%.2f`) and
+HANDED_OVER, notifies; a Jira refusal reuses the AC-021.5 path. Config `tracker.auto-assign.{enabled,min-similarity,
+min-score,load-penalty}` ← `TRACKER_AUTO_ASSIGN_ENABLED` (false), `..._MIN_SIMILARITY` (0.5), `..._MIN_SCORE` (1.0),
+`..._LOAD_PENALTY` (0.1) in `application.yml` and `.env.example`. Check whether `issue_assist_event.event_type` has a
+DB check constraint; if so add a Liquibase changeset allowing `AUTO_ASSIGNED`.
+**Files:**
+- Create: `tracker/service/impl/ResolverRecommender.java`, `tracker/dto/Recommendation.java`
+- Modify: `tracker/service/impl/IssueHandoverImpl.java`, `tracker/dto/TimelineEventType.java`, `backend/src/main/resources/application.yml`, `.env.example`, `frontend/openapi/tsolve-api.yaml` (timeline event enum, if exposed)
+- Test: `test/tracker/service/impl/ResolverRecommenderTest.java`, `test/tracker/service/impl/IssueHandoverImplTest.java`
+**Tests:** AC-023.1 runs only with no assignee; AC-023.3 best ≥ min → assign, AUTO_ASSIGNED with 2-decimal score;
+AC-023.4 ties by open count then top similarity; AC-023.5 below min / no neighbour / no candidate → default path,
+no AUTO_ASSIGNED; AC-023.6 embedding, retrieval, each Jira read failing → default path, log has no content;
+AC-023.7 Jira 400 on assign → AC-021.5 behaviour; AC-023.8 disabled → no embedding/retrieval/Jira search calls;
+AC-023.9 timeline, notice and logs carry no neighbour id/title; inactive or unlinked Resolver never picked;
+neighbour from another Project or a MANUAL ticket ignored; AC-021.1 order assignee → recommended → default; existing
+AC-021.x tests stay green.
+**Dependencies:** Task 48
+**Estimated size:** medium
