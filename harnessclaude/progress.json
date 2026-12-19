@@ -303,15 +303,21 @@
         "wiki-preview-file": "passing",
         "wiki-text-cleaning": "passing",
         "wiki-passage-cleaning": "passing",
-        "wiki-viewable-title": "passing"
+        "wiki-viewable-title": "passing",
+        "wiki-confluence-schema": "passing",
+        "wiki-confluence-client": "passing",
+        "wiki-confluence-link-api": "passing",
+        "wiki-confluence-sync": "passing",
+        "wiki-confluence-read-only": "passing",
+        "wiki-confluence-ui": "passing"
       },
-      "lastUpdated": "2026-12-15T11:55:57.225Z",
+      "lastUpdated": "2026-12-19T20:52:36.500Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "8cca30a62a9ae1bf0bc826a9f6db15a32d3291ef"
+        "default": "281f951658c418f72a4f554f7c6c8811dc1738e5"
       }
     },
     "ticket-repository": {

@@ -44,6 +44,7 @@ const settings: WikiSpaceSettings = {
     },
   ],
   users: [lan],
+  confluence: null,
 };
 const binh: WikiSpaceSettings['users'][number] = {
   ...lan,

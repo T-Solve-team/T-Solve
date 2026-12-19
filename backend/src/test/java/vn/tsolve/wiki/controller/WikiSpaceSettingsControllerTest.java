@@ -68,7 +68,8 @@ class WikiSpaceSettingsControllerTest {
                         List.of("Manager"),
                         new WikiSpaceSettings.OwnDepartment(UUID.randomUUID(), "Support", true),
                         List.of(),
-                        List.of()));
+                        List.of(),
+                        null));
         mvc.perform(request("SETTINGS"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.spaceId").value(SPACE.toString()))

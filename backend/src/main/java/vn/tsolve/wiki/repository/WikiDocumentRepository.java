@@ -1,6 +1,7 @@
 package vn.tsolve.wiki.repository;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,8 +10,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import vn.tsolve.wiki.entity.WikiDocument;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 
 public interface WikiDocumentRepository extends JpaRepository<WikiDocument, UUID> {
+    List<WikiDocument> findBySpaceIdAndSource(long spaceId, WikiDocumentSource source);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from WikiDocument d where d.id = :documentId")
     Optional<WikiDocument> findForIndexing(@Param("documentId") UUID documentId);

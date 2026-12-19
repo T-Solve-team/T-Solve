@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { WikiConfluenceLink } from './wikiConfluenceLink';
 import type { WikiSpaceSettingsDepartmentsItem } from './wikiSpaceSettingsDepartmentsItem';
 import type { WikiSpaceSettingsOwnDepartment } from './wikiSpaceSettingsOwnDepartment';
 import type { WikiSpaceSettingsUsersItem } from './wikiSpaceSettingsUsersItem';
@@ -19,4 +20,6 @@ export interface WikiSpaceSettings {
   ownDepartment: WikiSpaceSettingsOwnDepartment;
   departments: WikiSpaceSettingsDepartmentsItem[];
   users: WikiSpaceSettingsUsersItem[];
+  /** The Confluence link; null when the Space is not linked (AC-009.13). */
+  confluence: WikiConfluenceLink | null;
 }
