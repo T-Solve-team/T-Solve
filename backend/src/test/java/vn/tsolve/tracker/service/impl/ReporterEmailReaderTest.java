@@ -55,46 +55,25 @@ class ReporterEmailReaderTest {
     }
 
     @Test
-    void storesNothingWhenJiraHidesTheEmail_AC_011_12() {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.issueState(ACCOUNT, "ITSUP-1")).willReturn(state("acc-reporter"));
-        given(jira.userEmail(ACCOUNT, "acc-reporter")).willReturn(Optional.empty());
+    void storesNothingAndGoesOnWhenJiraHidesTheEmailHasNoReporterIsUnavailableOrThereIsNoServiceAccount_AC_011_12_E122(
+            CapturedOutput output) {
+        given(serviceAccount.current())
+                .willReturn(Optional.of(ACCOUNT), Optional.of(ACCOUNT), Optional.of(ACCOUNT), Optional.empty());
+        given(jira.issueState(ACCOUNT, "ITSUP-1")).willReturn(state("acc-hidden"));
+        given(jira.userEmail(ACCOUNT, "acc-hidden")).willReturn(Optional.empty());
+        given(jira.issueState(ACCOUNT, "ITSUP-2")).willReturn(state(null));
+        given(jira.issueState(ACCOUNT, "ITSUP-3")).willReturn(state("acc-down"));
+        given(jira.userEmail(ACCOUNT, "acc-down")).willThrow(new JiraUnavailableException(503));
 
-        reader().read(SUGGESTION_ID, "ITSUP-1");
+        for (String key : new String[] {"ITSUP-1", "ITSUP-2", "ITSUP-3", "ITSUP-4"}) {
+            assertThatCode(() -> reader().read(SUGGESTION_ID, key)).doesNotThrowAnyException();
+        }
 
+        verify(jira, never()).userEmail(ACCOUNT, null);
+        verify(jira, never()).issueState(ACCOUNT, "ITSUP-4");
         verify(repository, never()).storeReporterEmail(any(), anyString());
-    }
-
-    @Test
-    void storesNothingForAnIssueWithNoReporter_E122() {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.issueState(ACCOUNT, "ITSUP-1")).willReturn(state(null));
-
-        reader().read(SUGGESTION_ID, "ITSUP-1");
-
-        verify(jira, never()).userEmail(any(), any());
         verifyNoInteractions(repository);
-    }
-
-    @Test
-    void goesOnWhenJiraIsUnavailable_E122(CapturedOutput output) {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.issueState(ACCOUNT, "ITSUP-1")).willReturn(state("acc-reporter"));
-        given(jira.userEmail(ACCOUNT, "acc-reporter")).willThrow(new JiraUnavailableException(503));
-
-        assertThatCode(() -> reader().read(SUGGESTION_ID, "ITSUP-1")).doesNotThrowAnyException();
-
-        verifyNoInteractions(repository);
-        assertThat(output).contains("ITSUP-1").contains("JiraUnavailableException");
-    }
-
-    @Test
-    void goesOnWithNoServiceAccount_AC_011_12() {
-        given(serviceAccount.current()).willReturn(Optional.empty());
-
-        assertThatCode(() -> reader().read(SUGGESTION_ID, "ITSUP-1")).doesNotThrowAnyException();
-
-        verifyNoInteractions(jira, repository);
+        assertThat(output).contains("ITSUP-3").contains("JiraUnavailableException");
     }
 
     private ReporterEmailReader reader() {

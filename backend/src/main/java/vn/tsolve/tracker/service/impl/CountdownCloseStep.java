@@ -210,7 +210,8 @@ class CountdownCloseStep {
     }
 
     private static String projectKey(TrackerIssueState state, String issueKey) {
-        if (state != null && state.projectKey() != null && !state.projectKey().isBlank()) {
+        // run() rejects a missing state before any failure is handled, so state is never null here.
+        if (state.projectKey() != null && !state.projectKey().isBlank()) {
             return state.projectKey();
         }
         int dash = issueKey.indexOf('-');

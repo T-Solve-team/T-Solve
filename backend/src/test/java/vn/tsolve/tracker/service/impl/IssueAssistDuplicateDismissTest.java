@@ -21,9 +21,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
@@ -121,25 +124,24 @@ class IssueAssistDuplicateDismissTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"RESTRICTED_SOURCE", "BELOW_THRESHOLD", "ASKED_BEFORE", "ASSIST_OFF"})
-    void recordsDismissedWithoutCallingPosterWhenReasonIsIneligible_E83_AC_020_2(String complexReason) {
-        givenIssueRow(ISSUE_KEY, SUMMARY, null, complexReason, SUGGESTED_SOLUTION, false);
+    @ValueSource(strings = {"RESTRICTED_SOURCE", "BELOW_THRESHOLD", "ASKED_BEFORE", "ASSIST_OFF", "-NO-SOLUTION-"})
+    void recordsDismissedWithoutCallingPosterWhenReasonIsIneligibleOrSuggestedSolutionMissing_E83_AC_020_2(
+            String complexReason) {
+        boolean noSolution = "-NO-SOLUTION-".equals(complexReason);
+        String[] solutions = noSolution ? new String[] {null, "", "   "} : new String[] {SUGGESTED_SOLUTION};
+        for (String suggestedSolution : solutions) {
+            givenIssueRow(
+                    ISSUE_KEY,
+                    SUMMARY,
+                    null,
+                    noSolution ? "POSSIBLE_DUPLICATE" : complexReason,
+                    suggestedSolution,
+                    false);
 
-        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+            serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+        }
 
-        verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
-        verifyNoInteractions(automaticCommentPoster, serviceAccount, jira, notifier);
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", "   "})
-    void recordsDismissedWithoutCallingPosterWhenSuggestedSolutionMissing_E83_AC_020_2(String suggestedSolution) {
-        givenIssueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", suggestedSolution, false);
-
-        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
-
-        verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verify(recorder, times(solutions.length)).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
         verifyNoInteractions(automaticCommentPoster, serviceAccount, jira, notifier);
     }
 
@@ -186,40 +188,34 @@ class IssueAssistDuplicateDismissTest {
         verifyNoInteractions(serviceAccount, jira, notifier);
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {503, 500, 429, 0})
-    void keepsDismissalRecordsActionFailedAndThrowsJiraUnavailableWhenPosterFails_E85_AC_020_2(int status) {
-        givenIssueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
-        doThrow(new JiraUnavailableException(status))
-                .when(automaticCommentPoster)
-                .post(SUGGESTION_ID);
-
-        assertThatThrownBy(() -> serviceWithPoster().dismissDuplicate(ISSUE_KEY))
-                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
-                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_UNAVAILABLE);
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-                    assertThat(e.getCode()).isEqualTo("MSG06");
-                    assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
-                    assertThat(e.getCause()).isNull();
-                });
-
-        InOrder order = inOrder(recorder, automaticCommentPoster);
-        order.verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
-        order.verify(automaticCommentPoster).post(SUGGESTION_ID);
-        order.verify(recorder).record(ISSUE_KEY, null, null, List.of(actionFailedEvent("JIRA_UNAVAILABLE")));
-        verifyNoInteractions(serviceAccount, jira, notifier);
+    static Stream<Arguments> posterFailures() {
+        return Stream.of(
+                Arguments.of(new JiraUnavailableException(503), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(new JiraUnavailableException(500), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(new JiraUnavailableException(429), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(new JiraUnavailableException(0), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(new JiraRejectedException(403), Failure.JIRA_REFUSED, "JIRA_REFUSED_403"),
+                Arguments.of(new JiraRejectedException(404), Failure.JIRA_REFUSED, "JIRA_REFUSED_404"),
+                Arguments.of(new JiraRejectedException(400), Failure.JIRA_REFUSED, "JIRA_REFUSED_400"),
+                Arguments.of(new JiraRejectedException(401), Failure.JIRA_REFUSED, "JIRA_REFUSED_401"),
+                Arguments.of(new JiraRejectedException(0), Failure.JIRA_REFUSED, "JIRA_REFUSED"));
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {403, 404, 400, 401})
-    void keepsDismissalRecordsActionFailedAndThrowsJiraRefusedWhenPosterRefused_E85_AC_020_2(int status) {
+    @MethodSource("posterFailures")
+    void keepsDismissalRecordsActionFailedAndThrowsJiraUnavailableOrRefusedWhenPosterFails_E85_AC_020_2(
+            RuntimeException failure, Failure expected, String reason) {
         givenIssueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
-        doThrow(new JiraRejectedException(status)).when(automaticCommentPoster).post(SUGGESTION_ID);
+        doThrow(failure).when(automaticCommentPoster).post(SUGGESTION_ID);
 
         assertThatThrownBy(() -> serviceWithPoster().dismissDuplicate(ISSUE_KEY))
                 .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
-                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_REFUSED);
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getFailure()).isEqualTo(expected);
+                    assertThat(e.getStatus())
+                            .isEqualTo(
+                                    expected == Failure.JIRA_REFUSED
+                                            ? HttpStatus.CONFLICT
+                                            : HttpStatus.SERVICE_UNAVAILABLE);
                     assertThat(e.getCode()).isEqualTo("MSG06");
                     assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
                     assertThat(e.getCause()).isNull();
@@ -228,7 +224,7 @@ class IssueAssistDuplicateDismissTest {
         InOrder order = inOrder(recorder, automaticCommentPoster);
         order.verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
         order.verify(automaticCommentPoster).post(SUGGESTION_ID);
-        order.verify(recorder).record(ISSUE_KEY, null, null, List.of(actionFailedEvent("JIRA_REFUSED_" + status)));
+        order.verify(recorder).record(ISSUE_KEY, null, null, List.of(actionFailedEvent(reason)));
         verifyNoInteractions(serviceAccount, jira, notifier);
     }
 
