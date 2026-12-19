@@ -438,7 +438,10 @@ class WorkspaceLoadServiceImplTest {
                 heavyWaiting,
                 refresh,
                 GRAFANA,
-                prometheusUrl);
+                prometheusUrl,
+                null,
+                null,
+                null);
     }
 
     private WorkspaceSummary workspace(String company, String site, WorkspaceStatus status) {

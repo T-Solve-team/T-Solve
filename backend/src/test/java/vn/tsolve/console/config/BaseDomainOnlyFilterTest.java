@@ -42,4 +42,13 @@ class BaseDomainOnlyFilterTest {
         request.addHeader("Host", host);
         return request;
     }
+
+    @Test
+    void omitsLinkFromWrongHostProblem_AC_001_10_BUG_518() throws Exception {
+        var request = request("bluefin.tsolve.test");
+        request.setRequestURI("/api/v1/signups/links/private-token");
+        var response = new MockHttpServletResponse();
+        new BaseDomainOnlyFilter(HOSTS, PROBLEMS).doFilter(request, response, new MockFilterChain());
+        assertThat(response.getContentAsString()).doesNotContain("private-token");
+    }
 }

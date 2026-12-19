@@ -11,6 +11,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ConsolePropertiesTest {
 
     @Test
+    void requiresTokenSecretWithCatalog_AC_001_6() {
+        new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                .withUserConfiguration(ConsoleConfig.class)
+                .withPropertyValues("tsolve.registry.url=jdbc:test", "tsolve.console.signup-token-secret= ")
+                .run(context -> assertThat(context.getStartupFailure()).hasStackTraceContaining("SIGNUP_TOKEN_SECRET"));
+    }
+
+    @Test
     void replacesTheSiteNameInTheGrafanaDashboardUrl_AC_007_9() {
         var properties = withGrafana("https://grafana.tsolve.io.vn/d/tenant-load?var-workspace={siteName}");
 
@@ -39,12 +47,32 @@ class ConsolePropertiesTest {
 
         assertThat(properties.grafanaDashboardFor(" ")).isEmpty();
         assertThat(properties.grafanaDashboardFor(null)).isEmpty();
-        var unset = new ConsoleProperties(null, 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, null, null);
+        var unset = new ConsoleProperties(
+                null, 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, null, null, null, null, null);
         assertThat(unset.signupFreeEmailDomains()).isEmpty();
     }
 
     private static ConsoleProperties withGrafana(String url) {
         return new ConsoleProperties(
-                List.of("gmail.com"), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, url, null);
+                List.of("gmail.com"),
+                10,
+                5,
+                60,
+                5,
+                10,
+                30,
+                30,
+                30,
+                10,
+                0.05,
+                24,
+                300,
+                100,
+                30,
+                url,
+                null,
+                null,
+                null,
+                null);
     }
 }

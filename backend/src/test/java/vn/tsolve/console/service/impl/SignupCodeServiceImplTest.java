@@ -1,0 +1,238 @@
+package vn.tsolve.console.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.ErrorResponseException;
+import vn.tsolve.console.config.ConsoleProperties;
+import vn.tsolve.console.dto.SignupCodeCheck;
+import vn.tsolve.console.entity.SignupEmailCode;
+import vn.tsolve.console.exception.SignupProblem;
+import vn.tsolve.console.repository.SignupEmailCodeRepository;
+import vn.tsolve.identity.session.SessionTestFixtures;
+import vn.tsolve.platform.dto.WorkspaceStatus;
+import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.service.WorkspaceCatalog;
+import vn.tsolve.worker.dto.OutboundEmail;
+import vn.tsolve.worker.service.EmailOutboxService;
+
+class SignupCodeServiceImplTest {
+    private static final Instant NOW = Instant.parse("2026-12-18T20:00:01.123456789Z");
+    private static final String ADDRESS = "alice@company.test";
+    private static final String IP = "192.0.2.1";
+    private final SignupEmailCodeRepository codes = mock(SignupEmailCodeRepository.class);
+    private final WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
+    private final EmailOutboxService outbox = mock(EmailOutboxService.class);
+    private final MxLookup mx = mock(MxLookup.class);
+    private final SignupRateLimiter limiter = mock(SignupRateLimiter.class);
+    private final SignupCodeServiceImpl service = new SignupCodeServiceImpl(
+            new Binder(new MapConfigurationPropertySource(
+                            java.util.Map.of("console.signup-token-secret", "test-secret")))
+                    .bind("console", ConsoleProperties.class)
+                    .get(),
+            codes,
+            catalog,
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mx,
+            limiter,
+            outbox,
+            "https://{slug}.example.test");
+
+    @Test
+    void sendsOnlyHashesToCatalog_AC_001_1_AC_001_14() {
+        when(mx.notGoogle("company.test")).thenReturn(true);
+        var sent = service.request(" Alice@Company.Test ", IP);
+        assertThat(sent.maskedEmail()).isEqualTo("a***@company.test");
+        var saved = ArgumentCaptor.forClass(SignupEmailCode.class);
+        verify(codes).replaceAndInsert(saved.capture());
+        var queued = ArgumentCaptor.forClass(OutboundEmail.class);
+        verify(outbox).queuePlatform(queued.capture());
+        var mail = queued.getValue();
+        assertThat(mail.recipient()).isEqualTo(ADDRESS);
+        assertThat(mail.subject()).matches("[0-9]{6} .+");
+        String code = mail.subject().substring(0, 6);
+        String prefix = "https://example.test/api/v1/signups/links/";
+        assertThat(mail.bodyText()).contains(code, "Verify", prefix);
+        String token = mail.bodyText().split(prefix)[1].strip();
+        assertThat(token).matches("[A-Za-z0-9_-]{43}");
+        assertThat(saved.getValue().linkTokenHash()).isEqualTo(SessionTestFixtures.sha256Hex(token));
+        assertThat(saved.getValue().codeHash()).isEqualTo(SessionTestFixtures.sha256Hex(code));
+        assertThat(saved.getValue().mxNotGoogle()).isTrue();
+        assertThat(saved.getValue().attemptId()).isEqualTo(sent.attemptId());
+        verifyNoInteractions(catalog);
+    }
+
+    @Test
+    void refusesFreeMailBeforeSending_AC_001_4() {
+        assertThatThrownBy(() -> service.request("alice@GMAIL.COM", IP)).isInstanceOf(ErrorResponseException.class);
+        verifyNoInteractions(codes, limiter, outbox, mx, catalog);
+    }
+
+    @Test
+    void returnsBothEmailFlags_AC_001_14() {
+        when(mx.notGoogle("company.test")).thenReturn(true);
+        assertThat(service.check(ADDRESS, IP).mxNotGoogle()).isTrue();
+        assertThat(service.check("alice@gmail.com", IP).freeMail()).isTrue();
+        verifyNoInteractions(catalog, codes, outbox);
+    }
+
+    @Test
+    void matchesOnlyGoogleMxSuffixes_AC_001_14() {
+        assertThat(MxLookup.google("10 ASPMX.L.GOOGLE.COM.")).isTrue();
+        assertThat(MxLookup.google("1 smtp.google.com")).isTrue();
+        assertThat(MxLookup.google("5 mx.googlemail.com.")).isTrue();
+        assertThat(MxLookup.google("1 mx.fakegoogle.com.")).isFalse();
+        assertThat(MxLookup.google("0 .")).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(WorkspaceStatus.class)
+    void consumesCodeForExistingSite_AC_001_12(WorkspaceStatus status) {
+        var id = UUID.randomUUID();
+        var row = new SignupEmailCode(
+                id,
+                ADDRESS,
+                SessionTestFixtures.sha256Hex("001122"),
+                "linkHash",
+                null,
+                0,
+                NOW.minusSeconds(10),
+                NOW.plusSeconds(10),
+                "SENT",
+                null,
+                false);
+        when(codes.lockAttempt(id)).thenReturn(Optional.of(row));
+        when(catalog.findAll())
+                .thenReturn(List.of(new WorkspaceSummary(
+                        UUID.randomUUID(),
+                        "team",
+                        "Company",
+                        status,
+                        "COMPANY.TEST",
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        var result = service.verify(new SignupCodeCheck(id.toString(), "001122"));
+        assertThat(result.existingWorkspaceSite()).isEqualTo("https://team.example.test");
+        assertThat(result.verificationToken()).isNull();
+        verify(codes).consume(id, NOW);
+    }
+
+    @Test
+    void unknownAttemptGivesNoToken_AC_001_11() {
+        assertThat(service.poll("unknown").verified()).isFalse();
+        assertThat(service.poll(UUID.randomUUID().toString()).verificationToken())
+                .isNull();
+    }
+
+    @Test
+    void dnsFailureWarnsWithoutRefusing_AC_001_14() {
+        var lookup = new MxLookup(Duration.ofSeconds(3)) {
+            @Override
+            boolean lookup(String domain) throws javax.naming.NamingException {
+                throw new javax.naming.NamingException();
+            }
+        };
+        assertThat(lookup.notGoogle("company.test")).isTrue();
+    }
+
+    private static final UUID ID = UUID.fromString("a38a7fcf-8699-4ef6-b337-14cfbaaa6820");
+    // HMAC of ID with the test secret, not a credential.
+    private static final String TOKEN = "CdJJI7nm4GqTNLfyH3jZ7npv6KSF7QYw4zlowyeCQqk"; // gitleaks:allow
+    private static final Instant UNTIL = Instant.parse("2026-12-18T20:30:01.123456Z");
+
+    private SignupEmailCode row(String state, int tries) {
+        return new SignupEmailCode(
+                ID,
+                ADDRESS,
+                SessionTestFixtures.sha256Hex("012345"),
+                SessionTestFixtures.sha256Hex("link"),
+                "VERIFIED".equals(state) ? SessionTestFixtures.sha256Hex(TOKEN) : null,
+                tries,
+                NOW.minusSeconds(20),
+                NOW.plusSeconds(580),
+                state,
+                UNTIL,
+                false);
+    }
+
+    @Test
+    void linkAndPollReturnSameHmac_AC_001_6_AC_001_9_AC_001_11_AC_001_15() {
+        when(codes.lockLink(SessionTestFixtures.sha256Hex("link"))).thenReturn(Optional.of(row("SENT", 0)));
+        assertThat(service.link("link").toString()).isEqualTo("/signup/company#token=" + TOKEN);
+        verify(codes).verified(ID, NOW, UNTIL, SessionTestFixtures.sha256Hex(TOKEN));
+        when(codes.find(ID)).thenReturn(Optional.of(row("VERIFIED", 0)));
+        assertThat(service.poll(ID.toString()).verificationToken()).isEqualTo(TOKEN);
+    }
+
+    @Test
+    void correctCodeReturnsSameHmac_AC_001_6() {
+        when(codes.lockAttempt(ID)).thenReturn(Optional.of(row("SENT", 0)));
+        assertThat(service.verify(new SignupCodeCheck(ID.toString(), "012345")).verificationToken())
+                .isEqualTo(TOKEN);
+        verify(codes).verified(ID, NOW, UNTIL, SessionTestFixtures.sha256Hex(TOKEN));
+    }
+
+    @Test
+    void missingCodeCannotUseTheLinkPath_AC_001_6_BUG_519() {
+        when(codes.lockAttempt(ID)).thenReturn(Optional.of(row("SENT", 0)));
+        assertThatThrownBy(() -> service.verify(new SignupCodeCheck(ID.toString(), null)))
+                .isInstanceOf(SignupProblem.class);
+        verifyNoInteractions(catalog);
+    }
+
+    @Test
+    void wrongCodeFifthTimeLocks_AC_001_7() {
+        for (int i = 0; i < 5; i++) {
+            when(codes.lockAttempt(ID)).thenReturn(Optional.of(row("SENT", i)));
+            int left = 4 - i;
+            assertThatThrownBy(() -> service.verify(new SignupCodeCheck(ID.toString(), "012344")))
+                    .isInstanceOfSatisfying(SignupProblem.class, p -> {
+                        assertThat(p.getBody().getProperties().get("params"))
+                                .isEqualTo(
+                                        left == 0
+                                                ? java.util.Map.of("reason", "LOCKED")
+                                                : java.util.Map.of("reason", "WRONG_CODE", "triesLeft", left));
+                    });
+        }
+        verify(codes).wrong(ID, true, NOW);
+        verifyNoInteractions(catalog);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VERIFIED,USED", "LOCKED,LOCKED", "CONSUMED,USED", "REPLACED,REPLACED", "EXPIRED,EXPIRED"})
+    void rejectsInactiveCodesAndMasksLink_AC_001_8_AC_001_10(String state, String reason) {
+        when(codes.lockAttempt(ID)).thenReturn(Optional.of(row(state, 0)));
+        when(codes.lockLink(SessionTestFixtures.sha256Hex("link"))).thenReturn(Optional.of(row(state, 0)));
+        assertThatThrownBy(() -> service.verify(new SignupCodeCheck(ID.toString(), "012345")))
+                .isInstanceOfSatisfying(SignupProblem.class, p -> assertThat(
+                                p.getBody().getProperties().get("params"))
+                        .isEqualTo(java.util.Map.of("reason", reason)));
+        assertThat(service.link("link").toString())
+                .isEqualTo("/signup/link?reason=" + reason.toLowerCase(java.util.Locale.ROOT)
+                        + "&email=a***@company.test");
+        assertThat(service.link("unknown").toString()).isEqualTo("/signup/link?reason=unknown");
+        verifyNoInteractions(catalog);
+    }
+}
