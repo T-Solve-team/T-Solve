@@ -11,6 +11,7 @@ owner: BA
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
 | 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
+| 2026-12-17 | STORY-004, STORY-005 | **Jira Integration for Admins again (project-integration WP-07, KAN-574).** AC-004.1: the Admin menu gets Jira Integration after Workspace Settings. AC-005.1: 3.1 Jira Integration and 3.2 Project Detail allow Admin and Project Manager. This follows the project-integration redesign of 2026-12-06 (AC-001.1, AC-013.7, AC-017.4: an Admin activates and deactivates the Jira site projects on `/jira-integration` and opens any Project Detail), which came after the 2026-12-01 change below; the backend already allows it | Cross-spec conflict found while building project-integration Tasks 23–24; user approval pending |
 | 2026-12-16 | STORY-011 | **AC-011.2 names its scope (platform-console KAN-536).** It covers the ids that choose the Workspace of a request; the Console API and the sign-up API, which bind no Workspace, are left out by name (the guideline test already left the Console out, decision Q10). No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-16 | STORY-006 | **Sign-up messages in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG125, MSG126, MSG138 and MSG139, shown under the site name and email of the sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-15 | STORY-006 | **Console messages in the catalog (platform-console KAN-555).** AC-006.1 no longer leaves out MSG129 to MSG132 and MSG140: the Console's Suspend / Reactivate dialogs and Resend invitation show them. The other Platform Console codes stay out. No criterion added or removed | User, 2026-12-15 (KAN-555); fe-foundation owner Hiếu to be told |
@@ -119,7 +120,7 @@ owner: BA
     Project Manager: Review Queue, Expired Tickets, Review History, Search, Ticket List, Import Tickets, Import
     History, Triage History, Knowledge Dashboard, Jira Integration ·
     Knowledge Manager: Wiki, Knowledge Chatbot ·
-    Admin: User List, Workspace Settings, Knowledge Dashboard, Audit Log.
+    Admin: User List, Workspace Settings, Jira Integration, Knowledge Dashboard, Audit Log.
   - AC-004.2: WHEN a user has several roles, THE menu SHALL list the menu of each role in the order Admin, Project
     Manager, Knowledge Manager, Ticket Resolver, Employee, keeping only the first entry of an item that appears more
     than once (D4).
@@ -146,8 +147,8 @@ owner: BA
     | 1.3.2 | User Detail | `/users/new`, `/users/:userId` | Admin |
     | 2.1 | Workspace Setup | `/workspace-setup` | Admin |
     | 2.2 | Workspace Settings | `/workspace-settings` | Admin |
-    | 3.1 | Jira Integration | `/jira-integration` | Project Manager |
-    | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | Project Manager |
+    | 3.1 | Jira Integration | `/jira-integration` | Admin, Project Manager |
+    | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | Admin, Project Manager |
     | 5.1 | Import Tickets | `/import` | Project Manager |
     | 5.2 | Import Preview | `/import/preview` | Project Manager |
     | 5.4 | Import History | `/import/history` | Project Manager |

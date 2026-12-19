@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,7 +31,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mapstruct.factory.Mappers;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -74,8 +74,11 @@ class KnowledgeGapQueryServiceImplTest {
     private static final UUID DEPT_IT = UUID.fromString("20000000-0000-0000-0000-000000000001");
     private static final UUID DEPT_HR = UUID.fromString("20000000-0000-0000-0000-000000000002");
     private static final UUID DEPT_FIN = UUID.fromString("20000000-0000-0000-0000-000000000003");
+    private static final UUID DEPT_MANAGED = UUID.fromString("20000000-0000-0000-0000-000000000004");
     private static final UUID ASSIGNEE_1 = UUID.fromString("30000000-0000-0000-0000-000000000001");
     private static final UUID ASSIGNEE_2 = UUID.fromString("30000000-0000-0000-0000-000000000002");
+    private static final UUID ASSIGNEE_3 = UUID.fromString("30000000-0000-0000-0000-000000000003");
+    private static final UUID ASSIGNEE_4 = UUID.fromString("30000000-0000-0000-0000-000000000004");
 
     private KnowledgeGapTopicRepository topics;
     private KnowledgeGapSignalRepository signals;
@@ -108,6 +111,8 @@ class KnowledgeGapQueryServiceImplTest {
         UUID topic1Id = UUID.randomUUID();
         UUID topic2Id = UUID.randomUUID();
         UUID topic3Id = UUID.randomUUID();
+        UUID topic4Id = UUID.randomUUID();
+        UUID topic5Id = UUID.randomUUID();
         Instant last1 = Instant.parse("2026-12-09T10:00:00Z");
         Instant last2 = Instant.parse("2026-12-08T10:00:00Z");
         Instant last3 = Instant.parse("2026-12-07T10:00:00Z");
@@ -127,6 +132,9 @@ class KnowledgeGapQueryServiceImplTest {
                 topic(topic2Id, DEPT_IT, "Email quota", GapStatus.OPEN, 3, last2, ASSIGNEE_1, null, null);
         KnowledgeGapTopic topic3 = topic(
                 topic3Id, null, "General FAQ", GapStatus.CLOSED, 5, last3, ASSIGNEE_2, LocalDate.of(2026, 12, 1), null);
+        KnowledgeGapTopic topic4 =
+                topic(topic4Id, DEPT_HR, "Unknown people", GapStatus.OPEN, 2, last3, ASSIGNEE_3, null, null);
+        KnowledgeGapTopic topic5 = topic(topic5Id, null, "Nameless", GapStatus.OPEN, 1, last3, ASSIGNEE_4, null, null);
 
         when(topics.findVisiblePage(
                         anyBoolean(),
@@ -145,19 +153,22 @@ class KnowledgeGapQueryServiceImplTest {
                         List.of(
                                 KnowledgeGapTopicRepository.TopicRow.of(topic1, 4),
                                 KnowledgeGapTopicRepository.TopicRow.of(topic2, 2),
-                                KnowledgeGapTopicRepository.TopicRow.of(topic3, 0)),
+                                KnowledgeGapTopicRepository.TopicRow.of(topic3, 0),
+                                KnowledgeGapTopicRepository.TopicRow.of(topic4, 1),
+                                KnowledgeGapTopicRepository.TopicRow.of(topic5, 1)),
                         PageRequest.of(0, 20),
-                        3));
-        when(departmentNamesPort.names(Set.of(DEPT_IT))).thenReturn(Map.of(DEPT_IT, "IT Support"));
+                        5));
+        when(departmentNamesPort.names(Set.of(DEPT_IT, DEPT_HR))).thenReturn(Map.of(DEPT_IT, "IT Support"));
         DirectoryAccount alice = new DirectoryAccount(ASSIGNEE_1, "alice@example.test", "Alice Nguyen", true);
         DirectoryAccount bob = new DirectoryAccount(ASSIGNEE_2, "bob@example.test", "   ", false);
-        when(accountDirectory.findByIds(Set.of(ASSIGNEE_1, ASSIGNEE_2)))
-                .thenReturn(Map.of(ASSIGNEE_1, alice, ASSIGNEE_2, bob));
+        DirectoryAccount nameless = new DirectoryAccount(ASSIGNEE_4, null, null, true);
+        when(accountDirectory.findByIds(Set.of(ASSIGNEE_1, ASSIGNEE_2, ASSIGNEE_3, ASSIGNEE_4)))
+                .thenReturn(Map.of(ASSIGNEE_1, alice, ASSIGNEE_2, bob, ASSIGNEE_4, nameless));
 
         Page<KnowledgeGapResponse> page =
                 service(NOW_VIETNAM_AFTER_MIDNIGHT).list(km, GapListQuery.parse(null, null, null, null, null));
 
-        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getTotalElements()).isEqualTo(5);
         assertThat(page.getContent())
                 .containsExactly(
                         new KnowledgeGapResponse(
@@ -195,15 +206,39 @@ class KnowledgeGapQueryServiceImplTest {
                                 last3,
                                 new GapPersonResponse(ASSIGNEE_2, "bob@example.test"),
                                 LocalDate.of(2026, 12, 1),
+                                false),
+                        new KnowledgeGapResponse(
+                                topic4Id,
+                                "Unknown people",
+                                new GapDepartmentResponse(DEPT_HR, ""),
+                                GapStatus.OPEN,
+                                false,
+                                2,
+                                1,
+                                last3,
+                                new GapPersonResponse(ASSIGNEE_3, ""),
+                                null,
+                                false),
+                        new KnowledgeGapResponse(
+                                topic5Id,
+                                "Nameless",
+                                null,
+                                GapStatus.OPEN,
+                                false,
+                                1,
+                                1,
+                                last3,
+                                new GapPersonResponse(ASSIGNEE_4, ""),
+                                null,
                                 false));
 
-        verify(departmentNamesPort, times(1)).names(Set.of(DEPT_IT));
-        verify(accountDirectory, times(1)).findByIds(Set.of(ASSIGNEE_1, ASSIGNEE_2));
+        verify(departmentNamesPort, times(1)).names(Set.of(DEPT_IT, DEPT_HR));
+        verify(accountDirectory, times(1)).findByIds(Set.of(ASSIGNEE_1, ASSIGNEE_2, ASSIGNEE_3, ASSIGNEE_4));
         verify(accountDirectory, never()).findById(any());
     }
 
     @Test
-    void combinesStatusAssignedToMeAndDepartmentFiltersWithAnd_AC_003_3() {
+    void combinesStatusAssignedToMeAndDepartmentFiltersWithAndAndCapsPageSizeAt100_AC_003_3_AC_003_4() {
         TSolveUser pm = user(Role.PROJECT_MANAGER);
         when(membershipLookup.findProjects(USER_ID))
                 .thenReturn(List.of(
@@ -367,86 +402,78 @@ class KnowledgeGapQueryServiceImplTest {
         assertThat(utc.get(3).overdue()).isFalse();
     }
 
-    @Test
-    void returnsEveryActiveDepartmentPlusNoDepartmentForKnowledgeManager_AC_003_7() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(USER_ID)).thenReturn(List.of());
-        when(userListService.departments())
-                .thenReturn(List.of(
-                        new DepartmentRefResponse(DEPT_IT, "Support"),
-                        new DepartmentRefResponse(DEPT_HR, "human resources")));
-        when(topics.findDistinctDepartmentIdsByAssigneeId(USER_ID)).thenReturn(List.of(DEPT_FIN));
-        when(departmentNamesPort.names(Set.of(DEPT_FIN))).thenReturn(Map.of(DEPT_FIN, "Finance (Archived)"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("departmentScenarios")
+    void returnsFilterDepartmentsByRoleWithNoDepartmentOnlyForKnowledgeManager_AC_003_7(
+            String label,
+            Role role,
+            List<ProjectMembership> memberships,
+            List<DepartmentRefResponse> activeDepartments,
+            List<UUID> assignedDepartmentIds,
+            Set<UUID> unresolvedDepartmentIds,
+            Map<UUID, String> portNames,
+            List<GapDepartmentResponse> expected) {
+        when(membershipLookup.findProjects(USER_ID)).thenReturn(memberships);
+        when(userListService.departments()).thenReturn(activeDepartments);
+        when(topics.findDistinctDepartmentIdsByAssigneeId(USER_ID)).thenReturn(assignedDepartmentIds);
+        when(departmentNamesPort.names(unresolvedDepartmentIds)).thenReturn(portNames);
 
-        List<GapDepartmentResponse> result = service(NOW_VIETNAM_AFTER_MIDNIGHT).departments(km);
+        List<GapDepartmentResponse> result = service(NOW_VIETNAM_AFTER_MIDNIGHT).departments(user(role));
 
-        assertThat(result)
-                .containsExactly(
-                        new GapDepartmentResponse(DEPT_FIN, "Finance (Archived)"),
-                        new GapDepartmentResponse(DEPT_HR, "human resources"),
-                        new GapDepartmentResponse(DEPT_IT, "Support"),
-                        new GapDepartmentResponse(null, "No Department"));
+        assertThat(result).containsExactlyElementsOf(expected);
+        if (role == Role.KNOWLEDGE_MANAGER) {
+            verify(userListService).departments();
+        } else {
+            verifyNoInteractions(userListService);
+        }
+        if (unresolvedDepartmentIds.isEmpty()) {
+            verifyNoInteractions(departmentNamesPort);
+        }
     }
 
-    @Test
-    void returnsManagedAndAssignedDepartmentsWithoutNoDepartmentForProjectManager_AC_003_7() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(USER_ID))
-                .thenReturn(List.of(
-                        new ProjectMembership(
-                                UUID.randomUUID(), "SUP", DEPT_IT, "Support", ProjectRole.PROJECT_MANAGER),
-                        new ProjectMembership(UUID.randomUUID(), "HRD", DEPT_HR, "HR", ProjectRole.MEMBER)));
-        when(topics.findDistinctDepartmentIdsByAssigneeId(USER_ID)).thenReturn(List.of(DEPT_FIN));
-        when(departmentNamesPort.names(Set.of(DEPT_IT, DEPT_FIN)))
-                .thenReturn(Map.of(DEPT_IT, "Support", DEPT_FIN, "Finance"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("scopes")
+    void resolvesScopeFromProjectManagerMembershipsAndRoles_AC_003_2(
+            String label,
+            Set<Role> roles,
+            List<ProjectMembership> memberships,
+            Set<UUID> expectedDepartments,
+            Map<UUID, String> expectedNames) {
+        when(membershipLookup.findProjects(USER_ID)).thenReturn(memberships);
 
-        List<GapDepartmentResponse> result = service(NOW_VIETNAM_AFTER_MIDNIGHT).departments(pm);
-
-        assertThat(result)
-                .containsExactly(
-                        new GapDepartmentResponse(DEPT_FIN, "Finance"), new GapDepartmentResponse(DEPT_IT, "Support"));
-        verifyNoInteractions(userListService);
-    }
-
-    @Test
-    void returnsOnlyAssignedDepartmentsWithoutNoDepartmentForResolver_AC_003_7() {
-        TSolveUser resolver = user(Role.TICKET_RESOLVER);
-        when(membershipLookup.findProjects(USER_ID))
-                .thenReturn(List.of(
-                        new ProjectMembership(UUID.randomUUID(), "SUP", DEPT_IT, "Support", ProjectRole.MEMBER)));
-        when(topics.findDistinctDepartmentIdsByAssigneeId(USER_ID)).thenReturn(List.of(DEPT_HR));
-        when(departmentNamesPort.names(Set.of(DEPT_HR))).thenReturn(Map.of(DEPT_HR, "HR"));
-
-        List<GapDepartmentResponse> result = service(NOW_VIETNAM_AFTER_MIDNIGHT).departments(resolver);
-
-        assertThat(result).containsExactly(new GapDepartmentResponse(DEPT_HR, "HR"));
-        verifyNoInteractions(userListService);
-
-        when(topics.findDistinctDepartmentIdsByAssigneeId(USER_ID)).thenReturn(List.of());
-        assertThat(service(NOW_VIETNAM_AFTER_MIDNIGHT).departments(resolver)).isEmpty();
-    }
-
-    @Test
-    void resolvesScopeFromProjectManagerMembershipsAndRoles_AC_003_2() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(USER_ID))
-                .thenReturn(List.of(
-                        new ProjectMembership(UUID.randomUUID(), "P1", DEPT_IT, "IT", ProjectRole.PROJECT_MANAGER),
-                        new ProjectMembership(UUID.randomUUID(), "P2", DEPT_HR, "HR", ProjectRole.MEMBER)));
-
-        GapScope scope = scopeResolver.resolve(pm);
+        GapScope scope = scopeResolver.resolve(new TSolveUser(USER_ID, "user@example.test", "Test User", roles));
 
         assertThat(scope.accountId()).isEqualTo(USER_ID);
-        assertThat(scope.managedDepartmentIds()).containsExactly(DEPT_IT);
-        assertThat(scope.knowledgeManager()).isFalse();
-        assertThat(scope.projectManager()).isTrue();
-        assertThat(scope.canSee(DEPT_IT, null)).isTrue();
-        assertThat(scope.canSee(DEPT_HR, null)).isFalse();
-        assertThat(scope.canSee(DEPT_HR, USER_ID)).isTrue();
-        assertThat(scope.canSee(null, USER_ID)).isTrue();
-        assertThat(scope.canSee(null, null)).isFalse();
-        assertThat(scope.canManage(DEPT_IT)).isTrue();
-        assertThat(scope.canManage(DEPT_HR)).isFalse();
+        assertThat(scope.managedDepartmentIds()).containsExactlyInAnyOrderElementsOf(expectedDepartments);
+        assertThat(scope.managedDepartmentNames()).isEqualTo(expectedNames);
+        assertThat(scope.knowledgeManager()).isEqualTo(roles.contains(Role.KNOWLEDGE_MANAGER));
+        assertThat(scope.projectManager()).isEqualTo(roles.contains(Role.PROJECT_MANAGER));
+    }
+
+    @Test
+    void appliesScopeRulesToDepartmentAssigneeAndRolesAndDefaultsMissingCollections_AC_003_2() {
+        GapScope pm = new GapScope(USER_ID, Set.of(DEPT_IT), Map.of(DEPT_IT, "IT"), false, true);
+        GapScope km = new GapScope(USER_ID, Set.of(), Map.of(), true, false);
+        GapScope resolver = new GapScope(USER_ID, null, null, false, false);
+
+        assertThat(pm.canSee(DEPT_IT, null)).isTrue();
+        assertThat(pm.canSee(DEPT_HR, null)).isFalse();
+        assertThat(pm.canSee(DEPT_HR, USER_ID)).isTrue();
+        assertThat(pm.canSee(null, USER_ID)).isTrue();
+        assertThat(pm.canSee(null, null)).isFalse();
+        assertThat(pm.canManage(DEPT_IT)).isTrue();
+        assertThat(pm.canManage(DEPT_HR)).isFalse();
+        assertThat(pm.canManage(null)).isFalse();
+        assertThat(pm.canClose(DEPT_HR, USER_ID)).isTrue();
+        assertThat(pm.canClose(DEPT_IT, UUID.randomUUID())).isTrue();
+        assertThat(km.canSee(DEPT_HR, null)).isTrue();
+        assertThat(km.canManage(null)).isTrue();
+        assertThat(resolver.managedDepartmentIds()).isEmpty();
+        assertThat(resolver.managedDepartmentNames()).isEmpty();
+        assertThat(resolver.canManage(DEPT_IT)).isFalse();
+        assertThat(resolver.canClose(DEPT_IT, UUID.randomUUID())).isFalse();
+        assertThatThrownBy(() -> new GapScope(null, Set.of(), Map.of(), false, false))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -502,36 +529,117 @@ class KnowledgeGapQueryServiceImplTest {
     }
 
     @Test
-    void capsListPageSizeAbove100To100_AC_003_4() {
-        GapListQuery parsed = GapListQuery.parse(null, null, null, null, 500);
-        assertThat(parsed.status()).isEqualTo(GapListQuery.StatusFilter.OPEN);
-        assertThat(parsed.assignedToMe()).isFalse();
-        assertThat(parsed.departmentId()).isNull();
-        assertThat(parsed.noDepartment()).isFalse();
-        assertThat(parsed.page()).isZero();
-        assertThat(parsed.size()).isEqualTo(100);
+    void rejectsInconsistentListQueryComponentsAndMapsStatusFilters_AC_003_3_AC_003_10() {
+        GapListQuery.StatusFilter open = GapListQuery.StatusFilter.OPEN;
+        for (Runnable invalid : List.<Runnable>of(
+                () -> new GapListQuery(open, false, DEPT_IT, true, 0, 20),
+                () -> new GapListQuery(open, false, null, false, -1, 20),
+                () -> new GapListQuery(open, false, null, false, 0, 0))) {
+            assertThatThrownBy(invalid::run)
+                    .isInstanceOf(MessageCodeException.class)
+                    .satisfies(error ->
+                            assertThat(((MessageCodeException) error).getCode()).isEqualTo("MSG06"));
+        }
+        assertThatThrownBy(() -> new GapListQuery(null, false, null, false, 0, 20))
+                .isInstanceOf(NullPointerException.class);
 
-        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(USER_ID)).thenReturn(List.of());
-        when(topics.findVisiblePage(
-                        anyBoolean(),
-                        any(),
-                        anyBoolean(),
-                        anySet(),
-                        anyBoolean(),
-                        any(),
-                        anyBoolean(),
-                        anyBoolean(),
-                        anyBoolean(),
-                        any(),
-                        any(),
-                        pageableCaptor.capture()))
-                .thenReturn(Page.empty(PageRequest.of(0, 100)));
+        assertThat(new GapListQuery(open, false, null, false, 0, 500).size()).isEqualTo(100);
+        assertThat(open.toGapStatus()).isEqualTo(GapStatus.OPEN);
+        assertThat(GapListQuery.StatusFilter.CLOSED.toGapStatus()).isEqualTo(GapStatus.CLOSED);
+        assertThat(GapListQuery.StatusFilter.ALL.toGapStatus()).isNull();
+        assertThat(GapListQuery.parse("OPEN", "true", DEPT_IT.toString().toUpperCase(), 0, 20))
+                .isEqualTo(new GapListQuery(open, true, DEPT_IT, false, 0, 20));
+    }
 
-        service(NOW_VIETNAM_AFTER_MIDNIGHT).list(km, parsed);
+    private static Stream<Arguments> departmentScenarios() {
+        List<ProjectMembership> none = List.of();
+        return Stream.of(
+                Arguments.of(
+                        "knowledge manager: every active department plus No Department",
+                        Role.KNOWLEDGE_MANAGER,
+                        none,
+                        Arrays.asList(
+                                new DepartmentRefResponse(DEPT_IT, "Support"),
+                                new DepartmentRefResponse(DEPT_HR, "human resources"),
+                                new DepartmentRefResponse(null, "Ghost"),
+                                new DepartmentRefResponse(DEPT_MANAGED, null)),
+                        Arrays.asList(DEPT_FIN, null, DEPT_IT),
+                        Set.of(DEPT_FIN),
+                        Map.of(DEPT_FIN, "Finance (Archived)"),
+                        List.of(
+                                new GapDepartmentResponse(DEPT_FIN, "Finance (Archived)"),
+                                new GapDepartmentResponse(DEPT_HR, "human resources"),
+                                new GapDepartmentResponse(DEPT_IT, "Support"),
+                                new GapDepartmentResponse(null, "No Department"))),
+                Arguments.of(
+                        "project manager: managed and assigned departments named by the port, else the membership",
+                        Role.PROJECT_MANAGER,
+                        List.of(
+                                new ProjectMembership(
+                                        UUID.randomUUID(), "SUP", DEPT_IT, "Support", ProjectRole.PROJECT_MANAGER),
+                                new ProjectMembership(
+                                        UUID.randomUUID(),
+                                        "MGD",
+                                        DEPT_MANAGED,
+                                        "Managed Only",
+                                        ProjectRole.PROJECT_MANAGER),
+                                new ProjectMembership(UUID.randomUUID(), "HRD", DEPT_HR, "HR", ProjectRole.MEMBER)),
+                        List.of(),
+                        List.of(DEPT_FIN, DEPT_HR),
+                        Set.of(DEPT_IT, DEPT_MANAGED, DEPT_FIN, DEPT_HR),
+                        Map.of(DEPT_IT, "Support", DEPT_FIN, "Finance"),
+                        List.of(
+                                new GapDepartmentResponse(DEPT_FIN, "Finance"),
+                                new GapDepartmentResponse(DEPT_MANAGED, "Managed Only"),
+                                new GapDepartmentResponse(DEPT_IT, "Support"))),
+                Arguments.of(
+                        "ticket resolver: only departments of assigned topics",
+                        Role.TICKET_RESOLVER,
+                        List.of(new ProjectMembership(
+                                UUID.randomUUID(), "SUP", DEPT_IT, "Support", ProjectRole.MEMBER)),
+                        List.of(),
+                        List.of(DEPT_HR),
+                        Set.of(DEPT_HR),
+                        Map.of(DEPT_HR, "HR"),
+                        List.of(new GapDepartmentResponse(DEPT_HR, "HR"))),
+                Arguments.of(
+                        "ticket resolver without assigned topics",
+                        Role.TICKET_RESOLVER,
+                        none,
+                        List.of(),
+                        List.of(),
+                        Set.of(),
+                        Map.of(),
+                        List.of()));
+    }
 
-        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(100);
+    private static Stream<Arguments> scopes() {
+        return Stream.of(
+                Arguments.of(
+                        "project manager manages the departments of the projects it manages",
+                        Set.of(Role.PROJECT_MANAGER),
+                        List.of(
+                                new ProjectMembership(
+                                        UUID.randomUUID(), "P1", DEPT_IT, "IT", ProjectRole.PROJECT_MANAGER),
+                                new ProjectMembership(UUID.randomUUID(), "P2", DEPT_HR, "HR", ProjectRole.MEMBER)),
+                        Set.of(DEPT_IT),
+                        Map.of(DEPT_IT, "IT")),
+                Arguments.of(
+                        "memberships unavailable",
+                        Set.of(Role.KNOWLEDGE_MANAGER, Role.PROJECT_MANAGER),
+                        null,
+                        Set.of(),
+                        Map.of()),
+                Arguments.of(
+                        "managed projects without a department or a department name",
+                        Set.of(Role.TICKET_RESOLVER),
+                        List.of(
+                                new ProjectMembership(
+                                        UUID.randomUUID(), "P1", null, "Ghost", ProjectRole.PROJECT_MANAGER),
+                                new ProjectMembership(
+                                        UUID.randomUUID(), "P2", DEPT_IT, null, ProjectRole.PROJECT_MANAGER)),
+                        Set.of(DEPT_IT),
+                        Map.of()));
     }
 
     private static Stream<Arguments> invalidParseArguments() {

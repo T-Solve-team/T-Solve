@@ -223,6 +223,21 @@ class SuggestionGeneratorTest {
         verifyNoInteractions(issues, events);
     }
 
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void logsFailureClassAndIssueKeyWithoutText_BUG_515(CapturedOutput output) {
+        when(tickets.nearestInProjectDepartment(PROJECT, VECTOR, 0, 5))
+                .thenThrow(new IllegalArgumentException("VPN drops [1.0, 0.0]"));
+
+        assertThatThrownBy(() -> generator.suggest(PROJECT, "VPN-1", "VPN drops", "Private description", false))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Cannot generate issue suggestion")
+                .hasNoCause();
+        assertThat(output.getAll())
+                .contains("WARN", IllegalArgumentException.class.getName(), "VPN-1")
+                .doesNotContain("VPN drops", "Private description", "[1.0, 0.0]");
+    }
+
     private TriageKnowledgeGapEvent onlyGap() {
         var event = ArgumentCaptor.forClass(TriageKnowledgeGapEvent.class);
         verify(events).publishEvent(event.capture());

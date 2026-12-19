@@ -88,7 +88,6 @@ export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) =
   }
 
   function cancelStep() {
-    if (submitting.current) return;
     setStep(null);
     setRequested(null);
   }

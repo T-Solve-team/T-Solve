@@ -259,6 +259,49 @@ describe('message catalog', () => {
     expect(entry('MSG_NEW_KG_4')).toEqual({ type: 'inline', text: 'No Knowledge gaps here.' });
   });
 
+  it('AC-015.6 AC-016.3 holds the provisional project-integration messages MSG_NEW_PI_1 to MSG_NEW_PI_10', () => {
+    expect(entry('MSG_NEW_PI_1')).toEqual({
+      type: 'field',
+      text: 'The confidence threshold must be from 0.50 to 0.95, in steps of 0.05.',
+    });
+    expect(entry('MSG_NEW_PI_2')).toEqual({
+      type: 'field',
+      text: 'The reminder needs at least 2 working hours, the closing at least 1, and the two together at most 40.',
+    });
+    expect(entry('MSG_NEW_PI_3')).toEqual({
+      type: 'field',
+      text: '{field_name} must be from {min} to {max}.',
+    });
+    expect(entry('MSG_NEW_PI_4')).toEqual({
+      type: 'field',
+      text: 'This person is not a Resolver of this Project. Choose another one.',
+    });
+    expect(entry('MSG_NEW_PI_5')).toEqual({
+      type: 'inline',
+      text: 'Automatic closing cannot be turned on: the Jira project {project_key} has no status in the Done category.',
+    });
+    expect(entry('MSG_NEW_PI_6')).toEqual({
+      type: 'confirm',
+      text: 'Deactivate {project_key}? T-Solve stops answering its new Issues. Its Solutions, members and settings are kept.',
+    });
+    expect(entry('MSG_NEW_PI_7')).toEqual({
+      type: 'inline',
+      text: 'This Jira project is already active in T-Solve.',
+    });
+    expect(entry('MSG_NEW_PI_8')).toEqual({
+      type: 'inline',
+      text: 'No Project Manager. In Jira, add a person to the project’s role mapped to Project Manager.',
+    });
+    expect(entry('MSG_NEW_PI_9')).toEqual({
+      type: 'inline',
+      text: 'Its Project Managers belong to different Departments: {people}. In Jira, give the project a category mapped to a Department.',
+    });
+    expect(entry('MSG_NEW_PI_10')).toEqual({
+      type: 'inline',
+      text: '{user_name} has no Department. In Jira, add {user_name} to a group mapped to a Department, or give the project a mapped category.',
+    });
+  });
+
   it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
@@ -297,6 +340,17 @@ describe('message catalog', () => {
       'MSG_NEW_WS_2',
       'MSG_NEW_WS_3',
       'MSG_NEW_WS_4',
+      // project-integration STORY-013..021 (KAN-506): provisional until System_Messages numbers them.
+      'MSG_NEW_PI_1',
+      'MSG_NEW_PI_2',
+      'MSG_NEW_PI_3',
+      'MSG_NEW_PI_4',
+      'MSG_NEW_PI_5',
+      'MSG_NEW_PI_6',
+      'MSG_NEW_PI_7',
+      'MSG_NEW_PI_8',
+      'MSG_NEW_PI_9',
+      'MSG_NEW_PI_10',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();
