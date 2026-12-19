@@ -281,6 +281,26 @@ class OllamaHttpTest {
     }
 
     @Test
+    @DisplayName("AC-009.8 batches hold at most AI_MAX_CONCURRENT - 1 slots, so another call still gets one")
+    void AC_009_8_batchesLeaveOneSlotForOtherCalls() throws Exception {
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}").withFixedDelay(1500)));
+        OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 2, Duration.ofMillis(200));
+        CompletableFuture<?> firstBatch =
+                CompletableFuture.runAsync(() -> http.postInBatch(Operation.CHAT, "m", BODY, answer -> answer));
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (chatRequests() < 1 && System.nanoTime() < deadline) Thread.sleep(20);
+        CompletableFuture<?> secondBatch =
+                CompletableFuture.runAsync(() -> http.postInBatch(Operation.CHAT, "m", BODY, answer -> answer));
+        Thread.sleep(100);
+
+        // the second batch call waits for the batch limit, so the other call takes the free slot at once
+        assertThat(http.post(Operation.CHAT, "m", BODY).path("ok").asBoolean()).isTrue();
+        assertThat(secondBatch).isNotDone();
+        CompletableFuture.allOf(firstBatch, secondBatch).get(10, TimeUnit.SECONDS);
+        assertThat(chatRequests()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("AC-009.8 / edge 47 a batch call fails when no slot frees within AI_BATCH_PERMIT_WAIT")
     void batchCallFailsAfterItsWait() {
         ollama.stubFor(post("/api/chat").willReturn(okJson("{}")));

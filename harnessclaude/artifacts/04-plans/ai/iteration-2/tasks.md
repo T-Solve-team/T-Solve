@@ -216,3 +216,18 @@ Hiếu (platform) the counter is on `main`.
 - Test: `OllamaHttpTest`, `OllamaLlmClientTest`, `DraftBatchTest`, `SensitiveDataScannerImplTest`
 **Dependencies:** Task 9
 **Estimated size:** small
+
+## Task 12: Batches leave one slot free
+
+**Story:** STORY-009
+**Feature:** batch-slot-limit
+**Jira:** KAN-502 · branch `feat/KAN-502-import-ticket-list-ai-fill`
+**Description:** AC-009.8 (2026-12-19): calls of batches take a second semaphore of `AI_MAX_CONCURRENT` − 1
+permits (at least 1) before a slot, within the same `AI_BATCH_PERMIT_WAIT`. PR #551 review; replaces the follow-up
+KAN-571.
+**Files:**
+- Modify: `B/client/OllamaHttp.java`
+- Test: `BT/client/OllamaHttpTest.java` (two batch calls in flight with 2 slots: another call still gets a slot)
+**Dependencies:** Task 11
+**Estimated size:** small
+**Verification:** `mvn test -Dtest=OllamaHttpTest`; `mvn verify`.

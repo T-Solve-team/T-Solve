@@ -20,6 +20,7 @@ owner: BA
 | 2026-12-07 | STORY-009 | AC-009.4 reworded: `progress` also receives the `BatchDraft` of the issue that is done; `BatchProgress.onIssueDone` gains the parameter `draft` | Contract pair WP-02 ↔ WP-03: import-ticket-list decision A5 asked for it, so each imported row is stored as soon as it is drafted (`02-discovery/issue-assist-spec-conflicts.md` D7). Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
 | 2026-12-08 | — | Non-Functional 2 and 3 were listed twice (the 05/12 and 06/12 rows merged side by side): one item each now, 2 keeping the sensitive-data match and masked excerpt, 3 keeping the metric label of AC-003.9. No criterion changed | Planning KAN-501 (Trần Hải Anh, 08/12): a merge left duplicate items |
 | 2026-12-15 | STORY-003, STORY-009 | New AC-009.8: an LLM call of a batch waits up to `AI_BATCH_PERMIT_WAIT` (default 5 min) for a free slot. AC-003.5 names that exception. Other calls keep `AI_PERMIT_WAIT` | Evaluation of import-ticket-list Task 37 (KAN-502): a busy AI server made a batch mark issues `FAILED` that the LLM never saw. Decided by the user (Đặng Nhật Minh) 15/12; module owner Trần Hải Anh to be told |
+| 2026-12-19 | STORY-009 | AC-009.8: calls of batches hold at most `AI_MAX_CONCURRENT` − 1 slots (at least 1), so one slot stays free for other calls | PR #551 review (KAN-502): two Workspaces running AI fill held both slots, so a Wiki embed or a suggestion call got no slot for the whole runs. Done in this PR instead of the follow-up KAN-571; decided by the user (Đặng Nhật Minh) 19/12 |
 
 ## Sources
 
@@ -176,7 +177,7 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
   - AC-009.5: IF `progress` answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status `NOT_RUN`.
   - AC-009.6: IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or `progress`.
   - AC-009.7: THE `draftBatch` operation SHALL never throw because of an AI failure.
-  - AC-009.8: WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a `draftBatch` batch, for a draft or for the scan of its sections, for at most `AI_BATCH_PERMIT_WAIT` (default 5 min) instead of `AI_PERMIT_WAIT`; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft and STORY-008 says for a scan.
+  - AC-009.8: WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a `draftBatch` batch, for a draft or for the scan of its sections, for at most `AI_BATCH_PERMIT_WAIT` (default 5 min) instead of `AI_PERMIT_WAIT`, and SHALL let at most `AI_MAX_CONCURRENT` − 1 (at least 1) calls of batches hold a slot at a time, so that WHILE `AI_MAX_CONCURRENT` is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft and STORY-008 says for a scan.
 
 ## Out of Scope
 - REST endpoints: the Solution Form calls `tracker`'s FIT-secured `/api/v1/jira-app/**` endpoints, which call
