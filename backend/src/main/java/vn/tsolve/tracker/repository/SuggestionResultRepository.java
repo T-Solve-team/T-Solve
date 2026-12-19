@@ -57,6 +57,25 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             @Param("duplicateIssueKey") String duplicateIssueKey,
             @Param("duplicateSimilarity") BigDecimal duplicateSimilarity);
 
+    /**
+     * True when a Ticket source stored with the suggestion has Solution scope PROJECT (triage AC-005.15). Read at post
+     * time, so a suggestion stored before that filter existed never reaches a public comment (BUG-527). Unreadable
+     * sources count as none.
+     */
+    @Query(value = """
+            select exists (
+                select 1
+                  from suggestion_result r
+                  cross join lateral jsonb_array_elements(case when jsonb_typeof(r.sources_used) = 'array'
+                                                               then r.sources_used
+                                                               else cast('[]' as jsonb) end) s
+                  join ticket t on cast(t.public_id as text) = s ->> 'id'
+                 where r.suggestion_id = :id
+                   and s ->> 'type' = 'TICKET'
+                   and t.solution_scope = 'PROJECT')
+            """, nativeQuery = true)
+    boolean hasProjectScopeSource(@Param("id") UUID id);
+
     /** The sources and suggested solution only, with no classification fields (the shape before TP1). */
     default int fillSuggestion(String jiraIssueKey, String sourcesUsed, String suggestedSolution) {
         return fillSuggestion(jiraIssueKey, sourcesUsed, suggestedSolution, null, null, null, null, null, null, null);

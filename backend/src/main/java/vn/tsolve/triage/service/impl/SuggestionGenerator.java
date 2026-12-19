@@ -169,17 +169,24 @@ public class SuggestionGenerator implements SuggestionSearch {
         if (!qualifies) {
             return ComplexReason.BELOW_THRESHOLD;
         }
-        if ("PROJECT".equals(best.solutionScope())) {
+        if (isRestricted(best)) {
             return ComplexReason.RESTRICTED_SOURCE;
         }
         return duplicate == null ? null : ComplexReason.POSSIBLE_DUPLICATE;
     }
 
+    private static boolean isRestricted(RetrievedTicketSolution ticket) {
+        return "PROJECT".equals(ticket.solutionScope());
+    }
+
     private List<Source> sources(List<RetrievedTicketSolution> hits, float[] vector, double minimum) {
+        // AC-005.15: the answer may become a public Jira comment, unless the best Ticket is itself restricted (T4).
+        boolean keepRestricted = isRestricted(hits.getFirst());
         // Stream.sorted is stable: on equal similarity tickets stay before Wiki documents.
         return Stream.concat(
                         hits.stream()
                                 .filter(ticket -> ticket.similarity() >= minimum)
+                                .filter(ticket -> keepRestricted || !isRestricted(ticket))
                                 .map(Source::ticket),
                         wiki.nearest(vector, minimum, MAX_SOURCES).stream().map(Source::document))
                 .sorted(Comparator.comparingDouble(Source::similarity).reversed())

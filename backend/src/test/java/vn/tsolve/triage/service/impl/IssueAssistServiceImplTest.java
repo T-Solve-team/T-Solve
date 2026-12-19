@@ -214,6 +214,33 @@ class IssueAssistServiceImplTest {
     }
 
     @Test
+    void hidesTheSolutionBuiltFromARestrictedTicketFromTheReporter_AC_009_12_BUG_486() {
+        detailRow();
+        when(repository.hasProjectScopeTicket(Set.of(OPEN_TICKET, RESTRICTED_TICKET)))
+                .thenReturn(true);
+
+        var detail = service(email -> Set.of(KEY)).detail(EMPLOYEE, KEY);
+
+        assertThat(detail.suggestedSolution()).isNull();
+        assertThat(detail.restrictedSourceCount()).isEqualTo(4);
+    }
+
+    @Test
+    void showsTheRestrictedSolutionToAResolverAndAProjectManagerOfTheProject_AC_009_12() {
+        detailRow();
+        when(repository.hasProjectScopeTicket(Set.of(OPEN_TICKET, RESTRICTED_TICKET)))
+                .thenReturn(true);
+        var service = service(email -> Set.of(KEY));
+
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(true);
+        assertThat(service.detail(ACTING_RESOLVER, KEY).suggestedSolution()).isEqualTo("Restart the VPN.");
+
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(false);
+        when(roles.isProjectManager(ACCOUNT, PROJECT)).thenReturn(true);
+        assertThat(service.detail(EMPLOYEE, KEY).suggestedSolution()).isEqualTo("Restart the VPN.");
+    }
+
+    @Test
     void otherReportersIssueAndMissingResultHaveTheSame404_AC_009_5_E18() {
         assertThatExceptionOfType(NotFoundException.class)
                 .isThrownBy(() -> service(email -> Set.of("ITSUP-7")).detail(EMPLOYEE, KEY))
