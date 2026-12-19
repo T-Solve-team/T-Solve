@@ -42,6 +42,7 @@ import vn.tsolve.wiki.dto.WikiDocumentRef;
 import vn.tsolve.wiki.dto.WikiPublishMetadata;
 import vn.tsolve.wiki.dto.WikiUploadPreview;
 import vn.tsolve.wiki.entity.WikiDocument;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.exception.WikiStorageUnavailableException;
 import vn.tsolve.wiki.mapper.WikiDocumentMapper;
@@ -159,6 +160,7 @@ public class WikiUploadServiceImpl implements WikiUploadService {
                 long currentSpace =
                         access.lockActiveSpace(spaceId).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
                 if (!access.managesSpace(userId, currentSpace)) throw new AccessDeniedException("MSG08");
+                if (access.isConfluenceLinked(currentSpace)) throw new BusinessRuleException("MSG06", Map.of());
                 validateFolder(currentSpace, metadata.folderId());
                 validateTitles(currentSpace, metadata);
                 List<WikiDocumentRef> result = new ArrayList<>();
@@ -221,8 +223,11 @@ public class WikiUploadServiceImpl implements WikiUploadService {
         if (!access.findAvailableDocuments(userId, List.of(documentId)).contains(documentId)) {
             throw new NotFoundException("MSG110", Map.of());
         }
-        WikiDocument document =
-                documents.findById(documentId).orElseThrow(() -> new NotFoundException("MSG110", Map.of()));
+        WikiDocument document = documents
+                .findById(documentId)
+                // A Confluence page has no original file here (AC-009.18).
+                .filter(found -> found.getSource() == WikiDocumentSource.UPLOAD)
+                .orElseThrow(() -> new NotFoundException("MSG110", Map.of()));
         String key = document.getFileKey();
         TenantContext context = tenantContext.getIfAvailable();
         UUID workspace = context == null ? null : context.requireWorkspaceId();
@@ -261,6 +266,7 @@ public class WikiUploadServiceImpl implements WikiUploadService {
     private long requireManager(UUID userId, UUID spaceId) {
         var space = spaces.findSpace(userId, spaceId).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
         if (!access.managesSpace(userId, space.spaceId())) throw new AccessDeniedException("MSG08");
+        if (access.isConfluenceLinked(space.spaceId())) throw new BusinessRuleException("MSG06", Map.of());
         return space.spaceId();
     }
 

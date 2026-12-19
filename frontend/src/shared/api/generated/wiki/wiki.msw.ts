@@ -187,6 +187,12 @@ export const getListCompanyWideDocumentsResponseMock = (): WikiDocumentSummary[]
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
+    source: faker.helpers.arrayElement(['UPLOAD', 'CONFLUENCE'] as const),
+    sourceUrl: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    notAtSource: faker.datatype.boolean(),
   }));
 
 export const getCreateWikiFolderResponseMock = (
@@ -243,6 +249,12 @@ export const getListWikiDocumentsResponseMock = (): WikiDocumentSummary[] =>
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
+    source: faker.helpers.arrayElement(['UPLOAD', 'CONFLUENCE'] as const),
+    sourceUrl: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    notAtSource: faker.datatype.boolean(),
   }));
 
 export const getExtractWikiUploadsResponseMock = (): WikiUploadPreview[] =>
@@ -281,6 +293,12 @@ export const getSearchWikiDocumentsResponseMock = (): WikiDocumentSummary[] =>
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
+    source: faker.helpers.arrayElement(['UPLOAD', 'CONFLUENCE'] as const),
+    sourceUrl: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    notAtSource: faker.datatype.boolean(),
   }));
 
 export const getGetWikiDocumentResponseMock = (): WikiDocumentDetail => ({
@@ -303,11 +321,20 @@ export const getGetWikiDocumentResponseMock = (): WikiDocumentDetail => ({
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
+    source: faker.helpers.arrayElement(['UPLOAD', 'CONFLUENCE'] as const),
+    sourceUrl: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    notAtSource: faker.datatype.boolean(),
   },
   ...{
     content: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    fileName: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    fileSize: faker.number.int(),
+    fileName: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    fileSize: faker.helpers.arrayElement([faker.number.int(), null]),
     canDelete: faker.datatype.boolean(),
     inTrash: faker.datatype.boolean(),
   },

@@ -358,6 +358,7 @@ export * from './wikiDocumentCitationType';
 export * from './wikiDocumentDetail';
 export * from './wikiDocumentRef';
 export * from './wikiDocumentSummary';
+export * from './wikiDocumentSummarySource';
 export * from './wikiDocumentSummaryVisibility';
 export * from './wikiDocumentType';
 export * from './wikiFolder';

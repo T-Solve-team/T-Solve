@@ -49,7 +49,7 @@ export function WikiDocumentPage() {
             <Typography.Title level={2}>{data.title}</Typography.Title>
             {data.inTrash && <StatusTag status="IN_TRASH" />}
           </Space>
-          {data.inTrash ? (
+          {data.inTrash || data.fileName === null ? (
             plainText
           ) : (
             <WikiFileView

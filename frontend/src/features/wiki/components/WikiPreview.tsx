@@ -50,23 +50,31 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
         <dd>{data.owner}</dd>
         <dt>Updated</dt>
         <dd>{formatDateTime(data.updatedAt)}</dd>
-        <dt>File</dt>
-        <dd>{data.fileName}</dd>
-        <dt>Size</dt>
-        <dd>{`${Math.max(1, Math.round(data.fileSize / 1024))} KB`}</dd>
+        {data.fileName !== null && data.fileSize !== null && (
+          <>
+            <dt>File</dt>
+            <dd>{data.fileName}</dd>
+            <dt>Size</dt>
+            <dd>{`${Math.max(1, Math.round(data.fileSize / 1024))} KB`}</dd>
+          </>
+        )}
         <dt>Index</dt>
         <dd>
           <WikiIndexState status={data.indexStatus} error={data.indexError} />
         </dd>
       </dl>
-      <WikiFileView
-        key={data.documentId}
-        documentId={data.documentId}
-        fileName={data.fileName}
-        title={data.title}
-        variant="preview"
-        fallback={<div className={styles.excerpt}>{data.content.slice(0, 420)}</div>}
-      />
+      {data.fileName === null ? (
+        <div className={styles.excerpt}>{data.content.slice(0, 420)}</div>
+      ) : (
+        <WikiFileView
+          key={data.documentId}
+          documentId={data.documentId}
+          fileName={data.fileName}
+          title={data.title}
+          variant="preview"
+          fallback={<div className={styles.excerpt}>{data.content.slice(0, 420)}</div>}
+        />
+      )}
       <Flex gap="small">
         <Button
           type="primary"

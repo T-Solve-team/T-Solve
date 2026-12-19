@@ -38,6 +38,9 @@ const document: WikiDocumentSummary = {
   owner: 'Dang Nhat Minh',
   updatedAt: '2026-11-13T08:00:00Z',
   indexStatus: 'INDEXED',
+  source: 'UPLOAD',
+  sourceUrl: null,
+  notAtSource: false,
 };
 const handbook: WikiDocumentSummary = {
   ...document,

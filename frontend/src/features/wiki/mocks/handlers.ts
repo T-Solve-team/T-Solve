@@ -72,6 +72,9 @@ const initialDocuments: WikiDocumentDetail[] = [
     canDelete: false,
     inTrash: false,
     indexStatus: 'INDEXED',
+    source: 'UPLOAD',
+    sourceUrl: null,
+    notAtSource: false,
   },
   {
     documentId: '00000000-0000-4000-8000-000000009002',
@@ -90,6 +93,9 @@ const initialDocuments: WikiDocumentDetail[] = [
     canDelete: false,
     inTrash: false,
     indexStatus: 'INDEXED',
+    source: 'UPLOAD',
+    sourceUrl: null,
+    notAtSource: false,
   },
   {
     documentId: '00000000-0000-4000-8000-000000009003',
@@ -109,6 +115,9 @@ const initialDocuments: WikiDocumentDetail[] = [
     canDelete: false,
     inTrash: false,
     indexStatus: 'INDEXED',
+    source: 'UPLOAD',
+    sourceUrl: null,
+    notAtSource: false,
   },
 ];
 let documents = initialDocuments.map((document) => ({ ...document }));
@@ -620,6 +629,9 @@ export const handlers: HttpHandler[] = [
           canDelete: true,
           inTrash: false,
           indexStatus: 'PENDING',
+          source: 'UPLOAD',
+          sourceUrl: null,
+          notAtSource: false,
         },
       ];
     });

@@ -42,6 +42,9 @@ const document: WikiDocumentDetail = {
   canDelete: false,
   inTrash: false,
   indexStatus: 'INDEXED',
+  source: 'UPLOAD',
+  sourceUrl: null,
+  notAtSource: false,
 };
 
 describe('WikiDocumentPage', () => {

@@ -40,6 +40,12 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
             nativeQuery = true)
     boolean canViewSpace(@Param("userId") UUID userId, @Param("spaceId") long spaceId);
 
+    /** A linked Space is read-only: its content changes only through the Confluence synchronisation (AC-009.12). */
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM wiki_confluence_link l WHERE l.space_id = :spaceId)",
+            nativeQuery = true)
+    boolean isConfluenceLinked(@Param("spaceId") long spaceId);
+
     @Query(
             value = "SELECT w.wiki_document_id FROM wiki_document w JOIN space s ON s.space_id = w.space_id "
                     + "WHERE w.wiki_document_id IN (:ids) AND " + AccessSql.VIEWABLE_DOCUMENT,
@@ -47,8 +53,14 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
     Set<UUID> findAvailableDocuments(@Param("userId") UUID userId, @Param("ids") Collection<UUID> ids);
 
     @Query(
+            value = "SELECT w.wiki_document_id FROM wiki_document w JOIN space s ON s.space_id = w.space_id "
+                    + "WHERE w.wiki_document_id IN (:ids) AND " + AccessSql.VIEWABLE_DOCUMENT + AccessSql.AI_SOURCE,
+            nativeQuery = true)
+    Set<UUID> findAvailableSources(@Param("userId") UUID userId, @Param("ids") Collection<UUID> ids);
+
+    @Query(
             value = "SELECT w.title FROM wiki_document w JOIN space s ON s.space_id = w.space_id "
-                    + "WHERE w.wiki_document_id = :id AND " + AccessSql.VIEWABLE_DOCUMENT,
+                    + "WHERE w.wiki_document_id = :id AND " + AccessSql.VIEWABLE_DOCUMENT + AccessSql.AI_SOURCE,
             nativeQuery = true)
     Optional<String> findViewableTitle(@Param("userId") UUID userId, @Param("id") UUID id);
 
@@ -146,17 +158,25 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
 
         public static final String PUBLISHED_DOCUMENT = "w.status = 'PUBLISHED' AND " + ACTIVE_SPACE;
 
-        public static final String VIEWABLE_DOCUMENT = PUBLISHED_DOCUMENT + """
-                AND EXISTS (SELECT 1 FROM app_user viewer WHERE viewer.id = :userId AND viewer.status = 'ACTIVE')
-                AND (w.visibility = 'COMPANY_WIDE' OR (
-                """ + VIEWABLE_SPACE + "))";
-
         public static final String MANAGES_SPACE = ACTIVE_SPACE + """
                 AND EXISTS (SELECT 1 FROM space_manager sm
                     JOIN app_user u ON u.id = sm.user_id AND u.status = 'ACTIVE'
                     JOIN user_role r ON r.user_id = u.id AND r.role = 'KNOWLEDGE_MANAGER'
                     WHERE sm.space_id = s.space_id AND u.id = :userId)
                 """;
+
+        // A Confluence page whose read restrictions map to no T-Solve access is seen only by the Space's
+        // Knowledge Managers (AC-009.11).
+        public static final String VIEWABLE_DOCUMENT =
+                PUBLISHED_DOCUMENT + """
+                AND EXISTS (SELECT 1 FROM app_user viewer WHERE viewer.id = :userId AND viewer.status = 'ACTIVE')
+                AND (w.access_unmapped = false OR (""" + MANAGES_SPACE + """
+                ))
+                AND (w.visibility = 'COMPANY_WIDE' OR (
+                """ + VIEWABLE_SPACE + "))";
+
+        /** What the AI features may use: never a page gone from Confluence or one with unmapped access (AC-009.9, AC-009.11). */
+        public static final String AI_SOURCE = " AND w.not_at_source = false AND w.access_unmapped = false ";
 
         private static final String BEST_PASSAGES = """
                 SELECT passages.* FROM (
@@ -165,7 +185,7 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
                         1 - (c.embedding <=> CAST(:vector AS vector)) AS similarity
                     FROM wiki_document w JOIN space s ON s.space_id = w.space_id
                     JOIN wiki_chunk c ON c.wiki_document_id = w.wiki_document_id
-                    WHERE w.index_status = 'INDEXED' AND
+                    WHERE w.index_status = 'INDEXED' AND w.not_at_source = false AND w.access_unmapped = false AND
                 """;
 
         private static final String OF_TYPES = " AND w.document_type IN (:types) ";
