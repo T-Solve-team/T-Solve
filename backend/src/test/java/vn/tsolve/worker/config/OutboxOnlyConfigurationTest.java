@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.util.Map;
 import java.util.UUID;
@@ -85,6 +87,26 @@ class OutboxOnlyConfigurationTest {
                     // A WorkerTenantService bean would make other modules treat a request as a job.
                     assertThat(context).doesNotHaveBean(WorkerTenantService.class);
                     assertThat(context.getBeansOfType(DataSource.class)).isEmpty();
+                });
+    }
+
+    @Test
+    @DisplayName("AC-004.13 queue platform mail from the web process without a Workspace")
+    void queuesPlatformFromWeb_AC_004_13() {
+        staging.withPropertyValues(ENABLED, JOBS, "tsolve.worker.password=p")
+                .withBean(WorkspaceCatalog.class, () -> new FixedWorkspaceCatalog(Map.of(A, WorkspaceStatus.ACTIVE)))
+                .withAllowBeanDefinitionOverriding(true)
+                .withBean("emailOutboxRepository", EmailOutboxRepository.class, () -> repository)
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(EmailOutboxService.class);
+                    assertThat(holder.currentWorkspaceId()).isEmpty();
+
+                    UUID id = context.getBean(EmailOutboxService.class).queuePlatform(EMAIL);
+
+                    assertThat(id).isNotNull();
+                    verify(repository).insert(eq(id), isNull(), eq(EMAIL), any());
+                    verifyNoMoreInteractions(repository);
+                    assertThat(holder.currentWorkspaceId()).isEmpty();
                 });
     }
 

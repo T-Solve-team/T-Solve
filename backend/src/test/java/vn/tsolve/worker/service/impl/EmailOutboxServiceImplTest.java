@@ -3,6 +3,8 @@ package vn.tsolve.worker.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -28,6 +30,7 @@ import vn.tsolve.worker.dto.OutboundEmail;
 import vn.tsolve.worker.exception.EmailOutboxUnavailableException;
 import vn.tsolve.worker.exception.InvalidOutboundEmailException;
 import vn.tsolve.worker.repository.EmailOutboxRepository;
+import vn.tsolve.worker.service.EmailOutboxService;
 import vn.tsolve.worker.service.WorkerTenantService;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -36,7 +39,7 @@ class EmailOutboxServiceImplTest {
     private static final Instant NOW = Instant.parse("2026-11-14T00:00:00Z");
     private final EmailOutboxRepository repository = mock(EmailOutboxRepository.class);
     private final WorkerTenantService tenants = mock(WorkerTenantService.class);
-    private final EmailOutboxServiceImpl service =
+    private final EmailOutboxService service =
             new EmailOutboxServiceImpl(repository, tenants, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -56,6 +59,17 @@ class EmailOutboxServiceImplTest {
     void rejectsInvalid(OutboundEmail email) {
         when(tenants.currentWorkspaceId()).thenReturn(Optional.of(WORKSPACE));
         assertThatThrownBy(() -> service.queue(email))
+                .isInstanceOf(InvalidOutboundEmailException.class)
+                .hasMessage("Invalid outbound email")
+                .hasNoCause();
+        verifyNoInteractions(repository);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidMessages")
+    @DisplayName("AC-004.2 AC-004.13 reject invalid platform mail before insert")
+    void rejectsInvalidPlatformMail_AC_004_2(OutboundEmail email) {
+        assertThatThrownBy(() -> service.queuePlatform(email))
                 .isInstanceOf(InvalidOutboundEmailException.class)
                 .hasMessage("Invalid outbound email")
                 .hasNoCause();
@@ -114,5 +128,25 @@ class EmailOutboxServiceImplTest {
                 .hasMessage("Email outbox unavailable")
                 .hasNoCause();
         assertThat(output.getAll()).doesNotContain("writer@example.test", "private-subject", "private-body");
+    }
+
+    @Test
+    @DisplayName("AC-004.11 AC-004.13 hide platform mail on storage failure")
+    void sanitizesPlatformFailure_AC_004_11(CapturedOutput output) {
+        var email = new OutboundEmail(
+                "platform@example.test", "platform-private-subject", "platform-private-text", "platform-private-html");
+        String[] privateFields = {email.recipient(), email.subject(), email.bodyText(), email.bodyHtml()};
+        doThrow(new DataAccessResourceFailureException(String.join(" ", privateFields)))
+                .when(repository)
+                .insert(any(), isNull(), eq(email), eq(NOW));
+
+        assertThatThrownBy(() -> service.queuePlatform(email))
+                .isInstanceOf(EmailOutboxUnavailableException.class)
+                .hasMessage("Email outbox unavailable")
+                .hasNoCause();
+
+        assertThat(output.getOut()).doesNotContain(privateFields);
+        assertThat(output.getErr()).doesNotContain(privateFields);
+        verify(repository).insert(any(UUID.class), isNull(), eq(email), eq(NOW));
     }
 }

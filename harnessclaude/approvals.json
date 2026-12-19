@@ -705,8 +705,8 @@
     }
   },
   "platform": {
-    "specHash": "be0343335709a8f1e3278f22101f3472c3cb9038525cc711f315d36986952a29",
-    "approvedAt": "2026-12-17T07:58:00.895Z",
+    "specHash": "71f75c8edeca7458c62a8860c47d69a628bbed73ec0a35b7b022a80311213226",
+    "approvedAt": "2026-12-19T04:57:11.596Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -757,7 +757,7 @@
       "AC-002.25": "THE tenant-isolation test SHALL show that a connection which the router sends to Workspace B's database while Workspace A is bound reads no row and writes none, and that a statement with no tenant setting reads no row (KAN-99; AC-001.30).",
       "AC-002.26": "WHEN a request's host is the bare base domain, THE Tenant Resolver SHALL bind no Workspace and let the request through without looking up the catalog, so that the public sign-up of  runs with no Workspace (ADR-0006; user decision 8A, 06/12).",
       "AC-003.10": "THE tenant changelog SHALL create no row policy that compares a  column, because no tenant table has one (ADR-0002, AC-001.20); the only row policy is the guard of AC-001.29.",
-      "AC-004.17": "THE  SHALL find a Workspace by id, by site name (without case) and by , and return its id, site name, status and Jira site; a lookup that finds nothing SHALL return empty.",
+      "AC-004.17": "THE  SHALL find a Workspace by id, by site name (without case) and by , and return its id, site name, status and Jira site. THE catalog SHALL include the current integer  from the same read as  in every  returned by a lookup or list. A lookup that finds nothing SHALL return empty.",
       "AC-004.18": "THE  SHALL never return the database connection or password to a module; only the routing  of STORY-002 reads them.",
       "AC-004.19": "WHEN  is called while a Workspace with no Jira site is bound, THE catalog SHALL normalise the URL to  in lower case, read its  from Atlassian's public tenant information at the address followed by , and store both on the bound Workspace (GBR-24; used by UC-10 of ).",
       "AC-004.20": "IF the  of that site is already stored on another Workspace, THEN THE catalog SHALL refuse with   and   =  on field , store nothing and not name the other Workspace (GBR-14).",
