@@ -797,13 +797,13 @@
         "auto-assign-jira-reads": "in-progress",
         "auto-assign-handover": "in-progress"
       },
-      "lastUpdated": "2026-12-19T20:45:42.398Z",
+      "lastUpdated": "2026-12-19T21:04:40.775Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "fc745f7b400177c0d2f05d3b254b71d19871bd56"
+        "default": "245720be9195b6b26e896e1d15d660977c639cc4"
       }
     },
     "ticket-review": {
