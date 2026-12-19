@@ -223,6 +223,7 @@ class WikiConfluenceServiceImplTest {
     void replacesTheEmailAndTokenAndAudits_AC_009_22() {
         var link = link();
         when(links.findBySpaceId(7L)).thenReturn(Optional.of(link));
+        when(links.lockBySpaceId(7L)).thenReturn(Optional.of(link));
 
         var answer = service.replaceCredential(manager, spaceId, credential());
 
@@ -259,7 +260,7 @@ class WikiConfluenceServiceImplTest {
     @Test
     void deletesTheDocumentsAndTheLinkAndAudits_AC_009_15_AC_009_16() {
         var link = link();
-        when(links.findBySpaceId(7L)).thenReturn(Optional.of(link));
+        when(links.lockBySpaceId(7L)).thenReturn(Optional.of(link));
 
         service.unlink(manager, spaceId);
 

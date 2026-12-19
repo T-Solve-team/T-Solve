@@ -1,10 +1,13 @@
 package vn.tsolve.wiki;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -20,6 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -38,20 +44,26 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.audit.AuditAction;
+import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.wiki.config.WikiConfluenceSyncProperties;
 import vn.tsolve.wiki.exception.ConfluenceException;
+import vn.tsolve.wiki.repository.AccessRepository;
 import vn.tsolve.wiki.repository.SpaceConfluenceLinkRepository;
 import vn.tsolve.wiki.repository.WikiChunkRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
+import vn.tsolve.wiki.repository.WikiPermissionRepository;
 import vn.tsolve.wiki.repository.WikiSystemAuditRepository;
 import vn.tsolve.wiki.service.ConfluenceClient;
 import vn.tsolve.wiki.service.ConfluenceClient.Page;
 import vn.tsolve.wiki.service.ConfluenceStorageText;
 import vn.tsolve.wiki.service.TextCleaner;
+import vn.tsolve.wiki.service.impl.WikiConfluenceServiceImpl;
 import vn.tsolve.wiki.service.impl.WikiConfluenceSyncJobHandler;
 import vn.tsolve.worker.service.TenantJobService;
+import vn.tsolve.worker.service.WebJobQueue;
 import vn.tsolve.workspace.crypto.TokenCipher;
 
 class WikiConfluenceSyncIT extends WikiReadTestSupport {
@@ -87,10 +99,8 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
         jobs = mock(TenantJobService.class);
         audit = spy(new WikiSystemAuditRepository(jdbc, new ObjectMapper()));
         links = context.getBean(SpaceConfluenceLinkRepository.class);
-        var jira = mock(JiraServiceAccount.class);
-        when(jira.current()).thenReturn(Optional.of(new JiraAccount(SITE, "cloud", "jira-token")));
-        var tenant = mock(TenantContext.class);
-        when(tenant.requireWorkspaceId()).thenReturn(WORKSPACE);
+        var jira = jiraAccount();
+        var tenant = tenant();
         handler = new WikiConfluenceSyncJobHandler(
                 links,
                 context.getBean(WikiDocumentRepository.class),
@@ -323,6 +333,85 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
 
     private int reserve(Instant now, Instant staleBefore) {
         return context.getBean(TransactionTemplate.class).execute(status -> links.reserve(space, now, staleBefore));
+    }
+
+    @Test
+    void anUnlinkDuringTheWritePhaseLeavesNoPageBehind_BUG_516_AC_009_15() throws Exception {
+        manager();
+        pages(page("101", "Written while unlinking", MODIFIED, List.of()));
+        var inWrite = new CountDownLatch(1);
+        var stored = context.getBean(WikiDocumentRepository.class);
+        // Holds the write phase after it locked the link row and before it inserts the page.
+        WikiDocumentRepository documents = mock(WikiDocumentRepository.class, delegatesTo(stored));
+        doAnswer(call -> {
+                    inWrite.countDown();
+                    awaitABlockedTransaction();
+                    return stored.findBySpaceIdAndSource(call.getArgument(0), call.getArgument(1));
+                })
+                .when(documents)
+                .findBySpaceIdAndSource(anyLong(), any());
+        var sync = new WikiConfluenceSyncJobHandler(
+                links,
+                documents,
+                context.getBean(WikiChunkRepository.class),
+                confluence,
+                new ConfluenceStorageText(new TextCleaner()),
+                jiraAccount(),
+                CIPHER,
+                provider(tenant()),
+                audit,
+                provider(jobs),
+                context.getBean(PlatformTransactionManager.class));
+        var service = new WikiConfluenceServiceImpl(
+                context.getBean(AccessRepository.class),
+                links,
+                mock(WikiPermissionRepository.class),
+                confluence,
+                mock(JiraServiceAccount.class),
+                CIPHER,
+                provider(mock(TenantContext.class)),
+                mock(AuditService.class),
+                context.getBean(PlatformTransactionManager.class),
+                provider(jobs),
+                provider(mock(WebJobQueue.class)),
+                new WikiConfluenceSyncProperties(15));
+        var threads = Executors.newFixedThreadPool(2);
+        try {
+            var run = threads.submit(() -> sync.execute(link));
+            assertThat(inWrite.await(10, TimeUnit.SECONDS)).isTrue();
+            var unlink = threads.submit(() -> service.unlink(user, spaceId));
+            run.get(20, TimeUnit.SECONDS);
+            unlink.get(20, TimeUnit.SECONDS);
+        } finally {
+            threads.shutdownNow();
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_document WHERE space_id = ?", Integer.class, space))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_confluence_link", Integer.class))
+                .isZero();
+    }
+
+    /** Lets the write phase go on once the unlink waits on a row lock, or after 5 seconds without one. */
+    private static void awaitABlockedTransaction() throws InterruptedException {
+        for (int i = 0; i < 50; i++) {
+            Integer waiting = jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Integer.class);
+            if (waiting != null && waiting > 0) return;
+            Thread.sleep(100);
+        }
+    }
+
+    private static JiraServiceAccount jiraAccount() {
+        var jira = mock(JiraServiceAccount.class);
+        when(jira.current()).thenReturn(Optional.of(new JiraAccount(SITE, "cloud", "jira-token")));
+        return jira;
+    }
+
+    private static TenantContext tenant() {
+        var tenant = mock(TenantContext.class);
+        when(tenant.requireWorkspaceId()).thenReturn(WORKSPACE);
+        return tenant;
     }
 
     private void requeue() {
