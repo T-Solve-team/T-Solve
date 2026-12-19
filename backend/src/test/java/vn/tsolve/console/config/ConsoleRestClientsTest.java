@@ -13,7 +13,26 @@ class ConsoleRestClientsTest {
     @Test
     void boundsEachPrometheusQueryTo5Seconds_E10() {
         var properties = new ConsoleProperties(
-                List.of(), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, null, "http://prometheus.test");
+                List.of(),
+                10,
+                5,
+                60,
+                5,
+                10,
+                30,
+                30,
+                30,
+                10,
+                0.05,
+                24,
+                300,
+                100,
+                30,
+                null,
+                "http://prometheus.test",
+                null,
+                null,
+                null);
 
         RestClient.Builder builder = new ConsoleRestClients().prometheusRestClientBuilder(properties);
 
