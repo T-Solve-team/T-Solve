@@ -300,14 +300,14 @@
         "wiki-text-cleaning": "passing",
         "wiki-passage-cleaning": "passing",
         "wiki-viewable-title": "passing",
-        "wiki-confluence-schema": "evaluating",
-        "wiki-confluence-client": "evaluating",
-        "wiki-confluence-link-api": "evaluating",
+        "wiki-confluence-schema": "passing",
+        "wiki-confluence-client": "passing",
+        "wiki-confluence-link-api": "passing",
         "wiki-confluence-sync": "evaluating",
-        "wiki-confluence-read-only": "evaluating",
-        "wiki-confluence-ui": "evaluating"
+        "wiki-confluence-read-only": "passing",
+        "wiki-confluence-ui": "passing"
       },
-      "lastUpdated": "2026-12-19T19:38:42.395Z",
+      "lastUpdated": "2026-12-19T20:48:43.700Z",
       "branch": "feat/wiki",
       "repos": [
         "default"

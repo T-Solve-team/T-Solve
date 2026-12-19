@@ -22,3 +22,15 @@
 
 ### Next up
 Task 28 wiki-confluence-read-only
+
+## Session 2026-12-19 (fix after review attempt 1)
+
+### Working on: wiki-confluence-sync — BUG-516 (review CRITICAL 1)
+- Review attempt 1 said a run's new pages survive an overlapping unlink. Reproduced instead: that case cannot happen (the run's insert holds the Space row by foreign key, so unlink waits), but an unlink that locks the Space between the run's link lock and its first insert deadlocks with it (`deadlock detected`, one side aborted).
+- Fix: `SpaceConfluenceLinkRepository.lockBySpaceId` (PESSIMISTIC_WRITE); `unlink` takes the link row before the Space row (the run's order); `replaceCredential` takes it too (review informational 2/3).
+- Test: `WikiConfluenceSyncIT.anUnlinkDuringTheWritePhaseLeavesNoPageBehind_BUG_516_AC_009_15` holds the run after its link lock; red (`deadlock detected`) on the old code, 3/3 green after. `WikiConfluenceServiceImplTest` 21/21, `WikiConfluenceSyncIT` 12/12, `WikiConfluenceLinkIT` 2/2, spotless clean. Full suite: CI (local rule).
+- Not fixed (informational, left in the review): write-phase exception leaves the link RUNNING; a restriction-only change writes no audit entry; pages held in memory; Space/Department re-check in the job.
+- Commit: default@871d37d9.
+
+### Next up
+Review attempt 2 of Task 27.

@@ -3551,3 +3551,10 @@
 {"ts":"2026-12-19T05:50:12.696Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-ui","from":"pending","to":"in-progress"}
 {"ts":"2026-12-19T05:52:01.326Z","type":"spec-approved","module":"wiki","specHash":"2d7c46ced04cfc0b638a0539b049425747a7e118e98caca958103a1efa4de5cb"}
 {"ts":"2026-12-19T19:38:42.396Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-ui","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T19:58:27.097Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-sync","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-19T20:48:33.781Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-schema","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T20:48:33.808Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-client","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T20:48:33.831Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-link-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T20:48:33.854Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-read-only","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T20:48:33.880Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-ui","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T20:48:43.701Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-sync","from":"fixing","to":"evaluating"}
