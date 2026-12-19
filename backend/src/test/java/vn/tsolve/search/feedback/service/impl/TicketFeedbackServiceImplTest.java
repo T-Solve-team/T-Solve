@@ -47,35 +47,37 @@ class TicketFeedbackServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("validFeedback")
-    void storesRatingTrimmedCommentAndWebChannel_AC_008_1(boolean isHelpful, String comment, String storedComment) {
+    void storesRatingTrimmedCommentAndWebChannelThenPublishesOnePublicIdEvent_AC_008_1_AC_014_1(
+            boolean isHelpful, String comment, String storedComment) {
         publishedTicket();
 
         service.give(user, publicId, new TicketFeedbackRequest(isHelpful, comment));
 
-        verify(feedback).upsert(internalId, user.id(), isHelpful ? "HELPFUL" : "NOT_HELPFUL", storedComment, "WEB");
+        var order = inOrder(feedback, events);
+        order.verify(feedback)
+                .upsert(internalId, user.id(), isHelpful ? "HELPFUL" : "NOT_HELPFUL", storedComment, "WEB");
+        order.verify(events).publishEvent(new TicketFeedbackChangedEvent(publicId));
+        verifyNoMoreInteractions(events);
     }
 
-    @Test
-    void storesFeedbackOnPublishedCompanySolutionWithoutMembership_AC_008_1() {
-        when(publishedTicket().getSolutionScope()).thenReturn("COMPANY");
-        when(visibleScope.of(user)).thenReturn(VisibleScope.Scope.empty());
-
-        service.give(user, publicId, new TicketFeedbackRequest(true, null));
-
-        verify(feedback).upsert(internalId, user.id(), "HELPFUL", null, "WEB");
-    }
-
-    @Test
-    void storesFeedbackOnPublishedProjectSolutionForProjectMember_AC_008_1() {
+    @ParameterizedTest
+    @MethodSource("usableSolutionScopes")
+    void storesFeedbackOnAPublishedSolutionWithoutADepartmentMembership_AC_008_1(
+            String solutionScope, VisibleScope.Scope scope) {
         SearchTicket ticket = publishedTicket();
-        when(ticket.getSolutionScope()).thenReturn("PROJECT");
+        when(ticket.getSolutionScope()).thenReturn(solutionScope);
         when(ticket.getProjectId()).thenReturn(7L);
-        when(visibleScope.of(user))
-                .thenReturn(new VisibleScope.Scope(Set.of(), Set.of(), Set.of(7L), Optional.empty()));
+        when(visibleScope.of(user)).thenReturn(scope);
 
         service.give(user, publicId, new TicketFeedbackRequest(true, null));
 
         verify(feedback).upsert(internalId, user.id(), "HELPFUL", null, "WEB");
+    }
+
+    static Stream<Arguments> usableSolutionScopes() {
+        return Stream.of(
+                Arguments.of("COMPANY", VisibleScope.Scope.empty()),
+                Arguments.of("PROJECT", new VisibleScope.Scope(Set.of(), Set.of(), Set.of(7L), Optional.empty())));
     }
 
     @Test
@@ -88,18 +90,6 @@ class TicketFeedbackServiceImplTest {
 
         verify(feedback).upsert(internalId, user.id(), "HELPFUL", null, "WEB");
         verify(events).publishEvent(new TicketFeedbackChangedEvent(publicId));
-    }
-
-    @Test
-    void publishesOnePublicIdEventAfterUpsert_AC_014_1() {
-        publishedTicket();
-
-        service.give(user, publicId, new TicketFeedbackRequest(true, null));
-
-        var order = inOrder(feedback, events);
-        order.verify(feedback).upsert(internalId, user.id(), "HELPFUL", null, "WEB");
-        order.verify(events).publishEvent(new TicketFeedbackChangedEvent(publicId));
-        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -148,7 +138,9 @@ class TicketFeedbackServiceImplTest {
                 "outside",
                 "managedOnly",
                 "writerOnly",
-                "nonMember"
+                "nonMember",
+                "unknownScope",
+                "nullScope"
             })
     void answers404WithoutPublishingForIneligibleTicket_AC_014_2_AC_008_3(String scenario) {
         VisibleScope.Scope scope =
@@ -179,6 +171,8 @@ class TicketFeedbackServiceImplTest {
                             switch (scenario) {
                                 case "needsUpdate", "deleted" -> "COMPANY";
                                 case "nonMember" -> "PROJECT";
+                                case "unknownScope" -> "OTHER";
+                                case "nullScope" -> null;
                                 default -> "DEPARTMENT";
                             });
         }

@@ -10,14 +10,48 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
+import vn.tsolve.console.controller.SignupController;
 import vn.tsolve.console.mapper.OperatorAuditMapper;
+import vn.tsolve.console.service.SignupCodeService;
 import vn.tsolve.console.service.impl.CatalogOperatorAuditTrail;
+import vn.tsolve.console.service.impl.MxLookup;
 import vn.tsolve.console.service.impl.OperatorAuditServiceImpl;
+import vn.tsolve.console.service.impl.SignupRateLimiter;
 import vn.tsolve.platform.service.WorkspaceCatalog;
+import vn.tsolve.worker.service.EmailOutboxService;
 
 class ConsoleCatalogConfigTest {
+
+    @Test
+    void wiresSignupOnWebCatalogWithReplaceableMx_AC_001_1_AC_001_14() {
+        var mx = mock(MxLookup.class);
+        new WebApplicationContextRunner()
+                .withPropertyValues(
+                        "tsolve.registry.url=jdbc:test",
+                        "tsolve.console.signup-token-secret=test-only-secret",
+                        "TSOLVE_SITE_ORIGIN_TEMPLATE=https://{slug}.test.example")
+                .withBean("registryJdbcClient", JdbcClient.class, () -> mock(JdbcClient.class))
+                .withBean(
+                        "registryTransactionManager",
+                        PlatformTransactionManager.class,
+                        () -> mock(PlatformTransactionManager.class))
+                .withBean(WorkspaceCatalog.class, () -> mock(WorkspaceCatalog.class))
+                .withBean(MxLookup.class, () -> mx)
+                .withBean(SignupRateLimiter.class, () -> mock(SignupRateLimiter.class))
+                .withBean(EmailOutboxService.class, () -> mock(EmailOutboxService.class))
+                .withUserConfiguration(ConsoleConfig.class, SignupCodeConfig.class, SignupController.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(SignupController.class);
+                    when(mx.notGoogle("company.test")).thenReturn(true);
+                    assertThat(context.getBean(SignupCodeService.class)
+                                    .check("alice@company.test", "192.0.2.1")
+                                    .mxNotGoogle())
+                            .isTrue();
+                });
+    }
 
     @Test
     @SuppressWarnings("unchecked")

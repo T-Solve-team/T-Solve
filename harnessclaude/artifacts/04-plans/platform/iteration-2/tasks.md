@@ -413,39 +413,80 @@ only (AC_016_7); `RegistryRolesIT`: the Registry user has `pg_read_all_stats` an
 **Story:** STORY-016
 **Feature:** grafana-tenant-dashboard
 **Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-524
-**After this task you can:** open `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` = `bluefin`, sign in with Google as an
-allow-listed Operator through `tsolve-ops`, and see bluefin's requests per minute, error rate, jobs and storage over
-time; sign in with an email outside the allow-list and see the sign-in refused.
-**Covers:** AC-016.9, AC-016.10, AC-016.11.
-**Design:** Issue Assist redesign (WP-11) — Grafana; decisions D5, D6.
-**Description:** Dashboard file `infra/monitoring/dashboards/tenant-load.json` (uid `tenant-load`, provisioned), the
-variable `workspace` from `label_values(tsolve_workspace_info, workspace)`, one panel over time per Console load number:
-requests per minute, error rate (5xx share over 5 minutes), users active in 24 hours, jobs waiting and failed, AI calls,
-storage (database + objects), last Jira synchronisation (age and result, `sync` users and projects). `.env.example`:
-`GRAFANA_TENANT_DASHBOARD_URL` (`https://grafana.<base>/d/tenant-load?var-workspace={siteName}`). Sign-in (D6): a
-confidential client `grafana` added to `infra/keycloak/realm-tsolve-ops.json` (redirect
-`https://grafana.<base>/login/generic_oauth`; the identity owner reviews it); Grafana generic OAuth against the realm,
-`email_verified` required, `role_attribute_path` built at container start from `PLATFORM_OPERATOR_EMAILS`
-(allow-listed email → `Viewer`, else no role) with `role_attribute_strict = true`, so any other email is refused; the
-login form and anonymous access off; the Caddy basic authentication of Task 25 (D5) and `GRAFANA_BASIC_AUTH_HASH`
-removed. A realm that cannot be reached leaves the sign-in failing with no dashboard. `docs/runbooks/grafana-operators.md`
-gives the Operator steps (add an email, restart Grafana).
-**Edge rows:** #109 (an allow-listed email not verified → refused), #110 (`PLATFORM_OPERATOR_EMAILS` empty → nobody
+**After this task you can:** open `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` = `bluefin`, pass the Caddy basic
+authentication (still there, see below), sign in with Google as an allow-listed Operator through `tsolve-ops`, and see
+bluefin's requests per minute, error rate, jobs and storage over time; sign in with an email outside the allow-list and
+see the sign-in refused.
+**Covers:** AC-016.9, AC-016.11, AC-016.10 except "the basic authentication of Grafana SHALL be removed", which a
+follow-up PR completes (below).
+**Design:** Issue Assist redesign (WP-11) — Grafana; decisions D5, D6. Where the design's Grafana paragraph differs
+(realm file edit, `.env.example`, removal of basic authentication), this task is the newer text.
+**Description:**
+- Dashboard file `infra/monitoring/dashboards/tenant-load.json` (uid `tenant-load`), a second dashboard next to
+  `dashboard.json`. There is no `dashboards/` folder yet and compose mounts single files into
+  `/etc/grafana/dashboards`, so add a mount for it; the provider needs no change. The variable `workspace` comes from
+  `label_values(tsolve_workspace_info, workspace)`; one panel over time per Console load number: requests per minute,
+  error rate (5xx share over 5 minutes), users active in 24 hours, jobs waiting and failed, AI calls (`sum()`, both
+  backend and worker publish them), storage (database + objects), last Jira synchronisation per `sync` (users,
+  projects): age = `time()` - last success, result = last success against last failure.
+- `GRAFANA_TENANT_DASHBOARD_URL` = `https://grafana.<base>/d/tenant-load?var-workspace={siteName}`: add it to
+  `infra/staging.env.example`. `.env.example` already has the name and the backend already reads it.
+- Sign-in (D6): the client `grafana` already exists (#434) in `infra/keycloak/realm-tsolve-ops.json` and
+  `infra/keycloak/staging/realm-tsolve-ops.json`, with the redirect `.../login/generic_oauth`; no realm file changes.
+  Its secret `GRAFANA_OIDC_CLIENT_SECRET` is given to no container yet: pass it to `keycloak` (required, `:?`) and to
+  `grafana`, add the name to `staging.env.example` and `.env.example`, and blank it in the backend's
+  `x-no-unrelated-secrets` list. `infra/tests/data-plane.test.sh` writes env fixtures and needs the new name.
+  `deploy.sh` fails while a template name is missing from the server `.env`; `infra/README.md` section 13 lists the
+  names to add before the merge.
+- Grafana generic OAuth against the realm; `role_attribute_path` built at container start from
+  `PLATFORM_OPERATOR_EMAILS` (allow-listed email with `email_verified` true → `Viewer`, else no role) with
+  `role_attribute_strict = true`, so any other email is refused. Grafana has no separate "require a verified email"
+  setting, so the check is part of the expression. Anonymous access off.
+  `GF_AUTH_DISABLE_LOGIN_FORM: ${GRAFANA_DISABLE_LOGIN_FORM:-true}`. A realm that cannot be reached leaves the sign-in
+  failing with no dashboard.
+- `docs/runbooks/grafana-operators.md`: the Operator steps (add an email, restart Grafana) and the break-glass steps
+  for the Grafana admin (`GRAFANA_DISABLE_LOGIN_FORM=false` from the server).
+- **Not in this PR:** the Caddyfile and `GRAFANA_BASIC_AUTH_HASH` stay (D5). A small follow-up PR removes them after
+  the sign-in is seen working on staging; it takes the test "no basic-auth line for `grafana.`", completes AC-016.10,
+  and must keep `header_up -Authorization` or set `GF_AUTH_BASIC_ENABLED=false` (else the admin password can be guessed
+  from the internet). BUG-482 stays Open until then.
+**Edge rows:** #109 (an allow-listed email not verified → refused; Google sign-in cannot produce it here, because the
+realm trusts the brokered email, so it is tested on the expression), #110 (`PLATFORM_OPERATOR_EMAILS` empty → nobody
 signs in; the Grafana admin is kept for break-glass from the server only), #111 (a metric not yet published by another
 module → panel shows "No data").
-**Tests (about 7 checks):** `infra/tests/grafana-dashboard.test.sh`: the JSON parses, has uid `tenant-load`, the
-variable `workspace` from `tsolve_workspace_info` and one panel per load number (AC_016_9); the URL template in
-`.env.example` contains `{siteName}` and opens the dashboard filtered (AC_016_9); `infra/tests/grafana-sso.test.sh`
-against the local stack (Keycloak `tsolve-ops`, fake Google): an allow-listed email signs in, another email is refused,
-Keycloak stopped → refused (AC_016_10, AC_016_11); no basic-auth line remains in the Caddyfile for `grafana.`.
+**Tests (about 10 checks, bash and Docker only, run in the CI infra job; no scripted login):**
+- `infra/tests/grafana-dashboard.test.sh` (AC_016_9): the JSON parses with uid `tenant-load`; the variable `workspace`
+  comes from `tsolve_workspace_info`; one panel per load number, and the file is mounted; the URL template in
+  `staging.env.example` contains `{siteName}` and names this dashboard.
+- `infra/tests/grafana-sso.test.sh` (AC_016_10, AC_016_11): the output of `grafana-oauth.sh` (two emails, lower-cased;
+  an empty list gives no role; a quote or a bad entry is rejected; `email_verified` is in the expression); the compose
+  settings (strict, anonymous off, login form off; the secret reaches Keycloak and Grafana).
+**Manual staging steps** (record the results in the PR):
+1. Before the merge: add `GRAFANA_OIDC_CLIENT_SECRET` to the server `.env`; check the Operator's email is in
+   `PLATFORM_OPERATOR_EMAILS`, the Google OAuth client has the redirect URI
+   `https://login.<base>/realms/tsolve-ops/broker/google-operators/endpoint`, the consent screen allows the account, and
+   DNS resolves `grafana.<base>`.
+2. The realm client. The import is `IGNORE_EXISTING`, so the running realm probably has no `grafana` client. Check:
+   `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' "https://login.<base>/realms/tsolve-ops/protocol/openid-connect/auth?client_id=grafana&response_type=code&scope=openid%20email&redirect_uri=https%3A%2F%2Fgrafana.<base>%2Flogin%2Fgeneric_oauth&code_challenge=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&code_challenge_method=S256"`
+   (302/303 to `.../broker/google-operators/login` = present; 400 = missing or wrong redirect URI). Missing: create it
+   by hand in the Admin Console (SSH tunnel) with the values from the staging realm file and the new secret. Present:
+   set its secret to the new value. Never delete the realm.
+3. After the merge: CD does not start the monitoring overlay; run the command of `infra/README.md` section 13 step 2.
+4. An allow-listed Operator signs in and the panels show bluefin data; an email outside the list is refused; with
+   Keycloak stopped the sign-in fails and shows no dashboard (start Keycloak again).
 **Files:**
 - Create: `infra/monitoring/dashboards/tenant-load.json`, `infra/monitoring/grafana-oauth.sh` (builds the role path),
   `docs/runbooks/grafana-operators.md`
-- Modify: `infra/keycloak/realm-tsolve-ops.json`, `infra/compose.monitoring.yml`, `infra/caddy/Caddyfile`, `.env.example`
-- Test: `infra/tests/grafana-dashboard.test.sh`, `infra/tests/grafana-sso.test.sh`
-**Dependencies:** Tasks 25, 32; the identity owner's review of the realm client.
-**Estimated size:** medium
-**Done when:** an Operator signs in on staging through `tsolve-ops` and sees bluefin's dashboard.
+- Modify: `infra/compose.monitoring.yml`, `infra/compose.staging.yml`, `infra/staging.env.example`, `.env.example`,
+  `infra/README.md` (section 13), `.github/workflows/ci.yml` (run the two new scripts next to
+  `monitoring-config.test.sh`)
+- Test: `infra/tests/grafana-dashboard.test.sh`, `infra/tests/grafana-sso.test.sh`,
+  `infra/tests/data-plane.test.sh` (env fixtures)
+**Dependencies:** Tasks 25, 32; the identity owner (Phạm Tùng Dương) reviews the client as created on staging and the
+secret wiring.
+**Estimated size:** medium (about 6 production files, about 10 tests)
+**Done when:** the CI checks pass, and on staging an Operator signs in through `tsolve-ops` and sees bluefin's
+dashboard, the refused and Keycloak-down cases are recorded in the PR (basic authentication still in front).
 
 ---
 
@@ -462,22 +503,26 @@ the Workspace and see no alert.
 **Description:** Prometheus recording rules in `infra/monitoring/rules/tenant.yml` (D7): `tsolve:workspace_sync_stale`
 (per `workspace` and `sync`, the age of `tsolve_jira_sync_last_success_timestamp_seconds` above
 `ALERT_STALE_SYNC_HOURS`, joined with `tsolve_workspace_info{status="ACTIVE"}`), `tsolve:workspace_jobs_piling`
-(`tsolve_workspace_jobs_waiting` above `ALERT_JOBS_WAITING`, same join). Grafana-managed alerts "Workspace not
-synchronising" (labels: site name, sync, age) and "Workspace jobs piling up" (site name, number; pending period
-`ALERT_JOBS_WAITING_MINUTES`) on the recording-rule series, to the channel of KAN-20, resolving when the series is gone.
-The thresholds come from `.env` and are written into the rules file at container start.
+(`tsolve_workspace_jobs_waiting` above `ALERT_JOBS_WAITING`, same join, held for `ALERT_JOBS_WAITING_MINUTES` in the
+rule). Grafana-managed alerts in `infra/monitoring/alerts.yml`, "Workspace not
+synchronising" (labels: site name, sync, age) and "Workspace jobs piling up" (site name, number; `for` = 0s) on
+the recording-rule series, to the channel of KAN-20, resolving when the series is gone. The committed rules file holds
+the defaults 24, 100, 15; `infra/monitoring/tenant-rules.sh` rewrites them from `.env` when Prometheus starts (compose
+gives the defaults; a bad value falls back to the default and minutes below the gauge refresh interval are raised to it,
+with a warning).
 **Edge rows:** #112 (a Workspace never synchronised: no success timestamp → no alert; the Console shows it), #113 (the
-Workspace is suspended while an alert fires → resolves), #114 (the gauge refresh of Task 32 is slower than the pending
-period: the 15-minute pending period spans at least one refresh).
+Workspace is suspended while an alert fires → resolves), #114 (the gauge refresh of Task 32 against the wait in the
+recording rule: the 15-minute wait spans at least one refresh).
 **Tests (about 8 checks):** `promtool test rules infra/monitoring/rules/tenant-test.yml`: stale 25 h → fires, 23 h → not
 (AC_016_12); 101 waiting for 15 minutes → fires, for 14 → not (AC_016_13); Suspended → none, condition gone → resolved
 (AC_016_14); `infra/tests/monitoring.test.sh` on staging: the jobs alert fires once on the channel with test jobs and
 resolves (DoD).
 **Files:**
 - Create: `infra/monitoring/rules/tenant.yml`, `infra/monitoring/rules/tenant-test.yml`,
-  `infra/monitoring/alerts/tenant-alerts.yml`
-- Modify: `infra/compose.monitoring.yml`, `.env.example`
-- Test: `infra/tests/monitoring.test.sh`
+  `infra/monitoring/tenant-rules.sh`
+- Modify: `infra/compose.monitoring.yml`, `infra/monitoring/alerts.yml`, `infra/monitoring/prometheus.yml`,
+  `.env.example`, `infra/staging.env.example`, `.github/workflows/ci.yml`
+- Test: `infra/tests/monitoring.test.sh`, `infra/tests/monitoring-config.test.sh`
 **Dependencies:** Tasks 25, 32; the sync metrics of `identity` and `project-integration` for AC-016.12 to fire on real data.
 **Estimated size:** small
 **Done when:** the `promtool` tests pass and the jobs alert has fired once on staging.

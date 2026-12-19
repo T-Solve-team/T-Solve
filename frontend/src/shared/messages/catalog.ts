@@ -351,6 +351,17 @@ export const MESSAGES = {
     type: 'inline',
     text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
   },
+  /** Provisional key (import-ticket-list STORY-019) until System_Messages numbers it: AI drafts nobody opened. */
+  MSG_NEW_IMPORT_1: {
+    type: 'confirm',
+    text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+  },
+  /** Provisional key (import-ticket-list STORY-018) until System_Messages numbers it: one AI fill per Workspace. */
+  MSG_NEW_IMPORT_2: {
+    type: 'toast',
+    level: 'error',
+    text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
+  },
   /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
   MSG144: {
     type: 'inline',
@@ -395,6 +406,41 @@ export const MESSAGES = {
   MSG_NEW_TRIAGE_2: {
     type: 'confirm',
     text: 'Dismiss the possible duplicate {candidate_key}?',
+  },
+  /** Provisional keys (project-integration STORY-013..021, KAN-506) until System_Messages numbers them. */
+  MSG_NEW_PI_1: {
+    type: 'field',
+    text: 'The confidence threshold must be from 0.50 to 0.95, in steps of 0.05.',
+  },
+  MSG_NEW_PI_2: {
+    type: 'field',
+    text: 'The reminder needs at least 2 working hours, the closing at least 1, and the two together at most 40.',
+  },
+  MSG_NEW_PI_3: { type: 'field', text: '{field_name} must be from {min} to {max}.' },
+  MSG_NEW_PI_4: {
+    type: 'field',
+    text: 'This person is not a Resolver of this Project. Choose another one.',
+  },
+  MSG_NEW_PI_5: {
+    type: 'inline',
+    text: 'Automatic closing cannot be turned on: the Jira project {project_key} has no status in the Done category.',
+  },
+  MSG_NEW_PI_6: {
+    type: 'confirm',
+    text: 'Deactivate {project_key}? T-Solve stops answering its new Issues. Its Solutions, members and settings are kept.',
+  },
+  MSG_NEW_PI_7: { type: 'inline', text: 'This Jira project is already active in T-Solve.' },
+  MSG_NEW_PI_8: {
+    type: 'inline',
+    text: 'No Project Manager. In Jira, add a person to the project’s role mapped to Project Manager.',
+  },
+  MSG_NEW_PI_9: {
+    type: 'inline',
+    text: 'Its Project Managers belong to different Departments: {people}. In Jira, give the project a category mapped to a Department.',
+  },
+  MSG_NEW_PI_10: {
+    type: 'inline',
+    text: '{user_name} has no Department. In Jira, add {user_name} to a group mapped to a Department, or give the project a mapped category.',
   },
 } as const satisfies Record<string, MessageDefinition>;
 

@@ -42,6 +42,7 @@ import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.tracker.service.IssueAnswerService;
 
 class JiraAppSolutionServiceImplTest {
 
@@ -61,8 +62,9 @@ class JiraAppSolutionServiceImplTest {
     private final SolutionFormAi ai = mock(SolutionFormAi.class);
     private final IssueAssistPanelReader issueAssist = mock(IssueAssistPanelReader.class);
     private final IssueSecurityLevels securityLevels = mock(IssueSecurityLevels.class);
+    private final IssueAnswerService answers = mock(IssueAnswerService.class);
     private final JiraAppSolutionServiceImpl service = new JiraAppSolutionServiceImpl(
-            access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist, securityLevels);
+            access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist, securityLevels, answers);
 
     @Test
     void opensWithTheUsersDraftFirst_AC_005_2() {
@@ -189,6 +191,17 @@ class JiraAppSolutionServiceImplTest {
     }
 
     @Test
+    void AC_010_5_linkedReporterStillSeesTheDraftAndForm() {
+        givenContext(member());
+        given(drafts.find(USER.id(), PROJECT, ISSUE)).willReturn(Optional.of(SECTIONS));
+        given(answers.canAnswerFromPanel(ISSUE, CALLER.accountId())).willReturn(true);
+        IssuePanelResponse panel = service.panel(CALLER, ISSUE);
+        assertThat(panel.suggestionQuestion().code()).isEqualTo("MSG81");
+        assertThat(panel.hasDraft()).isTrue();
+        assertThat(panel.mayOpenForm()).isTrue();
+    }
+
+    @Test
     void showsOnlyMsg62ForAnUnlinkedAccount_AC_008_1() {
         givenContext(new JiraIssueContext(Optional.empty(), Optional.of(PROJECT), false));
 
@@ -222,7 +235,7 @@ class JiraAppSolutionServiceImplTest {
 
         assertThat(service.panel(CALLER, ISSUE))
                 .isEqualTo(new IssuePanelResponse(
-                        true, TicketStatus.PUBLISHED, false, false, false, SolutionScope.PROJECT, part));
+                        true, TicketStatus.PUBLISHED, false, false, false, SolutionScope.PROJECT, part, null));
     }
 
     @Test

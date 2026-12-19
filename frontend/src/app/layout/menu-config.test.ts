@@ -24,6 +24,7 @@ describe('MENUS', () => {
     expect(labels(MENUS.ADMIN)).toEqual([
       'User List',
       'Workspace Settings',
+      'Jira Integration',
       'Knowledge Dashboard',
       'Audit Log',
     ]);
@@ -47,6 +48,7 @@ describe('menuFor', () => {
     expect(labels(menuFor(['EMPLOYEE', 'ADMIN', 'TICKET_RESOLVER']))).toEqual([
       'User List',
       'Workspace Settings',
+      'Jira Integration',
       'Knowledge Dashboard',
       'Audit Log',
       'Solutions',
@@ -68,9 +70,12 @@ describe('menuFor', () => {
     expect(labels(menuFor(everyRole))).not.toContain('Triage History');
   });
 
-  it('AC-004.1 shows Jira Integration to a Project Manager only (KAN-491)', () => {
-    expect(labels(menuFor(['ADMIN', 'EMPLOYEE']))).not.toContain('Jira Integration');
+  it('AC-004.1 shows Jira Integration to an Admin and a Project Manager, once for both (KAN-574)', () => {
+    expect(labels(menuFor(['ADMIN', 'EMPLOYEE']))).toContain('Jira Integration');
     expect(labels(menuFor(['PROJECT_MANAGER']))).toContain('Jira Integration');
+    expect(
+      labels(menuFor(['ADMIN', 'PROJECT_MANAGER'])).filter((label) => label === 'Jira Integration'),
+    ).toHaveLength(1);
   });
 
   it('AC-004.2 gives an Employee-only user the Employee menu', () => {

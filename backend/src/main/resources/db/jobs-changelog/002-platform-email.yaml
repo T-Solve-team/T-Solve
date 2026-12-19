@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-platform-email
+      author: worker
+      changes:
+        - dropNotNullConstraint:
+            tableName: email_outbox
+            columnName: workspace_id
+            columnDataType: uuid

@@ -20,7 +20,7 @@ import vn.tsolve.platform.dto.WorkspaceSummary;
 public class RegistryRepository {
 
     private static final String SUMMARY_COLUMNS =
-            "workspace_id, site_name, company_name, status, google_domain, keycloak_organization_id, jira_site_url, jira_cloud_id";
+            "workspace_id, site_name, company_name, status, google_domain, keycloak_organization_id, jira_site_url, jira_cloud_id, version";
     private static final int SIZE_TIMEOUT_SECONDS = 10;
 
     private final JdbcClient jdbc;
@@ -170,6 +170,15 @@ public class RegistryRepository {
                 .update();
     }
 
+    /** Empty when the Workspace has no recorded first Admin (AC-013.28). */
+    public Optional<UUID> findFirstAdminAccountId(UUID workspaceId) {
+        return jdbc.sql("SELECT first_admin_account_id FROM tenant_workspace "
+                        + "WHERE workspace_id = ? AND first_admin_account_id IS NOT NULL")
+                .param(workspaceId)
+                .query((rs, rowNum) -> rs.getObject("first_admin_account_id", UUID.class))
+                .optional();
+    }
+
     /**
      * Moves one Workspace from {@code from} to {@code to}; empty when no row matched (unknown site, or not in
      * {@code from}), so of two concurrent callers exactly one gets the id.
@@ -263,6 +272,7 @@ public class RegistryRepository {
                 rs.getString("google_domain"),
                 Optional.ofNullable(rs.getString("keycloak_organization_id")),
                 Optional.ofNullable(rs.getString("jira_site_url")),
-                Optional.ofNullable(rs.getString("jira_cloud_id")));
+                Optional.ofNullable(rs.getString("jira_cloud_id")),
+                rs.getInt("version"));
     }
 }

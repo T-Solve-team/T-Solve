@@ -1,0 +1,759 @@
+package vn.tsolve.console.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpRequest;
+import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
+import org.springframework.test.web.client.response.MockRestResponseCreators;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriUtils;
+import vn.tsolve.console.config.ConsoleProperties;
+import vn.tsolve.console.config.ConsoleRestClients;
+import vn.tsolve.identity.service.WorkspaceAccountReader;
+import vn.tsolve.platform.dto.WorkspaceStatus;
+import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.service.WorkspaceCatalog;
+
+/** STORY-007: the Workspace load table, with a fake Prometheus behind the real RestClient of the Console. */
+class WorkspaceLoadServiceImplTest {
+
+    /** 10:30 on 17/12 in Asia/Ho_Chi_Minh. */
+    private static final Instant NOW = Instant.parse("2026-12-17T03:30:00Z");
+
+    private static final String PROMETHEUS = "http://prometheus.test";
+    private static final String GRAFANA = "https://grafana.tsolve.io.vn/d/tenant-load?var-workspace={siteName}";
+
+    private static final List<String> LOAD_FIELDS = List.of(
+            "requestsPerMinute",
+            "errorRate",
+            "activeUsers24h",
+            "jobsWaiting",
+            "jobsFailed24h",
+            "aiCallsToday",
+            "storageBytes",
+            "lastSyncAt",
+            "lastSyncResult");
+
+    private static final ObjectMapper JSON = Jackson2ObjectMapperBuilder.json()
+            .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .build();
+
+    private final MutableClock clock = new MutableClock(NOW);
+    private final FakePrometheus prometheus = new FakePrometheus();
+    private final List<WorkspaceSummary> workspaces = new ArrayList<>();
+    private final Map<UUID, Long> users = new LinkedHashMap<>();
+    private final AtomicInteger userReads = new AtomicInteger();
+
+    private ConsoleProperties properties = properties(0.05, 24, 300, 100, 30, PROMETHEUS);
+    private WorkspaceAccountReader accounts = mock(WorkspaceAccountReader.class);
+
+    WorkspaceLoadServiceImplTest() {
+        when(accounts.countActiveAccounts(any())).thenAnswer(invocation -> {
+            userReads.incrementAndGet();
+            return users.getOrDefault(invocation.getArgument(0), 1L);
+        });
+    }
+
+    @Test
+    void listsEveryWorkspaceWithCatalogUsersAndLoadColumns_AC_007_1_AC_007_2() {
+        properties = properties(0.05, 24, 300, 100, 45, PROMETHEUS);
+        WorkspaceSummary bluefin = workspace("Bluefin Co", "bluefin", WorkspaceStatus.ACTIVE);
+        WorkspaceSummary kestrel = workspace("Kestrel Ltd", "kestrel", WorkspaceStatus.SUSPENDED);
+        users.put(bluefin.id(), 12L);
+        users.put(kestrel.id(), 4L);
+        Load first = prometheus.load("bluefin");
+        first.requestsPerMinute = 90.0;
+        first.errorRate = "0.02";
+        first.activeUsers = 7L;
+        first.jobsWaiting = 3L;
+        first.jobsFailed = 0L;
+        first.aiCalls = 41L;
+        first.storageBytes = 5_000_000_000L;
+        first.usersSuccess = NOW.minus(Duration.ofHours(1));
+        Load second = prometheus.load("kestrel");
+        second.requestsPerMinute = 6.0;
+        second.errorRate = "0";
+        second.activeUsers = 0L;
+        second.jobsWaiting = 0L;
+        second.jobsFailed = 0L;
+        second.aiCalls = 0L;
+        second.storageBytes = 1024L;
+        second.usersSuccess = NOW.minus(Duration.ofMinutes(10));
+        second.projectsSuccess = NOW.minus(Duration.ofHours(3));
+        second.projectsFailure = NOW.minus(Duration.ofHours(2));
+
+        JsonNode list = list(service());
+
+        assertThat(list.get("loadAvailable").asBoolean()).isTrue();
+        assertThat(Instant.parse(list.get("updatedAt").asText())).isEqualTo(NOW);
+        assertThat(list.get("refreshSeconds").asInt()).isEqualTo(45);
+        assertThat(list.get("rows")).hasSize(2);
+
+        JsonNode row = row(list, "bluefin");
+        assertThat(row.get("workspaceId").asText()).isEqualTo(bluefin.id().toString());
+        assertThat(row.get("companyName").asText()).isEqualTo("Bluefin Co");
+        assertThat(row.get("googleDomain").asText()).isEqualTo("bluefin.example");
+        assertThat(row.get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(row.get("users").asLong()).isEqualTo(12);
+        assertThat(row.get("requestsPerMinute").asDouble()).isCloseTo(90.0, within(0.001));
+        assertThat(row.get("errorRate").asDouble()).isCloseTo(0.02, within(0.00001));
+        assertCount(row, "activeUsers24h", 7);
+        assertCount(row, "jobsWaiting", 3);
+        assertCount(row, "jobsFailed24h", 0);
+        assertCount(row, "aiCallsToday", 41);
+        assertCount(row, "storageBytes", 5_000_000_000L);
+        assertThat(Instant.parse(row.get("lastSyncAt").asText())).isEqualTo(NOW.minus(Duration.ofHours(1)));
+        assertThat(row.get("lastSyncResult").asText()).isEqualTo("SUCCEEDED");
+        assertThat(row.get("flags")).isEmpty();
+        assertThat(row.get("grafanaUrl").asText())
+                .isEqualTo("https://grafana.tsolve.io.vn/d/tenant-load?var-workspace=bluefin");
+
+        JsonNode suspended = row(list, "kestrel");
+        assertThat(suspended.get("status").asText()).isEqualTo("SUSPENDED");
+        assertThat(suspended.get("users").asLong()).isEqualTo(4);
+        // the later good users sync does not hide the projects sync whose latest run failed
+        assertThat(Instant.parse(suspended.get("lastSyncAt").asText())).isEqualTo(NOW.minus(Duration.ofMinutes(10)));
+        assertThat(suspended.get("lastSyncResult").asText()).isEqualTo("FAILED");
+        assertThat(suspended.get("grafanaUrl").asText())
+                .isEqualTo("https://grafana.tsolve.io.vn/d/tenant-load?var-workspace=kestrel");
+
+        assertThat(String.join("\n", prometheus.queries))
+                .contains(
+                        "http_server_requests_seconds_count",
+                        "status=~\"5..\"",
+                        "tsolve_active_users_24h",
+                        "tsolve_workspace_jobs_waiting",
+                        "tsolve_workspace_jobs_failed_24h",
+                        "tsolve_ai_calls_total",
+                        "tsolve_workspace_database_bytes",
+                        "tsolve_workspace_object_storage_bytes",
+                        "tsolve_jira_sync_last_success_timestamp_seconds",
+                        "tsolve_jira_sync_last_failure_timestamp_seconds")
+                .doesNotContain("bluefin", "kestrel", "Bluefin", "Kestrel");
+        assertThat(prometheus.queries).allSatisfy(query -> assertThat(query)
+                .containsPattern("by\\s*\\(\\s*(workspace(\\s*,\\s*sync)?|sync\\s*,\\s*workspace)\\s*\\)"));
+        assertThat(prometheus.queries)
+                .filteredOn(query -> query.contains("http_server_requests_seconds_count"))
+                .allSatisfy(query -> assertThat(query).contains("[5m]"));
+    }
+
+    @Test
+    void countsAiCallsSinceMidnightInHoChiMinhNotUtc_edge_1() {
+        workspace("Bluefin Co", "bluefin", WorkspaceStatus.ACTIVE);
+
+        clock.set(Instant.parse("2026-12-16T18:30:00Z")); // 01:30 on 17/12 in Ho Chi Minh City
+        list(service());
+        assertThat(windowMinutes(prometheus.onlyQuery(Column.AI_CALLS))).isEqualTo(90);
+
+        prometheus.queries.clear();
+        clock.set(NOW); // 10:30 on 17/12
+        list(service());
+        assertThat(windowMinutes(prometheus.onlyQuery(Column.AI_CALLS))).isEqualTo(630);
+    }
+
+    @Test
+    void flagsFailingAndHeavyWithEachReasonValueAndLimit_AC_007_3_AC_007_4() {
+        properties = properties(0.2, 12, 120, 7, 30, PROMETHEUS);
+        for (String site : List.of("errors", "jobs", "syncfail", "stale", "rpm", "waiting", "both", "atlimit")) {
+            workspace(site + " company", site, WorkspaceStatus.ACTIVE);
+        }
+        prometheus.load("errors").errorRate = "0.25";
+        prometheus.load("jobs").jobsFailed = 2L;
+        Load syncFail = prometheus.load("syncfail");
+        syncFail.usersSuccess = NOW.minus(Duration.ofMinutes(10));
+        syncFail.projectsFailure = NOW.minus(Duration.ofHours(1));
+        prometheus.load("stale").usersSuccess = NOW.minus(Duration.ofHours(30));
+        prometheus.load("rpm").requestsPerMinute = 150.0;
+        prometheus.load("waiting").jobsWaiting = 8L;
+        Load both = prometheus.load("both");
+        both.errorRate = "0.5";
+        both.jobsWaiting = 9L;
+        Load atLimit = prometheus.load("atlimit");
+        atLimit.errorRate = "0.2";
+        atLimit.requestsPerMinute = 120.0;
+        atLimit.jobsWaiting = 7L;
+        atLimit.jobsFailed = 0L;
+        atLimit.usersSuccess = NOW.minus(Duration.ofHours(12));
+
+        JsonNode list = list(service());
+
+        assertOneFlag(list, "errors", "FAILING", "ERROR_RATE", 0.25, 0.2);
+        assertOneFlag(list, "jobs", "FAILING", "JOB_FAILED", 2, 0);
+        assertOneFlag(list, "syncfail", "FAILING", "SYNC_FAILED", 0, 0);
+        assertOneFlag(list, "stale", "FAILING", "SYNC_STALE", 30, 12);
+        assertOneFlag(list, "rpm", "HEAVY", "REQUESTS_PER_MINUTE", 150, 120);
+        assertOneFlag(list, "waiting", "HEAVY", "JOBS_WAITING", 8, 7);
+        assertThat(row(list, "both").get("flags"))
+                .extracting(flag -> flag.get("kind").asText())
+                .containsExactlyInAnyOrder("FAILING", "HEAVY");
+        assertThat(row(list, "atlimit").get("flags")).isEmpty();
+    }
+
+    @Test
+    void givesASuspendedWorkspaceNoFlag_AC_007_3() {
+        workspace("Kestrel Ltd", "kestrel", WorkspaceStatus.SUSPENDED);
+        Load load = prometheus.load("kestrel");
+        load.errorRate = "0.5";
+        load.jobsFailed = 3L;
+        load.requestsPerMinute = 500.0;
+
+        WorkspaceLoadServiceImpl service = service();
+        JsonNode row = row(list(service), "kestrel");
+
+        assertThat(row.get("errorRate").asDouble()).isCloseTo(0.5, within(0.00001));
+        assertCount(row, "jobsFailed24h", 3);
+        assertThat(row.get("requestsPerMinute").asDouble()).isCloseTo(500.0, within(0.001));
+        assertThat(row.get("flags")).isEmpty();
+        assertThat(sites(json(service.list(List.of(), List.of("NONE"), null, null))))
+                .containsExactly("kestrel");
+    }
+
+    @Test
+    void sortsFailingThenHeavyThenRequestsPerMinuteByDefaultAndByAChosenColumn_AC_007_5() {
+        for (String site : List.of("alpha", "bravo", "charlie", "delta", "echo", "foxtrot")) {
+            workspace(site + " company", site, WorkspaceStatus.ACTIVE);
+        }
+        sortLoad("alpha", 50, 0, 0, 300L);
+        sortLoad("bravo", 10, 0, 1, 100L);
+        sortLoad("charlie", 200, 200, 0, null);
+        sortLoad("delta", 20, 0, 1, 500L);
+        sortLoad("echo", 400, 0, 0, 200L);
+        sortLoad("foxtrot", 90, 0, 0, null);
+        WorkspaceLoadServiceImpl service = service();
+
+        assertThat(sites(list(service))).containsExactly("delta", "bravo", "echo", "charlie", "foxtrot", "alpha");
+
+        List<String> ascending = sites(json(service.list(List.of(), List.of(), null, "storageBytes,asc")));
+        assertThat(ascending).hasSize(6).startsWith("bravo", "echo", "alpha", "delta");
+        assertThat(ascending.subList(4, 6)).containsExactlyInAnyOrder("charlie", "foxtrot");
+
+        List<String> descending = sites(json(service.list(List.of(), List.of(), null, "storageBytes,desc")));
+        assertThat(descending).hasSize(6).startsWith("delta", "alpha", "echo", "bravo");
+        assertThat(descending.subList(4, 6)).containsExactlyInAnyOrder("charlie", "foxtrot");
+
+        assertThat(sites(json(service.list(List.of(), List.of(), null, "companyName,desc"))))
+                .containsExactly("foxtrot", "echo", "delta", "charlie", "bravo", "alpha");
+    }
+
+    @Test
+    void combinesStatusHealthAndSearchFilters_AC_007_6() {
+        workspace("Acme Corp", "acme", WorkspaceStatus.ACTIVE);
+        workspace("Beta Labs", "beta", WorkspaceStatus.ACTIVE);
+        workspace("Gamma Heavy", "gamma", WorkspaceStatus.ACTIVE);
+        workspace("Northwind", "nw-hanoi", WorkspaceStatus.SUSPENDED);
+        prometheus.load("acme").jobsFailed = 1L;
+        prometheus.load("gamma").requestsPerMinute = 400.0;
+        WorkspaceLoadServiceImpl service = service();
+
+        assertThat(sites(list(service))).containsExactlyInAnyOrder("acme", "beta", "gamma", "nw-hanoi");
+        assertThat(filtered(service, List.of("ACTIVE"), List.of("FAILING", "NONE"), null))
+                .containsExactlyInAnyOrder("acme", "beta");
+        assertThat(filtered(service, List.of(), List.of("HEAVY"), null)).containsExactly("gamma");
+        assertThat(filtered(service, List.of("ACTIVE", "SUSPENDED"), List.of(), null))
+                .containsExactlyInAnyOrder("acme", "beta", "gamma", "nw-hanoi");
+        assertThat(filtered(service, List.of("SUSPENDED"), List.of("FAILING"), null))
+                .isEmpty();
+        assertThat(filtered(service, List.of(), List.of(), "CORP")).containsExactly("acme");
+        assertThat(filtered(service, List.of(), List.of(), "HANOI")).containsExactly("nw-hanoi");
+        assertThat(filtered(service, List.of("ACTIVE"), List.of(), "hanoi")).isEmpty();
+    }
+
+    enum Outage {
+        TIMEOUT,
+        HTTP_503,
+        ONE_QUERY_ERROR,
+        NO_URL
+    }
+
+    @ParameterizedTest
+    @EnumSource(Outage.class)
+    void showsCatalogColumnsAndNullLoadWhenPrometheusFails_AC_007_8_E10(Outage outage) {
+        WorkspaceSummary bluefin = workspace("Bluefin Co", "bluefin", WorkspaceStatus.ACTIVE);
+        users.put(bluefin.id(), 12L);
+        Load load = prometheus.load("bluefin");
+        load.requestsPerMinute = 900.0;
+        load.jobsFailed = 5L;
+        load.jobsWaiting = 500L;
+        load.usersSuccess = NOW.minus(Duration.ofHours(1));
+        prometheus.outage = outage;
+        if (outage == Outage.NO_URL) {
+            properties = properties(0.05, 24, 300, 100, 30, "");
+        }
+
+        JsonNode list = list(service());
+
+        assertThat(list.get("loadAvailable").asBoolean()).isFalse();
+        JsonNode row = row(list, "bluefin");
+        assertThat(row.get("companyName").asText()).isEqualTo("Bluefin Co");
+        assertThat(row.get("googleDomain").asText()).isEqualTo("bluefin.example");
+        assertThat(row.get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(row.get("users").asLong()).isEqualTo(12);
+        assertThat(LOAD_FIELDS)
+                .allSatisfy(
+                        field -> assertThat(row.get(field).isNull()).as(field).isTrue());
+        assertThat(row.get("flags")).isEmpty();
+        assertThat(list.toString()).doesNotContain("SECRET-PROM-DETAIL");
+        if (outage == Outage.NO_URL) {
+            assertThat(prometheus.queries).isEmpty();
+        }
+    }
+
+    @Test
+    void givesUpWhenTheQueriesTogetherPassTheLimit_E10() {
+        prometheus.load("bluefin").requestsPerMinute = 1.0;
+        RestClient.Builder builder = new ConsoleRestClients().prometheusRestClientBuilder(properties);
+        MockRestServiceServer.bindTo(builder)
+                .ignoreExpectOrder(true)
+                .build()
+                .expect(ExpectedCount.manyTimes(), request -> {})
+                .andRespond(request -> {
+                    // each query is well within the limit; the nine together are not
+                    LockSupport.parkNanos(Duration.ofMillis(100).toNanos());
+                    return prometheus.createResponse(request);
+                });
+        var reader = new PrometheusLoadReader(builder, properties, Duration.ofMillis(300));
+
+        assertThat(reader.read(NOW)).isEmpty();
+    }
+
+    @Test
+    void readsEachColumnOnceAndCachesUsersFor60Seconds_E18() {
+        IntStream.range(0, 200).forEach(i -> workspace("Company " + i, "site-" + i, WorkspaceStatus.ACTIVE));
+        WorkspaceLoadServiceImpl service = service();
+
+        list(service);
+        assertOneQueryPerColumn();
+        assertThat(userReads).hasValue(200);
+
+        prometheus.queries.clear();
+        userReads.set(0);
+        clock.set(NOW.plusSeconds(59));
+        list(service);
+        assertOneQueryPerColumn();
+        assertThat(userReads).hasValue(0);
+
+        clock.set(NOW.plusSeconds(61));
+        list(service);
+        assertThat(userReads).hasValue(200);
+    }
+
+    @Test
+    void leavesOnlyTheMissingFigureEmpty_edge_2() {
+        WorkspaceSummary broken = workspace("Broken Users", "broken", WorkspaceStatus.ACTIVE);
+        workspace("No Traffic", "idle", WorkspaceStatus.ACTIVE);
+        workspace("No Series", "fresh", WorkspaceStatus.ACTIVE);
+        accounts = mock(WorkspaceAccountReader.class);
+        when(accounts.countActiveAccounts(any())).thenReturn(3L);
+        when(accounts.countActiveAccounts(broken.id()))
+                .thenThrow(new IllegalStateException("tenant database unreachable"));
+        prometheus.load("broken").requestsPerMinute = 30.0;
+        Load idle = prometheus.load("idle");
+        idle.requestsPerMinute = 0.0;
+        idle.errorRate = "NaN";
+        prometheus.load("ghost").jobsFailed = 4L;
+        prometheus.load("none").requestsPerMinute = 999.0;
+
+        JsonNode list = list(service());
+
+        assertThat(list.get("loadAvailable").asBoolean()).isTrue();
+        assertThat(sites(list)).containsExactlyInAnyOrder("broken", "idle", "fresh");
+        assertThat(row(list, "broken").get("users").isNull()).isTrue();
+        assertThat(row(list, "broken").get("requestsPerMinute").asDouble()).isCloseTo(30.0, within(0.001));
+        assertThat(row(list, "idle").get("users").asLong()).isEqualTo(3);
+        assertThat(row(list, "idle").get("errorRate").isNull()).isTrue();
+        assertThat(row(list, "idle").get("flags")).isEmpty();
+        JsonNode fresh = row(list, "fresh");
+        assertThat(fresh.get("users").asLong()).isEqualTo(3);
+        assertThat(LOAD_FIELDS)
+                .allSatisfy(
+                        field -> assertThat(fresh.get(field).isNull()).as(field).isTrue());
+        assertThat(fresh.get("flags")).isEmpty();
+    }
+
+    // --- set-up
+
+    private WorkspaceLoadServiceImpl service() {
+        WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
+        when(catalog.findAll()).thenReturn(workspaces);
+        RestClient.Builder builder = new ConsoleRestClients().prometheusRestClientBuilder(properties);
+        MockRestServiceServer server =
+                MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
+        server.expect(ExpectedCount.manyTimes(), request -> {}).andRespond(prometheus);
+        return new WorkspaceLoadServiceImpl(
+                catalog, accounts, new PrometheusLoadReader(builder, properties), properties, clock);
+    }
+
+    private static ConsoleProperties properties(
+            double errorRate, int staleHours, int heavyRpm, int heavyWaiting, int refresh, String prometheusUrl) {
+        return new ConsoleProperties(
+                List.of(),
+                10,
+                5,
+                60,
+                5,
+                10,
+                30,
+                30,
+                30,
+                10,
+                errorRate,
+                staleHours,
+                heavyRpm,
+                heavyWaiting,
+                refresh,
+                GRAFANA,
+                prometheusUrl,
+                null,
+                null,
+                null);
+    }
+
+    private WorkspaceSummary workspace(String company, String site, WorkspaceStatus status) {
+        WorkspaceSummary summary = new WorkspaceSummary(
+                UUID.randomUUID(),
+                site,
+                company,
+                status,
+                site + ".example",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+        workspaces.add(summary);
+        return summary;
+    }
+
+    private void sortLoad(String site, double rpm, long waiting, long failed, Long storage) {
+        Load load = prometheus.load(site);
+        load.requestsPerMinute = rpm;
+        load.jobsWaiting = waiting;
+        load.jobsFailed = failed;
+        load.storageBytes = storage;
+    }
+
+    // --- reading the result by the field names of the contract
+
+    private static JsonNode list(WorkspaceLoadServiceImpl service) {
+        return json(service.list(List.of(), List.of(), null, null));
+    }
+
+    private static JsonNode json(Object value) {
+        return JSON.valueToTree(value);
+    }
+
+    private static JsonNode row(JsonNode list, String site) {
+        for (JsonNode row : list.get("rows")) {
+            if (row.get("siteName").asText().equals(site)) {
+                return row;
+            }
+        }
+        throw new AssertionError("no row for " + site);
+    }
+
+    private static List<String> sites(JsonNode list) {
+        List<String> sites = new ArrayList<>();
+        list.get("rows").forEach(row -> sites.add(row.get("siteName").asText()));
+        return sites;
+    }
+
+    private static List<String> filtered(
+            WorkspaceLoadServiceImpl service, List<String> status, List<String> health, String q) {
+        return sites(json(service.list(status, health, q, null)));
+    }
+
+    private static void assertCount(JsonNode row, String field, long expected) {
+        assertThat(row.get(field).isIntegralNumber()).as(field).isTrue();
+        assertThat(row.get(field).asLong()).as(field).isEqualTo(expected);
+    }
+
+    private static void assertOneFlag(
+            JsonNode list, String site, String kind, String code, double value, double limit) {
+        JsonNode flags = row(list, site).get("flags");
+        assertThat(flags).as(site).hasSize(1);
+        assertThat(flags.get(0).get("kind").asText()).as(site).isEqualTo(kind);
+        JsonNode reasons = flags.get(0).get("reasons");
+        assertThat(reasons).as(site).hasSize(1);
+        assertThat(reasons.get(0).get("code").asText()).as(site).isEqualTo(code);
+        assertThat(reasons.get(0).get("value").asDouble()).as(site).isCloseTo(value, within(0.001));
+        assertThat(reasons.get(0).get("limit").asDouble()).as(site).isCloseTo(limit, within(0.001));
+    }
+
+    private void assertOneQueryPerColumn() {
+        assertThat(prometheus.queries.stream().collect(Collectors.groupingBy(Column::of, Collectors.counting())))
+                .containsOnlyKeys(Column.values())
+                .allSatisfy(
+                        (column, count) -> assertThat(count).as(column.name()).isEqualTo(1L));
+    }
+
+    /** The total of the PromQL range selector, such as [90m] or [1h30m], in minutes. */
+    private static long windowMinutes(String query) {
+        Matcher range = Pattern.compile("\\[((?:\\d+[hms])+)]").matcher(query);
+        assertThat(range.find()).as("a range selector in %s", query).isTrue();
+        Matcher part = Pattern.compile("(\\d+)([hms])").matcher(range.group(1));
+        long seconds = 0;
+        while (part.find()) {
+            long unit =
+                    switch (part.group(2)) {
+                        case "h" -> 3600;
+                        case "m" -> 60;
+                        default -> 1;
+                    };
+            seconds += Long.parseLong(part.group(1)) * unit;
+        }
+        return seconds / 60;
+    }
+
+    // --- the fake Prometheus
+
+    private enum Column {
+        REQUESTS,
+        ERRORS,
+        ACTIVE_USERS,
+        JOBS_WAITING,
+        JOBS_FAILED,
+        AI_CALLS,
+        STORAGE,
+        SYNC_SUCCESS,
+        SYNC_FAILURE;
+
+        static Column of(String query) {
+            if (query.contains("http_server_requests_seconds_count")) {
+                return query.contains("status=~\"5..\"") ? ERRORS : REQUESTS;
+            }
+            if (query.contains("tsolve_active_users_24h")) {
+                return ACTIVE_USERS;
+            }
+            if (query.contains("tsolve_workspace_jobs_waiting")) {
+                return JOBS_WAITING;
+            }
+            if (query.contains("tsolve_workspace_jobs_failed_24h")) {
+                return JOBS_FAILED;
+            }
+            if (query.contains("tsolve_ai_calls_total")) {
+                return AI_CALLS;
+            }
+            if (query.contains("tsolve_workspace_database_bytes")
+                    || query.contains("tsolve_workspace_object_storage_bytes")) {
+                return STORAGE;
+            }
+            if (query.contains("tsolve_jira_sync_last_success_timestamp_seconds")) {
+                return SYNC_SUCCESS;
+            }
+            if (query.contains("tsolve_jira_sync_last_failure_timestamp_seconds")) {
+                return SYNC_FAILURE;
+            }
+            throw new AssertionError("unknown query " + query);
+        }
+    }
+
+    private static final class Load {
+        Double requestsPerMinute;
+        String errorRate;
+        Long activeUsers;
+        Long jobsWaiting;
+        Long jobsFailed;
+        Long aiCalls;
+        Long storageBytes;
+        Instant usersSuccess;
+        Instant projectsSuccess;
+        Instant projectsFailure;
+    }
+
+    private static final class FakePrometheus implements ResponseCreator {
+
+        private final Map<String, Load> loads = new LinkedHashMap<>();
+        private final List<String> queries = Collections.synchronizedList(new ArrayList<>());
+        private Outage outage;
+
+        Load load(String site) {
+            return loads.computeIfAbsent(site, key -> new Load());
+        }
+
+        String onlyQuery(Column column) {
+            List<String> matching =
+                    queries.stream().filter(query -> Column.of(query) == column).toList();
+            assertThat(matching).hasSize(1);
+            return matching.get(0);
+        }
+
+        @Override
+        public ClientHttpResponse createResponse(ClientHttpRequest request) throws IOException {
+            String query = queryOf((MockClientHttpRequest) request);
+            queries.add(query);
+            if (outage == Outage.TIMEOUT) {
+                return MockRestResponseCreators.withException(new SocketTimeoutException("SECRET-PROM-DETAIL"))
+                        .createResponse(request);
+            }
+            if (outage == Outage.HTTP_503) {
+                return MockRestResponseCreators.withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body("SECRET-PROM-DETAIL")
+                        .createResponse(request);
+            }
+            Column column = Column.of(query);
+            if (outage == Outage.ONE_QUERY_ERROR && column == Column.JOBS_WAITING) {
+                return success("{\"status\":\"error\",\"errorType\":\"execution\",\"error\":\"SECRET-PROM-DETAIL\"}")
+                        .createResponse(request);
+            }
+            return success(vector(column, query)).createResponse(request);
+        }
+
+        private static ResponseCreator success(String body) {
+            return MockRestResponseCreators.withSuccess(body, MediaType.APPLICATION_JSON);
+        }
+
+        /** The PromQL sent, whether as the query parameter of a GET or as the form field of a POST. */
+        private static String queryOf(MockClientHttpRequest request) {
+            assertThat(request.getURI().toString()).startsWith(PROMETHEUS + "/api/v1/query");
+            String raw = request.getURI().getRawQuery();
+            boolean form = raw == null;
+            for (String pair : (form ? request.getBodyAsString() : raw).split("&")) {
+                if (pair.startsWith("query=")) {
+                    String value = pair.substring("query=".length());
+                    return form
+                            ? URLDecoder.decode(value, StandardCharsets.UTF_8)
+                            : UriUtils.decode(value, StandardCharsets.UTF_8);
+                }
+            }
+            throw new AssertionError("no query parameter in " + request.getURI());
+        }
+
+        private String vector(Column column, String query) {
+            // the query may give requests per second, or already per minute
+            boolean perMinute = query.matches("(?s).*(\\*\\s*60\\b|\\b60\\s*\\*|increase\\(.*/\\s*5\\b).*");
+            boolean bySync = query.matches("(?s).*by\\s*\\([^)]*\\bsync\\b.*");
+            List<String> series = new ArrayList<>();
+            loads.forEach((site, load) -> {
+                switch (column) {
+                    case REQUESTS ->
+                        add(
+                                series,
+                                site,
+                                load.requestsPerMinute == null
+                                        ? null
+                                        : perMinute ? load.requestsPerMinute : load.requestsPerMinute / 60);
+                    case ERRORS -> add(series, site, load.errorRate);
+                    case ACTIVE_USERS -> add(series, site, load.activeUsers);
+                    case JOBS_WAITING -> add(series, site, load.jobsWaiting);
+                    case JOBS_FAILED -> add(series, site, load.jobsFailed);
+                    case AI_CALLS -> add(series, site, load.aiCalls);
+                    case STORAGE -> add(series, site, load.storageBytes);
+                    case SYNC_SUCCESS -> addSync(series, site, bySync, load.usersSuccess, load.projectsSuccess);
+                    case SYNC_FAILURE -> addSync(series, site, bySync, null, load.projectsFailure);
+                }
+            });
+            return "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[" + String.join(",", series)
+                    + "]}}";
+        }
+
+        private static void add(List<String> series, String site, Object value) {
+            if (value != null) {
+                series.add(series("\"workspace\":\"" + site + "\"", value));
+            }
+        }
+
+        private static void addSync(
+                List<String> series, String site, boolean bySync, Instant usersAt, Instant projectsAt) {
+            String workspace = "\"workspace\":\"" + site + "\"";
+            if (bySync) {
+                if (usersAt != null) {
+                    series.add(series(workspace + ",\"sync\":\"users\"", usersAt.getEpochSecond()));
+                }
+                if (projectsAt != null) {
+                    series.add(series(workspace + ",\"sync\":\"projects\"", projectsAt.getEpochSecond()));
+                }
+                return;
+            }
+            Instant latest =
+                    usersAt == null || (projectsAt != null && projectsAt.isAfter(usersAt)) ? projectsAt : usersAt;
+            if (latest != null) {
+                series.add(series(workspace, latest.getEpochSecond()));
+            }
+        }
+
+        private static String series(String labels, Object value) {
+            return "{\"metric\":{" + labels + "},\"value\":[1797478200,\"" + value + "\"]}";
+        }
+    }
+
+    private static final class MutableClock extends Clock {
+
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void set(Instant instant) {
+            now = instant;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            MutableClock source = this;
+            return new Clock() {
+                @Override
+                public Instant instant() {
+                    return source.instant();
+                }
+
+                @Override
+                public ZoneId getZone() {
+                    return zone;
+                }
+
+                @Override
+                public Clock withZone(ZoneId other) {
+                    return source.withZone(other);
+                }
+            };
+        }
+    }
+}

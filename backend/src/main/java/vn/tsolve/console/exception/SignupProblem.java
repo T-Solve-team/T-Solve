@@ -1,0 +1,38 @@
+package vn.tsolve.console.exception;
+
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponseException;
+import vn.tsolve.common.exception.ProblemDetails;
+
+/** Handled by GlobalExceptionHandler's MVC error response path, including Retry-After. */
+public final class SignupProblem extends ErrorResponseException {
+    private SignupProblem(HttpStatus status, Map<String, Object> params) {
+        super(status, ProblemDetails.of(status, ProblemDetails.UNEXPECTED_ERROR, params), null);
+    }
+
+    public static SignupProblem freeMail() {
+        var problem = new SignupProblem(HttpStatus.UNPROCESSABLE_ENTITY, Map.of("reason", "FREE_MAIL"));
+        ProblemDetails.withFieldErrors(
+                problem.getBody(),
+                List.of(new ProblemDetails.FieldError(
+                        "email", ProblemDetails.UNEXPECTED_ERROR, Map.of("reason", "FREE_MAIL"))));
+        return problem;
+    }
+
+    public static SignupProblem wrong(int left) {
+        return new SignupProblem(HttpStatus.UNPROCESSABLE_ENTITY, Map.of("reason", "WRONG_CODE", "triesLeft", left));
+    }
+
+    public static SignupProblem refused(String reason) {
+        return new SignupProblem(HttpStatus.UNPROCESSABLE_ENTITY, Map.of("reason", reason));
+    }
+
+    public static SignupProblem limited(long seconds) {
+        var problem = new SignupProblem(HttpStatus.TOO_MANY_REQUESTS, Map.of("retryAfterSeconds", seconds));
+        problem.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
+        return problem;
+    }
+}

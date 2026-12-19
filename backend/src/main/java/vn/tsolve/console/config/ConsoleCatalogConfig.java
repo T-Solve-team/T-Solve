@@ -12,6 +12,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.console.mapper.OperatorAuditMapper;
 import vn.tsolve.console.repository.OperatorAuditEntryRepository;
+import vn.tsolve.console.repository.WorkspaceActionRepository;
+import vn.tsolve.console.repository.WorkspaceSignupRepository;
 import vn.tsolve.console.service.OperatorAuditService;
 import vn.tsolve.console.service.impl.CatalogOperatorAuditTrail;
 import vn.tsolve.console.service.impl.OperatorAuditServiceImpl;
@@ -28,8 +30,18 @@ import vn.tsolve.platform.service.WorkspaceCatalog;
 public class ConsoleCatalogConfig {
 
     @Bean
+    WorkspaceActionRepository workspaceActionRepository(BeanFactory beans) {
+        return new WorkspaceActionRepository(beans.getBean(ConsoleCatalog.JDBC_CLIENT, JdbcClient.class));
+    }
+
+    @Bean
     OperatorAuditEntryRepository operatorAuditEntryRepository(BeanFactory beanFactory) {
         return new OperatorAuditEntryRepository(beanFactory.getBean(ConsoleCatalog.JDBC_CLIENT, JdbcClient.class));
+    }
+
+    @Bean
+    WorkspaceSignupRepository workspaceSignupRepository(BeanFactory beanFactory) {
+        return new WorkspaceSignupRepository(beanFactory.getBean(ConsoleCatalog.JDBC_CLIENT, JdbcClient.class));
     }
 
     @Bean
