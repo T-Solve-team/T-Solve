@@ -58,6 +58,7 @@ import vn.tsolve.review.service.ReviewExpiryService;
 import vn.tsolve.review.service.impl.ReviewExpiryJobHandler;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.ticket.service.TicketDecisionService;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
@@ -245,7 +246,7 @@ class NotificationSenderPortsIT {
         tenant.runIn(
                 ACME,
                 () -> submissions.resubmit(new SolutionFormSubmission(
-                        project, "SRC-557-W", "Login restored", writer, "Linh", sections())));
+                        project, "SRC-557-W", "Login restored", writer, "Linh", sections(), SolutionScope.DEPARTMENT)));
 
         assertThat(row(submitted.id())).containsEntry("type", "SOLUTION_WAITING_REVIEW");
     }
@@ -1156,7 +1157,8 @@ class NotificationSenderPortsIT {
     }
 
     private SolutionFormSubmission submission(String key) {
-        return new SolutionFormSubmission(project, key, "Login restored", writer, "Linh", sections());
+        return new SolutionFormSubmission(
+                project, key, "Login restored", writer, "Linh", sections(), SolutionScope.DEPARTMENT);
     }
 
     private static SolutionSections sections() {

@@ -134,3 +134,26 @@ OpenAPI (`frontend/openapi/tsolve-api.yaml`, before code): `IssuePanel` gains th
 | E14 | Jira unreachable while checking an id | That id skipped, logged by key and status; 204 | T36 |
 | E15 | `manifest.yml` holds the developer's local `baseUrl` | Commit only the `operations`/`storage` and module hunks | T41 |
 | E16 | `operations` change is a major upgrade | Each site's admin re-consents; production site `t-solve.atlassian.net` too | T41 |
+
+## Change 2026-12-16: Finish respects the issue's security level (BUG-495, KAN-537)
+
+Spec: AC-004.16 to AC-004.18, AC-012.8. The reader `IssueSecurityLevels` and the scope in `SolutionFormSubmission` come
+from ticket-repository Task 42.
+
+- **Where.** `JiraAppSolutionServiceImpl.submit`, after `requireMember()` (a non-member causes no Jira call) and before
+  `tickets.submit` / `tickets.resubmit`. That service is deliberately not `@Transactional`, so the Jira call holds no
+  database connection of a ticket transaction (AC-004.18).
+- **Rule.** `hasSecurityLevel(issueKey)`: false → DEPARTMENT; true or empty → PROJECT. One expression for a first
+  submission and a resubmission; "never widen" is enforced by the ticket `UPDATE`, not here.
+  Chosen: the server reads Jira. Alternative: Forge sends the `security` field with the request — rejected, because the
+  scope would then depend on the client (D56).
+- **Contract and Forge.** No change: the request and the response keep their shape, and the panel already shows
+  `Scope: This Project only.` once the ticket is Published (AC-008.10).
+- **Time.** At most 5 s more at Finish (2 s connect + 3 s read), within the 20 s of Non-Functional 2. When AC-004.11 and
+  AC-004.12 are built, their AI calls must fit in what is left.
+
+| # | Case | Handling | Task |
+|---|------|----------|------|
+| E17 | Jira down, slow, or the service account may not see the issue | Scope PROJECT, warning log with the key and the error type, MSG66 as usual | T42 |
+| E18 | The Jira App retries Finish after a 5xx (AC-004.4) | The level is read again; the ticket is still created once (MSG31) | T42 |
+| E19 | The request carries a scope or a security level | Ignored: `SubmitSolutionRequest` has no such field | T42 |

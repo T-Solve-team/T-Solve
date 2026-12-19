@@ -42,6 +42,7 @@ import vn.tsolve.jiraapp.dto.JiraAppJobStatus;
 import vn.tsolve.jiraapp.exception.JiraIssueAccessDeniedException;
 import vn.tsolve.jiraapp.service.JiraIssueAccess;
 import vn.tsolve.ticket.dto.SolutionSections;
+import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 
@@ -276,7 +277,8 @@ class SolutionRewriteJobTest {
                 mock(SolutionDraftService.class),
                 formAi,
                 jobs,
-                mock(IssueAssistPanelReader.class));
+                mock(IssueAssistPanelReader.class),
+                mock(IssueSecurityLevels.class));
     }
 
     private void drain() {

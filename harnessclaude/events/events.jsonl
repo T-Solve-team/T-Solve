@@ -3481,9 +3481,27 @@
 {"ts":"2026-12-15T16:23:52.010Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"pending","to":"in-progress"}
 {"ts":"2026-12-15T16:23:52.382Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-15T16:23:52.680Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T19:54:53.408Z","type":"spec-approved","module":"ticket-repository","specHash":"e51ac374561cbb886212ce7bf80749e43effa695db18c78e99116e99723a42c9"}
+{"ts":"2026-12-15T20:02:50.763Z","type":"spec-approved","module":"jira-app","specHash":"df8ae63b0bea704e3545972932de1a818e99d20690ad5feabc1c6f0a7c1f67b0"}
+{"ts":"2026-12-15T20:05:41.997Z","type":"feature-status","module":"ticket-repository","feature":"solution-form-scope","from":null,"to":"pending"}
+{"ts":"2026-12-15T20:05:42.292Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope-correction","from":null,"to":"pending"}
+{"ts":"2026-12-15T20:05:42.592Z","type":"feature-status","module":"jira-app","feature":"finish-security-level","from":null,"to":"pending"}
+{"ts":"2026-12-15T20:07:25.897Z","type":"feature-status","module":"ticket-repository","feature":"solution-form-scope","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T02:47:57.036Z","type":"quick-opened","what":"BUG-481: a closing Spring context removes only its own metrics wiring","files":["backend/src/main/java/vn/tsolve/common/tenant/TenantMetrics.java","backend/src/main/java/vn/tsolve/platform/config/TenantMetricsInstaller.java","backend/src/test/java/vn/tsolve/platform/config/TenantMetricsInstallerTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-16T03:44:53.417Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"0dcefb760af3e5de84c6cef0b0f0a4975d1284f3"}
+{"ts":"2026-12-16T03:44:53.693Z","type":"feature-status","module":"ticket-repository","feature":"solution-form-scope","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T03:44:53.976Z","type":"quick-closed","what":"BUG-481: a closing Spring context removes only its own metrics wiring","files":["backend/src/main/java/vn/tsolve/common/tenant/TenantMetrics.java","backend/src/main/java/vn/tsolve/platform/config/TenantMetricsInstaller.java","backend/src/test/java/vn/tsolve/platform/config/TenantMetricsInstallerTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-16T03:46:49.361Z","type":"feature-status","module":"jira-app","feature":"finish-security-level","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T06:24:00.433Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"63cb7d91a54c047dad30422129d53462c0724e77"}
+{"ts":"2026-12-16T06:24:00.960Z","type":"feature-status","module":"jira-app","feature":"finish-security-level","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T06:24:49.226Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope-correction","from":"pending","to":"in-progress"}
+{"ts":"2026-12-16T10:33:14.434Z","type":"commit-recorded","module":"ticket-repository","repo":"default","sha":"9b550dee8120be9b6e3e2d43fb220a60c9189573"}
+{"ts":"2026-12-16T10:33:14.954Z","type":"feature-status","module":"ticket-repository","feature":"solution-scope-correction","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-16T02:40:43.495Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":null,"to":"pending"}
 {"ts":"2026-12-16T02:40:44.020Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T02:40:44.528Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-16T19:24:55.860Z","type":"spec-approved","module":"ticket-repository","specHash":"e27a7d55f603eff2e0d65300ed1d23fee279d8912b2544b632fa3b57cbacb9eb"}
+{"ts":"2026-12-16T19:25:44.612Z","type":"spec-approved","module":"jira-app","specHash":"626ee5b6c9e92d92c552d7efe3d7a2f8ec12b7eed40a84375280431122ae3c67"}
 {"ts":"2026-12-16T11:24:48.181Z","type":"feature-status","module":"dashboard-audit","feature":"outcomes-update-source","from":null,"to":"pending"}
 {"ts":"2026-12-16T11:25:34.749Z","type":"spec-approved","module":"dashboard-audit","specHash":"a06c68da4cc9ef450a5d12022ffcea681ab782f63d9f1883e7ab0415fadf2e60"}
 {"ts":"2026-12-16T11:25:44.618Z","type":"module-status","module":"dashboard-audit","from":"completed","to":"planned"}
