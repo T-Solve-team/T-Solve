@@ -792,9 +792,11 @@
         "answer-open": "evaluating",
         "answer-reason": "evaluating",
         "answer-page": "pending",
-        "issue-reopen-recorded": "evaluating"
+        "issue-reopen-recorded": "evaluating",
+        "auto-assign-jira-reads": "in-progress",
+        "auto-assign-handover": "pending"
       },
-      "lastUpdated": "2026-12-19T04:14:32.194Z",
+      "lastUpdated": "2026-12-19T20:38:29.173Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
