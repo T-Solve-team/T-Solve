@@ -119,6 +119,26 @@ class ResolverRecommenderTest {
     }
 
     @Test
+    void breaksAFloatNoiseTieByOpenIssues_AC_023_4() {
+        Map<String, List<Double>> similarities = Map.of("jira-an", List.of(0.5, 0.77), "jira-binh", List.of(0.5, 0.57));
+
+        assertThat(ResolverRecommender.best(similarities, Map.of("jira-an", 2, "jira-binh", 0), 0.1, 1.0))
+                .hasValueSatisfying(scored -> {
+                    assertThat(scored.jiraAccountId()).isEqualTo("jira-binh");
+                    assertThat(scored.score()).isEqualTo(1.07);
+                });
+    }
+
+    @Test
+    void reachesTheMinimumDespiteFloatNoise_AC_023_5() {
+        assertThat(ResolverRecommender.best(Map.of("jira-an", List.of(0.5, 0.9)), Map.of("jira-an", 4), 0.1, 1.0))
+                .hasValueSatisfying(scored -> {
+                    assertThat(scored.jiraAccountId()).isEqualTo("jira-an");
+                    assertThat(scored.score()).isEqualTo(1.0);
+                });
+    }
+
+    @Test
     void recommendsNobodyBelowTheMinimumScore_AC_023_5() {
         assertThat(ResolverRecommender.best(Map.of("jira-an", List.of(0.6, 0.5)), Map.of("jira-an", 2), 0.1, 1.0))
                 .isEmpty();

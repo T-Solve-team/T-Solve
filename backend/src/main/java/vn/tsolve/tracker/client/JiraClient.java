@@ -65,11 +65,12 @@ public class JiraClient implements TicketTrackerClient {
             "/rest/api/3/issue/{issueKey}/changelog?startAt={startAt}&maxResults=" + COUNTDOWN_PAGE_SIZE;
     private static final String ISSUE_PROPERTY = "/rest/api/3/issue/{issueKey}/properties/{propertyKey}";
     private static final String ISSUE_TRANSITIONS = "/rest/api/3/issue/{issueKey}/transitions";
+    private static final String ISSUE_BULK_FETCH = "/rest/api/3/issue/bulkfetch";
     private static final String SEARCH_JQL = "/rest/api/3/search/jql";
     private static final int MAX_ASSIGNEE_KEYS = 20;
     private static final int OPEN_ISSUE_PAGE_SIZE = 100;
     private static final int MAX_OPEN_ISSUE_PAGES = 5;
-    // Only these shapes are put into a JQL string literal, so a value can never close the quote (AC-023.2).
+    // Validate issue keys and allow only safe shapes in JQL string literals (AC-023.2).
     private static final Pattern ISSUE_KEY = Pattern.compile("[A-Z][A-Z0-9_]*-[0-9]+");
     private static final Pattern PROJECT_KEY = Pattern.compile("[A-Z][A-Z0-9_]*");
     private static final Pattern ACCOUNT_ID = Pattern.compile("[A-Za-z0-9:_-]+");
@@ -410,9 +411,19 @@ public class JiraClient implements TicketTrackerClient {
         if (keys.isEmpty()) {
             return Map.of();
         }
-        JsonNode page = searchPage(http(account), "key in (" + quotedList(keys) + ")", keys.size(), null);
+        RestClient http = http(account);
+        Map<String, Object> body = Map.of("issueIdsOrKeys", keys, "fields", List.of("assignee"));
+        JsonNode response = call(() -> http.post()
+                .uri(ISSUE_BULK_FETCH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class));
+        if (response == null) {
+            throw new JiraUnavailableException(0);
+        }
         Map<String, String> assignees = new LinkedHashMap<>();
-        for (JsonNode issue : items(page, "issues")) {
+        for (JsonNode issue : items(response, "issues")) {
             String key = optionalText(issue.path("key"));
             String accountId =
                     optionalText(issue.path("fields").path("assignee").path("accountId"));

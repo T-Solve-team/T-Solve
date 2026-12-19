@@ -135,8 +135,9 @@ class ResolverRecommender {
     }
 
     /**
-     * Score = summed similarity minus {@code loadPenalty} per open Issue; ties go to fewer open Issues, then to the more
-     * similar top neighbour (AC-023.3, AC-023.4). Empty when the best score is below {@code minScore} (AC-023.5).
+     * Score = summed similarity minus {@code loadPenalty} per open Issue, rounded to the timeline's two decimals;
+     * ties go to fewer open Issues, then to the more similar top neighbour (AC-023.3, AC-023.4).
+     * Empty when the best rounded score is below {@code minScore} (AC-023.5).
      */
     static Optional<Scored> best(
             Map<String, List<Double>> similarities, Map<String, Integer> open, double loadPenalty, double minScore) {
@@ -145,7 +146,8 @@ class ResolverRecommender {
             int openCount = open.getOrDefault(accountId, 0);
             double sum = values.stream().mapToDouble(Double::doubleValue).sum();
             double top = values.stream().mapToDouble(Double::doubleValue).max().orElse(0);
-            scored.add(new Scored(accountId, sum - loadPenalty * openCount, openCount, top));
+            double score = Math.round((sum - loadPenalty * openCount) * 100) / 100.0;
+            scored.add(new Scored(accountId, score, openCount, top));
         });
         return scored.stream()
                 .max(Comparator.comparingDouble(Scored::score)

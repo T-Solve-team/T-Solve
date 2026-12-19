@@ -23,12 +23,14 @@ import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 
-/** AC-023.2: the two Jira searches of auto-assign (STORY-023). */
+/** AC-023.2: the Jira assignee and open-issue reads of auto-assign (STORY-023). */
 class JiraClientAutoAssignTest {
 
     private static final String CLOUD_ID = "1324a887-45db-1bf4-1e99-ef0ff456d421";
     private static final JiraAccount ACCOUNT = new JiraAccount("https://acme.atlassian.net", CLOUD_ID, "secret-token");
     private static final String SEARCH_URL = "https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/search/jql";
+    private static final String BULK_FETCH_URL =
+            "https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/rest/api/3/issue/bulkfetch";
 
     private MockRestServiceServer jira;
     private JiraClient client;
@@ -41,18 +43,18 @@ class JiraClientAutoAssignTest {
     }
 
     @Test
-    void readsTheAssigneesOfTheGivenIssuesInOneSearch_AC_023_2() {
-        jira.expect(ExpectedCount.once(), requestTo(SEARCH_URL))
+    void readsTheAssigneesOfTheGivenIssuesInOneBulkFetch_AC_023_2() {
+        jira.expect(ExpectedCount.once(), requestTo(BULK_FETCH_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer secret-token"))
-                .andExpect(jsonPath("$.jql").value("key in (\"SUP-1\", \"SUP-2\", \"SUP-3\")"))
+                .andExpect(jsonPath("$.issueIdsOrKeys").value(List.of("SUP-1", "SUP-2", "SUP-3")))
                 .andExpect(jsonPath("$.fields[0]").value("assignee"))
                 .andRespond(withSuccess("""
                         {"issues": [
                           {"key": "SUP-1", "fields": {"assignee": {"accountId": "acc-an"}}},
                           {"key": "SUP-2", "fields": {"assignee": null}},
                           {"key": "SUP-3", "fields": {"assignee": {"accountId": "acc-binh"}}}
-                        ], "isLast": true}
+                        ], "issueErrors": []}
                         """, MediaType.APPLICATION_JSON));
 
         Map<String, String> assignees = client.assignees(ACCOUNT, List.of("SUP-1", "SUP-2", "SUP-3"));
@@ -62,10 +64,32 @@ class JiraClientAutoAssignTest {
     }
 
     @Test
+    void leavesOutKeysJiraCannotReturn_AC_023_2() {
+        jira.expect(ExpectedCount.once(), requestTo(BULK_FETCH_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.issueIdsOrKeys").value(List.of("SUP-1", "SUP-2")))
+                .andExpect(jsonPath("$.fields[0]").value("assignee"))
+                .andRespond(withSuccess("""
+                        {"issues": [
+                          {"key": "SUP-1", "fields": {"assignee": {"accountId": "acc-an"}}}
+                        ], "issueErrors": [
+                          {"issueIdOrKey": "SUP-2", "errorCollection": {
+                            "errorMessages": ["Issue does not exist or you do not have permission to see it."]
+                          }}
+                        ]}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.assignees(ACCOUNT, List.of("SUP-1", "SUP-2")))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("SUP-1", "acc-an"));
+        jira.verify();
+    }
+
+    @Test
     void dropsIssueKeysThatCouldBreakTheQuery_AC_023_2() {
-        jira.expect(requestTo(SEARCH_URL))
-                .andExpect(jsonPath("$.jql").value("key in (\"SUP-1\")"))
-                .andRespond(withSuccess("{\"issues\": [], \"isLast\": true}", MediaType.APPLICATION_JSON));
+        jira.expect(requestTo(BULK_FETCH_URL))
+                .andExpect(jsonPath("$.issueIdsOrKeys").value(List.of("SUP-1")))
+                .andExpect(jsonPath("$.fields[0]").value("assignee"))
+                .andRespond(withSuccess("{\"issues\": [], \"issueErrors\": []}", MediaType.APPLICATION_JSON));
 
         assertThat(client.assignees(ACCOUNT, List.of("SUP-1", "SUP-2\") OR (1=1", " ")))
                 .isEmpty();
@@ -132,10 +156,19 @@ class JiraClientAutoAssignTest {
 
     @Test
     void throwsUnavailableOnAServerError_AC_023_2() {
-        jira.expect(requestTo(SEARCH_URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        jira.expect(requestTo(BULK_FETCH_URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 
         assertThatThrownBy(() -> client.assignees(ACCOUNT, List.of("SUP-1")))
                 .isInstanceOf(JiraUnavailableException.class);
+    }
+
+    @Test
+    void throwsUnavailableOnAnEmptyAssigneeResponse_AC_023_2() {
+        jira.expect(requestTo(BULK_FETCH_URL)).andRespond(withSuccess());
+
+        assertThatThrownBy(() -> client.assignees(ACCOUNT, List.of("SUP-1")))
+                .isInstanceOf(JiraUnavailableException.class);
+        jira.verify();
     }
 
     @Test

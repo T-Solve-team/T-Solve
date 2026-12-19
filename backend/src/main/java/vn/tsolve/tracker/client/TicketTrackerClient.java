@@ -136,8 +136,9 @@ public interface TicketTrackerClient {
     void transition(JiraAccount account, String issueKey, String transitionId);
 
     /**
-     * Jira assignee accountId of each given issue, read in one search; unassigned issues and keys that are not issue
-     * keys are left out, and no call is made when none is left (STORY-023, AC-023.2).
+     * Jira assignee accountId of each given issue, read in one bulk fetch of at most 20 valid keys; unassigned,
+     * missing or inaccessible issues and invalid keys are left out. No call is made without valid keys
+     * (STORY-023, AC-023.2).
      */
     Map<String, String> assignees(JiraAccount account, Collection<String> issueKeys);
 
