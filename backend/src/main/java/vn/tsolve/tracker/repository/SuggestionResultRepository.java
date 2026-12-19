@@ -1,5 +1,6 @@
 package vn.tsolve.tracker.repository;
 
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,15 @@ import vn.tsolve.tracker.entity.SuggestionResult;
 public interface SuggestionResultRepository extends JpaRepository<SuggestionResult, UUID> {
 
     Optional<SuggestionResult> findByJiraIssueKey(String jiraIssueKey);
+
+    /** Both channels lock the same suggestion before touching either token, after the Jira read. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select r from SuggestionResult r
+             where r.id = :id and r.reporterAnswer is null
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+            """)
+    Optional<SuggestionResult> lockForAnswer(@Param("id") UUID id);
 
     /**
      * Stores what search returned (AC-011.4): the sources, the suggested solution (null when a COMPLEX classification
