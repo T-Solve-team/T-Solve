@@ -1,6 +1,6 @@
 --liquibase formatted sql
 
---changeset wiki:090-wiki-confluence-source
+--changeset wiki:091-wiki-confluence-source
 --comment: KAN-509 STORY-009: a Space linked to one Confluence space; its pages are documents with no Owner or file
 CREATE TABLE wiki_confluence_link (
     wiki_confluence_link_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

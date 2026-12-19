@@ -3722,3 +3722,25 @@
 {"ts":"2026-12-19T14:41:52.669Z","type":"quick-opened","what":"BUG-527: skip the Automatic comment when a stored ticket source is PROJECT-scope (PR 576 review)","files":["backend/src/main/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImpl.java","backend/src/main/java/vn/tsolve/tracker/repository/SuggestionResultRepository.java","backend/src/test/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImplTest.java","backend/src/test/java/vn/tsolve/tracker/repository/SuggestionResultRepositoryIT.java","docs/bug-log.md"]}
 {"ts":"2026-12-19T14:43:34.437Z","type":"quick-closed","what":"BUG-527: skip the Automatic comment when a stored ticket source is PROJECT-scope (PR 576 review)","files":["backend/src/main/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImpl.java","backend/src/main/java/vn/tsolve/tracker/repository/SuggestionResultRepository.java","backend/src/test/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImplTest.java","backend/src/test/java/vn/tsolve/tracker/repository/SuggestionResultRepositoryIT.java","docs/bug-log.md"]}
 {"ts":"2026-12-19T20:01:27.938Z","type":"spec-approved","module":"ticket-repository","specHash":"b0ddacc074f8a4e741af4a742945c63c89c6bfba8829bacd1e28c11d38654ea3"}
+{"ts":"2026-12-19T20:36:29.022Z","type":"spec-approved","module":"tracker","specHash":"f2906f19e85fbc6dddcba9b9bb2df496d7b5c53adccf39338178a4e868c52e86"}
+{"ts":"2026-12-19T20:37:06.487Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":null,"to":"pending"}
+{"ts":"2026-12-19T20:37:06.889Z","type":"feature-status","module":"tracker","feature":"auto-assign-handover","from":null,"to":"pending"}
+{"ts":"2026-12-19T20:38:29.175Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T20:41:13.700Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"fc745f7b400177c0d2f05d3b254b71d19871bd56"}
+{"ts":"2026-12-19T20:45:42.400Z","type":"feature-status","module":"tracker","feature":"auto-assign-handover","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T20:56:16.388Z","type":"spec-approved","module":"search","specHash":"ecf3dd035137baed5a8793a2ec16c4261cd38d9b17675dff6ef20ce225873b95"}
+{"ts":"2026-12-19T20:57:26.821Z","type":"spec-approved","module":"tracker","specHash":"6be6cac003426510ac10d8d31af4cbb14945f05c95ef5ccce4889d29fbedc5d5"}
+{"ts":"2026-12-19T20:57:34.657Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":null,"to":"pending"}
+{"ts":"2026-12-19T20:57:35.206Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T20:59:23.757Z","type":"commit-recorded","module":"search","repo":"default","sha":"e91d2f3438eafb274d019efdc74337ceb3e1d764"}
+{"ts":"2026-12-19T21:04:40.780Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"245720be9195b6b26e896e1d15d660977c639cc4"}
+{"ts":"2026-12-19T21:05:22.348Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T21:30:27.608Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-19T21:37:10.012Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-19T21:37:10.481Z","type":"feature-status","module":"tracker","feature":"auto-assign-handover","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T21:37:10.938Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T21:37:12.032Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"7420dd91fe89844542e2c13f0b36b30d787c2c32"}
+{"ts":"2026-12-19T21:37:13.090Z","type":"commit-recorded","module":"search","repo":"default","sha":"7420dd91fe89844542e2c13f0b36b30d787c2c32"}
+{"ts":"2026-12-19T22:15:41.744Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T22:15:42.210Z","type":"feature-status","module":"tracker","feature":"auto-assign-handover","from":"evaluating","to":"passing"}
+{"ts":"2026-12-19T22:15:42.652Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":"evaluating","to":"passing"}

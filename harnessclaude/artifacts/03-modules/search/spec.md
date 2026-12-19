@@ -31,6 +31,7 @@ owner: BA
 | 2026-12-07 | STORY-010 | Terms "Workspace Solution", AC-010.2 and AC-010.3 reworded: `SolutionRetrieval.nearest` also returns Solutions in Needs update, and each hit carries its `status` (`PUBLISHED` or `NEEDS_UPDATE`); `RetrievedSolution` gains `status`; the Out of Scope line "until then `nearest` returns Published Solutions only" replaced. `nearestInProjectDepartment` unchanged (Published only) | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A2, fix F2): chatbot STORY-019 (KAN-504) needs Needs update sources and could never fire; brief story 95. Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
 | 2026-12-08 | — | Required from other modules: the ticket-repository AC-008.1 and ticket-review items are no longer proposed changes (both specs now say it). No criterion changed | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D1, B11) |
 
+| 2026-12-20 | new STORY-016 | New STORY-016 (AC-016.1 to AC-016.5): `SolutionRetrieval.nearestJiraTicketsOfProject` returns the Jira key and similarity of the past tickets of one Project nearest to a vector, for tracker auto-assign; Interface Contracts and "Used by" follow | tracker STORY-023 (KAN-588, decision 20/12): tracker needs the Jira key to read who resolved each ticket, cannot call `ticket` (which depends on tracker), and AC-011.2 returns no Jira key |
 ## Requirements
 
 ### Functional
@@ -560,6 +561,16 @@ Used by STORY-005 to STORY-015:
   - AC-015.6: THE backend SHALL provide the only `SimilarSolutions` bean, so that `ai`'s stand-in that returns no
     Solution is no longer used.
 
+### STORY-016: Find the Jira tickets of a Project nearest to an issue for tracker auto-assign
+- As the `tracker` module, I want the Jira keys of the past tickets of a Project nearest in meaning to a new issue, so
+  that it can read from Jira who resolved each one and assign the issue to that Resolver (tracker STORY-023, KAN-588).
+- Acceptance:
+  - AC-016.1: WHEN `nearestJiraTicketsOfProject(projectId, queryVector, minSimilarity, limit)` is called, THE backend SHALL return at most `limit` tickets of the Project whose `public_id` is `projectId`, of source `JIRA_IMPORT`, `SOLUTION_FORM` or `UPDATE`, with status `PUBLISHED` or `NEEDS_UPDATE` and a `ticket_embedding` row whose cosine similarity to `queryVector` is at least `minSimilarity`, most similar first, the internal ticket id as the tie-breaker.
+  - AC-016.2: THE backend SHALL return each hit as `SimilarJiraTicket` with the ticket's Ticket ID (`source_ticket_id`, the Jira key) and the similarity only; it SHALL return no title, Solution text, writer or Solution scope.
+  - AC-016.3: IF a ticket is of another Project, of another source, in any other status or below `minSimilarity`, THEN THE backend SHALL leave it out, and SHALL return an empty list when no Project has `public_id` `projectId`.
+  - AC-016.4: IF an argument is out of range, THEN THE service SHALL throw `IllegalArgumentException` and SHALL run no query (`projectId` null, `queryVector` without 1024 dimensions, `minSimilarity` outside 0 to 1, or `limit` below 1).
+  - AC-016.5: THE service SHALL take no user argument and SHALL call no `EmbeddingClient`, write no `search_log` row and log no ticket key or text.
+
 ## Out of Scope
 - Changing who belongs to a Department or Project: `MembershipVisibleScope` only reads identity's rule (STORY-012);
   the dev stand-in of AC-006.11 is for a local demo only and is never set in a deployed environment.
@@ -790,6 +801,17 @@ public record RetrievedTicketSolution(
 // solutionScope = DEPARTMENT, COMPANY or PROJECT (AC-011.2)
 ```
 
+For the `tracker` module (STORY-016):
+
+```java
+// vn.tsolve.search.retrieval.service.SolutionRetrieval
+    /** Jira tickets of one Project nearest to queryVector, most similar first; AC-016.1 to AC-016.5. */
+    List<SimilarJiraTicket> nearestJiraTicketsOfProject(
+            UUID projectId, float[] queryVector, double minSimilarity, int limit); // projectId = project.public_id
+// vn.tsolve.search.retrieval.dto
+public record SimilarJiraTicket(String issueKey, double similarity) {} // issueKey = ticket.source_ticket_id
+```
+
 For the `ticket-review` module (STORY-014):
 
 ```java
@@ -846,6 +868,7 @@ public record SimilarSolution(UUID solutionId, String title, double similarity) 
   - `ticket-review` D-R4: listens to `TicketFeedbackChangedEvent` and calls `TicketFeedbackCounts` (STORY-014)
     (named in its "Required from other modules", 08/12).
   - `triage` T2: reads the Solution scope of each hit of `nearestInProjectDepartment` (AC-011.2).
+  - `tracker` STORY-023: `nearestJiraTicketsOfProject` for auto-assign (STORY-016, 20/12).
   - `identity`: `ProjectMembershipLookup.findProjects` for every role (AC-012.7); removing My Solutions from My
     Profile (Proposed shared change).
   - `fe-foundation`: one menu entry "Solutions" (`/solutions`) for Ticket Resolver and Project Manager in place of
