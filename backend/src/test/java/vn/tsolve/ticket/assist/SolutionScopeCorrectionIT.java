@@ -2,6 +2,7 @@ package vn.tsolve.ticket.assist;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -16,9 +17,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.service.impl.SolutionScopeCorrection;
 
@@ -57,6 +61,9 @@ class SolutionScopeCorrectionIT {
 
     @Autowired
     private TenantScope scope;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private final JdbcTemplate db = TwoTenantDatabases.tenantA();
     private final Map<String, Optional<Boolean>> jira = new HashMap<>();
@@ -139,6 +146,21 @@ class SolutionScopeCorrectionIT {
         assertThat(asked).contains("SCOPEFIX-10").doesNotContain("SCOPEFIX-9");
         assertThat(scopeOf(corrected)).isEqualTo("PROJECT");
         assertThat(scopeOf(hidden)).isEqualTo("PROJECT");
+    }
+
+    @Test
+    void aWriteFromARequestThatLoadedTheTicketBeforeKeepsTheCorrectedScope_AC_011_8_BUG_528() {
+        UUID id = ticket("SCOPEFIX-11", "SOLUTION_FORM", "NEEDS_UPDATE", "DEPARTMENT", 1, null);
+
+        scope.runIn(TwoTenantDatabases.ACME, () -> new TransactionTemplate(transactions).execute(tx -> {
+            // The request loads the row, the correction restricts it on its own connection, then the request writes
+            Ticket loaded = tickets.findById(id).orElseThrow();
+            db.update("UPDATE ticket SET solution_scope = 'PROJECT' WHERE ticket_id = ?", id);
+            loaded.assignUpdate(UUID.randomUUID(), Instant.now());
+            return null;
+        }));
+
+        assertThat(scopeOf(id)).isEqualTo("PROJECT");
     }
 
     private SolutionScopeCorrection.Result run() {

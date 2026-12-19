@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.net.SocketTimeoutException;
+import java.time.Duration;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -126,5 +127,29 @@ class JiraRestIssueSecurityLevelsTest {
         assertThat(read(new JiraAccount("https://example.atlassian.net", CLOUD_ID, TOKEN), key))
                 .isEmpty();
         jira.verify();
+    }
+
+    @Test
+    void givesUpAtTheDeadlineWhenJiraAnswersTooSlowly_AC_004_17_BUG_529(CapturedOutput output) {
+        // A body sent in slow chunks never trips a per-read socket timeout; only the total deadline stops the wait.
+        issueRequest().andRespond(request -> {
+            try {
+                Thread.sleep(5_000);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+            return withSuccess("{\"fields\":{\"security\":null}}", MediaType.APPLICATION_JSON)
+                    .createResponse(request);
+        });
+        JiraAccount account = new JiraAccount("https://example.atlassian.net", CLOUD_ID, TOKEN);
+        long start = System.nanoTime();
+
+        Optional<Boolean> level = new JiraRestIssueSecurityLevels(
+                        () -> Optional.of(account), builder, Duration.ofMillis(200))
+                .hasSecurityLevel("KAN-7");
+
+        assertThat(level).isEmpty();
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+        assertThat(output.getAll()).contains("KAN-7").doesNotContain(TOKEN);
     }
 }
