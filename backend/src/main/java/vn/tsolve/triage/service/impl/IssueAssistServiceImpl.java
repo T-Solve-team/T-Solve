@@ -178,7 +178,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
         boolean canDecideDuplicate = resolver && duplicate != null && row.getDuplicateDecision() == null;
         return new IssueAssistDetail(
                 summary,
-                row.getSuggestedSolution(),
+                canReadSolution(user, row, ticketIds) ? row.getSuggestedSolution() : null,
                 visibleSources,
                 storedSources.size() - visibleSources.size(),
                 duplicate,
@@ -190,6 +190,15 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
                         .map(entry -> new TimelineEntry(entry.type(), entry.at(), entry.actorName(), entry.reason()))
                         .toList(),
                 new Permissions(canMarkWrong, canDecideDuplicate));
+    }
+
+    // AC-009.12: text built from a Ticket restricted to its Project is for that Project's people only.
+    private boolean canReadSolution(TSolveUser user, SuggestionResultRecord row, Set<UUID> ticketIds) {
+        return row.getSuggestedSolution() == null
+                || ticketIds.isEmpty()
+                || !repository.hasProjectScopeTicket(ticketIds)
+                || projectRoles.isResolver(user.id(), row.getProjectId())
+                || projectRoles.isProjectManager(user.id(), row.getProjectId());
     }
 
     @Override

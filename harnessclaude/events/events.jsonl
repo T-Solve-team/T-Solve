@@ -3538,6 +3538,13 @@
 {"ts":"2026-12-15T16:23:52.010Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"pending","to":"in-progress"}
 {"ts":"2026-12-15T16:23:52.382Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-15T16:23:52.680Z","type":"feature-status","module":"platform","feature":"invitation-email","from":"evaluating","to":"passing"}
+{"ts":"2026-12-15T18:43:58.943Z","type":"spec-approved","module":"triage","specHash":"47b43b48a175a183da1cdfb8a91ffaff12b43fe6cca756d34131063b66392013"}
+{"ts":"2026-12-15T18:48:30.598Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":null,"to":"pending"}
+{"ts":"2026-12-15T18:48:30.916Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"pending","to":"in-progress"}
+{"ts":"2026-12-15T18:52:57.151Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-15T18:53:14.512Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"evaluating","to":"fixing"}
+{"ts":"2026-12-15T19:25:27.446Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"fixing","to":"evaluating"}
+{"ts":"2026-12-15T19:25:37.457Z","type":"commit-recorded","module":"triage","repo":"default","sha":"9e21f2c9f5e6feeb2c72761c24d3cb9d59f0ba94"}
 {"ts":"2026-12-16T06:34:46.104Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":null,"to":"pending"}
 {"ts":"2026-12-16T06:34:46.132Z","type":"feature-status","module":"import-ticket-list","feature":"ai-fill-limit-until-job-ends","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T10:00:28.822Z","type":"commit-recorded","module":"import-ticket-list","repo":"default","sha":"6b30d9629b1b63a85673a84d4b0f8e23efc9d03f"}
@@ -3646,3 +3653,5 @@
 {"ts":"2026-12-19T06:59:28.206Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"evaluating","to":"passing"}
 {"ts":"2026-12-19T14:21:34.956Z","type":"quick-opened","what":"Name the BUG-526 test with its bug id","files":["backend/src/test/java/vn/tsolve/ai/client/OllamaHttpTest.java"]}
 {"ts":"2026-12-19T14:22:10.896Z","type":"quick-closed","what":"Name the BUG-526 test with its bug id","files":["backend/src/test/java/vn/tsolve/ai/client/OllamaHttpTest.java"]}
+{"ts":"2026-12-19T14:41:52.669Z","type":"quick-opened","what":"BUG-527: skip the Automatic comment when a stored ticket source is PROJECT-scope (PR 576 review)","files":["backend/src/main/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImpl.java","backend/src/main/java/vn/tsolve/tracker/repository/SuggestionResultRepository.java","backend/src/test/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImplTest.java","backend/src/test/java/vn/tsolve/tracker/repository/SuggestionResultRepositoryIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-19T14:43:34.437Z","type":"quick-closed","what":"BUG-527: skip the Automatic comment when a stored ticket source is PROJECT-scope (PR 576 review)","files":["backend/src/main/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImpl.java","backend/src/main/java/vn/tsolve/tracker/repository/SuggestionResultRepository.java","backend/src/test/java/vn/tsolve/tracker/service/impl/AutomaticCommentPosterImplTest.java","backend/src/test/java/vn/tsolve/tracker/repository/SuggestionResultRepositoryIT.java","docs/bug-log.md"]}
