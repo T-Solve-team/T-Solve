@@ -39,7 +39,7 @@ class AiFillJobHandler implements TenantJobHandler {
 
     private record Run(List<Integer> rowNumbers, List<IssueContent> issues) {}
 
-    /** Another delivery picked the run up: that one, or the idle rule (AC-018.18), removes the job (BUG-519). */
+    /** Another delivery picked the run up: that one, or the idle rule (AC-018.18), removes the job (BUG-523). */
     private static final Run DELIVERED_AGAIN = new Run(List.of(), List.of());
 
     private final ImportPreviewRepository previews;

@@ -360,7 +360,7 @@ class AiFillJobHandlerTest {
     }
 
     @Test
-    void aSecondDeliveryKeepsTheJobOfAStoppedRunThatWasPickedUp_AC_018_17_BUG_519() {
+    void aSecondDeliveryKeepsTheJobOfAStoppedRunThatWasPickedUp_AC_018_17_BUG_523() {
         running(issue(1));
         preview.aiFillPickedUp(NOW.minusSeconds(60));
         preview.finishAiFill(AiFillStatus.STOPPED);
