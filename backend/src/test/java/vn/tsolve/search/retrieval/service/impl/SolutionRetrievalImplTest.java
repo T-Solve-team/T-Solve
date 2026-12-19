@@ -156,6 +156,22 @@ class SolutionRetrievalImplTest {
     }
 
     @Test
+    void takesNoUserAndEmbedsNothingForJiraTickets_AC_016_5() throws Exception {
+        when(repository.nearestJiraTicketsOfProject(any(UUID.class), anyString(), anyDouble(), anyInt()))
+                .thenReturn(List.of());
+
+        assertThat(retrieval.nearestJiraTicketsOfProject(PROJECT, vector(), 0, 1))
+                .isEmpty();
+        verify(repository).nearestJiraTicketsOfProject(PROJECT, PgVector.literal(vector()), 0, 1);
+        assertThat(SolutionRetrieval.class.getMethod(
+                        "nearestJiraTicketsOfProject", UUID.class, float[].class, double.class, int.class))
+                .isNotNull();
+        assertThat(SolutionRetrievalImpl.class.getDeclaredFields())
+                .hasSize(1)
+                .allSatisfy(field -> assertThat(field.getType()).isEqualTo(SolutionRetrievalRepository.class));
+    }
+
+    @Test
     void returnsOnlyTheJiraKeyAndSimilarity_AC_016_2() {
         var row = mock(SolutionRetrievalRepository.JiraTicketRow.class);
         when(row.getIssueKey()).thenReturn("SUP-1");

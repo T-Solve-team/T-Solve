@@ -242,6 +242,23 @@ class SolutionRetrievalRepositoryIT {
     }
 
     @Test
+    void breaksEqualSimilarityByTheInternalTicketId_AC_016_1() {
+        UUID project = project(department("IT", "ACTIVE"), "SUP");
+        jiraTicket(project, "SUP-1", "JIRA_IMPORT", "PUBLISHED", 1, 0);
+        jiraTicket(project, "SUP-2", "JIRA_IMPORT", "PUBLISHED", 1, 0);
+
+        List<String> tieOrder = jdbc.queryForList(
+                "SELECT source_ticket_id FROM ticket WHERE source_ticket_id IN (?, ?) ORDER BY ticket_id",
+                String.class,
+                "SUP-1",
+                "SUP-2");
+
+        assertThat(repository.nearestJiraTicketsOfProject(project, vector(1, 0), 0.7, 10))
+                .extracting(SolutionRetrievalRepository.JiraTicketRow::getIssueKey)
+                .containsExactlyElementsOf(tieOrder);
+    }
+
+    @Test
     void leavesOutOtherProjectsSourcesStatusesAndFarTickets_AC_016_3() {
         long department = department("IT", "ACTIVE");
         UUID project = project(department, "SUP");
