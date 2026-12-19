@@ -69,12 +69,20 @@ public class ImportPreviewServiceImpl implements ImportPreviewService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public ImportPreviewRowResponse row(String user, long previewId, int rowNo) {
         ImportPreview preview = owned(user, previewId);
+        if (preview.getImportType() == ImportType.WITHOUT_SOLUTION) {
+            // markOpened writes the whole row, so it must not overlap a Fill solution or an AI draft of that row
+            previews.lockByIdAndOwner(previewId, user)
+                    .orElseThrow(() -> new NotFoundException("Import preview " + previewId));
+        }
         return previewRows
                 .findById(new ImportPreviewRow.Id(preview.getId(), rowNo))
-                .map(mapper::toResponse)
+                .map(row -> {
+                    row.markOpened();
+                    return mapper.toResponse(row);
+                })
                 .orElseThrow(() -> new NotFoundException("Row " + rowNo + " of import preview " + previewId));
     }
 
@@ -153,7 +161,9 @@ public class ImportPreviewServiceImpl implements ImportPreviewService {
                 previewRows.countByIdPreviewIdAndStatus(preview.getId(), PreviewRowStatus.ERROR),
                 previewRows.countByIdPreviewIdAndStatus(preview.getId(), PreviewRowStatus.REMOVED),
                 previewRows.countByIdPreviewIdAndStatus(preview.getId(), PreviewRowStatus.NEEDS_SOLUTION),
-                page(preview.getId(), null, PageRequest.of(0, CsvImportServiceImpl.FIRST_PAGE_SIZE)));
+                page(preview.getId(), null, PageRequest.of(0, CsvImportServiceImpl.FIRST_PAGE_SIZE)),
+                previewRows.countAiDraftedNotOpened(preview.getId()),
+                previewRows.countAiFillEligible(preview.getId()));
     }
 
     private Page<ImportPreviewRowSummary> page(long previewId, PreviewRowStatus status, Pageable requested) {

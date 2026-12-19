@@ -3162,6 +3162,50 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/jira-app/issues/{issueKey}/suggestion-answer:
+    parameters:
+      - $ref: '#/components/parameters/IssueKey'
+    post:
+      tags: [jira-app]
+      operationId: answerSuggestion
+      summary: Record the Reporter's answer to the Automatic comment in the Issue Panel.
+      security:
+        - forgeInvocationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuggestionAnswerRequest'
+      responses:
+        '200':
+          description: MSG82 for Solved or MSG83 for Not solved. Both answer links are invalidated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestionAnswerResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: MSG08 — unregistered Workspace, missing principal or caller other than the Reporter.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: MSG06 — no available suggestion or already answered through either channel.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: MSG06 — Forge token verification or Jira issue read unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /api/v1/imports/csv/template:
     get:
       tags: [import]
@@ -3413,6 +3457,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImportResultResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/imports/previews/{previewId}/ai-fill:
+    post:
+      tags: [import]
+      operationId: startImportPreviewAiFill
+      summary: >
+        Starts AI fill on a WITHOUT_SOLUTION preview (a file without Solutions or a Jira preview): marks Drafting the
+        first 100 Needs Solution rows that are neither Drafting nor AI drafted and queues one background job
+        (STORY-018). A WITH_SOLUTION or manual preview, no such row, or AI fill already RUNNING = MSG06 (409); the
+        job of an earlier AI fill of the Workspace has not ended, also after a stop = MSG_NEW_IMPORT_2 (409); preview
+        not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
+      parameters:
+        - $ref: '#/components/parameters/PreviewId'
+      responses:
+        '202':
+          description: AI fill started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreviewResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/imports/previews/{previewId}/ai-fill/stop:
+    post:
+      tags: [import]
+      operationId: stopImportPreviewAiFill
+      summary: >
+        Stops a RUNNING AI fill: the rows not drafted yet lose their Drafting mark and the AI fill becomes STOPPED
+        (STORY-018, AC-018.8). Not RUNNING = MSG06 (409); preview not found, of another user, confirmed or finished =
+        MSG04 (404); Project not managed or not Active = MSG08 (403).
+      parameters:
+        - $ref: '#/components/parameters/PreviewId'
+      responses:
+        '202':
+          description: AI fill stopped.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreviewResponse'
         '401':
           $ref: '#/components/responses/Problem'
         '403':
@@ -7369,7 +7465,7 @@ components:
       properties:
         linked:
           type: boolean
-          description: False = the Jira account is not linked to an active T-Solve Account (MSG62); the other fields are false/null.
+          description: False = the Jira account is not linked to an active T-Solve Account (MSG62). The Reporter can still receive suggestionQuestion.
         ticketStatus:
           anyOf:
             - $ref: '#/components/schemas/TicketStatus'
@@ -7403,6 +7499,30 @@ components:
           description: >
             What T-Solve's AI told the Reporter, for a member of the issue's Project (STORY-015); null when the viewer is
             not a member or the issue has neither an AI reply nor was asked first (AC-015.13).
+        suggestionQuestion:
+          description: Only for the Reporter of an unanswered Automatic comment, including an unlinked Reporter.
+          $ref: '#/components/schemas/SuggestionQuestion'
+    SuggestionQuestion:
+      type: object
+      required: [code, answers]
+      properties:
+        code: { type: string, enum: [MSG81] }
+        answers:
+          type: array
+          description: Solved and Not solved, in that order.
+          items:
+            $ref: '#/components/schemas/AnswerKind'
+    SuggestionAnswerRequest:
+      type: object
+      required: [answer]
+      properties:
+        answer:
+          $ref: '#/components/schemas/AnswerKind'
+    SuggestionAnswerResponse:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, enum: [MSG82, MSG83] }
     IssueAssistPart:
       type: object
       required: [unavailable, askedFirst, hasAskLog]
@@ -7527,6 +7647,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RowError'
+        aiFillStatus:
+          $ref: '#/components/schemas/ImportRowAiFillStatus'
+        aiDrafted:
+          type: boolean
+          description: The Solution was drafted by AI fill and not saved by the Project Manager since (AC-018.5, AC-018.12).
+        opened:
+          type: boolean
+          description: The row's popup was opened after AI drafted it (AC-018.13).
+        findingCount:
+          type: integer
+          description: Number of possible sensitive data found in the AI draft.
     ImportPreviewRowResponse:
       type: object
       description: One preview row in full.
@@ -7569,6 +7700,66 @@ components:
           description: Jira only — the comments at pull time; empty for CSV.
           items:
             $ref: '#/components/schemas/IssueComment'
+        aiFillStatus:
+          $ref: '#/components/schemas/ImportRowAiFillStatus'
+        aiDrafted:
+          type: boolean
+        opened:
+          type: boolean
+        findingCount:
+          type: integer
+        findings:
+          type: array
+          description: Possible sensitive data in the AI draft; warnings only (AC-018.5, AC-019.6).
+          items:
+            $ref: '#/components/schemas/AiFinding'
+        aiChecked:
+          type: [boolean, 'null']
+          description: False when only the patterns checked the draft; null when the row has no AI draft.
+    ImportRowAiFillStatus:
+      description: DRAFTING while AI fill works on the row; FAILED when AI could not draft it; null otherwise.
+      oneOf:
+        - type: string
+          enum: [DRAFTING, FAILED]
+        - type: 'null'
+    AiFinding:
+      type: object
+      required: [kind, section, maskedExcerpt]
+      properties:
+        kind:
+          type: string
+          enum:
+            [
+              PASSWORD,
+              API_KEY_OR_TOKEN,
+              PRIVATE_KEY,
+              CONNECTION_STRING,
+              EMAIL,
+              PHONE_NUMBER,
+              NATIONAL_ID,
+              CARD_NUMBER,
+              INTERNAL_IP,
+              HOST_NAME,
+              OTHER,
+            ]
+        section:
+          type: string
+          enum: [SYMPTOMS, ROOT_CAUSE, RESOLUTION_STEPS, WORKAROUND, SCOPE_OF_APPLICABILITY]
+        maskedExcerpt:
+          type: string
+        label:
+          type: [string, 'null']
+    AiFillState:
+      type: object
+      required: [status, done, total]
+      properties:
+        status:
+          type: string
+          enum: [RUNNING, DONE, STOPPED]
+        done:
+          type: integer
+        total:
+          type: integer
     ImportPreviewRowPage:
       type: object
       required: [content, page]
@@ -7628,6 +7819,17 @@ components:
             - type: 'null'
         rows:
           $ref: '#/components/schemas/ImportPreviewRowPage'
+        aiFill:
+          description: Null until AI fill is first started on this preview (AC-018.14).
+          oneOf:
+            - $ref: '#/components/schemas/AiFillState'
+            - type: 'null'
+        aiDraftedNotOpenedCount:
+          type: integer
+          description: Rows AI drafted, not Removed and not opened (AC-019.7, AC-019.8).
+        aiFillEligibleCount:
+          type: integer
+          description: Rows the next AI fill would mark (Needs Solution, neither Drafting nor AI drafted) (AC-019.1).
     RemoveRowsRequest:
       type: object
       required: [rowNumbers]

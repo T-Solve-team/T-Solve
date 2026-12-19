@@ -1,11 +1,15 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import {
   getGetImportPreviewQueryKey,
   getGetImportPreviewRowQueryKey,
   getGetImportPreviewRowsQueryKey,
+  getImportPreviewRows,
   getListImportDraftsQueryKey,
   useConfirmImport,
   useFillImportPreviewSolution,
+  useGetImportPreview,
+  useGetImportPreviewRow,
   useGetImportPreviewRows,
   usePublishImportPreviewRow,
   useRemoveImportPreviewRows,
@@ -13,10 +17,58 @@ import {
 } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
 import { isMsgCode, showAcknowledgement, showMessage } from '@/shared/messages';
+import { SECTIONS } from '../lib/import-row';
+
+/** How often the Summary and the rows are read again while AI fill runs (AC-019.2). */
+export const AI_FILL_POLL_MS = 5_000;
+
+/** The Summary. It follows a running AI fill; when the run ends, the Summary and the rows are read once more (AC-019.3). */
+export function useImportPreview(previewId: number) {
+  const queryClient = useQueryClient();
+  const preview = useGetImportPreview(previewId, {
+    query: {
+      refetchInterval: ({ state }) =>
+        state.data?.aiFill?.status === 'RUNNING' ? AI_FILL_POLL_MS : false,
+    },
+  });
+  const isAiFillRunning = preview.data?.aiFill?.status === 'RUNNING';
+  const wasAiFillRunning = useRef(false);
+  useEffect(() => {
+    if (wasAiFillRunning.current && !isAiFillRunning) {
+      void queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(previewId) });
+      void queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(previewId) });
+    }
+    wasAiFillRunning.current = isAiFillRunning;
+  }, [isAiFillRunning, previewId, queryClient]);
+  return preview;
+}
 
 /** One page of the preview's rows, 20 per page; `page` counts from 1 like the table. */
-export function useImportPreviewRows(previewId: number, page: number) {
-  return useGetImportPreviewRows(previewId, { page: page - 1, size: PAGE_SIZE });
+export function useImportPreviewRows(previewId: number, page: number, isAiFillRunning: boolean) {
+  return useGetImportPreviewRows(
+    previewId,
+    { page: page - 1, size: PAGE_SIZE },
+    { query: { refetchInterval: isAiFillRunning ? AI_FILL_POLL_MS : false } },
+  );
+}
+
+/**
+ * One row for its popup. Read again each time the popup opens, because AI fill can have drafted the row since, and
+ * never by itself while it is open: the fields keep what they started with. Reading an AI-drafted row marks it opened
+ * (AC-018.13), so the Summary and the rows are then read again.
+ */
+export function useImportPreviewRow(previewId: number, rowNo: number) {
+  const queryClient = useQueryClient();
+  const row = useGetImportPreviewRow(previewId, rowNo, {
+    query: { gcTime: 0, staleTime: Infinity },
+  });
+  const isAiDrafted = row.data?.aiDrafted === true;
+  useEffect(() => {
+    if (!isAiDrafted) return;
+    void queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(previewId) });
+    void queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(previewId) });
+  }, [isAiDrafted, previewId, rowNo, queryClient]);
+  return row;
 }
 
 /** Remove (AC-009.3): refetches the Summary and every page of rows. Errors: global toast. */
@@ -30,6 +82,34 @@ export function useRemovePreviewRows(previewId: number) {
           // Without params the key is the prefix of every page's key.
           queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(previewId) }),
         ]),
+    },
+  });
+}
+
+/** The most rows the backend gives in one page. */
+const MAX_PAGE_SIZE = 100;
+
+/**
+ * How many of the selected rows hold text that Fill solution replaces, for MSG36: a Solution (AC-015.5) or an
+ * incomplete AI draft (AC-019.9). Read from the backend, not the cache: AI fill can have drafted a row on a page that
+ * is not shown (BUG-494). The popup handles its own errors.
+ */
+export function useCountSolutions(previewId: number) {
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: async (rowNumbers: number[]) => {
+      const selected = new Set(rowNumbers);
+      const found = new Set<number>();
+      // Rows are ordered by number, so row n is never after position n.
+      const pages = Math.ceil(Math.max(...rowNumbers) / MAX_PAGE_SIZE);
+      for (let page = 0; page < pages; page += 1) {
+        const rows = await getImportPreviewRows(previewId, { page, size: MAX_PAGE_SIZE });
+        for (const row of rows.content) {
+          const hasDraft = row.aiDrafted && SECTIONS.some(([, field]) => row[field]);
+          if (selected.has(row.rowNo) && (row.status === 'VALID' || hasDraft)) found.add(row.rowNo);
+        }
+      }
+      return found.size;
     },
   });
 }
