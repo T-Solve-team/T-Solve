@@ -669,7 +669,7 @@
         "workspace-suspend": "pending",
         "workspace-actions-screen": "evaluating",
         "operator-audit-screen": "evaluating",
-        "signup-email-code": "pending",
+        "signup-email-code": "evaluating",
         "signup-submit": "pending",
         "signup-emails": "pending",
         "signup-screens": "evaluating",
@@ -677,13 +677,13 @@
         "signup-review-screen": "evaluating",
         "operator-audit-trail": "in-progress"
       },
-      "lastUpdated": "2026-12-17T13:43:17.430Z",
+      "lastUpdated": "2026-12-19T04:41:13.767Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "e2263e4a980afc1b647ccb834209682f13df15dd"
+        "default": "ef610502fd65a7e1989c8c846dd2020a5620431f"
       }
     },
     "worker": {

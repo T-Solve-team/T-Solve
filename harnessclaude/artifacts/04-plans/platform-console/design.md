@@ -200,3 +200,13 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
   own site is refused 403 even before identity's Console list. The list (identity `SessionConfig.consolePaths`) gains
   each Console path as its endpoint lands.
 - **OpenAPI per task:** each task adds its own endpoints to the contract; bodies of later tasks are not guessed now.
+
+## Decided in implementation (KAN-586, Task 9, 19/12)
+- **Verification token (AC-001.6, AC-001.11, E14):** `base64url(HMAC-SHA256(SIGNUP_TOKEN_SECRET, attemptId + ":" +
+  verifiedUntil))`, so the link device and the polling device get the same token while the row stores only its
+  SHA-256 hash (`verification_token_hash`, NFR 4). `SIGNUP_TOKEN_SECRET` is a required secret (no default in
+  production; tests set one). Task 10 checks a presented token by hashing it and finding the row; its submit consumes it.
+- **Outbox:** this task adds `EmailOutboxService.queuePlatform` (worker AC-004.13); the code email uses a plain
+  stand-in English template, which Task 11 replaces.
+- **Defaults:** unknown attempt id on `GET /attempts/<id>` answers 200 `{verified:false}`; a correct code on a domain
+  with an existing Workspace consumes the code and issues no token; the cleanup job runs hourly.
