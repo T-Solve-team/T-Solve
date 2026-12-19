@@ -1140,6 +1140,181 @@ export const usePublishImportPreviewRow = <TError = ErrorType<ProblemResponse>, 
 > => {
   return useMutation(getPublishImportPreviewRowMutationOptions(options), queryClient);
 };
+export const getStartImportPreviewAiFillUrl = (previewId: number) => {
+  return `/api/v1/imports/previews/${previewId}/ai-fill`;
+};
+
+/**
+ * @summary Starts AI fill on a WITHOUT_SOLUTION preview (a file without Solutions or a Jira preview): marks Drafting the first 100 Needs Solution rows that are neither Drafting nor AI drafted and queues one background job (STORY-018). A WITH_SOLUTION or manual preview, no such row, or AI fill already RUNNING = MSG06 (409); the job of an earlier AI fill of the Workspace has not ended, also after a stop = MSG_NEW_IMPORT_2 (409); preview not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
+
+ */
+export const startImportPreviewAiFill = async (
+  previewId: number,
+  options?: Parameters<typeof http>[1],
+): Promise<ImportPreviewResponse> => {
+  return http<ImportPreviewResponse>(getStartImportPreviewAiFillUrl(previewId), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getStartImportPreviewAiFillMutationKey = () => ['startImportPreviewAiFill'] as const;
+
+export const getStartImportPreviewAiFillMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startImportPreviewAiFill>>,
+    TError,
+    StartImportPreviewAiFillMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startImportPreviewAiFill>>,
+  TError,
+  StartImportPreviewAiFillMutationVariables,
+  TContext
+> => {
+  const mutationKey = getStartImportPreviewAiFillMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startImportPreviewAiFill>>,
+    StartImportPreviewAiFillMutationVariables
+  > = (props) => {
+    const { previewId } = props ?? {};
+
+    return startImportPreviewAiFill(previewId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartImportPreviewAiFillMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startImportPreviewAiFill>>
+>;
+
+export type StartImportPreviewAiFillMutationError = ErrorType<ProblemResponse>;
+export type StartImportPreviewAiFillMutationVariables = { previewId: number };
+
+/**
+ * @summary Starts AI fill on a WITHOUT_SOLUTION preview (a file without Solutions or a Jira preview): marks Drafting the first 100 Needs Solution rows that are neither Drafting nor AI drafted and queues one background job (STORY-018). A WITH_SOLUTION or manual preview, no such row, or AI fill already RUNNING = MSG06 (409); the job of an earlier AI fill of the Workspace has not ended, also after a stop = MSG_NEW_IMPORT_2 (409); preview not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
+
+ */
+export const useStartImportPreviewAiFill = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof startImportPreviewAiFill>>,
+      TError,
+      StartImportPreviewAiFillMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof startImportPreviewAiFill>>,
+  TError,
+  StartImportPreviewAiFillMutationVariables,
+  TContext
+> => {
+  return useMutation(getStartImportPreviewAiFillMutationOptions(options), queryClient);
+};
+export const getStopImportPreviewAiFillUrl = (previewId: number) => {
+  return `/api/v1/imports/previews/${previewId}/ai-fill/stop`;
+};
+
+/**
+ * @summary Stops a RUNNING AI fill: the rows not drafted yet lose their Drafting mark and the AI fill becomes STOPPED (STORY-018, AC-018.8). Not RUNNING = MSG06 (409); preview not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
+
+ */
+export const stopImportPreviewAiFill = async (
+  previewId: number,
+  options?: Parameters<typeof http>[1],
+): Promise<ImportPreviewResponse> => {
+  return http<ImportPreviewResponse>(getStopImportPreviewAiFillUrl(previewId), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getStopImportPreviewAiFillMutationKey = () => ['stopImportPreviewAiFill'] as const;
+
+export const getStopImportPreviewAiFillMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof stopImportPreviewAiFill>>,
+    TError,
+    StopImportPreviewAiFillMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof stopImportPreviewAiFill>>,
+  TError,
+  StopImportPreviewAiFillMutationVariables,
+  TContext
+> => {
+  const mutationKey = getStopImportPreviewAiFillMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof stopImportPreviewAiFill>>,
+    StopImportPreviewAiFillMutationVariables
+  > = (props) => {
+    const { previewId } = props ?? {};
+
+    return stopImportPreviewAiFill(previewId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StopImportPreviewAiFillMutationResult = NonNullable<
+  Awaited<ReturnType<typeof stopImportPreviewAiFill>>
+>;
+
+export type StopImportPreviewAiFillMutationError = ErrorType<ProblemResponse>;
+export type StopImportPreviewAiFillMutationVariables = { previewId: number };
+
+/**
+ * @summary Stops a RUNNING AI fill: the rows not drafted yet lose their Drafting mark and the AI fill becomes STOPPED (STORY-018, AC-018.8). Not RUNNING = MSG06 (409); preview not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
+
+ */
+export const useStopImportPreviewAiFill = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof stopImportPreviewAiFill>>,
+      TError,
+      StopImportPreviewAiFillMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof stopImportPreviewAiFill>>,
+  TError,
+  StopImportPreviewAiFillMutationVariables,
+  TContext
+> => {
+  return useMutation(getStopImportPreviewAiFillMutationOptions(options), queryClient);
+};
 export const getPullJiraImportUrl = () => {
   return `/api/v1/imports/jira`;
 };

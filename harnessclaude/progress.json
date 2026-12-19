@@ -5,8 +5,8 @@
   "status": "active",
   "modules": {
     "import-ticket-list": {
-      "status": "planned",
-      "currentPhase": "plan",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "csv-import-contract": "passing",
         "csv-import-schema": "passing",
@@ -41,21 +41,25 @@
         "publish-preview-row": "passing",
         "apply-and-publish-popup": "passing",
         "csv-optional-sections": "passing",
-        "ai-fill-contract": "pending",
-        "ai-fill-schema": "pending",
-        "ai-fill-start-stop": "pending",
-        "ai-fill-job": "pending",
-        "ai-fill-bar": "pending",
-        "ai-fill-tags": "pending",
-        "ai-fill-unopened-warning": "pending"
+        "ai-fill-contract": "passing",
+        "ai-fill-schema": "passing",
+        "ai-fill-start-stop": "passing",
+        "ai-fill-job": "passing",
+        "ai-fill-bar": "passing",
+        "ai-fill-tags": "passing",
+        "ai-fill-unopened-warning": "passing",
+        "csv-optional-sections-tests": "passing",
+        "ai-fill-workspace-limit": "passing",
+        "ai-fill-replace-incomplete": "passing",
+        "ai-fill-limit-until-job-ends": "passing"
       },
-      "lastUpdated": "2026-12-11T19:34:49.124Z",
+      "lastUpdated": "2026-12-16T10:08:21.042Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "2b09e3f185b0e768b036334ad40256f959def73d"
+        "default": "6b30d9629b1b63a85673a84d4b0f8e23efc9d03f"
       }
     },
     "be-foundation": {
@@ -708,8 +712,8 @@
       }
     },
     "ai": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "ollama-clients": "passing",
         "solution-draft": "passing",
@@ -720,15 +724,17 @@
         "merge-candidate": "passing",
         "sensitive-data-scan": "passing",
         "batch-ai-fill": "passing",
-        "ai-calls-counter": "passing"
+        "ai-calls-counter": "passing",
+        "batch-permit-wait": "passing",
+        "batch-slot-limit": "in-progress"
       },
-      "lastUpdated": "2026-12-17T17:39:31.861Z",
+      "lastUpdated": "2026-12-19T06:31:20.754Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "0f849acf7a7d4ad2007503a574a853be0bc4800b"
+        "default": "8b689209e46d31fe0aab3f23065cd7df830a1006"
       }
     },
     "tracker": {
