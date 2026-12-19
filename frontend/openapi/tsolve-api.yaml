@@ -3162,6 +3162,50 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/jira-app/issues/{issueKey}/suggestion-answer:
+    parameters:
+      - $ref: '#/components/parameters/IssueKey'
+    post:
+      tags: [jira-app]
+      operationId: answerSuggestion
+      summary: Record the Reporter's answer to the Automatic comment in the Issue Panel.
+      security:
+        - forgeInvocationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuggestionAnswerRequest'
+      responses:
+        '200':
+          description: MSG82 for Solved or MSG83 for Not solved. Both answer links are invalidated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestionAnswerResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: MSG08 — unregistered Workspace, missing principal or caller other than the Reporter.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: MSG06 — no available suggestion or already answered through either channel.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: MSG06 — Forge token verification or Jira issue read unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /api/v1/imports/csv/template:
     get:
       tags: [import]
@@ -7369,7 +7413,7 @@ components:
       properties:
         linked:
           type: boolean
-          description: False = the Jira account is not linked to an active T-Solve Account (MSG62); the other fields are false/null.
+          description: False = the Jira account is not linked to an active T-Solve Account (MSG62). The Reporter can still receive suggestionQuestion.
         ticketStatus:
           anyOf:
             - $ref: '#/components/schemas/TicketStatus'
@@ -7403,6 +7447,30 @@ components:
           description: >
             What T-Solve's AI told the Reporter, for a member of the issue's Project (STORY-015); null when the viewer is
             not a member or the issue has neither an AI reply nor was asked first (AC-015.13).
+        suggestionQuestion:
+          description: Only for the Reporter of an unanswered Automatic comment, including an unlinked Reporter.
+          $ref: '#/components/schemas/SuggestionQuestion'
+    SuggestionQuestion:
+      type: object
+      required: [code, answers]
+      properties:
+        code: { type: string, enum: [MSG81] }
+        answers:
+          type: array
+          description: Solved and Not solved, in that order.
+          items:
+            $ref: '#/components/schemas/AnswerKind'
+    SuggestionAnswerRequest:
+      type: object
+      required: [answer]
+      properties:
+        answer:
+          $ref: '#/components/schemas/AnswerKind'
+    SuggestionAnswerResponse:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, enum: [MSG82, MSG83] }
     IssueAssistPart:
       type: object
       required: [unavailable, askedFirst, hasAskLog]
