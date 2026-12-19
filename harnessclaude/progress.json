@@ -303,11 +303,11 @@
         "wiki-confluence-schema": "passing",
         "wiki-confluence-client": "passing",
         "wiki-confluence-link-api": "passing",
-        "wiki-confluence-sync": "evaluating",
+        "wiki-confluence-sync": "passing",
         "wiki-confluence-read-only": "passing",
         "wiki-confluence-ui": "passing"
       },
-      "lastUpdated": "2026-12-19T20:48:43.700Z",
+      "lastUpdated": "2026-12-19T20:52:36.500Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
