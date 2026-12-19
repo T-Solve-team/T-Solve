@@ -3545,3 +3545,6 @@
 {"ts":"2026-12-18T03:06:55.666Z","type":"spec-approved","module":"wiki","specHash":"9eccf2e07849aef8404154e224e0531958aec1ce0c62a717f78865562982bee1"}
 {"ts":"2026-12-19T04:24:22.295Z","type":"commit-recorded","module":"wiki","repo":"default","sha":"9429280db69ab9bf44ffb2e1205fdb8b2e60d4a8"}
 {"ts":"2026-12-19T04:24:22.325Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-sync","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T04:25:02.050Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-read-only","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T05:44:09.158Z","type":"commit-recorded","module":"wiki","repo":"default","sha":"281f951658c418f72a4f554f7c6c8811dc1738e5"}
+{"ts":"2026-12-19T05:44:09.186Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-read-only","from":"in-progress","to":"evaluating"}
