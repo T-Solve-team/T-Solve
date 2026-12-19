@@ -2086,8 +2086,8 @@
     }
   },
   "wiki": {
-    "specHash": "b224d7f45d351b666865db0ac26a8c18dd2f8266fc5455c932e04b3413405645",
-    "approvedAt": "2026-12-07T19:18:57.579Z",
+    "specHash": "9eccf2e07849aef8404154e224e0531958aec1ce0c62a717f78865562982bee1",
+    "approvedAt": "2026-12-18T03:06:55.659Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the view rule is evaluated for a user and a Space, THE system SHALL grant View only if the user is Active, the Space is Active, its Department is Active, and one of these holds: the user is the Space's Knowledge Manager (a  row and the role ); one of the user's Departments (AC-001.2) is the Space's Department; one of the user's Departments has a permission on the Space; the user has their own permission on the Space.",
@@ -2206,7 +2206,7 @@
       "AC-009.13": "WHEN the Space's Knowledge Manager calls , THE answer SHALL also hold : null when the Space is not linked, otherwise the  with the space key, the email of the Confluence account (never the token), when and by whom it was linked, the time and result ( or ) of the last finished synchronisation, and for a failure its error code only.",
       "AC-009.14": "IF a synchronisation fails (no Jira access, Confluence unreachable, the token refused, a page that cannot be read), THEN THE system SHALL keep every stored document as it was before that run, record the failure of AC-009.13, log at WARN only the Space id, the Confluence space key, the HTTP status and the error class (no page content), and try again at the next interval.",
       "AC-009.15": "WHEN the Space's Knowledge Manager calls , THE system SHALL, in one transaction, remove the link and permanently delete every document of the Space with their passages (no trash), and answer 204; a synchronisation of that Space running at that moment SHALL store nothing; IF the Space is not linked, THEN THE system SHALL answer 404 with MSG04.",
-      "AC-009.16": "WHEN a link is created or removed, and WHEN a synchronisation ends that created, updated or marked at least one document, THE system SHALL write one audit entry with action , target type , target id the Space id, and details  (, ,  or ),  , the Confluence space key and, for , the counts , ,  and ; no page content.",
+      "AC-009.16": "WHEN a link is created or removed, and WHEN a synchronisation ends that created, updated or marked at least one document, THE system SHALL write one audit entry with action , target type , target id the Space id, and details  (, ,  or ),  , the Confluence space key and, for , the counts , ,  and ; no page content. The actor of a ,  or  entry SHALL be the Knowledge Manager who called; the actor of a  entry SHALL be the system, written as no user and the actor name , for a recurring run and for \"Sync now\" alike.",
       "AC-009.17": "IF a user who is not a Knowledge Manager of the Space calls an endpoint of AC-009.2, AC-009.5, AC-009.15 or AC-009.22, THEN THE system SHALL answer 403 with MSG08 and change nothing.",
       "AC-009.18": "WHEN a list of AC-002.10 or the detail of AC-002.11 returns a document, THE item SHALL also hold  ( or ),  (null for an upload) and  (always false for an upload); for a Confluence document  SHALL be its author's display name at the source,  and  null and  false; and  SHALL answer 404 with MSG110 for it.",
       "AC-009.19": "WHEN the web app shows a Confluence document in the list or preview of 11.1 or on 11.2, THE web app SHALL show a \"Confluence\" tag, an \"Open in Confluence\" link to  in a new tab, its text of AC-002.11 in place of the original file, no Download button, and, WHILE , a warning tag \"No longer at the source\".",

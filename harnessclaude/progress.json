@@ -303,17 +303,17 @@
         "wiki-confluence-schema": "evaluating",
         "wiki-confluence-client": "evaluating",
         "wiki-confluence-link-api": "evaluating",
-        "wiki-confluence-sync": "pending",
+        "wiki-confluence-sync": "evaluating",
         "wiki-confluence-read-only": "pending",
         "wiki-confluence-ui": "pending"
       },
-      "lastUpdated": "2026-12-17T22:41:23.974Z",
+      "lastUpdated": "2026-12-19T04:24:22.323Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "035ab0760b8ffdb7567ba79e18f6778592fa618b"
+        "default": "9429280db69ab9bf44ffb2e1205fdb8b2e60d4a8"
       }
     },
     "ticket-repository": {
