@@ -25,6 +25,7 @@ import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.console.dto.WorkspaceLoadList;
+import vn.tsolve.console.service.WorkspaceActionService;
 import vn.tsolve.console.service.WorkspaceLoadService;
 import vn.tsolve.identity.session.OperatorPrincipal;
 
@@ -41,6 +42,9 @@ class ConsoleWorkspaceControllerTest {
 
     @MockBean
     private WorkspaceLoadService service;
+
+    @MockBean
+    private WorkspaceActionService actionService;
 
     @Test
     @WithTSolveUser

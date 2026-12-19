@@ -91,7 +91,7 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
                 workspace.siteName(),
                 workspace.googleDomain(),
                 workspace.status(),
-                0, // shortcut: no row version in the catalog yet; suspend/reactivate (Task 6) provides it
+                workspace.version(),
                 users(workspace.id(), now),
                 figures.requestsPerMinute(),
                 figures.errorRate(),

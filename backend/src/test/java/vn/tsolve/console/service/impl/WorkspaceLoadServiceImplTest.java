@@ -2,6 +2,7 @@ package vn.tsolve.console.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -83,10 +84,14 @@ class WorkspaceLoadServiceImplTest {
     private final AtomicInteger userReads = new AtomicInteger();
 
     private ConsoleProperties properties = properties(0.05, 24, 300, 100, 30, PROMETHEUS);
-    private WorkspaceAccountReader accounts = workspaceId -> {
-        userReads.incrementAndGet();
-        return users.getOrDefault(workspaceId, 1L);
-    };
+    private WorkspaceAccountReader accounts = mock(WorkspaceAccountReader.class);
+
+    WorkspaceLoadServiceImplTest() {
+        when(accounts.countActiveAccounts(any())).thenAnswer(invocation -> {
+            userReads.incrementAndGet();
+            return users.getOrDefault(invocation.getArgument(0), 1L);
+        });
+    }
 
     @Test
     void listsEveryWorkspaceWithCatalogUsersAndLoadColumns_AC_007_1_AC_007_2() {
@@ -376,12 +381,10 @@ class WorkspaceLoadServiceImplTest {
         WorkspaceSummary broken = workspace("Broken Users", "broken", WorkspaceStatus.ACTIVE);
         workspace("No Traffic", "idle", WorkspaceStatus.ACTIVE);
         workspace("No Series", "fresh", WorkspaceStatus.ACTIVE);
-        accounts = workspaceId -> {
-            if (workspaceId.equals(broken.id())) {
-                throw new IllegalStateException("tenant database unreachable");
-            }
-            return 3L;
-        };
+        accounts = mock(WorkspaceAccountReader.class);
+        when(accounts.countActiveAccounts(any())).thenReturn(3L);
+        when(accounts.countActiveAccounts(broken.id()))
+                .thenThrow(new IllegalStateException("tenant database unreachable"));
         prometheus.load("broken").requestsPerMinute = 30.0;
         Load idle = prometheus.load("idle");
         idle.requestsPerMinute = 0.0;
