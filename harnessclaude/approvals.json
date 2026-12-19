@@ -1184,8 +1184,8 @@
     }
   },
   "tracker": {
-    "specHash": "b0faed130b17d90d0de5e0b0f0772e8eb88057a9f8986edd45c669837def4c79",
-    "approvedAt": "2026-12-14T00:10:35.031Z",
+    "specHash": "e17508db7eee7df46a32176ce6830a860640ae16c69ae87cee16ca71ecf8f9a2",
+    "approvedAt": "2026-12-19T03:56:37.326Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1214,7 +1214,10 @@
       "AC-010.1": "(replaced 2026-12-05 by STORY-017, the answer page): WHILE the issue's suggestion result has a suggested solution (the MSG80 comment) and no reporter answer, and the principal is the issue's reporter, THE tracker SHALL include the MSG81 question in the panel data, even if the principal is not linked to a T-Solve user.",
       "AC-010.2": "(replaced 2026-12-05 by STORY-017): WHEN the reporter answers Yes or No, THE tracker SHALL store the answer and its time in the issue's suggestion result and return MSG82 for Yes or MSG83 for No.",
       "AC-010.3": "IF the principal is not the issue's reporter, THEN THE tracker SHALL respond 403 with MSG08 and not record an answer.",
-      "AC-010.4": "IF the issue has no suggestion result with a suggested solution, or it was already answered, THEN THE tracker SHALL respond 409 with MSG06 and not record an answer.",
+      "AC-010.4": "IF the issue has no suggestion result with a suggested solution, or it was already answered (in the Issue Panel or on the answer page), THEN THE tracker SHALL respond 409 with MSG06 and not record an answer.",
+      "AC-010.5": "WHILE the issue's suggestion result has a posted Automatic comment and no Reporter answer, and the principal is the issue's Reporter, THE tracker SHALL include the MSG81 question with the answers Solved and Not solved in the panel data, even if the principal is not linked to a T-Solve user.",
+      "AC-010.6": "WHEN the Reporter answers Solved in the Issue Panel, THE tracker SHALL do what AC-017.1 does for a valid SOLVED token (AC-017.6 when the transition to Done fails) and return MSG82.",
+      "AC-010.7": "WHEN the Reporter answers Not solved in the Issue Panel, THE tracker SHALL do what AC-017.2 does for a valid NOT_SOLVED token and return MSG83.",
       "AC-011.1": "WHEN the tracker stores a new suggestion result (AC-003.1), THE tracker SHALL store the issue's summary and description as plain text in it, enqueue exactly one suggestion job that carries only a reference to that suggestion result, after the row is committed, and respond 202 without waiting for the job.",
       "AC-011.2": "IF the event is for an issue already recorded (AC-003.4) or for a project that is not an ACTIVE Project's (AC-003.8), THEN THE tracker SHALL enqueue no suggestion job.",
       "AC-011.3": "WHEN a suggestion job runs, THE tracker SHALL ask search for a suggestion with the job's Project, summary and description.",
@@ -1783,8 +1786,8 @@
     }
   },
   "jira-app": {
-    "specHash": "54d1e889f8fa5e2f65f1674316722f066e5d524f61aa0fa023f5fdd91d53cab3",
-    "approvedAt": "2026-12-14T02:42:20.855Z",
+    "specHash": "10e06957535c049bfdc3c5dc599f72cb458d305b83fd36c5e1947e49d2af61c9",
+    "approvedAt": "2026-12-19T04:17:04.835Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1826,7 +1829,7 @@
       "AC-007.6": "IF  names a job that does not exist, has expired, or was started from another Jira account or site than the FIT's, THEN THE server SHALL answer 404 MSG68 and show nothing of that job.",
       "AC-007.7": "THE server SHALL keep a rewrite job's sections for at most 5 minutes after the job starts, shared by every backend instance, and SHALL log no Solution text of a job.",
       "AC-007.8": "IF the server already runs as many rewrite jobs as its AI pool allows and as many more wait, or cannot store the job, THEN THE server SHALL answer  with 503 MSG68 at once and start no job.",
-      "AC-008.1": "IF the Jira account is not linked to an active T-Solve Account, THEN THE panel SHALL show \"Your Jira account is not matched to a T-Solve account. Ask your T-Solve Admin if you need access.\" (a Jira App text, not an SRS message — user, 2026-12-06) and nothing else, with no link or button.",
+      "AC-008.1": "IF the Jira account is not linked to an active T-Solve Account, THEN THE panel SHALL show \"Your Jira account is not matched to a T-Solve account. Ask your T-Solve Admin if you need access.\" (a Jira App text, not an SRS message — user, 2026-12-06) and nothing else, with no link or button — except the Reporter question of STORY-016 above it.",
       "AC-008.2": "WHILE the issue's ticket is in Pending review, THE panel SHALL show MSG65.",
       "AC-008.3": "WHILE the user has a Draft for the issue, the issue's ticket does not exist and the issue is in a status of the Done status category, THE panel SHALL show MSG77 with a button that reopens the form with the Draft.",
       "AC-008.7": "WHILE the issue's Solution Form ticket written by the user is in Changes requested, THE panel SHALL show MSG64 with the Project Manager's name and comment, read from 's , as  — the SRS text without its last sentence \"Update the solution and resubmit.\" (user, 2026-11-14).",
@@ -1882,6 +1885,11 @@
       "AC-015.13": "IF the user is not a member, or the issue has neither an AI reply nor was asked first (no Issue Assist result, created before Issue Assist, not in a Project, or a result with no Automatic comment), THEN THE panel SHALL show no Issue Assist part; IF reading the Issue Assist result fails, THEN THE panel SHALL show the rest of the panel and, in place of the Issue Assist part, MSG06.",
       "AC-015.19": "THE server SHALL send questions, answers and titles as plain text and THE panel and the modal SHALL show them as text, never as markup.",
       "AC-015.14": "THE server SHALL take the Jira account from the verified FIT and the issue only from the path, SHALL refuse with 403 MSG08 an issue whose project key is no Project's, and SHALL log only ids, issue keys, outcome codes and error types — never a question, an answer, Solution text or the Jira account of an asker.",
+      "AC-016.1": "WHILE the panel data has a Reporter question, THE panel SHALL show at its top an information section message with the title MSG81, a primary button \"Solved\" and a default button \"Not solved\" — also for a Jira account not linked to T-Solve (AC-008.1).",
+      "AC-016.2": "WHEN the user clicks \"Solved\" or \"Not solved\", THE Jira App SHALL call  with  or , disable both buttons while the call runs, and on success replace the question with a success section message MSG82 (Solved) or an information section message MSG83 (Not solved).",
+      "AC-016.3": "IF the call fails (403, 409, 5xx or no answer), THEN THE panel SHALL replace the buttons with the returned message — MSG08 or MSG06, MSG06 when none — in a warning section message, and THE rest of the panel SHALL stay as it is.",
+      "AC-016.4": "WHILE the panel data has no Reporter question, THE panel SHALL show no question and no answer message.",
+      "AC-016.5": "WHEN the issue moves to the Done status category after the user answered \"Solved\" in this panel, THE Jira App SHALL not open the Solution Form (AC-001.1) for that change.",
       "AC-011.1": "WHILE the worker runs with jobs enabled, THE server SHALL run the reminder job on the cron schedule read from the environment variable  in the Asia/Ho_Chi_Minh time zone — every day at 08:00 () when the variable is unset or blank — under its own recurring job id (not shared with any other job), once for each active Workspace. IF the variable holds an invalid cron expression, THEN THE server SHALL fail to start with an error naming the variable.",
       "AC-011.2": "WHEN the reminder job runs for a Workspace, THE server SHALL send exactly one email to each writer of that Workspace and SHALL send no email to an Account without an open Draft, to an inactive Account, for a Draft whose issue's ticket exists, or for a Draft whose issue is not recorded in the Done status category (moved out of Done, or never recorded).",
       "AC-011.3": "THE email SHALL go to the writer's Account email, with the subject \"You have 1 unsubmitted Solution draft in T-Solve\" for one open Draft and \"You have N unsubmitted Solution drafts in T-Solve\" for N of them (N > 1), and both an HTML body and a plain-text body. The HTML body SHALL use the layout of 's review emails (KAN-333): the T-Solve header, the badge \"Draft reminder\", the subject as heading, a greeting \"Hi \" + the Account's full name + \",\" (\"Hi there,\" when the name is blank) and a card holding a table with one row per open Draft, newest saved first — the issue key, the date it was last saved (yyyy-MM-dd, Asia/Ho_Chi_Minh) and a button \"Open issue\" — then the line \"Open the issue and use Continue draft in the T-Solve panel to submit it.\" and the footer \"You got this email because you have unsubmitted Solution drafts on T-Solve. This is an automated message — please do not reply.\"; every value from the database is HTML-escaped. The issue link is the site URL of the Workspace's connected tracker account, without a trailing slash, +  + the key; the button and the issue key both open it. IF the Workspace has no connected tracker account or its site URL does not start with , THEN the row SHALL show the issue key as plain text with no button. The plain-text body SHALL carry the same rows, one line per open Draft (the issue key, the date and, when there is an issue link, the link), followed by the same closing line. The email SHALL contain no Solution text.",

@@ -549,9 +549,10 @@
         "retire-account-page": "evaluating",
         "ask-conversation-link-backend": "evaluating",
         "ask-conversation-link-forge": "evaluating",
-        "ask-log-modal": "evaluating"
+        "ask-log-modal": "evaluating",
+        "panel-reporter-answer": "in-progress"
       },
-      "lastUpdated": "2026-12-14T06:04:58.740Z",
+      "lastUpdated": "2026-12-19T04:35:23.225Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
@@ -746,7 +747,7 @@
         "draft-on-done": "pending",
         "issue-panel": "pending",
         "solution-form": "pending",
-        "suggestion-answer": "pending",
+        "suggestion-answer": "in-progress",
         "event-cleanup": "pending",
         "suggestion-job": "passing",
         "suggestion-job-worker": "passing",
@@ -781,7 +782,7 @@
         "answer-page": "pending",
         "issue-reopen-recorded": "evaluating"
       },
-      "lastUpdated": "2026-12-14T11:26:52.602Z",
+      "lastUpdated": "2026-12-19T04:14:32.194Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
