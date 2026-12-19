@@ -44,7 +44,7 @@ class BaseDomainOnlyFilterTest {
     }
 
     @Test
-    void omitsLinkFromWrongHostProblem_AC_001_10_BUG_518() throws Exception {
+    void omitsLinkFromWrongHostProblem_AC_001_10_BUG_519() throws Exception {
         var request = request("bluefin.tsolve.test");
         request.setRequestURI("/api/v1/signups/links/private-token");
         var response = new MockHttpServletResponse();

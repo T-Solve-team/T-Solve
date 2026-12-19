@@ -18,7 +18,7 @@ class ConsolePropertiesTest {
     }
 
     @Test
-    void opsProcessStartsWithoutTokenSecret_BUG_520() {
+    void opsProcessStartsWithoutTokenSecret_BUG_521() {
         new org.springframework.boot.test.context.runner.ApplicationContextRunner()
                 .withUserConfiguration(ConsoleConfig.class)
                 .withPropertyValues("tsolve.registry.url=jdbc:test", "tsolve.console.signup-token-secret= ")

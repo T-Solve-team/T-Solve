@@ -27,7 +27,7 @@ public class SignupSecurityConfig {
 
     public static final String PATHS = "/api/v1/signups/**";
 
-    // Reject a wrong host before even the tenant resolver can echo a secret URL in its refusal (BUG-518).
+    // Reject a wrong host before even the tenant resolver can echo a secret URL in its refusal (BUG-519).
     @Bean
     FilterRegistrationBean<BaseDomainOnlyFilter> signupHostGuard(
             ObjectMapper mapper, @Value("${TSOLVE_SITE_ORIGIN_TEMPLATE:}") String template) {

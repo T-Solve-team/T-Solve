@@ -136,7 +136,7 @@ class SignupCodeIT {
     }
 
     @Test
-    void replacesSendsAndPersistsMxAfterLimit_AC_001_1_AC_001_8_AC_001_14_AC_001_19_BUG_521() {
+    void replacesSendsAndPersistsMxAfterLimit_AC_001_1_AC_001_8_AC_001_14_AC_001_19_BUG_522() {
         withService(service -> {
             doThrow(SignupProblem.limited(30)).when(limits).emailCheck(IP);
             assertThatThrownBy(() -> service.check(ADDRESS, IP)).isInstanceOf(SignupProblem.class);

@@ -20,6 +20,8 @@ import vn.tsolve.jiraapp.dto.SolutionRewriteJob;
 import vn.tsolve.jiraapp.dto.SolutionRewriteJobResult;
 import vn.tsolve.jiraapp.dto.SubmitSolutionRequest;
 import vn.tsolve.jiraapp.dto.SubmittedTicketResponse;
+import vn.tsolve.jiraapp.dto.SuggestionAnswerResponse;
+import vn.tsolve.jiraapp.dto.SuggestionQuestion;
 import vn.tsolve.jiraapp.exception.SolutionRewriteJobNotFoundException;
 import vn.tsolve.jiraapp.service.JiraAppSolutionService;
 import vn.tsolve.jiraapp.service.JiraIssueAccess;
@@ -32,6 +34,8 @@ import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.service.IssueAnswerService;
 
 // Not @Transactional: the AI calls must run outside a transaction (backend AGENTS §4); each ticket and Draft call runs
 // in its own service transaction, inside the Workspace JiraIssueAccess binds.
@@ -47,6 +51,7 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
     private final SolutionFormAi ai;
     private final RedisAskJobStore jobs;
     private final IssueAssistPanelReader issueAssist;
+    private final IssueAnswerService answers;
 
     public JiraAppSolutionServiceImpl(
             JiraIssueAccess access,
@@ -54,13 +59,15 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
             SolutionDraftService drafts,
             SolutionFormAi ai,
             RedisAskJobStore jobs,
-            IssueAssistPanelReader issueAssist) {
+            IssueAssistPanelReader issueAssist,
+            IssueAnswerService answers) {
         this.access = access;
         this.tickets = tickets;
         this.drafts = drafts;
         this.ai = ai;
         this.jobs = jobs;
         this.issueAssist = issueAssist;
+        this.answers = answers;
     }
 
     @Override
@@ -176,8 +183,10 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
     @Override
     public IssuePanelResponse panel(JiraAppPrincipal caller, String issueKey) {
         return access.inIssue(caller, issueKey, context -> {
+            SuggestionQuestion question =
+                    answers.canAnswerFromPanel(issueKey, caller.accountId()) ? SuggestionQuestion.MSG81 : null;
             if (!context.linked()) {
-                return IssuePanelResponse.notLinked();
+                return IssuePanelResponse.notLinked(question);
             }
             UUID user = context.user().orElseThrow().id();
             Optional<TicketStatus> status = tickets.findStatus(issueKey);
@@ -202,7 +211,16 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
                     context.member() && status.isEmpty(),
                     mayResubmit,
                     scope,
-                    part);
+                    part,
+                    question);
+        });
+    }
+
+    @Override
+    public SuggestionAnswerResponse answerSuggestion(JiraAppPrincipal caller, String issueKey, AnswerKind answer) {
+        return access.inIssue(caller, issueKey, context -> {
+            answers.answerFromPanel(issueKey, caller.accountId(), answer);
+            return new SuggestionAnswerResponse(answer == AnswerKind.SOLVED ? "MSG82" : "MSG83");
         });
     }
 }

@@ -11,6 +11,7 @@ import { doneFlag, SolutionFormModal } from '../form/SolutionFormModal';
 import { message } from '../messages';
 import { AskLogModal } from './AskLogModal';
 import { IssueAssistPart } from './IssueAssistPart';
+import { ReporterQuestion } from './ReporterQuestion';
 import { publishedText, statusNotice } from './panelTexts';
 
 export const PANEL_LABELS = {
@@ -118,9 +119,17 @@ export function IssuePanel() {
   if (!panel) {
     return <Spinner label="loading" />;
   }
+  const reporterQuestion = panel.suggestionQuestion && (
+    <ReporterQuestion key={issueKey} issueKey={issueKey} question={panel.suggestionQuestion} />
+  );
   if (!panel.linked) {
     // Identity's Jira synchronisation links matched accounts; the app offers no linking (AC-008.1, AC-008.16).
-    return <Text>{PANEL_LABELS.notMatched}</Text>;
+    return (
+      <Stack space="space.200">
+        {reporterQuestion}
+        <Text>{PANEL_LABELS.notMatched}</Text>
+      </Stack>
+    );
   }
 
   const done = issue?.category === DONE;
@@ -128,6 +137,7 @@ export function IssuePanel() {
   const writerFeedback = WRITER_FEEDBACK.includes(feedback?.code) ? feedback : null;
   return (
     <Stack space="space.200">
+      {reporterQuestion}
       {panel.ticketStatus === 'PENDING_REVIEW' && (
         <SectionMessage appearance="information">
           <Text>{message('MSG65')}</Text>

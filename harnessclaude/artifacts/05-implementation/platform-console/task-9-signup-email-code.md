@@ -16,7 +16,7 @@ Codex (gpt-6.3-astra, high), reviewed by Claude.
 - Worker: `EmailOutboxService.queuePlatform` (worker AC-004.13), jobs changeset `002-platform-email` drops NOT NULL on
   `email_outbox.workspace_id`; the dispatcher skips the Workspace check for such rows.
 - `SignupCodeCleanupJob` hourly (`SIGNUP_CLEANUP_INTERVAL`), deletes 24 h after a code stops being valid.
-- Wrong-host refusal no longer echoes the URL (BUG-518); a null code cannot take the link path (BUG-519).
+- Wrong-host refusal no longer echoes the URL (BUG-519); a null code cannot take the link path (BUG-520).
 
 ## Gaps for later tasks
 - Code email is a plain English stand-in (`SignupCodeEmail`); Task 11 replaces it.

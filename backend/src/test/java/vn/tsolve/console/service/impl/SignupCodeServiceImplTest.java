@@ -38,7 +38,7 @@ import vn.tsolve.worker.service.EmailOutboxService;
 
 class SignupCodeServiceImplTest {
     private static final Instant NOW = Instant.parse("2026-12-18T20:00:01.123456789Z");
-    // PostgreSQL keeps microseconds; the service must write and compare at that precision (BUG-521).
+    // PostgreSQL keeps microseconds; the service must write and compare at that precision (BUG-522).
     private static final Instant STORED = NOW.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     private static final String ADDRESS = "alice@company.test";
     private static final String IP = "192.0.2.1";
@@ -197,7 +197,7 @@ class SignupCodeServiceImplTest {
     }
 
     @Test
-    void missingCodeCannotUseTheLinkPath_AC_001_6_BUG_519() {
+    void missingCodeCannotUseTheLinkPath_AC_001_6_BUG_520() {
         when(codes.lockAttempt(ID)).thenReturn(Optional.of(row("SENT", 0)));
         assertThatThrownBy(() -> service.verify(new SignupCodeCheck(ID.toString(), null)))
                 .isInstanceOf(SignupProblem.class);

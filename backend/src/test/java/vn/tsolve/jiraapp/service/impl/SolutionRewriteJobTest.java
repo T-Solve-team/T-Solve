@@ -44,6 +44,7 @@ import vn.tsolve.jiraapp.service.JiraIssueAccess;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.tracker.service.IssueAnswerService;
 
 class SolutionRewriteJobTest {
     private static final JiraAppPrincipal CALLER = new JiraAppPrincipal("cloud", "account", null);
@@ -276,7 +277,8 @@ class SolutionRewriteJobTest {
                 mock(SolutionDraftService.class),
                 formAi,
                 jobs,
-                mock(IssueAssistPanelReader.class));
+                mock(IssueAssistPanelReader.class),
+                mock(IssueAnswerService.class));
     }
 
     private void drain() {
