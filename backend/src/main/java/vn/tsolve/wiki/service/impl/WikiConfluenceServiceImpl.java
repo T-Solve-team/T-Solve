@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -16,6 +19,7 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.wiki.config.WikiConfluenceSyncProperties;
 import vn.tsolve.wiki.dto.LinkWikiConfluenceRequest;
 import vn.tsolve.wiki.dto.ReplaceWikiConfluenceCredentialRequest;
 import vn.tsolve.wiki.dto.WikiConfluenceLink;
@@ -26,6 +30,8 @@ import vn.tsolve.wiki.repository.SpaceConfluenceLinkRepository;
 import vn.tsolve.wiki.repository.WikiPermissionRepository;
 import vn.tsolve.wiki.service.ConfluenceClient;
 import vn.tsolve.wiki.service.WikiConfluenceService;
+import vn.tsolve.worker.service.TenantJobService;
+import vn.tsolve.worker.service.WebJobQueue;
 import vn.tsolve.workspace.crypto.TokenCipher;
 
 /**
@@ -33,7 +39,9 @@ import vn.tsolve.workspace.crypto.TokenCipher;
  * called before any transaction opens; the checks are repeated under the Space's row lock before writing.
  */
 @Service
+@EnableConfigurationProperties(WikiConfluenceSyncProperties.class)
 public class WikiConfluenceServiceImpl implements WikiConfluenceService {
+    private static final Logger log = LoggerFactory.getLogger(WikiConfluenceServiceImpl.class);
     private final AccessRepository access;
     private final SpaceConfluenceLinkRepository links;
     private final WikiPermissionRepository views;
@@ -43,6 +51,9 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
     private final ObjectProvider<TenantContext> tenantContext;
     private final AuditService audit;
     private final TransactionTemplate transaction;
+    private final ObjectProvider<TenantJobService> jobs;
+    private final ObjectProvider<WebJobQueue> webJobs;
+    private final WikiConfluenceSyncProperties properties;
 
     public WikiConfluenceServiceImpl(
             AccessRepository access,
@@ -53,7 +64,10 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
             TokenCipher cipher,
             ObjectProvider<TenantContext> tenantContext,
             AuditService audit,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions,
+            ObjectProvider<TenantJobService> jobs,
+            ObjectProvider<WebJobQueue> webJobs,
+            WikiConfluenceSyncProperties properties) {
         this.access = access;
         this.links = links;
         this.views = views;
@@ -63,6 +77,9 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
         this.tenantContext = tenantContext;
         this.audit = audit;
         this.transaction = new TransactionTemplate(transactions);
+        this.jobs = jobs;
+        this.webJobs = webJobs;
+        this.properties = properties;
     }
 
     @Override
@@ -81,6 +98,15 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
             });
         } catch (DataIntegrityViolationException concurrentLink) {
             throw conflict();
+        }
+        try {
+            queue(space, true);
+        } catch (RuntimeException failure) {
+            // The link is stored; the next recurring run synchronises it (AC-009.5).
+            log.warn(
+                    "Could not queue the first Confluence sync space={} cause={}",
+                    space,
+                    failure.getClass().getSimpleName());
         }
         return view(space);
     }
@@ -111,6 +137,49 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
             links.delete(link);
             record(spaceId, "UNLINK", link.getSpaceKey());
         });
+    }
+
+    @Override
+    public void requestSync(UUID userId, UUID spaceId) {
+        long space = requireManager(userId, spaceId);
+        links.findBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+        queue(space, true);
+    }
+
+    @Override
+    public void queueRecurringSyncs() {
+        var spaces = transaction.execute(status -> links.findSyncableSpaces());
+        for (long space : spaces) {
+            try {
+                queue(space, false);
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "Could not queue a Confluence sync space={} cause={}",
+                        space,
+                        failure.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /** Reserves the Space's one synchronisation and queues its job; a Space already queued or running is skipped. */
+    private void queue(long space, boolean fromRequest) {
+        Instant now = Instant.now();
+        Instant stale = now.minus(properties.interval().multipliedBy(2));
+        UUID linkId = transaction.execute(status -> links.reserve(space, now, stale) == 1
+                ? links.findBySpaceId(space).map(SpaceConfluenceLink::getId).orElse(null)
+                : null);
+        if (linkId == null) return;
+        try {
+            TenantJobService worker = jobs.getIfAvailable();
+            WebJobQueue web = webJobs.getIfAvailable();
+            if (worker != null && fromRequest) worker.enqueueFromRequest(WikiConfluenceSyncJobHandler.TYPE, linkId);
+            else if (worker != null) worker.enqueue(WikiConfluenceSyncJobHandler.TYPE, linkId);
+            else if (web != null) web.enqueue(WikiConfluenceSyncJobHandler.TYPE, linkId);
+            else throw new IllegalStateException("No worker configured");
+        } catch (RuntimeException failure) {
+            transaction.execute(status -> links.release(linkId));
+            throw failure;
+        }
     }
 
     private long requireManager(UUID userId, UUID spaceId) {

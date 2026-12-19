@@ -12,4 +12,10 @@ public interface WikiConfluenceService {
     WikiConfluenceLink replaceCredential(UUID userId, UUID spaceId, ReplaceWikiConfluenceCredentialRequest request);
 
     void unlink(UUID userId, UUID spaceId);
+
+    /** "Sync now" (AC-009.5, AC-009.6). */
+    void requestSync(UUID userId, UUID spaceId);
+
+    /** The recurring run for the bound Workspace: reserves and queues every syncable linked Space (AC-009.5). */
+    void queueRecurringSyncs();
 }

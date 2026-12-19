@@ -663,6 +663,95 @@ export const useUnlinkWikiSpaceFromConfluence = <
 > => {
   return useMutation(getUnlinkWikiSpaceFromConfluenceMutationOptions(options), queryClient);
 };
+export const getSyncWikiSpaceFromConfluenceUrl = (spaceId: string) => {
+  return `/api/v1/wiki/spaces/${spaceId}/confluence-sync`;
+};
+
+/**
+ * Answers 202 and queues no second synchronisation when one is already queued or running (AC-009.6). 404 MSG04 when the Space is not linked.
+ * @summary Queue one synchronisation of a linked Space ("Sync now", AC-009.5).
+ */
+export const syncWikiSpaceFromConfluence = async (
+  spaceId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  return http<void>(getSyncWikiSpaceFromConfluenceUrl(spaceId), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getSyncWikiSpaceFromConfluenceMutationKey = () =>
+  ['syncWikiSpaceFromConfluence'] as const;
+
+export const getSyncWikiSpaceFromConfluenceMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof syncWikiSpaceFromConfluence>>,
+    TError,
+    SyncWikiSpaceFromConfluenceMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof syncWikiSpaceFromConfluence>>,
+  TError,
+  SyncWikiSpaceFromConfluenceMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSyncWikiSpaceFromConfluenceMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof syncWikiSpaceFromConfluence>>,
+    SyncWikiSpaceFromConfluenceMutationVariables
+  > = (props) => {
+    const { spaceId } = props ?? {};
+
+    return syncWikiSpaceFromConfluence(spaceId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SyncWikiSpaceFromConfluenceMutationResult = NonNullable<
+  Awaited<ReturnType<typeof syncWikiSpaceFromConfluence>>
+>;
+
+export type SyncWikiSpaceFromConfluenceMutationError = ErrorType<ProblemResponse>;
+export type SyncWikiSpaceFromConfluenceMutationVariables = { spaceId: string };
+
+/**
+ * @summary Queue one synchronisation of a linked Space ("Sync now", AC-009.5).
+ */
+export const useSyncWikiSpaceFromConfluence = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof syncWikiSpaceFromConfluence>>,
+      TError,
+      SyncWikiSpaceFromConfluenceMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof syncWikiSpaceFromConfluence>>,
+  TError,
+  SyncWikiSpaceFromConfluenceMutationVariables,
+  TContext
+> => {
+  return useMutation(getSyncWikiSpaceFromConfluenceMutationOptions(options), queryClient);
+};
 export const getReplaceWikiConfluenceCredentialUrl = (spaceId: string) => {
   return `/api/v1/wiki/spaces/${spaceId}/confluence-link/credential`;
 };

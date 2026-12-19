@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -108,8 +109,16 @@ class WikiConfluenceControllerTest {
         verify(service).unlink(USER, SPACE);
     }
 
+    @Test
+    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
+    void acceptsSyncNow_AC_009_5() throws Exception {
+        mvc.perform(request("SYNC")).andExpect(status().isAccepted());
+
+        verify(service).requestSync(USER, SPACE);
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"LINK", "CREDENTIAL", "UNLINK"})
+    @ValueSource(strings = {"LINK", "CREDENTIAL", "UNLINK", "SYNC"})
     @WithTSolveUser(roles = {Role.EMPLOYEE, Role.ADMIN})
     void deniesNonManagersOnEveryEndpoint_AC_009_17(String operation) throws Exception {
         mvc.perform(request(operation).content("{\"spaceKey\":\"SUP\",\"email\":\"bot@acme.test\",\"apiToken\":\"t\"}"))
@@ -124,6 +133,7 @@ class WikiConfluenceControllerTest {
                     case "LINK" -> put("/api/v1/wiki/spaces/{id}/confluence-link", SPACE);
                     case "CREDENTIAL" -> put("/api/v1/wiki/spaces/{id}/confluence-link/credential", SPACE);
                     case "UNLINK" -> delete("/api/v1/wiki/spaces/{id}/confluence-link", SPACE);
+                    case "SYNC" -> post("/api/v1/wiki/spaces/{id}/confluence-sync", SPACE);
                     default -> throw new IllegalArgumentException(operation);
                 };
         return request.with(csrf()).contentType(MediaType.APPLICATION_JSON);

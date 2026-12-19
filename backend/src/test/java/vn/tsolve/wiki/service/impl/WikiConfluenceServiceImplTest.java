@@ -3,6 +3,7 @@ package vn.tsolve.wiki.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -38,6 +39,7 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.wiki.config.WikiConfluenceSyncProperties;
 import vn.tsolve.wiki.dto.LinkWikiConfluenceRequest;
 import vn.tsolve.wiki.dto.ReplaceWikiConfluenceCredentialRequest;
 import vn.tsolve.wiki.dto.WikiConfluenceLink;
@@ -47,6 +49,8 @@ import vn.tsolve.wiki.repository.AccessRepository;
 import vn.tsolve.wiki.repository.SpaceConfluenceLinkRepository;
 import vn.tsolve.wiki.repository.WikiPermissionRepository;
 import vn.tsolve.wiki.service.ConfluenceClient;
+import vn.tsolve.worker.service.TenantJobService;
+import vn.tsolve.worker.service.WebJobQueue;
 import vn.tsolve.workspace.crypto.TokenCipher;
 
 @ExtendWith(MockitoExtension.class)
@@ -73,6 +77,9 @@ class WikiConfluenceServiceImplTest {
     @Mock
     private AuditService audit;
 
+    @Mock
+    private TenantJobService jobs;
+
     private final TokenCipher cipher = new TokenCipher(new MockEnvironment()
             .withProperty("tsolve.workspace.secret-key", Base64.getEncoder().encodeToString(new byte[32])));
     private final UUID manager = UUID.randomUUID();
@@ -90,8 +97,24 @@ class WikiConfluenceServiceImplTest {
         lenient().when(tenantProvider.getObject()).thenReturn(tenant);
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
         lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        @SuppressWarnings("unchecked")
+        ObjectProvider<TenantJobService> jobProvider = mock(ObjectProvider.class);
+        lenient().when(jobProvider.getIfAvailable()).thenReturn(jobs);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<WebJobQueue> webProvider = mock(ObjectProvider.class);
         service = new WikiConfluenceServiceImpl(
-                access, links, views, confluence, jiraAccount, cipher, tenantProvider, audit, transactions);
+                access,
+                links,
+                views,
+                confluence,
+                jiraAccount,
+                cipher,
+                tenantProvider,
+                audit,
+                transactions,
+                jobProvider,
+                webProvider,
+                new WikiConfluenceSyncProperties(60));
         lenient().when(access.findActiveSpace(spaceId)).thenReturn(Optional.of(7L));
         lenient().when(access.managesSpace(manager, 7L)).thenReturn(true);
         lenient().when(access.lockActiveSpace(spaceId)).thenReturn(Optional.of(7L));
@@ -254,6 +277,88 @@ class WikiConfluenceServiceImplTest {
     void answersMsg04WhenUnlinkingASpaceThatIsNotLinked_AC_009_15() {
         assertNotLinked(() -> service.unlink(manager, spaceId));
         verify(links, never()).deleteDocumentsOfSpace(7L);
+    }
+
+    @Test
+    void queuesTheFirstSynchronisationAfterLinking_AC_009_2() {
+        var stored = queuedLink();
+        when(links.findBySpaceId(7L)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(stored));
+        when(links.reserve(eq(7L), any(), any())).thenReturn(1);
+
+        service.link(manager, spaceId, request());
+
+        verify(jobs).enqueueFromRequest(WikiConfluenceSyncJobHandler.TYPE, stored.getId());
+    }
+
+    @Test
+    void keepsTheLinkWhenTheFirstSynchronisationCannotBeQueued_AC_009_2() {
+        var stored = queuedLink();
+        when(links.findBySpaceId(7L)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(stored));
+        when(links.reserve(eq(7L), any(), any())).thenReturn(1);
+        when(jobs.enqueueFromRequest(any(), any())).thenThrow(new IllegalStateException("down"));
+
+        assertThat(service.link(manager, spaceId, request())).isEqualTo(view);
+        verify(links).release(stored.getId());
+    }
+
+    @Test
+    void queuesOneSynchronisationOnSyncNow_AC_009_5() {
+        var stored = queuedLink();
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(stored));
+        when(links.reserve(eq(7L), any(), any())).thenReturn(1);
+
+        service.requestSync(manager, spaceId);
+
+        verify(jobs).enqueueFromRequest(WikiConfluenceSyncJobHandler.TYPE, stored.getId());
+    }
+
+    @Test
+    void queuesNoSecondSynchronisationWhileOneIsQueuedOrRunning_AC_009_6() {
+        var stored = queuedLink();
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(stored));
+
+        service.requestSync(manager, spaceId);
+
+        verifyNoInteractions(jobs);
+    }
+
+    @Test
+    void answersMsg04ForSyncNowOnAnUnlinkedSpace_AC_009_6() {
+        assertNotLinked(() -> service.requestSync(manager, spaceId));
+        verifyNoInteractions(jobs);
+    }
+
+    @Test
+    void releasesTheReservationAndFailsWhenSyncNowCannotQueue_AC_009_5() {
+        var stored = queuedLink();
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(stored));
+        when(links.reserve(eq(7L), any(), any())).thenReturn(1);
+        when(jobs.enqueueFromRequest(any(), any())).thenThrow(new IllegalStateException("down"));
+
+        assertThatThrownBy(() -> service.requestSync(manager, spaceId)).isInstanceOf(IllegalStateException.class);
+        verify(links).release(stored.getId());
+    }
+
+    @Test
+    void queuesEverySyncableSpaceOnTheRecurringRun_AC_009_5() {
+        var first = queuedLink();
+        var second = queuedLink();
+        when(links.findSyncableSpaces()).thenReturn(java.util.List.of(7L, 8L));
+        when(links.reserve(anyLong(), any(), any())).thenReturn(1);
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(first));
+        when(links.findBySpaceId(8L)).thenReturn(Optional.of(second));
+        when(jobs.enqueue(WikiConfluenceSyncJobHandler.TYPE, first.getId())).thenThrow(new IllegalStateException());
+
+        service.queueRecurringSyncs();
+
+        verify(jobs).enqueue(WikiConfluenceSyncJobHandler.TYPE, second.getId());
+        verify(links).release(first.getId());
+    }
+
+    private static SpaceConfluenceLink queuedLink() {
+        var link = mock(SpaceConfluenceLink.class);
+        lenient().when(link.getId()).thenReturn(UUID.randomUUID());
+        return link;
     }
 
     private static LinkWikiConfluenceRequest request() {

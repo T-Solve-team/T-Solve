@@ -450,6 +450,25 @@ export const getUnlinkWikiSpaceFromConfluenceMockHandler = (
   );
 };
 
+export const getSyncWikiSpaceFromConfluenceMockHandler = (
+  overrideResponse?:
+    | void
+    | ((info: Parameters<HttpResponseResolver<{ spaceId: string }>>[0]) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ spaceId: string }>(
+    '*/api/v1/wiki/spaces/:spaceId/confluence-sync',
+    async (info: Parameters<HttpResponseResolver<{ spaceId: string }>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 202 });
+    },
+    options,
+  );
+};
+
 export const getReplaceWikiConfluenceCredentialMockHandler = (
   overrideResponse?:
     | WikiConfluenceLink
@@ -881,6 +900,7 @@ export const getWikiMock = () => [
   getGrantWikiPermissionsMockHandler(),
   getLinkWikiSpaceToConfluenceMockHandler(),
   getUnlinkWikiSpaceFromConfluenceMockHandler(),
+  getSyncWikiSpaceFromConfluenceMockHandler(),
   getReplaceWikiConfluenceCredentialMockHandler(),
   getRevokeWikiPermissionMockHandler(),
   getListWikiSpacesMockHandler(),

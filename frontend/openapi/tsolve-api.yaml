@@ -173,6 +173,25 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/wiki/spaces/{spaceId}/confluence-sync:
+    post:
+      tags: [wiki]
+      operationId: syncWikiSpaceFromConfluence
+      summary: Queue one synchronisation of a linked Space ("Sync now", AC-009.5).
+      description: >
+        Answers 202 and queues no second synchronisation when one is already queued or running (AC-009.6). 404 MSG04
+        when the Space is not linked.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202':
+          description: Queued; no response body.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
   /api/v1/wiki/spaces/{spaceId}/confluence-link/credential:
     put:
       tags: [wiki]
