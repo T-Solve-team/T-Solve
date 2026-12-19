@@ -1,6 +1,7 @@
 package vn.tsolve.console.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -11,11 +12,17 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ConsolePropertiesTest {
 
     @Test
-    void requiresTokenSecretWithCatalog_AC_001_6() {
+    void requiresTokenSecretToServeSignUp_AC_001_6() {
+        assertThatThrownBy(() -> SignupCodeConfig.requireTokenSecret(withGrafana(null)))
+                .hasMessageContaining("SIGNUP_TOKEN_SECRET");
+    }
+
+    @Test
+    void opsProcessStartsWithoutTokenSecret_BUG_520() {
         new org.springframework.boot.test.context.runner.ApplicationContextRunner()
                 .withUserConfiguration(ConsoleConfig.class)
                 .withPropertyValues("tsolve.registry.url=jdbc:test", "tsolve.console.signup-token-secret= ")
-                .run(context -> assertThat(context.getStartupFailure()).hasStackTraceContaining("SIGNUP_TOKEN_SECRET"));
+                .run(context -> assertThat(context).hasNotFailed());
     }
 
     @Test

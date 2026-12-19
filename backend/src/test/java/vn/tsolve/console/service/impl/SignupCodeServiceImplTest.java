@@ -38,6 +38,8 @@ import vn.tsolve.worker.service.EmailOutboxService;
 
 class SignupCodeServiceImplTest {
     private static final Instant NOW = Instant.parse("2026-12-18T20:00:01.123456789Z");
+    // PostgreSQL keeps microseconds; the service must write and compare at that precision (BUG-521).
+    private static final Instant STORED = NOW.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     private static final String ADDRESS = "alice@company.test";
     private static final String IP = "192.0.2.1";
     private final SignupEmailCodeRepository codes = mock(SignupEmailCodeRepository.class);
@@ -136,7 +138,7 @@ class SignupCodeServiceImplTest {
         var result = service.verify(new SignupCodeCheck(id.toString(), "001122"));
         assertThat(result.existingWorkspaceSite()).isEqualTo("https://team.example.test");
         assertThat(result.verificationToken()).isNull();
-        verify(codes).consume(id, NOW);
+        verify(codes).consume(id, STORED);
     }
 
     @Test
@@ -181,7 +183,7 @@ class SignupCodeServiceImplTest {
     void linkAndPollReturnSameHmac_AC_001_6_AC_001_9_AC_001_11_AC_001_15() {
         when(codes.lockLink(SessionTestFixtures.sha256Hex("link"))).thenReturn(Optional.of(row("SENT", 0)));
         assertThat(service.link("link").toString()).isEqualTo("/signup/company#token=" + TOKEN);
-        verify(codes).verified(ID, NOW, UNTIL, SessionTestFixtures.sha256Hex(TOKEN));
+        verify(codes).verified(ID, STORED, UNTIL, SessionTestFixtures.sha256Hex(TOKEN));
         when(codes.find(ID)).thenReturn(Optional.of(row("VERIFIED", 0)));
         assertThat(service.poll(ID.toString()).verificationToken()).isEqualTo(TOKEN);
     }
@@ -191,7 +193,7 @@ class SignupCodeServiceImplTest {
         when(codes.lockAttempt(ID)).thenReturn(Optional.of(row("SENT", 0)));
         assertThat(service.verify(new SignupCodeCheck(ID.toString(), "012345")).verificationToken())
                 .isEqualTo(TOKEN);
-        verify(codes).verified(ID, NOW, UNTIL, SessionTestFixtures.sha256Hex(TOKEN));
+        verify(codes).verified(ID, STORED, UNTIL, SessionTestFixtures.sha256Hex(TOKEN));
     }
 
     @Test
@@ -216,7 +218,7 @@ class SignupCodeServiceImplTest {
                                                 : java.util.Map.of("reason", "WRONG_CODE", "triesLeft", left));
                     });
         }
-        verify(codes).wrong(ID, true, NOW);
+        verify(codes).wrong(ID, true, STORED);
         verifyNoInteractions(catalog);
     }
 

@@ -3,7 +3,6 @@ package vn.tsolve.console.config;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,17 +13,6 @@ import org.springframework.context.annotation.Configuration;
 public class ConsoleConfig {
 
     private static final Logger LOG = LoggerFactory.getLogger(ConsoleConfig.class);
-
-    @Bean
-    @ConditionalOnExpression(ConsoleCatalog.CONFIGURED)
-    SmartInitializingSingleton signupSecretCheck(ConsoleProperties properties) {
-        return () -> {
-            if (properties.signupTokenSecret() == null
-                    || properties.signupTokenSecret().isBlank()) {
-                throw new IllegalStateException("SIGNUP_TOKEN_SECRET is required");
-            }
-        };
-    }
 
     @Bean
     SmartInitializingSingleton grafanaLinkCheck(ConsoleProperties properties) {

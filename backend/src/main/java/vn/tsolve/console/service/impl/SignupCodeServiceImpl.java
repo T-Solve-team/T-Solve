@@ -73,7 +73,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
         String link = SignupTokens.link();
         var mail = SignupCodeEmail.create(address, code, link, origin);
         UUID id = UUID.randomUUID();
-        Instant now = clock.instant();
+        Instant now = now();
         var row = new SignupEmailCode(
                 id,
                 address,
@@ -98,7 +98,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
             var row = parse(check.attemptId())
                     .flatMap(codes::lockAttempt)
                     .orElseThrow(() -> SignupProblem.refused("EXPIRED"));
-            Instant now = clock.instant();
+            Instant now = now();
             String reason = refusal(row, now);
             if (reason != null) throw SignupProblem.refused(reason);
             if (check.code() == null || !SignupTokens.matches(check.code(), row.codeHash())) {
@@ -120,7 +120,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
             var locked = codes.lockLink(SignupTokens.hash(token));
             if (locked.isEmpty()) return URI.create("/signup/link?reason=unknown");
             var row = locked.get();
-            Instant now = clock.instant();
+            Instant now = now();
             String reason = refusal(row, now);
             if (reason == null) {
                 var verified = finish(row, now);
@@ -154,9 +154,8 @@ public class SignupCodeServiceImpl implements SignupCodeService {
             codes.consume(id, now);
             return new SignupVerified(null, existing.get());
         }
-        // PostgreSQL timestamptz stores microseconds. Sign exactly the value polling will read.
-        Instant until =
-                now.plus(settings.signupVerifiedMinutes(), ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS);
+        // now() is already at microseconds, so this is exactly the value polling will read back.
+        Instant until = now.plus(settings.signupVerifiedMinutes(), ChronoUnit.MINUTES);
         String token = SignupTokens.verification(settings.signupTokenSecret(), id, until);
         codes.verified(id, now, until, SignupTokens.hash(token));
         return new SignupVerified(token, null);
@@ -172,7 +171,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
                     .map(url -> new SignupAttemptState(true, null, url))
                     .orElse(PENDING);
         }
-        if (!"VERIFIED".equals(row.state()) || !clock.instant().isBefore(row.verifiedUntil())) return PENDING;
+        if (!"VERIFIED".equals(row.state()) || !now().isBefore(row.verifiedUntil())) return PENDING;
         String token = SignupTokens.verification(settings.signupTokenSecret(), row.attemptId(), row.verifiedUntil());
         return SignupTokens.matches(token, row.verificationTokenHash())
                 ? new SignupAttemptState(true, token, null)
@@ -185,6 +184,11 @@ public class SignupCodeServiceImpl implements SignupCodeService {
                 .filter(w -> domain.equalsIgnoreCase(w.googleDomain()))
                 .map(w -> origin.replace("{slug}", w.siteName()))
                 .findFirst();
+    }
+
+    // PostgreSQL timestamptz rounds to microseconds; compare at the precision the rows are stored with.
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     private static Optional<UUID> parse(String value) {

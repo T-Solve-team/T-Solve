@@ -28,6 +28,13 @@ import vn.tsolve.worker.service.EmailOutboxService;
 @ConditionalOnExpression(ConsoleCatalog.CONFIGURED)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class SignupCodeConfig {
+    // Only the web process serves sign-up, so only it needs the secret; the ops process starts without it.
+    static void requireTokenSecret(ConsoleProperties settings) {
+        if (settings.signupTokenSecret() == null || settings.signupTokenSecret().isBlank()) {
+            throw new IllegalStateException("SIGNUP_TOKEN_SECRET is required");
+        }
+    }
+
     @Bean
     @ConditionalOnMissingBean
     MxLookup mxLookup(ConsoleProperties settings) {
@@ -57,6 +64,7 @@ public class SignupCodeConfig {
             SignupRateLimiter limits,
             @Lazy EmailOutboxService outbox,
             @Value("${TSOLVE_SITE_ORIGIN_TEMPLATE:}") String origin) {
+        requireTokenSecret(settings);
         return new SignupCodeServiceImpl(
                 settings,
                 codes,
