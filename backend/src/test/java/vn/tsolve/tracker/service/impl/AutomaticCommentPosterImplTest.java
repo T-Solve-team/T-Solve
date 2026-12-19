@@ -130,6 +130,18 @@ class AutomaticCommentPosterImplTest {
     }
 
     @Test
+    void postsNothingWhenAStoredTicketSourceIsRestrictedToItsProject_BUG_527_AC_005_15() {
+        given(repository.hasProjectScopeSource(SUGGESTION_ID)).willReturn(true);
+
+        poster().post(SUGGESTION_ID);
+
+        verify(jira, never()).addLinkedComment(any(), any(), any(), anyBoolean());
+        verify(answerTokens, never()).issue(any());
+        verify(repository, never()).markCommented(any(), any(), any());
+        verifyNoInteractions(recorder);
+    }
+
+    @Test
     void postsCustomerVisibleOnAServiceProject_AC_016_4() {
         given(jira.issueState(ACCOUNT, KEY)).willReturn(state("service_desk"));
 
