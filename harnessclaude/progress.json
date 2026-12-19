@@ -305,9 +305,9 @@
         "wiki-confluence-link-api": "evaluating",
         "wiki-confluence-sync": "evaluating",
         "wiki-confluence-read-only": "evaluating",
-        "wiki-confluence-ui": "pending"
+        "wiki-confluence-ui": "evaluating"
       },
-      "lastUpdated": "2026-12-19T05:44:09.185Z",
+      "lastUpdated": "2026-12-19T19:38:42.395Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
