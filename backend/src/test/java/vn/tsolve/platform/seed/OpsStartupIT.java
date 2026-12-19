@@ -13,6 +13,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import vn.tsolve.TSolveApplication;
 import vn.tsolve.support.PostgresTestBase;
 
@@ -30,8 +32,11 @@ class OpsStartupIT {
     Path directory; // no .env here or above it
 
     @Test
-    @DisplayName("AC-013.1 the ops process starts from the environment alone and creates a Workspace")
-    void opsProcessStartsAndCreatesAWorkspace_AC_013_1_BUG_497_BUG_498() throws Exception {
+    @DisplayName(
+            "AC-013.1 AC-013.30 the ops process starts from the environment alone, creates a Workspace and records "
+                    + "it in the Operator Audit")
+    void opsProcessStartsCreatesAWorkspaceAndRecordsIt_AC_013_1_AC_013_30_BUG_497_BUG_498() throws Exception {
+        String registryUrl = PostgresTestBase.emptyDatabase("opsstartup");
         // Test classes and resources hold overrides the image does not have.
         String classpath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
                 .filter(entry -> !entry.endsWith("test-classes"))
@@ -58,7 +63,7 @@ class OpsStartupIT {
         Map<String, String> environment = process.environment();
         environment.keySet().removeIf(name -> !List.of("PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME")
                 .contains(name.toUpperCase()));
-        environment.putAll(variables());
+        environment.putAll(variables(registryUrl));
 
         Process started = process.start();
         boolean ended = started.waitFor(3, TimeUnit.MINUTES);
@@ -68,9 +73,23 @@ class OpsStartupIT {
         assertThat(ended).as(output).isTrue();
         assertThat(started.exitValue()).as(output).isZero();
         assertThat(output).contains("Workspace created: http://startup.localhost");
+
+        var registry = new JdbcTemplate(new DriverManagerDataSource(
+                registryUrl, PostgresTestBase.REGISTRY_USER, PostgresTestBase.REGISTRY_PASSWORD));
+        List<Map<String, Object>> entries =
+                registry.queryForList("select actor, action, site_name, result, at from operator_audit_entry");
+        assertThat(entries).as(output).hasSize(1);
+        Map<String, Object> entry = entries.getFirst();
+        assertThat(entry.get("actor")).isEqualTo("ops-script:startup-tester");
+        assertThat(entry.get("action")).isEqualTo("create");
+        assertThat(entry.get("site_name")).isEqualTo("startup");
+        assertThat(entry.get("result")).isEqualTo("DONE");
+        assertThat(entry.get("at")).isNotNull();
+        assertThat(List.of("actor", "action", "site_name", "result"))
+                .allSatisfy(column -> assertThat((String) entry.get(column)).doesNotContain("@"));
     }
 
-    private static Map<String, String> variables() {
+    private static Map<String, String> variables(String registryUrl) {
         var server = PostgresTestBase.instance();
         String port = String.valueOf(server.getMappedPort(5432));
         return Map.ofEntries(
@@ -83,7 +102,8 @@ class OpsStartupIT {
                 Map.entry("DB_PASSWORD", PostgresTestBase.APP_PASSWORD),
                 Map.entry("DB_MIGRATION_USER", PostgresTestBase.OWNER_USER),
                 Map.entry("DB_MIGRATION_PASSWORD", PostgresTestBase.OWNER_PASSWORD),
-                Map.entry("REGISTRY_DB_URL", PostgresTestBase.emptyDatabase("opsstartup")),
+                Map.entry("REGISTRY_DB_URL", registryUrl),
+                Map.entry("TSOLVE_OPS_ACTOR", "startup-tester"),
                 Map.entry("REGISTRY_DB_USER", PostgresTestBase.REGISTRY_USER),
                 Map.entry("REGISTRY_DB_PASSWORD", PostgresTestBase.REGISTRY_PASSWORD),
                 Map.entry("CATALOG_SECRET_KEY", KEY),

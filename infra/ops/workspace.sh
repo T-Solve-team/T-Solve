@@ -5,6 +5,7 @@
 #   infra/ops/workspace.sh create --site <name> --admin-email <email> --google-domain <domain> --company-name <name>
 #   infra/ops/workspace.sh suspend --site <name>
 #   infra/ops/workspace.sh reactivate --site <name>
+#   infra/ops/workspace.sh resend-invitation --site <name>
 #
 # Staging by default; locally set TSOLVE_COMPOSE_FILE and TSOLVE_ENV_FILE (infra/README.md). The image's HEALTHCHECK
 # is switched off for `ops` in both compose files.
@@ -24,4 +25,5 @@ if ! grep -Eq "^DB_MIGRATION_PASSWORD=[\"']?[^\"'[:space:]]" "$TSOLVE_ENV_FILE";
 fi
 
 # --no-deps: never create or recreate the running db (locally it would drop the ports of compose.host-dev.yml)
-exec docker compose -f "$compose_file" --env-file "$TSOLVE_ENV_FILE" run --rm -T --no-deps ops "$@"
+exec docker compose -f "$compose_file" --env-file "$TSOLVE_ENV_FILE" run --rm -T --no-deps \
+    -e TSOLVE_OPS_ACTOR="$(id -un)" ops "$@" # who ran it, for the Operator Audit

@@ -18,6 +18,7 @@ value set in the Admin Console).
 | `KEYCLOAK_WEB_CLIENT_SECRET` | Secret of `tsolve-web` |
 | `KEYCLOAK_CONSOLE_CLIENT_SECRET` | Secret of `tsolve-console` |
 | `KEYCLOAK_ADMIN_CLIENT_SECRET` | Secret of `tsolve-provisioner` |
+| `GRAFANA_OIDC_CLIENT_SECRET` | Secret of `grafana` in `tsolve-ops`; Keycloak and Grafana read the same value |
 
 ## Organization claim rule
 

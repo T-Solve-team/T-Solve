@@ -18,12 +18,13 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.exception.WorkspaceRuleException;
+import vn.tsolve.platform.service.OperatorAuditTrail;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
 
 /**
- * The operations runner of the {@code ops} profile (STORY-013): {@code create}, {@code suspend} and {@code reactivate}
- * and nothing else. It prints the address or the rule that refused, never a password or an email, and asks for exactly
- * one exit code.
+ * The operations runner of the {@code ops} profile (STORY-013): {@code create}, {@code suspend}, {@code reactivate} and
+ * {@code resend-invitation} and nothing else. It prints the address or the rule that refused, never a password or an
+ * email, and asks for exactly one exit code.
  */
 @Component
 @Profile("ops")
@@ -38,24 +39,31 @@ public class OpsRunner implements ApplicationRunner {
     private static final Map<String, List<String>> OPTIONS = Map.of(
             "create", List.of(SITE, ADMIN_EMAIL, GOOGLE_DOMAIN, COMPANY_NAME),
             "suspend", List.of(SITE),
-            "reactivate", List.of(SITE));
+            "reactivate", List.of(SITE),
+            "resend-invitation", List.of(SITE));
     private static final String USAGE = "Usage: create --site <name> --admin-email <email> --google-domain <domain> "
-            + "--company-name <name> | suspend --site <name> | reactivate --site <name>";
+            + "--company-name <name> | suspend --site <name> | reactivate --site <name> "
+            + "| resend-invitation --site <name>";
     private static final int EXIT_FAILED = 1;
     private static final int EXIT_USAGE = 2;
 
     private final WorkspaceProvisioning provisioning;
+    private final OpsAuditRecorder audit;
     private final Environment environment;
     private final IntConsumer exit;
 
     @Autowired
     public OpsRunner(
-            WorkspaceProvisioning provisioning, Environment environment, ConfigurableApplicationContext context) {
-        this(provisioning, environment, code -> System.exit(SpringApplication.exit(context, () -> code)));
+            WorkspaceProvisioning provisioning,
+            OperatorAuditTrail trail,
+            Environment environment,
+            ConfigurableApplicationContext context) {
+        this(provisioning, trail, environment, code -> System.exit(SpringApplication.exit(context, () -> code)));
     }
 
-    OpsRunner(WorkspaceProvisioning provisioning, Environment environment, IntConsumer exit) {
+    OpsRunner(WorkspaceProvisioning provisioning, OperatorAuditTrail trail, Environment environment, IntConsumer exit) {
         this.provisioning = provisioning;
+        this.audit = new OpsAuditRecorder(trail);
         this.environment = environment;
         this.exit = exit;
     }
@@ -71,6 +79,16 @@ public class OpsRunner implements ApplicationRunner {
             return usage();
         }
         String command = args[0];
+        if (!"create".equals(command) && !options.containsKey(SITE)) {
+            return usage();
+        }
+        String user = environment.getProperty("TSOLVE_OPS_ACTOR", "");
+        if (user.isBlank()) {
+            LOG.error("TSOLVE_OPS_ACTOR is missing or blank: run the command through infra/ops/workspace.sh.");
+            return EXIT_FAILED;
+        }
+        String result = "DONE";
+        int code = 0;
         try {
             switch (command) {
                 case "create" -> {
@@ -83,34 +101,40 @@ public class OpsRunner implements ApplicationRunner {
                     LOG.info("Workspace created: {}", address(created.siteName()));
                 }
                 case "suspend" -> {
-                    if (!options.containsKey(SITE)) {
-                        return usage();
-                    }
                     provisioning.suspend(options.get(SITE));
                     LOG.info("Workspace suspended.");
                 }
-                default -> {
-                    if (!options.containsKey(SITE)) {
-                        return usage();
-                    }
+                case "reactivate" -> {
                     provisioning.reactivate(options.get(SITE));
                     LOG.info("Workspace reactivated.");
                 }
+                case "resend-invitation" -> {
+                    provisioning.resendFirstAdminInvitation(options.get(SITE));
+                    LOG.info("Invitation queued.");
+                }
+                default -> throw new IllegalStateException("unhandled command");
             }
-            return 0;
         } catch (WorkspaceRuleException refusal) {
             LOG.error("Refused: {}{}", refusal.getRule(), undoNote(refusal, ""));
-        } catch (IllegalStateException failure) {
-            // Only the step: the message and cause of a failed step can name an email or a connection.
-            Matcher step = STEP.matcher(String.valueOf(failure.getMessage()));
-            LOG.error(
-                    "Provisioning failed at step {}.{}",
-                    step.find() ? step.group(1) : "unknown",
-                    undoNote(failure, " Everything was undone."));
+            result = "REFUSED: " + refusal.getRule();
+            code = EXIT_FAILED;
         } catch (RuntimeException failure) {
-            LOG.error("The command failed: {}", failure.getClass().getSimpleName());
+            code = EXIT_FAILED;
+            result = "FAILED: " + command;
+            String step = "unknown";
+            if (failure instanceof IllegalStateException && "create".equals(command)) {
+                // Only the step: the message and cause of a failed step can name an email or a connection.
+                Matcher matcher = STEP.matcher(String.valueOf(failure.getMessage()));
+                step = matcher.find() ? matcher.group(1) : step;
+                LOG.error("Provisioning failed at step {}.{}", step, undoNote(failure, " Everything was undone."));
+            } else {
+                LOG.error("The command failed: {}", failure.getClass().getSimpleName());
+            }
+            if ("create".equals(command)) {
+                result = "FAILED: step " + step;
+            }
         }
-        return EXIT_FAILED;
+        return audit.record(user, command, options.get(SITE), result) ? code : EXIT_FAILED;
     }
 
     /** The options of the command, or null for an unknown command, an unknown or repeated option or a missing value. */

@@ -1,15 +1,18 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
+import { MemoryRouter } from 'react-router';
 import { server } from '@/mocks/server';
 import { getGetKnowledgeGapMockHandler } from '@/shared/api/generated/knowledge-gap/knowledge-gap.msw';
 import { problem } from '@/shared/api/mocks';
+import type { Role } from '@/shared/auth';
 import { formatDate, formatDateTime } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
-import { renderApp } from '@/test/render';
+import { renderApp, renderWithProviders } from '@/test/render';
 import { GAP_IDS, LINK_IDS } from '../mocks/data';
 import { knowledgeGapStore } from '../mocks/state';
+import { KnowledgeGapDetailPage } from './KnowledgeGapDetailPage';
 
 function seededGap(id: string) {
   const gap = knowledgeGapStore.gaps.find((item) => item.id === id);
@@ -17,23 +20,27 @@ function seededGap(id: string) {
   return gap;
 }
 
+/** Opens the detail of a seeded topic and waits for its title. */
+async function openDetail(gapId: string, role: Role) {
+  const view = renderApp(paths.knowledgeGapDetail(gapId), { role });
+  await screen.findByRole('heading', { level: 2, name: seededGap(gapId).title }, { timeout: 5000 });
+  return view;
+}
+
 describe('KnowledgeGapDetailPage', () => {
   beforeAll(async () => {
     await import('./KnowledgeGapDetailPage');
   });
 
-  it('AC-010.4 shows open topic fields, overdue due date and examples with kind, time and Issue Assist link', async () => {
+  it('AC-010.4 AC-010.9 shows the fields, examples and links of open, No Department, closed and reopened topics, and renders title, link title and example text as plain text, never as HTML', async () => {
+    // An open overdue topic with examples of every kind and an Issue Assist link.
     const gap = seededGap(GAP_IDS.itOverdue);
     const [web, issue, jiraApp] = gap.examples;
     if (!web || !issue || !jiraApp) {
       throw new Error('Expected three seeded examples on the IT overdue Knowledge gap');
     }
 
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.itOverdue), { role: 'PROJECT_MANAGER' });
-
-    expect(
-      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    const overdueView = await openDetail(GAP_IDS.itOverdue, 'PROJECT_MANAGER');
     expect(screen.getByRole('link', { name: 'Back to Knowledge gaps' })).toHaveAttribute(
       'href',
       paths.knowledgeGaps,
@@ -53,19 +60,14 @@ describe('KnowledgeGapDetailPage', () => {
     expect(within(details).queryByText('Closed by')).not.toBeInTheDocument();
     expect(within(details).queryByText('Previous link')).not.toBeInTheDocument();
 
-    const examples = screen.getByRole('list', { name: 'Examples' });
-    const items = within(examples).getAllByRole('listitem');
+    const items = within(screen.getByRole('list', { name: 'Examples' })).getAllByRole('listitem');
     expect(items).toHaveLength(3);
-
     const [first, second, third] = items;
-    if (!first || !second || !third) {
-      throw new Error('Expected three example list items');
-    }
+    if (!first || !second || !third) throw new Error('Expected three example list items');
 
     expect(within(first).getByText('Chatbot (Web)')).toBeInTheDocument();
     expect(within(first).getByText(formatDateTime(web.occurredAt))).toBeInTheDocument();
     expect(within(first).getByText(web.text)).toBeInTheDocument();
-
     expect(within(second).getByText('Issue')).toBeInTheDocument();
     expect(within(second).getByRole('link', { name: 'ITSUP-142' })).toHaveAttribute(
       'href',
@@ -73,110 +75,132 @@ describe('KnowledgeGapDetailPage', () => {
     );
     expect(within(second).getByText(formatDateTime(issue.occurredAt))).toBeInTheDocument();
     expect(within(second).getByText(issue.text)).toBeInTheDocument();
-
     expect(within(third).getByText('Chatbot (Jira App)')).toBeInTheDocument();
     expect(within(third).getByText(formatDateTime(jiraApp.occurredAt))).toBeInTheDocument();
     expect(within(third).getByText(jiraApp.text)).toBeInTheDocument();
-  });
+    overdueView.unmount();
 
-  it('AC-010.4 shows No Department and does not mark a future due date as overdue', async () => {
-    const gap = seededGap(GAP_IDS.noDepartment);
-
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.noDepartment), { role: 'KNOWLEDGE_MANAGER' });
-
+    // A topic without a Department and a future due date.
+    const noDepartment = seededGap(GAP_IDS.noDepartment);
+    const noDepartmentView = await openDetail(GAP_IDS.noDepartment, 'KNOWLEDGE_MANAGER');
+    const noDepartmentDetails = screen.getByRole('region', { name: 'Details' });
+    expect(within(noDepartmentDetails).getByText('No Department')).toBeInTheDocument();
+    expect(within(noDepartmentDetails).getByText('Lê Thu Hương')).toBeInTheDocument();
     expect(
-      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
+      within(noDepartmentDetails).getByText(formatDate(noDepartment.dueDate)),
     ).toBeInTheDocument();
+    expect(within(noDepartmentDetails).queryByText('Overdue')).not.toBeInTheDocument();
+    noDepartmentView.unmount();
 
-    const details = screen.getByRole('region', { name: 'Details' });
-    expect(within(details).getByText('No Department')).toBeInTheDocument();
-    expect(within(details).getByText('Lê Thu Hương')).toBeInTheDocument();
-    expect(within(details).getByText(formatDate(gap.dueDate))).toBeInTheDocument();
-    expect(within(details).queryByText('Overdue')).not.toBeInTheDocument();
-  });
-
-  it('AC-010.4 shows closed topic closing time, closer name and Solution link to /tickets/<id>', async () => {
-    const gap = seededGap(GAP_IDS.itClosed);
-    const linkTitle = 'VPN disconnects every 10 minutes on home Wi-Fi';
-
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), { role: 'TICKET_RESOLVER' });
-
+    // A closed topic with its closing time, closer and Solution link.
+    const closed = seededGap(GAP_IDS.itClosed);
+    const closedView = await openDetail(GAP_IDS.itClosed, 'TICKET_RESOLVER');
+    const closedDetails = screen.getByRole('region', { name: 'Details' });
+    expect(within(closedDetails).getByText('Closed')).toBeInTheDocument();
+    expect(within(closedDetails).queryByText('Overdue')).not.toBeInTheDocument();
+    expect(within(closedDetails).getByText('Closed at')).toBeInTheDocument();
+    expect(within(closedDetails).getByText(formatDateTime(closed.closedAt))).toBeInTheDocument();
+    expect(within(closedDetails).getByText('Closed by')).toBeInTheDocument();
+    expect(within(closedDetails).getAllByText('Phạm Quốc Bảo')).toHaveLength(2);
+    expect(within(closedDetails).getByText('Solution')).toBeInTheDocument();
     expect(
-      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
-    ).toBeInTheDocument();
+      within(closedDetails).getByRole('link', {
+        name: 'VPN disconnects every 10 minutes on home Wi-Fi',
+      }),
+    ).toHaveAttribute('href', paths.ticketDetail(LINK_IDS.companySolution));
+    closedView.unmount();
 
-    const details = screen.getByRole('region', { name: 'Details' });
-    expect(within(details).getByText('Closed')).toBeInTheDocument();
-    expect(within(details).queryByText('Overdue')).not.toBeInTheDocument();
-    expect(within(details).getByText('Closed at')).toBeInTheDocument();
-    expect(within(details).getByText(formatDateTime(gap.closedAt))).toBeInTheDocument();
-    expect(within(details).getByText('Closed by')).toBeInTheDocument();
-    expect(within(details).getAllByText('Phạm Quốc Bảo')).toHaveLength(2);
-    expect(within(details).getByText('Solution')).toBeInTheDocument();
-    expect(within(details).getByRole('link', { name: linkTitle })).toHaveAttribute(
-      'href',
-      paths.ticketDetail(LINK_IDS.companySolution),
+    // A reopened topic with its last reopening and previous Wiki page link.
+    const reopened = seededGap(GAP_IDS.hrReopened);
+    const reopenedView = await openDetail(GAP_IDS.hrReopened, 'PROJECT_MANAGER');
+    const reopenedDetails = screen.getByRole('region', { name: 'Details' });
+    expect(within(reopenedDetails).getByText('Open')).toBeInTheDocument();
+    expect(within(reopenedDetails).getByText('Reopened')).toBeInTheDocument();
+    expect(within(reopenedDetails).getByText('Last reopened')).toBeInTheDocument();
+    expect(within(reopenedDetails).getAllByText(formatDateTime(reopened.reopenedAt))).toHaveLength(
+      2,
     );
-  });
-
-  it('AC-010.4 shows reopened topic mark, last reopening time and previous Wiki page link', async () => {
-    const gap = seededGap(GAP_IDS.hrReopened);
-
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.hrReopened), { role: 'PROJECT_MANAGER' });
-
+    expect(within(reopenedDetails).getByText('Previous link')).toBeInTheDocument();
+    expect(within(reopenedDetails).getByText('Wiki page')).toBeInTheDocument();
     expect(
-      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
-    ).toBeInTheDocument();
-
-    const details = screen.getByRole('region', { name: 'Details' });
-    expect(within(details).getByText('Open')).toBeInTheDocument();
-    expect(within(details).getByText('Reopened')).toBeInTheDocument();
-    expect(within(details).getByText('Last reopened')).toBeInTheDocument();
-    expect(within(details).getAllByText(formatDateTime(gap.reopenedAt))).toHaveLength(2);
-    expect(within(details).getByText('Previous link')).toBeInTheDocument();
-    expect(within(details).getByText('Wiki page')).toBeInTheDocument();
-    expect(within(details).getByRole('link', { name: 'Employee handbook' })).toHaveAttribute(
-      'href',
-      paths.wikiDocument(LINK_IDS.hrHandbookWiki),
-    );
+      within(reopenedDetails).getByRole('link', { name: 'Employee handbook' }),
+    ).toHaveAttribute('href', paths.wikiDocument(LINK_IDS.hrHandbookWiki));
     expect(screen.getByRole('link', { name: 'HRHELP-208' })).toHaveAttribute(
       'href',
       paths.issueAssistDetail('HRHELP-208'),
     );
-  });
+    reopenedView.unmount();
 
-  it('AC-010.4 encodes special characters in Issue Assist example links', async () => {
-    const gap = seededGap(GAP_IDS.itUnassigned);
-
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), { role: 'PROJECT_MANAGER' });
-
-    expect(
-      await screen.findByRole('heading', { level: 2, name: gap.title }, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    // Special characters of an Issue key are encoded in its link.
+    const unassignedView = await openDetail(GAP_IDS.itUnassigned, 'PROJECT_MANAGER');
     expect(screen.getByRole('link', { name: 'A/B 1' })).toHaveAttribute(
       'href',
       '/issue-assist/A%2FB%201',
     );
     expect(paths.issueAssistDetail('A/B 1')).toBe('/issue-assist/A%2FB%201');
+    unassignedView.unmount();
+
+    // Titles, link titles and example texts are text, never HTML.
+    const unsafeTitle = '<script>alert("title")</script>';
+    const unsafeExample = '<img src=x onerror=alert(1)>';
+    const unsafeLinkTitle = '<b>Bold wiki</b>';
+    server.use(
+      getGetKnowledgeGapMockHandler({
+        ...closed,
+        title: unsafeTitle,
+        link: { type: 'WIKI_PAGE', id: LINK_IDS.companyWiki, title: unsafeLinkTitle },
+        examples: [
+          {
+            text: unsafeExample,
+            kind: 'CHATBOT_WEB',
+            occurredAt: '2026-12-08T10:00:00Z',
+            issueKey: null,
+          },
+        ],
+      }),
+    );
+    renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), { role: 'PROJECT_MANAGER' });
+    expect(
+      await screen.findByRole('heading', { level: 2, name: unsafeTitle }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(unsafeExample)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: unsafeLinkTitle })).toHaveAttribute(
+      'href',
+      paths.wikiDocument(LINK_IDS.companyWiki),
+    );
+    expect(screen.queryByText('Bold wiki')).not.toBeInTheDocument();
+    expect(document.querySelector('script, img[src="x"]')).toBeNull();
   });
 
-  it.each([
-    ['an unknown UUID', '00000000-0000-4000-8000-0000000e9999'],
-    ['a non-UUID id', 'not-a-uuid'],
-    ['an out-of-scope topic id', GAP_IDS.hrUnassigned],
-  ] as const)(
-    'AC-003.9 AC-010.4 shows the same 404 MSG04 state without retry for %s',
-    async (_label, gapId) => {
-      renderApp(paths.knowledgeGapDetail(gapId), { role: 'PROJECT_MANAGER' });
-
-      expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
+  it('AC-003.9 AC-010.4 shows the same 404 MSG04 state without retry for an unknown UUID, a non-UUID id, an out-of-scope topic and a missing id', async () => {
+    for (const gapId of [
+      '00000000-0000-4000-8000-0000000e9999',
+      'not-a-uuid',
+      GAP_IDS.hrUnassigned,
+    ]) {
+      const view = renderApp(paths.knowledgeGapDetail(gapId), { role: 'PROJECT_MANAGER' });
+      expect(
+        await screen.findByText(msg('MSG04'), {}, { timeout: 5000 }),
+        gapId,
+      ).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Back to Knowledge gaps' })).toHaveAttribute(
         'href',
         paths.knowledgeGaps,
       );
-    },
-  );
+      view.unmount();
+    }
+
+    // The component alone, without a gapId route parameter.
+    renderWithProviders(
+      <MemoryRouter>
+        <KnowledgeGapDetailPage />
+      </MemoryRouter>,
+      { role: 'PROJECT_MANAGER' },
+    );
+    expect(screen.getByText(msg('MSG04'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
 
   it('AC-010.8 shows loading, then MSG06 with Try again on failure and reloads on retry (Edge 35)', async () => {
     const gap = seededGap(GAP_IDS.itOverdue);
@@ -210,102 +234,35 @@ describe('KnowledgeGapDetailPage', () => {
     expect(await screen.findByRole('heading', { level: 2, name: gap.title })).toBeInTheDocument();
   });
 
-  it('AC-010.9 renders title, link title and example text as plain text, never as HTML', async () => {
-    const gap = seededGap(GAP_IDS.itClosed);
-    const unsafeTitle = '<script>alert("title")</script>';
-    const unsafeExample = '<img src=x onerror=alert(1)>';
-    const unsafeLinkTitle = '<b>Bold wiki</b>';
-
-    server.use(
-      getGetKnowledgeGapMockHandler({
-        ...gap,
-        title: unsafeTitle,
-        link: {
-          type: 'WIKI_PAGE',
-          id: LINK_IDS.companyWiki,
-          title: unsafeLinkTitle,
-        },
-        examples: [
-          {
-            text: unsafeExample,
-            kind: 'CHATBOT_WEB',
-            occurredAt: '2026-12-08T10:00:00Z',
-            issueKey: null,
-          },
-        ],
-      }),
-    );
-
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), { role: 'PROJECT_MANAGER' });
-
-    expect(
-      await screen.findByRole('heading', { level: 2, name: unsafeTitle }, { timeout: 5000 }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(unsafeExample)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: unsafeLinkTitle })).toHaveAttribute(
-      'href',
-      paths.wikiDocument(LINK_IDS.companyWiki),
-    );
-    expect(screen.queryByText('Bold wiki')).not.toBeInTheDocument();
-    expect(document.querySelector('script, img[src="x"]')).toBeNull();
+  it('AC-010.5 AC-010.6 shows Assign, Rename and Close by role and state: PM and KM on open topics, the assignee only Close, nobody else anything', async () => {
+    const cases = [
+      // [topic, role, Assign, Rename, Close]
+      [GAP_IDS.itUnassigned, 'PROJECT_MANAGER', true, true, true],
+      [GAP_IDS.noDepartment, 'KNOWLEDGE_MANAGER', true, true, true],
+      [GAP_IDS.itClosed, 'PROJECT_MANAGER', false, true, false],
+      [GAP_IDS.itOverdue, 'TICKET_RESOLVER', false, false, true],
+      [GAP_IDS.itUnassigned, 'TICKET_RESOLVER', false, false, false],
+    ] as const;
+    for (const [gapId, role, assign, rename, close] of cases) {
+      if (role === 'TICKET_RESOLVER' && !close) {
+        // The seeded API hides a topic from a Ticket Resolver who is not its assignee.
+        server.use(getGetKnowledgeGapMockHandler(seededGap(gapId)));
+      }
+      const view = await openDetail(gapId, role);
+      expect(screen.queryByRole('button', { name: 'Assign' }) !== null, `${gapId} Assign`).toBe(
+        assign,
+      );
+      expect(screen.queryByRole('button', { name: 'Rename' }) !== null, `${gapId} Rename`).toBe(
+        rename,
+      );
+      expect(screen.queryByRole('button', { name: 'Close' }) !== null, `${gapId} Close`).toBe(
+        close,
+      );
+      view.unmount();
+    }
   });
 
-  it('AC-010.5 shows Assign and Rename to PM and KM on open topics, hides Assign when closed, and hides both from Ticket Resolvers', async () => {
-    const pmOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), {
-      role: 'PROJECT_MANAGER',
-    });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itUnassigned).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Assign' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
-    pmOpen.unmount();
-
-    const kmOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.noDepartment), {
-      role: 'KNOWLEDGE_MANAGER',
-    });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.noDepartment).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Assign' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
-    kmOpen.unmount();
-
-    const pmClosed = renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), {
-      role: 'PROJECT_MANAGER',
-    });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itClosed).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
-    pmClosed.unmount();
-
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.itOverdue), { role: 'TICKET_RESOLVER' });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itOverdue).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
-  });
-
-  it('AC-010.5 assigns and renames a Knowledge gap from the detail page and refreshes the displayed values', async () => {
+  it('AC-010.5 AC-010.7 assigns and renames a Knowledge gap from the detail page and refreshes the displayed values, and keeps the input when an assignee-only PM is refused', async () => {
     const assignmentRequests: string[] = [];
     const recordAssignment = ({ request }: { request: Request }) => {
       if (request.method === 'PUT' && new URL(request.url).pathname.endsWith('/assignment')) {
@@ -318,15 +275,7 @@ describe('KnowledgeGapDetailPage', () => {
     });
 
     const user = userEvent.setup();
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), { role: 'PROJECT_MANAGER' });
-
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itUnassigned).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
+    const view = await openDetail(GAP_IDS.itUnassigned, 'PROJECT_MANAGER');
 
     await user.click(screen.getByRole('button', { name: 'Assign' }));
     const assignDialog = await screen.findByRole('dialog', { name: 'Assign' });
@@ -344,7 +293,6 @@ describe('KnowledgeGapDetailPage', () => {
     const details = screen.getByRole('region', { name: 'Details' });
     expect(await within(details).findByText('Phạm Quốc Bảo')).toBeInTheDocument();
     expect(within(details).getByText(formatDate('2099-12-31'))).toBeInTheDocument();
-
     expect(assignmentRequests).toEqual([
       `/api/v1/knowledge-gaps/${GAP_IDS.itUnassigned}/assignment`,
     ]);
@@ -366,96 +314,20 @@ describe('KnowledgeGapDetailPage', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Linux workstation SSO setup' }),
     ).toBeInTheDocument();
-  });
+    await waitFor(() => expect(renameDialog).toHaveClass('ant-zoom-leave-active'));
+    view.unmount();
 
-  it('AC-010.7 shows MSG08 and keeps input when an assignee-only PM submits Rename from the detail page', async () => {
-    const user = userEvent.setup();
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.hrReopened), { role: 'PROJECT_MANAGER' });
-
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.hrReopened).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-
+    // An assignee-only PM may not rename the topic of another Department (403 MSG08).
+    await openDetail(GAP_IDS.hrReopened, 'PROJECT_MANAGER');
     await user.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = await screen.findByRole('dialog', { name: 'Rename' });
-    const titleInput = within(dialog).getByLabelText('Title');
-    await user.clear(titleInput);
+    const input = within(dialog).getByLabelText('Title');
+    await user.clear(input);
     await user.paste('Remote onboarding checklist');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(msg('MSG08'))).toBeInTheDocument();
-    expect(titleInput).toHaveValue('Remote onboarding checklist');
-  });
-
-  it('AC-010.6 shows Close to PM, KM and the assignee on open topics, and hides it when closed or not assigned', async () => {
-    const pmOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), {
-      role: 'PROJECT_MANAGER',
-    });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itUnassigned).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    pmOpen.unmount();
-
-    const kmOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.noDepartment), {
-      role: 'KNOWLEDGE_MANAGER',
-    });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.noDepartment).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    kmOpen.unmount();
-
-    const trAssigneeOpen = renderApp(paths.knowledgeGapDetail(GAP_IDS.itOverdue), {
-      role: 'TICKET_RESOLVER',
-    });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itOverdue).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
-    trAssigneeOpen.unmount();
-
-    const pmClosed = renderApp(paths.knowledgeGapDetail(GAP_IDS.itClosed), {
-      role: 'PROJECT_MANAGER',
-    });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itClosed).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
-    pmClosed.unmount();
-
-    server.use(getGetKnowledgeGapMockHandler(seededGap(GAP_IDS.itUnassigned)));
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.itUnassigned), { role: 'TICKET_RESOLVER' });
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itUnassigned).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    expect(input).toHaveValue('Remote onboarding checklist');
   });
 
   it('AC-010.6 closes an open Knowledge gap from the detail page as the assignee and refreshes the detail', async () => {
@@ -471,15 +343,7 @@ describe('KnowledgeGapDetailPage', () => {
     });
 
     const user = userEvent.setup();
-    renderApp(paths.knowledgeGapDetail(GAP_IDS.itOverdue), { role: 'TICKET_RESOLVER' });
-
-    expect(
-      await screen.findByRole(
-        'heading',
-        { level: 2, name: seededGap(GAP_IDS.itOverdue).title },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
+    await openDetail(GAP_IDS.itOverdue, 'TICKET_RESOLVER');
 
     await user.click(screen.getByRole('button', { name: 'Close' }));
     const closeDialog = await screen.findByRole('dialog', { name: 'Close' });
@@ -500,15 +364,13 @@ describe('KnowledgeGapDetailPage', () => {
       expect(screen.queryByRole('dialog', { name: 'Close' })).not.toBeInTheDocument(),
     );
 
-    const solutionTitle = 'VPN disconnects every 10 minutes on home Wi-Fi';
     const details = screen.getByRole('region', { name: 'Details' });
     expect(await within(details).findByText('Closed')).toBeInTheDocument();
     expect(within(details).queryByText('Overdue')).not.toBeInTheDocument();
     expect(within(details).getByText('Closed by')).toBeInTheDocument();
-    expect(within(details).getByRole('link', { name: solutionTitle })).toHaveAttribute(
-      'href',
-      paths.ticketDetail(LINK_IDS.companySolution),
-    );
+    expect(
+      within(details).getByRole('link', { name: 'VPN disconnects every 10 minutes on home Wi-Fi' }),
+    ).toHaveAttribute('href', paths.ticketDetail(LINK_IDS.companySolution));
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
   });
 });

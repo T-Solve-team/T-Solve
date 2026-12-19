@@ -41,15 +41,34 @@ function makeOpenGap(index: number): KnowledgeGapDetail {
   };
 }
 
+/** Records the list requests (GET /knowledge-gaps) of the test. */
+function recordListRequests(): URL[] {
+  const listRequests: URL[] = [];
+  const onRequest = ({ request }: { request: Request }) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
+  };
+  server.events.on('request:start', onRequest);
+  onTestFinished(() => {
+    server.events.removeListener('request:start', onRequest);
+  });
+  return listRequests;
+}
+
+async function findTable() {
+  return screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
+}
+
 describe('KnowledgeGapsPage', () => {
   beforeAll(async () => {
     await import('./KnowledgeGapsPage');
   });
 
-  it('AC-010.2 lists open Knowledge gaps in server order with all columns, Reopened mark, No Department and Overdue due date', async () => {
-    renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
+  it('AC-010.2 lists open Knowledge gaps in server order with all columns, Reopened mark, No Department and Overdue due date, scopes list and Department options by role, and denies Admin and Employee with MSG08', async () => {
+    const user = userEvent.setup();
+    const kmView = renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
 
-    const table = await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
+    const table = await findTable();
     expect(screen.getByRole('heading', { level: 1, name: 'Knowledge gaps' })).toBeInTheDocument();
 
     for (const label of [
@@ -122,13 +141,11 @@ describe('KnowledgeGapsPage', () => {
       screen.queryByRole('link', { name: 'VPN drops every hour on home network' }),
     ).not.toBeInTheDocument();
     expect(screen.getByText('Total 5 items')).toBeInTheDocument();
-  });
+    kmView.unmount();
 
-  it('AC-010.2 scopes list and Department options by role and hides No Department from non-Knowledge Managers', async () => {
-    const user = userEvent.setup();
+    // A Project Manager sees the topics of the managed Department and its Departments, no No Department.
     const pmView = renderApp('/knowledge-gaps', { role: 'PROJECT_MANAGER' });
-
-    const pmTable = await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
+    const pmTable = await findTable();
     expect(within(pmTable).getAllByRole('row').slice(1)).toHaveLength(3);
     expect(
       within(pmTable).getByRole('link', { name: 'How to reset a shared mailbox' }),
@@ -149,8 +166,9 @@ describe('KnowledgeGapsPage', () => {
     expect(screen.queryByRole('option', { name: 'No Department' })).not.toBeInTheDocument();
     pmView.unmount();
 
-    renderApp('/knowledge-gaps', { role: 'TICKET_RESOLVER' });
-    const trTable = await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
+    // A Ticket Resolver sees the topics assigned to them.
+    const trView = renderApp('/knowledge-gaps', { role: 'TICKET_RESOLVER' });
+    const trTable = await findTable();
     expect(within(trTable).getAllByRole('row').slice(1)).toHaveLength(1);
     expect(
       within(trTable).getByRole('link', { name: 'How to reset a shared mailbox' }),
@@ -161,310 +179,273 @@ describe('KnowledgeGapsPage', () => {
     await user.click(trDepartment);
     expect(await screen.findByRole('option', { name: 'IT' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'No Department' })).not.toBeInTheDocument();
-  });
+    trView.unmount();
 
-  it('AC-010.3 switches status between Open, Closed and All, keeps it in the URL and reloads from page 0', async () => {
-    const user = userEvent.setup();
-    const listRequests: URL[] = [];
-    const onRequest = ({ request }: { request: Request }) => {
-      const url = new URL(request.url);
-      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
-    };
-    server.events.on('request:start', onRequest);
-
-    try {
-      const { router } = renderApp('/knowledge-gaps?page=2', { role: 'KNOWLEDGE_MANAGER' });
-      await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
-
-      const statusGroup = screen.getByRole('group', { name: 'Status' });
-      await user.click(within(statusGroup).getByText('Closed'));
-
-      const closedLink = await screen.findByRole('link', {
-        name: 'VPN drops every hour on home network',
-      });
-      const closedRow = closedLink.closest('tr');
-      if (!closedRow) throw new Error('Expected closed topic row');
-      expect(within(closedRow).getByText('Closed')).toBeInTheDocument();
-      expect(within(closedRow).queryByText('Overdue')).not.toBeInTheDocument();
-      expect(router.state.location.search).toBe('?status=CLOSED');
-      expect(listRequests.at(-1)?.searchParams.get('status')).toBe('CLOSED');
-      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
-
-      await user.click(within(statusGroup).getByText('All'));
-      expect(await screen.findByText('Total 6 items')).toBeInTheDocument();
-      expect(router.state.location.search).toBe('?status=ALL');
-      expect(listRequests.at(-1)?.searchParams.get('status')).toBe('ALL');
-      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
-
-      await user.click(within(statusGroup).getByText('Open'));
-      expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
-      expect(router.state.location.search).toBe('');
-      expect(listRequests.at(-1)?.searchParams.get('status')).toBe('OPEN');
-      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
-    } finally {
-      server.events.removeListener('request:start', onRequest);
+    for (const role of ['ADMIN', 'EMPLOYEE'] as const) {
+      const denied = renderApp('/knowledge-gaps', { role });
+      expect(
+        await screen.findByText(msg('MSG08'), {}, { timeout: 5000 }),
+        role,
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('table', { name: 'Knowledge gaps' })).not.toBeInTheDocument();
+      denied.unmount();
     }
   });
 
-  it('AC-010.3 filters by Assigned to me and Department including No Department, resets page to 0 and restores from URL', async () => {
+  it('AC-010.3 switches status, Assigned to me and Department (including No Department and All Departments), reloads from page 0, keeps the filters in the URL and restores them from it', async () => {
     const user = userEvent.setup();
-    const listRequests: URL[] = [];
-    const onRequest = ({ request }: { request: Request }) => {
-      const url = new URL(request.url);
-      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
-    };
-    server.events.on('request:start', onRequest);
+    const listRequests = recordListRequests();
 
-    try {
-      const { router, unmount } = renderApp('/knowledge-gaps?page=2', {
-        role: 'KNOWLEDGE_MANAGER',
-      });
-      await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
+    const { router, unmount } = renderApp('/knowledge-gaps?page=2', {
+      role: 'KNOWLEDGE_MANAGER',
+    });
+    await findTable();
 
-      const assignedCheckbox = screen.getByRole('checkbox', { name: 'Assigned to me' });
-      await user.click(assignedCheckbox);
-      expect(
-        await screen.findByRole('link', { name: 'Where to request visitor parking badges' }),
-      ).toBeInTheDocument();
-      expect(await screen.findByText('Total 1 item')).toBeInTheDocument();
-      expect(router.state.location.search).toBe('?assignedToMe=true');
-      expect(listRequests.at(-1)?.searchParams.get('assignedToMe')).toBe('true');
-      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
+    const statusGroup = screen.getByRole('group', { name: 'Status' });
+    await user.click(within(statusGroup).getByText('Closed'));
+    const closedLink = await screen.findByRole('link', {
+      name: 'VPN drops every hour on home network',
+    });
+    const closedRow = closedLink.closest('tr');
+    if (!closedRow) throw new Error('Expected closed topic row');
+    expect(within(closedRow).getByText('Closed')).toBeInTheDocument();
+    expect(within(closedRow).queryByText('Overdue')).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe('?status=CLOSED');
+    expect(listRequests.at(-1)?.searchParams.get('status')).toBe('CLOSED');
+    expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
 
-      await user.click(assignedCheckbox);
-      expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
+    await user.click(within(statusGroup).getByText('All'));
+    expect(await screen.findByText('Total 6 items')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?status=ALL');
+    expect(listRequests.at(-1)?.searchParams.get('status')).toBe('ALL');
+    expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
 
-      const departmentSelect = screen.getByRole('combobox', { name: 'Department' });
-      await waitFor(() => expect(departmentSelect).toBeEnabled());
-      await user.click(departmentSelect);
-      await user.click(await screen.findByRole('option', { name: 'No Department' }));
-      expect(await screen.findByText('Total 1 item')).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', { name: 'Where to request visitor parking badges' }),
-      ).toBeInTheDocument();
-      expect(router.state.location.search).toBe('?departmentId=none');
-      expect(listRequests.at(-1)?.searchParams.get('departmentId')).toBe('none');
-      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
+    await user.click(within(statusGroup).getByText('Open'));
+    expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+    expect(listRequests.at(-1)?.searchParams.get('status')).toBe('OPEN');
+    expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
 
-      await user.click(departmentSelect);
-      await user.click(await screen.findByRole('option', { name: 'IT' }));
-      expect(await screen.findByText('Total 2 items')).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', { name: 'How to reset a shared mailbox' }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', { name: 'Configure SSO on Linux workstations' }),
-      ).toBeInTheDocument();
-      expect(router.state.location.search).toBe(`?departmentId=${DEPARTMENT_IDS.it}`);
-      unmount();
+    const assignedCheckbox = screen.getByRole('checkbox', { name: 'Assigned to me' });
+    await user.click(assignedCheckbox);
+    expect(
+      await screen.findByRole('link', { name: 'Where to request visitor parking badges' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Total 1 item')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?assignedToMe=true');
+    expect(listRequests.at(-1)?.searchParams.get('assignedToMe')).toBe('true');
+    expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
 
-      // Reloading a shared URL restores all three filters together.
-      renderApp('/knowledge-gaps?status=ALL&assignedToMe=true&departmentId=none', {
-        role: 'KNOWLEDGE_MANAGER',
-      });
-      expect(
-        await screen.findByRole(
-          'link',
-          { name: 'Where to request visitor parking badges' },
-          { timeout: 5000 },
-        ),
-      ).toBeInTheDocument();
-      expect(
-        within(screen.getByRole('group', { name: 'Status' })).getByRole('radio', { name: 'All' }),
-      ).toBeChecked();
-      expect(screen.getByRole('checkbox', { name: 'Assigned to me' })).toBeChecked();
-      expect(screen.getByText('Total 1 item')).toBeInTheDocument();
-    } finally {
-      server.events.removeListener('request:start', onRequest);
-    }
+    await user.click(assignedCheckbox);
+    expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
+
+    const departmentSelect = screen.getByRole('combobox', { name: 'Department' });
+    await waitFor(() => expect(departmentSelect).toBeEnabled());
+    await user.click(departmentSelect);
+    await user.click(await screen.findByRole('option', { name: 'No Department' }));
+    expect(await screen.findByText('Total 1 item')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Where to request visitor parking badges' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?departmentId=none');
+    expect(listRequests.at(-1)?.searchParams.get('departmentId')).toBe('none');
+    expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
+
+    await user.click(departmentSelect);
+    await user.click(await screen.findByRole('option', { name: 'IT' }));
+    expect(await screen.findByText('Total 2 items')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'How to reset a shared mailbox' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Configure SSO on Linux workstations' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.search).toBe(`?departmentId=${DEPARTMENT_IDS.it}`);
+
+    await user.click(departmentSelect);
+    await user.click(await screen.findByRole('option', { name: 'All Departments' }));
+    expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+    unmount();
+
+    // Reloading a shared URL restores all three filters together.
+    renderApp('/knowledge-gaps?status=ALL&assignedToMe=true&departmentId=none', {
+      role: 'KNOWLEDGE_MANAGER',
+    });
+    expect(
+      await screen.findByRole(
+        'link',
+        { name: 'Where to request visitor parking badges' },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: 'Status' })).getByRole('radio', { name: 'All' }),
+    ).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Assigned to me' })).toBeChecked();
+    expect(screen.getByText('Total 1 item')).toBeInTheDocument();
   });
 
-  it('AC-010.3 paginates 20 rows per page, keeps page in the URL and resets to page 0 when a filter changes', async () => {
+  it('AC-010.3 paginates 20 rows per page, keeps page in the URL, resets to page 0 when a filter changes, and ignores an invalid departmentId in the URL without sending it to the API', async () => {
     setKnowledgeGaps(Array.from({ length: 25 }, (_, index) => makeOpenGap(index + 1)));
     const user = userEvent.setup();
-    const { router } = renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
+    const listRequests = recordListRequests();
+    const { router } = renderApp('/knowledge-gaps?departmentId=not-a-uuid', {
+      role: 'KNOWLEDGE_MANAGER',
+    });
+    const pageOf = () => new URLSearchParams(router.state.location.search).get('page');
+    // The pager ignores clicks (pointer-events: none) while the list is loading: wait until it takes them.
+    const clickPage = async (title: string) => {
+      await waitFor(() =>
+        expect(getComputedStyle(screen.getByTitle(title)).pointerEvents).not.toBe('none'),
+      );
+      await user.click(screen.getByTitle(title));
+    };
 
-    const table = await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
+    const table = await findTable();
     expect(within(table).getAllByRole('row').slice(1)).toHaveLength(20);
     expect(screen.getByText('Total 25 items')).toBeInTheDocument();
+    expect(listRequests.length).toBeGreaterThan(0);
+    expect(listRequests.some((url) => url.searchParams.has('departmentId'))).toBe(false);
 
-    await user.click(screen.getByTitle('2'));
+    await clickPage('2');
     await waitFor(() => expect(within(table).getAllByRole('row').slice(1)).toHaveLength(5));
-    expect(router.state.location.search).toBe('?page=2');
+    expect(pageOf()).toBe('2');
 
+    await clickPage('1');
+    await waitFor(() => expect(within(table).getAllByRole('row').slice(1)).toHaveLength(20));
+    expect(pageOf()).toBeNull();
+
+    await clickPage('2');
+    await waitFor(() => expect(pageOf()).toBe('2'));
     await user.click(within(screen.getByRole('group', { name: 'Status' })).getByText('All'));
     await waitFor(() => expect(within(table).getAllByRole('row').slice(1)).toHaveLength(20));
-    expect(new URLSearchParams(router.state.location.search).has('page')).toBe(false);
+    expect(pageOf()).toBeNull();
     expect(new URLSearchParams(router.state.location.search).get('status')).toBe('ALL');
   });
 
-  it('AC-010.3 ignores an invalid departmentId in the URL without sending it to the API', async () => {
-    const listRequests: URL[] = [];
-    const onRequest = ({ request }: { request: Request }) => {
-      const url = new URL(request.url);
-      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
-    };
-    server.events.on('request:start', onRequest);
-
-    try {
-      renderApp('/knowledge-gaps?departmentId=not-a-uuid', { role: 'KNOWLEDGE_MANAGER' });
-      await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
-    } finally {
-      server.events.removeListener('request:start', onRequest);
-    }
-
-    expect(listRequests.length).toBeGreaterThan(0);
-    expect(listRequests.some((url) => url.searchParams.has('departmentId'))).toBe(false);
-  });
-
-  it('drops an unknown departmentId from the URL and the request (BUG-447)', async () => {
-    const listRequests: URL[] = [];
+  it('drops an unknown departmentId from the URL and the request, and keeps a known one (BUG-447)', async () => {
+    const listRequests = recordListRequests();
     let releaseDepartments: (() => void) | undefined;
     const departmentsPending = new Promise<void>((resolve) => {
       releaseDepartments = resolve;
     });
-    const onRequest = ({ request }: { request: Request }) => {
-      const url = new URL(request.url);
-      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
-    };
+    onTestFinished(() => releaseDepartments?.());
     server.use(
       http.get('*/api/v1/knowledge-gaps/departments', async () => {
         await departmentsPending;
         return undefined;
       }),
     );
-    server.events.on('request:start', onRequest);
 
-    try {
-      const unknownUrl = `/knowledge-gaps?departmentId=${UNKNOWN_DEPARTMENT_ID}&page=2`;
-      const { router, queryClient } = renderApp(unknownUrl, { role: 'KNOWLEDGE_MANAGER' });
-      const search = () => new URLSearchParams(router.state.location.search);
+    const unknownUrl = `/knowledge-gaps?departmentId=${UNKNOWN_DEPARTMENT_ID}&page=2`;
+    const { router, queryClient, unmount } = renderApp(unknownUrl, {
+      role: 'KNOWLEDGE_MANAGER',
+    });
+    const search = () => new URLSearchParams(router.state.location.search);
 
-      // While Departments are still loading, keep the URL param and do not drop it yet.
-      await waitFor(() => expect(listRequests.length).toBeGreaterThan(0), { timeout: 5000 });
-      expect(search().get('departmentId')).toBe(UNKNOWN_DEPARTMENT_ID);
-      expect(listRequests[0]?.searchParams.get('departmentId')).toBe(UNKNOWN_DEPARTMENT_ID);
+    // While Departments are still loading, keep the URL param and do not drop it yet.
+    await waitFor(() => expect(listRequests.length).toBeGreaterThan(0), { timeout: 5000 });
+    expect(search().get('departmentId')).toBe(UNKNOWN_DEPARTMENT_ID);
+    expect(listRequests[0]?.searchParams.get('departmentId')).toBe(UNKNOWN_DEPARTMENT_ID);
 
-      releaseDepartments?.();
+    releaseDepartments?.();
 
-      await waitFor(() => expect(search().has('departmentId')).toBe(false));
-      expect(search().has('page')).toBe(false);
-      expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
-      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-      expect(listRequests.at(-1)?.searchParams.has('departmentId')).toBe(false);
-      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
+    await waitFor(() => expect(search().has('departmentId')).toBe(false));
+    expect(search().has('page')).toBe(false);
+    expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(listRequests.at(-1)?.searchParams.has('departmentId')).toBe(false);
+    expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
 
-      // Replacing the stale URL adds no history entry, so Back returns to the previous entry.
-      await act(() => router.navigate('/knowledge-gaps?status=CLOSED'));
-      await act(() => router.navigate(unknownUrl));
-      await waitFor(() => expect(search().has('departmentId')).toBe(false));
-      await act(() => router.navigate(-1));
-      expect(router.state.location.search).toBe('?status=CLOSED');
-      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    } finally {
-      releaseDepartments?.();
-      server.events.removeListener('request:start', onRequest);
-    }
+    // Replacing the stale URL adds no history entry, so Back returns to the previous entry.
+    await act(() => router.navigate('/knowledge-gaps?status=CLOSED'));
+    await act(() => router.navigate(unknownUrl));
+    await waitFor(() => expect(search().has('departmentId')).toBe(false));
+    await act(() => router.navigate(-1));
+    expect(router.state.location.search).toBe('?status=CLOSED');
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    unmount();
+
+    // A known Department stays in the URL and the request.
+    listRequests.length = 0;
+    const itUrl = `/knowledge-gaps?departmentId=${DEPARTMENT_IDS.it}`;
+    const known = renderApp(itUrl, { role: 'KNOWLEDGE_MANAGER' });
+
+    await findTable();
+    const departmentSelect = screen.getByRole('combobox', { name: 'Department' });
+    await waitFor(() => expect(departmentSelect).toBeEnabled());
+    await waitFor(() => expect(known.queryClient.isFetching()).toBe(0));
+
+    expect(known.router.state.location.search).toBe(`?departmentId=${DEPARTMENT_IDS.it}`);
+    expect(screen.getByText('Total 2 items')).toBeInTheDocument();
+    expect(listRequests.length).toBeGreaterThan(0);
+    expect(
+      listRequests.every((url) => url.searchParams.get('departmentId') === DEPARTMENT_IDS.it),
+    ).toBe(true);
   });
 
-  it('drops departmentId when the Departments lookup fails (BUG-447)', async () => {
-    const listRequests: URL[] = [];
-    const onRequest = ({ request }: { request: Request }) => {
-      const url = new URL(request.url);
-      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
-    };
-    server.use(http.get('*/api/v1/knowledge-gaps/departments', () => problem(500, 'MSG06')));
-    server.events.on('request:start', onRequest);
+  it('AC-010.8 surfaces a Departments lookup failure with MSG06 and retry, and drops the Department filter from the URL (BUG-447)', async () => {
+    const user = userEvent.setup();
+    const listRequests = recordListRequests();
+    let fails = true;
+    server.use(
+      http.get('*/api/v1/knowledge-gaps/departments', () =>
+        fails ? problem(500, 'MSG06') : undefined,
+      ),
+    );
 
-    try {
-      const itUrl = `/knowledge-gaps?departmentId=${DEPARTMENT_IDS.it}&page=2`;
-      const { router, queryClient } = renderApp(itUrl, { role: 'KNOWLEDGE_MANAGER' });
-      const search = () => new URLSearchParams(router.state.location.search);
+    const itUrl = `/knowledge-gaps?departmentId=${DEPARTMENT_IDS.it}&page=2`;
+    const { router, queryClient } = renderApp(itUrl, { role: 'KNOWLEDGE_MANAGER' });
+    const search = () => new URLSearchParams(router.state.location.search);
 
-      const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
-      expect(alert).toHaveTextContent(msg('MSG06'));
-      expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-      expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled();
+    const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(alert).toHaveTextContent(msg('MSG06'));
+    expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled();
 
-      await waitFor(() => expect(search().has('departmentId')).toBe(false));
-      expect(search().has('page')).toBe(false);
-      expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
-      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-      expect(listRequests.at(-1)?.searchParams.has('departmentId')).toBe(false);
-      expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
-    } finally {
-      server.events.removeListener('request:start', onRequest);
-    }
+    await waitFor(() => expect(search().has('departmentId')).toBe(false));
+    expect(search().has('page')).toBe(false);
+    expect(await screen.findByText('Total 5 items')).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(listRequests.at(-1)?.searchParams.has('departmentId')).toBe(false);
+    expect(listRequests.at(-1)?.searchParams.get('page')).toBe('0');
+
+    fails = false;
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Department' })).toBeEnabled());
   });
 
-  it('keeps a known departmentId (BUG-447)', async () => {
-    const listRequests: URL[] = [];
-    const onRequest = ({ request }: { request: Request }) => {
-      const url = new URL(request.url);
-      if (url.pathname.endsWith('/knowledge-gaps')) listRequests.push(url);
-    };
-    server.events.on('request:start', onRequest);
-
-    try {
-      const itUrl = `/knowledge-gaps?departmentId=${DEPARTMENT_IDS.it}`;
-      const { router, queryClient } = renderApp(itUrl, { role: 'KNOWLEDGE_MANAGER' });
-
-      await screen.findByRole('table', { name: 'Knowledge gaps' }, { timeout: 5000 });
-      const departmentSelect = screen.getByRole('combobox', { name: 'Department' });
-      await waitFor(() => expect(departmentSelect).toBeEnabled());
-      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-
-      expect(router.state.location.search).toBe(`?departmentId=${DEPARTMENT_IDS.it}`);
-      expect(screen.getByText('Total 2 items')).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', { name: 'How to reset a shared mailbox' }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', { name: 'Configure SSO on Linux workstations' }),
-      ).toBeInTheDocument();
-      expect(listRequests.length).toBeGreaterThan(0);
-      expect(
-        listRequests.every((url) => url.searchParams.get('departmentId') === DEPARTMENT_IDS.it),
-      ).toBe(true);
-    } finally {
-      server.events.removeListener('request:start', onRequest);
-    }
-  });
-
-  it('AC-010.8 shows loading state then MSG_NEW_KG_4 when the list is empty (Edge 35)', async () => {
+  it('AC-010.8 shows loading then MSG_NEW_KG_4 when the list is empty, and MSG06 with Try again when it fails, retrying with the same filters (Edge 35)', async () => {
+    const user = userEvent.setup();
     let finish: (() => void) | undefined;
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
     });
+    const requestUrls: string[] = [];
+    let mode: 'empty' | 'fails' | 'ok' = 'empty';
     server.use(
-      http.get('*/api/v1/knowledge-gaps', async () => {
-        await pending;
-        return HttpResponse.json(EMPTY_PAGE);
+      http.get('*/api/v1/knowledge-gaps', async ({ request }) => {
+        requestUrls.push(request.url);
+        if (mode === 'empty') {
+          await pending;
+          return HttpResponse.json(EMPTY_PAGE);
+        }
+        return mode === 'fails' ? problem(500, 'MSG06') : undefined;
       }),
     );
 
-    renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
+    const emptyView = renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
     expect(await screen.findByText('Loading ...', {}, { timeout: 5000 })).toBeInTheDocument();
     finish?.();
     expect(await screen.findByText(msg('MSG_NEW_KG_4'))).toBeInTheDocument();
-  });
+    emptyView.unmount();
 
-  it('AC-010.8 shows MSG06 with Try again when the list fails to load and retries with the same filters (Edge 35)', async () => {
-    const user = userEvent.setup();
-    const requestUrls: string[] = [];
-    let fails = true;
-    server.use(
-      http.get('*/api/v1/knowledge-gaps', ({ request }) => {
-        requestUrls.push(request.url);
-        return fails ? problem(500, 'MSG06') : undefined;
-      }),
-    );
-
+    mode = 'fails';
+    requestUrls.length = 0;
     renderApp('/knowledge-gaps?status=CLOSED', { role: 'KNOWLEDGE_MANAGER' });
     const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
     expect(alert).toHaveTextContent(msg('MSG06'));
 
-    fails = false;
+    mode = 'ok';
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(
       await screen.findByRole('link', { name: 'VPN drops every hour on home network' }),
@@ -473,30 +454,20 @@ describe('KnowledgeGapsPage', () => {
     expect(requestUrls[0]).toBe(requestUrls[1]);
   });
 
-  it('AC-010.8 surfaces a Departments lookup failure with MSG06 and retry', async () => {
-    const user = userEvent.setup();
-    let fails = true;
-    server.use(
-      http.get('*/api/v1/knowledge-gaps/departments', () =>
-        fails ? problem(500, 'MSG06') : undefined,
-      ),
-    );
-
-    renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
-    const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
-    expect(alert).toHaveTextContent(msg('MSG06'));
-    expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled();
-
-    fails = false;
-    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Department' })).toBeEnabled());
-  });
-
-  it('AC-010.9 renders topic titles strictly as text, never as HTML (Edge 29)', async () => {
+  it('AC-010.9 AC-010.2 renders topic titles strictly as text, never as HTML, and shows a due date with a time and a missing last signal', async () => {
     const htmlTitle = '<script>alert(1)</script><img src=x onerror=alert(1)>';
     const base = seedKnowledgeGaps()[0];
     if (!base) throw new Error('Missing seeded Knowledge gap');
-    setKnowledgeGaps([{ ...base, title: htmlTitle }]);
+    setKnowledgeGaps([
+      { ...base, title: htmlTitle },
+      {
+        ...makeOpenGap(1),
+        dueDate: '2026-12-20T10:00:00Z',
+        overdue: false,
+        lastSignalAt: '',
+        signalCountLast30Days: 0,
+      },
+    ]);
 
     renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
     const link = await screen.findByRole('link', { name: htmlTitle }, { timeout: 5000 });
@@ -504,14 +475,10 @@ describe('KnowledgeGapsPage', () => {
     expect(link.firstChild?.nodeType).toBe(Node.TEXT_NODE);
     expect(link.firstChild?.textContent).toBe(htmlTitle);
     expect(document.querySelector('script, img[src="x"]')).toBeNull();
-  });
 
-  it.each(['ADMIN', 'EMPLOYEE'] as const)(
-    'AC-010.2 denies %s access to /knowledge-gaps with MSG08',
-    async (role) => {
-      renderApp('/knowledge-gaps', { role });
-      expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
-      expect(screen.queryByRole('table', { name: 'Knowledge gaps' })).not.toBeInTheDocument();
-    },
-  );
+    const plainRow = screen.getByRole('link', { name: 'Knowledge gap topic 01' }).closest('tr');
+    if (!plainRow) throw new Error('Expected the plain topic row');
+    expect(plainRow).toHaveTextContent(formatDate('2026-12-20T10:00:00Z'));
+    expect(plainRow).toHaveTextContent('—');
+  });
 });

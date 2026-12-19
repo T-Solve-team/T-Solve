@@ -154,8 +154,8 @@ class CatalogWorkerTenantServiceTest {
 
     @Test
     @DisplayName(
-            "edge 82 a bound Suspended Workspace gives an empty enqueueWorkspaceId on any thread and never the single Active one")
-    void boundSuspendedIsEmptyOnAnyThread_edge82() {
+            "edge 82 a bound Suspended or unknown Workspace gives an empty enqueueWorkspaceId on any thread and never the single Active one")
+    void boundSuspendedOrUnknownIsEmptyOnAnyThread_edge82() {
         when(catalog.findActive()).thenReturn(List.of(summary(A, WorkspaceStatus.ACTIVE)));
         AtomicReference<Optional<UUID>> plain = new AtomicReference<>();
         holder.runIn(S, () -> plain.set(service.enqueueWorkspaceId()));
@@ -165,13 +165,9 @@ class CatalogWorkerTenantServiceTest {
         AtomicReference<Optional<UUID>> request = new AtomicReference<>();
         holder.runIn(S, () -> request.set(service.enqueueWorkspaceId()));
         assertThat(request.get()).as("request thread").isEmpty();
-    }
+        RequestContextHolder.resetRequestAttributes();
 
-    @Test
-    @DisplayName(
-            "edge 82 a bound Workspace the catalog does not know gives an empty enqueueWorkspaceId, never the single Active one")
-    void boundUnknownIsEmpty_edge82() {
-        when(catalog.findActive()).thenReturn(List.of(summary(A, WorkspaceStatus.ACTIVE)));
+        // A bound Workspace the catalog does not know (a row removed between bind and enqueue) is empty too.
         var unknownBoundService = new CatalogWorkerTenantService(catalog, anyIdHolder);
         AtomicReference<Optional<UUID>> chosen = new AtomicReference<>();
 
@@ -181,18 +177,14 @@ class CatalogWorkerTenantServiceTest {
     }
 
     @Test
-    @DisplayName("BUG-164 with nothing bound enqueueWorkspaceId is the single Active Workspace and binds nothing")
-    void unboundSingleActive_BUG_164() {
+    @DisplayName(
+            "BUG-164 with nothing bound enqueueWorkspaceId is the single Active Workspace and binds nothing; with none or two it is empty and never guesses")
+    void unboundEnqueueWorkspaceIsOnlyTheSingleActive_BUG_164() {
         when(catalog.findActive()).thenReturn(List.of(summary(A, WorkspaceStatus.ACTIVE)));
 
         assertThat(service.enqueueWorkspaceId()).contains(A);
         assertThat(service.currentWorkspaceId()).isEmpty();
-    }
 
-    @Test
-    @DisplayName(
-            "BUG-164 with nothing bound and no Active Workspace, or two, enqueueWorkspaceId is empty and never guesses")
-    void unboundNoneOrSeveralIsEmpty_BUG_164() {
         when(catalog.findActive()).thenReturn(List.of());
         assertThat(service.enqueueWorkspaceId()).as("none Active").isEmpty();
 

@@ -249,9 +249,16 @@ jobs:
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 check config /m/prometheus.yml
           docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 test rules /m/rules/infra-test.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 test rules /m/rules/tenant-test.yml
 
       - name: Monitoring config checks
         run: bash infra/tests/monitoring-config.test.sh
+
+      - name: Grafana dashboard checks
+        run: bash infra/tests/grafana-dashboard.test.sh
+
+      - name: Grafana sign-in checks
+        run: bash infra/tests/grafana-sso.test.sh
 
       - name: Data plane compose and file checks
         run: bash infra/tests/data-plane.test.sh --static

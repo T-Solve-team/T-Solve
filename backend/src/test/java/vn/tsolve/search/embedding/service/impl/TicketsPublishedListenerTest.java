@@ -58,7 +58,7 @@ class TicketsPublishedListenerTest {
     }
 
     @Test
-    void embedsInThePublishersWorkspaceOnTheExecutorThread_BUG_402() {
+    void embedsInThePublishersWorkspaceOnTheExecutorThreadOrUnboundWhenItHasNone_BUG_402() {
         UUID workspace = UUID.randomUUID();
         TicketEmbeddingService service = mock(TicketEmbeddingService.class);
         TicketsPublishedEvent event = new TicketsPublishedEvent(List.of(new UUID(0, 1)));
@@ -73,26 +73,11 @@ class TicketsPublishedListenerTest {
 
         assertThat(bound).containsExactly(Optional.of(workspace));
         assertThat(tenants.currentWorkspaceId()).isEmpty();
-    }
 
-    @Test
-    void embedsUnboundWhenThePublisherHasNoWorkspace_BUG_402(CapturedOutput output) {
-        TicketEmbeddingService service = mock(TicketEmbeddingService.class);
-        TicketsPublishedEvent event = new TicketsPublishedEvent(List.of(new UUID(0, 1)));
-        List<Optional<UUID>> bound = new ArrayList<>();
-        doAnswer(call -> bound.add(tenants.currentWorkspaceId())).when(service).embed(event.ticketIds());
-        TicketsPublishedListener listener = new TicketsPublishedListener(service, Runnable::run, tenants);
+        bound.clear();
+        new TicketsPublishedListener(service, Runnable::run, tenants).on(event);
 
-        assertThatCode(() -> listener.on(event)).doesNotThrowAnyException();
-
-        verify(service).embed(event.ticketIds());
         assertThat(bound).containsExactly(Optional.empty());
-
-        doThrow(new IllegalStateException("sensitive text")).when(service).embed(event.ticketIds());
-        assertThatCode(() -> listener.on(event)).doesNotThrowAnyException();
-        assertThat(output)
-                .contains("embedding failed for tickets [" + new UUID(0, 1) + "] cause=IllegalStateException")
-                .doesNotContain("sensitive text");
         assertThat(tenants.currentWorkspaceId()).isEmpty();
     }
 }

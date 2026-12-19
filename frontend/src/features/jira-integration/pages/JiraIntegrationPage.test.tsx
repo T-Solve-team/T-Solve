@@ -4,19 +4,26 @@ import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import { MOCK_USERS } from '@/mocks/session';
 import type { CurrentUser } from '@/shared/api';
-import { getListProjectsMockHandler } from '@/shared/api/generated/projects/projects.msw';
+import { getListMyProjectsMockHandler } from '@/shared/api/generated/projects/projects.msw';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
+import { paths } from '@/shared/routing';
 import { renderApp } from '@/test/render';
-import { MOCK_PROJECT_IDS } from '../mocks/handlers';
+import { ITNET_ID, ITSUP_ID, WAIT_ID } from '../mocks/data';
 
-const HEADINGS = ['No.', 'Jira project key', 'Project Manager', 'Members', 'Status'];
+const MY_PROJECT_HEADINGS = [
+  'No.',
+  'Jira project key',
+  'Department',
+  'Project Managers',
+  'Resolvers',
+  'State',
+];
 
-/** Counts every `GET /api/v1/projects` the app sends during one test. */
-function countListRequests() {
+function countRequests(pathname: string) {
   const seen = { count: 0 };
   const onStart = ({ request }: { request: Request }) => {
-    if (request.method === 'GET' && new URL(request.url).pathname === '/api/v1/projects') {
+    if (request.method === 'GET' && new URL(request.url).pathname === pathname) {
       seen.count += 1;
     }
   };
@@ -34,157 +41,127 @@ async function findRow(key: string) {
   return screen.findByRole('row', { name: new RegExp(`\\b${key}\\b`) }, { timeout: 5000 });
 }
 
-describe('JiraIntegrationPage', () => {
+describe('JiraIntegrationPage (My Projects)', () => {
   beforeAll(async () => {
-    // Load the lazy page once, so the first test's wait covers only the render (guideline 10 §6).
     await import('./JiraIntegrationPage');
   });
+
   afterEach(() => {
     server.events.removeAllListeners();
   });
 
-  it('AC-008.1 AC-008.2 AC-008.3 AC-008.5 AC-008.9 AC-008.11 shows an Admin who is also Project Manager the read-only Department and the table, own keys as links', async () => {
+  it('AC-017.3 shows the My Projects table with exact columns and links for a Project Manager', async () => {
+    const myRequests = countRequests('/api/v1/projects');
+    const siteRequests = countRequests('/api/v1/projects/site');
+    renderApp(paths.jiraIntegration, { role: 'PROJECT_MANAGER' });
+
+    const itnet = await findRow('ITNET');
+    expect(myRequests.count).toBe(1);
+    expect(siteRequests.count).toBe(0);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(
+      MY_PROJECT_HEADINGS,
+    );
+
+    expect(cellsOf(itnet)).toEqual(['1', 'ITNET', 'IT', 'Đỗ Minh Quân', '0', 'Removed']);
+    expect(within(itnet).getByRole('link', { name: 'ITNET' })).toHaveAttribute(
+      'href',
+      paths.projectDetail(ITNET_ID),
+    );
+
+    const itsup = await findRow('ITSUP');
+    expect(cellsOf(itsup)).toEqual(['2', 'ITSUP', 'IT', 'Đỗ Minh Quân', '1', 'Active']);
+    expect(within(itsup).getByRole('link', { name: 'ITSUP' })).toHaveAttribute(
+      'href',
+      paths.projectDetail(ITSUP_ID),
+    );
+  });
+
+  it('AC-017.3 AC-015.6 shows multiple Project Managers, nullable Department and Waiting to complete reason', async () => {
+    server.use(
+      getListMyProjectsMockHandler([
+        {
+          projectId: WAIT_ID,
+          jiraProjectKey: 'WAIT',
+          departmentName: null,
+          projectManagers: ['Đỗ Minh Quân', 'Võ Thanh Tâm'],
+          resolverCount: 3,
+          status: 'ACTIVE',
+          state: 'WAITING_TO_COMPLETE',
+          waitingReason: {
+            code: 'PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS',
+            people: [
+              { fullName: 'Đỗ Minh Quân', departmentName: 'IT' },
+              { fullName: 'Võ Thanh Tâm', departmentName: 'HR' },
+            ],
+          },
+        },
+      ]),
+    );
+    renderApp(paths.jiraIntegration, { role: 'PROJECT_MANAGER' });
+
+    const waitRow = await findRow('WAIT');
+    const cells = cellsOf(waitRow);
+    expect(cells.slice(0, 5)).toEqual(['1', 'WAIT', '', 'Đỗ Minh Quân, Võ Thanh Tâm', '3']);
+    expect(within(waitRow).getByText('Waiting to complete')).toBeInTheDocument();
+    const reasonText = msg('MSG_NEW_PI_9', { people: 'Đỗ Minh Quân (IT), Võ Thanh Tâm (HR)' });
+    expect(within(waitRow).getByText(reasonText)).toBeInTheDocument();
+  });
+
+  it('AC-017.3 shows loading state, empty MSG04, and error MSG06 with working Try again', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = { value: false };
+    server.use(
+      http.get(
+        '*/api/v1/projects',
+        async () => {
+          started.value = true;
+          await held;
+          return problem(500, 'MSG06');
+        },
+        { once: true },
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(paths.jiraIntegration, { role: 'PROJECT_MANAGER' });
+
+    await waitFor(() => expect(started.value).toBe(true), { timeout: 5000 });
+    expect(screen.getByText('Loading ...')).toBeInTheDocument();
+    release();
+
+    const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(alert).toHaveTextContent(msg('MSG06'));
+
+    server.use(getListMyProjectsMockHandler([]));
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'No.' })).not.toBeInTheDocument();
+  });
+
+  it('AC-017.4 loads the Admin site list instead of My Projects for a user who is both Admin and PM', async () => {
     const adminPm: CurrentUser = {
       ...MOCK_USERS.pm,
       roles: ['EMPLOYEE', 'ADMIN', 'PROJECT_MANAGER'],
     };
     server.use(http.get('*/api/v1/me', () => HttpResponse.json(adminPm)));
-    const requests = countListRequests();
-    renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
+    const myRequests = countRequests('/api/v1/projects');
+    const siteRequests = countRequests('/api/v1/projects/site');
 
-    const oldRow = await findRow('OLD');
-    const department = screen.getByLabelText('Department');
-    expect(department).toHaveValue('IT Operations');
-    expect(department).toHaveAttribute('readonly');
-    expect(requests.count).toBe(1);
-
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(HEADINGS);
-    const rows = screen.getAllByRole('row').slice(1);
-    expect(rows.map((row) => cellsOf(row)[1])).toEqual(['OLD', 'OPS']);
-    expect(cellsOf(oldRow)).toEqual(['1', 'OLD', 'Đỗ Minh Quân', '2', 'Removed']);
-    const opsRow = await findRow('OPS');
-    expect(cellsOf(opsRow)).toEqual(['2', 'OPS', 'Đỗ Minh Quân', '3', 'Active']);
-    expect(within(opsRow).getByRole('link', { name: 'OPS' })).toHaveAttribute(
-      'href',
-      '/jira-integration/projects/' + MOCK_PROJECT_IDS.OPS,
-    );
-    expect(screen.queryByRole('row', { name: /\bSUP\b/ })).not.toBeInTheDocument();
+    renderApp(paths.jiraIntegration, { role: 'ADMIN' });
+    await findRow('ITSUP');
+    expect(siteRequests.count).toBe(1);
+    expect(myRequests.count).toBe(0);
   });
 
-  it('AC-008.2 AC-008.4 AC-008.11 keeps the returned order, shows MSG54 without a Project Manager and plain keys of others', async () => {
-    server.use(
-      getListProjectsMockHandler({
-        department: { departmentId: '00000000-0000-4000-8000-0000000003d1', name: 'IT Operations' },
-        projects: [
-          {
-            projectId: MOCK_PROJECT_IDS.OPS,
-            jiraProjectKey: 'ZED',
-            projectManager: {
-              userId: MOCK_USERS.admin.user.id,
-              fullName: MOCK_USERS.admin.user.fullName,
-            },
-            memberCount: 1,
-            status: 'ACTIVE',
-          },
-          {
-            projectId: MOCK_PROJECT_IDS.OLD,
-            jiraProjectKey: 'ABC',
-            projectManager: null,
-            memberCount: 0,
-            status: 'ACTIVE',
-          },
-        ],
-      }),
-    );
-    renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
+  it('AC-017.3 denies an Employee without calling either Projects endpoint', async () => {
+    const myRequests = countRequests('/api/v1/projects');
+    const siteRequests = countRequests('/api/v1/projects/site');
+    renderApp(paths.jiraIntegration, { role: 'EMPLOYEE' });
 
-    const abc = await findRow('ABC');
-    const rows = screen.getAllByRole('row').slice(1);
-    expect(rows.map((r) => cellsOf(r).slice(0, 2))).toEqual([
-      ['1', 'ZED'],
-      ['2', 'ABC'],
-    ]);
-    expect(cellsOf(abc)).toEqual(['2', 'ABC', msg('MSG54'), '0', 'Active']);
-    expect(screen.queryAllByRole('link', { name: /ZED|ABC/ })).toHaveLength(0);
-  });
-
-  it('AC-008.6 shows the loading state in place of the table while the first request runs', async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const request = { started: false };
-    server.use(
-      http.get(
-        '*/api/v1/projects',
-        async () => {
-          request.started = true;
-          await held;
-          return undefined; // fall through to the feature's handler
-        },
-        { once: true },
-      ),
-    );
-    renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
-
-    // Only once the page's own request is held, so the route's loading view cannot pass the check.
-    await waitFor(() => expect(request.started).toBe(true), { timeout: 5000 });
-    expect(screen.getByText('Loading ...')).toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'No.' })).not.toBeInTheDocument();
-    release();
-    expect(await findRow('OPS')).toBeInTheDocument();
-    expect(screen.queryByText('Loading ...')).not.toBeInTheDocument();
-  });
-
-  it('AC-008.7 shows the returned message with its params and retries the request', async () => {
-    const requests = countListRequests();
-    // Any coded answer is shown as returned; MSG48 is used here because it carries params.
-    server.use(
-      http.get(
-        '*/api/v1/projects',
-        () => problem(409, 'MSG48', { params: { tracker_name: 'Jira' } }),
-        {
-          once: true,
-        },
-      ),
-    );
-    const user = userEvent.setup();
-    renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
-
-    const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
-    expect(alert).toHaveTextContent(msg('MSG48', { tracker_name: 'Jira' }));
-    expect(screen.queryByRole('columnheader', { name: 'No.' })).not.toBeInTheDocument();
-
-    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
-    expect(await findRow('OPS')).toBeInTheDocument();
-    expect(requests.count).toBe(2);
-  });
-
-  it('AC-008.8 shows MSG04 in place of the table when the Department has no Projects', async () => {
-    server.use(
-      getListProjectsMockHandler({
-        department: { departmentId: '00000000-0000-4000-8000-0000000003d1', name: 'IT Operations' },
-        projects: [],
-      }),
-    );
-    renderApp('/jira-integration', { role: 'PROJECT_MANAGER' });
-
-    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByLabelText('Department')).toHaveValue('IT Operations');
-    expect(screen.queryByRole('columnheader', { name: 'No.' })).not.toBeInTheDocument();
-  });
-
-  // fe-foundation AC-005.1 (KAN-491): 3.1 is for Project Managers only, so the route guard answers both.
-  it('AC-008.9 AC-008.10 shows MSG08 without a Projects request to an Admin without the Project Manager role and to an Employee', async () => {
-    const requests = countListRequests();
-    const admin = renderApp('/jira-integration', { role: 'ADMIN' });
     expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add project' })).not.toBeInTheDocument();
-    admin.unmount();
-
-    renderApp('/jira-integration', { role: 'EMPLOYEE' });
-    expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.queryByLabelText('Department')).not.toBeInTheDocument();
-    expect(requests.count).toBe(0);
+    expect(myRequests.count).toBe(0);
+    expect(siteRequests.count).toBe(0);
   });
 });

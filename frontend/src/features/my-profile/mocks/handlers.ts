@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse, type HttpHandler } from 'msw';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
-import { getDevSite, getDevUser } from '@/shared/auth';
+import { getDevUser } from '@/shared/auth';
 import { getMe, TicketStatus } from '@/shared/api';
 import { UUID } from '../hooks/useSolutionFilters';
 import { canSeeMySolutions } from '../lib/canSeeMySolutions';
@@ -21,8 +21,6 @@ export const handlers: HttpHandler[] = [
   // The Spaces of the signed-in user only; userId / workspaceId query parameters are ignored (AC-003.4).
   http.get('*/api/v1/me/spaces', async () => {
     await delay(MOCK_DELAY_MS);
-    const site = getDevSite();
-    if (site) return site === 'unknown-site' ? problem(404, 'MSG119') : problem(403, 'MSG120');
     const user = getDevUser();
     if (!user) return problem(401, 'MSG07');
     return HttpResponse.json(
@@ -36,12 +34,11 @@ export const handlers: HttpHandler[] = [
     if (!user) return problem(401, 'MSG07');
     if (!canSeeMySolutions(roles)) return problem(403, 'MSG08');
     const all = MY_SOLUTIONS[user] ?? [];
-    const counts: Record<string, number> = Object.fromEntries(SUMMARY_STATUSES.map((s) => [s, 0]));
-    const byId = new Map<string, string>();
-    for (const r of all) {
-      if (r.status in counts) counts[r.status] = (counts[r.status] ?? 0) + 1;
-      byId.set(r.projectId, r.projectName);
-    }
+    // DRAFT and NEEDS_UPDATE are in no counter.
+    const counts = Object.fromEntries(
+      SUMMARY_STATUSES.map((s) => [s, all.filter((r) => r.status === s).length]),
+    );
+    const byId = new Map(all.map((r) => [r.projectId, r.projectName] as const));
     const projects = [...byId]
       .map(([projectId, name]) => ({ projectId, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'vi'));

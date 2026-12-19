@@ -15,4 +15,7 @@ public interface WorkspaceProvisioning {
 
     /** Suspended to Active (AC-013.8); refuses an unknown site or one already Active with a rule on {@code siteName}. */
     void reactivate(String siteName);
+
+    /** Queues the first Admin's invitation again (AC-013.27, AC-013.28). */
+    void resendFirstAdminInvitation(String siteName);
 }

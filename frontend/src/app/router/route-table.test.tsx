@@ -22,8 +22,9 @@ const SCREENS: readonly Row[] = [
   ['1.3.2', 'User Detail', '/users/:userId', ['ADMIN']],
   ['2.1', 'Workspace Setup', '/workspace-setup', ['ADMIN']],
   ['2.2', 'Workspace Settings', '/workspace-settings', ['ADMIN']],
-  ['3.1', 'Jira Integration', '/jira-integration', ['PROJECT_MANAGER']],
-  ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['PROJECT_MANAGER']],
+  // project-integration STORY-013, STORY-001 (Admin sees the site table and Project Detail), Task 23/24.
+  ['3.1', 'Jira Integration', '/jira-integration', ['ADMIN', 'PROJECT_MANAGER']],
+  ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['ADMIN', 'PROJECT_MANAGER']],
   ['5.1', 'Import Tickets', '/import', ['PROJECT_MANAGER']],
   ['5.2', 'Import Preview', '/import/preview', ['PROJECT_MANAGER']],
   ['5.4', 'Import History', '/import/history', ['PROJECT_MANAGER']],
