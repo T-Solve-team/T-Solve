@@ -7164,6 +7164,9 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ReviewEvidence' }
         lastReviewComment: { type: [string, 'null'] }
+        lastReviewerName:
+          type: [string, 'null']
+          description: Full name (else email) of the Project Manager whose newest Reject or Request Changes gave lastReviewComment; null when lastReviewComment is null (ticket-repository AC-013.18).
         useCount:
           type: integer
           format: int64

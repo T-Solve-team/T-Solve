@@ -1,4 +1,7 @@
-/** Draft editor for Update Solution (STORY-013, AC-013.13, AC-013.14, T8). */
+/**
+ * Draft editor for Update Solution (STORY-013, AC-013.13, AC-013.14, T8); also opens a new version sent back by
+ * Request Changes, with MSG64 and without Abandon (AC-013.18, AC-013.19, D58).
+ */
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, DatePicker, Flex, Form, Input, Typography, type FormInstance } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -31,6 +34,7 @@ import {
   SectionCard,
   StatusTag,
 } from '@/shared/ui';
+import { changesRequestedText, isSentBackVersion } from '../sent-back-version';
 import styles from './TicketDraftEditorPage.module.css';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -127,7 +131,7 @@ export function TicketDraftEditorPage() {
   if (detail.isPending || !detail.data) {
     return <LoadingState />;
   }
-  if (detail.data.status !== 'DRAFT') {
+  if (detail.data.status !== 'DRAFT' && !isSentBackVersion(detail.data)) {
     return <Navigate to={paths.ticketDetail(detail.data.ticketId)} replace />;
   }
 
@@ -149,6 +153,8 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
     mutation: { meta: { handlesOwnErrors: true } },
   });
   const isBusy = save.isPending || submit.isPending || abandon.isPending;
+  const isSentBack = isSentBackVersion(ticket);
+  const sentBackText = isSentBack ? changesRequestedText(ticket) : null;
   const isReadOnly = Boolean(
     ticket.authorId && session?.user.id && ticket.authorId !== session.user.id,
   );
@@ -178,7 +184,12 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
   async function handleSave() {
     if (isSending.current || isReadOnly) return;
     try {
-      await form.validateFields(['title', 'description']);
+      // Outside Draft the schema keeps both required sections, so a sent-back version checks them on Save (AC-013.5).
+      await form.validateFields(
+        isSentBack
+          ? ['title', 'description', 'rootCause', 'resolutionSteps']
+          : ['title', 'description'],
+      );
     } catch {
       return;
     }
@@ -332,6 +343,9 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
               <FormField<DraftValues> name="resolvedDate" label="Resolved date">
                 <DatePicker format={DATE_FORMAT} disabled={isReadOnly} disabledDate={isFuture} />
               </FormField>
+              {sentBackText && (
+                <Alert className={styles.sentBack} type="warning" showIcon title={sentBackText} />
+              )}
               {SOLUTION_SECTIONS.map(([label, field, required]) => (
                 <FormField<DraftValues>
                   key={field}
@@ -358,9 +372,11 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
                 >
                   Submit
                 </Button>
-                <Button danger disabled={isBusy} onClick={() => setIsAbandoning(true)}>
-                  Abandon
-                </Button>
+                {!isSentBack && (
+                  <Button danger disabled={isBusy} onClick={() => setIsAbandoning(true)}>
+                    Abandon
+                  </Button>
+                )}
               </Flex>
             </AppForm>
           </Flex>
