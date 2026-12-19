@@ -1184,8 +1184,8 @@
     }
   },
   "tracker": {
-    "specHash": "b0faed130b17d90d0de5e0b0f0772e8eb88057a9f8986edd45c669837def4c79",
-    "approvedAt": "2026-12-14T00:10:35.031Z",
+    "specHash": "e17508db7eee7df46a32176ce6830a860640ae16c69ae87cee16ca71ecf8f9a2",
+    "approvedAt": "2026-12-19T03:56:37.326Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1214,7 +1214,10 @@
       "AC-010.1": "(replaced 2026-12-05 by STORY-017, the answer page): WHILE the issue's suggestion result has a suggested solution (the MSG80 comment) and no reporter answer, and the principal is the issue's reporter, THE tracker SHALL include the MSG81 question in the panel data, even if the principal is not linked to a T-Solve user.",
       "AC-010.2": "(replaced 2026-12-05 by STORY-017): WHEN the reporter answers Yes or No, THE tracker SHALL store the answer and its time in the issue's suggestion result and return MSG82 for Yes or MSG83 for No.",
       "AC-010.3": "IF the principal is not the issue's reporter, THEN THE tracker SHALL respond 403 with MSG08 and not record an answer.",
-      "AC-010.4": "IF the issue has no suggestion result with a suggested solution, or it was already answered, THEN THE tracker SHALL respond 409 with MSG06 and not record an answer.",
+      "AC-010.4": "IF the issue has no suggestion result with a suggested solution, or it was already answered (in the Issue Panel or on the answer page), THEN THE tracker SHALL respond 409 with MSG06 and not record an answer.",
+      "AC-010.5": "WHILE the issue's suggestion result has a posted Automatic comment and no Reporter answer, and the principal is the issue's Reporter, THE tracker SHALL include the MSG81 question with the answers Solved and Not solved in the panel data, even if the principal is not linked to a T-Solve user.",
+      "AC-010.6": "WHEN the Reporter answers Solved in the Issue Panel, THE tracker SHALL do what AC-017.1 does for a valid SOLVED token (AC-017.6 when the transition to Done fails) and return MSG82.",
+      "AC-010.7": "WHEN the Reporter answers Not solved in the Issue Panel, THE tracker SHALL do what AC-017.2 does for a valid NOT_SOLVED token and return MSG83.",
       "AC-011.1": "WHEN the tracker stores a new suggestion result (AC-003.1), THE tracker SHALL store the issue's summary and description as plain text in it, enqueue exactly one suggestion job that carries only a reference to that suggestion result, after the row is committed, and respond 202 without waiting for the job.",
       "AC-011.2": "IF the event is for an issue already recorded (AC-003.4) or for a project that is not an ACTIVE Project's (AC-003.8), THEN THE tracker SHALL enqueue no suggestion job.",
       "AC-011.3": "WHEN a suggestion job runs, THE tracker SHALL ask search for a suggestion with the job's Project, summary and description.",
