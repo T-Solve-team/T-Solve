@@ -9,10 +9,15 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +65,14 @@ public class JiraClient implements TicketTrackerClient {
             "/rest/api/3/issue/{issueKey}/changelog?startAt={startAt}&maxResults=" + COUNTDOWN_PAGE_SIZE;
     private static final String ISSUE_PROPERTY = "/rest/api/3/issue/{issueKey}/properties/{propertyKey}";
     private static final String ISSUE_TRANSITIONS = "/rest/api/3/issue/{issueKey}/transitions";
+    private static final String SEARCH_JQL = "/rest/api/3/search/jql";
+    private static final int MAX_ASSIGNEE_KEYS = 20;
+    private static final int OPEN_ISSUE_PAGE_SIZE = 100;
+    private static final int MAX_OPEN_ISSUE_PAGES = 5;
+    // Only these shapes are put into a JQL string literal, so a value can never close the quote (AC-023.2).
+    private static final Pattern ISSUE_KEY = Pattern.compile("[A-Z][A-Z0-9_]*-[0-9]+");
+    private static final Pattern PROJECT_KEY = Pattern.compile("[A-Z][A-Z0-9_]*");
+    private static final Pattern ACCOUNT_ID = Pattern.compile("[A-Za-z0-9:_-]+");
     // Jira Cloud timestamps use +0000/+0700 without a colon as well as ISO offsets (+07:00, Z).
     private static final DateTimeFormatter JIRA_TIMESTAMP = new DateTimeFormatterBuilder()
             .append(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
@@ -388,6 +401,95 @@ public class JiraClient implements TicketTrackerClient {
                 .body(body)
                 .retrieve()
                 .toBodilessEntity());
+    }
+
+    @Override
+    public Map<String, String> assignees(JiraAccount account, Collection<String> issueKeys) {
+        List<String> keys =
+                matching(issueKeys, ISSUE_KEY).stream().limit(MAX_ASSIGNEE_KEYS).toList();
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        JsonNode page = searchPage(http(account), "key in (" + quotedList(keys) + ")", keys.size(), null);
+        Map<String, String> assignees = new LinkedHashMap<>();
+        for (JsonNode issue : items(page, "issues")) {
+            String key = optionalText(issue.path("key"));
+            String accountId =
+                    optionalText(issue.path("fields").path("assignee").path("accountId"));
+            if (key != null && accountId != null) {
+                assignees.put(key, accountId);
+            }
+        }
+        return assignees;
+    }
+
+    @Override
+    public Map<String, Integer> openIssueCounts(JiraAccount account, String projectKey, Collection<String> accountIds) {
+        List<String> ids = matching(accountIds, ACCOUNT_ID);
+        if (ids.isEmpty()
+                || projectKey == null
+                || !PROJECT_KEY.matcher(projectKey).matches()) {
+            return Map.of();
+        }
+        String jql =
+                "project = \"" + projectKey + "\" AND assignee in (" + quotedList(ids) + ") AND statusCategory != Done";
+        RestClient http = http(account);
+        Map<String, Integer> counts = new HashMap<>();
+        String pageToken = null;
+        // ponytail: counts stop at 5 pages (500 issues); enough to rank Resolvers by load.
+        for (int pageIndex = 0; pageIndex < MAX_OPEN_ISSUE_PAGES; pageIndex++) {
+            JsonNode page = searchPage(http, jql, OPEN_ISSUE_PAGE_SIZE, pageToken);
+            for (JsonNode issue : items(page, "issues")) {
+                String accountId =
+                        optionalText(issue.path("fields").path("assignee").path("accountId"));
+                if (accountId != null) {
+                    counts.merge(accountId, 1, Integer::sum);
+                }
+            }
+            pageToken = optionalText(page.path("nextPageToken"));
+            if (page.path("isLast").asBoolean(true) || pageToken == null) {
+                break;
+            }
+        }
+        return counts;
+    }
+
+    private JsonNode searchPage(RestClient http, String jql, int maxResults, String nextPageToken) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("jql", jql);
+        body.put("fields", List.of("assignee"));
+        body.put("maxResults", maxResults);
+        if (nextPageToken != null) {
+            body.put("nextPageToken", nextPageToken);
+        }
+        JsonNode page = call(() -> http.post()
+                .uri(SEARCH_JQL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class));
+        if (page == null) {
+            throw new JiraUnavailableException(0);
+        }
+        return page;
+    }
+
+    private static List<String> matching(Collection<String> values, Pattern pattern) {
+        if (values == null) {
+            return List.of();
+        }
+        Set<String> kept = new LinkedHashSet<>();
+        for (String value : values) {
+            if (value != null && pattern.matcher(value).matches()) {
+                kept.add(value);
+            }
+        }
+        return List.copyOf(kept);
+    }
+
+    private static String quotedList(List<String> values) {
+        return String.join(
+                ", ", values.stream().map(value -> "\"" + value + "\"").toList());
     }
 
     @Override
