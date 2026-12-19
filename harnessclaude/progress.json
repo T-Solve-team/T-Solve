@@ -712,8 +712,8 @@
       }
     },
     "ai": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "ollama-clients": "passing",
         "solution-draft": "passing",
@@ -725,9 +725,10 @@
         "sensitive-data-scan": "passing",
         "batch-ai-fill": "passing",
         "ai-calls-counter": "passing",
-        "batch-permit-wait": "passing"
+        "batch-permit-wait": "passing",
+        "batch-slot-limit": "in-progress"
       },
-      "lastUpdated": "2026-12-17T17:39:31.861Z",
+      "lastUpdated": "2026-12-19T06:31:20.754Z",
       "branch": "feat/ai",
       "repos": [
         "default"

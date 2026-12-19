@@ -1444,8 +1444,8 @@
     }
   },
   "ai": {
-    "specHash": "d5342a18eba045d8725a0623c5482d59b6bff477c57a8b9fa2151dd6869da528",
-    "approvedAt": "2026-12-15T18:40:42.400Z",
+    "specHash": "636a9d611738a08a9018159c1909fa5b67a073dcae3748d0b270a04bc30c1b35",
+    "approvedAt": "2026-12-19T05:53:30.299Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model  and , and SHALL return the text of the answer's message.",
@@ -1499,7 +1499,7 @@
       "AC-009.5": "IF  answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status .",
       "AC-009.6": "IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or .",
       "AC-009.7": "THE  operation SHALL never throw because of an AI failure.",
-      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, for at most  (default 5 min) instead of ; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft and STORY-008 says for a scan."
+      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, for at most  (default 5 min) instead of , and SHALL let at most  − 1 (at least 1) calls of batches hold a slot at a time, so that WHILE  is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft and STORY-008 says for a scan."
     }
   },
   "triage": {
