@@ -278,6 +278,22 @@ export async function getIssuePanel(issueKey) {
   return response.body;
 }
 
+/** The Reporter's answer is single-use. Return the panel message without retrying the POST (AC-016.2, AC-016.3). */
+export async function answerSuggestion(issueKey, answer) {
+  try {
+    const response = await call({
+      path: `${JIRA_APP}/issues/${encodeURIComponent(issueKey)}/suggestion-answer`,
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: { answer },
+    });
+    const code = response.body?.code;
+    return code === 'MSG82' || code === 'MSG83' ? code : 'MSG06';
+  } catch (failure) {
+    return failure.code === 'MSG08' ? 'MSG08' : 'MSG06';
+  }
+}
+
 /** A Project Manager's change request on the viewer's ticket as `{code, params}` (MSG64), or null (AC-008.7). */
 export async function getReviewFeedback(issueKey) {
   const response = await call({

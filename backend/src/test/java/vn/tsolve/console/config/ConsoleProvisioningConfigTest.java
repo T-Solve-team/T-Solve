@@ -62,8 +62,8 @@ class ConsoleProvisioningConfigTest {
     }
 
     @Test
-    @DisplayName("BUG-519 configured Registry in dev starts and keeps Workspace reads available without routing")
-    void startsWithWorkspaceReadsInDevWithoutTenantRouting_BUG_519() {
+    @DisplayName("BUG-524 configured Registry in dev starts and keeps Workspace reads available without routing")
+    void startsWithWorkspaceReadsInDevWithoutTenantRouting_BUG_524() {
         WorkspaceLoadService reads = mock(WorkspaceLoadService.class);
         var workspaceLoad = new WorkspaceLoadList(false, Instant.EPOCH, 30, List.of());
         when(reads.list(List.of(), List.of(), null, null)).thenReturn(workspaceLoad);

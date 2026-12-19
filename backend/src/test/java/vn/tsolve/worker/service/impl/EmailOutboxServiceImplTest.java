@@ -90,6 +90,23 @@ class EmailOutboxServiceImplTest {
     }
 
     @Test
+    void queuesOnlyUnboundPlatformMail_AC_004_13() {
+        var mail = new OutboundEmail("writer@example.test", "Subject", "Text", null);
+        UUID id = service.queuePlatform(mail);
+        verify(repository).insert(id, null, mail, NOW);
+        when(tenants.currentWorkspaceId()).thenReturn(Optional.of(WORKSPACE));
+        assertThatThrownBy(() -> service.queuePlatform(mail)).isInstanceOf(InvalidOutboundEmailException.class);
+        org.mockito.Mockito.verifyNoMoreInteractions(repository);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidMessages")
+    void validatesPlatformMail_AC_004_2_AC_004_13(OutboundEmail email) {
+        assertThatThrownBy(() -> service.queuePlatform(email)).isInstanceOf(InvalidOutboundEmailException.class);
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     @DisplayName("AC-004.2 no Workspace is invalid input")
     void rejectsUnboundWorkspace() {
         when(tenants.currentWorkspaceId()).thenReturn(Optional.empty());

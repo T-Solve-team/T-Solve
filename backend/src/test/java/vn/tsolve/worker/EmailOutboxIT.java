@@ -193,6 +193,17 @@ class EmailOutboxIT {
 
     private final MutableClock clock = new MutableClock();
 
+    @Test
+    void allowsPlatformRowWithoutWorkspace_AC_004_13() throws Exception {
+        var db = jobs();
+        var repository = new EmailOutboxRepository(db);
+        var id = UUID.randomUUID();
+        repository.insert(id, null, new OutboundEmail("writer@example.test", "Subject", "Text", null), NOW);
+        assertThat(new JdbcTemplate(db).queryForMap("select * from email_outbox where email_outbox_id = ?", id))
+                .containsEntry("workspace_id", null)
+                .containsEntry("status", "PENDING");
+    }
+
     private DriverManagerDataSource jobs() throws Exception {
         var database = WorkerJobsDatabase.instance();
         var dataSource =

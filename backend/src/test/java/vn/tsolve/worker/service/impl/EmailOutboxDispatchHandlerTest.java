@@ -103,6 +103,24 @@ class EmailOutboxDispatchHandlerTest {
         handler.run(new EmailOutboxDispatchRequest());
     }
 
+    @Test
+    void retriesPlatformEmailWithoutTenantLookup_AC_004_13() {
+        Row first = new Row(UUID.randomUUID(), null, row(0, NOW, null).email(), 0, NOW, null);
+        due(first);
+        doThrow(new SmtpEmailSender.DeliveryException())
+                .doNothing()
+                .when(sender)
+                .send(first.email());
+        run();
+        verify(repository).reschedule(first.claimed(NOW), NOW.plusSeconds(300));
+        clock.now = NOW.plusSeconds(300);
+        Row retry = new Row(first.id(), null, first.email(), 1, NOW, null);
+        due(retry);
+        run();
+        verify(repository).finish(retry.claimed(clock.now), "SENT", clock.now);
+        verifyNoInteractions(tenants);
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void sendsPastHeldRowsAndCachesEligibility_AC_004_4_BUG_218(boolean throwsLookup) {

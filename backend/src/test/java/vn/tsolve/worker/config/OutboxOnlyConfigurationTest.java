@@ -52,6 +52,19 @@ class OutboxOnlyConfigurationTest {
             .withUserConfiguration(OutboxOnlyConfiguration.class, SkipMigration.class)
             .withBean(ThreadLocalTenantContext.class, () -> holder);
 
+    @Test
+    void queuesUnboundSignupFromWeb_AC_004_13() {
+        staging.withPropertyValues(ENABLED, JOBS, "tsolve.worker.password=p")
+                .withAllowBeanDefinitionOverriding(true)
+                .withBean("emailOutboxRepository", EmailOutboxRepository.class, () -> repository)
+                .run(context -> {
+                    var outbox = context.getBean(EmailOutboxService.class);
+                    UUID id = outbox.queuePlatform(EMAIL);
+                    verify(repository).insert(eq(id), org.mockito.ArgumentMatchers.isNull(), eq(EMAIL), any());
+                    assertThatThrownBy(() -> outbox.queue(EMAIL)).isInstanceOf(NoTenantException.class);
+                });
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void registersNothingWithoutTheOutboxFlagOrWithTheFullWorker_BUG_339(boolean fullWorker) {

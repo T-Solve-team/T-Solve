@@ -11,7 +11,13 @@ import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
-import { ChatbotAnswerOutcome, SolutionFormOrigin, SolutionScope, TicketStatus } from '../model';
+import {
+  AnswerKind,
+  ChatbotAnswerOutcome,
+  SolutionFormOrigin,
+  SolutionScope,
+  TicketStatus,
+} from '../model';
 import type {
   AskLogEntry,
   ChatbotRating,
@@ -32,6 +38,8 @@ import type {
   SolutionSections,
   SubmitSolutionRequest,
   SubmittedTicket,
+  SuggestionAnswerRequest,
+  SuggestionAnswerResponse,
   TicketSolutionCitation,
   WikiDocumentCitation,
 } from '../model';
@@ -329,6 +337,20 @@ export const getGetIssuePanelResponseMock = (
     },
     null,
   ]),
+  suggestionQuestion: faker.helpers.arrayElement([
+    {
+      code: faker.helpers.arrayElement(['MSG81'] as const),
+      answers: faker.helpers.arrayElements(Object.values(AnswerKind)),
+    },
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getAnswerSuggestionResponseMock = (
+  overrideResponse: Partial<Extract<SuggestionAnswerResponse, object>> = {},
+): SuggestionAnswerResponse => ({
+  code: faker.helpers.arrayElement(['MSG82', 'MSG83'] as const),
   ...overrideResponse,
 });
 
@@ -699,6 +721,32 @@ export const getGetIssuePanelMockHandler = (
     options,
   );
 };
+
+export const getAnswerSuggestionMockHandler = (
+  overrideResponse?:
+    | SuggestionAnswerResponse
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }, SuggestionAnswerRequest>>[0],
+      ) => Promise<SuggestionAnswerResponse> | SuggestionAnswerResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ issueKey: string }, SuggestionAnswerRequest>(
+    '*/api/v1/jira-app/issues/:issueKey/suggestion-answer',
+    async (
+      info: Parameters<HttpResponseResolver<{ issueKey: string }, SuggestionAnswerRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getAnswerSuggestionResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getJiraAppMock = () => [
   getGetJiraReviewFeedbackMockHandler(),
   getReceiveIssueCreatedMockHandler(),
@@ -716,4 +764,5 @@ export const getJiraAppMock = () => [
   getLinkAskConversationIssuesMockHandler(),
   getGetIssueAskLogMockHandler(),
   getGetIssuePanelMockHandler(),
+  getAnswerSuggestionMockHandler(),
 ];

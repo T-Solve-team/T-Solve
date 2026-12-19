@@ -343,8 +343,8 @@ class RegistryChangelogIT {
     }
 
     @Test
-    @DisplayName("BUG-518 C005 adds a required integer version with default zero and initializes legacy rows")
-    void initializesRequiredWorkspaceVersion_BUG_518() throws Exception {
+    @DisplayName("BUG-523 C005 adds a required integer version with default zero and initializes legacy rows")
+    void initializesRequiredWorkspaceVersion_BUG_523() throws Exception {
         String url = PostgresTestBase.emptyDatabase("bug518");
         applyUpToC002(url);
         try (Connection connection = registryConnection(url)) {
