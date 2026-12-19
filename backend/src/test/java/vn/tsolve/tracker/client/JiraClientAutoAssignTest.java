@@ -2,6 +2,7 @@ package vn.tsolve.tracker.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -47,7 +48,7 @@ class JiraClientAutoAssignTest {
         jira.expect(ExpectedCount.once(), requestTo(BULK_FETCH_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer secret-token"))
-                .andExpect(jsonPath("$.issueIdsOrKeys").value(List.of("SUP-1", "SUP-2", "SUP-3")))
+                .andExpect(jsonPath("$.issueIdsOrKeys", contains("SUP-1", "SUP-2", "SUP-3")))
                 .andExpect(jsonPath("$.fields[0]").value("assignee"))
                 .andRespond(withSuccess("""
                         {"issues": [
@@ -67,7 +68,7 @@ class JiraClientAutoAssignTest {
     void leavesOutKeysJiraCannotReturn_AC_023_2() {
         jira.expect(ExpectedCount.once(), requestTo(BULK_FETCH_URL))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(jsonPath("$.issueIdsOrKeys").value(List.of("SUP-1", "SUP-2")))
+                .andExpect(jsonPath("$.issueIdsOrKeys", contains("SUP-1", "SUP-2")))
                 .andExpect(jsonPath("$.fields[0]").value("assignee"))
                 .andRespond(withSuccess("""
                         {"issues": [
@@ -87,7 +88,7 @@ class JiraClientAutoAssignTest {
     @Test
     void dropsIssueKeysThatCouldBreakTheQuery_AC_023_2() {
         jira.expect(requestTo(BULK_FETCH_URL))
-                .andExpect(jsonPath("$.issueIdsOrKeys").value(List.of("SUP-1")))
+                .andExpect(jsonPath("$.issueIdsOrKeys", contains("SUP-1")))
                 .andExpect(jsonPath("$.fields[0]").value("assignee"))
                 .andRespond(withSuccess("{\"issues\": [], \"issueErrors\": []}", MediaType.APPLICATION_JSON));
 
