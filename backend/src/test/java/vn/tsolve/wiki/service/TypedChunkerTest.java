@@ -14,6 +14,40 @@ import vn.tsolve.wiki.entity.WikiDocumentType;
 class TypedChunkerTest {
     private final TypedChunker chunker = new TypedChunker(new MarkdownStripper());
 
+    @Test
+    void keepsBoldFact_BUG_370() {
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", """
+                # **Contacts**
+                **Số máy lẻ trực:** 7742
+                * __Main__ or *backup*: `on_call` (~~old~~)
+                * Use _today's_ list and keep snake_case.
+                """)).containsExactly("""
+                        [runbook] Manual > Contacts
+                        Số máy lẻ trực: 7742
+                        * Main or backup: on_call (old)
+                        * Use today's list and keep snake_case.""");
+    }
+
+    @Test
+    void stripsInlineMarksFromReferenceRows_BUG_370() {
+        assertThat(chunker.split(WikiDocumentType.REFERENCE, "Catalog", """
+                | **Key** | Value |
+                | --- | --- |
+                | `on_call` | _7742_ |
+                """))
+                .containsExactly("[reference] Catalog\nKey: on_call; Value: 7742");
+    }
+
+    @Test
+    void stripsNestedEmphasis_BUG_370() {
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "*italic **bold** more*"))
+                .containsExactly("[runbook] Manual\nitalic bold more");
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "**Lưu ý: _quan trọng_**"))
+                .containsExactly("[runbook] Manual\nLưu ý: quan trọng");
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "~~a **b**~~"))
+                .containsExactly("[runbook] Manual\na b");
+    }
+
     @ParameterizedTest
     @EnumSource(
             value = WikiDocumentType.class,

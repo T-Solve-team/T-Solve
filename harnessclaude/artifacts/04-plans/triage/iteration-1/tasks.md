@@ -335,7 +335,31 @@ time; no description, Reporter or source (AC-011.3). The duplicate check (AC-007
 **Estimated size:** small
 **Verification:** `bun harnessclaude/hooks/sdd.ts trace triage STORY-011`; CI on the PR.
 
-## Task 14: Keep restricted Solutions out of the answer (BUG-485, BUG-486)
+## Task 14: Project filter options of the Suggestion History (KAN-580, BUG-321)
+
+**Story:** STORY-001, STORY-003
+**Feature:** history-project-options
+**Description:** Contract first: add `GET /api/v1/suggestion-results/projects` (`getSuggestionResultProjects`, tag
+`triage`) returning `SuggestionResultProject[]` (`projectId`, `key`) to `frontend/openapi/tsolve-api.yaml` and
+regenerate the client (`npm run generate:api`). Backend: the endpoint answers `ManagedProjects.of(user)` — the same
+rule as AC-003.1 — as `projectId` (`publicId`) and `key`, ordered by key; 401/MSG07 without a session, 403/MSG08
+without PROJECT_MANAGER (AC-003.7). Frontend: `HistoryFilters` reads its Project options from that API (a query hook,
+MSW handler in the triage mocks) instead of `session.projects`, labelled by key after All managed Projects
+(AC-001.3). Tests named with the AC ids, plus BUG-321 for the Removed Project case. Test first.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml`, `frontend/src/shared/api/generated/**` (generated),
+  `backend/src/main/java/vn/tsolve/triage/controller/SuggestionResultController.java`,
+  the triage `SuggestionResultService` and its impl, `frontend/src/features/triage/components/HistoryFilters.tsx`,
+  `frontend/src/features/triage/mocks/handlers.ts`, a triage api/hook file for the query
+- Create if needed: a triage DTO for `SuggestionResultProject`
+- Test: `SuggestionResultControllerTest` / `SuggestionResultServiceImplTest` (backend),
+  the Suggestion History page test (frontend)
+**Covers:** AC-001.3, AC-003.7
+**Dependencies:** Task 3 (passing)
+**Estimated size:** small
+**Verification:** `bun harnessclaude/hooks/sdd.ts trace triage STORY-001 STORY-003`; CI on the PR.
+
+## Task 15: Keep restricted Solutions out of the answer (BUG-485, BUG-486)
 
 **Story:** STORY-005, STORY-009
 **Feature:** restricted-sources

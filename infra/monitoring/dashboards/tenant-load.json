@@ -1,0 +1,104 @@
+{
+  "uid": "tenant-load",
+  "title": "Tenant load",
+  "tags": ["tsolve"],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "workspace",
+        "label": "Workspace",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": "label_values(tsolve_workspace_info, workspace)",
+        "refresh": 2,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Requests per minute",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [{ "refId": "A", "expr": "sum(rate(http_server_requests_seconds_count{workspace=\"$workspace\"}[5m])) * 60", "legendFormat": "requests/min" }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Error rate (5xx share, 5 minutes)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "(sum(rate(http_server_requests_seconds_count{workspace=\"$workspace\", status=~\"5..\"}[5m])) or sum(rate(http_server_requests_seconds_count{workspace=\"$workspace\"}[5m])) * 0) / sum(rate(http_server_requests_seconds_count{workspace=\"$workspace\"}[5m]))", "legendFormat": "5xx share" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Users active in the last 24 hours",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [{ "refId": "A", "expr": "tsolve_active_users_24h{workspace=\"$workspace\"}", "legendFormat": "users" }]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Jobs waiting and failed (24 hours)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        { "refId": "A", "expr": "tsolve_workspace_jobs_waiting{workspace=\"$workspace\"}", "legendFormat": "waiting" },
+        { "refId": "B", "expr": "tsolve_workspace_jobs_failed_24h{workspace=\"$workspace\"}", "legendFormat": "failed (24h)" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "AI calls per minute",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "targets": [{ "refId": "A", "expr": "sum by (status) (rate(tsolve_ai_calls_total{workspace=\"$workspace\"}[5m])) * 60", "legendFormat": "{{status}}" }]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Storage (database and objects)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "tsolve_workspace_database_bytes{workspace=\"$workspace\"}", "legendFormat": "database" },
+        { "refId": "B", "expr": "tsolve_workspace_object_storage_bytes{workspace=\"$workspace\"}", "legendFormat": "objects" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Time since the last successful Jira synchronisation",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "time() - tsolve_jira_sync_last_success_timestamp_seconds{workspace=\"$workspace\"}", "legendFormat": "{{sync}}" }]
+    },
+    {
+      "id": 8,
+      "type": "state-timeline",
+      "title": "Last Jira synchronisation result",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "Succeeded", "color": "green" }, "1": { "text": "Failed", "color": "red" } } }]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "(tsolve_jira_sync_last_failure_timestamp_seconds{workspace=\"$workspace\"} > bool tsolve_jira_sync_last_success_timestamp_seconds{workspace=\"$workspace\"}) or (tsolve_jira_sync_last_success_timestamp_seconds{workspace=\"$workspace\"} * 0) or (tsolve_jira_sync_last_failure_timestamp_seconds{workspace=\"$workspace\"} * 0 + 1)", "legendFormat": "{{sync}}" }]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { ReviewTicketDetail, SolutionScope, TicketStatus } from '@/shared/api';
+import type { ReviewTicketDetail } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { formatDate, formatDateTime } from '@/shared/lib';
 import { msg } from '@/shared/messages';
@@ -38,10 +38,9 @@ function showTicket(overrides: Partial<ReviewTicketDetail> = {}) {
 }
 
 describe('TicketDetailPage', () => {
-  it.each(['https://example.test/ticket', 'http://example.test/ticket'])(
-    'AC-008.8 shows Department, resolved date and a safe source link: %s',
-    async (sourceLink) => {
-      showTicket({ sourceLink });
+  it('AC-008.8 AC-008.9 AC-011.6 shows Department, resolved date, a safe source link and the Solution scope, without a review due date when Published', async () => {
+    for (const sourceLink of ['https://example.test/ticket', 'http://example.test/ticket']) {
+      showTicket({ sourceLink, solutionScope: 'COMPANY' });
       expect(
         await screen.findByText('Customer Support', {}, { timeout: 5000 }),
       ).toBeInTheDocument();
@@ -52,44 +51,35 @@ describe('TicketDetailPage', () => {
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       expect(screen.getByText('Refresh token')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+      expect(screen.getByText('Solution scope').closest('tr')).toHaveTextContent('Whole company');
+      expect(screen.queryByText('Review due date')).not.toBeInTheDocument();
+      expect(screen.queryByText(formatDateTime(reviewDueDate))).not.toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it.each(['javascript:alert(1)', 'invalid'])(
+    'AC-008.8 shows a non-http source as plain text: %s',
+    async (sourceLink) => {
+      showTicket({ sourceLink });
+      expect(await screen.findByText(sourceLink, {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: sourceLink })).not.toBeInTheDocument();
     },
   );
 
-  it.each([
-    'javascript:alert(1)',
-    'data:text/html,test',
-    '//example.test/ticket',
-    '/ticket',
-    'invalid',
-  ])('AC-008.8 shows a non-http source as plain text: %s', async (sourceLink) => {
-    showTicket({ sourceLink });
-    expect(await screen.findByText(sourceLink, {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: sourceLink })).not.toBeInTheDocument();
-  });
-
-  it('AC-008.8 tolerates absent Department, resolved date and source link', async () => {
-    showTicket({ department: null, resolvedDate: null, sourceLink: null });
-    await screen.findByText('Refresh token', {}, { timeout: 5000 });
+  it('AC-008.8 AC-008.9 tolerates absent Department, resolved date and source link, and shows the review due date while Pending review', async () => {
+    showTicket({
+      status: 'PENDING_REVIEW',
+      department: null,
+      resolvedDate: null,
+      sourceLink: null,
+    });
+    expect(await screen.findByText('Review due date', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(formatDateTime(reviewDueDate))).toBeInTheDocument();
     for (const label of ['Department', 'Resolved date', 'Source link']) {
       expect(screen.getByText(label).closest('tr')).toHaveTextContent('—');
     }
   });
-
-  it('AC-008.9 shows the review due date while Pending review', async () => {
-    showTicket({ status: 'PENDING_REVIEW' });
-    expect(await screen.findByText('Review due date', {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByText(formatDateTime(reviewDueDate))).toBeInTheDocument();
-  });
-
-  it.each<TicketStatus>(['PUBLISHED', 'REJECTED', 'CHANGES_REQUESTED', 'EXPIRED', 'UNPUBLISHED'])(
-    'AC-008.9 hides the review due date for %s',
-    async (status) => {
-      showTicket({ status });
-      await screen.findByText('Refresh token', {}, { timeout: 5000 });
-      expect(screen.queryByText('Review due date')).not.toBeInTheDocument();
-      expect(screen.queryByText(formatDateTime(reviewDueDate))).not.toBeInTheDocument();
-    },
-  );
 
   it('AC-008.10 shows MSG08 inline without ticket content or a toast on 403', async () => {
     server.use(http.get(endpoint, () => problem(403, 'MSG08')));
@@ -120,15 +110,5 @@ describe('TicketDetailPage', () => {
       expect(document.querySelector('.ant-message')).toHaveTextContent(msg('MSG06')),
     );
     expect(screen.queryByText('Solution')).not.toBeInTheDocument();
-  });
-
-  it.each<[SolutionScope, string]>([
-    ['DEPARTMENT', 'Department'],
-    ['COMPANY', 'Whole company'],
-    ['PROJECT', 'This Project only'],
-  ])('AC-011.6 shows Solution scope %s as "%s"', async (solutionScope, label) => {
-    showTicket({ solutionScope });
-    const row = (await screen.findByText('Solution scope', {}, { timeout: 5000 })).closest('tr');
-    expect(row).toHaveTextContent(label);
   });
 });

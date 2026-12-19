@@ -119,9 +119,14 @@ class TicketDetailIT {
     void readsPublishedAcrossProjectsAndWithAnInactiveProject_AC_008_1() throws Exception {
         read(ticket).andExpect(status().isOk());
         db.update("update project set status = 'INACTIVE' where public_id = ?", project);
-        read(ticket)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.project.projectId").value(project.toString()));
+        try {
+            read(ticket)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.project.projectId").value(project.toString()));
+        } finally {
+            // The tenant database is shared by every IT of the JVM; the Project module reads only ACTIVE and REMOVED.
+            db.update("update project set status = 'ACTIVE' where public_id = ?", project);
+        }
     }
 
     @Test

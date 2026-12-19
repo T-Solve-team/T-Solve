@@ -74,7 +74,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
     private final ObjectProvider<ReportedIssues> reportedIssues;
     private final AccountDirectory accounts;
     private final JiraSite jiraSite;
-    private final ObjectProvider<SourceTicketAccess> tickets;
+    private final SourceTicketAccess tickets;
     private final WikiDocumentAccess wikiDocuments;
     private final IssueOutcomes outcomes;
     private final IssueAssistActions actions;
@@ -88,7 +88,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
             ObjectProvider<ReportedIssues> reportedIssues,
             AccountDirectory accounts,
             JiraSite jiraSite,
-            ObjectProvider<SourceTicketAccess> tickets,
+            SourceTicketAccess tickets,
             WikiDocumentAccess wikiDocuments,
             IssueOutcomes outcomes,
             IssueAssistActions actions,
@@ -304,10 +304,9 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
                 .distinct()
                 .toList();
         Set<String> visibleWiki = wikiIds.isEmpty() ? Set.of() : wikiDocuments.available(user.getName(), wikiIds);
-        // Ticket-repository will provide SourceTicketAccess in WP-15.
         Map<UUID, String> ticketTitles = ticketIds.isEmpty()
                 ? Map.of()
-                : tickets.getIfAvailable(() -> (userId, ids) -> List.of()).openable(user.id(), ticketIds).stream()
+                : tickets.openable(user.id(), ticketIds).stream()
                         .collect(Collectors.toMap(
                                 OpenableTicket::ticketId, OpenableTicket::title, (first, second) -> first));
         List<Source> visible = new ArrayList<>();

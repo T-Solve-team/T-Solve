@@ -128,9 +128,7 @@ export function ConversationList({
         isDanger
         params={{ title: deleting?.title ?? '' }}
         isConfirming={remove.isPending}
-        onCancel={() => {
-          if (!remove.isPending) setDeleting(null);
-        }}
+        onCancel={() => setDeleting(null)}
         onConfirm={() => {
           if (!deleting || isDisabled) return;
           remove.mutate(

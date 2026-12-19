@@ -34,6 +34,8 @@ type ChatAnswerProps = {
   issue?: AnswerIssueControls;
 };
 
+const SOURCE_MARKER = /[ \t]*\[([1-9]\d?)\]/;
+
 const ANSWER_MESSAGES = {
   NO_SOURCE: 'MSG109',
   GREETING: 'MSG_NEW_5',
@@ -90,8 +92,7 @@ export function ChatAnswer({
         {isAnswered
           ? answer.text
               // The chip sits on the word it cites, so "7 năm [1]." does not read "7 năm ." around it.
-              .replace(/[ \t]+(?=\[\d+\])/g, '')
-              .split(/\[(\d+)\]/)
+              .split(SOURCE_MARKER)
               .map((part, index) => (index % 2 === 0 ? part : renderMarker(part, index)))
           : msg(ANSWER_MESSAGES[outcome])}
       </p>

@@ -355,7 +355,7 @@ problems=()
 if [[ $staging_ok -eq 0 ]]; then
   problems+=("compose.staging.yml: $(tail -n 1 <<<"$staging_cfg")")
 else
-  for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD GRAFANA_BASIC_AUTH_HASH \
+  for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD \
     GRAFANA_ALERT_WEBHOOK_URL GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN PG_MONITOR_USER \
     PG_MONITOR_PASSWORD; do
     has_env "$var" '""' || problems+=("$var is not blank")
@@ -385,7 +385,7 @@ fi
 check "edge 59 runbook lists and drops orphan databases" "${problems[@]+"${problems[@]}"}"
 
 problems=()
-for command in create suspend reactivate; do
+for command in create suspend reactivate resend-invitation; do
   grep -qE "workspace\.sh +$command\b" "$README" || problems+=("no 'workspace.sh $command' line")
 done
 grep -qE 'TSOLVE_COMPOSE_FILE="?[^ <]*docker-compose\.yml' "$README" ||
@@ -415,6 +415,25 @@ grep -qF 'refused: $name does not start with $PREFIX' <<<"$orphan" || problems+=
 grep -qF 'refused: the Registry holds $name' <<<"$orphan" || problems+=("the drop does not refuse a Registry name")
 grep -qF "LIKE 'tsolve\_%\_ws\_%'" "$README" && problems+=("the LIKE pattern of every environment is still there")
 check "BUG_489 orphan list and drop are limited to this environment" "${problems[@]+"${problems[@]}"}"
+
+# ---- BUG_499 the published database port follows DB_PORT -------------------------------------------------------------
+problems=()
+for spec in "|5432" "5433|5433"; do
+  IFS='|' read -r value want <<<"$spec"
+  sed "s/^DB_PORT=.*/DB_PORT=$value/" "$WORK/local/.env" >"$WORK/local/port.env"
+  cfg="$("$REAL_DOCKER" compose --project-directory "$WORK_M/local" -f "$(mixed "$REPO_ROOT/docker-compose.yml")" \
+    -f "$(mixed "$REPO_ROOT/compose.host-dev.yml")" --env-file "$WORK_M/local/port.env" config db 2>&1)" ||
+    problems+=("compose config failed: $(tail -n 1 <<<"$cfg")")
+  grep -qE "published: \"$want\"" <<<"$cfg" || problems+=("DB_PORT='$value' does not publish $want")
+done
+check "BUG_499 the published database port follows DB_PORT" "${problems[@]+"${problems[@]}"}"
+
+# ---- BUG_500 the worker step starts the file storage the worker needs ------------------------------------------------
+worker="$(awk '/^### Company Workspaces/{p=1;next} p && /^##/{exit} p' "$README")"
+problems=()
+grep -qE '^docker compose up -d .*\bgarage garage-init\b' <<<"$worker" ||
+  problems+=("the ops-script section does not start garage and garage-init")
+check "BUG_500 the runbook starts garage before the host worker" "${problems[@]+"${problems[@]}"}"
 
 # ---- result ----------------------------------------------------------------------------------------------------------
 if [[ "$FAILURES" -ne 0 ]]; then

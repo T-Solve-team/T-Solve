@@ -28,6 +28,7 @@ import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.triage.dto.HistoryQuery;
 import vn.tsolve.triage.dto.ManagedProject;
+import vn.tsolve.triage.dto.SuggestionProject;
 import vn.tsolve.triage.dto.SuggestionResultDetail;
 import vn.tsolve.triage.dto.SuggestionResultSummary;
 import vn.tsolve.triage.entity.SuggestionResultRecord;
@@ -130,6 +131,24 @@ class SuggestionResultServiceImplTest {
             return e.getCode();
         }
         throw new AssertionError("no error was thrown");
+    }
+
+    @Test
+    void AC_003_7_returnsManagedProjectsByKeyWithPublicIds() {
+        given(managedProjects.of(PM)).willReturn(List.of(ITSUP, ITNET));
+
+        assertThat(service().projects(PM))
+                .containsExactly(
+                        new SuggestionProject(ITNET.publicId(), "ITNET"),
+                        new SuggestionProject(ITSUP.publicId(), "ITSUP"));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void AC_003_7_returnsEmptyOptionsWhenNoProjectsAreManaged() {
+        given(managedProjects.of(PM)).willReturn(List.of());
+
+        assertThat(service().projects(PM)).isEmpty();
     }
 
     @Test

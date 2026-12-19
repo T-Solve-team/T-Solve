@@ -3,6 +3,8 @@
 spring:
   main:
     web-application-type: none
+  liquibase:
+    enabled: false  # Boot's Liquibase cannot run on the routing DataSource; a new database is migrated by `create` itself
 tsolve:
   worker:
     web-jobs-enabled: true

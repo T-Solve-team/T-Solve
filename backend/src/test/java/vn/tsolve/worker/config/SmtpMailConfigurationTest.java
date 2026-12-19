@@ -92,38 +92,26 @@ class SmtpMailConfigurationTest {
                 });
     }
 
-    @Test
-    void leavesSenderUnconfiguredWithoutHost_BUG_245() {
-        context.run(application -> assertThat(application).hasNotFailed().doesNotHaveBean(SmtpEmailSender.class));
-    }
-
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
     @ValueSource(strings = {"", "   "})
-    void leavesSenderUnconfiguredForBlankHost_BUG_245(String host) {
-        context.withPropertyValues("SPRING_MAIL_HOST=" + host)
-                .run(application -> assertThat(application).hasNotFailed().doesNotHaveBean(SmtpEmailSender.class));
+    void leavesSenderUnconfiguredWithoutOrWithBlankHost_BUG_245(String host) {
+        var configured = host == null ? context : context.withPropertyValues("SPRING_MAIL_HOST=" + host);
+        configured.run(application -> assertThat(application).hasNotFailed().doesNotHaveBean(SmtpEmailSender.class));
     }
 
     @Test
-    void keepsLibraryMailDefaultsWithoutPropertyOverrides_BUG_245() {
+    void keepsLibraryMailDefaultsAndPortWithoutPropertyOverrides_BUG_245() {
         context.withPropertyValues("SPRING_MAIL_HOST=smtp.example.test", "TSOLVE_SMTP_FROM=review@example.test")
                 .run(application -> {
                     assertThat(application).hasNotFailed().hasSingleBean(SmtpEmailSender.class);
-                    assertThat(application.getBean(JavaMailSenderImpl.class).getJavaMailProperties())
+                    var mail = application.getBean(JavaMailSenderImpl.class);
+                    assertThat(mail.getPort()).isEqualTo(25);
+                    assertThat(mail.getJavaMailProperties())
                             .containsEntry("mail.smtp.auth", "false")
                             .containsEntry("mail.smtp.starttls.enable", "false")
                             .containsEntry("mail.smtp.starttls.required", "false")
                             .containsEntry("mail.smtp.ssl.checkserveridentity", "true");
-                });
-    }
-
-    @Test
-    void usesDefaultPortForConfiguredHost_BUG_245() {
-        context.withPropertyValues("SPRING_MAIL_HOST=smtp.example.test", "TSOLVE_SMTP_FROM=review@example.test")
-                .run(application -> {
-                    assertThat(application).hasNotFailed().hasSingleBean(SmtpEmailSender.class);
-                    assertThat(application.getBean(JavaMailSenderImpl.class).getPort())
-                            .isEqualTo(25);
                 });
     }
 }

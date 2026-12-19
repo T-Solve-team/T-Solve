@@ -83,7 +83,7 @@ export const MENUS: Record<Role, readonly MenuEntry[]> = {
     JIRA_INTEGRATION,
   ],
   KNOWLEDGE_MANAGER: [WIKI, KNOWLEDGE_GAPS, KNOWLEDGE_CHATBOT],
-  ADMIN: [USER_LIST, WORKSPACE_SETTINGS, DASHBOARD, AUDIT_LOG],
+  ADMIN: [USER_LIST, WORKSPACE_SETTINGS, JIRA_INTEGRATION, DASHBOARD, AUDIT_LOG],
 };
 
 /** The order in which a user's role menus are joined (D4): the landing role first, Employee items last. */

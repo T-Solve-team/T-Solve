@@ -108,9 +108,7 @@ export function useChatbotIssue() {
     if (!openForm || creating.current) return;
     creating.current = true;
     const { conversationId, answerId } = openForm;
-    setOpenForm((current) =>
-      current?.answerId === answerId ? { ...current, inlineError: undefined } : current,
-    );
+    setOpenForm({ ...openForm, inlineError: undefined });
     createMutation.mutate(
       { answerId, data: values },
       {

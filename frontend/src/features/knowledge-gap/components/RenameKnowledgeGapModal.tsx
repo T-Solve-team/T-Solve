@@ -18,8 +18,8 @@ function countCodePoints(text: string): number {
 
 function maxCodePoints(label: string, max: number): FormRule {
   return {
-    validator: (_rule, value: unknown) => {
-      if (typeof value !== 'string') return Promise.resolve();
+    // The Input always holds a string (the gap's title or what the user typed).
+    validator: (_rule, value: string) => {
       return countCodePoints(value.trim()) <= max
         ? Promise.resolve()
         : Promise.reject(new Error(msg('MSG02', { field_name: label, max_length: max })));
@@ -92,9 +92,7 @@ export function RenameKnowledgeGapModal({ gap, isOpen, onClose }: RenameKnowledg
       okText="Save"
       isSubmitting={rename.isPending}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose} // antd ignores Cancel and Escape while isSubmitting (confirmLoading)
     >
       <FormField<RenameKnowledgeGapRequest>
         name="title"

@@ -29,6 +29,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -47,6 +48,9 @@ import vn.tsolve.common.session.lookup.ProjectMembershipLookup;
 import vn.tsolve.identity.dto.DirectoryAccount;
 import vn.tsolve.identity.service.AccountDirectory;
 import vn.tsolve.identity.service.ProjectRoles;
+import vn.tsolve.ticket.entity.Ticket;
+import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.TicketOpenAccess;
 import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.IssueTimelineEntry;
 import vn.tsolve.tracker.exception.IssueAssistActionException;
@@ -269,6 +273,7 @@ class IssueAssistServiceImplTest {
         // Only ITSUP-7 is in the reporter's scope. Neither key yields a visible row.
         issueAssistContext()
                 .withUserConfiguration(Transactions.class, IssueAssistPanelImpl.class)
+                .withBean(SourceTicketAccess.class, () -> tickets)
                 .withBean(ReportedIssues.class, () -> email -> Set.of("ITSUP-7"))
                 .withBean(DataSourceTransactionManager.class, () -> new DataSourceTransactionManager(dataSource))
                 .run(context -> {
@@ -281,8 +286,8 @@ class IssueAssistServiceImplTest {
 
     @Test
     void noReportedIssuesBeanYieldsNoEmployeeResults_AC_009_1() {
-        issueAssistContext().run(context -> {
-            assertThat(context).doesNotHaveBean(ReportedIssues.class).doesNotHaveBean(SourceTicketAccess.class);
+        issueAssistContext().withBean(SourceTicketAccess.class, () -> tickets).run(context -> {
+            assertThat(context).doesNotHaveBean(ReportedIssues.class);
             assertThat(context.getBean(IssueAssistService.class).list(EMPLOYEE, DEFAULT_QUERY))
                     .isEmpty();
             verifyNoInteractions(repository);
@@ -309,19 +314,53 @@ class IssueAssistServiceImplTest {
     }
 
     @Test
-    void noSourceTicketAccessBeanRestrictsAllTicketsEvenWithAStoredTitle_AC_009_4_E20() {
-        detailRow();
-        when(wiki.available(ACCOUNT.toString(), List.of("wiki-open", "wiki-restricted")))
-                .thenReturn(Set.of("wiki-open"));
+    void AC_009_4_AC_012_1_showsOpenableTicketAndCountsRestrictedTicket_BUG_475() {
+        var row = detailRow("""
+                [{"type":"TICKET","id":"%s","similarity":0.91},
+                 {"type":"TICKET","id":"%s","title":"Restricted ticket","similarity":0.85}]
+                """.formatted(OPEN_TICKET, RESTRICTED_TICKET));
+        when(row.getBestTicketId()).thenReturn(OPEN_TICKET);
+        var ticketRepository = mock(TicketRepository.class);
+        var access = mock(TicketOpenAccess.class);
+        var open = mock(Ticket.class);
+        var restricted = mock(Ticket.class);
+        when(ticketRepository.findForReviewDetail(OPEN_TICKET)).thenReturn(Optional.of(open));
+        when(ticketRepository.findForReviewDetail(RESTRICTED_TICKET)).thenReturn(Optional.of(restricted));
+        when(access.mayOpen(ACCOUNT, open)).thenReturn(true);
+        when(access.mayOpen(ACCOUNT, restricted)).thenReturn(false);
+        when(open.getTitle()).thenReturn("VPN ticket");
+
         issueAssistContext()
+                .withUserConfiguration(TicketSources.class, IssueAssistPanelImpl.class)
                 .withBean(ReportedIssues.class, () -> email -> Set.of(KEY))
+                .withBean(TicketRepository.class, () -> ticketRepository)
+                .withBean(TicketOpenAccess.class, () -> access)
                 .run(context -> {
                     var detail = context.getBean(IssueAssistService.class).detail(EMPLOYEE, KEY);
                     assertThat(detail.sources())
-                            .extracting(IssueAssistDetail.Source::id)
-                            .containsExactly("wiki-open");
-                    assertThat(detail.restrictedSourceCount()).isEqualTo(3);
+                            .containsExactly(new IssueAssistDetail.Source(
+                                    "TICKET", OPEN_TICKET.toString(), "VPN ticket", new BigDecimal("0.91")));
+                    assertThat(detail.restrictedSourceCount()).isOne();
+                    assertThat(context.getBean(IssueAssistPanel.class).detail(KEY, EMPLOYEE))
+                            .hasValueSatisfying(
+                                    panel -> assertThat(panel.bestTicketId()).isEqualTo(OPEN_TICKET));
                 });
+    }
+
+    @ComponentScan(basePackageClasses = IssueAssistServiceImpl.class, resourcePattern = "SourceTicketAccess*.class")
+    static class TicketSources {}
+
+    @Test
+    void hidesDeniedTicketsEvenWithAStoredTitle_AC_009_4_E20() {
+        detailRow();
+        when(wiki.available(ACCOUNT.toString(), List.of("wiki-open", "wiki-restricted")))
+                .thenReturn(Set.of("wiki-open"));
+        when(tickets.openable(ACCOUNT, Set.of(OPEN_TICKET, RESTRICTED_TICKET))).thenReturn(List.of());
+
+        var detail = service(email -> Set.of(KEY)).detail(EMPLOYEE, KEY);
+
+        assertThat(detail.sources()).extracting(IssueAssistDetail.Source::id).containsExactly("wiki-open");
+        assertThat(detail.restrictedSourceCount()).isEqualTo(3);
     }
 
     @Test
@@ -486,7 +525,7 @@ class IssueAssistServiceImplTest {
     }
 
     private IssueAssistServiceImpl service(ReportedIssues reported) {
-        var beans = new StaticListableBeanFactory(Map.of("reportedIssues", reported, "tickets", tickets));
+        var beans = new StaticListableBeanFactory(Map.of("reportedIssues", reported));
         return new IssueAssistServiceImpl(
                 repository,
                 managed,
@@ -495,7 +534,7 @@ class IssueAssistServiceImplTest {
                 beans.getBeanProvider(ReportedIssues.class),
                 accounts,
                 jiraSite,
-                beans.getBeanProvider(SourceTicketAccess.class),
+                tickets,
                 wiki,
                 outcomes,
                 actions,
@@ -516,14 +555,18 @@ class IssueAssistServiceImplTest {
     }
 
     private SuggestionResultRecord detailRow() {
-        var row = summaryRow();
-        when(row.getSuggestedSolution()).thenReturn("Restart the VPN.");
-        when(row.getSourcesUsed()).thenReturn("""
+        return detailRow("""
                 [{"type":"TICKET","id":"%s","similarity":0.91},
                  {"type":"TICKET","id":"%s","title":"Restricted ticket","similarity":0.85},
                  {"type":"WIKI","id":"wiki-open","title":"VPN wiki","similarity":0.82},
                  {"type":"WIKI","id":"wiki-restricted","title":"Restricted wiki","similarity":0.83}]
                 """.formatted(OPEN_TICKET, RESTRICTED_TICKET));
+    }
+
+    private SuggestionResultRecord detailRow(String sources) {
+        var row = summaryRow();
+        when(row.getSuggestedSolution()).thenReturn("Restart the VPN.");
+        when(row.getSourcesUsed()).thenReturn(sources);
         when(repository.findOne(any(Specification.class))).thenReturn(Optional.of(row));
         return row;
     }

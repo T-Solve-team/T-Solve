@@ -10,7 +10,12 @@ import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -29,85 +34,27 @@ class GapListenersTest {
     private final ChatbotGapListener chatbotListener = new ChatbotGapListener(signalService);
     private final TriageGapListener triageListener = new TriageGapListener(signalService);
 
-    @Test
-    void mapsChatbotWebEventFieldsToGapSignalInput_AC_001_1() {
-        UUID answerId = UUID.randomUUID();
-        UUID firstDepartment = UUID.randomUUID();
-        UUID secondDepartment = UUID.randomUUID();
-        float[] vector = unitVector(0.25f);
-        ChatbotKnowledgeGapEvent event = new ChatbotKnowledgeGapEvent(
-                answerId,
-                "How do I renew my VPN certificate?",
-                vector,
-                List.of(firstDepartment, secondDepartment),
-                null,
-                ChatbotKnowledgeGapEvent.Source.WEB,
-                OCCURRED_AT);
-
-        chatbotListener.on(event);
-
-        ArgumentCaptor<GapSignalInput> captor = ArgumentCaptor.forClass(GapSignalInput.class);
-        verify(signalService).record(captor.capture());
-        verifyNoMoreInteractions(signalService);
-
-        GapSignalInput input = captor.getValue();
-        assertThat(input.kind()).isEqualTo(GapSignalKind.CHATBOT_WEB);
-        assertThat(input.sourceRef()).isEqualTo(answerId.toString());
-        assertThat(input.departmentIds()).containsExactly(firstDepartment, secondDepartment);
-        assertThat(input.projectId()).isNull();
-        assertThat(input.text()).isEqualTo("How do I renew my VPN certificate?");
-        assertThat(input.vector()).isSameAs(vector);
-        assertThat(input.occurredAt()).isEqualTo(OCCURRED_AT);
-    }
-
-    @Test
-    void mapsChatbotJiraAppEventFieldsToGapSignalInput_AC_001_1() {
-        UUID answerId = UUID.randomUUID();
-        UUID departmentId = UUID.randomUUID();
-        UUID projectId = UUID.randomUUID();
-        float[] vector = unitVector(0.5f);
-        ChatbotKnowledgeGapEvent event = new ChatbotKnowledgeGapEvent(
-                answerId,
-                "Cannot submit expense claim in Jira portal",
-                vector,
-                List.of(departmentId),
-                projectId,
-                ChatbotKnowledgeGapEvent.Source.JIRA_APP,
-                OCCURRED_AT);
-
-        chatbotListener.on(event);
-
-        ArgumentCaptor<GapSignalInput> captor = ArgumentCaptor.forClass(GapSignalInput.class);
-        verify(signalService).record(captor.capture());
-        verifyNoMoreInteractions(signalService);
-
-        GapSignalInput input = captor.getValue();
-        assertThat(input.kind()).isEqualTo(GapSignalKind.CHATBOT_JIRA_APP);
-        assertThat(input.sourceRef()).isEqualTo(answerId.toString());
-        assertThat(input.departmentIds()).containsExactly(departmentId);
-        assertThat(input.projectId()).isEqualTo(projectId);
-        assertThat(input.text()).isEqualTo("Cannot submit expense claim in Jira portal");
-        assertThat(input.vector()).isSameAs(vector);
-        assertThat(input.occurredAt()).isEqualTo(OCCURRED_AT);
-    }
-
-    @Test
-    void mapsChatbotEventWithNullSourceOrAnswerIdWithoutThrowing_AC_001_1() {
+    @ParameterizedTest
+    @MethodSource("chatbotEvents")
+    void mapsChatbotEventFieldsToGapSignalInputAndIgnoresNullEvent_AC_001_1(
+            ChatbotKnowledgeGapEvent event, GapSignalKind expectedKind, String expectedSourceRef) {
         chatbotListener.on(null);
         verifyNoInteractions(signalService);
 
-        float[] vector = unitVector(1f);
-        ChatbotKnowledgeGapEvent incomplete =
-                new ChatbotKnowledgeGapEvent(null, "Missing source and id", vector, List.of(), null, null, OCCURRED_AT);
-
-        chatbotListener.on(incomplete);
+        chatbotListener.on(event);
 
         ArgumentCaptor<GapSignalInput> captor = ArgumentCaptor.forClass(GapSignalInput.class);
         verify(signalService).record(captor.capture());
         verifyNoMoreInteractions(signalService);
-        assertThat(captor.getValue().kind()).isNull();
-        assertThat(captor.getValue().sourceRef()).isNull();
-        assertThat(captor.getValue().text()).isEqualTo("Missing source and id");
+
+        GapSignalInput input = captor.getValue();
+        assertThat(input.kind()).isEqualTo(expectedKind);
+        assertThat(input.sourceRef()).isEqualTo(expectedSourceRef);
+        assertThat(input.departmentIds()).isEqualTo(event.departmentIds());
+        assertThat(input.projectId()).isEqualTo(event.projectId());
+        assertThat(input.text()).isEqualTo(event.question());
+        assertThat(input.vector()).isSameAs(event.queryVector());
+        assertThat(input.occurredAt()).isEqualTo(OCCURRED_AT);
     }
 
     @Test
@@ -143,7 +90,8 @@ class GapListenersTest {
     }
 
     @Test
-    void declaresAfterCommitPhaseOnBothListeners_AC_001_8() throws NoSuchMethodException {
+    void declaresAfterCommitPhaseAndOmitsTextAndVectorFromEventToStringWithNoAskerField_AC_001_8_AC_001_9()
+            throws NoSuchMethodException {
         TransactionalEventListener chatbotAnnotation = ChatbotGapListener.class
                 .getDeclaredMethod("on", ChatbotKnowledgeGapEvent.class)
                 .getAnnotation(TransactionalEventListener.class);
@@ -155,10 +103,7 @@ class GapListenersTest {
         assertThat(chatbotAnnotation.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
         assertThat(triageAnnotation).isNotNull();
         assertThat(triageAnnotation.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
-    }
 
-    @Test
-    void omitsTextAndVectorFromEventToStringWithNoAskerField_AC_001_9() {
         List<String> forbiddenTerms = List.of("user", "asker", "reporter", "author", "email", "account", "name");
         for (RecordComponent component : ChatbotKnowledgeGapEvent.class.getRecordComponents()) {
             String lower = component.getName().toLowerCase();
@@ -193,6 +138,51 @@ class GapListenersTest {
 
         assertThat(chatbotEvent.toString()).doesNotContain(secretQuestion).doesNotContain("0.12345");
         assertThat(triageEvent.toString()).doesNotContain(secretSummary).doesNotContain("0.12345");
+    }
+
+    private static Stream<Arguments> chatbotEvents() {
+        UUID webAnswerId = UUID.randomUUID();
+        UUID jiraAnswerId = UUID.randomUUID();
+        return Stream.of(
+                Arguments.of(
+                        Named.of(
+                                "web source with two departments",
+                                new ChatbotKnowledgeGapEvent(
+                                        webAnswerId,
+                                        "How do I renew my VPN certificate?",
+                                        unitVector(0.25f),
+                                        List.of(UUID.randomUUID(), UUID.randomUUID()),
+                                        null,
+                                        ChatbotKnowledgeGapEvent.Source.WEB,
+                                        OCCURRED_AT)),
+                        GapSignalKind.CHATBOT_WEB,
+                        webAnswerId.toString()),
+                Arguments.of(
+                        Named.of(
+                                "Jira app source with a project",
+                                new ChatbotKnowledgeGapEvent(
+                                        jiraAnswerId,
+                                        "Cannot submit expense claim in Jira portal",
+                                        unitVector(0.5f),
+                                        List.of(UUID.randomUUID()),
+                                        UUID.randomUUID(),
+                                        ChatbotKnowledgeGapEvent.Source.JIRA_APP,
+                                        OCCURRED_AT)),
+                        GapSignalKind.CHATBOT_JIRA_APP,
+                        jiraAnswerId.toString()),
+                Arguments.of(
+                        Named.of(
+                                "no source and no answer id",
+                                new ChatbotKnowledgeGapEvent(
+                                        null,
+                                        "Missing source and id",
+                                        unitVector(1f),
+                                        List.of(),
+                                        null,
+                                        null,
+                                        OCCURRED_AT)),
+                        null,
+                        null));
     }
 
     private static float[] unitVector(float firstValue) {
