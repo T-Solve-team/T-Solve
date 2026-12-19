@@ -39,6 +39,9 @@ class AiFillJobHandler implements TenantJobHandler {
 
     private record Run(List<Integer> rowNumbers, List<IssueContent> issues) {}
 
+    /** Another delivery picked the run up: that one, or the idle rule (AC-018.18), removes the job (BUG-519). */
+    private static final Run DELIVERED_AGAIN = new Run(List.of(), List.of());
+
     private final ImportPreviewRepository previews;
     private final ImportPreviewRowRepository previewRows;
     private final AiFillJobRepository jobs;
@@ -69,8 +72,14 @@ class AiFillJobHandler implements TenantJobHandler {
 
     @Override
     public void execute(UUID runId) {
+        boolean ownsJob = true;
         try {
             Run run = newTransaction.execute(status -> pickUp(runId));
+            if (run == DELIVERED_AGAIN) {
+                // the first delivery may still be drafting its current row (AC-018.17)
+                ownsJob = false;
+                return;
+            }
             if (run == null) {
                 return;
             }
@@ -82,7 +91,9 @@ class AiFillJobHandler implements TenantJobHandler {
         } catch (RuntimeException failure) {
             endEarly(runId, failure);
         } finally {
-            jobEnded(runId);
+            if (ownsJob) {
+                jobEnded(runId);
+            }
         }
     }
 
@@ -98,16 +109,23 @@ class AiFillJobHandler implements TenantJobHandler {
         }
     }
 
-    /** The rows to draft, or null when there is nothing to do: the run has ended, or this is a second delivery. */
+    /**
+     * The rows to draft; null when the run ended before any delivery picked it up, or {@link #DELIVERED_AGAIN}.
+     */
     private Run pickUp(UUID runId) {
-        ImportPreview preview = running(runId).orElse(null);
+        ImportPreview preview = previews.lockByAiFillRunId(runId).orElse(null);
         if (preview == null) {
             return null;
         }
         if (preview.getAiFillUpdatedAt() != null) {
-            // the worker stopped in the middle of the run; it is not resumed, the Project Manager starts it again
-            AiFillServiceImpl.end(preview, previewRows, AiFillStatus.STOPPED);
-            log.warn("AI fill ended early for preview {}: delivered again", preview.getId());
+            if (preview.isAiFillRunning()) {
+                // the worker stopped in the middle of the run; it is not resumed, the Project Manager starts it again
+                AiFillServiceImpl.end(preview, previewRows, AiFillStatus.STOPPED);
+                log.warn("AI fill ended early for preview {}: delivered again", preview.getId());
+            }
+            return DELIVERED_AGAIN;
+        }
+        if (!preview.isAiFillRunning()) {
             return null;
         }
         preview.aiFillPickedUp(Instant.now(clock));

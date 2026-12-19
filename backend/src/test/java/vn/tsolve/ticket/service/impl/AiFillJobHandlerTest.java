@@ -355,8 +355,20 @@ class AiFillJobHandlerTest {
         assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
         assertThat(stored).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
         assertThat(output).contains("WARN").contains("preview 42");
-        // else the job would block the Workspace for an hour (AC-018.17)
-        verify(jobs).deleteRun(RUN);
+        // the first delivery may still be drafting; it, or the idle rule (AC-018.18), removes the job
+        verify(jobs, never()).deleteRun(any());
+    }
+
+    @Test
+    void aSecondDeliveryKeepsTheJobOfAStoppedRunThatWasPickedUp_AC_018_17_BUG_519() {
+        running(issue(1));
+        preview.aiFillPickedUp(NOW.minusSeconds(60));
+        preview.finishAiFill(AiFillStatus.STOPPED);
+
+        handler.execute(RUN);
+
+        verifyNoInteractions(ai);
+        verify(jobs, never()).deleteRun(any());
     }
 
     @Test
