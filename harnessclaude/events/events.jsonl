@@ -3641,3 +3641,6 @@
 {"ts":"2026-12-19T05:54:25.862Z","type":"module-status","module":"ai","from":"completed","to":"planned"}
 {"ts":"2026-12-19T06:30:57.756Z","type":"module-status","module":"ai","from":"planned","to":"implementing"}
 {"ts":"2026-12-19T06:31:20.759Z","type":"feature-status","module":"ai","feature":"batch-slot-limit","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T06:55:30.507Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T06:55:30.682Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T06:59:28.206Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"evaluating","to":"passing"}
