@@ -3574,3 +3574,6 @@
 {"ts":"2026-12-19T04:17:04.839Z","type":"spec-approved","module":"jira-app","specHash":"10e06957535c049bfdc3c5dc599f72cb458d305b83fd36c5e1947e49d2af61c9"}
 {"ts":"2026-12-19T04:17:32.293Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":null,"to":"pending"}
 {"ts":"2026-12-19T04:35:23.241Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T06:55:30.507Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"pending","to":"in-progress"}
+{"ts":"2026-12-19T06:55:30.682Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-19T06:59:28.206Z","type":"feature-status","module":"platform-console","feature":"workspace-suspend","from":"evaluating","to":"passing"}
