@@ -3496,6 +3496,8 @@
 {"ts":"2026-12-16T14:16:06.732Z","type":"feature-status","module":"platform","feature":"ops-script","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T14:16:07.037Z","type":"feature-status","module":"platform","feature":"ops-script","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-16T14:16:07.430Z","type":"feature-status","module":"platform","feature":"ops-script","from":"evaluating","to":"passing"}
+{"ts":"2026-12-16T18:40:22.264Z","type":"quick-opened","what":"BUG-371: name the Draft-at-Done test with the bug id and mark the bug Fixed by #297","files":["backend/src/test/java/vn/tsolve/jiraapp/service/impl/IssueUpdatedServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-16T18:41:05.994Z","type":"quick-closed","what":"BUG-371: name the Draft-at-Done test with the bug id and mark the bug Fixed by #297","files":["backend/src/test/java/vn/tsolve/jiraapp/service/impl/IssueUpdatedServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-16T18:19:49.915Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T18:19:49.992Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-16T18:19:50.067Z","type":"feature-status","module":"ticket-repository","feature":"solution-uses-tracker","from":"evaluating","to":"passing"}
