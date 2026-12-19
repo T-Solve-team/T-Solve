@@ -1073,6 +1073,9 @@ the sites.
 Changeset `C003`: `company_name` (backfilled with `site_name`, then `NOT NULL`, 1–200 characters after trimming),
 `first_admin_account_id UUID NULL`, unique index on `google_domain`. `WorkspaceSummary(…, companyName, …)`.
 `findAll()` orders by `lower(company_name)`, then site name; `countByStatus()` always returns both statuses.
+Every lookup and list projects `status` and `version` in the same query (AC-004.17). The last component of
+`WorkspaceSummary` is `int version`. A separate query could pair an older status with a newer version during a
+concurrent action, defeating the stale request check in Console Task 6 (KAN-551, AC-008.6).
 
 ### Provisioning (Tasks 7a, 7b, 9, 12; AC-013.1, .13, .19, .21, .25, .26, AC-001.35)
 
