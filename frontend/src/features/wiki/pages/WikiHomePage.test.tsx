@@ -7,6 +7,7 @@ import {
   getCreateWikiFolderMockHandler,
   getDeleteWikiFolderMockHandler,
   getGetWikiDocumentMockHandler,
+  getGetWikiSpaceSettingsMockHandler,
   getListCompanyWideDocumentsMockHandler,
   getListWikiDocumentsMockHandler,
   getListWikiFoldersMockHandler,
@@ -674,5 +675,71 @@ describe('WikiHomePage', () => {
     expect(confirm).toBeDisabled();
     expect(deleted).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('tree', { name: 'Folders' })).toHaveTextContent('Network');
+  });
+});
+
+describe('WikiHomePage with a Confluence-linked Space', () => {
+  const page: WikiDocumentSummary = {
+    ...document,
+    owner: 'Page Author',
+    source: 'CONFLUENCE',
+    sourceUrl: 'https://acme.atlassian.net/wiki/pages/1',
+    notAtSource: true,
+  };
+
+  it('AC-009.20 hides Upload documents, New folder and the folder actions of a linked Space', async () => {
+    server.use(
+      getGetWikiSpaceSettingsMockHandler({
+        spaceId: IT,
+        name: 'IT Space',
+        departmentName: 'IT',
+        knowledgeManagers: [],
+        ownDepartment: {
+          departmentId: '00000000-0000-4000-8000-0000000000d1',
+          name: 'IT',
+          locked: true,
+        },
+        departments: [],
+        users: [],
+        confluence: {
+          spaceKey: 'SUP',
+          email: 'bot@company.example',
+          linkedAt: '2026-12-17T01:00:00Z',
+          linkedBy: 'Lê Thu Hương',
+          lastSyncAt: null,
+          lastSyncResult: null,
+          lastSyncErrorCode: null,
+        },
+      }),
+    );
+    await openHome();
+    expect(screen.getByRole('button', { name: 'Space Settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Upload documents' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New folder' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Actions for Guides' })).not.toBeInTheDocument();
+  });
+
+  it('AC-009.19 tags a Confluence document in the list and previews its text with Open in Confluence and no Download', async () => {
+    server.use(
+      getListWikiDocumentsMockHandler([page]),
+      getGetWikiDocumentMockHandler({
+        ...detail(page),
+        fileName: null,
+        fileSize: null,
+        content: 'Page text from Confluence',
+      }),
+    );
+    await openHome();
+    const row = screen.getByRole('link', { name: page.title });
+    expect(within(row).getByText('Confluence')).toBeInTheDocument();
+    expect(within(row).getByText('No longer at the source')).toBeInTheDocument();
+    const preview = screen.getByRole('complementary', { name: 'Preview' });
+    expect(await within(preview).findByText('Page text from Confluence')).toBeInTheDocument();
+    const open = within(preview).getByRole('link', { name: 'Open in Confluence' });
+    expect(open).toHaveAttribute('href', page.sourceUrl);
+    expect(open).toHaveAttribute('target', '_blank');
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(within(preview).queryByRole('link', { name: /Download/ })).not.toBeInTheDocument();
+    expect(within(preview).queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
   });
 });

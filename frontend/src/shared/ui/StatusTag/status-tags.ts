@@ -32,6 +32,9 @@ export const STATUS_TAGS = {
   INDEXING: { label: 'Indexing', color: 'blue' },
   INDEXED: { label: 'Indexed', color: 'green' },
   INDEX_FAILED: { label: 'Index failed', color: 'red' },
+  // Wiki document from a linked Confluence space (wiki AC-009.19); colours are placeholders until the Figma kit sets them.
+  CONFLUENCE: { label: 'Confluence', color: 'blue' },
+  NOT_AT_SOURCE: { label: 'No longer at the source', color: 'orange' },
   // AI Ticket Triage class (GBR-35). Colours are placeholders until the Figma kit sets them (design).
   SIMPLE: { label: 'Simple', color: 'green' },
   COMPLEX: { label: 'Complex', color: 'orange' },

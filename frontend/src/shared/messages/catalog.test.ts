@@ -302,6 +302,13 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-009.20 holds MSG_NEW_WIKI_1, the Confluence Unlink confirmation', () => {
+    expect(entry('MSG_NEW_WIKI_1')).toEqual({
+      type: 'confirm',
+      text: 'Unlink {space_name} from Confluence? Every page of this Space is removed from T-Solve.',
+    });
+  });
+
   it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
@@ -351,6 +358,8 @@ describe('message catalog', () => {
       'MSG_NEW_PI_8',
       'MSG_NEW_PI_9',
       'MSG_NEW_PI_10',
+      // wiki STORY-009 (KAN-509): the Unlink confirmation, provisional until System_Messages numbers it.
+      'MSG_NEW_WIKI_1',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();

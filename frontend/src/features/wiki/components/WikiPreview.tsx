@@ -8,6 +8,7 @@ import { documentTypeLabels } from '../documentTypes';
 import { useWikiDocument, wikiDocumentFileUrl } from '../hooks/useWikiDocument';
 import { WikiIndexState } from './WikiIndexState';
 import styles from '../pages/WikiHomePage.module.css';
+import { ConfluenceTags } from './ConfluenceSource';
 import { WikiFileView } from './WikiFileView';
 
 type WikiPreviewProps = {
@@ -35,9 +36,12 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
         <Typography.Title level={3} className={styles.previewTitle}>
           {data.title}
         </Typography.Title>
-        <Typography.Text type="secondary">
-          {data.visibility === 'COMPANY_WIDE' ? 'Company-wide' : 'Department'}
-        </Typography.Text>
+        <Flex gap="small" wrap align="center">
+          <Typography.Text type="secondary">
+            {data.visibility === 'COMPANY_WIDE' ? 'Company-wide' : 'Department'}
+          </Typography.Text>
+          <ConfluenceTags document={data} />
+        </Flex>
       </Flex>
       <dl className={styles.details}>
         <dt>Type</dt>
@@ -83,14 +87,20 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
         >
           Open
         </Button>
-        <Button
-          block
-          icon={<DownloadOutlined aria-hidden />}
-          href={wikiDocumentFileUrl(data.documentId)}
-          download={data.fileName}
-        >
-          Download
-        </Button>
+        {data.sourceUrl !== null ? (
+          <Button block href={data.sourceUrl} target="_blank" rel="noopener noreferrer">
+            Open in Confluence
+          </Button>
+        ) : (
+          <Button
+            block
+            icon={<DownloadOutlined aria-hidden />}
+            href={wikiDocumentFileUrl(data.documentId)}
+            download={data.fileName ?? undefined}
+          >
+            Download
+          </Button>
+        )}
       </Flex>
     </Flex>
   );
