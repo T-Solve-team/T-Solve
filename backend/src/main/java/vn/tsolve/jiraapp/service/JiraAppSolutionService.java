@@ -9,7 +9,9 @@ import vn.tsolve.jiraapp.dto.SolutionRewriteJob;
 import vn.tsolve.jiraapp.dto.SolutionRewriteJobResult;
 import vn.tsolve.jiraapp.dto.SubmitSolutionRequest;
 import vn.tsolve.jiraapp.dto.SubmittedTicketResponse;
+import vn.tsolve.jiraapp.dto.SuggestionAnswerResponse;
 import vn.tsolve.ticket.dto.SolutionSections;
+import vn.tsolve.tracker.dto.AnswerKind;
 
 /** The Solution Form and the Issue Panel status of one Jira issue (jira-app STORY-001 to STORY-008). */
 public interface JiraAppSolutionService {
@@ -31,4 +33,6 @@ public interface JiraAppSolutionService {
 
     /** What the Issue Panel shows (AC-001.4, AC-008.1 to AC-008.3). */
     IssuePanelResponse panel(JiraAppPrincipal caller, String issueKey);
+
+    SuggestionAnswerResponse answerSuggestion(JiraAppPrincipal caller, String issueKey, AnswerKind answer);
 }
