@@ -358,7 +358,9 @@
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
-        "solution-uses-tracker": "passing"
+        "solution-uses-tracker": "passing",
+        "solution-form-scope": "evaluating",
+        "solution-scope-correction": "evaluating"
       },
       "lastUpdated": "2026-12-16T18:19:50.065Z",
       "branch": "feat/ticket-repository",
@@ -366,7 +368,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "0a57c441c66ed0ca86591adb92e2aed9f108af25"
+        "default": "9b550dee8120be9b6e3e2d43fb220a60c9189573"
       }
     },
     "search": {
@@ -555,6 +557,7 @@
         "ask-conversation-link-backend": "evaluating",
         "ask-conversation-link-forge": "evaluating",
         "ask-log-modal": "evaluating",
+        "finish-security-level": "evaluating",
         "panel-reporter-answer": "in-progress"
       },
       "lastUpdated": "2026-12-19T04:35:23.225Z",
@@ -563,7 +566,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "6c3c379d0d094ec83504be77528e9466b9d44ae6"
+        "default": "63cb7d91a54c047dad30422129d53462c0724e77"
       }
     },
     "dashboard-audit": {
