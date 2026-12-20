@@ -11,6 +11,7 @@ owner: BA
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
 | 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
+| 2026-12-17 | STORY-002, STORY-005 | **Public answer page (tracker KAN-566).** New AC-002.6: a public screen opens signed in or out, outside the AppShell, with no redirect. AC-005.1 adds the tracker's answer page `/answer/:token` (public), outside the 34 SRS screens. | The Reporter opens the Solved / Not solved link of the Automatic comment from Jira, signed in to T-Solve or not (tracker STORY-017, design "Web answer page") |
 | 2026-12-17 | STORY-004, STORY-005 | **Jira Integration for Admins again (project-integration WP-07, KAN-574).** AC-004.1: the Admin menu gets Jira Integration after Workspace Settings. AC-005.1: 3.1 Jira Integration and 3.2 Project Detail allow Admin and Project Manager. This follows the project-integration redesign of 2026-12-06 (AC-001.1, AC-013.7, AC-017.4: an Admin activates and deactivates the Jira site projects on `/jira-integration` and opens any Project Detail), which came after the 2026-12-01 change below; the backend already allows it | Cross-spec conflict found while building project-integration Tasks 23–24; user approval pending |
 | 2026-12-16 | STORY-011 | **AC-011.2 names its scope (platform-console KAN-536).** It covers the ids that choose the Workspace of a request; the Console API and the sign-up API, which bind no Workspace, are left out by name (the guideline test already left the Console out, decision Q10). No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-16 | STORY-006 | **Sign-up messages in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG125, MSG126, MSG138 and MSG139, shown under the site name and email of the sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
@@ -96,6 +97,9 @@ owner: BA
     they asked for.
   - AC-002.4: WHEN a signed-in user opens Login, THE web app SHALL send them to their landing page (STORY-003).
   - AC-002.5: THE route of each screen SHALL list exactly the roles of the screen table under STORY-005.
+  - AC-002.6: WHERE a screen of the table under STORY-005 is public, THE web app SHALL show it to a signed-out and a
+    signed-in user alike, outside the AppShell, and SHALL not send the user to Login, their landing page or Workspace
+    Setup.
 
 ### STORY-003: Landing page and Workspace Setup
 - As a user, I want to land on the screen of my main job so that I start where my work is; as an Admin of a new
@@ -166,6 +170,7 @@ owner: BA
     | 11.4 | Upload Documents | `/wiki/upload` | Knowledge Manager |
     | 11.7 | Space Settings | `/wiki/spaces/:spaceId/settings` | Knowledge Manager |
     | 12.1 | Knowledge Chatbot | `/chatbot` | Employee |
+    | — | Answer | `/answer/:token` | public (AC-002.6); tracker STORY-017, outside the 34 SRS screens |
 
   - AC-005.2: THE web app SHALL give these popups no path and SHALL name each in the `routes.ts` of its feature:
     1.3.3 Hand Over Responsibilities, 2.3 Department Detail, 2.4 Delete Department, 5.3 Import Ticket Preview, 7.2 Request Changes, 7.3

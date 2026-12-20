@@ -2,6 +2,7 @@ import { auditLogRoutes } from '@/features/audit-log';
 import { authRoutes } from '@/features/auth';
 import { chatbotRoutes } from '@/features/chatbot';
 import { feedbackRoutes } from '@/features/feedback';
+import { issueAnswerRoutes } from '@/features/issue-answer';
 import { jiraIntegrationRoutes } from '@/features/jira-integration';
 import { knowledgeDashboardRoutes } from '@/features/knowledge-dashboard';
 import { knowledgeGapRoutes } from '@/features/knowledge-gap';
@@ -40,4 +41,5 @@ export const featureRoutes: readonly FeatureRoute[] = [
   ...wikiRoutes,
   ...chatbotRoutes,
   ...notificationsRoutes,
+  ...issueAnswerRoutes,
 ];

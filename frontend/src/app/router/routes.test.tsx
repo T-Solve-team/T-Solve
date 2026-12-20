@@ -36,6 +36,18 @@ describe('routing and access', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/solutions'));
   });
 
+  it.each([null, 'TICKET_RESOLVER'] as const)(
+    'AC-002.6 opens a public screen for %s outside the AppShell, with no redirect',
+    async (role) => {
+      const { router } = renderApp('/answer/mock-solved-token', { role });
+      expect(
+        await screen.findByRole('heading', { level: 1 }, { timeout: 5000 }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('menu', { name: 'Main menu' })).toBeNull();
+      expect(router.state.location.pathname).toBe('/answer/mock-solved-token');
+    },
+  );
+
   it('AC-005.5 shows 404 for an unknown path', async () => {
     renderApp('/no-such-screen');
     expect(await screen.findByText('This page does not exist.')).toBeInTheDocument();
