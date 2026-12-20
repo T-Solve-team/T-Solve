@@ -1,6 +1,8 @@
 package vn.tsolve.console;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -14,6 +16,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.testSecurityContext;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -299,6 +302,37 @@ class InvitationResendIT {
         resend(id, operator())
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value("MSG06"));
+        assertThat(history()).isEmpty();
+        assertThat(output.getAll().substring(offset)).doesNotContain("@resend.test");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("edge 5 identity read fails, 502 MSG06, nothing sent")
+    void identityReadFails(CapturedOutput output) throws Exception {
+        seedAcme("ACTIVE", true);
+        doThrow(new IllegalStateException("db " + ADMIN)).when(accounts).hasAdminSignedIn(id);
+        int offset = output.getAll().length();
+        resend(id, operator())
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("MSG06"))
+                .andExpect(content().string(not(containsString("@resend.test"))));
+        verify(provisioning, never()).resendFirstAdminInvitation(any());
+        assertThat(history()).isEmpty();
+        assertThat(output.getAll().substring(offset)).doesNotContain("@resend.test");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("edge 6 first Admin's Account missing, 502 MSG06, nothing sent")
+    void firstAdminAccountMissing(CapturedOutput output) throws Exception {
+        seedAcme("ACTIVE", true);
+        jdbc.update("UPDATE tenant_workspace SET first_admin_account_id=? WHERE workspace_id=?", UUID.randomUUID(), id);
+        int offset = output.getAll().length();
+        resend(id, operator())
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        verify(provisioning, never()).resendFirstAdminInvitation(any());
         assertThat(history()).isEmpty();
         assertThat(output.getAll().substring(offset)).doesNotContain("@resend.test");
     }

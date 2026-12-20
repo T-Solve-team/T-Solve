@@ -1368,7 +1368,7 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
-          description: An Admin of the Workspace has already signed in (code MSG140); nothing is sent.
+          description: Code MSG140 (an Admin of the Workspace has signed in) or MSG06 (no first Admin is recorded for the Workspace); nothing is sent either way.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }

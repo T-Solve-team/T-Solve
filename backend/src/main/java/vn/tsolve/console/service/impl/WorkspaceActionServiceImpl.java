@@ -113,10 +113,18 @@ public class WorkspaceActionServiceImpl implements WorkspaceActionService {
             if (workspace.firstAdminAccountId() == null) {
                 throw new WorkspaceActionException(HttpStatus.CONFLICT, Map.of());
             }
-            if (accounts.hasAdminSignedIn(id)) {
-                throw new BusinessRuleException("MSG140", Map.of());
+            String email;
+            try {
+                if (accounts.hasAdminSignedIn(id)) {
+                    throw new BusinessRuleException("MSG140", Map.of());
+                }
+                email = accounts.accountEmail(id, workspace.firstAdminAccountId());
+            } catch (BusinessRuleException refused) {
+                throw refused;
+            } catch (RuntimeException failure) {
+                // Not logged: the message may carry the address.
+                throw new WorkspaceActionException(HttpStatus.BAD_GATEWAY, Map.of());
             }
-            String email = accounts.accountEmail(id, workspace.firstAdminAccountId());
             // Audit first: if it fails nothing is sent; if the send fails the entry rolls back.
             audit.record(new OperatorAuditRecord(
                     actor,
