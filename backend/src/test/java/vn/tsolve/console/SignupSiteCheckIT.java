@@ -54,6 +54,7 @@ class SignupSiteCheckIT {
     });
     private WebApplicationContextRunner runner;
     private int domains;
+    private Instant clockAt = NOW;
 
     @BeforeEach
     void setup() {
@@ -70,7 +71,7 @@ class SignupSiteCheckIT {
                 .withBean(EmailOutboxService.class, () -> outbox)
                 .withBean(MxLookup.class, () -> mock(MxLookup.class))
                 .withBean(SignupRateLimiter.class, () -> limits)
-                .withBean(Clock.class, () -> Clock.fixed(NOW, ZoneOffset.UTC))
+                .withBean(Clock.class, () -> Clock.fixed(clockAt, ZoneOffset.UTC))
                 .withUserConfiguration(
                         RegistryDataSourceConfig.class,
                         ConsoleConfig.class,
@@ -201,6 +202,16 @@ class SignupSiteCheckIT {
     }
 
     @Test
+    void suggestionYearFollowsTheVietnamClock_AC_002_3() {
+        clockAt = Instant.parse("2026-12-31T17:30:00Z"); // 2027-01-01 00:30 in Asia/Ho_Chi_Minh
+        withMvc(f -> {
+            String token = token(f, "VERIFIED", clockAt.plusSeconds(600));
+            workspace(f, "acme");
+            assertThat(suggestions(check(f, token, "acme"))).containsExactly("acme-vn", "acme2027");
+        });
+    }
+
+    @Test
     void checkNeedsValidTokenAndCountsPerToken_AC_002_4() {
         withMvc(f -> {
             var mvc = f.mvc();
@@ -210,6 +221,7 @@ class SignupSiteCheckIT {
             for (String refused : List.of(
                     "unknown-token",
                     token(f, "VERIFIED", NOW.minusNanos(1000)),
+                    token(f, "VERIFIED", NOW), // boundary: valid only while verified_until > now
                     token(f, "CONSUMED", NOW.plusSeconds(600)))) {
                 mvc.perform(get(URL, "acme-co").header(TOKEN_HEADER, refused))
                         .andExpect(status().isUnauthorized())
