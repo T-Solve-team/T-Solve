@@ -70,7 +70,8 @@ class RegistryChangelogIT {
             "keycloak_organization_id",
             "first_admin_account_id",
             "created_at",
-            "updated_at");
+            "updated_at",
+            "version");
 
     @Test
     @DisplayName("AC-001.15 workspace table: columns, types, nullability, keys, unique, status check")
@@ -338,6 +339,29 @@ class RegistryChangelogIT {
                             "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' "
                                     + "AND table_name = 'workspace_email'"))
                     .containsExactlyInAnyOrder("email", "workspace_id");
+        }
+    }
+
+    @Test
+    @DisplayName("BUG-523 C005 adds a required integer version with default zero and initializes legacy rows")
+    void initializesRequiredWorkspaceVersion_BUG_523() throws Exception {
+        String url = PostgresTestBase.emptyDatabase("bug518");
+        applyUpToC002(url);
+        try (Connection connection = registryConnection(url)) {
+            insertLegacyWorkspace(connection, "legacy", "db_legacy", "legacy.test");
+        }
+
+        webRunner(url).run(context -> assertThat(context).hasNotFailed());
+
+        try (Connection connection = registryConnection(url)) {
+            assertThat(scalar(
+                            connection,
+                            "SELECT data_type || '|' || is_nullable || '|' || column_default "
+                                    + "FROM information_schema.columns WHERE table_schema = 'public' "
+                                    + "AND table_name = 'tenant_workspace' AND column_name = 'version'"))
+                    .isEqualTo("integer|NO|0");
+            assertThat(scalar(connection, "SELECT version FROM tenant_workspace WHERE site_name = 'legacy'"))
+                    .isEqualTo("0");
         }
     }
 

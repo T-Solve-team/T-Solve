@@ -16,6 +16,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +44,7 @@ class OllamaLlmClientTest {
                 Duration.ofSeconds(5),
                 2,
                 Duration.ofSeconds(1),
+                Duration.ofSeconds(5),
                 new SimpleMeterRegistry());
         client = new OllamaLlmClient(http, "qwen-test", new ObjectMapper());
     }
@@ -77,6 +80,33 @@ class OllamaLlmClientTest {
                         {"model":"qwen-test","stream":false,
                          "messages":[{"role":"system","content":"Be short"},{"role":"user","content":"Hello"}]}
                         """)));
+    }
+
+    @Test
+    @DisplayName("AC-009.8 a batch call sends the same request but waits longer for a slot")
+    void batchCallWaitsForASlot() throws Exception {
+        OllamaHttp http = new OllamaHttp(
+                ollama.baseUrl(),
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(5),
+                1,
+                Duration.ZERO,
+                Duration.ofSeconds(5),
+                new SimpleMeterRegistry());
+        OllamaLlmClient oneSlot = new OllamaLlmClient(http, "qwen-test", new ObjectMapper());
+        List<ChatMessage> messages = List.of(new ChatMessage(Role.USER, "Draft"));
+        answer("Drafted");
+        CompletableFuture<String> batch = new CompletableFuture<>();
+
+        // The outer call still holds the only slot while parsing its answer.
+        http.post(OllamaHttp.Operation.CHAT, "m", Map.of(), answer -> {
+            assertThatThrownBy(() -> oneSlot.chat(messages, null)).isInstanceOf(AiUnavailableException.class);
+            batch.completeAsync(() -> oneSlot.chatInBatch(messages, null));
+            return answer;
+        });
+
+        assertThat(batch.get(5, TimeUnit.SECONDS)).isEqualTo("Drafted");
     }
 
     @Test

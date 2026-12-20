@@ -14,6 +14,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.TicketReviewView.ExpiredRow;
 import vn.tsolve.ticket.dto.TicketReviewView.Feedback;
@@ -204,9 +205,10 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
      */
     @Query(value = """
             insert into ticket (source_ticket_id, project_id, source, status, title, writer, writer_id,
-                                symptoms, root_cause, resolution_steps, workaround, scope, review_due_date)
+                                symptoms, root_cause, resolution_steps, workaround, scope, solution_scope,
+                                review_due_date)
             select :issueKey, p.public_id, 'SOLUTION_FORM', 'PENDING_REVIEW', :title, :writer, :writerId,
-                   :symptoms, :rootCause, :resolutionSteps, :workaround, :scope,
+                   :symptoms, :rootCause, :resolutionSteps, :workaround, :scope, :solutionScope,
                    cast(:today as date) + (case when p.review_range > 0 then p.review_range else 3 end)
             from project p
             where p.public_id = :projectId and p.status = 'ACTIVE'
@@ -225,6 +227,7 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("resolutionSteps") String resolutionSteps,
             @Param("workaround") String workaround,
             @Param("scope") String scope,
+            @Param("solutionScope") String solutionScope,
             @Param("today") LocalDate today);
 
     /**
@@ -248,7 +251,8 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
      * new due date counted like the insert above (jira-app AC-012.4, GBR-10); the trigger of changeset 009 sets the new
      * queue entry time because the status changes. Returns no id when the ticket is no longer resubmittable or its
      * Project is not ACTIVE, and then changes nothing (AC-012.5). It clears the change request comment, as
-     * {@code Ticket.recordReviewFeedback} does for any outcome but Changes requested.
+     * {@code Ticket.recordReviewFeedback} does for any outcome but Changes requested. The Solution scope only narrows to
+     * PROJECT, never widens (AC-011.7).
      *
      * <p>Deliberate exception: this does not go through {@code TicketTransitions}. The status guard, the Project check
      * and the write must be one atomic UPDATE, so that two resubmits (or a resubmit and an expiry) cannot both win;
@@ -258,6 +262,7 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             update ticket t
                set symptoms = :symptoms, root_cause = :rootCause, resolution_steps = :resolutionSteps,
                    workaround = :workaround, scope = :scope, status = 'PENDING_REVIEW',
+                   solution_scope = case when :solutionScope = 'PROJECT' then 'PROJECT' else t.solution_scope end,
                    change_request_comment = null,
                    review_due_date = cast(:today as date)
                        + (case when p.review_range > 0 then p.review_range else 3 end),
@@ -276,7 +281,32 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             @Param("resolutionSteps") String resolutionSteps,
             @Param("workaround") String workaround,
             @Param("scope") String scope,
+            @Param("solutionScope") String solutionScope,
             @Param("today") LocalDate today);
+
+    /**
+     * The Jira issues behind Solution Form and Jira-imported tickets with a version that is not restricted to its
+     * Project yet (AC-011.8, AC-011.10).
+     */
+    @Query("""
+            select distinct t.ticketId from Ticket t
+            where t.solutionScope <> vn.tsolve.ticket.entity.SolutionScope.PROJECT
+              and exists (select 1 from Ticket o
+                          where o.ticketId = t.ticketId
+                            and o.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
+                                             vn.tsolve.ticket.entity.TicketSource.JIRA_IMPORT))
+            order by t.ticketId
+            """)
+    List<String> findUnrestrictedJiraIssueKeys();
+
+    /** Restricts every version of the issue's ticket to its Project, whatever its status or scope (AC-011.8). */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Ticket t set t.solutionScope = vn.tsolve.ticket.entity.SolutionScope.PROJECT
+            where t.ticketId = :issueKey and t.solutionScope <> vn.tsolve.ticket.entity.SolutionScope.PROJECT
+            """)
+    int restrictToProject(@Param("issueKey") String issueKey);
 
     /**
      * The status of the issue's ticket: the newest version whose Ticket ID is this issue key and that is not a Draft,

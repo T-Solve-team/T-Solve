@@ -43,6 +43,7 @@ import vn.tsolve.tracker.dto.HandoverResult;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.dto.Recommendation;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.dto.TrackerIssueState;
@@ -90,6 +91,9 @@ class IssueHandoverImplTest {
 
     @Mock
     private IssueAssistNotifier notifier;
+
+    @Mock
+    private ResolverRecommender recommender;
 
     @Test
     void keepsCurrentAssigneeRecordsHandedOverAndTellsLinkedResolver_AC_021_1() {
@@ -728,6 +732,99 @@ class IssueHandoverImplTest {
         assertThat(handOver.isAnnotationPresent(Transactional.class)).isFalse();
     }
 
+    @Test
+    void assignsTheRecommendedResolverBeforeTheDefault_AC_023_3_AC_021_1() {
+        givenIssueRow(ISSUE_KEY, SUMMARY);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY))
+                .willReturn(new TrackerIssueState("new", "Medium", null, "rep-1", "ITSUP", "software"));
+        given(recommender.recommend(eq(JIRA_ACCOUNT), any(SuggestionResult.class), eq("ITSUP")))
+                .willReturn(Optional.of(new Recommendation(RESOLVER_B, "jira-acc-b", 1.876)));
+
+        HandoverResult result = service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "BELOW_THRESHOLD");
+
+        assertThat(result).isEqualTo(new HandoverResult(HandoverResult.Status.AUTO_ASSIGNED, RESOLVER_B, null));
+        verify(jira).assign(JIRA_ACCOUNT, ISSUE_KEY, "jira-acc-b");
+        verify(ports, never()).defaultResolver(any());
+        verify(recorder)
+                .record(
+                        ISSUE_KEY,
+                        IssueOutcome.HANDED_TO_PERSON,
+                        RESOLVER_B,
+                        List.of(
+                                new TimelineEvent(
+                                        TimelineEventType.AUTO_ASSIGNED,
+                                        NOW,
+                                        ActorType.SYSTEM,
+                                        null,
+                                        RESOLVER_B,
+                                        null,
+                                        "1.88",
+                                        null,
+                                        "auto-assign:BELOW_THRESHOLD"),
+                                new TimelineEvent(
+                                        TimelineEventType.HANDED_OVER,
+                                        NOW,
+                                        ActorType.SYSTEM,
+                                        null,
+                                        RESOLVER_B,
+                                        null,
+                                        null,
+                                        null,
+                                        "handover:BELOW_THRESHOLD")));
+        verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_B), "handover:" + SUGGESTION_ID + ":BELOW_THRESHOLD");
+    }
+
+    @Test
+    void neverAsksForARecommendationWhenTheIssueHasAnAssignee_AC_023_1() {
+        givenIssueRow(ISSUE_KEY, SUMMARY);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY))
+                .willReturn(new TrackerIssueState("new", "Medium", "jira-acc-a", "rep-1", "ITSUP", "software"));
+        given(jiraAccountLinks.find("jira-acc-a")).willReturn(Optional.empty());
+
+        service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "BELOW_THRESHOLD");
+
+        verifyNoInteractions(recommender);
+    }
+
+    @Test
+    void goesOnWithTheDefaultResolverWithoutARecommendation_AC_023_5() {
+        givenIssueRow(ISSUE_KEY, SUMMARY);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY))
+                .willReturn(new TrackerIssueState("new", "Medium", null, "rep-1", "ITSUP", "software"));
+        given(recommender.recommend(any(), any(), any())).willReturn(Optional.empty());
+        given(ports.defaultResolver(PROJECT_ID)).willReturn(Optional.of(RESOLVER_A));
+        given(ports.jiraAccountId(RESOLVER_A)).willReturn(Optional.of("jira-acc-a"));
+
+        HandoverResult result = service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "BELOW_THRESHOLD");
+
+        assertThat(result.status()).isEqualTo(HandoverResult.Status.ASSIGNED_DEFAULT);
+        verify(jira).assign(JIRA_ACCOUNT, ISSUE_KEY, "jira-acc-a");
+        ArgumentCaptor<List<TimelineEvent>> events = ArgumentCaptor.forClass(List.class);
+        verify(recorder).record(eq(ISSUE_KEY), any(), eq(RESOLVER_A), events.capture());
+        assertThat(events.getValue()).extracting(TimelineEvent::type).doesNotContain(TimelineEventType.AUTO_ASSIGNED);
+    }
+
+    @Test
+    void recordsAFailedActionWhenJiraRefusesTheRecommendedResolver_AC_023_7() {
+        givenIssueRow(ISSUE_KEY, SUMMARY);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY))
+                .willReturn(new TrackerIssueState("new", "Medium", null, "rep-1", "ITSUP", "software"));
+        given(recommender.recommend(any(), any(), any()))
+                .willReturn(Optional.of(new Recommendation(RESOLVER_B, "jira-acc-b", 1.2)));
+        doThrow(new JiraRejectedException(400)).when(jira).assign(JIRA_ACCOUNT, ISSUE_KEY, "jira-acc-b");
+        given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
+
+        HandoverResult result = service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "BELOW_THRESHOLD");
+
+        assertThat(result)
+                .isEqualTo(new HandoverResult(HandoverResult.Status.ACTION_FAILED, RESOLVER_B, "ASSIGNEE_REFUSED"));
+        verify(notifier).actionFailed(eq(NOTICE), eq(Set.of(PM_ID)), any(), any());
+    }
+
     private void givenIssueRow(String issueKey, String summary) {
         SuggestionResult row = mock(SuggestionResult.class);
         given(row.getId()).willReturn(SUGGESTION_ID);
@@ -746,6 +843,7 @@ class IssueHandoverImplTest {
                 ports,
                 recorder,
                 notifier,
+                recommender,
                 FIXED_CLOCK);
     }
 }

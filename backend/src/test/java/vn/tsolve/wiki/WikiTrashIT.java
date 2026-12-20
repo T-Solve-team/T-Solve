@@ -2,6 +2,7 @@ package vn.tsolve.wiki;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -53,7 +54,9 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.platform.service.FileStorage;
+import vn.tsolve.wiki.dto.WikiDocumentSummary;
 import vn.tsolve.wiki.dto.WikiRestoreResult;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.mapper.WikiDocumentMapper;
 import vn.tsolve.wiki.repository.AccessRepository;
 import vn.tsolve.wiki.repository.FolderRepository;
@@ -443,6 +446,57 @@ class WikiTrashIT extends WikiReadTestSupport {
 
     private int auditCount(UUID id) {
         return jdbc.queryForObject("SELECT count(*) FROM audit_log_entry WHERE target_id = ?", Integer.class, id);
+    }
+
+    @Test
+    void refusesTrashRestoreAndPermanentDeleteInALinkedSpace_AC_009_12_edge_C12() {
+        UUID published = document(space, null, "Page", "COMPANY_WIDE", "INDEXED", "Text");
+        confluence(published);
+        UUID trashed = document(space, null, "Old", "COMPANY_WIDE", "INDEXED", "Text");
+        jdbc.update(
+                "UPDATE wiki_document SET status = 'DELETED', deleted_by = ?, deleted_at = now() WHERE wiki_document_id = ?",
+                user,
+                trashed);
+        link();
+
+        assertReadOnly(() -> service.trash(user, published));
+        assertReadOnly(() -> service.restore(user, trashed));
+        assertReadOnly(() -> service.deletePermanently(user, trashed));
+        assertThat(jdbc.queryForList("SELECT status FROM wiki_document ORDER BY title", String.class))
+                .containsExactly("DELETED", "PUBLISHED");
+        verifyNoInteractions(audit, jobs, storage);
+    }
+
+    @Test
+    void answersAConfluencePageWithItsSourceAuthorNoFileAndNoDelete_AC_009_18() {
+        UUID upload = document(space, null, "Upload", "COMPANY_WIDE", "INDEXED", "Text");
+        UUID page = document(space, null, "Page", "COMPANY_WIDE", "INDEXED", "Page text");
+        confluence(page);
+        jdbc.update("UPDATE wiki_document SET not_at_source = true WHERE wiki_document_id = ?", page);
+
+        assertThat(browse.listDocuments(user, spaceId, null))
+                .extracting(
+                        WikiDocumentSummary::title,
+                        WikiDocumentSummary::owner,
+                        WikiDocumentSummary::source,
+                        WikiDocumentSummary::sourceUrl,
+                        WikiDocumentSummary::notAtSource)
+                .containsExactly(
+                        tuple(
+                                "Page",
+                                "Page Author",
+                                WikiDocumentSource.CONFLUENCE,
+                                "https://acme.atlassian.net/wiki/pages/1",
+                                true),
+                        tuple("Upload", "Reader Name", WikiDocumentSource.UPLOAD, null, false));
+        var detail = repository.findDocument(user, page).orElseThrow();
+        assertThat(detail.fileName()).isNull();
+        assertThat(detail.fileSize()).isNull();
+        assertThat(detail.canDelete()).isFalse();
+        assertThat(detail.content()).isEqualTo("Page text");
+        assertThat(repository.findDocument(user, upload).orElseThrow().canDelete())
+                .isTrue();
+        assertMissing(() -> context.getBean(WikiUploadService.class).download(user, page));
     }
 
     private void assertMissing(org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {

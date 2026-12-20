@@ -341,6 +341,53 @@ class SuggestionGeneratorTest {
         assertThat(result.suggestedSolution()).isNotBlank();
     }
 
+    @Test
+    void AC_005_15_leavesLowerRankedRestrictedTicketsOutOfThePromptAndSources_BUG_485() {
+        var open = ticket(0.92);
+        var restricted = ticket(0.85, "PROJECT");
+        var company = ticket(0.8, "COMPANY");
+        hits(open, restricted, company);
+
+        var result = suggest(false);
+
+        assertThat(result.classification()).isEqualTo(SuggestionClassification.SIMPLE);
+        assertThat(result.sources())
+                .extracting(SuggestionSource::id)
+                .containsExactly(open.ticketId().toString(), company.ticketId().toString());
+        assertThat(userPrompt())
+                .contains(open.resolutionSteps(), company.resolutionSteps())
+                .doesNotContain(
+                        restricted.symptoms(),
+                        restricted.rootCause(),
+                        restricted.resolutionSteps(),
+                        restricted.workaround());
+    }
+
+    @Test
+    void AC_005_15_dismissableDuplicateHoldsNoRestrictedSource_BUG_485() {
+        var open = ticket(0.92);
+        hits(open, ticket(0.85, "PROJECT"));
+        duplicate(0.9);
+
+        var result = suggest(false);
+
+        // The tracker posts this text when a Resolver dismisses the duplicate.
+        assertThat(result.complexReason()).isEqualTo(ComplexReason.POSSIBLE_DUPLICATE);
+        assertThat(result.sources())
+                .extracting(SuggestionSource::id)
+                .containsExactly(open.ticketId().toString());
+    }
+
+    @Test
+    void AC_005_15_keepsRestrictedSourcesWhenTheBestTicketIsRestricted() {
+        hits(ticket(0.93, "PROJECT"), ticket(0.85, "PROJECT"), ticket(0.8));
+
+        var result = suggest(false);
+
+        assertThat(result.complexReason()).isEqualTo(ComplexReason.RESTRICTED_SOURCE);
+        assertThat(result.sources()).hasSize(3);
+    }
+
     private IssueSuggestion suggest(boolean askedBefore) {
         return generator
                 .suggest(PROJECT, "VPN-1", "VPN drops", null, askedBefore)

@@ -18,9 +18,11 @@ import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.ticket.repository.ImportPreviewRepository;
+import vn.tsolve.ticket.service.AiFillService;
 
 /**
- * Deletes Import Previews nobody confirmed within 24 hours (spec STORY-006, design D9). The run time
+ * Deletes Import Previews nobody confirmed within 24 hours (spec STORY-006, design D9), and ends AI fill runs whose job
+ * was lost (AC-018.10): a Draft is never deleted, so its run would stay RUNNING for ever. The run time
  * (`IMPORT_PREVIEW_CLEANUP_CRON`, default 01:00 Vietnam time) comes from the environment, so a deployment moves it
  * without a code change.
  */
@@ -41,6 +43,7 @@ public class PreviewCleanupJob implements SchedulingConfigurer {
     private static final Logger log = LoggerFactory.getLogger(PreviewCleanupJob.class);
 
     private final ImportPreviewRepository previews;
+    private final AiFillService aiFills;
     private final Clock clock;
 
     private final CronTrigger trigger;
@@ -49,11 +52,13 @@ public class PreviewCleanupJob implements SchedulingConfigurer {
 
     public PreviewCleanupJob(
             ImportPreviewRepository previews,
+            AiFillService aiFills,
             Clock clock,
             @Value("${" + CRON_VARIABLE + ":}") String cron,
             ObjectProvider<WorkspaceCatalog> catalog,
             TenantContext tenants) {
         this.previews = previews;
+        this.aiFills = aiFills;
         this.clock = clock;
         this.trigger = new CronTrigger(springCron(cron), ZONE);
         this.catalog = catalog;
@@ -100,6 +105,7 @@ public class PreviewCleanupJob implements SchedulingConfigurer {
                 log.warn("Could not delete expired import preview {}", id, e);
             }
         }
+        aiFills.stopStuckRuns();
         return deleted;
     }
 

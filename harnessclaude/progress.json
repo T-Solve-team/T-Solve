@@ -5,8 +5,8 @@
   "status": "active",
   "modules": {
     "import-ticket-list": {
-      "status": "planned",
-      "currentPhase": "plan",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "csv-import-contract": "passing",
         "csv-import-schema": "passing",
@@ -41,21 +41,25 @@
         "publish-preview-row": "passing",
         "apply-and-publish-popup": "passing",
         "csv-optional-sections": "passing",
-        "ai-fill-contract": "pending",
-        "ai-fill-schema": "pending",
-        "ai-fill-start-stop": "pending",
-        "ai-fill-job": "pending",
-        "ai-fill-bar": "pending",
-        "ai-fill-tags": "pending",
-        "ai-fill-unopened-warning": "pending"
+        "ai-fill-contract": "passing",
+        "ai-fill-schema": "passing",
+        "ai-fill-start-stop": "passing",
+        "ai-fill-job": "passing",
+        "ai-fill-bar": "passing",
+        "ai-fill-tags": "passing",
+        "ai-fill-unopened-warning": "passing",
+        "csv-optional-sections-tests": "passing",
+        "ai-fill-workspace-limit": "passing",
+        "ai-fill-replace-incomplete": "passing",
+        "ai-fill-limit-until-job-ends": "passing"
       },
-      "lastUpdated": "2026-12-11T19:34:49.124Z",
+      "lastUpdated": "2026-12-16T10:08:21.042Z",
       "branch": "feat/import-ticket-list",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "2b09e3f185b0e768b036334ad40256f959def73d"
+        "default": "6b30d9629b1b63a85673a84d4b0f8e23efc9d03f"
       }
     },
     "be-foundation": {
@@ -299,15 +303,21 @@
         "wiki-preview-file": "passing",
         "wiki-text-cleaning": "passing",
         "wiki-passage-cleaning": "passing",
-        "wiki-viewable-title": "passing"
+        "wiki-viewable-title": "passing",
+        "wiki-confluence-schema": "passing",
+        "wiki-confluence-client": "passing",
+        "wiki-confluence-link-api": "passing",
+        "wiki-confluence-sync": "passing",
+        "wiki-confluence-read-only": "passing",
+        "wiki-confluence-ui": "passing"
       },
-      "lastUpdated": "2026-12-15T11:55:57.225Z",
+      "lastUpdated": "2026-12-19T20:52:36.500Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "8cca30a62a9ae1bf0bc826a9f6db15a32d3291ef"
+        "default": "281f951658c418f72a4f554f7c6c8811dc1738e5"
       }
     },
     "ticket-repository": {
@@ -354,15 +364,19 @@
         "update-solution-web": "passing",
         "scope-aware-ticket-detail": "passing",
         "solution-uses": "passing",
-        "solution-uses-tracker": "passing"
+        "solution-uses-tracker": "passing",
+        "solution-form-scope": "evaluating",
+        "solution-scope-correction": "evaluating",
+        "update-resubmit-api": "evaluating",
+        "update-resubmit-web": "evaluating"
       },
-      "lastUpdated": "2026-12-16T18:19:50.065Z",
+      "lastUpdated": "2026-12-17T19:53:08.084Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "0a57c441c66ed0ca86591adb92e2aed9f108af25"
+        "default": "9b550dee8120be9b6e3e2d43fb220a60c9189573"
       }
     },
     "search": {
@@ -405,15 +419,16 @@
         "solutions-search-scope": "passing",
         "solutions-filter-options": "passing",
         "retrieval-solution-scope": "passing",
-        "similar-solutions": "passing"
+        "similar-solutions": "passing",
+        "nearest-jira-tickets": "passing"
       },
-      "lastUpdated": "2026-12-09T16:03:28.174Z",
+      "lastUpdated": "2026-12-19T22:15:42.649Z",
       "branch": "feat/search",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "1f6db2cdbc2d0b23a8ddd5382b1c286b4aa09c9e"
+        "default": "7420dd91fe89844542e2c13f0b36b30d787c2c32"
       }
     },
     "triage": {
@@ -433,7 +448,8 @@
         "suggestion-accuracy": "passing",
         "issue-assist-panel-service": "passing",
         "knowledge-gap-event": "passing",
-        "history-project-options": "evaluating"
+        "history-project-options": "evaluating",
+        "restricted-sources": "evaluating"
       },
       "lastUpdated": "2026-12-17T17:22:16.744Z",
       "branch": "feat/triage",
@@ -441,7 +457,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "55ac18a981b2d10c8feee4a6c0fcfca22dd41aa2"
+        "default": "9e21f2c9f5e6feeb2c72761c24d3cb9d59f0ba94"
       }
     },
     "chatbot": {
@@ -550,6 +566,7 @@
         "ask-conversation-link-backend": "evaluating",
         "ask-conversation-link-forge": "evaluating",
         "ask-log-modal": "evaluating",
+        "finish-security-level": "evaluating",
         "panel-reporter-answer": "in-progress"
       },
       "lastUpdated": "2026-12-19T04:35:23.225Z",
@@ -558,7 +575,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "6c3c379d0d094ec83504be77528e9466b9d44ae6"
+        "default": "63cb7d91a54c047dad30422129d53462c0724e77"
       }
     },
     "dashboard-audit": {
@@ -667,7 +684,7 @@
         "console-overview": "passing",
         "workspace-load-api": "passing",
         "workspace-load-screen": "evaluating",
-        "workspace-suspend": "pending",
+        "workspace-suspend": "passing",
         "workspace-actions-screen": "evaluating",
         "operator-audit-screen": "evaluating",
         "signup-email-code": "evaluating",
@@ -678,7 +695,7 @@
         "signup-review-screen": "evaluating",
         "operator-audit-trail": "in-progress"
       },
-      "lastUpdated": "2026-12-19T04:41:13.767Z",
+      "lastUpdated": "2026-12-19T06:59:28.204Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
@@ -708,8 +725,8 @@
       }
     },
     "ai": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "ollama-clients": "passing",
         "solution-draft": "passing",
@@ -720,15 +737,17 @@
         "merge-candidate": "passing",
         "sensitive-data-scan": "passing",
         "batch-ai-fill": "passing",
-        "ai-calls-counter": "passing"
+        "ai-calls-counter": "passing",
+        "batch-permit-wait": "passing",
+        "batch-slot-limit": "in-progress"
       },
-      "lastUpdated": "2026-12-17T17:39:31.861Z",
+      "lastUpdated": "2026-12-19T06:31:20.754Z",
       "branch": "feat/ai",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "0f849acf7a7d4ad2007503a574a853be0bc4800b"
+        "default": "8b689209e46d31fe0aab3f23065cd7df830a1006"
       }
     },
     "tracker": {
@@ -780,15 +799,17 @@
         "answer-open": "evaluating",
         "answer-reason": "evaluating",
         "answer-page": "evaluating",
-        "issue-reopen-recorded": "evaluating"
+        "issue-reopen-recorded": "evaluating",
+        "auto-assign-jira-reads": "passing",
+        "auto-assign-handover": "passing"
       },
-      "lastUpdated": "2026-12-19T04:14:32.194Z",
+      "lastUpdated": "2026-12-19T22:15:42.207Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "21a6177e8bc9facdc581cd44c7dde691959e7eaa"
+        "default": "7420dd91fe89844542e2c13f0b36b30d787c2c32"
       }
     },
     "ticket-review": {
@@ -825,15 +846,16 @@
         "review-needs-update-api": "passing",
         "review-needs-update-tab": "passing",
         "review-tabs": "passing",
-        "jira-feedback-member-codes": "evaluating"
+        "jira-feedback-member-codes": "evaluating",
+        "update-version-email-no-jira": "evaluating"
       },
-      "lastUpdated": "2026-12-14T05:02:33.897Z",
+      "lastUpdated": "2026-12-17T20:35:03.923Z",
       "branch": "feat/ticket-review",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "980c5116550bcd8d7e7ce1a54b0cf2940d6607ca"
+        "default": "b68f167ddf4687b2577b00cc39847f94188ed418"
       }
     },
     "notification": {

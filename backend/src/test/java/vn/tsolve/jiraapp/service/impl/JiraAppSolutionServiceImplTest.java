@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,6 +16,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.jiraapp.dto.IssueAssistPart;
@@ -34,6 +39,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
 import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.service.IssueAnswerService;
@@ -55,9 +61,10 @@ class JiraAppSolutionServiceImplTest {
     private final SolutionDraftService drafts = mock(SolutionDraftService.class);
     private final SolutionFormAi ai = mock(SolutionFormAi.class);
     private final IssueAssistPanelReader issueAssist = mock(IssueAssistPanelReader.class);
+    private final IssueSecurityLevels securityLevels = mock(IssueSecurityLevels.class);
     private final IssueAnswerService answers = mock(IssueAnswerService.class);
     private final JiraAppSolutionServiceImpl service = new JiraAppSolutionServiceImpl(
-            access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist, answers);
+            access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist, securityLevels, answers);
 
     @Test
     void opensWithTheUsersDraftFirst_AC_005_2() {
@@ -97,6 +104,7 @@ class JiraAppSolutionServiceImplTest {
     @Test
     void submitsAsTheLinkedMemberOfTheProject_AC_004_1() {
         givenContext(member());
+        given(securityLevels.hasSecurityLevel(ISSUE)).willReturn(Optional.of(false));
         given(tickets.submit(any()))
                 .willReturn(new SubmittedSolutionTicket(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
 
@@ -104,7 +112,9 @@ class JiraAppSolutionServiceImplTest {
                 service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN drops", SECTIONS));
 
         assertThat(submitted).isEqualTo(new SubmittedTicketResponse(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
-        verify(tickets).submit(new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS));
+        verify(tickets)
+                .submit(new SolutionFormSubmission(
+                        PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS, SolutionScope.DEPARTMENT));
     }
 
     @Test
@@ -114,6 +124,53 @@ class JiraAppSolutionServiceImplTest {
         assertThatThrownBy(() -> service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN", SECTIONS)))
                 .isInstanceOf(JiraIssueAccessDeniedException.class);
         verify(tickets, never()).submit(any());
+        verifyNoInteractions(securityLevels);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "UNREADABLE",
+            value = {
+                // what Jira says about a security level, resubmission, expected scope
+                "true, false, PROJECT",
+                "false, false, DEPARTMENT",
+                "UNREADABLE, false, PROJECT",
+                "true, true, PROJECT",
+                "false, true, DEPARTMENT",
+                "UNREADABLE, true, PROJECT"
+            })
+    void takesTheScopeFromTheIssuesSecurityLevel_AC_004_16_AC_004_17_AC_012_8_BUG_495(
+            Boolean hasLevel, boolean resubmit, SolutionScope expected) {
+        givenContext(member());
+        given(securityLevels.hasSecurityLevel(ISSUE)).willReturn(Optional.ofNullable(hasLevel));
+        SubmittedSolutionTicket stored = new SubmittedSolutionTicket(TICKET, ISSUE, TicketStatus.PENDING_REVIEW);
+        given(tickets.submit(any())).willReturn(stored);
+        given(tickets.resubmit(any())).willReturn(stored);
+        SolutionFormSubmission submission =
+                new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS, expected);
+
+        // Jira cannot block Finish: it is submitted in every case.
+        service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN drops", SECTIONS, resubmit));
+
+        var order = inOrder(securityLevels, tickets);
+        order.verify(securityLevels).hasSecurityLevel(ISSUE);
+        if (resubmit) {
+            order.verify(tickets).resubmit(submission);
+        } else {
+            order.verify(tickets).submit(submission);
+        }
+    }
+
+    // A transaction here would hold a database connection while Jira answers.
+    @Test
+    void readsJiraOutsideAnyTransaction_AC_004_18() throws NoSuchMethodException {
+        assertThat(AnnotatedElementUtils.hasAnnotation(JiraAppSolutionServiceImpl.class, Transactional.class))
+                .isFalse();
+        assertThat(AnnotatedElementUtils.hasAnnotation(
+                        JiraAppSolutionServiceImpl.class.getMethod(
+                                "submit", JiraAppPrincipal.class, String.class, SubmitSolutionRequest.class),
+                        Transactional.class))
+                .isFalse();
     }
 
     @Test
@@ -229,6 +286,7 @@ class JiraAppSolutionServiceImplTest {
     @Test
     void resubmitsAsTheLinkedMemberOfTheProject_AC_012_4() {
         givenContext(member());
+        given(securityLevels.hasSecurityLevel(ISSUE)).willReturn(Optional.of(false));
         given(tickets.resubmit(any()))
                 .willReturn(new SubmittedSolutionTicket(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
 
@@ -237,7 +295,8 @@ class JiraAppSolutionServiceImplTest {
 
         assertThat(submitted).isEqualTo(new SubmittedTicketResponse(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
         verify(tickets)
-                .resubmit(new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS));
+                .resubmit(new SolutionFormSubmission(
+                        PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS, SolutionScope.DEPARTMENT));
         verify(tickets, never()).submit(any());
     }
 
