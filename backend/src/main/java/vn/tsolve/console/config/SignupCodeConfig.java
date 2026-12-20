@@ -86,10 +86,18 @@ public class SignupCodeConfig {
             WorkspaceCatalog catalog,
             BeanFactory factory,
             ObjectProvider<Clock> clocks,
-            SignupRateLimiter limits) {
+            SignupRateLimiter limits,
+            @Lazy EmailOutboxService outbox) {
         // Not a bean of its own: ConsoleCatalogConfig already registers this repository in the full app.
         var signups = new WorkspaceSignupRepository(factory.getBean(ConsoleCatalog.JDBC_CLIENT, JdbcClient.class));
-        return new SignupServiceImpl(codes, signups, catalog, limits, clocks.getIfAvailable(Clock::systemUTC));
+        return new SignupServiceImpl(
+                codes,
+                signups,
+                catalog,
+                limits,
+                transactions(factory),
+                outbox,
+                clocks.getIfAvailable(Clock::systemUTC));
     }
 
     @Bean
