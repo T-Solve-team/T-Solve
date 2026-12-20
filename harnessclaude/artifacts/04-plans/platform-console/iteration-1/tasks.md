@@ -166,19 +166,40 @@ the attempt (AC-001.14, AC-001.19); cleanup job. Tests E4, E5, E6, E8, E14.
 
 ---
 
-## Task 10: Sign-up — site name, submit, hold
+## Task 10a: Sign-up — site-name check
+
+**Story:** STORY-002
+**Feature:** signup-site-check
+**Description:** `GET /site-names/<n>` with `X-Signup-Token` and the 30 / min / token limit (window keyed by the token's
+hash), rule and reserved checks, catalog and open-Sign-up check, up to 3 free suggestions (`<n>-vn`, `<n><year>`,
+`<n without hyphens>`; year from the injected `Clock` in `Asia/Ho_Chi_Minh`; forms that break the rule, are reserved,
+are taken or equal the name are left out). The rule and the reserved list move into a public
+`vn.tsolve.platform.service.SiteNameRule` used by platform `WorkspaceRules` and by console. Tests 1, 2, 3, 13 and the
+real-window test. Jira KAN-590.
+**Files:**
+- Create: `console/service/SignupService.java`, `console/service/impl/SignupServiceImpl.java`, `console/service/impl/SiteNameSuggester.java`, `console/service/impl/SignupSiteNameCheck.java`, `platform/service/SiteNameRule.java`
+- Modify: `console/controller/SignupController.java`, `console/service/impl/SignupRateLimiter.java`, `console/config/SignupCodeConfig.java`, `console/exception/SignupProblem.java`, `platform/service/impl/WorkspaceRules.java`, `console/repository/WorkspaceSignupRepository.java`, `console/repository/SignupEmailCodeRepository.java` (the two repositories and the problem factories are also used by Task 10b; they are listed here, the earlier task)
+- Test: `console/SignupSiteCheckIT.java`, `console/service/impl/SiteNameSuggesterTest.java`, `console/service/impl/SignupRateLimiterIT.java` (add `siteCheckAllowsThirtyPerTokenPerMinute_AC_002_4`, no new container)
+**Dependencies:** Task 9
+**Estimated size:** medium
+
+---
+
+## Task 10b: Sign-up — submit and hold
 
 **Story:** STORY-002
 **Feature:** signup-submit
-**Description:** `GET /site-names/<n>` with token and 30 / min / token limit, rule and reserved checks, catalog and
-open-Sign-up check, suggestions; `POST /` with hold, replacement of the same email's pending Sign-up, PROVISIONING
-refusal, races (E3), expired token (E13). Suggest-from-name helper
-shared with the frontend rules (AC-002.1) as test vectors.
+**Description:** `POST /` with `X-Signup-Token` and `{companyName, siteName}`: company name trimmed and counted in code
+points, upper-case site name refused with MSG126, hold, replacement of the same email's pending Sign-up (serialised per
+email with `pg_advisory_xact_lock(hashtextextended(lower(email),0))`), PROVISIONING refusal before the domain check,
+unique-index violations mapped to 409, races (E3), expired token (E13). Queues a plain stand-in "received" email through
+`outbox.queuePlatform` after commit; Task 11 swaps in its template with a one-line change in `SignupServiceImpl`.
+Tests 4-12 and the same-email race test.
 **Files:**
-- Create: `console/service/SignupService.java`, `console/service/impl/SignupServiceImpl.java`, `console/service/impl/SiteNameSuggester.java`
-- Modify: `console/controller/SignupController.java`
-- Test: `console/SignupSubmitIT.java`, `console/SignupHoldRaceIT.java`, `console/service/impl/SiteNameSuggesterTest.java`
-**Dependencies:** Task 9
+- Create: `console/service/impl/SignupSubmit.java`, `console/service/impl/SignupReceived.java`
+- Modify: `console/service/SignupService.java`, `console/service/impl/SignupServiceImpl.java`, `console/controller/SignupController.java` (all created or listed in Task 10a)
+- Test: `console/SignupSubmitIT.java`, `console/SignupHoldRaceIT.java`
+**Dependencies:** Task 10a
 **Estimated size:** medium
 
 ---
@@ -209,7 +230,7 @@ no MX warning here), done page; values kept on 401 and 409. MSW handlers.
 **Files:**
 - Create: `frontend/src/features/signup/routes.ts`, `pages/*`, `components/CodeInput.tsx`, `components/SiteNameField.tsx`, `hooks/*`, `lib/suggestSiteName.ts`, `mocks/handlers.ts`, `index.ts`
 - Test: `pages/*.test.tsx`, `lib/suggestSiteName.test.ts`
-**Dependencies:** Task 9, Task 10
+**Dependencies:** Task 9, Task 10a, Task 10b
 **Estimated size:** medium
 
 ---
@@ -224,7 +245,7 @@ back to PENDING_APPROVAL with step; taken-name failure with prefilled reject rea
 **Files:**
 - Create: `console/service/SignupReviewService.java`, `console/service/impl/SignupReviewServiceImpl.java`, `console/service/impl/ProvisioningTimeoutJob.java`, `console/controller/SignupReviewController.java`, `console/exception/ConflictException.java`
 - Test: `console/SignupApproveIT.java`, `console/SignupApproveRaceIT.java`, `console/SignupRejectIT.java`, `console/ProvisioningTimeoutJobIT.java`
-**Dependencies:** Task 2, Task 10, Task 11
+**Dependencies:** Task 2, Task 10a, Task 10b, Task 11
 **Estimated size:** medium
 
 ---
