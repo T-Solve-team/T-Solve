@@ -685,7 +685,7 @@
         "workspace-load-api": "passing",
         "workspace-load-screen": "evaluating",
         "workspace-suspend": "passing",
-        "workspace-actions-screen": "evaluating",
+        "workspace-actions-screen": "passing",
         "operator-audit-screen": "evaluating",
         "signup-email-code": "evaluating",
         "signup-submit": "pending",
@@ -697,7 +697,7 @@
         "landing-page": "evaluating",
         "signup-restyle": "evaluating"
       },
-      "lastUpdated": "2026-12-20T04:45:39.462Z",
+      "lastUpdated": "2026-12-20T19:50:02.939Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"

@@ -41,6 +41,24 @@ describe('ResendInvitationButton', () => {
     );
     await user.click(button);
     expect(await screen.findByText(msg('MSG140'))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Resend invitation' })).toBeDisabled();
+    // antd keeps a "loading" icon in the name while its exit motion never ends in jsdom.
+    expect(await screen.findByRole('button', { name: /Resend invitation/ })).toBeDisabled();
+  });
+
+  it('AC-009.3 shows MSG06 and keeps the button enabled on a 409 that is not MSG140 (BUG-532)', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/api/v1/console/workspaces/:id/invitation', () => problem(409, 'MSG06')),
+    );
+    renderApp('/workspaces', CONSOLE);
+    const button = await screen.findByRole(
+      'button',
+      { name: 'Resend invitation' },
+      { timeout: 5000 },
+    );
+    await user.click(button);
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG140'))).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Resend invitation/ })).toBeEnabled();
   });
 });

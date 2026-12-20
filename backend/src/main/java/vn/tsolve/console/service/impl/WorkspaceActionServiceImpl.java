@@ -16,8 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.console.config.ConsoleCatalog;
+import vn.tsolve.console.dto.InvitationResent;
 import vn.tsolve.console.dto.OperatorAuditRecord;
 import vn.tsolve.console.dto.WorkspaceActionRequest;
 import vn.tsolve.console.dto.WorkspaceActionResult;
@@ -28,6 +30,7 @@ import vn.tsolve.console.service.OperatorAuditService;
 import vn.tsolve.console.service.WorkspaceActionService;
 import vn.tsolve.identity.service.WorkspaceAccountReader;
 import vn.tsolve.platform.dto.WorkspaceStatus;
+import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
 import vn.tsolve.worker.service.EmailOutboxService;
 
@@ -100,6 +103,55 @@ public class WorkspaceActionServiceImpl implements WorkspaceActionService {
             return new CommittedAction(workspace.site(), workspace.version() + 1, clock.instant());
         });
         return new WorkspaceActionResult(target, action.version(), notifyAdmins(id, target, request, action));
+    }
+
+    @Override
+    public InvitationResent resendFirstAdminInvitation(UUID id, String actor) {
+        return transactions.execute(transaction -> {
+            var workspace =
+                    repository.find(id).orElseThrow(() -> new WorkspaceActionException(HttpStatus.NOT_FOUND, Map.of()));
+            if (workspace.firstAdminAccountId() == null) {
+                throw new WorkspaceActionException(HttpStatus.CONFLICT, Map.of());
+            }
+            String email;
+            try {
+                if (accounts.hasAdminSignedIn(id)) {
+                    throw new BusinessRuleException("MSG140", Map.of());
+                }
+                email = accounts.accountEmail(id, workspace.firstAdminAccountId());
+            } catch (BusinessRuleException refused) {
+                throw refused;
+            } catch (RuntimeException failure) {
+                // Not logged: the message may carry the address.
+                throw new WorkspaceActionException(HttpStatus.BAD_GATEWAY, Map.of());
+            }
+            // Audit first: if it fails nothing is sent; if the send fails the entry rolls back.
+            audit.record(new OperatorAuditRecord(
+                    actor,
+                    "INVITATION_RESENT",
+                    AuditTargetType.WORKSPACE,
+                    id,
+                    workspace.company(),
+                    workspace.site(),
+                    null,
+                    null,
+                    null,
+                    false,
+                    "DONE",
+                    null));
+            try {
+                provisioning.resendFirstAdminInvitation(workspace.site());
+            } catch (WorkspaceRuleException refused) {
+                if ("MSG140".equals(refused.getCode())) {
+                    throw refused;
+                }
+                throw new WorkspaceActionException(HttpStatus.BAD_GATEWAY, Map.of());
+            } catch (RuntimeException failure) {
+                // Not logged: the message may carry the address.
+                throw new WorkspaceActionException(HttpStatus.BAD_GATEWAY, Map.of());
+            }
+            return new InvitationResent(email);
+        });
     }
 
     private boolean notifyAdmins(

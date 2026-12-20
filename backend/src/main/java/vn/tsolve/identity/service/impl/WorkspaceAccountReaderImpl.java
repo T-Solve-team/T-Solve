@@ -5,6 +5,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import vn.tsolve.identity.account.Account;
 import vn.tsolve.identity.account.AccountRepository;
 import vn.tsolve.identity.account.AccountRoleRepository;
 import vn.tsolve.identity.account.AccountStatus;
@@ -32,5 +33,17 @@ public class WorkspaceAccountReaderImpl implements WorkspaceAccountReader {
     @Override
     public List<String> activeAdminEmails(UUID workspaceId) {
         return tenantScope.runIn(workspaceId, roles::findActiveAdminEmails);
+    }
+
+    @Override
+    public boolean hasAdminSignedIn(UUID workspaceId) {
+        return tenantScope.runIn(workspaceId, roles::hasAdminSignedIn);
+    }
+
+    @Override
+    public String accountEmail(UUID workspaceId, UUID accountId) {
+        return tenantScope.runIn(workspaceId, () -> accounts.findById(accountId)
+                .map(Account::getEmail)
+                .orElseThrow(() -> new IllegalStateException("Account not found")));
     }
 }

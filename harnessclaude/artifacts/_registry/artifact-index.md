@@ -413,6 +413,9 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform-console | passing | artifacts/05-implementation/platform-console/task-4-workspace-load-api.md |
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-4-workspace-load-api-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-4-workspace-load-api-test-report.md |
+| — | session-log | platform-console | passing | artifacts/05-implementation/platform-console/task-7-invitation-resend.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-7-workspace-actions-screen-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-7-workspace-actions-screen-test-report.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-33-grafana-tenant-dashboard-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-33-grafana-tenant-dashboard-test-report.md |
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-33-grafana-tenant-dashboard.md |
