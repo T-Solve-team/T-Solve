@@ -14,4 +14,10 @@ public interface WorkspaceAccountReader {
 
     /** Email addresses of Active Accounts holding the Admin role in the Workspace. */
     List<String> activeAdminEmails(UUID workspaceId);
+
+    /** True when an Account with the Admin role (any status) has signed in at least once. */
+    boolean hasAdminSignedIn(UUID workspaceId);
+
+    /** Email of one Account. Throws for an unknown Account; the exception carries no Account data. */
+    String accountEmail(UUID workspaceId, UUID accountId);
 }

@@ -685,7 +685,7 @@
         "workspace-load-api": "passing",
         "workspace-load-screen": "evaluating",
         "workspace-suspend": "passing",
-        "workspace-actions-screen": "evaluating",
+        "workspace-actions-screen": "passing",
         "operator-audit-screen": "evaluating",
         "signup-email-code": "evaluating",
         "signup-submit": "pending",

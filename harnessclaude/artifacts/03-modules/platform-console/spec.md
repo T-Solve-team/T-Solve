@@ -13,6 +13,7 @@ owner: BA
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
 | 2026-12-06 | STORY-001..STORY-011 | Initial spec v2 (WP-12, KAN-511): company sign-up on `tsolve.io.vn/signup` with an emailed 6-digit code, Operator approval through `WorkspaceProvisioning`, overview counts, Workspace load table read from Prometheus with a Grafana link, suspend / reactivate with a reason and a customer email, resending the first-Admin invitation, Operator Audit, Console access. Decisions C1–C12 | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 83–89 and 93, handoff WP-12, ADR-0006; user decisions 06/12 recorded in `grilling-decisions.md` (Q1–Q26) |
+| 2026-12-21 | STORY-009 | API row `POST /workspaces/<id>/invitation` lists 404, 409 `MSG140` or `MSG06`, 502 `MSG06` (no criterion changed) | Merged backend and contract answer these; Đặng Tấn Bình approved the 404 and 502 additions on 2026-12-21; Task 7 review informational finding 2 |
 
 | 2026-12-06 | STORY-001, STORY-004 | AC-001.14 reworded (plain warning that T-Solve signs in with Google Workspace only); new AC-004.9 (Operator warning and prefilled Reject reason for a Sign-up whose email is not on Google); C15; Microsoft sign-in added to Out of Scope and proposed to the PO | Business-flow review: `fpt.com` runs on Microsoft 365; user decision 06/12 (Q30) |
 
@@ -272,7 +273,7 @@ As the lead of an IT support team, I want a page that shows what T-Solve does be
 | `GET /overview` | counts (STORY-006) |
 | `GET /workspaces` | rows with load, flags, reasons, `loadAvailable` (STORY-007) |
 | `POST /workspaces/<id>/suspend` · `/reactivate` `{reasonCode, note, shareReason, version}` | 200 · 400 · 409 · 502 (STORY-008) |
-| `POST /workspaces/<id>/invitation` | 200 · 409 `MSG140` (STORY-009) |
+| `POST /workspaces/<id>/invitation` | 200 · 404 · 409 `MSG140` or `MSG06` · 502 `MSG06` (STORY-009) — 404 unknown Workspace id; 409 `MSG140` an Admin has signed in; 409 `MSG06` no first Admin recorded; 502 `MSG06` the invitation could not be queued or the identity read failed (no audit entry, nothing sent) |
 | `GET /signups?status=` | Sign-ups (AC-004.1) |
 | `POST /signups/<id>/approve` `{version}` · `/reject` `{reason, version}` | 200 · 400 · 409 · 502 (STORY-004, STORY-005) |
 | `GET /audit` | entries (STORY-010) |
