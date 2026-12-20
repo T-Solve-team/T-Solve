@@ -16,11 +16,14 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.console.repository.SignupEmailCodeRepository;
+import vn.tsolve.console.repository.WorkspaceSignupRepository;
 import vn.tsolve.console.service.SignupCodeService;
+import vn.tsolve.console.service.SignupService;
 import vn.tsolve.console.service.impl.MxLookup;
 import vn.tsolve.console.service.impl.SignupCodeCleanupJob;
 import vn.tsolve.console.service.impl.SignupCodeServiceImpl;
 import vn.tsolve.console.service.impl.SignupRateLimiter;
+import vn.tsolve.console.service.impl.SignupServiceImpl;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.worker.service.EmailOutboxService;
 
@@ -75,6 +78,18 @@ public class SignupCodeConfig {
                 limits,
                 outbox,
                 origin);
+    }
+
+    @Bean
+    SignupService signupService(
+            SignupEmailCodeRepository codes,
+            WorkspaceCatalog catalog,
+            BeanFactory factory,
+            ObjectProvider<Clock> clocks,
+            SignupRateLimiter limits) {
+        // Not a bean of its own: ConsoleCatalogConfig already registers this repository in the full app.
+        var signups = new WorkspaceSignupRepository(factory.getBean(ConsoleCatalog.JDBC_CLIENT, JdbcClient.class));
+        return new SignupServiceImpl(codes, signups, catalog, limits, clocks.getIfAvailable(Clock::systemUTC));
     }
 
     @Bean

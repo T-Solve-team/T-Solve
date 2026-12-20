@@ -22,12 +22,13 @@ import vn.tsolve.console.dto.SignupCodeCheck;
 import vn.tsolve.console.dto.SignupVerified;
 import vn.tsolve.console.exception.SignupProblem;
 import vn.tsolve.console.service.SignupCodeService;
+import vn.tsolve.console.service.SignupService;
 
 @ExtendWith(OutputCaptureExtension.class)
 class SignupLogPrivacyTest {
     private final SignupCodeService service = mock(SignupCodeService.class);
     private final org.springframework.test.web.servlet.MockMvc mvc = MockMvcBuilders.standaloneSetup(
-                    new SignupController(service))
+                    new SignupController(service, mock(SignupService.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     private static final String ROOT = "/api/v1/signups";

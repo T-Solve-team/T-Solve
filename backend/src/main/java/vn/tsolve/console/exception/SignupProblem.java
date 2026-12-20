@@ -30,6 +30,10 @@ public final class SignupProblem extends ErrorResponseException {
         return new SignupProblem(HttpStatus.UNPROCESSABLE_ENTITY, Map.of("reason", reason));
     }
 
+    public static SignupProblem verifyAgain() {
+        return new SignupProblem(HttpStatus.UNAUTHORIZED, Map.of("reason", "VERIFY_AGAIN"));
+    }
+
     public static SignupProblem limited(long seconds) {
         var problem = new SignupProblem(HttpStatus.TOO_MANY_REQUESTS, Map.of("retryAfterSeconds", seconds));
         problem.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));

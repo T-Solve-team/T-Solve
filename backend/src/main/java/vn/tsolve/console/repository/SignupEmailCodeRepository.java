@@ -51,6 +51,17 @@ public class SignupEmailCodeRepository {
         return read("select * from signup_email_code where link_token_hash=? for update", hash);
     }
 
+    /** True when the hash is a verification token that is still within its time. */
+    public boolean hasLiveToken(String hash, Instant now) {
+        return jdbc.sql("""
+                select exists (select 1 from signup_email_code
+                where verification_token_hash=? and state='VERIFIED' and verified_until>?)
+                """)
+                .params(hash, Timestamp.from(now))
+                .query(Boolean.class)
+                .single();
+    }
+
     public Optional<SignupEmailCode> find(UUID id) {
         return read("select * from signup_email_code where attempt_id=?", id);
     }
