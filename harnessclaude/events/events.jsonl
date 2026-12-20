@@ -3756,3 +3756,5 @@
 {"ts":"2026-12-20T04:45:38.543Z","type":"feature-status","module":"platform-console","feature":"landing-page","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T04:45:38.999Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T04:45:39.463Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T06:58:36.678Z","type":"quick-opened","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-20T07:06:04.536Z","type":"quick-closed","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
