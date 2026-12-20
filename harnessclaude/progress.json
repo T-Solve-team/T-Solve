@@ -693,9 +693,11 @@
         "signup-screens": "evaluating",
         "signup-review-api": "pending",
         "signup-review-screen": "evaluating",
-        "operator-audit-trail": "in-progress"
+        "operator-audit-trail": "in-progress",
+        "landing-page": "evaluating",
+        "signup-restyle": "evaluating"
       },
-      "lastUpdated": "2026-12-19T06:59:28.204Z",
+      "lastUpdated": "2026-12-20T04:45:39.462Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"

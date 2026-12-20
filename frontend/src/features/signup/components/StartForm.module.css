@@ -1,0 +1,32 @@
+.form {
+  display: grid;
+  gap: 8px;
+  max-width: 500px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.row > input {
+  flex: 1 1 250px;
+}
+
+.row > button {
+  flex: 0 0 auto;
+}
+
+.inverse label,
+.inverse p {
+  color: var(--bd-rule);
+}
+
+.inverse input {
+  border-color: var(--bd-paper);
+}
+
+.inverse p[role='alert'] {
+  color: var(--bd-caution);
+}

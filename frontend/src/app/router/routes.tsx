@@ -1,10 +1,10 @@
-import { Navigate, type RouteObject } from 'react-router';
+import type { RouteObject } from 'react-router';
 import type { FeatureRoute } from '@/shared/routing';
 import { AppShell } from '../layout/AppShell';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { RouteErrorPage } from '../pages/RouteErrorPage';
 import { platformConsoleRoutes } from '@/features/platform-console';
-import { signupRoutes } from '@/features/signup';
+import { landingRoutes, signupRoutes } from '@/features/signup';
 import { featureRoutes } from './feature-routes';
 import { FullPageLoading } from './FullPageLoading';
 import { GuestOnly, LandingRedirect, RequireAuth, RequireRole, RequireWorkspace } from './guards';
@@ -37,8 +37,8 @@ function buildConsoleRoutes(): RouteObject[] {
 }
 
 /**
- * Bare base domain: only the company sign-up; `/` opens `/signup` and any other path is the 404 page
- * (platform-console AC-011.3, AC-011.6). The visitor is no Workspace user, so there is no dev user switcher.
+ * Bare base domain: the landing page at `/` and the company sign-up; any other path is the 404 page
+ * (platform-console AC-011.3, AC-011.6, STORY-012). The visitor is no Workspace user, so there is no dev user switcher.
  */
 function buildSignupRoutes(): RouteObject[] {
   return [
@@ -47,7 +47,7 @@ function buildSignupRoutes(): RouteObject[] {
       errorElement: <RouteErrorPage />,
       hydrateFallbackElement: <FullPageLoading />,
       children: [
-        { index: true, element: <Navigate to="/signup" replace /> },
+        ...landingRoutes,
         ...signupRoutes,
         { path: '*', handle: { title: 'Page not found' }, element: <NotFoundPage /> },
       ],
