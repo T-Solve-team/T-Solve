@@ -419,3 +419,4 @@ Master registry of all artifacts in this workspace.
 | — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-482-grafana-basic-auth-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-482-grafana-basic-auth-test-report.md |
 | — | session-log | platform-console | passing | artifacts/05-implementation/platform-console/task-10-signup-site-check.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-10-signup-site-check-review.md |
