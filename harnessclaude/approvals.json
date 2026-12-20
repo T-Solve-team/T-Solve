@@ -2458,8 +2458,8 @@
     }
   },
   "platform-console": {
-    "specHash": "1ba8b4a96ecb5fa9fba81ecf2ab90087cfc0bbc71d367b6350b2c00bef953b9f",
-    "approvedAt": "2026-12-16T04:05:48.048Z",
+    "specHash": "e39f2532165cd25df6a19ec2fe9e8f68c403d2644d1cdae29f8c9528277b2ae6",
+    "approvedAt": "2026-12-20T04:31:40.780Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2540,10 +2540,17 @@
       "AC-010.11": "THE entries of AC-010.8 SHALL be append-only as in AC-010.2 and listed by AC-010.4, with their actor in the Operator filter and their action in the action filter; the entry of AC-010.8 SHALL show the actor and the action as given (for example  and ) and never an email (platform WP-11).",
       "AC-011.1": "THE endpoints  SHALL be served only on  and only to an Operator session (identity AC-001.29); every other caller SHALL get 401 or 403 , and an Operator session whose email left the allow-list SHALL get identity AC-001.33.",
       "AC-011.2": "THE endpoints  SHALL be served only on the base domain, without a session, and SHALL bind no Workspace.",
-      "AC-011.3": "WHEN a browser opens , THE web app SHALL redirect to .",
+      "AC-011.3": "WHEN a browser opens , THE web app SHALL show the landing page of STORY-012.",
       "AC-011.4": "THE Console SHALL offer no action that deletes a Workspace, changes its site name, edits an Admin, or reads data inside a Workspace beyond the counts of STORY-007 (GBR-37, GBR-38).",
       "AC-011.5": "EVERY state-changing Console request SHALL carry the CSRF token of the Operator session; IF it is missing, THEN THE backend SHALL answer 403 and change nothing.",
-      "AC-011.6": "IF a browser opens a path of the base domain other than ,  and its steps, THEN THE web app SHALL show the 404 page and no Workspace or Console screen."
+      "AC-011.6": "IF a browser opens a path of the base domain other than ,  and its steps, THEN THE web app SHALL show the 404 page and no Workspace or Console screen.",
+      "AC-012.1": "WHEN the landing page opens, THE first screen SHALL show the headline \"The service manual your team writes by closing tickets.\", the line \"T-Solve turns resolved tickets into reviewed Solutions your team finds on the next ticket.\", a \"Work email\" field and the action \"Create your workspace\".",
+      "AC-012.2": "WHEN the visitor submits a landing-page email field holding one valid email address, THE web app SHALL open the email step  with that address filled in (trimmed, lower case).",
+      "AC-012.3": "IF the submitted value is empty or not one valid email address, THEN THE field SHALL show \"Enter a valid email address, like name@company.com.\" and THE page SHALL stay; the free-mail refusal stays with the email step (AC-001.4).",
+      "AC-012.4": "THE page SHALL explain the loop in four chapters, in this order: the Solution written in the ticket tracker when the ticket is resolved (Solution Form, Rewrite with AI, Finish); the review by a Project Manager, stating that an unreviewed Solution never appears in search, the chatbot or a ticket; finding Solutions by search and asking the Knowledge Chatbot, whose answers cite only sources the asker may read; and the suggestion on the next ticket with \"Solved\" and \"Not solved\".",
+      "AC-012.5": "THE page SHALL speak of \"your ticket tracker\" and name Jira Cloud only as the tracker available now; it SHALL name no other tracker and show no prices, customers, usage numbers or test results.",
+      "AC-012.6": "EVERY figure drawn with sample data SHALL carry the label \"Demo data\", or \"Illustration\" for a figure with no data, in its caption.",
+      "AC-012.7": "THE running header and the closing section SHALL each offer \"Create your workspace\" leading to , and the header's chapter links SHALL scroll to their chapter."
     }
   },
   "notification": {

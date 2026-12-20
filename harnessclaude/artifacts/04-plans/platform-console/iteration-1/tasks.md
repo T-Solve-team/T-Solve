@@ -265,3 +265,28 @@ the variable and yields no link (`ConsoleProperties.grafanaDashboardFor(siteName
 - Test: `console/service/impl/CatalogOperatorAuditTrailTest.java`, `console/OperatorAuditTrailIT.java`, `console/config/ConsolePropertiesTest.java`
 **Dependencies:** Task 2
 **Estimated size:** small
+
+---
+
+## Task 16: Landing page on the base domain (KAN-589)
+
+**Story:** STORY-012, STORY-011
+**Feature:** landing-page
+**Description:** Port the approved preview (`tsolve-landing/index.html`, design in `04-plans/platform-console/landing-design.md`) to React inside the `signup` feature (`frontend/src/features/signup`), which owns the base domain, so the landing page and the sign-up steps share the base-domain tokens, fonts and header without a cross-feature import (guideline 01 §4). `/` on the base domain renders `LandingPage` instead of `<Navigate to="/signup">` (AC-011.3). Running header with the chapter links and "Create your workspace"; thumb-index chapter tabs from 1180px; the hero with the headline, the one-line lead, the email form and the "Available now: Jira Cloud" line (AC-012.1, AC-012.5); four chapters in the order of AC-012.4 with their line-art SVG figures and "Demo data" / "Illustration" captions (AC-012.6); the closing band with a second email form (AC-012.7). The email forms check the format only (AC-012.3), then `signupSession.setEmail(lower-cased, trimmed)` and navigate to `/signup` (AC-012.2). Styles in CSS modules with the base-domain tokens; Archivo (width axis) self-hosted under `frontend/src/features/signup/components/fonts/`. One authored motion (Fig. 1 plates settle), off under prefers-reduced-motion.
+**Files:**
+- Create (in `frontend/src/features/signup/`): `pages/LandingPage.tsx`, `pages/LandingPage.module.css`, `components/BaseDomainHeader.tsx`, `components/baseDomain.module.css`, `components/StartForm.tsx`, `components/figures/*.tsx`, `components/fonts/archivo-wdth-latin.woff2`
+- Modify: `frontend/src/features/signup/routes.ts`, `index.ts` (`landingRoutes`), `frontend/src/app/router/routes.tsx` (base-domain index route), its route test
+- Test: `pages/LandingPage.test.tsx` (AC-012.1–AC-012.7, AC-011.3)
+**Dependencies:** none
+**Estimated size:** medium
+
+## Task 17: Sign-up steps in the base-domain style (KAN-589)
+
+**Story:** STORY-001, STORY-002 (no criterion changed; decision C17)
+**Feature:** signup-restyle
+**Description:** Restyle `SignupLayout` and the step pages in the "Service manual" style of `landing-design.md`: a running header ("Service manual · Registration", link back to the landing page), a plate aside with "Start your team's manual", the four steps with a Now / Done word (never colour alone) and the Workspace-address figure; the form column top-aligned, condensed headings, ink-bordered fields and the deep-blue action. Behaviour, texts quoted by the spec, API calls and validation stay as they are; existing tests keep passing.
+**Files:**
+- Modify: `frontend/src/features/signup/components/SignupLayout.tsx`, `SignupLayout.module.css`, `pages/*.tsx` (class names only where needed)
+- Test: existing `pages/*.test.tsx`
+**Dependencies:** Task 16 (shared base-domain tokens and fonts)
+**Estimated size:** medium

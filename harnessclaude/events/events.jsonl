@@ -3749,3 +3749,10 @@
 {"ts":"2026-12-19T22:15:41.744Z","type":"feature-status","module":"tracker","feature":"auto-assign-jira-reads","from":"evaluating","to":"passing"}
 {"ts":"2026-12-19T22:15:42.210Z","type":"feature-status","module":"tracker","feature":"auto-assign-handover","from":"evaluating","to":"passing"}
 {"ts":"2026-12-19T22:15:42.652Z","type":"feature-status","module":"search","feature":"nearest-jira-tickets","from":"evaluating","to":"passing"}
+{"ts":"2026-12-20T04:30:44.350Z","type":"feature-status","module":"platform-console","feature":"landing-page","from":null,"to":"pending"}
+{"ts":"2026-12-20T04:30:44.727Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":null,"to":"pending"}
+{"ts":"2026-12-20T04:31:40.784Z","type":"spec-approved","module":"platform-console","specHash":"e39f2532165cd25df6a19ec2fe9e8f68c403d2644d1cdae29f8c9528277b2ae6"}
+{"ts":"2026-12-20T04:31:56.759Z","type":"feature-status","module":"platform-console","feature":"landing-page","from":"pending","to":"in-progress"}
+{"ts":"2026-12-20T04:45:38.543Z","type":"feature-status","module":"platform-console","feature":"landing-page","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T04:45:38.999Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"pending","to":"in-progress"}
+{"ts":"2026-12-20T04:45:39.463Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"in-progress","to":"evaluating"}
