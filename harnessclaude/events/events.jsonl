@@ -3756,3 +3756,7 @@
 {"ts":"2026-12-20T04:45:38.543Z","type":"feature-status","module":"platform-console","feature":"landing-page","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T04:45:38.999Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T04:45:39.463Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T19:58:21.668Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":null,"to":"pending"}
+{"ts":"2026-12-20T19:58:25.225Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"pending","to":"in-progress"}
+{"ts":"2026-12-20T19:58:25.555Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T19:58:25.890Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"evaluating","to":"passing"}

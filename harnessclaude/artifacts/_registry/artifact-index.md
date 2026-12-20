@@ -418,3 +418,4 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-33-grafana-tenant-dashboard.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-482-grafana-basic-auth-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-482-grafana-basic-auth-test-report.md |
+| — | session-log | platform-console | passing | artifacts/05-implementation/platform-console/task-10-signup-site-check.md |
