@@ -184,6 +184,30 @@ describe('Issue Assist', () => {
     expect(entries[1]).toHaveTextContent('Handed to a Resolver');
   });
 
+  it('labels the auto-assigned event (BUG-532)', async () => {
+    server.use(
+      http.get(DETAIL, () =>
+        HttpResponse.json<IssueAssistDetail>({
+          ...detail,
+          timeline: [
+            {
+              type: 'AUTO_ASSIGNED',
+              at: '2026-12-10T02:16:00Z',
+              actorName: null,
+              reason: '1.25',
+            },
+          ],
+        }),
+      ),
+    );
+    renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
+    expect(await screen.findByRole('heading', { name: ISSUE }, { timeout: 5000 })).toBeVisible();
+    const pane = detailPane();
+    const entry = within(pane.getByRole('list', { name: 'Timeline' })).getByRole('listitem');
+    expect(entry).toHaveTextContent('Auto-assigned by similar tickets');
+    expect(entry).not.toHaveTextContent('AUTO_ASSIGNED');
+  });
+
   it('AC-008.7 validates Other, reloads the recorded wrong mark after 201, and hides the action', async () => {
     const user = userEvent.setup();
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
