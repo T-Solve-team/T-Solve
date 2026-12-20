@@ -17,4 +17,12 @@ public class WorkspaceSignupRepository {
                 .query(Long.class)
                 .single();
     }
+
+    /** True while a Sign-up in PENDING_APPROVAL or PROVISIONING holds the name (the unique index's rule). */
+    public boolean holdsSiteName(String siteName) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM workspace_signup
+                WHERE lower(site_name) = lower(:name) AND status IN ('PENDING_APPROVAL', 'PROVISIONING'))
+                """).param("name", siteName).query(Boolean.class).single();
+    }
 }
