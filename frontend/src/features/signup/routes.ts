@@ -4,7 +4,7 @@ import type { RouteObject } from 'react-router';
 export const landingRoutes: RouteObject[] = [
   {
     index: true,
-    handle: { title: 'T-Solve' },
+    handle: { title: 'Home' },
     lazy: async () => ({ Component: (await import('./pages/LandingPage')).LandingPage }),
   },
 ];
