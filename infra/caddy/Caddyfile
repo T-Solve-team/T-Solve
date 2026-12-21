@@ -24,6 +24,13 @@
 # The Keycloak management port (9000) is never routed.
 {
 	email "{$ACME_EMAIL:}"
+	# Error lines (e.g. a 502) carry the request headers too and skip the sites' log filter in (common).
+	log default {
+		format filter {
+			wrap json
+			request>headers>X-Forge-Oauth-System delete
+		}
+	}
 }
 
 # ---- shared snippets -------------------------------------------------------
@@ -36,7 +43,11 @@
 	}
 	log {
 		output stdout
-		format json
+		# NFR 7: the Forge app system token is a JWT and Caddy logs request headers; the backend still receives it.
+		format filter {
+			wrap json
+			request>headers>X-Forge-Oauth-System delete
+		}
 	}
 	# A path matcher, not a named one: Caddy sorts it before every wider `handle` and every named matcher.
 	handle /actuator/prometheus* {
