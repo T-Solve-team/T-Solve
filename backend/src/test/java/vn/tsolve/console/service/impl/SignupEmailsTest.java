@@ -13,6 +13,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Clock;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -38,6 +39,7 @@ class SignupEmailsTest {
         var mail = onlyPlatformEmail();
         assertThat(mail.subject()).isEqualTo("012345 is your T-Solve verification code");
         assertThat(mail.bodyText()).contains("012345", "https://example.test/api/v1/signups/links/token-_");
+        assertThat(mail.bodyHtml()).isNull();
     }
 
     @Test
@@ -47,19 +49,21 @@ class SignupEmailsTest {
         var mail = onlyPlatformEmail();
         assertThat(mail.subject()).isEqualTo("We received your sign-up");
         assertThat(mail.bodyText()).contains("acme", "waiting for approval");
+        assertThat(mail.bodyHtml()).isNull();
     }
 
     @Test
     void queuesRejectEmailWithReasonAndRefillLink_AC_003_3() {
         String reason = "Please choose a different site name.";
-        assertThat(emails.queueRejected(EMAIL, "A&B Việt + #1", reason)).isTrue();
+        assertThat(emails.queueRejected(EMAIL, "A&B Việt + #1=10%", reason)).isTrue();
 
         var mail = onlyPlatformEmail();
         assertThat(mail.subject()).isEqualTo("Your T-Solve sign-up was not approved");
         assertThat(mail.bodyText())
                 .contains(
                         reason,
-                        "https://example.test/signup?companyName=A%26B%20Vi%E1%BB%87t%20%2B%20%231&email=alice%2Bit%40company.test");
+                        "https://example.test/signup#company=A%26B%20Vi%E1%BB%87t%20%2B%20%231%3D10%25&email=alice%2Bit%40company.test");
+        assertThat(mail.bodyHtml()).isNull();
     }
 
     private OutboundEmail onlyPlatformEmail() {
@@ -73,22 +77,40 @@ class SignupEmailsTest {
     @Test
     void reportsRejectQueueFailureWithOneAddressFreeWarning_AC_003_4() {
         when(outbox.queuePlatform(any())).thenThrow(new IllegalStateException("Cannot queue for " + EMAIL));
+
+        assertThat(queueWarning(() -> emails.queueRejected(EMAIL, "Acme", "Try again.")))
+                .contains("rejected", "IllegalStateException")
+                .doesNotContain(EMAIL, "Cannot queue for");
+    }
+
+    @Test
+    void reportsCodeQueueFailureWithOneCredentialFreeWarning_AC_003_4() {
+        String code = "012345";
+        String token = "secret-token-_";
+        when(outbox.queuePlatform(any()))
+                .thenThrow(new IllegalArgumentException("Cannot queue for " + EMAIL + " " + code + " " + token));
+
+        assertThat(queueWarning(() -> emails.queueCode(EMAIL, code, token)))
+                .contains("code", "IllegalArgumentException")
+                .doesNotContain(EMAIL, code, token, "Cannot queue for");
+    }
+
+    private String queueWarning(BooleanSupplier queue) {
         var logger = (Logger) LoggerFactory.getLogger(SignupEmails.class);
         var logs = new ListAppender<ILoggingEvent>();
         logs.start();
         logger.addAppender(logs);
         try {
-            assertThat(emails.queueRejected(EMAIL, "Acme", "Try again.")).isFalse();
+            assertThat(queue.getAsBoolean()).isFalse();
         } finally {
             logger.detachAppender(logs);
             logs.stop();
         }
-        assertThat(logs.list).singleElement().satisfies(event -> {
-            assertThat(event.getLevel()).isEqualTo(Level.WARN);
-            assertThat(event.getMessage()).doesNotContain(EMAIL);
-            assertThat(event.getArgumentArray()).isNullOrEmpty();
-            assertThat(event.getThrowableProxy()).isNull();
-        });
+        assertThat(logs.list).hasSize(1);
+        var event = logs.list.getFirst();
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+        assertThat(event.getThrowableProxy()).isNull();
+        return event.getFormattedMessage();
     }
 
     @Test

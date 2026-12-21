@@ -5,7 +5,7 @@ STORY-003 · Iteration 1 · `feat/KAN-591-platform-console-signup-emails` · `si
 ## Hand-off (Task 11)
 1. `SignupEmails` replaces `SignupCodeEmail`. `SignupCodeServiceImpl.request` calls `queueCode` after the catalog transaction commits. All three methods use `queuePlatform` and return false on queue failure. The single WARN omits the recipient, message contents and exception.
 2. Task 10b (KAN-592, PR #633) can call `queueReceived(email, siteName)` after submit commits. Task 13 can call `queueRejected(email, companyName, reason)` after rejection commits and show “The email could not be queued.” on false. Both callers remain open.
-3. The rejection link carries UTF-8 encoded `companyName` and `email` parameters on the base domain's `/signup` page. The current sign-up frontend does not read these parameters. Form refill needs a separate frontend change.
+3. The rejection link uses `/signup#company=…&email=…` on the base domain. Task 12 reads the UTF-8 percent-encoded values from `location.hash` to refill the company name and email.
 4. Approval uses the platform invitation alone. Failed provisioning sends no email. The helper documents both cases and exposes no methods for them.
 
 ## Checks (2026-12-21)

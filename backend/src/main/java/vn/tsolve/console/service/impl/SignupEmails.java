@@ -24,6 +24,7 @@ final class SignupEmails {
 
     boolean queueCode(String email, String code, String token) {
         return queue(
+                "code",
                 email,
                 code + " is your T-Solve verification code",
                 "Your T-Solve verification code is " + code + ".\n\nVerify your email using this link:\n" + baseUrl
@@ -32,6 +33,7 @@ final class SignupEmails {
 
     boolean queueReceived(String email, String siteName) {
         return queue(
+                "received",
                 email,
                 "We received your sign-up",
                 "We received your sign-up for the T-Solve site " + siteName
@@ -39,22 +41,26 @@ final class SignupEmails {
     }
 
     boolean queueRejected(String email, String companyName, String reason) {
-        String link = baseUrl + "/signup?companyName=" + UriUtils.encode(companyName, StandardCharsets.UTF_8)
-                + "&email=" + UriUtils.encode(email, StandardCharsets.UTF_8);
+        String link = baseUrl + "/signup#company=" + UriUtils.encode(companyName, StandardCharsets.UTF_8) + "&email="
+                + UriUtils.encode(email, StandardCharsets.UTF_8);
         return queue(
+                "rejected",
                 email,
                 "Your T-Solve sign-up was not approved",
                 "Your T-Solve sign-up was not approved for the following reason:\n\n" + reason
                         + "\n\nSign up again using this link:\n" + link);
     }
 
-    private boolean queue(String email, String subject, String body) {
+    private boolean queue(String kind, String email, String subject, String body) {
         try {
             outbox.queuePlatform(new OutboundEmail(email, subject, body, null));
             return true;
         } catch (RuntimeException failure) {
             // The exception message may contain the recipient or verification credentials.
-            LOG.warn("Could not queue a T-Solve sign-up email.");
+            LOG.warn(
+                    "Could not queue T-Solve sign-up email ({}): {}",
+                    kind,
+                    failure.getClass().getSimpleName());
             return false;
         }
     }
