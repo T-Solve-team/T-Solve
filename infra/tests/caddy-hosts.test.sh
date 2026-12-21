@@ -70,7 +70,8 @@ else
   VALID=0
 fi
 
-start_stub backend 127.0.0.2
+# BUG-533: the backend stub ends its answer with the Forge system token it received (nothing when the header is absent).
+start_stub backend 127.0.0.2 8080 '{header.X-Forge-Oauth-System}'
 start_stub web 127.0.0.3
 # PR C: the grafana stub (Grafana listens on 3000) shows the Authorization header it received.
 start_stub grafana 127.0.0.4 3000 ' auth={header.Authorization}'
@@ -271,6 +272,55 @@ if [[ "$OK" == 1 ]]; then
   pass "AC-016.8 the grafana host answers 404 to /actuator/prometheus and reaches no stub"
 else
   bad "AC-016.8 expected 404 on the grafana host and no stub reached; got:$DETAIL"
+fi
+
+# ====================================================================================================================
+# BUG-533 (KAN-573, platform NFR 7): the access log must hold no token; the backend must still receive it.
+# ====================================================================================================================
+# Made-up tokens, built at run time so no token-shaped literal is in the repo.
+b64url() { printf '%s' "$1" | base64 | tr -d '=\n' | tr '+/' '-_'; }
+fake_jwt() { echo "$(b64url '{"alg":"RS256"}').$(b64url "{\"sub\":\"$1\"}").$(b64url "signature-$1")"; }
+FORGE_JWT="$(fake_jwt forge-system)"
+AUTH_JWT="$(fake_jwt forge-invocation)"
+APP_TOKEN_PATH=/api/v1/jira-app/app-token
+RECEIVED=1
+DETAIL=""
+for call in "api.$TSOLVE_DOMAIN x-forge-oauth-system" "acme.$TSOLVE_DOMAIN X-FORGE-OAUTH-SYSTEM" "$BARE X-FORGE-OAUTH-SYSTEM"; do
+  read -r host header <<<"$call"
+  https POST "https://$host$APP_TOKEN_PATH" -H "$header: $FORGE_JWT" -H "Authorization: Bearer $AUTH_JWT"
+  if [[ "$STATUS" != 200 || "$BODY" != who=backend\ *"$FORGE_JWT" ]]; then
+    RECEIVED=0
+    DETAIL+=" [$host -> $STATUS '$BODY']"
+  fi
+done
+
+# The three access lines must be there, so that "no token" does not pass on an empty log.
+LOGGED="$(grep -cF "\"uri\":\"$APP_TOKEN_PATH\"" /tmp/main.out || true)"
+FORGE_LINES="$(grep -cF "$FORGE_JWT" /tmp/main.out || true)"
+AUTH_LINES="$(grep -cF "$AUTH_JWT" /tmp/main.out || true)"
+JWT_LINES="$(grep -cE 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.' /tmp/main.out || true)"
+if [[ "$LOGGED" == 3 && "$FORGE_LINES" == 0 && "$AUTH_LINES" == 0 && "$JWT_LINES" == 0 ]]; then
+  pass "BUG-533 NFR 7 edge 153 an app-token call logs no X-Forge-Oauth-System or Authorization token, on every host, whatever the header's case"
+else
+  bad "BUG-533 NFR 7 edge 153 expected 3 app-token access lines and no token; got $LOGGED access lines; lines holding the system token: $FORGE_LINES, the Authorization token: $AUTH_LINES, any JWT: $JWT_LINES"
+fi
+if [[ "$RECEIVED" == 1 ]]; then
+  pass "BUG-533 edge 154 the backend still receives the X-Forge-Oauth-System header"
+else
+  bad "BUG-533 edge 154 expected the backend stub to answer with the system token on every host; got:$DETAIL"
+fi
+
+# A 502 is logged by the default logger, not the site's access log. No `keycloak` host exists here, so login.<base>
+# fails at once; no retry, so curl does not repeat the 502.
+ERR_JWT="$(fake_jwt forge-error)"
+ERR_PATH=/realms/tsolve/bug-533-502
+HTTPS_RETRY=0 https GET "https://login.$TSOLVE_DOMAIN$ERR_PATH" -H "X-Forge-Oauth-System: $ERR_JWT"
+ERROR_LINES="$(grep -F '"logger":"http.log.error' /tmp/main.out | grep -cF "\"uri\":\"$ERR_PATH\"" || true)"
+ERR_JWT_LINES="$(grep -cF "$ERR_JWT" /tmp/main.out || true)"
+if [[ "$STATUS" == 502 && "$ERROR_LINES" -ge 1 && "$ERR_JWT_LINES" == 0 ]]; then
+  pass "BUG-533 NFR 7 edge 155 a 502 writes an error line that holds no X-Forge-Oauth-System token"
+else
+  bad "BUG-533 NFR 7 edge 155 expected a 502, an error line and no token; got status $STATUS, error lines: $ERROR_LINES, lines holding the system token: $ERR_JWT_LINES"
 fi
 
 if [[ "$FAILURES" -ne 0 ]]; then
