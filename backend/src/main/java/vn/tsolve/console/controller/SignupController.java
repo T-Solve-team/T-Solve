@@ -28,6 +28,8 @@ import vn.tsolve.console.dto.SignupCodeCheck;
 import vn.tsolve.console.dto.SignupCodeRequest;
 import vn.tsolve.console.dto.SignupCodeSent;
 import vn.tsolve.console.dto.SignupEmailCheck;
+import vn.tsolve.console.dto.SignupReceived;
+import vn.tsolve.console.dto.SignupSubmit;
 import vn.tsolve.console.dto.SignupVerified;
 import vn.tsolve.console.dto.SiteNameAnswer;
 import vn.tsolve.console.service.SignupCodeService;
@@ -57,6 +59,17 @@ public class SignupController {
             // Optional here so that a missing header is a 401 from the service, not a 400.
             @Parameter(required = true) @RequestHeader(name = "X-Signup-Token", required = false) String token) {
         return signups.checkSiteName(token, siteName);
+    }
+
+    @PostMapping
+    @Operation(operationId = "submitSignup", summary = "Store the Sign-up in PENDING_APPROVAL")
+    @ApiResponse(responseCode = "400", description = "Company name or site name refused")
+    @ApiResponse(responseCode = "401", description = "No valid verification token")
+    @ApiResponse(responseCode = "409", description = "Site name or domain held, or a Sign-up is provisioning")
+    public ResponseEntity<SignupReceived> submitSignup(
+            @RequestBody SignupSubmit input,
+            @Parameter(required = true) @RequestHeader(name = "X-Signup-Token", required = false) String token) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(signups.submit(token, input));
     }
 
     @GetMapping("/email-checks")
