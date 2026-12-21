@@ -72,6 +72,8 @@ class ReviewDecisionApiIT {
     private static final UUID MANAGED_PROJECT = new UUID(0x135, 10);
     private static final UUID DEPARTMENT = new UUID(0, 100);
     private static final UUID PROJECT = new UUID(0x135, 11);
+    // Not (0, 20): Ticket Detail also reads a UUID with zero high bits as a numeric project_id (BUG-538)
+    private static final UUID UNMANAGED = new UUID(0x135, 20);
     private static final UUID WRITER = new UUID(0, 301);
     private static final UUID OTHER_WRITER = new UUID(0, 302);
 
@@ -159,8 +161,8 @@ class ReviewDecisionApiIT {
                                             new Project(MANAGED_PROJECT, "Operations"), new UUID(0, 200), true),
                                     PROJECT,
                                     new ProjectAccess(new Project(PROJECT, "Support"), DEPARTMENT, true),
-                                    new UUID(0, 20),
-                                    new ProjectAccess(new Project(new UUID(0, 20), "Unmanaged"), DEPARTMENT, false)));
+                                    UNMANAGED,
+                                    new ProjectAccess(new Project(UNMANAGED, "Unmanaged"), DEPARTMENT, false)));
                 }
             };
         }
@@ -265,7 +267,7 @@ class ReviewDecisionApiIT {
         UUID later = pending(own, PROJECT);
         UUID first = pending(own, PROJECT);
         pending(own, MANAGED_PROJECT);
-        pending(own, new UUID(0, 20));
+        pending(own, UNMANAGED);
         pending(TwoTenantDatabases.tenantB(), PROJECT);
         own.update("update ticket set review_due_date = '2026-11-15' where ticket_id = ?", later);
         own.update(
@@ -295,7 +297,7 @@ class ReviewDecisionApiIT {
     void readsPersistedSolutionAndEvidenceAndHidesUnmanagedPendingTickets_AC_009_2_AC_009_3() throws Exception {
         var own = TwoTenantDatabases.tenantA();
         UUID ticket = pending(own, MANAGED_PROJECT);
-        UUID unmanaged = pending(own, new UUID(0, 20));
+        UUID unmanaged = pending(own, UNMANAGED);
         UUID foreign = pending(TwoTenantDatabases.tenantB(), MANAGED_PROJECT);
         own.update(
                 "insert into evidence (ticket_id, file_name, file_type, file_size) values (?, 'error.png', 'image/png', 32)",
@@ -384,9 +386,7 @@ class ReviewDecisionApiIT {
         jiraFeedback("acme-jira", "jira-writer", "OPS-301")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.feedback").value(nullValue()));
-        own.update(
-                "update ticket set source = 'SOLUTION_FORM', project_id = '00000000-0000-0000-0000-000000000014' where ticket_id = ?",
-                ticket);
+        own.update("update ticket set source = 'SOLUTION_FORM', project_id = ? where ticket_id = ?", UNMANAGED, ticket);
         jiraFeedback("acme-jira", "jira-writer", "OPS-301")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.feedback").value(nullValue()));
@@ -499,9 +499,19 @@ class ReviewDecisionApiIT {
     }
 
     @Test
+    void hidesUnmanagedTicketWhenAManagedProjectHoldsItsNumericId_BUG_538() throws Exception {
+        var own = TwoTenantDatabases.tenantA();
+        UUID holder = projectHoldingNumericId(own, UNMANAGED.getLeastSignificantBits());
+        inAcme(get("/api/v1/tickets/{ticketId}", pending(own, holder))).andExpect(status().isOk());
+        inAcme(get("/api/v1/tickets/{ticketId}", pending(own, UNMANAGED)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+    }
+
+    @Test
     void deniesUnboundAndUnmanagedRequests_AC_009_3() throws Exception {
         var tenant = TwoTenantDatabases.tenantA();
-        UUID id = pending(tenant, new UUID(0, 20));
+        UUID id = pending(tenant, UNMANAGED);
         request("approve", body(id, "")).andExpect(status().isForbidden());
         inAcme("approve", body(id, ""))
                 .andExpect(status().isForbidden())
@@ -570,6 +580,39 @@ class ReviewDecisionApiIT {
                 values (?, ?, 'SOLUTION_FORM', 'PENDING_REVIEW', 'Login fails', 'Error', 'Token', 'Restart', 'Users')
                 returning ticket_id
                 """, UUID.class, UUID.randomUUID().toString(), projectId);
+    }
+
+    /**
+     * BUG-538: makes sure the Project row with this numeric project_id exists, sits in this class's Department and is
+     * managed by MANAGER, whatever other classes inserted before; Ticket Detail also finds a Project by the UUID form
+     * of that number. Never inserts an id the sequence will hand out later.
+     */
+    private static UUID projectHoldingNumericId(JdbcTemplate db, long numericId) {
+        Long department =
+                db.queryForObject("select department_id from department where public_id = ?", Long.class, DEPARTMENT);
+        Long last = db.queryForObject("select last_value from project_project_id_seq", Long.class);
+        Integer rows = db.queryForObject("select count(*) from project where project_id = ?", Integer.class, numericId);
+        if (last < numericId) {
+            db.queryForObject("select setval('project_project_id_seq', ?)", Long.class, numericId - 1);
+            db.update(
+                    "insert into project(department_id, jira_project_key, public_id) values (?, 'RD-533', ?)",
+                    department,
+                    UUID.randomUUID());
+        } else if (rows == 0) {
+            db.update(
+                    "insert into project(project_id, department_id, jira_project_key, public_id) values (?, ?, 'RD-533', ?)",
+                    numericId,
+                    department,
+                    UUID.randomUUID());
+        } else {
+            db.update("update project set department_id = ? where project_id = ?", department, numericId);
+        }
+        UUID holder = db.queryForObject("select public_id from project where project_id = ?", UUID.class, numericId);
+        db.update(
+                "insert into project_membership(user_id, project_id, role_in_project) values (?, ?, 'PROJECT_MANAGER') on conflict do nothing",
+                MANAGER,
+                holder);
+        return holder;
     }
 
     private static String ticketStatus(JdbcTemplate tenant, UUID id) {

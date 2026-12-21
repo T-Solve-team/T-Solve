@@ -688,7 +688,7 @@
         "workspace-actions-screen": "passing",
         "operator-audit-screen": "evaluating",
         "signup-email-code": "evaluating",
-        "signup-submit": "pending",
+        "signup-submit": "passing",
         "signup-emails": "evaluating",
         "signup-screens": "evaluating",
         "signup-review-api": "pending",
@@ -698,7 +698,7 @@
         "signup-restyle": "evaluating",
         "signup-site-check": "passing"
       },
-      "lastUpdated": "2026-12-21T10:39:17.844Z",
+      "lastUpdated": "2026-12-21T13:25:55.197Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
