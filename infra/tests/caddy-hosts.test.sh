@@ -55,6 +55,7 @@ http://:$port {
 		output file /tmp/$name.log
 		format json
 	}
+	header /api/v1/signups/links/* Location "/signup/company#token={http.request.uri.path.4}"
 	respond "who=$name host={host} uri={uri} fwd={header.Forwarded} xfh={header.X-Forwarded-Host}$extra" 200
 }
 STUB
@@ -70,8 +71,9 @@ else
   VALID=0
 fi
 
-# BUG-533: the backend stub ends its answer with the Forge system token it received (nothing when the header is absent).
-start_stub backend 127.0.0.2 8080 '{header.X-Forge-Oauth-System}'
+# BUG-533, BUG-534: the backend stub ends its answer with the sign-up or Forge system token it received (nothing when
+# neither header is there; each request sends at most one of the two).
+start_stub backend 127.0.0.2 8080 '{header.X-Signup-Token}{header.X-Forge-Oauth-System}'
 start_stub web 127.0.0.3
 # PR C: the grafana stub (Grafana listens on 3000) shows the Authorization header it received.
 start_stub grafana 127.0.0.4 3000 ' auth={header.Authorization}'
@@ -322,6 +324,149 @@ if [[ "$STATUS" == 502 && "$ERROR_LINES" -ge 1 && "$ERR_JWT_LINES" == 0 ]]; then
 else
   bad "BUG-533 NFR 7 edge 155 expected a 502, an error line and no token; got status $STATUS, error lines: $ERROR_LINES, lines holding the system token: $ERR_JWT_LINES"
 fi
+
+# ====================================================================================================================
+# BUG-534..536 (KAN-573, platform NFR 7): the other secrets the logs must not hold; upstream and client keep them.
+# ====================================================================================================================
+fake() { echo "fake-$1-$RANDOM$RANDOM"; }
+access() { grep -F '"logger":"http.log.access' /tmp/main.out || true; }
+# hits VALUE: log lines that hold VALUE. field_hits FIELD VALUE: occurrences of that JSON field that hold VALUE.
+hits() { grep -cF -- "$1" /tmp/main.out || true; }
+field_hits() { grep -oE "\"$1\":(\"[^\"]*\"|\\[\"[^\"]*\"\\])" /tmp/main.out | grep -cF -- "$2" || true; }
+ACME="acme.$TSOLVE_DOMAIN"
+LOGIN="login.$TSOLVE_DOMAIN"
+
+# BUG-534: the sign-up verification token in the X-Signup-Token request header.
+SIGNUP="$(fake signup)"
+SITE_PATH=/api/v1/signups/site-names/acme
+RECEIVED=1
+for header in x-signup-token X-SIGNUP-TOKEN; do
+  https GET "https://$BARE$SITE_PATH" -H "$header: $SIGNUP"
+  [[ "$STATUS" == 200 && "$BODY" == who=backend\ *"$SIGNUP" ]] || RECEIVED=0
+done
+LOGGED="$(access | grep -cF "\"uri\":\"$SITE_PATH\"" || true)"
+LEAKS="$(hits "$SIGNUP")"
+if [[ "$LOGGED" == 2 && "$LEAKS" == 0 && "$RECEIVED" == 1 ]]; then
+  pass "BUG-534 NFR 7 edge 156 a site-name check logs no X-Signup-Token, whatever the header's case"
+else
+  bad "BUG-534 NFR 7 edge 156 expected 2 access lines, no token in the log and the token at the backend; got $LOGGED access lines, lines holding the token: $LEAKS (X-Signup-Token fields: $(field_hits X-Signup-Token "$SIGNUP")), backend received: $RECEIVED"
+fi
+
+# BUG-534: the same token in the Location fragment of the Verify-link redirect.
+LINK="$(fake link)"
+https GET "https://$BARE/api/v1/signups/links/$LINK"
+LOCATION="$(header_of location)"
+LOGGED="$(access | grep -F "\"uri\":\"/api/v1/signups/links/" | grep -cF '"Location":[' || true)"
+LEAKS="$(field_hits Location "$LINK")"
+if [[ "$LOCATION" == "/signup/company#token=$LINK" && "$LOGGED" == 1 && "$LEAKS" == 0 ]]; then
+  pass "BUG-534 NFR 7 edge 157 a Verify-link redirect logs no sign-up token in Location; the client still gets it"
+else
+  bad "BUG-534 NFR 7 edge 157 expected the client's Location unchanged, 1 access line with a Location and no token in it; got client Location '$LOCATION', access lines: $LOGGED, Location fields holding the token: $LEAKS"
+fi
+
+# BUG-535: tokens in a path segment.
+A1="$(fake a1)"
+A2="$(fake a2)"
+A3="$(fake a3)"
+L2="$(fake l2)"
+TOKEN_URIS='"uri":"(/[Aa]nswer/|/api/v1/issue-answers/|/api/v1/signups/links/)'
+BEFORE="$(access | grep -cE "$TOKEN_URIS" || true)"
+REACHED=1
+https GET "https://$ACME/answer/$A1"
+[[ "$BODY" == who=web\ *"uri=/answer/$A1 "* ]] || REACHED=0
+https GET "https://$ACME/Answer/$A2"
+[[ "$BODY" == who=web\ *"uri=/Answer/$A2 "* ]] || REACHED=0
+https POST "https://$ACME/api/v1/issue-answers/$A3"
+[[ "$BODY" == who=backend\ *"$A3"* ]] || REACHED=0
+https POST "https://$ACME/api/v1/issue-answers/$A3/reason"
+[[ "$BODY" == who=backend\ *"$A3/reason"* ]] || REACHED=0
+https GET "https://$BARE/api/v1/signups/links/$L2"
+[[ "$BODY" == who=backend\ *"$L2"* ]] || REACHED=0
+LOGGED="$(($(access | grep -cE "$TOKEN_URIS" || true) - BEFORE))"
+REASON="$(access | grep -cE '"uri":"/api/v1/issue-answers/[^"]*/reason"' || true)"
+LEAKS=""
+for value in "$A1" "$A2" "$A3" "$L2"; do LEAKS+="$(field_hits uri "$value") "; done
+if [[ "$LOGGED" == 5 && "$LEAKS" == "0 0 0 0 " && "$REASON" -ge 1 && "$REACHED" == 1 ]]; then
+  pass "BUG-535 NFR 7 edge 158 tokens in the answer and link paths are not logged; the requests still reach their upstream"
+else
+  bad "BUG-535 NFR 7 edge 158 expected 5 access lines, no token in any uri, /reason kept and every upstream reached; got $LOGGED access lines, uri fields holding A1 A2 A3 L2: $LEAKS, uris ending /reason: $REASON, upstreams reached: $REACHED"
+fi
+
+# BUG-535: the answer page's URL, token included, as the Referer of its asset and API calls.
+R1="$(fake r1)"
+C1="$(fake c1)"
+https GET "https://$ACME/assets/x.js" -H "Referer: https://$ACME/answer/$R1" -H "Cookie: SESSION=$C1"
+https POST "https://$ACME/api/v1/issue-answers/x" -H "Referer: https://$ACME/answer/$R1"
+LOGGED="$(access | grep -cF "\"Referer\":[\"https://$ACME/answer/" || true)"
+LEAKS="$(hits "$R1")"
+COOKIE_LEAKS="$(hits "$C1")"
+if [[ "$LOGGED" == 2 && "$LEAKS" == 0 && "$COOKIE_LEAKS" == 0 ]]; then
+  pass "BUG-535 NFR 7 edge 159 a Referer from the answer page holds no token; Cookie stays redacted"
+else
+  bad "BUG-535 NFR 7 edge 159 expected 2 access lines with the Referer host kept, no token and no cookie; got $LOGGED access lines, lines holding the Referer token: $LEAKS (Referer fields: $(field_hits Referer "$R1")), the cookie: $COOKIE_LEAKS"
+fi
+
+# BUG-536: OIDC and Keycloak credentials in the query. No `keycloak` host here, so the login host answers 502.
+S="$(fake state)"
+SS="$(fake sessionstate)"
+C="$(fake code)"
+KJWT="$(fake_jwt keycloak-action)"
+IJWT="$(fake_jwt id-token-hint)"
+SC="$(fake sessioncode)"
+https GET "https://$ACME/api/v1/auth/callback?state=$S&session_state=$SS&iss=x&code=$C&codex=keep&xstate=keep"
+RECEIVED=0
+[[ "$BODY" != who=backend\ *"code=$C"* ]] || RECEIVED=1
+for path in "login-actions/action-token?key=$KJWT&client_id=web&tab_id=t1" \
+  "protocol/openid-connect/logout?id_token_hint=$IJWT&post_logout_redirect_uri=x" \
+  "login-actions/authenticate?session_code=$SC&execution=e&client_id=web"; do
+  HTTPS_RETRY=0 https GET "https://$LOGIN/realms/tsolve/$path"
+done
+CALLBACK="$(access | grep -F '"uri":"/api/v1/auth/callback?' | grep -F 'iss=x' | grep -F 'codex=keep' | grep -cF 'xstate=keep' || true)"
+LOGGED="$(access | grep -cE '"uri":"/realms/tsolve/(login-actions|protocol)/' || true)"
+KEPT="$(access | grep -F '"uri":"/realms/tsolve/login-actions/' | grep -cF 'client_id=web' || true)"
+LEAKS=""
+for value in "$S" "$SS" "$C" "$KJWT" "$IJWT" "$SC"; do LEAKS+="$(hits "$value") "; done
+if [[ "$CALLBACK" == 1 && "$LOGGED" == 3 && "$KEPT" -ge 1 && "$LEAKS" == "0 0 0 0 0 0 " && "$RECEIVED" == 1 ]]; then
+  pass "BUG-536 NFR 7 edge 160 OIDC and Keycloak query credentials are not logged; other query values are kept"
+else
+  bad "BUG-536 NFR 7 edge 160 expected the callback and 3 login lines with the other values kept and no credential; got callback lines: $CALLBACK, login lines: $LOGGED (client_id kept: $KEPT), lines holding state, session_state, code, key, id_token_hint, session_code: $LEAKS, backend received the code: $RECEIVED"
+fi
+
+# BUG-536: the same credentials in a redirect's Location (www -> bare).
+C2="$(fake c2)"
+S2="$(fake s2)"
+https GET "https://$WWW/api/v1/auth/callback?code=$C2&state=$S2"
+LOCATION="$(header_of location)"
+LOGGED="$(access | grep -F "\"host\":\"$WWW\"" | grep -F '"uri":"/api/v1/auth/callback?' | grep -cF '"Location":[' || true)"
+LEAKS="$(field_hits Location "$C2") $(field_hits Location "$S2")"
+if [[ "$STATUS" == 308 && "$LOCATION" == "https://$BARE/api/v1/auth/callback?code=$C2&state=$S2" &&
+  "$LOGGED" == 1 && "$LEAKS" == "0 0" ]]; then
+  pass "BUG-536 NFR 7 edge 161 a redirect Location logs no query credential; the client still gets it"
+else
+  bad "BUG-536 NFR 7 edge 161 expected a 308 with the client's Location unchanged and no credential in the logged one; got $STATUS '$LOCATION', access lines with a Location: $LOGGED, Location fields holding code, state: $LEAKS"
+fi
+
+# BUG-534..536: the 502 error line comes from the default logger. One request carries all of them.
+P9="$(fake p9)"
+K9="$(fake k9)"
+S9="$(fake s9)"
+R9="$(fake r9)"
+HTTPS_RETRY=0 https GET "https://$LOGIN/realms/tsolve/answer/$P9?key=$K9" \
+  -H "X-Signup-Token: $S9" -H "Referer: https://$ACME/answer/$R9"
+grep -F '"logger":"http.log.error' /tmp/main.out | grep -F '"uri":"/realms/tsolve/answer/' >/tmp/error.lines || true
+ERROR_LINES="$(wc -l </tmp/error.lines | tr -d ' ')"
+error_hits() { grep -cF -- "$1" /tmp/error.lines || true; }
+# error_check VALUES_HOLDING_LINES TEXT
+error_check() {
+  if [[ "$STATUS" == 502 && "$ERROR_LINES" -ge 1 && "${1//[0 ]/}" == "" ]]; then
+    pass "$2"
+  else
+    bad "$2; got status $STATUS, error lines: $ERROR_LINES, lines holding the value(s): $1"
+  fi
+}
+error_check "$(error_hits "$S9")" "BUG-534 NFR 7 edge 162 a 502 error line holds no X-Signup-Token"
+error_check "$(error_hits "$P9") $(error_hits "$R9")" "BUG-535 NFR 7 edge 163 a 502 error line holds no path or Referer token"
+error_check "$(error_hits "$K9")" "BUG-536 NFR 7 edge 164 a 502 error line holds no query credential"
 
 if [[ "$FAILURES" -ne 0 ]]; then
   echo "caddy-hosts: $FAILURES check(s) failed"
