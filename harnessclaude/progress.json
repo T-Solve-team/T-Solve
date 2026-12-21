@@ -689,7 +689,7 @@
         "operator-audit-screen": "evaluating",
         "signup-email-code": "evaluating",
         "signup-submit": "pending",
-        "signup-emails": "pending",
+        "signup-emails": "evaluating",
         "signup-screens": "evaluating",
         "signup-review-api": "pending",
         "signup-review-screen": "evaluating",
@@ -698,7 +698,7 @@
         "signup-restyle": "evaluating",
         "signup-site-check": "passing"
       },
-      "lastUpdated": "2026-12-20T19:58:25.889Z",
+      "lastUpdated": "2026-12-21T10:39:17.844Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
