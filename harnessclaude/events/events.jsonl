@@ -3765,3 +3765,8 @@
 {"ts":"2026-12-20T21:51:00.087Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T21:59:51.460Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T22:45:31.131Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-21T10:31:31.723Z","type":"feature-status","module":"platform-console","feature":"signup-emails","from":"pending","to":"in-progress"}
+{"ts":"2026-12-21T10:39:17.854Z","type":"feature-status","module":"platform-console","feature":"signup-emails","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-21T13:25:54.450Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
+{"ts":"2026-12-21T13:25:54.818Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-21T13:25:55.199Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}

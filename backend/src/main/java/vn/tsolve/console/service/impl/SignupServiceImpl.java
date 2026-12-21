@@ -18,7 +18,6 @@ import vn.tsolve.console.repository.WorkspaceSignupRepository;
 import vn.tsolve.console.service.SignupService;
 import vn.tsolve.platform.service.SiteNameRule;
 import vn.tsolve.platform.service.WorkspaceCatalog;
-import vn.tsolve.worker.dto.OutboundEmail;
 import vn.tsolve.worker.service.EmailOutboxService;
 
 public class SignupServiceImpl implements SignupService {
@@ -30,7 +29,7 @@ public class SignupServiceImpl implements SignupService {
     private final WorkspaceSignupRepository signups;
     private final WorkspaceCatalog catalog;
     private final TransactionTemplate transaction;
-    private final EmailOutboxService outbox;
+    private final SignupEmails emails;
     private final Clock clock;
 
     public SignupServiceImpl(
@@ -40,14 +39,15 @@ public class SignupServiceImpl implements SignupService {
             SignupRateLimiter limits,
             TransactionTemplate transaction,
             EmailOutboxService outbox,
-            Clock clock) {
+            Clock clock,
+            String origin) {
         this.codes = codes;
         this.signups = signups;
         this.catalog = catalog;
         this.limits = limits;
         this.siteNames = new SignupSiteNameCheck(catalog, signups, clock);
         this.transaction = transaction;
-        this.outbox = outbox;
+        this.emails = new SignupEmails(outbox, origin);
         this.clock = clock;
     }
 
@@ -56,12 +56,8 @@ public class SignupServiceImpl implements SignupService {
         if (verificationToken == null) throw SignupProblem.verifyAgain();
         String hash = SignupTokens.hash(verificationToken);
         String email = transaction.execute(status -> store(hash, body));
-        // After commit: a mail that cannot be queued must not undo a stored Sign-up. Task 11 swaps in its template.
-        outbox.queuePlatform(new OutboundEmail(
-                email,
-                "We received your T-Solve sign-up",
-                "We received your sign-up for " + body.siteName() + ". An operator will review it.",
-                null));
+        // After commit: a mail that cannot be queued must not undo a stored Sign-up.
+        emails.queueReceived(email, body.siteName());
         return new SignupReceived(email);
     }
 
