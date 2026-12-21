@@ -241,12 +241,18 @@ no MX warning here), done page; values kept on 401 and 409. MSW handlers.
 **Feature:** signup-review-api
 **Description:** List (open first, history tab); approve = claim → `create` → settle; 409 with actor (E1); failure
 back to PENDING_APPROVAL with step; taken-name failure with prefilled reject reason; reject with reason and email;
-`ProvisioningTimeoutJob` with catalog reconcile (E2).
+`ProvisioningTimeoutJob` with catalog reconcile (E2). Platform Task 36 owns the Console port check.
 **Files:**
 - Create: `console/service/SignupReviewService.java`, `console/service/impl/SignupReviewServiceImpl.java`, `console/service/impl/ProvisioningTimeoutJob.java`, `console/controller/SignupReviewController.java`, `console/exception/ConflictException.java`
 - Test: `console/SignupApproveIT.java`, `console/SignupApproveRaceIT.java`, `console/SignupRejectIT.java`, `console/ProvisioningTimeoutJobIT.java`
-**Dependencies:** Task 2, Task 10a, Task 10b, Task 11
+**Dependencies:** Task 2, Task 10a, Task 10b, Task 11, platform Task 36
 **Estimated size:** medium
+**Done when:** Approve claims the pending Sign-up at the expected version and calls `create` outside the claim
+transaction (AC-004.2). On failure, restore PENDING_APPROVAL and keep the hold. Record `SIGNUP_APPROVE_FAILED`
+and return 502 with the same step from `WorkspaceCreationFailedException.step()` (AC-004.5). Identify a taken site
+name or Google domain so the Console can prefill the Reject reason (AC-004.6). On timeout, if both site and
+domain match, approve with the Workspace id and record `SIGNUP_APPROVED`. Otherwise restore PENDING_APPROVAL
+and record `SIGNUP_APPROVE_FAILED` with step `timeout` (AC-004.7). See `platform-console/spec.md:146,149-151`.
 
 ---
 
