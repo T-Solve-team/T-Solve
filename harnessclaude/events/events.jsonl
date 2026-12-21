@@ -3762,3 +3762,4 @@
 {"ts":"2026-12-20T19:58:25.890Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"evaluating","to":"passing"}
 {"ts":"2026-12-20T19:49:22.395Z","type":"spec-approved","module":"platform-console","specHash":"8ecc221fe6a94ea70951ac526c7d27d3fb73a9651e8f3ca41fb4198ea5a253f6"}
 {"ts":"2026-12-20T19:50:02.941Z","type":"feature-status","module":"platform-console","feature":"workspace-actions-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-21T12:24:46.111Z","type":"quick-opened","what":"KAN-572: jobs exporter stops collecting wal and database metrics","files":["infra/monitoring/alloy.river","infra/tests/monitoring-config.test.sh","docs/bug-log.md"]}
