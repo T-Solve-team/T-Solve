@@ -1,7 +1,7 @@
 ---
 module: platform
 date: 2026-11-04
-total_tasks: 13
+total_tasks: 14
 owner: Dev
 iteration: 2
 ---
@@ -572,3 +572,56 @@ and prefix (AC_017_1); the runbook exists and names the consent steps (AC_017_7)
 **Dependencies:** Tasks 24 (the backup format), 9, 29; `dashboard-audit`'s `TenantAuditLog` for the real run.
 **Estimated size:** medium
 **Done when:** one Suspended staging Workspace has been restored and its Audit Log shows the entry (DoD).
+
+---
+
+## Task 36: Make Workspace creation work from the Platform Console
+
+**Story:** STORY-013
+**Feature:** console-workspace-create
+**Assignee:** to be decided by Hiếu or the PM (planned in KAN-534 by Anh Tran Hai, KAN-518, WP-11)
+Unblocks: platform-console Task 13 (KAN-534)
+**After this task you can:** call `WorkspaceProvisioning.create(siteName, email, googleDomain, companyName)` from
+the Console process outside the Sign-up claim transaction and get the new Active Workspace's id and site name.
+**Covers:** AC-013.13 (Console caller), AC-013.15 (Console startup), AC-013.1, AC-013.22, AC-013.24 (through the
+shared service), AC-013.6 and AC-013.23 (failure and undo). Preserve AC-013.17, AC-013.18 and AC-013.20.
+**Design:** Master design, Provisioning and WP-11 Provisioning (Tasks 7a, 7b). See
+[KAN-534 gap list](kan-534-workspace-create-gaps.md) and the identity design, Task 28 decision Q3.
+**Description:** In the isolated Console process, wire the missing database provisioner alongside the existing
+migrator. Reuse the owner setup from `OpsProvisioningConfig` without starting the ops runner. Keep the ordinary
+Workspace web process free of provisioning privileges and preserve the existing status actions and dev reads.
+Check the Console's `FirstAdminCreator` and `InvitationJobQueue` at startup and name either missing port. Keep the
+ops audit port check scoped to ops. Verify the configured Console uses identity's real sign-in adapter and persists
+the returned Organization id. A service bean backed by lazy mocks or a no-op sign-in adapter cannot prove creation.
+Reuse the existing refusal fields (`siteName`, `googleDomain` with MSG138, `email` with MSG155), step 4 race
+handling, compensation and invitation queue (AC-013.3, AC-013.5, AC-013.19, AC-013.25). Task 13 owns Sign-up state,
+HTTP responses, Operator Audit, rejection and timeout reconciliation. It can compare the domain on the summary
+returned by `WorkspaceCatalog.findBySiteName`.
+
+AC-013.6 names the failing step for the script. The Java contract leaves its representation open.
+[NEEDS CLARIFICATION: How should create expose a safe failing step to the Console for its 502 and audit entry (platform-console AC-004.5), including a technical failure before step 1?]
+Settle this before changing failure reporting. Preserve field-specific refusals and suppressed undo failures.
+
+**Edge rows:** #64 (missing Console port), #57 (undo on failure). Reuse the existing tests for #58 and #118 (races)
+and #60 (invitation failure after commit).
+**Tests (about 5):** `createsFromConsole_AC_013_13_AC_013_1_AC_013_22_AC_013_24` calls the configured service
+against PostgreSQL with a real database provisioner, checks the Active summary, Organization and first Admin ids
+and one invitation after commit. `missingConsolePortNamesIt_AC_013_15` omits each port in turn.
+`onlyConsoleCanCreateOverHttp_AC_013_20` checks that Workspace web requests cannot reach creation.
+`failedSignInUndoesCreation_AC_013_6_AC_013_23` checks removal, no remaining rows, database or role and no
+invitation. Verify step 5 through the agreed contract. Rerun `WorkspaceProvisioningIT`, `WorkspaceProvisioningRulesIT`
+and `OpsRunnerIT` for the shared behavior.
+**Files:**
+- Create: `backend/src/test/java/vn/tsolve/platform/ConsoleWorkspaceCreateIT.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/config/ConsoleProvisioningConfig.java`,
+  `backend/src/main/java/vn/tsolve/platform/config/OpsProvisioningConfig.java`,
+  `backend/src/main/java/vn/tsolve/platform/config/ProvisioningPortsCheck.java`
+- Modify only if the agreed step contract requires it: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`
+- Test: `backend/src/test/java/vn/tsolve/platform/ConsoleWorkspaceCreateIT.java`,
+  `backend/src/test/java/vn/tsolve/platform/config/ProvisioningPortsCheckTest.java`
+**Dependencies:** Task 27 and iteration 1 Tasks 7a, 7b, 8a and 9. Coordinate the Console startup check with
+platform-console Task 13. Real creation depends on identity's separate Console profile and Keycloak adapter
+(identity AC-001.60, AC-001.61, follow-up to Task 29b) and its `FirstAdminCreator`.
+**Estimated size:** medium
+**Done when:** a Console process without the ops profile completes a real create, a failed step is identifiable after
+undo, missing ports stop startup by name, and the shared service and ops regression tests pass.
