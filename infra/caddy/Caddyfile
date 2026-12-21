@@ -29,6 +29,9 @@
 		format filter {
 			wrap json
 			request>headers>X-Forge-Oauth-System delete
+			request>headers>X-Signup-Token delete
+			request>uri regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
+			request>headers>Referer regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
 		}
 	}
 }
@@ -44,9 +47,14 @@
 	log {
 		output stdout
 		# NFR 7: the Forge app system token is a JWT and Caddy logs request headers; the backend still receives it.
+		# NFR 7 (BUG-534..536): sign-up and answer links and sign-in queries carry secrets; only the log is filtered.
 		format filter {
 			wrap json
 			request>headers>X-Forge-Oauth-System delete
+			request>headers>X-Signup-Token delete
+			request>uri regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
+			request>headers>Referer regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
+			resp_headers>Location regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
 		}
 	}
 	# A path matcher, not a named one: Caddy sorts it before every wider `handle` and every named matcher.
