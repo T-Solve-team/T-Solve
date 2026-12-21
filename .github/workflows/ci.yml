@@ -171,24 +171,26 @@ jobs:
           - part: unit
             fetch-depth: 0
             mvn-args: -DskipITs
+          # Every IT part runs its classes in two JVMs at once (-DforkCount=2, KAN-593); each JVM starts its own
+          # containers, so an IT must not depend on a fixed host port or on files outside its containers.
           # The Keycloak integration tests (Failsafe), in two parts (each class starts its own Keycloak, 30-70 s).
           # They are shorter than the rest, so each also takes some whole packages; no unit tests, no Spotless.
           - part: it-keycloak-a
             fetch-depth: 1
-            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=KeycloakThemeIT,ProvisioningRaceIT,KeycloakFailurePlacementIT,OpsRealmImportIT,vn/tsolve/knowledgegap/**/*IT
+            mvn-args: -DforkCount=2 -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=KeycloakThemeIT,ProvisioningRaceIT,KeycloakFailurePlacementIT,OpsRealmImportIT,vn/tsolve/knowledgegap/**/*IT
           - part: it-keycloak-b
             fetch-depth: 1
-            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=KeycloakWorkspaceSignInProvisionerIT,KeycloakSignInEndToEndIT,RealmImportIT,ProvisioningUndoIT,vn/tsolve/notification/**/*IT,vn/tsolve/search/**/*IT
+            mvn-args: -DforkCount=2 -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=KeycloakWorkspaceSignInProvisionerIT,KeycloakSignInEndToEndIT,RealmImportIT,ProvisioningUndoIT,vn/tsolve/notification/**/*IT,vn/tsolve/search/**/*IT
           # Every other integration test (Failsafe), split by package; no unit tests, no Spotless. A new Keycloak IT
           # is not in the lists above, so it runs where its package puts it until it is added to one of them.
           - part: it-other-a
             fetch-depth: 1
-            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=vn/tsolve/worker/**/*IT,vn/tsolve/review/**/*IT,vn/tsolve/wiki/**/*IT,vn/tsolve/platform/**/*IT
+            mvn-args: -DforkCount=2 -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=vn/tsolve/worker/**/*IT,vn/tsolve/review/**/*IT,vn/tsolve/wiki/**/*IT,vn/tsolve/platform/**/*IT
           # `*IT` must be listed: a filter with only `!` patterns would replace Failsafe's default include and run
           # the unit tests again.
           - part: it-other-b
             fetch-depth: 1
-            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=*IT,!vn/tsolve/worker/**/*IT,!vn/tsolve/review/**/*IT,!vn/tsolve/wiki/**/*IT,!vn/tsolve/platform/**/*IT,!vn/tsolve/knowledgegap/**/*IT,!vn/tsolve/notification/**/*IT,!vn/tsolve/search/**/*IT,!KeycloakThemeIT,!ProvisioningRaceIT,!KeycloakFailurePlacementIT,!OpsRealmImportIT,!KeycloakWorkspaceSignInProvisionerIT,!KeycloakSignInEndToEndIT,!RealmImportIT,!ProvisioningUndoIT
+            mvn-args: -DforkCount=2 -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=*IT,!vn/tsolve/worker/**/*IT,!vn/tsolve/review/**/*IT,!vn/tsolve/wiki/**/*IT,!vn/tsolve/platform/**/*IT,!vn/tsolve/knowledgegap/**/*IT,!vn/tsolve/notification/**/*IT,!vn/tsolve/search/**/*IT,!KeycloakThemeIT,!ProvisioningRaceIT,!KeycloakFailurePlacementIT,!OpsRealmImportIT,!KeycloakWorkspaceSignInProvisionerIT,!KeycloakSignInEndToEndIT,!RealmImportIT,!ProvisioningUndoIT
     defaults:
       run:
         working-directory: backend
