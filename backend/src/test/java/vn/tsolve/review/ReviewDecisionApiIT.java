@@ -72,7 +72,7 @@ class ReviewDecisionApiIT {
     private static final UUID MANAGED_PROJECT = new UUID(0x135, 10);
     private static final UUID DEPARTMENT = new UUID(0, 100);
     private static final UUID PROJECT = new UUID(0x135, 11);
-    // Not (0, 20): Ticket Detail also reads a UUID with zero high bits as a numeric project_id (BUG-533)
+    // Not (0, 20): Ticket Detail also reads a UUID with zero high bits as a numeric project_id (BUG-538)
     private static final UUID UNMANAGED = new UUID(0x135, 20);
     private static final UUID WRITER = new UUID(0, 301);
     private static final UUID OTHER_WRITER = new UUID(0, 302);
@@ -499,7 +499,7 @@ class ReviewDecisionApiIT {
     }
 
     @Test
-    void hidesUnmanagedTicketWhenAManagedProjectHoldsItsNumericId_BUG_533() throws Exception {
+    void hidesUnmanagedTicketWhenAManagedProjectHoldsItsNumericId_BUG_538() throws Exception {
         var own = TwoTenantDatabases.tenantA();
         UUID holder = projectHoldingNumericId(own, UNMANAGED.getLeastSignificantBits());
         inAcme(get("/api/v1/tickets/{ticketId}", pending(own, holder))).andExpect(status().isOk());
@@ -583,7 +583,7 @@ class ReviewDecisionApiIT {
     }
 
     /**
-     * BUG-533: makes sure the Project row with this numeric project_id exists, sits in this class's Department and is
+     * BUG-538: makes sure the Project row with this numeric project_id exists, sits in this class's Department and is
      * managed by MANAGER, whatever other classes inserted before; Ticket Detail also finds a Project by the UUID form
      * of that number. Never inserts an id the sequence will hand out later.
      */
