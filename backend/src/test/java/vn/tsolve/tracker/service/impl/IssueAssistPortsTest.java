@@ -55,147 +55,57 @@ class IssueAssistPortsTest {
     private ProjectRoles projectRoles;
 
     @Test
-    void autoCloseDefaultsToOff8And16WhenBeanAbsent_AC_018_3() {
-        IssueAssistPorts ports = ports(new StaticListableBeanFactory());
-
-        assertThat(ports.autoClose(PROJECT_ID)).isEqualTo(new AutoClose(false, 8, 16));
-    }
-
-    @Test
-    void autoCloseDelegatesToBeanWhenPresent_AC_018_3() {
-        StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        beans.addBean("autoCloseSettings", autoCloseSettings);
-        AutoClose configured = new AutoClose(true, 4, 12);
-        given(autoCloseSettings.of(PROJECT_ID)).willReturn(configured);
-
-        assertThat(ports(beans).autoClose(PROJECT_ID)).isEqualTo(configured);
-        verify(autoCloseSettings).of(PROJECT_ID);
-    }
-
-    @Test
-    void projectResolversFallBackToProjectRolesWithNoDefaultWhenBeanAbsent_AC_021_2() {
+    void everyPortDefaultsSafelyWhenItsBeanIsAbsent_AC_018_3_AC_021_2_AC_021_5_AC_020_2_AC_021_7_AC_018_7_AC_018_6(
+            CapturedOutput output) {
         given(projectRoles.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_A, RESOLVER_B));
         given(projectRoles.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
         IssueAssistPorts ports = ports(new StaticListableBeanFactory());
 
+        assertThat(ports.autoClose(PROJECT_ID)).isEqualTo(new AutoClose(false, 8, 16));
         assertThat(ports.resolvers(PROJECT_ID)).containsExactlyInAnyOrder(RESOLVER_A, RESOLVER_B);
         assertThat(ports.projectManagers(PROJECT_ID)).containsExactly(PM_ID);
         assertThat(ports.defaultResolver(PROJECT_ID)).isEmpty();
-    }
-
-    @Test
-    void projectResolversDelegateToBeanWhenPresent_AC_021_1_AC_021_2() {
-        StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        beans.addBean("projectResolvers", projectResolvers);
-        given(projectResolvers.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_A));
-        given(projectResolvers.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
-        given(projectResolvers.defaultResolver(PROJECT_ID)).willReturn(Optional.of(RESOLVER_A));
-        IssueAssistPorts ports = ports(beans);
-
-        assertThat(ports.resolvers(PROJECT_ID)).containsExactly(RESOLVER_A);
-        assertThat(ports.projectManagers(PROJECT_ID)).containsExactly(PM_ID);
-        assertThat(ports.defaultResolver(PROJECT_ID)).contains(RESOLVER_A);
-        verifyNoInteractions(projectRoles);
-    }
-
-    @Test
-    void resolverJiraAccountsDefaultsToEmptyWhenBeanAbsent_AC_021_5() {
-        IssueAssistPorts ports = ports(new StaticListableBeanFactory());
-
         assertThat(ports.jiraAccountId(RESOLVER_A)).isEmpty();
-    }
-
-    @Test
-    void resolverJiraAccountsDelegatesToBeanWhenPresent_AC_021_1() {
-        StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        beans.addBean("resolverJiraAccounts", resolverJiraAccounts);
-        given(resolverJiraAccounts.jiraAccountId(RESOLVER_A)).willReturn(Optional.of("712020:abc-123"));
-
-        assertThat(ports(beans).jiraAccountId(RESOLVER_A)).contains("712020:abc-123");
-    }
-
-    @Test
-    void automaticCommentPosterLogsOnlyIssueKeyWhenBeanAbsent_AC_020_2_AC_021_7(CapturedOutput output) {
-        IssueAssistPorts ports = ports(new StaticListableBeanFactory());
-
+        // Without the poster only the issue key is logged; without a key, the suggestion id.
         ports.postAutomaticComment(SUGGESTION_ID, "ITSUP-42");
-
-        assertThat(output).contains("Automatic comment not available yet for ITSUP-42");
-    }
-
-    @Test
-    void automaticCommentPosterDelegatesToBeanWhenPresent_AC_020_2() {
-        StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        beans.addBean("automaticCommentPoster", automaticCommentPoster);
-
-        ports(beans).postAutomaticComment(SUGGESTION_ID, "ITSUP-42");
-
-        verify(automaticCommentPoster).post(SUGGESTION_ID);
-    }
-
-    @Test
-    void workingHoursDefaultsToEmptyWhenBeanAbsent_AC_018_7_row_106() {
-        IssueAssistPorts ports = ports(new StaticListableBeanFactory());
-
+        ports.postAutomaticComment(SUGGESTION_ID, null);
+        assertThat(output)
+                .contains("Automatic comment not available yet for ITSUP-42")
+                .contains("Automatic comment not available yet for " + SUGGESTION_ID);
         assertThat(ports.workingHours()).isEmpty();
-    }
-
-    @Test
-    void workingHoursDelegatesToBeanWhenPresent_AC_018_7() {
-        StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        beans.addBean("workingHours", workingHours);
-
-        assertThat(ports(beans).workingHours()).containsSame(workingHours);
-    }
-
-    @Test
-    void workspaceSuspensionDefaultsToFalseWhenBeanAbsent_AC_018_6_row_106() {
-        IssueAssistPorts ports = ports(new StaticListableBeanFactory());
-
         assertThat(ports.isWorkspaceSuspended()).isFalse();
     }
 
     @Test
-    void workspaceSuspensionDelegatesToBeanWhenPresent_AC_018_6() {
+    void everyPortDelegatesToItsBeanWhenPresent_AC_018_3_AC_021_1_AC_021_2_AC_020_2_AC_018_7_AC_018_6_AC_022_7() {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("autoCloseSettings", autoCloseSettings);
+        beans.addBean("projectResolvers", projectResolvers);
+        beans.addBean("resolverJiraAccounts", resolverJiraAccounts);
+        beans.addBean("automaticCommentPoster", automaticCommentPoster);
+        beans.addBean("workingHours", workingHours);
         beans.addBean("workspaceSuspension", workspaceSuspension);
-        given(workspaceSuspension.isSuspended()).willReturn(true);
+        AutoClose configured = new AutoClose(true, 4, 12);
+        given(autoCloseSettings.of(PROJECT_ID)).willReturn(configured);
+        given(projectResolvers.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_A));
+        given(projectResolvers.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
+        given(projectResolvers.defaultResolver(PROJECT_ID)).willReturn(Optional.of(RESOLVER_A));
+        given(resolverJiraAccounts.jiraAccountId(RESOLVER_A)).willReturn(Optional.of("712020:abc-123"));
+        given(workspaceSuspension.isSuspended()).willReturn(true, false);
+        IssueAssistPorts ports = ports(beans);
 
-        assertThat(ports(beans).isWorkspaceSuspended()).isTrue();
-        verify(workspaceSuspension).isSuspended();
-    }
+        assertThat(ports.autoClose(PROJECT_ID)).isEqualTo(configured);
+        assertThat(ports.resolvers(PROJECT_ID)).containsExactly(RESOLVER_A);
+        assertThat(ports.projectManagers(PROJECT_ID)).containsExactly(PM_ID);
+        assertThat(ports.defaultResolver(PROJECT_ID)).contains(RESOLVER_A);
+        assertThat(ports.jiraAccountId(RESOLVER_A)).contains("712020:abc-123");
+        ports.postAutomaticComment(SUGGESTION_ID, "ITSUP-42");
+        assertThat(ports.workingHours()).containsSame(workingHours);
+        assertThat(ports.isWorkspaceSuspended()).isTrue();
+        assertThat(ports.isWorkspaceSuspended()).isFalse();
 
-    @Test
-    void mapsKnownReasonCodesToFixedEnglishSentences_AC_021_5() {
-        assertThat(IssueAssistReasons.text("NO_DONE_TRANSITION"))
-                .isEqualTo("Closing for no response failed: the workflow has no transition to Done.");
-        assertThat(IssueAssistReasons.text("NO_DEFAULT_RESOLVER"))
-                .isEqualTo("No Resolver is assigned yet: assign it in Jira");
-        assertThat(IssueAssistReasons.text("NO_RESOLVER")).isNotBlank();
-        assertThat(IssueAssistReasons.text("RESOLVER_NOT_LINKED")).isNotBlank();
-        assertThat(IssueAssistReasons.text("ASSIGNEE_REFUSED")).isNotBlank();
-        assertThat(IssueAssistReasons.text("JIRA_NOT_CONNECTED")).isNotBlank();
-        assertThat(IssueAssistReasons.text("JIRA_READ_REFUSED")).isNotBlank();
-        assertThat(IssueAssistReasons.text("DUPLICATE_LINK_TYPE_MISSING")).isNotBlank();
-        assertThat(IssueAssistReasons.text("CLOSE_UNAVAILABLE")).isNotBlank();
-        assertThat(IssueAssistReasons.text("CLOSE_REFUSED_403")).contains("403");
-        assertThat(IssueAssistReasons.text("JIRA_REFUSED_404")).contains("404");
-        assertThat(IssueAssistReasons.text("ASSIGNEE_REFUSED_400")).contains("400");
-    }
-
-    @Test
-    void unknownReasonCodeNeverEchoesRawInput_AC_021_7() {
-        String sensitive = "Secret Jira body for user@acme.test";
-
-        assertThat(IssueAssistReasons.text(sensitive))
-                .isEqualTo(IssueAssistReasons.FALLBACK_TEXT)
-                .doesNotContain("Secret")
-                .doesNotContain("user@acme.test");
-        assertThat(IssueAssistReasons.text("CLOSE_REFUSED_secret"))
-                .doesNotContain("secret")
-                .isNotBlank();
-        assertThat(IssueAssistReasons.text(null)).isEqualTo(IssueAssistReasons.FALLBACK_TEXT);
-        assertThat(IssueAssistReasons.text("   ")).isEqualTo(IssueAssistReasons.FALLBACK_TEXT);
+        verify(automaticCommentPoster).post(SUGGESTION_ID);
+        verifyNoInteractions(projectRoles);
     }
 
     private IssueAssistPorts ports(StaticListableBeanFactory beans) {

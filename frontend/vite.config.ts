@@ -72,6 +72,9 @@ export default defineConfig({
     // full-suite load the longest flows took over 15 s (BUG-310, BUG-375 – BUG-380), so 30 s, with the 5 s waits of
     // src/test/setup.ts.
     testTimeout: 30_000,
+    // Under parallel load, importing every feature's MSW handlers in the global beforeAll
+    // can exceed the 10 s default and skip the entire test file (BUG-105).
+    hookTimeout: 30_000,
     // Half the CPU cores run test files at once (default: all). With every core busy, a page's first render could
     // pass its 5 s findBy wait (BUG-004); fewer parallel files keep each render fast without longer timeouts.
     maxWorkers: '50%',

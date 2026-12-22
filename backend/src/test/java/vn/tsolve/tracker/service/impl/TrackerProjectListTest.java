@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,6 +14,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -55,6 +59,11 @@ class TrackerProjectListTest {
 
         assertThat(list.outcome()).isEqualTo(Outcome.FOUND);
         assertThat(list.projects()).containsExactly(HR, IT);
+
+        // A page that is not the last but is empty ends the read: no endless loop on a misbehaving Jira.
+        given(jira.searchProjects(ACCOUNT, 0)).willReturn(new TrackerProjectPage(List.of(), false));
+        assertThat(service().listProjects().projects()).isEmpty();
+        verify(jira, never()).searchProjects(ACCOUNT, 2);
     }
 
     @Test
@@ -80,11 +89,12 @@ class TrackerProjectListTest {
         verifyNoInteractions(jira);
     }
 
-    @Test
-    void answersDeniedWithNoPartialListWhenALaterPageIsRefused_AC_015_4() {
+    @ParameterizedTest
+    @ValueSource(ints = {403, 404})
+    void answersDeniedWithNoPartialListWhenALaterPageIsRefused_AC_015_4(int status) {
         given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
         given(jira.searchProjects(ACCOUNT, 0)).willReturn(new TrackerProjectPage(List.of(HR), false));
-        given(jira.searchProjects(ACCOUNT, 1)).willThrow(new JiraRejectedException(403));
+        given(jira.searchProjects(ACCOUNT, 1)).willThrow(new JiraRejectedException(status));
 
         TrackerProjectList list = service().listProjects();
 
@@ -102,5 +112,10 @@ class TrackerProjectListTest {
         assertThat(list.outcome()).isEqualTo(Outcome.UNAVAILABLE);
         assertThat(list.projects()).isEmpty();
         assertThat(output.getAll()).contains("Jira project list page 0").doesNotContain("secret-token");
+
+        // A page answer that is neither a refusal nor a no-answer is also unavailable, logging only its class.
+        willThrow(new IllegalStateException("planted-body")).given(jira).searchProjects(ACCOUNT, 0);
+        assertThat(service().listProjects().outcome()).isEqualTo(Outcome.UNAVAILABLE);
+        assertThat(output.getAll()).contains("IllegalStateException").doesNotContain("planted-body");
     }
 }
