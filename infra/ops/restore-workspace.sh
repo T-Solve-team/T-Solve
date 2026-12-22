@@ -85,7 +85,8 @@ finish() {
         if (( replaced )); then
             echo "restore: the database is already replaced: go back first, as the runbook says, then run again." >&2
         else
-            echo "restore: run the same command again (see the runbook)." >&2
+            echo "restore: run the same command again. If it is refused because ${db}_old exists, the database" \
+                "was replaced: go back, as the runbook says." >&2
         fi
     fi
     exit "$status"
@@ -130,7 +131,7 @@ step="files"
 echo "restore: replacing the files of $site"
 AWS_ACCESS_KEY_ID="$FILE_STORAGE_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$FILE_STORAGE_SECRET_KEY" \
     docker run --rm --network "$network" --user "$(id -u):$(id -g)" -v "$work/backup/objects/$id:/in:ro" \
-    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:v1.70.3 sync \
+    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:1.70.3 sync \
     --s3-provider Other --s3-env-auth --s3-region garage --s3-endpoint "$FILE_STORAGE_ENDPOINT" \
     --backup-dir ":s3:$FILE_STORAGE_BUCKET/restore-old/$id" /in ":s3:$FILE_STORAGE_BUCKET/$id/" </dev/null
 

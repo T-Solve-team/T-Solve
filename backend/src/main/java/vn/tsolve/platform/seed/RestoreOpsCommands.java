@@ -100,7 +100,7 @@ public class RestoreOpsCommands {
         } catch (RuntimeException failure) {
             throw new RestoreFailedException(
                     "The restore is done but not recorded in the Workspace's Audit Log. Do not reactivate the "
-                            + "Workspace: run the restore again.",
+                            + "Workspace: go back first, as the runbook says, then run the restore again.",
                     failure);
         }
     }

@@ -84,52 +84,73 @@ files under `restore-old/<workspace id>` in the file bucket. While `<db_name>_ol
 restore this Workspace again, because that database can be the only copy of the real data. Nothing deletes it
 automatically.
 
-Suspend the Workspace, then define these helpers (after the lines of step 2), with the values from the Registry query:
+Define these helpers (after the lines of step 2), with the values from the Registry query:
 
 ```bash
 db=<db_name>
 id=<workspace id>
 psql_db() { dc exec -T db psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
-    -v db="$db" -v old="${db}_old" -v bad="${db}_bad"; }
+    -v db="${db:?}" -v old="${db}_old" -v bad="${db}_bad" "$@"; }
 storage() { # rclone on the file storage
     network="$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}}{{end}}' "$(dc ps -q garage)")"
     AWS_ACCESS_KEY_ID="$(setting FILE_STORAGE_ACCESS_KEY)" AWS_SECRET_ACCESS_KEY="$(setting FILE_STORAGE_SECRET_KEY)" \
-        docker run --rm --network "$network" -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:v1.70.3 \
+        docker run --rm --network "$network" -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:1.70.3 \
         "$@" --s3-provider Other --s3-env-auth --s3-region garage --s3-endpoint "$(setting FILE_STORAGE_ENDPOINT)"
 }
 bucket="$(setting FILE_STORAGE_BUCKET)"
 ```
 
-**Go back to the state before the restore** (a restore that failed after the database step, or the wrong night). The
-database first, then the files:
+**Go back to the state before the restore** (a restore that failed after the database step, or the wrong night).
+Suspend the Workspace first (`infra/ops/workspace.sh suspend --site <site name>`). The database first, then the files:
 
 ```bash
 psql_db <<'SQL' # way-back
-ALTER DATABASE :"db" WITH ALLOW_CONNECTIONS false;
-SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'db';
 BEGIN;
+SET LOCAL lock_timeout = '10s';
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'db';
 ALTER DATABASE :"db" RENAME TO :"bad";
+ALTER DATABASE :"old" WITH ALLOW_CONNECTIONS true;
 ALTER DATABASE :"old" RENAME TO :"db";
 COMMIT;
-ALTER DATABASE :"db" WITH ALLOW_CONNECTIONS true;
 DROP DATABASE :"bad" WITH (FORCE);
 SQL
-storage move ":s3:$bucket/restore-old/$id" ":s3:$bucket/$id"
+storage move ":s3:${bucket:?}/restore-old/${id:?}" ":s3:$bucket/$id"
 ```
 
-If the block stops at a rename, both databases are still there; run the block again. Files that only the snapshot had
-stay in the storage and do no harm. Then run step 3 again, or reactivate if you give the restore up.
+The renames are one transaction: if one fails, no database changed (the files may already be back), so fix the cause
+and paste the block again. Pasted again after it worked, it stops with `does not exist` and changes nothing. If only the `DROP` failed, run
+`psql_db <<<'DROP DATABASE :"bad" WITH (FORCE);'`. `storage move` can say `directory not found` when the restore
+replaced no file or the files are already back; that is fine. Files that only the snapshot had stay in the storage
+after going back: they count in the storage gauge, go into the backups and can be files a user had deleted.
 
-**Delete the old database and files**, only after the Admin has checked the result:
+**Then restart the backend**, before the Workspace is reactivated: its start migrates every Workspace database, and the
+one you went back to can be behind after a deploy. Every company is offline until it is healthy again:
 
 ```bash
-psql_db <<'SQL' # delete-old
-DROP DATABASE :"old";
-SQL
-storage purge ":s3:$bucket/restore-old/$id"
+dc restart backend
+dc ps backend   # repeat until STATUS says (healthy)
 ```
 
-`storage purge` can say `directory not found` when the restore replaced no file; that is fine.
+Then run step 3 again, or reactivate if you give the restore up.
+
+**Delete the old database and files**, only after the Admin has checked the result. The block first looks for the
+`WORKSPACE_RESTORED` entry of this restore in the live database. `division by zero` means there is none: nothing is
+deleted, and `<db_name>_old` can be the only copy of the data.
+
+```bash
+ref=<consent reference of this restore>
+psql_db -v ref="${ref:?}" <<'SQL' && # delete-old
+\connect :"db"
+SELECT 1 / count(*) AS restore_recorded FROM audit_log_entry
+WHERE action = 'WORKSPACE_RESTORED' AND details ->> 'consentRef' = :'ref';
+\connect postgres
+DROP DATABASE :"old";
+SQL
+storage purge ":s3:${bucket:?}/restore-old/${id:?}"
+```
+
+`storage purge` can say `directory not found` when the restore replaced no file; that is fine. If only `storage purge`
+failed, run that line alone.
 
 ## When it stops
 
@@ -139,11 +160,12 @@ storage purge ":s3:$bucket/restore-old/$id"
 | `Refused: the database … exists` | An earlier restore of this Workspace was not cleaned up | Step 5: go back if that restore failed; delete if the Admin has checked it |
 | `Refused: another restore is running` | A second run | Wait for the first one |
 | `Refused at the swap: the Workspace is …` | Somebody reactivated it during the restore; the live database was not replaced | Suspend it and run the same command again |
-| `FAILED at step: database` | The database was not replaced | Keep it Suspended, fix the cause and run the same command again |
+| `canceling statement due to lock timeout` | Another session held the Workspace's Registry row; the live database was not replaced | Run the same command again |
+| `FAILED at step: database` | The database was not replaced, unless the connection to the script was lost | Keep it Suspended, fix the cause and run the same command again. If it is refused because `<db_name>_old` exists, the swap did happen: go back (step 5) |
 | `FAILED at step: files` or `… migration, identity check and audit entries` | The database is already the snapshot's | Keep it Suspended, fix the cause, **go back** (step 5), then run the same command again |
+| `Refused: The Workspace is Active` together with `FAILED at step: …` | Somebody reactivated it after the database was replaced | Suspend it at once, then go back (step 5). Going back also drops what users did since the reactivation; tell the Admin |
 | `The restore is done but not recorded …` | The Audit Log entry is missing | Do not reactivate. Fix the cause, go back (step 5), run again, so that the entry exists |
 | `The action is not in the Operator Audit` | Only the operators' own entry is missing | Do not reactivate. Fix the Registry database, go back (step 5), run again |
-| `… still refuses connections` | The script could not reopen the database | `psql_db <<<'ALTER DATABASE :"db" WITH ALLOW_CONNECTIONS true;'` (helpers of step 5) |
 
 A failed or interrupted run leaves the snapshot files, with the unencrypted dump, in `.restore.*` folders under
 `BACKUP_DIR`. After the restore has succeeded, list and delete **all** of them:

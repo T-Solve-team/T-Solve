@@ -36,15 +36,9 @@ if [[ -n $found ]]; then
 fi
 if (( check )); then exit 0; fi
 
-closed=0
 cleanup() {
     local state=$?
     if (( state != 0 )); then
-        # After the renames the name $db belongs to the new copy; opening it is right in both cases.
-        if (( closed )); then
-            sql postgres <<<'ALTER DATABASE :"db" WITH ALLOW_CONNECTIONS true;' ||
-                echo "restore: $db still refuses connections; see the runbook." >&2
-        fi
         sql postgres <<<'DROP DATABASE IF EXISTS :"new" WITH (FORCE);' || true
     fi
     exit "$state"
@@ -73,23 +67,18 @@ if [[ $found != "$id" ]]; then
     exit 1
 fi
 
-# Read before closing anything, so that a Workspace already Active again keeps its connections.
-registry="${REGISTRY_DB_NAME:?}"
-state="$(sql "$registry" <<<"SELECT status FROM tenant_workspace WHERE workspace_id = :'id';")"
-suspended_only "$state"
-closed=1
-sql postgres >/dev/null <<'SQL'
-ALTER DATABASE :"db" WITH ALLOW_CONNECTIONS false;
-SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'db';
-SQL
-# The row lock holds a reactivation back until both renames are committed; a failed rename rolls both back.
-state="$(sql "$registry" <<'SQL'
+# One transaction: the row lock holds a reactivation back, and a failure or a kill at any point leaves the live database
+# under its name and open. A connection made after the others were ended only makes its rename fail.
+state="$(sql "${REGISTRY_DB_NAME:?}" <<'SQL'
 BEGIN;
+SET LOCAL lock_timeout = '10s';
 SELECT status FROM tenant_workspace WHERE workspace_id = :'id' FOR UPDATE \gset
 \echo :status
 SELECT :'status' = 'SUSPENDED' AS suspended \gset
 \if :suspended
+SELECT count(pg_terminate_backend(pid)) AS ended FROM pg_stat_activity WHERE datname = :'db' \gset
 ALTER DATABASE :"db" RENAME TO :"old";
+ALTER DATABASE :"old" WITH ALLOW_CONNECTIONS false;
 ALTER DATABASE :"new" RENAME TO :"db";
 \endif
 COMMIT;

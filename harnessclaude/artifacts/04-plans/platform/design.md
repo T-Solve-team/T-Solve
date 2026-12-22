@@ -1191,8 +1191,8 @@ restore-workspace.sh --site S --snapshot ID --consent-ref R
      <db>_old must not exist, names ≤ 63 characters  (else refuse, nothing downloaded)
   3. restic restore ID → tmp; dump and files folder of S present   (else refuse, AC-017.3); a partial tag warns
   4. pg_restore as the owner user into <db>_new from the template; its tenant_identity = S's id;
-     close <db> to connections; in one transaction on the Registry database: lock S's row, stop unless
-     Suspended, rename <db> → <db>_old and <db>_new → <db>
+     in one transaction on the Registry database (lock_timeout 10 s): lock S's row, stop unless Suspended,
+     end <db>'s connections, rename <db> → <db>_old, close it, rename <db>_new → <db>
   5. rclone sync (deletes too) tmp/prefix → <workspaceId>/, replaced files → restore-old/<workspaceId>/
   6. ops restore-finish --site S --snapshot-time T --consent-ref R
        tenant changelog as owner → tenant_identity = S's id → TenantAuditLog (runIn S) → OperatorAuditTrail
@@ -1205,7 +1205,8 @@ leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says
 
 A restore never replaces a live database and can be undone (decisions of 22 and 23/12): `<db>_old` (closed to
 connections) and `restore-old/<workspaceId>/` stay until the company's Admin has checked the result, then the Operator
-deletes them by hand. While `<db>_old` exists no restore of that Workspace starts.
+deletes them by hand. While `<db>_old` exists no restore of that Workspace starts. No stop, not even a kill, leaves
+`<db>` closed or missing.
 
 ### Decisions (06/12)
 

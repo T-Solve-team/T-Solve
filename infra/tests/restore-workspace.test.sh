@@ -64,7 +64,7 @@ case "$argv" in
         [[ $FAIL == nodump ]] || echo dump-bytes >"$out/backup/acme_db.dump" ;;
       *) exit 2 ;;
     esac ;;
-  "run "*"rclone/rclone:v"*" sync "*)
+  "run "*" rclone/rclone:1.70.3 sync "*) # the exact image: there is no v1.70.3 on Docker Hub
     [[ $argv == *"--network staging_tsolve "* && $argv == *"/backup/objects/$ID:/in:ro "* &&
        $argv == *" --backup-dir :s3:files/restore-old/$ID /in :s3:files/$ID/" &&
        $AWS_SECRET_ACCESS_KEY == sentinel-garage-key ]]
@@ -140,6 +140,7 @@ echo "ok   AC-017.3 Active, unknown snapshot, no dump or no files folder: refuse
 run database 1 "FAILED at step: database"
 ! grep -Eq '^(files|finish)' "$LOG" || bad "went on after a failed database step"
 ! grep -q 'still Suspended' "$work/out" || bad "stated a status that was not read"
+grep -q 'refused because acme_db_old exists' "$work/out" || bad "a swap that did happen is not mentioned"
 run files 1 "FAILED at step: files"
 grep -q 'go back first' "$work/out" || bad "no way back named after the database was replaced"
 ! grep -q '^finish' "$LOG" || bad "went on after a failed files step"
@@ -153,3 +154,15 @@ for text in "**only** way to restore one Workspace in" "AC-017.7" "**Active Admi
 done
 echo "ok   AC-017.7 the runbook names the Active Admin, the written answer and the consent reference, and is the only way"
 echo "ok   AC-017.8 no password, key or email in the output or the arguments"
+
+# The runbook's own storage commands: an empty id or bucket must not reach rclone (every company's saved files).
+grep -q 'rclone/rclone:1\.70\.3' "$runbook" || { echo "FAIL AC-017.6 the runbook lacks the rclone image" >&2; exit 1; }
+commands="$(grep -E '^storage (move|purge) ' "$runbook")"
+[[ $(wc -l <<<"$commands") == 2 ]] || { echo "FAIL AC-017.6 expected storage move and purge" >&2; exit 1; }
+while read -r line; do
+  for empty in id bucket; do
+    ran="$(bucket=files id=$ID; printf -v "$empty" '%s' ''; storage() { echo ran; }; eval "$line" 2>/dev/null)" || true
+    [[ -z $ran ]] || { echo "FAIL AC-017.6 an empty $empty reaches: $line" >&2; exit 1; }
+  done
+done <<<"$commands"
+echo "ok   AC-017.6 the runbook's storage commands stop on an empty id or bucket"

@@ -806,7 +806,9 @@ VPS that is the shared `deploy` user, so an entry does not name a person (accept
 A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry
 row (`tenant_workspace`) names. Make sure no `create` is running, then list this environment's Workspace databases
 (those starting with `TENANT_DB_NAME_PREFIX`) that are not in its Registry (locally, write `docker compose` for `dc` and
-set `TSOLVE_ENV_FILE=.env`, which must then set `TENANT_DB_NAME_PREFIX`):
+set `TSOLVE_ENV_FILE=.env`, which must then set `TENANT_DB_NAME_PREFIX`). Names ending in `_old` or `_new` belong to a
+restore of one Workspace and can be the only copy of its data: both commands leave them alone (see
+[the restore runbook](../docs/runbooks/restore-workspace.md)).
 
 ```bash
 prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
@@ -816,12 +818,12 @@ set -eu
 registered="$(psql -X -Atq -U postgres -d "$REGISTRY_DB_NAME" -c 'SELECT db_name FROM tenant_workspace')"
 echo "SELECT datname FROM pg_database WHERE starts_with(datname, :'p')" |
   psql -X -Atq -U postgres -d postgres -v p="$PREFIX" |
-  grep -Fxv -e "$registered" || true
+  grep -Fxv -e "$registered" | grep -Ev '_(old|new)$' || true
 EOF
 ```
 
 Drop one by hand; its role has the same name. This cannot be undone. Put the name from the list above in `name=`; the
-command refuses a name without this environment's prefix or one the Registry holds:
+command refuses a name without this environment's prefix, one of a restore or one the Registry holds:
 
 ```bash
 prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
@@ -829,6 +831,7 @@ dc exec -T -e PREFIX="$prefix" -e name="<name>" db sh -s <<'EOF'
 set -eu
 : "${PREFIX:?TENANT_DB_NAME_PREFIX is not in the env file}"
 case "$name" in "$PREFIX"*) ;; *) echo "refused: $name does not start with $PREFIX" >&2; exit 1 ;; esac
+case "$name" in *_old|*_new) echo "refused: $name belongs to a restore" >&2; exit 1 ;; esac
 held="$(echo "SELECT 1 FROM tenant_workspace WHERE db_name = :'n'" |
   psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d "$REGISTRY_DB_NAME" -v n="$name")"
 [ -z "$held" ] || { echo "refused: the Registry holds $name" >&2; exit 1; }

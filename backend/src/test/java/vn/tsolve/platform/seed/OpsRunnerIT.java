@@ -2,6 +2,7 @@ package vn.tsolve.platform.seed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -555,6 +556,7 @@ class OpsRunnerIT {
                 .contains("RESTORE_TARGET " + id + " " + database + " " + database);
         context.getBean("tenantDataSources", TenantPoolRegistry.class).evict(id); // the script is another process
         restoreDatabase(database, id);
+        clearInvocations(context.getBean(OperatorAuditTrail.class)); // the mock is shared by the whole class
         int exit = ops(
                 "restore-finish", "--site", "acme", "--snapshot-time", SNAPSHOT_TIME, "--consent-ref", "CONSENT-42");
 
@@ -732,7 +734,39 @@ class OpsRunnerIT {
                     id,
                     () -> held.add(PostgresTestBase.superuserConnection(database + "_new")));
 
-            assertThatThrownBy(restore::join).hasMessageContaining("being accessed by other users");
+            assertThatThrownBy(restore::join)
+                    .hasMessageContaining(database + "_new\" is being accessed by other users");
+        } finally {
+            for (Connection connection : held) {
+                connection.close();
+            }
+        }
+        assertLiveAndAlone(database);
+    }
+
+    @Test
+    @DisplayName("AC-017.6 a script killed during the swap leaves the live database under its name and open")
+    void aKilledSwapLeavesTheDatabaseOpen_AC_017_6() throws Exception {
+        String database = dumpedAcme();
+        UUID id = (UUID) registryRowOf("acme").get("workspace_id");
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+        List<Connection> held = new ArrayList<>();
+        try {
+            // The last rename waits about five seconds for this connection: the script is in the middle of the swap.
+            CompletableFuture<Void> restore = swapWhileRowIsLocked(
+                    "UPDATE tenant_workspace SET status = status WHERE site_name = 'acme'",
+                    database,
+                    id,
+                    () -> held.add(PostgresTestBase.superuserConnection(database + "_new")));
+            String renaming = "select count(*) from pg_stat_activity where state = 'active' "
+                    + "and pid <> pg_backend_pid() and query like 'ALTER DATABASE \"" + database + "_new\" RENAME%'";
+            awaitCount(renaming, 1);
+            // The script and its psql, stopped first so that none can react. The brackets keep this shell out.
+            container("pids=$(grep -laE '^bash.*restore-[d]atabase|old=" + database
+                    + "_[o]ld' /proc/[0-9]*/cmdline 2>/dev/null | grep -o '[0-9]\\+'); "
+                    + "kill -STOP $pids && kill -9 $pids");
+            assertThatThrownBy(restore::join).isNotNull();
+            awaitCount(renaming, 0);
         } finally {
             for (Connection connection : held) {
                 connection.close();
@@ -741,6 +775,54 @@ class OpsRunnerIT {
         assertThat(tenantJdbc(database).queryForObject("select to_regclass('public.live') is not null", Boolean.class))
                 .isTrue();
         assertThat(databaseNames()).doesNotContain(database + "_old");
+    }
+
+    @Test
+    @DisplayName("AC-017.6 a held Registry row ends the restore with a lock timeout and changes nothing")
+    void aHeldRowLockEndsTheRestore_AC_017_6() throws Exception {
+        String database = dumpedAcme();
+        UUID id = (UUID) registryRowOf("acme").get("workspace_id");
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+        try (Connection holder = registryDataSource().getConnection();
+                Statement statement = holder.createStatement()) {
+            holder.setAutoCommit(false);
+            statement.execute("UPDATE tenant_workspace SET status = status WHERE site_name = 'acme'");
+
+            CompletableFuture<Void> restore = restoreInBackground(database, id);
+
+            assertThatThrownBy(() -> restore.get(1, TimeUnit.MINUTES)).hasStackTraceContaining("lock timeout");
+            holder.rollback();
+        }
+        assertLiveAndAlone(database);
+    }
+
+    @Test
+    @DisplayName("AC-017.6 the README's orphan commands neither list nor drop a restore's databases")
+    void theReadmeOrphanCommandsLeaveARestoreAlone_AC_017_6() throws Exception {
+        String orphan = PREFIX + "orphan";
+        String old = PREFIX + "kept_old";
+        String copy = PREFIX + "running_new";
+        for (String database : List.of(orphan, old, copy)) {
+            container("psql -U postgres -d postgres -c 'CREATE DATABASE " + database + "'");
+        }
+        String section = Files.readString(Path.of("../infra/README.md"))
+                .replace("\r\n", "\n")
+                .split("### Orphan databases", 2)[1];
+        String[] scripts = section.split("<<'EOF'\n");
+        String environment = "PREFIX=" + PREFIX + " REGISTRY_DB_NAME=" + registryDatabase();
+
+        copyText(scripts[1].substring(0, scripts[1].indexOf("\nEOF\n")), "/tmp/orphans-list.sh");
+        assertThat(container(environment + " sh /tmp/orphans-list.sh"))
+                .contains(orphan)
+                .doesNotContain(old, copy);
+
+        copyText(scripts[2].substring(0, scripts[2].indexOf("\nEOF\n")), "/tmp/orphans-drop.sh");
+        for (String kept : List.of(old, copy)) {
+            assertThatThrownBy(() -> container(environment + " name=" + kept + " sh /tmp/orphans-drop.sh"))
+                    .hasMessageContaining("refused");
+        }
+        container(environment + " name=" + orphan + " sh /tmp/orphans-drop.sh");
+        assertThat(databaseNames()).containsExactlyInAnyOrder(old, copy);
     }
 
     @Test
@@ -775,12 +857,21 @@ class OpsRunnerIT {
 
         restoreDatabase(database, id);
         runbook("way-back", database);
+        assertThat(databaseNames()).containsExactly(database);
+        // Pasted a second time it stops and changes nothing: the database stays, and stays open.
+        assertThatThrownBy(() -> runbook("way-back", database)).hasMessageContaining("does not exist");
         assertThat(tenantJdbc(database)
                         .queryForObject("select to_regclass('public.after_backup') is not null", Boolean.class))
                 .isTrue();
         assertThat(databaseNames()).containsExactly(database);
 
+        context.getBean("tenantDataSources", TenantPoolRegistry.class).evict(id); // the script is another process
         restoreDatabase(database, id);
+        // No restore-finish ran, so the Audit Log has no entry: the old database is the only copy and stays.
+        assertThatThrownBy(() -> runbook("delete-old", database)).hasMessageContaining("division by zero");
+        assertThat(databaseNames()).containsExactly(database, database + "_old");
+
+        assertThat(ops(finish(SNAPSHOT_TIME, "CONSENT-42"))).isZero();
         runbook("delete-old", database);
         assertThat(databaseNames()).containsExactly(database);
     }
@@ -807,15 +898,8 @@ class OpsRunnerIT {
                 Statement statement = holder.createStatement()) {
             holder.setAutoCommit(false);
             statement.execute(lockingSql);
-            CompletableFuture<Void> restore = CompletableFuture.runAsync(() -> {
-                try {
-                    restoreDatabase(database, id);
-                } catch (Exception failure) {
-                    throw new IllegalStateException(failure.getMessage(), failure);
-                }
-            });
-            JdbcTemplate server = new JdbcTemplate(new DriverManagerDataSource(
-                    PostgresTestBase.url("postgres"), PostgresTestBase.SUPERUSER, PostgresTestBase.SUPERUSER_PASSWORD));
+            CompletableFuture<Void> restore = restoreInBackground(database, id);
+            JdbcTemplate server = server();
             long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
             while (server.queryForObject(
                             "select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = ?",
@@ -838,6 +922,29 @@ class OpsRunnerIT {
         void run() throws SQLException;
     }
 
+    private static CompletableFuture<Void> restoreInBackground(String database, UUID id) {
+        return CompletableFuture.runAsync(() -> {
+            try {
+                restoreDatabase(database, id);
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure.getMessage(), failure);
+            }
+        });
+    }
+
+    private static JdbcTemplate server() {
+        return new JdbcTemplate(new DriverManagerDataSource(
+                PostgresTestBase.url("postgres"), PostgresTestBase.SUPERUSER, PostgresTestBase.SUPERUSER_PASSWORD));
+    }
+
+    private static void awaitCount(String query, long expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+        while (server().queryForObject(query, Long.class) != expected) {
+            assertThat(System.nanoTime()).as(query).isLessThan(deadline);
+            Thread.sleep(100);
+        }
+    }
+
     private static String registryDatabase() {
         return registryUrl.substring(registryUrl.lastIndexOf('/') + 1);
     }
@@ -851,28 +958,38 @@ class OpsRunnerIT {
         PostgresTestBase.instance()
                 .copyFileToContainer(
                         MountableFile.forHostPath("../infra/ops/restore-database.sh"), "/tmp/restore-database.sh");
-        container("REGISTRY_DB_NAME=" + registryDatabase() + " bash /tmp/restore-database.sh " + arguments);
+        container("REGISTRY_DB_NAME=" + registryDatabase() + " " + REAPER + " bash /tmp/restore-database.sh "
+                + arguments);
     }
 
-    /** The SQL of one `psql_db <<'SQL' # name` block of the runbook, run with the variables the runbook passes. */
+    /**
+     * PostgreSQL is PID 1 in this container and takes a killed process it adopted for a crashed backend. This parent
+     * adopts them instead (syscall 157 is prctl on x86_64, 36 is PR_SET_CHILD_SUBREAPER).
+     */
+    private static final String REAPER =
+            "perl -e 'syscall(157, 36, 1) == 0 or die; system(@ARGV); $s = $?; " + "1 while wait() > 0; exit !!$s'";
+
+    /** The SQL of one `psql_db ... <<'SQL' ... # name` block of the runbook, run with the variables it passes. */
     private static void runbook(String name, String database) throws Exception {
         String text = Files.readString(Path.of("../docs/runbooks/restore-workspace.md"))
                 .replace("\r\n", "\n");
-        String marker = "psql_db <<'SQL' # " + name + "\n";
-        assertThat(text).contains(marker);
-        int start = text.indexOf(marker) + marker.length();
-        PostgresTestBase.instance()
-                .copyFileToContainer(
-                        Transferable.of(text.substring(start, text.indexOf("\nSQL\n", start))), "/tmp/runbook.sql");
+        var marker = Pattern.compile("(?m)^psql_db .*<<'SQL'.*# " + name + "\n").matcher(text);
+        assertThat(marker.find()).as(name).isTrue();
+        copyText(text.substring(marker.end(), text.indexOf("\nSQL\n", marker.end())), "/tmp/runbook.sql");
         container("psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -v db=" + database + " -v old=" + database
-                + "_old -v bad=" + database + "_bad -f /tmp/runbook.sql");
+                + "_old -v bad=" + database + "_bad -v ref=CONSENT-42 -f /tmp/runbook.sql");
     }
 
-    private static void container(String command) throws Exception {
+    private static void copyText(String text, String path) {
+        PostgresTestBase.instance().copyFileToContainer(Transferable.of(text), path);
+    }
+
+    private static String container(String command) throws Exception {
         var result = PostgresTestBase.instance().execInContainer("bash", "-c", command);
         if (result.getExitCode() != 0) {
             throw new IllegalStateException(result.getStderr());
         }
+        return result.getStdout();
     }
 
     private static void inDatabase(String database, String sql) throws SQLException {
