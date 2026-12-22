@@ -30,6 +30,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.exception.WorkspaceCreationFailedException;
 import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.service.OperatorAuditTrail;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
@@ -76,9 +77,22 @@ class OpsAuditRecorderTest {
                 Arguments.of(
                         "create failed at a step",
                         create("admin@acme.test"),
-                        behaviour(p -> createThrows(
-                                p, new IllegalStateException("Provisioning of 'acme' failed at step 6 (test)"))),
+                        behaviour(p ->
+                                createThrows(p, new WorkspaceCreationFailedException(6, new IllegalStateException()))),
                         "FAILED: step 6",
+                        1),
+                Arguments.of(
+                        "create checks failed",
+                        create("admin@acme.test"),
+                        behaviour(p ->
+                                createThrows(p, new WorkspaceCreationFailedException(0, new IllegalStateException()))),
+                        "FAILED: step 0",
+                        1),
+                Arguments.of(
+                        "a message alone cannot identify a step",
+                        create("admin@acme.test"),
+                        behaviour(p -> createThrows(p, new IllegalStateException("failed at step 3"))),
+                        "FAILED: step unknown",
                         1),
                 Arguments.of(
                         "create failed with no step number",

@@ -694,6 +694,7 @@ sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic au
      Expect "Garage unreachable" after a minute of failed scrapes at `garage:3903`. A missing series raises no alert.
      Restore Garage with `dc start garage`.
    - Nightly backup failed fires when Alloy reads `tsolve_backup_last_run_success 0` from the last run (section 16).
+     It also fires when the last run is older than 26 hours.
      A missing series raises no alert. Check the timer and the timestamp after installation.
    - Workspace jobs waiting: make more than `ALERT_JOBS_WAITING` jobs wait in one Active Workspace (lower it first, as
      below, if needed); wait `ALERT_JOBS_WAITING_MINUTES` plus one metrics refresh for one firing message; let the jobs
