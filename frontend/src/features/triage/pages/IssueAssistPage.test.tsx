@@ -184,7 +184,7 @@ describe('Issue Assist', () => {
     expect(entries[1]).toHaveTextContent('Handed to a Resolver');
   });
 
-  it('labels the auto-assigned event (BUG-532)', async () => {
+  it('labels the auto-assigned event (BUG-547)', async () => {
     server.use(
       http.get(DETAIL, () =>
         HttpResponse.json<IssueAssistDetail>({
