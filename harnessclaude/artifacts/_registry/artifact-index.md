@@ -425,3 +425,5 @@ Master registry of all artifacts in this workspace.
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-10-signup-site-check-review.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-test-report.md |
+| — | review | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-review.md |
+| — | test-report | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-test-report.md |

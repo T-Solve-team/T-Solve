@@ -792,6 +792,25 @@ EOF
 
 ---
 
+## Local development (whole stack)
+
+From the repo root copy `.env.example` to `.env` and fill the [data plane variables](#local-data-plane-variables-env).
+Set `COMPOSE_FILE=docker-compose.yml` to keep the data ports private. Keep the template's two Compose lines for
+the host workflow below (`docker compose up -d db db-init redis`, optionally adding `keycloak fake-google`).
+
+- Set `TSOLVE_LOGIN_ORIGIN=http://login.localhost`, `TSOLVE_ADMIN_ORIGIN=http://admin.localhost`,
+  `TSOLVE_SITE_ORIGIN_TEMPLATE=http://{slug}.localhost`, `TSOLVE_WEB_BASE_URL=http://localhost/` and
+  `FILE_STORAGE_PUBLIC_URL_PATTERN=http://{site}.localhost`.
+- Fill `WORKSPACE_SECRET_KEY`, `CATALOG_SECRET_KEY` (separate Base64 keys of 32 bytes), `SIGNUP_TOKEN_SECRET`,
+  `KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_CONSOLE_CLIENT_SECRET`, `KEYCLOAK_ADMIN_CLIENT_SECRET`,
+  `GRAFANA_OIDC_CLIENT_SECRET`, `PLATFORM_OPERATOR_EMAILS`, `CORS_ALLOWED_ORIGINS`, `TSOLVE_JIRA_APP_ID`,
+  `FORGE_JWKS_URI` and `OLLAMA_CHAT_MODEL`. Compose supplies the internal database, Redis, Garage, Docling and Ollama addresses.
+
+Run `docker compose up` (or `docker compose up -d --build --wait`). The first start downloads `bge-m3` and the chat
+model. Check `http://api.localhost/actuator/health`, then run the [local workspace create command](#company-workspaces-the-ops-script)
+and open `http://acme.localhost` or `http://admin.localhost`. Caddy serves HTTP on loopback port 80. The imported
+Keycloak realms still register port 8080 callbacks, so use the host workflow for interactive sign-in.
+
 ## Local development (data plane)
 
 The local data plane (PostgreSQL, Redis, Garage) lives in `docker-compose.yml` (no published port on `db`, `redis` or

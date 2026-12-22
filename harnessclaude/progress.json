@@ -634,7 +634,7 @@
         "signed-url-route": "pending",
         "jira-site-link": "evaluating",
         "forge-token": "pending",
-        "jira-tenant-resolver": "pending",
+        "jira-tenant-resolver": "in-progress",
         "ai-vps": "pending",
         "demo-seed-contributors": "pending",
         "backup-restore": "pending",
@@ -667,7 +667,7 @@
         "invitation-email": "passing",
         "console-workspace-create": "pending"
       },
-      "lastUpdated": "2026-12-21T11:06:29.904Z",
+      "lastUpdated": "2026-12-22T08:31:48.672Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -743,9 +743,9 @@
         "batch-ai-fill": "passing",
         "ai-calls-counter": "passing",
         "batch-permit-wait": "passing",
-        "batch-slot-limit": "in-progress"
+        "batch-slot-limit": "passing"
       },
-      "lastUpdated": "2026-12-19T06:31:20.754Z",
+      "lastUpdated": "2026-12-22T04:42:00.165Z",
       "branch": "feat/ai",
       "repos": [
         "default"
