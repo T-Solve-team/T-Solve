@@ -20,7 +20,10 @@ groups:
 
       - record: tsolve:backup_failed
         # Alloy reads tsolve_backup.prom after each run. 1 = success, 0 = failure. No series before the first run.
-        expr: tsolve_backup_last_run_success == 0
+        # The age catches a run that died without writing, or no run at all (26 h: one night plus delay and run time).
+        expr: >-
+          (tsolve_backup_last_run_success == 0)
+          or (time() - tsolve_backup_last_run_timestamp_seconds > 26 * 3600)
 
       - record: tsolve:redis_memory_high
         # Above 80 % of maxmemory in all 3 samples of the last 30 s (the 45 s window holds 3 at a 15 s scrape, so a full

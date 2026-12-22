@@ -842,16 +842,25 @@ EOF
 At 02:00 server time plus up to ten minutes, `tsolve-backup.timer` runs as `deploy` from the CD checkout.
 Under `BACKUP_DIR/YYYY-MM-DD` (UTC) it writes a compressed PostgreSQL archive per database (Registry, Jobs and
 each registered Workspace) and `objects/<workspace UUID>/` from Garage. The local files are private but unencrypted.
-Only restic sends data off-server, encrypted and deduplicated. Local retention is seven days and restic keeps
-seven daily snapshots. A failed item is named in the journal and the other files still go to R2. On a partial
-retry the earlier local copy stays in place and remote pruning waits for the next run. Redis and the env
-file are excluded.
+Only restic sends data off-server, encrypted and deduplicated. A failed item is named in the journal and the other
+files still go to R2. Snapshots are tagged `complete` or `partial`, and restic keeps seven daily snapshots of each
+tag, pruning a tag only on a night of that kind. Local folders older than seven days are deleted only after a
+complete night that reached R2, so watch the disk while nights fail. On a partial retry the earlier local copy stays
+in place. Redis and the env file are excluded.
+
+"Nightly backup failed" fires when the last run failed or is older than 26 hours. An environment that never ran a
+backup has no metric and stays silent. A killed run can leave a stale restic lock, after which `forget` fails every
+night: check that no backup is running, then run `restic unlock` with the env file's repository settings.
+
+The service reads the staging env file. For production, add a drop-in (`sudo systemctl edit tsolve-backup.service`)
+with `[Service]` and `Environment=TSOLVE_ENV_FILE=/srv/tsolve/production/.env`, set `BACKUP_DIR` and
+`BACKUP_TEXTFILE_DIR` in that file to production's own two folders, and use them in step 2.
 
 1. Create a dedicated private R2 bucket for this environment and an Object Read & Write token scoped to that
    bucket alone. Before CD, add all seven names from the backup block of `infra/staging.env.example` to the server
    env file. Set the HTTPS endpoint, bucket, S3 access key ID and secret, and a new random `RESTIC_PASSWORD`.
-   Two people must keep offline copies of both the restic password and `CATALOG_SECRET_KEY`, separate from all
-   dumps and the R2 bucket. Keep the env file mode 600.
+   Two people must keep offline copies of the restic password, `CATALOG_SECRET_KEY`, `WORKSPACE_SECRET_KEY` and
+   the env file, separate from all dumps and the R2 bucket. Keep the env file mode 600.
 2. From `/srv/tsolve/src`, prepare the directories (adjust both paths if overridden). Start or recreate the
    monitoring stack as in section 13 step 2 to pick up the read-only metrics mount, and configure the alert webhook.
 
