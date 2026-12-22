@@ -805,15 +805,16 @@
         "answer-page": "evaluating",
         "issue-reopen-recorded": "evaluating",
         "auto-assign-jira-reads": "passing",
-        "auto-assign-handover": "passing"
+        "auto-assign-handover": "passing",
+        "jira-done-events": "evaluating"
       },
-      "lastUpdated": "2026-12-19T22:15:42.207Z",
+      "lastUpdated": "2026-12-22T16:58:57.983Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "7420dd91fe89844542e2c13f0b36b30d787c2c32"
+        "default": "33fe061a43ce985d63e8865f9f1fe66369e42427"
       }
     },
     "ticket-review": {
