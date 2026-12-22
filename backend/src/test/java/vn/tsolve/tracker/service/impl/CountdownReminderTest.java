@@ -96,8 +96,10 @@ class CountdownReminderTest {
     private IssueAssistRecorder recorder;
 
     @Test
-    void postsReminderNamingCloseTimeMergesPropertyAndAdvancesToCloseDue_AC_018_1() {
+    void postsReminderNamingCloseTimeMergesPropertyAndAdvancesToCloseDueLoggingOnlyKeyAndState_AC_018_1_AC_021_7(
+            CapturedOutput output) {
         SuggestionResult row = reminderDueRow();
+        lenient().when(row.getIssueSummary()).thenReturn("Confidential payroll outage");
         ObjectNode existingProperty = MAPPER.createObjectNode()
                 .put("commented", COMMENTED_AT.toString())
                 .put("extra", 42);
@@ -146,6 +148,13 @@ class CountdownReminderTest {
         assertThat(writtenProperty.getValue().path("extra").asInt()).isEqualTo(42);
         assertThat(writtenProperty.getValue().path("reminded").asText()).isEqualTo(NOW.toString());
         assertThat(existingProperty.has("reminded")).isFalse();
+        assertThat(output)
+                .contains(ISSUE_KEY)
+                .contains("CLOSE_DUE")
+                .doesNotContain("Confidential payroll outage")
+                .doesNotContain("we have not heard back")
+                .doesNotContain("jira-reporter-1")
+                .doesNotContain("secret-token");
     }
 
     @Test
@@ -175,15 +184,20 @@ class CountdownReminderTest {
         assertThat(writtenProperty.getValue().path("reminded").asText()).isEqualTo(NOW.toString());
     }
 
-    @Test
-    void adoptsRemindedPropertyTimeWithoutPostingOnRestoredDatabase_AC_018_7_row_88() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void adoptsRemindedPropertyTimeOrANonTimestampOneWithoutPostingOnRestoredDatabase_AC_018_7_row_88(
+            boolean timestamp) {
         SuggestionResult row = reminderDueRow();
         // Earlier reminder on Monday 13:00 (+07:00) = 06:00Z -> +16h working time = Wednesday 11:00 (+07:00) = 04:00Z.
-        Instant earlierRemindedAt = Instant.parse("2026-12-14T06:00:00Z");
+        Instant earlierRemindedAt = timestamp ? Instant.parse("2026-12-14T06:00:00Z") : NOW;
         Instant expectedCloseDue = DEFAULT_WORKING_HOURS.plus(earlierRemindedAt, Duration.ofHours(16));
-        ObjectNode existingProperty = MAPPER.createObjectNode()
-                .put("commented", COMMENTED_AT.toString())
-                .put("reminded", earlierRemindedAt.toString());
+        ObjectNode existingProperty = MAPPER.createObjectNode().put("commented", COMMENTED_AT.toString());
+        if (timestamp) {
+            existingProperty.put("reminded", earlierRemindedAt.toString());
+        } else {
+            existingProperty.put("reminded", true);
+        }
 
         given(jira.issueProperty(JIRA_ACCOUNT, ISSUE_KEY, AssistIssueProperty.PROPERTY_KEY))
                 .willReturn(Optional.of(existingProperty));
@@ -211,24 +225,6 @@ class CountdownReminderTest {
                                 null,
                                 null,
                                 "reminded")));
-    }
-
-    @Test
-    void adoptsNonTimestampRemindedPropertyWithoutPostingSecondReminder_AC_018_7_row_88() {
-        SuggestionResult row = reminderDueRow();
-        ObjectNode existingProperty = MAPPER.createObjectNode().put("reminded", true);
-
-        given(jira.issueProperty(JIRA_ACCOUNT, ISSUE_KEY, AssistIssueProperty.PROPERTY_KEY))
-                .willReturn(Optional.of(existingProperty));
-        given(suggestionResultRepository.markReminded(SUGGESTION_ID, NOW, null, CLOSE_DUE_FROM_NOW))
-                .willReturn(1);
-
-        reminderStep().run(row, SOFTWARE_ISSUE, JIRA_ACCOUNT, AUTO_CLOSE_ON, DEFAULT_WORKING_HOURS, NOW);
-
-        verify(jira, never()).findComment(any(), any(), any());
-        verify(jira, never()).addComment(any(), any(), anyList(), anyBoolean());
-        verify(jira, never()).setIssueProperty(any(), any(), any(), any());
-        verify(suggestionResultRepository).markReminded(SUGGESTION_ID, NOW, null, CLOSE_DUE_FROM_NOW);
     }
 
     @Test
@@ -585,15 +581,11 @@ class CountdownReminderTest {
         verify(suggestionResultRepository, never()).releaseClaim(any());
         verify(suggestionResultRepository, never()).markReminded(any(), any(), any(), any());
         verifyNoInteractions(jira, stopCheck, recorder, closeStep);
-    }
 
-    @Test
-    void postsNothingWhenReminderStepCalledDirectlyWithAutoCloseOff_AC_018_3() {
-        SuggestionResult row = reminderDueRow();
-
+        // Called directly with AutoClose off, the step posts nothing either.
         reminderStep().run(row, SOFTWARE_ISSUE, JIRA_ACCOUNT, AUTO_CLOSE_OFF, DEFAULT_WORKING_HOURS, NOW);
 
-        verifyNoInteractions(jira, suggestionResultRepository, recorder);
+        verifyNoInteractions(jira, recorder);
     }
 
     @Test
@@ -608,32 +600,6 @@ class CountdownReminderTest {
 
         verify(suggestionResultRepository).markReminded(SUGGESTION_ID, NOW, null, CLOSE_DUE_FROM_NOW);
         verifyNoInteractions(recorder);
-    }
-
-    @Test
-    void logsOnlyIssueKeyAndStateNeverCommentTextSummaryOrToken_AC_021_7(CapturedOutput output) {
-        SuggestionResult row = reminderDueRow();
-        lenient().when(row.getIssueSummary()).thenReturn("Confidential payroll outage");
-        List<String> expectedParagraphs =
-                ReminderText.paragraphs(CLOSE_DUE_FROM_NOW, WorkingHoursSettings.DEFAULT.timeZone());
-
-        given(jira.issueProperty(JIRA_ACCOUNT, ISSUE_KEY, AssistIssueProperty.PROPERTY_KEY))
-                .willReturn(Optional.empty());
-        given(jira.findComment(JIRA_ACCOUNT, ISSUE_KEY, ReminderText.PREFIX)).willReturn(Optional.empty());
-        given(jira.addComment(JIRA_ACCOUNT, ISSUE_KEY, expectedParagraphs, false))
-                .willReturn("comment-log-1");
-        given(suggestionResultRepository.markReminded(SUGGESTION_ID, NOW, "comment-log-1", CLOSE_DUE_FROM_NOW))
-                .willReturn(1);
-
-        reminderStep().run(row, SOFTWARE_ISSUE, JIRA_ACCOUNT, AUTO_CLOSE_ON, DEFAULT_WORKING_HOURS, NOW);
-
-        assertThat(output)
-                .contains(ISSUE_KEY)
-                .contains("CLOSE_DUE")
-                .doesNotContain("Confidential payroll outage")
-                .doesNotContain("we have not heard back")
-                .doesNotContain("jira-reporter-1")
-                .doesNotContain("secret-token");
     }
 
     @Test
@@ -652,6 +618,24 @@ class CountdownReminderTest {
         assertThat(run.isAnnotationPresent(Transactional.class)).isFalse();
         assertThat(AssistIssueProperty.class.isAnnotationPresent(Transactional.class))
                 .isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5})
+    void rejectsAMissingArgumentWithoutTouchingJira_AC_018_1(int missing) {
+        SuggestionResult row = reminderDueRow();
+
+        assertThatThrownBy(() -> reminderStep()
+                        .run(
+                                missing == 0 ? null : row,
+                                missing == 1 ? null : SOFTWARE_ISSUE,
+                                missing == 2 ? null : JIRA_ACCOUNT,
+                                missing == 3 ? null : AUTO_CLOSE_ON,
+                                missing == 4 ? null : DEFAULT_WORKING_HOURS,
+                                missing == 5 ? null : NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(jira, suggestionResultRepository, recorder);
     }
 
     private SuggestionResult reminderDueRow() {
