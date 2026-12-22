@@ -97,6 +97,21 @@ class SessionConfigConsolePathsTest {
     }
 
     @Test
+    void allowsOnlyTheListedSignupMethodsAndWholeSegments_AC_011_1() {
+        var paths = new SessionConfig().consolePaths();
+        String base = "/api/v1/console/signups";
+        assertThat(paths.allows("GET", base)).isTrue();
+        assertThat(paths.allows("POST", base)).isFalse();
+        assertThat(paths.allows("POST", base + "/one/approve")).isTrue();
+        assertThat(paths.allows("POST", base + "/two/reject")).isTrue();
+        assertThat(paths.allows("GET", base + "/one/approve")).isFalse();
+        assertThat(paths.allows("POST", base + "//reject")).isFalse();
+        assertThat(paths.allows("POST", base + "/one/two/reject")).isFalse();
+        assertThat(paths.allows("POST", base + "/one/approve/")).isFalse();
+        assertThat(paths.allows("POST", base + "/one/approved")).isFalse();
+    }
+
+    @Test
     void letsAnOperatorSessionReadTheOverview_AC_011_1() {
         ConsolePaths paths = new SessionConfig().consolePaths();
 
