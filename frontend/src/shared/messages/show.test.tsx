@@ -48,7 +48,9 @@ describe('showMessage', () => {
       showMessage('MSG06');
     });
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(screen.getAllByText(msg('MSG07'))).toHaveLength(1);
+    expect(
+      screen.getAllByText(msg('MSG07')).filter((el) => !el.closest('[role="dialog"]')),
+    ).toHaveLength(0);
 
     act(() => dismissAcknowledgement('MSG07'));
     await waitFor(() => expect(screen.queryByText(msg('MSG07'))).not.toBeInTheDocument());
