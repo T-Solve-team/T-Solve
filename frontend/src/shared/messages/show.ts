@@ -31,6 +31,8 @@ export function showMessage(code: MsgCode, params: MsgParams = {}): void {
   // MSG119 / MSG120 are shown only by the site page, which replaces the whole app (AC-011.5): never as a toast,
   // not even from a screen that handles its own mutation errors.
   if (code === 'MSG119' || code === 'MSG120') return;
+  // Its dialog is open: a popup that also reports the error must not repeat the message (BUG-201).
+  if (openAcknowledgements.has(code)) return;
   const definition = MESSAGES[code];
   const level = 'level' in definition ? definition.level : 'error';
   withHost((app) => {

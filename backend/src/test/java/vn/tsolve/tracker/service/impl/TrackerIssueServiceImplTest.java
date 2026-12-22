@@ -35,6 +35,7 @@ class TrackerIssueServiceImplTest {
                 .thenReturn(List.of(
                         new TrackerComment("reporter", "It fails"),
                         new TrackerComment("dev", "  "),
+                        new TrackerComment("dev", null),
                         new TrackerComment("dev", "Restarted")));
 
         assertThat(service.comments("ITSUP-1")).containsExactly("It fails", "Restarted");
@@ -52,7 +53,10 @@ class TrackerIssueServiceImplTest {
     void returnsNothingWhenJiraFails_AC_014_2_AC_014_3(CapturedOutput output) {
         when(serviceAccount.current()).thenReturn(Optional.of(ACCOUNT));
         for (RuntimeException failure : List.of(
-                new JiraRejectedException(404), new JiraUnavailableException(503), new IllegalStateException("boom"))) {
+                new JiraRejectedException(404),
+                new JiraUnavailableException(503),
+                new JiraUnavailableException(0),
+                new IllegalStateException("boom"))) {
             doThrow(failure).when(jira).comments(ACCOUNT, "ITSUP-1");
 
             assertThat(service.comments("ITSUP-1")).isEmpty();
