@@ -62,6 +62,10 @@ logging:
     sun.net.www: INFO
 
 management:
+  health:
+    mail:
+      # Probes must not depend on or log in to the mail provider. The outbox retries failed emails.
+      enabled: false
   endpoints:
     web:
       exposure:
