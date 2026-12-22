@@ -1,6 +1,7 @@
 package vn.tsolve.console.service.impl;
 
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -103,6 +104,16 @@ public class SignupReviewServiceImpl implements SignupReviewService {
                     id,
                     step,
                     failure.getClass().getSimpleName());
+            if (failure.getSuppressed().length > 0) {
+                // Class names only: a message can hold an email or connection details.
+                LOG.error(
+                        "Sign-up {} creation failed at step {} and its undo also failed ({})",
+                        id,
+                        step,
+                        Arrays.stream(failure.getSuppressed())
+                                .map(undo -> undo.getClass().getSimpleName())
+                                .toList());
+            }
             restore(claim, step);
             throw SignupProblem.creationFailed(
                     step, failure instanceof WorkspaceRuleException rule ? taken(claim, rule) : null);
@@ -139,6 +150,10 @@ public class SignupReviewServiceImpl implements SignupReviewService {
             } else if (fromCreate) {
                 var current = current(claim.signupId());
                 if (!"APPROVED".equals(current.status()) || !workspaceId.equals(current.workspaceId())) {
+                    LOG.error(
+                            "Sign-up {} was decided again, but Workspace {} was created for it",
+                            claim.signupId(),
+                            workspaceId);
                     throw conflict(current);
                 }
             }

@@ -24,15 +24,20 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
 
 class SessionConfigConsolePathsTest {
 
-    // Task 13 adds the creation route. Exercise the real Console session gate on the existing Workspace route.
+    // Approving a Sign-up is the creation route. The real Console session gate, on it and on the Workspace list.
     @ParameterizedTest
     @CsvSource({
-        "GET, admin.example.test, ops@example.test, 200",
-        "GET, admin.example.test, former@example.test, 401",
-        "GET, acme.example.test, ops@example.test, 401",
-        "POST, admin.example.test, ops@example.test, 403"
+        "GET, /api/v1/console/workspaces, admin.example.test, ops@example.test, 200",
+        "GET, /api/v1/console/workspaces, admin.example.test, former@example.test, 401",
+        "GET, /api/v1/console/workspaces, acme.example.test, ops@example.test, 401",
+        "POST, /api/v1/console/workspaces, admin.example.test, ops@example.test, 403",
+        "POST, /api/v1/console/signups/6f9b2c1a-0000-4000-8000-000000000001/approve, admin.example.test, ops@example.test, 200",
+        "POST, /api/v1/console/signups/6f9b2c1a-0000-4000-8000-000000000001/approve, admin.example.test, former@example.test, 401",
+        "POST, /api/v1/console/signups/6f9b2c1a-0000-4000-8000-000000000001/approve, acme.example.test, ops@example.test, 401",
+        "GET, /api/v1/console/signups/6f9b2c1a-0000-4000-8000-000000000001/approve, admin.example.test, ops@example.test, 403"
     })
-    void onlyConsoleCanCreateOverHttp_AC_013_20(String method, String host, String email, int status) throws Exception {
+    void onlyConsoleCanCreateOverHttp_AC_013_20(String method, String path, String host, String email, int status)
+            throws Exception {
         var config = new SessionConfig();
         var properties = mock(SignInProperties.class);
         when(properties.adminOrigin()).thenReturn(URI.create("https://admin.example.test"));
@@ -66,7 +71,7 @@ class SessionConfigConsolePathsTest {
                 new ObjectMapper(),
                 new OperatorAllowList("ops@example.test"),
                 config.consolePaths());
-        var request = new MockHttpServletRequest(method, "/api/v1/console/workspaces");
+        var request = new MockHttpServletRequest(method, path);
         request.setServerName(host);
         request.setCookies(new Cookie(SessionCookie.NAME, cookie));
         var response = new MockHttpServletResponse();

@@ -109,6 +109,10 @@ export function SignupsPage() {
           if (error.status === 409) {
             setNotice({ text: conflictText(error) });
             void reload();
+          } else if (error.status === 502 && error.params.step === undefined) {
+            // A gateway's own 502: the create may still be running, so claim no outcome.
+            showMessage('MSG06');
+            void reload();
           } else if (error.status === 502) {
             const taken = error.params.taken;
             void showFailureAfterReload({

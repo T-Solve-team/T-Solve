@@ -179,12 +179,32 @@ describe('SignupsPage', () => {
     const { user } = await open();
     await user.click(rowOf('Initech').getByRole('button', { name: 'Approve' }));
     await screen.findByText(REVIEW_TEXTS.failed('migrate'));
-    await user.click(rowOf('Initech').getByRole('button', { name: 'Approve' }));
+    // The spinner icon can still be leaving, and it adds "loading" to the button's name.
+    await user.click(rowOf('Initech').getByRole('button', { name: /Approve/ }));
     await user.click(await offeredReject());
     expect(approvals).toEqual([{ version: 1 }, { version: 3 }]);
     const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
     await user.click(dialog.getByRole('button', { name: 'Reject' }));
     await waitFor(() => expect(rejection).toMatchObject({ version: 5 }));
+  });
+
+  it('AC-004.5 shows MSG06 and reloads when a 502 carries no step', async () => {
+    let lists = 0;
+    server.use(
+      http.get('*/api/v1/console/signups', () => {
+        lists += 1;
+        return HttpResponse.json<SignupReviewPage>({
+          content: seedSignups().slice(0, 1),
+          page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+        });
+      }),
+      http.post(APPROVE_URL, () => new HttpResponse(null, { status: 502 })),
+    );
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(lists).toBe(2));
+    expect(screen.queryByText(REVIEW_TEXTS.failed('undefined'))).not.toBeInTheDocument();
   });
 
   it('AC-003.4 warns when the Sign-up was rejected but the email could not be queued', async () => {
