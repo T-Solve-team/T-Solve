@@ -72,6 +72,7 @@ export function SignupsPage() {
   const page = Math.max(1, Number(params.get('page')) || 1);
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [emailFailed, setEmailFailed] = useState(false);
   const [rejecting, setRejecting] = useState<Offer | null>(null);
   const list = useListSignups(
     { view, page: page - 1, size: PAGE_SIZE },
@@ -80,8 +81,18 @@ export function SignupsPage() {
   const approve = useApproveSignup({ mutation: { meta: { handlesOwnErrors: true } } });
 
   function reload() {
-    void queryClient.invalidateQueries({ queryKey: getListSignupsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetConsoleOverviewQueryKey() });
+    return queryClient.invalidateQueries({ queryKey: getListSignupsQueryKey() });
+  }
+
+  async function showFailureAfterReload(failure: Notice) {
+    await reload();
+    setNotice(failure);
+  }
+
+  function openReject({ signup, reason }: Offer) {
+    const current = list.data?.content.find((row) => row.signupId === signup.signupId);
+    setRejecting({ signup: current ?? signup, reason });
   }
 
   function approveSignup(signup: SignupReview) {
@@ -91,16 +102,20 @@ export function SignupsPage() {
       {
         onSuccess: ({ siteName }) => {
           showMessage('MSG128', { site_name: siteName });
-          reload();
+          void reload();
         },
         onError: (error) => {
           if (isUnauthorizedError(error)) return;
           if (error.status === 409) {
             setNotice({ text: conflictText(error) });
-            reload();
+            void reload();
+          } else if (error.status === 502 && error.params.step === undefined) {
+            // A gateway's own 502: the create may still be running, so claim no outcome.
+            showMessage('MSG06');
+            void reload();
           } else if (error.status === 502) {
             const taken = error.params.taken;
-            setNotice({
+            void showFailureAfterReload({
               text: REVIEW_TEXTS.failed(String(error.params.step)),
               reject: taken
                 ? { signup, reason: prefilledReason(signup, String(taken)) }
@@ -188,12 +203,20 @@ export function SignupsPage() {
           { key: 'HISTORY', label: 'History' },
         ]}
       />
+      {emailFailed && (
+        <Alert
+          type="warning"
+          showIcon
+          closable={{ onClose: () => setEmailFailed(false) }}
+          title="The email could not be queued."
+        />
+      )}
       {notice && (
         <Alert
           type="error"
           showIcon
           title={notice.text}
-          action={notice.reject && <RejectButton offer={notice.reject} onOpen={setRejecting} />}
+          action={notice.reject && <RejectButton offer={notice.reject} onOpen={openReject} />}
         />
       )}
       <DataTable<SignupReview>
@@ -217,9 +240,10 @@ export function SignupsPage() {
           signup={rejecting.signup}
           reason={rejecting.reason}
           onClose={() => setRejecting(null)}
-          onChanged={() => {
+          onChanged={(result) => {
+            if (result) setEmailFailed(!result.emailQueued);
             setNotice(null);
-            reload();
+            void reload();
           }}
         />
       )}
