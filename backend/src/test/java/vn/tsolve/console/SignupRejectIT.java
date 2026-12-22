@@ -64,9 +64,9 @@ class SignupRejectIT extends SignupReviewTestSupport {
         String token = UUID.randomUUID().toString();
         db.update(
                 """
-                INSERT INTO signup_email_code (email, code_hash, link_token_hash, verification_token_hash,
+                INSERT INTO signup_email_code (attempt_id, email, code_hash, link_token_hash, verification_token_hash,
                     created_at, expires_at, state, verified_until, mx_not_google)
-                VALUES ('next@acme.test', 'c', ?, ?, ?, ?, 'VERIFIED', ?, false)
+                VALUES (gen_random_uuid(), 'next@acme.test', 'c', ?, ?, ?, ?, 'VERIFIED', ?, false)
                 """,
                 UUID.randomUUID().toString(),
                 SessionTestFixtures.sha256Hex(token),
