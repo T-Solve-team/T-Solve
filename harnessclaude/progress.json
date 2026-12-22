@@ -697,9 +697,10 @@
         "operator-audit-trail": "in-progress",
         "landing-page": "evaluating",
         "signup-restyle": "evaluating",
-        "signup-site-check": "passing"
+        "signup-site-check": "passing",
+        "signup-review-fixes": "pending"
       },
-      "lastUpdated": "2026-12-22T07:19:18.620Z",
+      "lastUpdated": "2026-12-22T18:32:39.655Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
