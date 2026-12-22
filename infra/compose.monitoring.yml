@@ -88,7 +88,8 @@ services:
         source: ${BACKUP_TEXTFILE_DIR:-/srv/tsolve/staging/backup-metrics}
         target: /etc/alloy/backup-metrics
         read_only: true
-        create_host_path: true # Alloy starts before the first backup run
+        bind:
+          create_host_path: true # Alloy starts before the first backup run
       # read positions of loki.source.docker and the remote-write WAL survive a recreate
       - alloy-data:/var/lib/alloy/data
     depends_on:
