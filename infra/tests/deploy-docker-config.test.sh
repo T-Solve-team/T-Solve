@@ -6,7 +6,8 @@
 # Proves:
 #   (a) a file under DOCKER_CONFIG owned by another user makes the script fail at step "docker config" with the chown hint;
 #   (b) a clean folder passes that step (the script goes on to the next step);
-#   (c) under SSH_ORIGINAL_COMMAND a DOCKER_CONFIG (or TSOLVE_STATE_DIR) from the environment is ignored.
+#   (c) under SSH_ORIGINAL_COMMAND a DOCKER_CONFIG (or TSOLVE_STATE_DIR) from the environment is ignored;
+#   (e) KAN-15: /etc/tsolve-deploy.conf sets the folder under SSH_ORIGINAL_COMMAND, and the environment still cannot.
 # The script is stopped on purpose at its next step ("fetch": no git repository in the container), so no docker or curl
 # stub is needed: nothing reaches the build.
 # Usage: bash infra/tests/deploy-docker-config.test.sh
@@ -135,6 +136,20 @@ if grep -q "docker config dir: /srv/tsolve/staging/.docker" <<<"$OUT" && [[ ! -e
   pass "(c) DOCKER_CONFIG cannot be overridden under SSH_ORIGINAL_COMMAND"
 else
   bad "(c) expected /srv/tsolve/staging/.docker and no /work/evil; log was:"
+  echo "$OUT"
+fi
+
+# (e) KAN-15: the server's own file wins over the default under SSH_ORIGINAL_COMMAND; the environment does not win over it
+mkdir -p /srv/tsolve/production
+chown deploy:deploy /srv/tsolve/production
+printf 'TSOLVE_STATE_DIR=/srv/tsolve/production\n' >/etc/tsolve-deploy.conf
+run_deploy ssh TSOLVE_STATE_DIR=/work/state >/dev/null
+OUT="$(cat /srv/tsolve/production/deploy.log 2>/dev/null || true)"
+rm -f /etc/tsolve-deploy.conf
+if grep -q "docker config dir: /srv/tsolve/production/.docker" <<<"$OUT"; then
+  pass "(e) KAN-15: /etc/tsolve-deploy.conf sets the state folder under SSH_ORIGINAL_COMMAND"
+else
+  bad "(e) KAN-15: expected /srv/tsolve/production/.docker; log was:"
   echo "$OUT"
 fi
 

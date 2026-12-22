@@ -135,6 +135,20 @@ describe('global error handling', () => {
     );
   });
 
+  it.each(['first', 'second'])(
+    'shows MSG07 for a 401 while signed in during the %s test (BUG-009)',
+    async (key) => {
+      const { queryClient } = await openReviewQueue();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      server.use(mock.get('*/api/v1/review-queue', () => problem(401)));
+      await request(queryClient, key);
+
+      // Leave MSG07 open so the next test depends on teardown releasing the dialog guard.
+      expect(await screen.findByRole('dialog')).toHaveTextContent(msg('MSG07'));
+    },
+  );
+
   it('shows MSG06 when the session cannot be loaded at all', async () => {
     server.use(mock.get('*/api/v1/me', () => problem(500)));
     renderApp('/review-queue');
