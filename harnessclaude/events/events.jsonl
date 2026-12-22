@@ -3778,6 +3778,8 @@
 {"ts":"2026-12-22T04:52:34.458Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-22T04:52:35.117Z","type":"feature-status","module":"tracker","feature":"suggestion-answer","from":"evaluating","to":"passing"}
 {"ts":"2026-12-22T04:52:35.704Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T07:54:08.078Z","type":"quick-opened","what":"BUG-105: raise the Vitest hook timeout to the test timeout","files":["frontend/vite.config.ts","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:00:13.745Z","type":"quick-closed","what":"BUG-105: raise the Vitest hook timeout to the test timeout","files":["frontend/vite.config.ts","docs/bug-log.md"]}
 {"ts":"2026-12-22T08:31:48.677Z","type":"feature-status","module":"platform","feature":"jira-tenant-resolver","from":"pending","to":"in-progress"}
 {"ts":"2026-12-22T07:51:07.355Z","type":"quick-opened","what":"BUG-201: show MSG07 once when a popup request answers 401","files":["frontend/src/shared/messages/show.ts","frontend/src/shared/messages/show.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-12-22T08:17:24.860Z","type":"quick-closed","what":"BUG-201: show MSG07 once when a popup request answers 401","files":["frontend/src/shared/messages/show.ts","frontend/src/shared/messages/show.test.tsx","docs/bug-log.md"]}
