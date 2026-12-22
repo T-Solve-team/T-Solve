@@ -3817,3 +3817,27 @@
 {"ts":"2026-12-22T08:17:27.304Z","type":"quick-closed","what":"BUG-388: a failed enqueue does not fail a committed Wiki restore","files":["backend/src/main/java/vn/tsolve/wiki/service/impl/WikiTrashServiceImpl.java","backend/src/test/java/vn/tsolve/wiki/service/impl/WikiTrashServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-22T09:29:28.433Z","type":"quick-opened","what":"Rename the timeline label test from BUG-532 to BUG-547","files":["frontend/src/features/triage/pages/IssueAssistPage.test.tsx"]}
 {"ts":"2026-12-22T09:32:01.702Z","type":"quick-closed","what":"Rename the timeline label test from BUG-532 to BUG-547","files":["frontend/src/features/triage/pages/IssueAssistPage.test.tsx"]}
+{"ts":"2026-12-22T12:10:16.197Z","type":"feature-status","module":"identity","feature":"operator-sign-in","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:16.366Z","type":"feature-status","module":"identity","feature":"operator-sign-in","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:16.503Z","type":"feature-status","module":"identity","feature":"operator-sign-in","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T12:10:16.641Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T12:10:16.795Z","type":"feature-status","module":"identity","feature":"profile-account","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:16.967Z","type":"feature-status","module":"identity","feature":"profile-account","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:17.127Z","type":"feature-status","module":"identity","feature":"profile-viewable-spaces","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:17.302Z","type":"feature-status","module":"identity","feature":"profile-viewable-spaces","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:17.441Z","type":"feature-status","module":"identity","feature":"my-solutions-contract","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:17.586Z","type":"feature-status","module":"identity","feature":"my-solutions-contract","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:17.760Z","type":"feature-status","module":"identity","feature":"my-solutions-table","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:17.895Z","type":"feature-status","module":"identity","feature":"my-solutions-table","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:18.033Z","type":"feature-status","module":"identity","feature":"my-solutions-counters","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:18.187Z","type":"feature-status","module":"identity","feature":"my-solutions-counters","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:18.371Z","type":"feature-status","module":"identity","feature":"my-solutions-filters","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:18.539Z","type":"feature-status","module":"identity","feature":"my-solutions-filters","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:18.689Z","type":"feature-status","module":"identity","feature":"account-sub-binding","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:18.840Z","type":"feature-status","module":"identity","feature":"account-sub-binding","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:18.997Z","type":"feature-status","module":"platform","feature":"local-data-plane","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:19.152Z","type":"feature-status","module":"platform","feature":"local-data-plane","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:19.301Z","type":"feature-status","module":"platform","feature":"local-data-plane","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T12:10:19.444Z","type":"feature-status","module":"platform","feature":"monitoring","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:19.571Z","type":"feature-status","module":"platform","feature":"monitoring","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T16:09:53.902Z","type":"feature-status","module":"platform","feature":"local-compose","from":"pending","to":"in-progress"}

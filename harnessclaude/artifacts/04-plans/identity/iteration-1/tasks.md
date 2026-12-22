@@ -945,7 +945,7 @@ Notes, not scope of Tasks 23, 23b or 23c: (1) an optional real-Google IdP switch
 **Estimated size:** small (4 production files); about 25 tests
 **Verification:** Tests name AC-011.1 to AC-011.11; `sdd.ts trace identity STORY-011`; `cd backend && mvn verify`; `generate:api` no diff.
 
-## Task 37: Jira account link lookup (for the jira-app account link page)
+## Task 37: Jira account link lookup (for the jira-app account link page) (KAN-358)
 
 **Story:** STORY-001
 **Feature:** jira-account-link-lookup
@@ -1000,7 +1000,7 @@ mocks use the sole-manager rule and remove the outgoing rows; `UserStatusActions
 **Estimated size:** medium (8 modified files); about 15 tests
 **Verification:** Tests name the criteria above; `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` no diff.
 
-## Task 40: Linked account ids for Jira accounts (for the project-integration role suggestions)
+## Task 40: Linked account ids for Jira accounts (for the project-integration role suggestions) (KAN-367)
 
 **Story:** STORY-001
 **Feature:** jira-linked-account-ids
@@ -1023,7 +1023,7 @@ retire AC-003.24 in the spec and drop the switch mocks in the tests.
 **Files:** Create `frontend/src/features/my-profile/lib/mySolutionsEnabled.ts`; modify
 `frontend/src/features/my-profile/pages/MyProfilePage.tsx`, its test and the three section tests.
 
-## Task 42: One Jira account link per Account
+## Task 42: One Jira account link per Account (KAN-490)
 
 **Story:** STORY-001
 **Feature:** one-jira-link-per-account
@@ -1040,7 +1040,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** none
 **Estimated size:** small
 
-## Task 43: ProjectRoles for tracker’s ProjectResolvers — backend
+## Task 43: ProjectRoles for tracker’s ProjectResolvers — backend (KAN-539)
 
 **Story:** STORY-015
 **Feature:** jira-project-roles-port
@@ -1053,7 +1053,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Existing membership schema and ScopeAccessService. Project-integration Task 18 consumes this port.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`; trace STORY-015 after Task 47.
 
-## Task 44: AccountDirectory lookup — backend
+## Task 44: AccountDirectory lookup — backend (KAN-539)
 
 **Story:** STORY-015
 **Feature:** jira-account-directory
@@ -1065,7 +1065,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Existing Account and TenantScope.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`.
 
-## Task 45: Stored Jira mapping — backend
+## Task 45: Stored Jira mapping — backend (KAN-539)
 
 **Story:** STORY-012
 **Feature:** identity-jira-mapping
@@ -1078,7 +1078,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Existing Department refs and AuditService.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`; in frontend `npm run generate:api` leaves no additional generated diff.
 
-## Task 46: Jira mapping options — backend
+## Task 46: Jira mapping options — backend (KAN-539)
 
 **Story:** STORY-012
 **Feature:** identity-jira-mapping-options
@@ -1092,7 +1092,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Task 45 and the workspace credential adapter over `WorkspaceJiraServiceAccount`.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`; in frontend `npm run generate:api` leaves no additional generated diff.
 
-## Task 47: Project category Department lookup — backend
+## Task 47: Project category Department lookup — backend (KAN-539)
 
 **Story:** STORY-015
 **Feature:** jira-category-department-port
@@ -1104,7 +1104,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Task 45.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-015` from the root after Tasks 43–44 and 47.
 
-## Task 48: Jira mapping tab — frontend
+## Task 48: Jira mapping tab — frontend (KAN-539)
 
 **Story:** STORY-012
 **Feature:** identity-jira-mapping-tab
@@ -1117,7 +1117,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Tasks 45–46 contracts. Feature tests can use MSW.
 **Verification:** `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` leaves no additional generated diff; `bun harnessclaude/hooks/sdd.ts trace identity STORY-012` from the root.
 
-## Task 49: Jira source and Account response fields — backend
+## Task 49: Jira source and Account response fields — backend (KAN-539)
 
 **Story:** STORY-014, STORY-001, STORY-005
 **Feature:** jira-account-source
@@ -1130,7 +1130,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Existing creation and sign-in paths. Task 52 adds the open-hand-over read.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`; in frontend `npm run typecheck` and `npm run generate:api` leave the generated contract and fixtures consistent.
 
-## Task 49a: Protect Jira-owned Account mutations — backend
+## Task 49a: Protect Jira-owned Account mutations — backend (KAN-539)
 
 **Story:** STORY-013, STORY-014, STORY-006, STORY-007
 **Feature:** jira-account-write-guards
@@ -1142,7 +1142,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Tasks 43 and 49. Task 51 uses the same locks.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`.
 
-## Task 50: Read and classify the Jira user snapshot — backend
+## Task 50: Read and classify the Jira user snapshot — backend (KAN-539)
 
 **Story:** STORY-013
 **Feature:** jira-user-sync-snapshot
@@ -1155,7 +1155,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Tasks 45–46, WP-07 Active Project adapter and approved Jira scopes.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`. Exercise three failed attempts sharing one deadline, a late success within that deadline, and missing credentials without an HTTP call.
 
-## Task 51: Reconcile Accounts and Project memberships — backend
+## Task 51: Reconcile Accounts and Project memberships — backend (KAN-539)
 
 **Story:** STORY-013, STORY-014, STORY-001
 **Feature:** jira-user-sync-reconcile
@@ -1171,7 +1171,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Tasks 42, 43, 49a, 50 and production WorkspaceEmailRegistry. Task 54 enables the runner after Tasks 52–53.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`. Exercise tenant rollback, parallel Admin deactivation and existing session/sign-in invalidation. With a warning as the only outcome, assert that the Admin remains Active, zero Accounts change and both the run result and the sole audit event carry the warning. Assert that the audit actor is “Jira sync”.
 
-## Task 52: Open and complete Space hand-overs from sync — backend
+## Task 52: Open and complete Space hand-overs from sync — backend (KAN-539)
 
 **Story:** STORY-013, STORY-014
 **Feature:** jira-removal-space-handover
@@ -1184,7 +1184,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Tasks 49a and 51.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`.
 
-## Task 53: Project Manager hand-over and notification — backend
+## Task 53: Project Manager hand-over and notification — backend (KAN-539)
 
 **Story:** STORY-016
 **Feature:** jira-project-manager-handover
@@ -1197,7 +1197,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Tasks 43–44 and 51. WP-14's notification listener and WP-13's event consumer for end-to-end replay verification.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-016` from the root.
 
-## Task 54: Schedule, queue and report Jira sync runs — backend
+## Task 54: Schedule, queue and report Jira sync runs — backend (KAN-539)
 
 **Story:** STORY-013
 **Feature:** jira-user-sync-runner
@@ -1213,7 +1213,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Tasks 50–53 and worker's JobRunr tenant wiring.
 **Verification:** `cd backend && mvn verify && mvn spotless:check`. Assert the empty response before the first start, the previous result while queued, and the transition to RUNNING on claim. Assert that a warning-only run returns SUCCEEDED with zero Account changes and `LAST_ADMIN_REMOVED_FROM_JIRA`, and that its single “Jira sync” audit event carries the same warning. Assert FAILED with an HTTP code on Jira rejection and null when there is no HTTP response. In frontend, `npm run generate:api` leaves no additional generated diff.
 
-## Task 55: Last run and Sync now on the mapping tab — frontend
+## Task 55: Last run and Sync now on the mapping tab — frontend (KAN-539)
 
 **Story:** STORY-013
 **Feature:** jira-user-sync-tab-status
@@ -1226,7 +1226,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Task 48 and Task 54 contract.
 **Verification:** `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` leaves no additional generated diff.
 
-## Task 56: Read-only Jira Account fields — frontend
+## Task 56: Read-only Jira Account fields — frontend (KAN-539)
 
 **Story:** STORY-014, STORY-005
 **Feature:** jira-account-user-ui
@@ -1238,7 +1238,7 @@ tracker account, then upserts on `tracker_account_id`, both in one transaction (
 **Dependencies:** Tasks 49 and 49a. Exercise a real sync takeover with Task 54.
 **Verification:** `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`; `npm run generate:api` leaves no additional generated diff.
 
-## Task 56a: Jira removal status and Space hand-over actions — frontend
+## Task 56a: Jira removal status and Space hand-over actions — frontend (KAN-539)
 
 **Story:** STORY-014, STORY-013, STORY-006
 **Feature:** jira-account-status-ui

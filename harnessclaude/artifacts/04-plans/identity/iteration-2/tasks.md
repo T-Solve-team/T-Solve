@@ -25,7 +25,7 @@ to Task 62 is likewise a project-integration follow-up (design, "Follow-ups owne
 
 ---
 
-## Task 61: Assignable Accounts read for knowledge-gap — backend
+## Task 61: Assignable Accounts read for knowledge-gap — backend (KAN-552)
 
 **Story:** STORY-015
 **Feature:** assignable-accounts-read
@@ -64,7 +64,7 @@ Do not import `vn.tsolve.knowledgegap`, and do not write the adapter here.
 
 ---
 
-## Task 62: JiraSync.requestRun() — backend
+## Task 62: JiraSync.requestRun() — backend (KAN-552)
 
 **Story:** STORY-015, STORY-013
 **Feature:** jira-sync-request-run
@@ -102,7 +102,7 @@ change.
 
 ---
 
-## Task 63: Publish JiraSyncFinished after a succeeded run — backend
+## Task 63: Publish JiraSyncFinished after a succeeded run — backend (KAN-552)
 
 **Story:** STORY-015, STORY-013
 **Feature:** jira-sync-finished-event
@@ -139,7 +139,7 @@ that `ProjectSyncListener`, which now runs, does not reach Jira (Edge I2-18).
 
 ---
 
-## Task 64: Department names including Deleted Departments — backend
+## Task 64: Department names including Deleted Departments — backend (KAN-552)
 
 **Story:** STORY-015
 **Feature:** department-names-read
