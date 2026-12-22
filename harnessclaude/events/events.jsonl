@@ -3856,3 +3856,4 @@
 {"ts":"2026-12-22T18:32:18.371Z","type":"spec-approved","module":"platform-console","specHash":"12b7860c3278c5a1210ad76936a89f25af54145b64c81dc6c2ca57a092f15334"}
 {"ts":"2026-12-22T18:32:39.657Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":null,"to":"pending"}
 {"ts":"2026-12-22T19:03:12.251Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T19:31:18.869Z","type":"feature-status","module":"tracker","feature":"jira-done-events","from":"evaluating","to":"passing"}
