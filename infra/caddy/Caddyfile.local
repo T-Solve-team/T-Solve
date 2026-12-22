@@ -1,0 +1,76 @@
+{
+	auto_https off
+	# Proxy errors can contain sign-in queries and authentication headers.
+	log default {
+		format filter {
+			wrap json
+			request>headers delete
+			request>uri delete
+		}
+	}
+}
+
+(proxy_headers) {
+	# HTTP upstreams keep the original Host by default. Caddy supplies X-Forwarded-Host/Proto/For.
+	header_up -Forwarded
+	header_up -X-Forwarded-Prefix
+	header_up -X-Forwarded-Port
+}
+
+(backend) {
+	reverse_proxy backend:8080 {
+		import proxy_headers
+		lb_try_duration 30s
+		lb_try_interval 1s
+	}
+}
+
+# Exact hosts take precedence over the single-label wildcard.
+http://login.localhost {
+	@master path /realms/master /realms/master/*
+	handle @master {
+		respond 404
+	}
+	@allowed path /realms/* /resources/* /robots.txt
+	handle @allowed {
+		reverse_proxy keycloak:8080 {
+			import proxy_headers
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+http://api.localhost {
+	@allowed path /api/v1/jira-app/* /actuator/health
+	handle @allowed {
+		import backend
+	}
+	handle {
+		respond 404
+	}
+}
+
+http://www.localhost {
+	redir http://localhost{uri} 308
+}
+
+(app) {
+	handle /api/* {
+		import backend
+	}
+	handle {
+		reverse_proxy web:8080 {
+			import proxy_headers
+		}
+	}
+}
+
+http://localhost, http://admin.localhost {
+	import app
+}
+
+http://*.localhost {
+	import app
+}
