@@ -20,11 +20,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -152,96 +153,51 @@ class IssueAssistDuplicateConfirmTest {
         verifyNoInteractions(ports, notifier);
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {403, 404, 400, 401})
-    void throwsJiraRefusedAndRecordsStatusReasonWhenLinkRefused_E80_AC_020_3(int status) {
-        givenIssueRow(ISSUE_KEY, SUMMARY, null);
-        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
-        given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willReturn(Optional.of("Duplicate"));
-        doThrow(new JiraRejectedException(status))
-                .when(jira)
-                .linkIssues(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY);
-
-        assertThatThrownBy(() -> service().confirmDuplicate(ISSUE_KEY, OTHER_KEY))
-                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
-                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_REFUSED);
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(e.getCode()).isEqualTo("MSG06");
-                    assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
-                    assertThat(e.getCause()).isNull();
-                });
-
-        verify(recorder)
-                .record(
-                        ISSUE_KEY,
-                        null,
-                        null,
-                        List.of(new TimelineEvent(
-                                TimelineEventType.ACTION_FAILED,
-                                NOW,
-                                ActorType.SYSTEM,
-                                null,
-                                null,
-                                null,
-                                "JIRA_REFUSED_" + status,
-                                null,
-                                null)));
-        verifyNoInteractions(ports, notifier);
-    }
-
-    @Test
-    void throwsJiraRefusedAndRecordsStatusReasonWhenLinkTypeLookupRefused_E80_AC_020_3() {
-        givenIssueRow(ISSUE_KEY, SUMMARY, null);
-        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
-        given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willThrow(new JiraRejectedException(403));
-
-        assertThatThrownBy(() -> service().confirmDuplicate(ISSUE_KEY, OTHER_KEY))
-                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
-                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_REFUSED);
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(e.getCode()).isEqualTo("MSG06");
-                    assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
-                    assertThat(e.getCause()).isNull();
-                });
-
-        verify(jira, never()).linkIssues(any(), any(), any(), any());
-        verify(recorder)
-                .record(
-                        ISSUE_KEY,
-                        null,
-                        null,
-                        List.of(new TimelineEvent(
-                                TimelineEventType.ACTION_FAILED,
-                                NOW,
-                                ActorType.SYSTEM,
-                                null,
-                                null,
-                                null,
-                                "JIRA_REFUSED_403",
-                                null,
-                                null)));
-        verifyNoInteractions(ports, notifier);
+    static Stream<Arguments> jiraFailures() {
+        return Stream.of(
+                Arguments.of(false, new JiraRejectedException(403), Failure.JIRA_REFUSED, "JIRA_REFUSED_403"),
+                Arguments.of(false, new JiraRejectedException(404), Failure.JIRA_REFUSED, "JIRA_REFUSED_404"),
+                Arguments.of(false, new JiraRejectedException(400), Failure.JIRA_REFUSED, "JIRA_REFUSED_400"),
+                Arguments.of(false, new JiraRejectedException(401), Failure.JIRA_REFUSED, "JIRA_REFUSED_401"),
+                Arguments.of(true, new JiraRejectedException(403), Failure.JIRA_REFUSED, "JIRA_REFUSED_403"),
+                Arguments.of(true, new JiraRejectedException(0), Failure.JIRA_REFUSED, "JIRA_REFUSED"),
+                Arguments.of(false, new JiraUnavailableException(503), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(false, new JiraUnavailableException(500), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(false, new JiraUnavailableException(429), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(false, new JiraUnavailableException(0), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(true, new JiraUnavailableException(503), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"),
+                Arguments.of(true, new JiraUnavailableException(0), Failure.JIRA_UNAVAILABLE, "JIRA_UNAVAILABLE"));
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {503, 500, 429, 0})
-    void throwsJiraUnavailableAndRecordsReasonWhenLinkUnavailable_AC_020_3(int status) {
+    @MethodSource("jiraFailures")
+    void throwsJiraRefusedOrUnavailableAndRecordsTheReasonWhenTheLinkOrItsTypeLookupFails_E80_AC_020_3(
+            boolean atTypeLookup, RuntimeException failure, Failure expected, String reason) {
         givenIssueRow(ISSUE_KEY, SUMMARY, null);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
-        given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willReturn(Optional.of("Duplicate"));
-        doThrow(new JiraUnavailableException(status))
-                .when(jira)
-                .linkIssues(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY);
+        if (atTypeLookup) {
+            given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willThrow(failure);
+        } else {
+            given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willReturn(Optional.of("Duplicate"));
+            doThrow(failure).when(jira).linkIssues(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY);
+        }
 
         assertThatThrownBy(() -> service().confirmDuplicate(ISSUE_KEY, OTHER_KEY))
                 .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
-                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_UNAVAILABLE);
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(e.getFailure()).isEqualTo(expected);
+                    assertThat(e.getStatus())
+                            .isEqualTo(
+                                    expected == Failure.JIRA_REFUSED
+                                            ? HttpStatus.CONFLICT
+                                            : HttpStatus.SERVICE_UNAVAILABLE);
                     assertThat(e.getCode()).isEqualTo("MSG06");
                     assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
                     assertThat(e.getCause()).isNull();
                 });
 
+        if (atTypeLookup) {
+            verify(jira, never()).linkIssues(any(), any(), any(), any());
+        }
         verify(recorder)
                 .record(
                         ISSUE_KEY,
@@ -254,41 +210,7 @@ class IssueAssistDuplicateConfirmTest {
                                 null,
                                 null,
                                 null,
-                                "JIRA_UNAVAILABLE",
-                                null,
-                                null)));
-        verifyNoInteractions(ports, notifier);
-    }
-
-    @Test
-    void throwsJiraUnavailableAndRecordsReasonWhenLinkTypeLookupUnavailable_AC_020_3() {
-        givenIssueRow(ISSUE_KEY, SUMMARY, null);
-        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
-        given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willThrow(new JiraUnavailableException(503));
-
-        assertThatThrownBy(() -> service().confirmDuplicate(ISSUE_KEY, OTHER_KEY))
-                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
-                    assertThat(e.getFailure()).isEqualTo(Failure.JIRA_UNAVAILABLE);
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-                    assertThat(e.getCode()).isEqualTo("MSG06");
-                    assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
-                    assertThat(e.getCause()).isNull();
-                });
-
-        verify(jira, never()).linkIssues(any(), any(), any(), any());
-        verify(recorder)
-                .record(
-                        ISSUE_KEY,
-                        null,
-                        null,
-                        List.of(new TimelineEvent(
-                                TimelineEventType.ACTION_FAILED,
-                                NOW,
-                                ActorType.SYSTEM,
-                                null,
-                                null,
-                                null,
-                                "JIRA_UNAVAILABLE",
+                                reason,
                                 null,
                                 null)));
         verifyNoInteractions(ports, notifier);
@@ -394,29 +316,23 @@ class IssueAssistDuplicateConfirmTest {
         verifyNoInteractions(serviceAccount, jira, ports, recorder, notifier);
     }
 
-    @Test
-    void rejectsSameIssueKeyWithoutCallingRepositoryOrJira_E82_AC_020_1() {
-        assertThatThrownBy(() -> service().confirmDuplicate(ISSUE_KEY, ISSUE_KEY))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        verifyNoInteractions(suggestionResultRepository, serviceAccount, jira, ports, recorder, notifier);
+    static Stream<Arguments> invalidKeyPairs() {
+        String tooLong = "ITSUP-" + "1".repeat(50);
+        Stream<Arguments> sameKey = Stream.of(Arguments.of(ISSUE_KEY, ISSUE_KEY));
+        Stream<Arguments> badOtherKeys = Stream.of(
+                        null, "", "   ", "itsup-5", "BAD", "A-1", "123-45", "ITSUP-abc", "ITSUP-", " ITSUP-5 ", tooLong)
+                .map(bad -> Arguments.of(ISSUE_KEY, bad));
+        Stream<Arguments> badIssueKeys = Stream.of(
+                        null, "", "   ", "itsup-12", "BAD", "A-1", "123-45", "ITSUP-abc", "ITSUP-", " ITSUP-12 ")
+                .map(bad -> Arguments.of(bad, OTHER_KEY));
+        return Stream.of(sameKey, badOtherKeys, badIssueKeys).flatMap(stream -> stream);
     }
 
     @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", "   ", "itsup-5", "BAD", "A-1", "123-45", "ITSUP-abc", "ITSUP-", " ITSUP-5 "})
-    void rejectsNullBlankOrMalformedDuplicateOfKeyWithoutCallingJira_E82_AC_020_1(String badOtherKey) {
-        assertThatThrownBy(() -> service().confirmDuplicate(ISSUE_KEY, badOtherKey))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        verifyNoInteractions(suggestionResultRepository, serviceAccount, jira, ports, recorder, notifier);
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", "   ", "itsup-12", "BAD", "A-1", "123-45", "ITSUP-abc", "ITSUP-", " ITSUP-12 "})
-    void rejectsNullBlankOrMalformedIssueKeyWithoutCallingJira_E82_AC_020_1(String badIssueKey) {
-        assertThatThrownBy(() -> service().confirmDuplicate(badIssueKey, OTHER_KEY))
+    @MethodSource("invalidKeyPairs")
+    void rejectsTheSameNullBlankMalformedOrTooLongKeysWithoutCallingRepositoryOrJira_E82_AC_020_1(
+            String issueKey, String duplicateOfKey) {
+        assertThatThrownBy(() -> service().confirmDuplicate(issueKey, duplicateOfKey))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(suggestionResultRepository, serviceAccount, jira, ports, recorder, notifier);
