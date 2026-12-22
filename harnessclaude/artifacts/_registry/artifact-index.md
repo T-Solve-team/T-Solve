@@ -427,5 +427,9 @@ Master registry of all artifacts in this workspace.
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-test-report.md |
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-9-signup-email-code-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-9-signup-email-code-test-report.md |
+| — | review | tracker | pass | artifacts/06-evaluation/tracker/task-13-suggestion-answer-review.md |
+| — | test-report | tracker | pass | artifacts/06-evaluation/tracker/task-13-suggestion-answer-test-report.md |
+| — | review | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-review.md |
+| — | test-report | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-test-report.md |
 | — | review | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-review.md |
 | — | test-report | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-test-report.md |
