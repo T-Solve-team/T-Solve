@@ -609,7 +609,14 @@ class IssueHandoverImplTest {
     @Test
     void theSpringConstructorAppliesTheSameChecks_AC_021_1() {
         IssueHandoverImpl wired = new IssueHandoverImpl(
-                suggestionResultRepository, serviceAccount, jira, jiraAccountLinks, ports, recorder, notifier);
+                suggestionResultRepository,
+                serviceAccount,
+                jira,
+                jiraAccountLinks,
+                ports,
+                recorder,
+                notifier,
+                recommender);
 
         assertThatThrownBy(() -> wired.handOver(null, IssueOutcome.HANDED_TO_PERSON, "NEED_PERSON"))
                 .isInstanceOf(IllegalArgumentException.class)
