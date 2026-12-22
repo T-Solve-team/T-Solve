@@ -35,6 +35,7 @@ import type {
   SignupApproved,
   SignupDecisionConflictResponse,
   SignupRejectRequest,
+  SignupRejected,
   SignupReviewPage,
   WorkspaceActionConflictResponse,
   WorkspaceActionInvalidResponse,
@@ -320,7 +321,7 @@ export const rejectSignup = async (
   signupId: string,
   signupRejectRequest: SignupRejectRequest,
   options?: Parameters<typeof http>[1],
-): Promise<void> => {
+): Promise<SignupRejected> => {
   const getHeaders = (
     h?: NonNullable<RequestInit['headers']>,
   ): Record<string, string | readonly string[]> => {
@@ -340,7 +341,7 @@ export const rejectSignup = async (
     }
     return headers;
   };
-  return http<void>(getRejectSignupUrl(signupId), {
+  return http<SignupRejected>(getRejectSignupUrl(signupId), {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
