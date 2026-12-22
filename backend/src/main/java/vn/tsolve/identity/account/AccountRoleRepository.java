@@ -40,6 +40,15 @@ public class AccountRoleRepository {
                 """, String.class);
     }
 
+    public boolean hasAdminSignedIn() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                  SELECT 1 FROM app_user u
+                  JOIN user_role r ON r.user_id = u.id
+                  WHERE r.role = 'ADMIN' AND u.first_sign_in_at IS NOT NULL)
+                """, Boolean.class));
+    }
+
     /** Writes one {@code user_role} row; it joins the caller's transaction on the same database. */
     public void insert(UUID userId, Role role, Instant assignedAt) {
         jdbc.update(

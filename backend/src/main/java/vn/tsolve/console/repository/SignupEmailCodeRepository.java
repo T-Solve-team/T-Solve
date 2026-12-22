@@ -51,13 +51,32 @@ public class SignupEmailCodeRepository {
         return read("select * from signup_email_code where link_token_hash=? for update", hash);
     }
 
+    /** The row of a live verification token, locked: a second submit of the same token waits and then finds none. */
+    public Optional<SignupEmailCode> lockVerified(String hash, Instant now) {
+        return read("""
+                select * from signup_email_code
+                where verification_token_hash=? and state='VERIFIED' and verified_until>? for update
+                """, hash, Timestamp.from(now));
+    }
+
+    /** True when the hash is a verification token that is still within its time. */
+    public boolean hasLiveToken(String hash, Instant now) {
+        return jdbc.sql("""
+                select exists (select 1 from signup_email_code
+                where verification_token_hash=? and state='VERIFIED' and verified_until>?)
+                """)
+                .params(hash, Timestamp.from(now))
+                .query(Boolean.class)
+                .single();
+    }
+
     public Optional<SignupEmailCode> find(UUID id) {
         return read("select * from signup_email_code where attempt_id=?", id);
     }
 
-    private Optional<SignupEmailCode> read(String sql, Object key) {
+    private Optional<SignupEmailCode> read(String sql, Object... keys) {
         return jdbc.sql(sql)
-                .param(key)
+                .params(keys)
                 .query((rs, i) -> {
                     Timestamp until = rs.getTimestamp("verified_until");
                     return new SignupEmailCode(

@@ -664,9 +664,10 @@
         "workspace-restore": "pending",
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing",
-        "invitation-email": "passing"
+        "invitation-email": "passing",
+        "console-workspace-create": "pending"
       },
-      "lastUpdated": "2026-12-17T14:39:25.141Z",
+      "lastUpdated": "2026-12-21T11:06:29.904Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -685,19 +686,20 @@
         "workspace-load-api": "passing",
         "workspace-load-screen": "evaluating",
         "workspace-suspend": "passing",
-        "workspace-actions-screen": "evaluating",
+        "workspace-actions-screen": "passing",
         "operator-audit-screen": "evaluating",
         "signup-email-code": "evaluating",
-        "signup-submit": "pending",
-        "signup-emails": "pending",
+        "signup-submit": "passing",
+        "signup-emails": "evaluating",
         "signup-screens": "evaluating",
         "signup-review-api": "pending",
         "signup-review-screen": "evaluating",
         "operator-audit-trail": "in-progress",
         "landing-page": "evaluating",
-        "signup-restyle": "evaluating"
+        "signup-restyle": "evaluating",
+        "signup-site-check": "passing"
       },
-      "lastUpdated": "2026-12-20T04:45:39.462Z",
+      "lastUpdated": "2026-12-21T13:25:55.197Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"

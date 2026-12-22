@@ -30,6 +30,21 @@ public final class SignupProblem extends ErrorResponseException {
         return new SignupProblem(HttpStatus.UNPROCESSABLE_ENTITY, Map.of("reason", reason));
     }
 
+    public static SignupProblem verifyAgain() {
+        return new SignupProblem(HttpStatus.UNAUTHORIZED, Map.of("reason", "VERIFY_AGAIN"));
+    }
+
+    /** A 400 or 409 that points at one field; the code is a message id, or MSG06 with a reason. */
+    public static SignupProblem field(HttpStatus status, String field, String code, Map<String, Object> params) {
+        var problem = new SignupProblem(status, Map.of());
+        ProblemDetails.withFieldErrors(problem.getBody(), List.of(new ProblemDetails.FieldError(field, code, params)));
+        return problem;
+    }
+
+    public static SignupProblem provisioning() {
+        return new SignupProblem(HttpStatus.CONFLICT, Map.of("reason", "PROVISIONING"));
+    }
+
     public static SignupProblem limited(long seconds) {
         var problem = new SignupProblem(HttpStatus.TOO_MANY_REQUESTS, Map.of("retryAfterSeconds", seconds));
         problem.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));

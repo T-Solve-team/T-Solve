@@ -3758,3 +3758,19 @@
 {"ts":"2026-12-20T04:45:39.463Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T06:58:36.678Z","type":"quick-opened","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-12-20T07:06:04.536Z","type":"quick-closed","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-20T19:58:21.668Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":null,"to":"pending"}
+{"ts":"2026-12-20T19:58:25.225Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"pending","to":"in-progress"}
+{"ts":"2026-12-20T19:58:25.555Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T19:58:25.890Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"evaluating","to":"passing"}
+{"ts":"2026-12-20T19:49:22.395Z","type":"spec-approved","module":"platform-console","specHash":"8ecc221fe6a94ea70951ac526c7d27d3fb73a9651e8f3ca41fb4198ea5a253f6"}
+{"ts":"2026-12-20T19:50:02.941Z","type":"feature-status","module":"platform-console","feature":"workspace-actions-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-21T11:06:29.909Z","type":"feature-status","module":"platform","feature":"console-workspace-create","from":null,"to":"pending"}
+{"ts":"2026-12-21T12:24:46.111Z","type":"quick-opened","what":"KAN-572: jobs exporter stops collecting wal and database metrics","files":["infra/monitoring/alloy.river","infra/tests/monitoring-config.test.sh","docs/bug-log.md"]}
+{"ts":"2026-12-20T21:51:00.087Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
+{"ts":"2026-12-20T21:59:51.460Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T22:45:31.131Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-21T10:31:31.723Z","type":"feature-status","module":"platform-console","feature":"signup-emails","from":"pending","to":"in-progress"}
+{"ts":"2026-12-21T10:39:17.854Z","type":"feature-status","module":"platform-console","feature":"signup-emails","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-21T13:25:54.450Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
+{"ts":"2026-12-21T13:25:54.818Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-21T13:25:55.199Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}

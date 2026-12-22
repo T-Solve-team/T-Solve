@@ -17,6 +17,17 @@ public class WorkspaceActionRepository {
 
     public record Conflict(String status, String actor, Instant at) {}
 
+    public record Found(String site, String company, UUID firstAdminAccountId) {}
+
+    public Optional<Found> find(UUID id) {
+        return jdbc.sql("""
+                SELECT site_name, company_name, first_admin_account_id FROM tenant_workspace WHERE workspace_id = ?
+                """)
+                .param(id)
+                .query((rs, row) -> new Found(rs.getString(1), rs.getString(2), rs.getObject(3, UUID.class)))
+                .optional();
+    }
+
     /** Claim only the version the operator saw. Provisioning performs the actual status change. */
     public Optional<Claim> claim(UUID id, int version, WorkspaceStatus target) {
         return jdbc.sql("""

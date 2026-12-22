@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.console.config.ConsoleAccess;
 import vn.tsolve.console.config.ConsoleCatalog;
+import vn.tsolve.console.dto.InvitationResent;
 import vn.tsolve.console.dto.WorkspaceActionRequest;
 import vn.tsolve.console.dto.WorkspaceActionResult;
 import vn.tsolve.console.dto.WorkspaceLoadList;
@@ -109,6 +110,16 @@ public class ConsoleWorkspaceController {
                 @Valid @RequestBody WorkspaceActionRequest request,
                 Principal operator) {
             return actions.changeStatus(workspaceId, WorkspaceStatus.ACTIVE, request, operator.getName());
+        }
+
+        @PostMapping("/api/v1/console/workspaces/{workspaceId}/invitation")
+        @Operation(operationId = "resendFirstAdminInvitation", summary = "Resend the first Admin's invitation")
+        @ApiResponse(responseCode = "404", description = "Unknown Workspace")
+        @ApiResponse(responseCode = "409", description = "An Admin has signed in, or no first Admin is recorded")
+        @ApiResponse(responseCode = "502", description = "The invitation could not be queued")
+        @PreAuthorize(ConsoleAccess.OPERATOR)
+        public InvitationResent resendFirstAdminInvitation(@PathVariable UUID workspaceId, Principal operator) {
+            return actions.resendFirstAdminInvitation(workspaceId, operator.getName());
         }
     }
 }
