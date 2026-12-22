@@ -256,6 +256,9 @@ jobs:
       - name: Monitoring config checks
         run: bash infra/tests/monitoring-config.test.sh
 
+      - name: Demo seed reset checks
+        run: bash infra/tests/seed-reset.test.sh
+
       - name: Grafana dashboard checks
         run: bash infra/tests/grafana-dashboard.test.sh
 
