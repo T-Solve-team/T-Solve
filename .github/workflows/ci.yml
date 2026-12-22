@@ -258,6 +258,9 @@ jobs:
       - name: Monitoring config checks
         run: bash infra/tests/monitoring-config.test.sh
 
+      - name: Nightly backup checks
+        run: bash infra/tests/backup.test.sh
+
       - name: Grafana dashboard checks
         run: bash infra/tests/grafana-dashboard.test.sh
 

@@ -17,7 +17,7 @@ limits (AC-014.9 – AC-014.11), which are in iteration 1, Task 14 (DevOps step 
 
 ---
 
-## Task 23: Demo seed: module data through contributors, and the reset
+## Task 23: Demo seed: module data through contributors, and the reset — KAN-271
 
 **Story:** STORY-012
 **Feature:** demo-seed-contributors
@@ -50,7 +50,7 @@ output (AC-012.5, AC-012.8); the databases and bucket prefixes of the old Worksp
 
 ---
 
-## Task 24: Nightly backup, off-server copy and the restore drill
+## Task 24: Nightly backup, off-server copy and the restore drill — KAN-272
 
 **Story:** STORY-014
 **Feature:** backup-restore
@@ -81,7 +81,7 @@ AC-014.5).
 
 ---
 
-## Task 25: Monitoring and alerts: Alloy, Prometheus, Loki, Grafana
+## Task 25: Monitoring and alerts: Alloy, Prometheus, Loki, Grafana — KAN-273
 
 **Story:** STORY-014
 **Feature:** monitoring
@@ -122,7 +122,7 @@ Redis memory alert fires near the limit (Edge #45). WP-11 (about 4 more): the ba
 
 ---
 
-## Task 26: Load-test script and one measured run on staging
+## Task 26: Load-test script and one measured run on staging — KAN-274
 
 **Story:** STORY-014
 **Feature:** load-test
@@ -176,7 +176,7 @@ published yet shows "No data" and fires nothing; the task is still done.
 
 ---
 
-## Task 27: Company name and first Admin in the catalog; count and list every Workspace
+## Task 27: Company name and first Admin in the catalog; count and list every Workspace — KAN-520
 
 **Story:** STORY-001, STORY-004
 **Feature:** catalog-company-name
@@ -214,7 +214,7 @@ tests are updated in this task.
 
 ---
 
-## Task 28: Resend the first-Admin invitation (service and ops script)
+## Task 28: Resend the first-Admin invitation (service and ops script) — KAN-521
 
 **Story:** STORY-013
 **Feature:** resend-invitation
@@ -251,7 +251,7 @@ messages; `JobRunrInvitationJobQueueTest` (T28): two resends store two jobs (a t
 
 ---
 
-## Task 29: Ops-script actions in the Operator Audit (`OperatorAuditTrail`)
+## Task 29: Ops-script actions in the Operator Audit (`OperatorAuditTrail`) — KAN-522
 
 **Story:** STORY-013
 **Feature:** ops-operator-audit
@@ -287,7 +287,7 @@ and names it (AC_013_31), the web profile starts without it; `WorkspaceProvision
 
 ---
 
-## Task 30: The bare base domain serves the sign-up; `www.` redirects
+## Task 30: The bare base domain serves the sign-up; `www.` redirects — KAN-519
 
 **Story:** STORY-002, STORY-009
 **Feature:** base-domain-host
@@ -324,7 +324,7 @@ web app (AC_009_12).
 
 ---
 
-## Task 31: Metrics labelled per Workspace: `TenantMetrics`, HTTP metrics, the Prometheus endpoint
+## Task 31: Metrics labelled per Workspace: `TenantMetrics`, HTTP metrics, the Prometheus endpoint — KAN-523
 
 **Story:** STORY-016
 **Feature:** tenant-metrics-tag
@@ -365,7 +365,7 @@ an unknown site under `_none`, a request that throws keeps its label (AC_016_3);
 
 ---
 
-## Task 32: Workspace gauges: info, database and storage size, jobs waiting and failed
+## Task 32: Workspace gauges: info, database and storage size, jobs waiting and failed — KAN-523
 
 **Story:** STORY-016
 **Feature:** workspace-gauges
@@ -408,7 +408,7 @@ only (AC_016_7); `RegistryRolesIT`: the Registry user has `pg_read_all_stats` an
 
 ---
 
-## Task 33: Grafana "Tenant load" dashboard and sign-in through `tsolve-ops`
+## Task 33: Grafana "Tenant load" dashboard and sign-in through `tsolve-ops` — KAN-524
 
 **Story:** STORY-016
 **Feature:** grafana-tenant-dashboard
@@ -490,7 +490,7 @@ dashboard, the refused and Keycloak-down cases are recorded in the PR (basic aut
 
 ---
 
-## Task 34: Tenant alerts: stale synchronisation and jobs piling up
+## Task 34: Tenant alerts: stale synchronisation and jobs piling up — KAN-525
 
 **Story:** STORY-016
 **Feature:** tenant-alerts
@@ -529,7 +529,7 @@ resolves (DoD).
 
 ---
 
-## Task 35: Restore one Workspace with its Admin's consent
+## Task 35: Restore one Workspace with its Admin's consent — KAN-526
 
 **Story:** STORY-017
 **Feature:** workspace-restore
@@ -575,7 +575,7 @@ and prefix (AC_017_1); the runbook exists and names the consent steps (AC_017_7)
 
 ---
 
-## Task 36: Make Workspace creation work from the Platform Console
+## Task 36: Make Workspace creation work from the Platform Console — KAN-534
 
 **Story:** STORY-013
 **Feature:** console-workspace-create
