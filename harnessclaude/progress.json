@@ -637,7 +637,7 @@
         "jira-tenant-resolver": "in-progress",
         "ai-vps": "pending",
         "demo-seed-contributors": "pending",
-        "backup-restore": "pending",
+        "backup-restore": "in-progress",
         "monitoring": "evaluating",
         "load-test": "pending",
         "forge-security-chain": "pending",
@@ -661,13 +661,13 @@
         "workspace-gauges": "passing",
         "grafana-tenant-dashboard": "passing",
         "tenant-alerts": "evaluating",
-        "workspace-restore": "pending",
+        "workspace-restore": "in-progress",
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing",
         "invitation-email": "passing",
         "console-workspace-create": "in-progress"
       },
-      "lastUpdated": "2026-12-22T16:09:53.893Z",
+      "lastUpdated": "2026-12-22T19:03:12.250Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -697,9 +697,10 @@
         "operator-audit-trail": "in-progress",
         "landing-page": "evaluating",
         "signup-restyle": "evaluating",
-        "signup-site-check": "passing"
+        "signup-site-check": "passing",
+        "signup-review-fixes": "pending"
       },
-      "lastUpdated": "2026-12-22T07:19:18.620Z",
+      "lastUpdated": "2026-12-22T18:32:39.655Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"

@@ -318,7 +318,7 @@ job is retried); nothing else stops.
 **On the GPU server** (both bound to loopback only; they have no auth):
 
 ```bash
-# Ollama on 127.0.0.1:11434 with the two models
+# Ollama on 127.0.0.1:11435 with the two models (set OLLAMA_HOST=127.0.0.1:11435 for the server and these commands)
 ollama pull bge-m3 && ollama pull "$OLLAMA_CHAT_MODEL"
 # docling-serve on 127.0.0.1:5001 (CUDA image; without Docker: pip install "docling-serve" and
 #   docling-serve run --host 127.0.0.1 --port 5001)
@@ -329,7 +329,7 @@ docker run -d --name docling --restart unless-stopped --gpus all -p 127.0.0.1:50
 Create a user for the tunnel (not root) and limit its key in `~/.ssh/authorized_keys` to the two ports:
 
 ```
-restrict,port-forwarding,permitopen="127.0.0.1:11434",permitopen="127.0.0.1:5001" ssh-ed25519 AAAA... tsolve-staging
+restrict,port-forwarding,permitopen="127.0.0.1:11435",permitopen="127.0.0.1:5001" ssh-ed25519 AAAA... tsolve-staging
 ```
 
 **On this VPS**:
@@ -693,7 +693,9 @@ sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic au
    - Garage. Run step 2 after the switch in section 14, then run `dc stop garage`.
      Expect "Garage unreachable" after a minute of failed scrapes at `garage:3903`. A missing series raises no alert.
      Restore Garage with `dc start garage`.
-   - Nightly backup: silent until Task 24 writes `tsolve_backup_last_run_success`.
+   - Nightly backup failed fires when Alloy reads `tsolve_backup_last_run_success 0` from the last run (section 16).
+     It also fires when the last run is older than 26 hours.
+     A missing series raises no alert. Check the timer and the timestamp after installation.
    - Workspace jobs waiting: make more than `ALERT_JOBS_WAITING` jobs wait in one Active Workspace (lower it first, as
      below, if needed); wait `ALERT_JOBS_WAITING_MINUTES` plus one metrics refresh for one firing message; let the jobs
      drain and wait for the resolved message.
@@ -804,7 +806,9 @@ VPS that is the shared `deploy` user, so an entry does not name a person (accept
 A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry
 row (`tenant_workspace`) names. Make sure no `create` is running, then list this environment's Workspace databases
 (those starting with `TENANT_DB_NAME_PREFIX`) that are not in its Registry (locally, write `docker compose` for `dc` and
-set `TSOLVE_ENV_FILE=.env`, which must then set `TENANT_DB_NAME_PREFIX`):
+set `TSOLVE_ENV_FILE=.env`, which must then set `TENANT_DB_NAME_PREFIX`). Names ending in `_old` or `_new` belong to a
+restore of one Workspace and can be the only copy of its data: both commands leave them alone (see
+[the restore runbook](../docs/runbooks/restore-workspace.md)).
 
 ```bash
 prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
@@ -814,12 +818,12 @@ set -eu
 registered="$(psql -X -Atq -U postgres -d "$REGISTRY_DB_NAME" -c 'SELECT db_name FROM tenant_workspace')"
 echo "SELECT datname FROM pg_database WHERE starts_with(datname, :'p')" |
   psql -X -Atq -U postgres -d postgres -v p="$PREFIX" |
-  grep -Fxv -e "$registered" || true
+  grep -Fxv -e "$registered" | grep -Ev '_(old|new)$' || true
 EOF
 ```
 
 Drop one by hand; its role has the same name. This cannot be undone. Put the name from the list above in `name=`; the
-command refuses a name without this environment's prefix or one the Registry holds:
+command refuses a name without this environment's prefix, one of a restore or one the Registry holds:
 
 ```bash
 prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
@@ -827,12 +831,58 @@ dc exec -T -e PREFIX="$prefix" -e name="<name>" db sh -s <<'EOF'
 set -eu
 : "${PREFIX:?TENANT_DB_NAME_PREFIX is not in the env file}"
 case "$name" in "$PREFIX"*) ;; *) echo "refused: $name does not start with $PREFIX" >&2; exit 1 ;; esac
+case "$name" in *_old|*_new) echo "refused: $name belongs to a restore" >&2; exit 1 ;; esac
 held="$(echo "SELECT 1 FROM tenant_workspace WHERE db_name = :'n'" |
   psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d "$REGISTRY_DB_NAME" -v n="$name")"
 [ -z "$held" ] || { echo "refused: the Registry holds $name" >&2; exit 1; }
 echo 'DROP DATABASE :"n" WITH (FORCE); DROP ROLE IF EXISTS :"n";' | psql -X -U postgres -d postgres -v n="$name"
 EOF
 ```
+
+---
+
+## 16. Nightly backup
+
+At 02:00 server time plus up to ten minutes, `tsolve-backup.timer` runs as `deploy` from the CD checkout.
+Under `BACKUP_DIR/YYYY-MM-DD` (UTC) it writes a compressed PostgreSQL archive per database (Registry, Jobs and
+each registered Workspace) and `objects/<workspace UUID>/` from Garage. The local files are private but unencrypted.
+Only restic sends data off-server, encrypted and deduplicated. A failed item is named in the journal and the other
+files still go to R2. Snapshots are tagged `complete` or `partial`, and restic keeps seven daily snapshots of each
+tag, pruning a tag only on a night of that kind. Local folders older than seven days are deleted only after a
+complete night that reached R2, so watch the disk while nights fail. On a partial retry the earlier local copy stays
+in place. Redis and the env file are excluded.
+
+"Nightly backup failed" fires when the last run failed or is older than 26 hours. An environment that never ran a
+backup has no metric and stays silent. A killed run can leave a stale restic lock, after which `forget` fails every
+night: check that no backup is running, then run `restic unlock` with the env file's repository settings.
+
+The service reads the staging env file. For production, add a drop-in (`sudo systemctl edit tsolve-backup.service`)
+with `[Service]` and `Environment=TSOLVE_ENV_FILE=/srv/tsolve/production/.env`, set `BACKUP_DIR` and
+`BACKUP_TEXTFILE_DIR` in that file to production's own two folders, and use them in step 2.
+
+1. Create a dedicated private R2 bucket for this environment and an Object Read & Write token scoped to that
+   bucket alone. Before CD, add all seven names from the backup block of `infra/staging.env.example` to the server
+   env file. Set the HTTPS endpoint, bucket, S3 access key ID and secret, and a new random `RESTIC_PASSWORD`.
+   Two people must keep offline copies of the restic password, `CATALOG_SECRET_KEY`, `WORKSPACE_SECRET_KEY` and
+   the env file, separate from all dumps and the R2 bucket. Keep the env file mode 600.
+2. From `/srv/tsolve/src`, prepare the directories (adjust both paths if overridden). Start or recreate the
+   monitoring stack as in section 13 step 2 to pick up the read-only metrics mount, and configure the alert webhook.
+
+   ```bash
+   sudo install -d -o deploy -g deploy -m 700 /srv/tsolve/staging/backups
+   sudo install -d -o deploy -g deploy -m 755 /srv/tsolve/staging/backup-metrics
+   sudo install -m 644 infra/systemd/tsolve-backup.{service,timer} /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now tsolve-backup.timer
+   sudo systemctl start tsolve-backup.service
+   sudo journalctl -u tsolve-backup.service -n 30
+   systemctl list-timers tsolve-backup.timer
+   ```
+
+3. Confirm the first snapshot ID in the journal and check `tsolve_backup_last_run_success{job="backup"}` is 1
+   and `tsolve_backup_last_run_timestamp_seconds` is recent in Grafana Explore. Fix any named failure and rerun
+   the service. See [RESTORE.md](RESTORE.md) for the staging drill, its timing record and server recovery,
+   and [restore-workspace.md](../docs/runbooks/restore-workspace.md) to restore one Workspace in place.
 
 ---
 
