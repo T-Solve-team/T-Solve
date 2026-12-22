@@ -18,6 +18,7 @@ import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.exception.JiraRejectedException;
+import vn.tsolve.tracker.exception.JiraUnavailableException;
 
 /** project-integration STORY-011: the Jira project roles, read as the T-Solve Jira App. */
 class JiraClientRolesTest {
@@ -43,7 +44,8 @@ class JiraClientRolesTest {
                 .andRespond(withSuccess("""
                         {"Member": "https://acme.atlassian.net/rest/api/3/project/10001/role/10015",
                          "Administrator": "https://acme.atlassian.net/rest/api/3/project/10001/role/10014",
-                         "Broken": "not-a-role-link"}
+                         "Broken": "not-a-role-link",
+                         "NoId": "https://acme.atlassian.net/rest/api/3/project/10001/role/"}
                         """, MediaType.APPLICATION_JSON));
 
         assertThat(client.projectRoles(ACCOUNT, "DP"))
@@ -60,6 +62,7 @@ class JiraClientRolesTest {
                           {"type": "atlassian-group-role-actor", "displayName": "IT team",
                            "actorGroup": {"name": "it-support-team", "groupId": "g-1"}},
                           {"type": "atlassian-user-role-actor", "displayName": "No id", "actorUser": {}},
+                          {"type": "atlassian-group-role-actor", "displayName": "", "actorGroup": {}},
                           {"type": "something-else", "displayName": "?"}
                         ]}
                         """, MediaType.APPLICATION_JSON));
@@ -73,9 +76,22 @@ class JiraClientRolesTest {
     }
 
     @Test
-    void reportsARefusedRoleAsARejection_AC_011_4() {
+    void reportsARefusedRoleAsARejectionAndAnUnreadableAnswerAsUnavailable_AC_011_4() {
         jira.expect(requestTo(BASE + "/999")).andRespond(withStatus(HttpStatus.NOT_FOUND));
 
         assertThatThrownBy(() -> client.roleActors(ACCOUNT, "DP", 999)).isInstanceOf(JiraRejectedException.class);
+
+        // No body, or a body that is not the shape of a role list or a role.
+        for (String body : new String[] {"", "[]"}) {
+            jira.reset();
+            jira.expect(requestTo(BASE)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+            assertThatThrownBy(() -> client.projectRoles(ACCOUNT, "DP")).isInstanceOf(JiraUnavailableException.class);
+        }
+        for (String body : new String[] {"", "{}"}) {
+            jira.reset();
+            jira.expect(requestTo(BASE + "/10015")).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+            assertThatThrownBy(() -> client.roleActors(ACCOUNT, "DP", 10015))
+                    .isInstanceOf(JiraUnavailableException.class);
+        }
     }
 }

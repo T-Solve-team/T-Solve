@@ -36,6 +36,34 @@ describe('dismissAcknowledgement', () => {
 });
 
 describe('showMessage', () => {
+  it('skips only the MSG07 toast while its dialog is open (BUG-201)', async () => {
+    renderHost();
+    act(() => {
+      void showAcknowledgement('MSG07');
+    });
+    expect(await screen.findByRole('dialog')).toHaveTextContent(msg('MSG07'));
+
+    act(() => {
+      showMessage('MSG07');
+      showMessage('MSG06');
+    });
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(
+      screen.getAllByText(msg('MSG07')).filter((el) => !el.closest('[role="dialog"]')),
+    ).toHaveLength(0);
+
+    act(() => dismissAcknowledgement('MSG07'));
+    await waitFor(() => expect(screen.queryByText(msg('MSG07'))).not.toBeInTheDocument());
+    act(() => showMessage('MSG07'));
+    expect(await screen.findByText(msg('MSG07'))).toBeInTheDocument();
+  });
+
+  it('shows the MSG07 toast when no dialog was opened (BUG-201)', async () => {
+    renderHost();
+    act(() => showMessage('MSG07'));
+    expect(await screen.findByText(msg('MSG07'))).toBeInTheDocument();
+  });
+
   it.each(['MSG119', 'MSG120'] as const)(
     'AC-011.5 never shows %s as a toast (the site page is the only place)',
     (code) => {
