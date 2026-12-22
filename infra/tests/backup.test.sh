@@ -51,7 +51,8 @@ case "$*" in
     [[ $FAIL != "${!#}" ]] ;;
   "compose "*" ps -q garage") echo garage-id ;;
   "inspect "*"garage-id") echo staging_tsolve ;;
-  "run "*"rclone/rclone:v"*" copy "*)
+  # BUG-550: only this tag; "v1.70.3" does not exist on Docker Hub.
+  "run "*" rclone/rclone:1.70.3 copy "*)
     [[ "$*" == *"--network staging_tsolve "* && "$*" == *"-e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY"* ]]
     [[ $AWS_ACCESS_KEY_ID == sentinel-garage-id && $AWS_SECRET_ACCESS_KEY == sentinel-garage-key ]]
     # Only the destination directory of this copy is mounted.
@@ -114,6 +115,7 @@ copied() { grep -qx "$1" "$night/objects/$1/object" || bad "missing prefix $1"; 
 sent() { grep -qx uploaded "$LOG" || bad "no restic backup"; }
 
 [[ -f $script ]] || bad "AC-014.1 missing nightly backup script"
+grep -q ' rclone/rclone:1\.70\.3 ' "$script" || bad "BUG-550 the script must use an rclone image tag that exists"
 old="$(date -u -d '7 days ago' +%F)"
 keep="$(date -u -d '6 days ago' +%F)"
 mkdir -p "$dir/$old" "$dir/$keep" "$dir/other"
