@@ -637,7 +637,7 @@
         "jira-tenant-resolver": "pending",
         "ai-vps": "pending",
         "demo-seed-contributors": "pending",
-        "backup-restore": "pending",
+        "backup-restore": "in-progress",
         "monitoring": "pending",
         "load-test": "pending",
         "forge-security-chain": "pending",
@@ -666,13 +666,13 @@
         "new-server-bootstrap": "passing",
         "invitation-email": "passing"
       },
-      "lastUpdated": "2026-12-17T14:39:25.141Z",
+      "lastUpdated": "2026-12-22T04:00:00.441Z",
       "branch": "feat/platform",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "f6dd0fc4f74ad3539e99bee73ea6e016b97902c0"
+        "default": "bca5dbf3edd45ff4aaa9d21ebd23cf24d607a9ea"
       }
     },
     "platform-console": {
