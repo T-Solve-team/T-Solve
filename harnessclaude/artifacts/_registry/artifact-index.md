@@ -425,3 +425,7 @@ Master registry of all artifacts in this workspace.
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-10-signup-site-check-review.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-test-report.md |
+| — | review | tracker | pass | artifacts/06-evaluation/tracker/task-13-suggestion-answer-review.md |
+| — | test-report | tracker | pass | artifacts/06-evaluation/tracker/task-13-suggestion-answer-test-report.md |
+| — | review | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-review.md |
+| — | test-report | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-test-report.md |
