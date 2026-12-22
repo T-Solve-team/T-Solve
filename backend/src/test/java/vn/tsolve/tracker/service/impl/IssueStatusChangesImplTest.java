@@ -6,11 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -31,6 +34,7 @@ import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.entity.IssueAssistEvent;
 import vn.tsolve.tracker.entity.SuggestionResult;
+import vn.tsolve.tracker.event.IssueClosedEvent;
 import vn.tsolve.tracker.event.IssueReopenedEvent;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.repository.IssueAssistEventRepository;
@@ -91,6 +95,7 @@ class IssueStatusChangesImplTest {
         });
         verify(handover).handOver(KEY, IssueOutcome.REOPENED, "REOPENED_IN_JIRA");
         verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
+        verifyNoMoreInteractions(events);
         verifyNoInteractions(tokens);
     }
 
@@ -101,6 +106,7 @@ class IssueStatusChangesImplTest {
         changes(7).movedOutOfDone(KEY, CLOSED_AT.plus(1, ChronoUnit.DAYS));
 
         verify(events).publishEvent(new IssueReopenedEvent(KEY, false));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -109,7 +115,9 @@ class IssueStatusChangesImplTest {
 
         changes(7).movedOutOfDone(KEY, CLOSED_AT.plus(7, ChronoUnit.DAYS).plusSeconds(1));
 
-        verifyNoInteractions(recorder, handover, events);
+        verifyNoInteractions(recorder, handover);
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, false));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -122,7 +130,10 @@ class IssueStatusChangesImplTest {
 
         changes(7).movedOutOfDone("ITSUP-404", CLOSED_AT.plusSeconds(60));
 
-        verifyNoInteractions(recorder, handover, events);
+        verifyNoInteractions(recorder, handover);
+        verify(events, times(3)).publishEvent(new IssueReopenedEvent(KEY, false));
+        verify(events).publishEvent(new IssueReopenedEvent("ITSUP-404", false));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -151,7 +162,7 @@ class IssueStatusChangesImplTest {
     }
 
     @Test
-    void expiresTheAnswerLinksWhenTheIssueMovesIntoDone_TR3() {
+    void expiresTheAnswerLinksAndPublishesWhenTheIssueMovesIntoDone_TR3_AC_019_7() {
         stored(IssueOutcome.WAITING_FOR_REPORTER, null);
         Instant at = Instant.parse("2026-12-14T10:00:00Z");
 
@@ -159,6 +170,29 @@ class IssueStatusChangesImplTest {
 
         verify(tokens).expireAll(SUGGESTION_ID, at);
         verifyNoInteractions(recorder, handover);
+        verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void publishesWhenTheIssueMovesIntoDoneWithoutASuggestion_AC_019_7() {
+        changes(7).movedIntoDone(KEY, CLOSED_AT);
+
+        verifyNoInteractions(tokens, recorder, handover);
+        verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void publishesWhenAnswerLinkExpiryFails_AC_019_7_E127() {
+        stored(IssueOutcome.WAITING_FOR_REPORTER, null);
+        given(tokens.expireAll(SUGGESTION_ID, CLOSED_AT)).willThrow(new IllegalStateException("database down"));
+
+        assertThatCode(() -> changes(7).movedIntoDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
+
+        verifyNoInteractions(recorder, handover);
+        verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -166,7 +200,23 @@ class IssueStatusChangesImplTest {
         given(repository.findByJiraIssueKey(KEY)).willThrow(new IllegalStateException("database down"));
 
         assertThatCode(() -> changes(7).movedOutOfDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
+        verifyNoInteractions(events);
         assertThatCode(() -> changes(7).movedIntoDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
+        verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
+
+        willReturn(Optional.empty()).given(repository).findByJiraIssueKey(KEY);
+        willThrow(new IllegalStateException("publisher down")).given(events).publishEvent(any(Object.class));
+
+        assertThatCode(() -> changes(7).movedIntoDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
+        assertThatCode(() -> changes(7).movedOutOfDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
+
+        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        assertThatCode(() -> changes(7).movedOutOfDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
+
+        verify(events, times(2)).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, false));
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
+        verifyNoMoreInteractions(events);
     }
 
     @Test

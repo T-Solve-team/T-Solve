@@ -18,6 +18,7 @@ import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.entity.SuggestionResult;
+import vn.tsolve.tracker.event.IssueClosedEvent;
 import vn.tsolve.tracker.event.IssueReopenedEvent;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.repository.IssueAssistEventRepository;
@@ -86,6 +87,15 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
                     issueKey,
                     e.getClass().getSimpleName());
         }
+        try {
+            transactions.run(
+                    () -> events.publishEvent(new IssueClosedEvent(issueKey, IssueOutcome.CLOSED_IN_JIRA, null)));
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Issue closed event not published for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+        }
     }
 
     @Override
@@ -94,6 +104,14 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
         try {
             Optional<SuggestionResult> found = repository.findByJiraIssueKey(issueKey);
             if (found.isEmpty() || !reopenedInTime(found.get(), at)) {
+                try {
+                    transactions.run(() -> events.publishEvent(new IssueReopenedEvent(issueKey, false)));
+                } catch (RuntimeException e) {
+                    log.warn(
+                            "Issue reopened event not published for {}: {}",
+                            issueKey,
+                            e.getClass().getSimpleName());
+                }
                 return;
             }
             row = found.get();
