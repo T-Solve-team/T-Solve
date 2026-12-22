@@ -23,8 +23,8 @@ import vn.tsolve.platform.service.WorkspaceProvisioning;
 /**
  * The operations runner of the {@code ops} profile (STORY-013): {@code create}, {@code suspend}, {@code reactivate} and
  * {@code resend-invitation} for {@code workspace.sh}, and the two restore steps of {@code restore-workspace.sh}
- * (STORY-017), which the usage leaves out: that script is the only way to restore. It prints the address or the rule that refused, never a password or an
- * email, and asks for exactly one exit code.
+ * (STORY-017), which the usage leaves out: that script is the only way to restore. It prints the address or the rule
+ * that refused, never a password or an email, and asks for exactly one exit code.
  */
 @Component
 @Profile("ops")

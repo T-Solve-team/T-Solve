@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -47,6 +49,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.env.MockEnvironment;
+import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.utility.MountableFile;
 import vn.tsolve.common.audit.impl.TenantAuditLogImpl;
 import vn.tsolve.common.tenant.RoutingRunner;
@@ -529,6 +532,11 @@ class OpsRunnerIT {
             + "still Suspended")
     void restoresTheDumpAndRecordsIt_AC_017_1_AC_017_4_edge_116_edge_117(CapturedOutput output) throws Exception {
         assertThat(ops(create("acme", ADMIN_EMAIL, "acme.test", "Acme Ltd"))).isZero();
+        assertThat(ops(create("beta", "admin@beta.test", "beta.test", "Beta Ltd")))
+                .isZero();
+        String other = (String) registryRowOf("beta").get("db_name");
+        inDatabase(other, "CREATE TABLE untouched (id int)");
+        Map<String, Object> otherRow = fullRegistryRowOf("beta");
         Map<String, Object> row = registryRowOf("acme");
         UUID id = (UUID) row.get("workspace_id");
         String database = (String) row.get("db_name");
@@ -552,6 +560,12 @@ class OpsRunnerIT {
 
         assertThat(exit).as(output.getAll().substring(printedBefore)).isZero();
         assertThat(fullRegistryRowOf("acme")).isEqualTo(before);
+        assertThatThrownBy(() -> PostgresTestBase.superuserConnection(database + "_old"))
+                .hasMessageContaining("not currently accepting connections");
+        assertThat(fullRegistryRowOf("beta")).isEqualTo(otherRow);
+        assertThat(tenantJdbc(other)
+                        .queryForObject("select to_regclass('public.untouched') is not null", Boolean.class))
+                .isTrue();
         JdbcTemplate restored = tenantJdbc(database);
         assertThat(restored.queryForObject("select to_regclass('public.before_backup') is not null", Boolean.class))
                 .isTrue();
@@ -677,13 +691,181 @@ class OpsRunnerIT {
         return new String[] {"restore-finish", "--site", "acme", "--snapshot-time", time, "--consent-ref", consent};
     }
 
+    @Test
+    @DisplayName("AC-017.3 edge 115 an Active Workspace keeps its database at the swap")
+    void anActiveWorkspaceKeepsItsDatabase_AC_017_3_edge_115() throws Exception {
+        String database = dumpedAcme();
+        UUID id = (UUID) registryRowOf("acme").get("workspace_id");
+
+        assertThatThrownBy(() -> restoreDatabase(database, id)).hasMessageContaining("is ACTIVE, not Suspended");
+
+        assertLiveAndAlone(database);
+    }
+
+    @Test
+    @DisplayName("AC-017.3 edge 115 a Workspace reactivated before the swap keeps its database")
+    void aReactivationBeforeTheSwapKeepsTheDatabase_AC_017_3_edge_115() throws Exception {
+        String database = dumpedAcme();
+        UUID id = (UUID) registryRowOf("acme").get("workspace_id");
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+
+        // The reactivation holds the row lock and is not committed yet when the script first reads the status.
+        CompletableFuture<Void> restore = swapWhileRowIsLocked(
+                "UPDATE tenant_workspace SET status = 'ACTIVE' WHERE site_name = 'acme'", database, id, () -> {});
+
+        assertThatThrownBy(restore::join).hasMessageContaining("is ACTIVE, not Suspended");
+        assertLiveAndAlone(database);
+    }
+
+    @Test
+    @DisplayName("AC-017.6 a failing second rename leaves the database under its name and open for connections")
+    void aFailingSecondRenameLeavesTheDatabase_AC_017_6() throws Exception {
+        String database = dumpedAcme();
+        UUID id = (UUID) registryRowOf("acme").get("workspace_id");
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+        List<Connection> held = new ArrayList<>();
+        try {
+            // A connection to the new copy makes its rename, the second one, fail.
+            CompletableFuture<Void> restore = swapWhileRowIsLocked(
+                    "UPDATE tenant_workspace SET status = status WHERE site_name = 'acme'",
+                    database,
+                    id,
+                    () -> held.add(PostgresTestBase.superuserConnection(database + "_new")));
+
+            assertThatThrownBy(restore::join).hasMessageContaining("being accessed by other users");
+        } finally {
+            for (Connection connection : held) {
+                connection.close();
+            }
+        }
+        assertThat(tenantJdbc(database).queryForObject("select to_regclass('public.live') is not null", Boolean.class))
+                .isTrue();
+        assertThat(databaseNames()).doesNotContain(database + "_old");
+    }
+
+    @Test
+    @DisplayName("AC-017.6 an old database that exists is never dropped: the restore refuses and changes nothing")
+    void anExistingOldDatabaseIsKept_AC_017_6() throws Exception {
+        String database = dumpedAcme();
+        UUID id = (UUID) registryRowOf("acme").get("workspace_id");
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+        container("psql -U postgres -d postgres -c 'CREATE DATABASE " + database + "_old'");
+
+        assertThatThrownBy(() -> restoreDatabase(database, id)).hasMessageContaining(database + "_old exists");
+        assertThatThrownBy(() -> restoreScript("--check " + database)).hasMessageContaining(database + "_old exists");
+
+        assertThat(tenantJdbc(database).queryForObject("select to_regclass('public.live') is not null", Boolean.class))
+                .isTrue();
+        assertThat(databaseNames()).containsExactly(database, database + "_old");
+    }
+
+    @Test
+    @DisplayName("AC-017.1 a database name too long for the suffixes is refused")
+    void aTooLongDatabaseNameIsRefused_AC_017_1() {
+        assertThatThrownBy(() -> restoreScript("--check " + "a".repeat(60))).hasMessageContaining("63");
+    }
+
+    @Test
+    @DisplayName("AC-017.6 AC-017.7 the runbook's commands go back to the old database, or delete it")
+    void theRunbookCommandsGoBackOrDelete_AC_017_6_AC_017_7() throws Exception {
+        String database = dumpedAcme();
+        UUID id = (UUID) registryRowOf("acme").get("workspace_id");
+        inDatabase(database, "CREATE TABLE after_backup (id int)");
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+
+        restoreDatabase(database, id);
+        runbook("way-back", database);
+        assertThat(tenantJdbc(database)
+                        .queryForObject("select to_regclass('public.after_backup') is not null", Boolean.class))
+                .isTrue();
+        assertThat(databaseNames()).containsExactly(database);
+
+        restoreDatabase(database, id);
+        runbook("delete-old", database);
+        assertThat(databaseNames()).containsExactly(database);
+    }
+
+    /** A new Workspace "acme" whose dump is in the container, with a table "live" that the dump does not have. */
+    private static String dumpedAcme() throws Exception {
+        assertThat(ops(create("acme", ADMIN_EMAIL, "acme.test", "Acme Ltd"))).isZero();
+        String database = (String) registryRowOf("acme").get("db_name");
+        container("pg_dump -Fc -U \"$PGUSER\" -d " + database + " >/tmp/acme.dump");
+        inDatabase(database, "CREATE TABLE live (id int)");
+        return database;
+    }
+
+    private static void assertLiveAndAlone(String database) {
+        assertThat(tenantJdbc(database).queryForObject("select to_regclass('public.live') is not null", Boolean.class))
+                .isTrue();
+        assertThat(databaseNames()).containsExactly(database);
+    }
+
+    /** Starts the script while another transaction holds the Workspace's row, and commits once the script waits. */
+    private static CompletableFuture<Void> swapWhileRowIsLocked(
+            String lockingSql, String database, UUID id, SqlAction whileWaiting) throws Exception {
+        try (Connection holder = registryDataSource().getConnection();
+                Statement statement = holder.createStatement()) {
+            holder.setAutoCommit(false);
+            statement.execute(lockingSql);
+            CompletableFuture<Void> restore = CompletableFuture.runAsync(() -> {
+                try {
+                    restoreDatabase(database, id);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure.getMessage(), failure);
+                }
+            });
+            JdbcTemplate server = new JdbcTemplate(new DriverManagerDataSource(
+                    PostgresTestBase.url("postgres"), PostgresTestBase.SUPERUSER, PostgresTestBase.SUPERUSER_PASSWORD));
+            long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+            while (server.queryForObject(
+                            "select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = ?",
+                            Long.class,
+                            registryDatabase())
+                    == 0) {
+                assertThat(restore)
+                        .as("the script did not wait for the Workspace's row")
+                        .isNotDone();
+                assertThat(System.nanoTime()).isLessThan(deadline);
+                Thread.sleep(100);
+            }
+            whileWaiting.run();
+            holder.commit();
+            return restore;
+        }
+    }
+
+    private interface SqlAction {
+        void run() throws SQLException;
+    }
+
+    private static String registryDatabase() {
+        return registryUrl.substring(registryUrl.lastIndexOf('/') + 1);
+    }
+
     /** infra/ops/restore-database.sh, run in the database container as restore-workspace.sh runs it. */
     private static void restoreDatabase(String database, UUID id) throws Exception {
+        restoreScript(database + " " + PostgresTestBase.OWNER_USER + " " + database + " " + id + " </tmp/acme.dump");
+    }
+
+    private static void restoreScript(String arguments) throws Exception {
         PostgresTestBase.instance()
                 .copyFileToContainer(
                         MountableFile.forHostPath("../infra/ops/restore-database.sh"), "/tmp/restore-database.sh");
-        container("bash /tmp/restore-database.sh " + database + " " + PostgresTestBase.OWNER_USER + " " + database + " "
-                + id + " </tmp/acme.dump");
+        container("REGISTRY_DB_NAME=" + registryDatabase() + " bash /tmp/restore-database.sh " + arguments);
+    }
+
+    /** The SQL of one `psql_db <<'SQL' # name` block of the runbook, run with the variables the runbook passes. */
+    private static void runbook(String name, String database) throws Exception {
+        String text = Files.readString(Path.of("../docs/runbooks/restore-workspace.md"))
+                .replace("\r\n", "\n");
+        String marker = "psql_db <<'SQL' # " + name + "\n";
+        assertThat(text).contains(marker);
+        int start = text.indexOf(marker) + marker.length();
+        PostgresTestBase.instance()
+                .copyFileToContainer(
+                        Transferable.of(text.substring(start, text.indexOf("\nSQL\n", start))), "/tmp/runbook.sql");
+        container("psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -v db=" + database + " -v old=" + database
+                + "_old -v bad=" + database + "_bad -f /tmp/runbook.sql");
     }
 
     private static void container(String command) throws Exception {

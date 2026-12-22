@@ -42,6 +42,9 @@ case "$argv" in
     [[ $FAIL != audit ]] || { echo "The restore is done but not recorded in the Workspace's Audit Log."; exit 1; } ;;
   *" ps -q garage") echo garage-id ;;
   "inspect "*"garage-id") echo staging_tsolve ;;
+  *" exec -T db bash -c "*" restore-database --check acme_db")
+    echo "check acme_db" >>"$LOG"
+    [[ $FAIL != olddb ]] || { echo "restore: Refused: the database acme_db_old exists." >&2; exit 1; } ;;
   *" exec -T db bash -c "*)
     echo "database ${*: -4} $(cat)" >>"$LOG"
     [[ $FAIL != database ]] ;;
@@ -51,7 +54,9 @@ case "$argv" in
     case "$argv" in
       *" snapshots --json $SNAP")
         [[ $FAIL != snapshot ]] || { echo '[]'; exit 0; }
-        echo '[{"time":"2026-12-20T02:03:04.5+07:00","tree":"x"}]' ;;
+        tag=complete
+        [[ $FAIL != partial ]] || tag=partial
+        echo '[{"time":"2026-12-20T02:03:04.5+07:00","tree":"x","tags":["'"$tag"'"]}]' ;;
       *" restore $SNAP --target /restore --include /backup/acme_db.dump --include /backup/objects/$ID")
         out=${argv#* -v }; out=${out%%:/restore *}
         mkdir -p "$out/backup/objects"
@@ -61,13 +66,19 @@ case "$argv" in
     esac ;;
   "run "*"rclone/rclone:v"*" sync "*)
     [[ $argv == *"--network staging_tsolve "* && $argv == *"/backup/objects/$ID:/in:ro "* &&
-       $argv == *" /in :s3:files/$ID/" && $AWS_SECRET_ACCESS_KEY == sentinel-garage-key ]]
+       $argv == *" --backup-dir :s3:files/restore-old/$ID /in :s3:files/$ID/" &&
+       $AWS_SECRET_ACCESS_KEY == sentinel-garage-key ]]
     echo files >>"$LOG"
     [[ $FAIL != files ]] ;;
   *) echo "unexpected: $argv" >&2; exit 2 ;;
 esac
 STUB
-chmod +x "$work/docker"
+# Git Bash has no flock; the stub also plays a second run while the lock is held.
+cat >"$work/flock" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == "-n 9" && $FAIL != locked ]]
+STUB
+chmod +x "$work/docker" "$work/flock"
 
 bad() { echo "FAIL $*" >&2; cat "$work/out" "$LOG" >&2; exit 1; }
 run() { # run <failure> <expected status> <expected text> [arguments]
@@ -80,12 +91,13 @@ run() { # run <failure> <expected status> <expected text> [arguments]
   grep -Fq -- "$text" "$work/out" || bad "$fail: no \"$text\""
   if grep -Eiq 'sentinel-|@' "$work/out" "$LOG"; then bad "$fail: a secret or an email was printed"; fi
 }
-kept() { find "$work/backups" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' '; }
+kept() { find "$work/backups" -mindepth 1 -maxdepth 1 -name '.restore.*' | wc -l | tr -d ' '; }
 unchanged() { ! grep -Eq '^(database|files|finish)' "$LOG" && [[ "$(kept)" == 0 ]] || bad "$1 changed something"; }
 
 run none 0 "restore: done"
 diff -u - "$LOG" <<EOS || bad "order or arguments"
 preflight
+check acme_db
 database acme_db owner_role acme_user $ID dump-bytes
 files
 finish --site acme --snapshot-time 2026-12-20T02:03:04.5+07:00 --consent-ref CASE-42
@@ -101,6 +113,22 @@ run none 1 "consent reference" --site acme --snapshot "$SNAP"
 [[ ! -s $LOG ]] || bad "a run without consent reached docker"
 echo "ok   AC-017.2 no consent reference: refused before anything runs"
 
+run locked 1 "another restore is running"; unchanged locked
+[[ ! -s $LOG ]] || bad "a second run reached docker"
+run none 1 "not an email address" --site acme --snapshot "$SNAP" --consent-ref someone@example.invalid
+[[ ! -s $LOG ]] || bad "a run with an email address as reference reached docker"
+run olddb 1 "acme_db_old exists"; unchanged olddb
+diff -u - "$LOG" <<EOS || bad "the old database must be refused before the download"
+preflight
+check acme_db
+EOS
+echo "ok   a second run, an email as reference or a kept old database: refused before the download"
+
+run partial 0 "WARNING: the snapshot is tagged partial"
+run none 0 "tagged complete"
+! grep -q WARNING "$work/out" || bad "a complete snapshot warned"
+echo "ok   the tag of the snapshot is printed, a partial one with a warning"
+
 run active 1 "suspend it first"; unchanged active
 run snapshot 1 "no snapshot with that id"; unchanged snapshot
 run nodump 1 "no dump of this Workspace"; unchanged nodump
@@ -111,9 +139,17 @@ echo "ok   AC-017.3 Active, unknown snapshot, no dump or no files folder: refuse
 
 run database 1 "FAILED at step: database"
 ! grep -Eq '^(files|finish)' "$LOG" || bad "went on after a failed database step"
+! grep -q 'still Suspended' "$work/out" || bad "stated a status that was not read"
 run files 1 "FAILED at step: files"
+grep -q 'go back first' "$work/out" || bad "no way back named after the database was replaced"
 ! grep -q '^finish' "$LOG" || bad "went on after a failed files step"
 run audit 1 "done but not recorded"
 [[ "$(kept)" == 3 ]] || bad "the snapshot files were not kept"
 echo "ok   AC-017.5 AC-017.6 a failure names its step, keeps the files and exits non-zero"
+runbook=docs/runbooks/restore-workspace.md
+for text in "**only** way to restore one Workspace in" "AC-017.7" "**Active Admin of that Workspace**" \
+  "written answer" "**consent reference**"; do
+  grep -Fq -- "$text" "$runbook" || { echo "FAIL AC-017.7 the runbook lacks \"$text\"" >&2; exit 1; }
+done
+echo "ok   AC-017.7 the runbook names the Active Admin, the written answer and the consent reference, and is the only way"
 echo "ok   AC-017.8 no password, key or email in the output or the arguments"
