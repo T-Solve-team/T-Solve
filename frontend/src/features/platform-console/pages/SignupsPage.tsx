@@ -80,8 +80,18 @@ export function SignupsPage() {
   const approve = useApproveSignup({ mutation: { meta: { handlesOwnErrors: true } } });
 
   function reload() {
-    void queryClient.invalidateQueries({ queryKey: getListSignupsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetConsoleOverviewQueryKey() });
+    return queryClient.invalidateQueries({ queryKey: getListSignupsQueryKey() });
+  }
+
+  async function showFailureAfterReload(failure: Notice) {
+    await reload();
+    setNotice(failure);
+  }
+
+  function openReject({ signup, reason }: Offer) {
+    const current = list.data?.content.find((row) => row.signupId === signup.signupId);
+    setRejecting({ signup: current ?? signup, reason });
   }
 
   function approveSignup(signup: SignupReview) {
@@ -91,16 +101,16 @@ export function SignupsPage() {
       {
         onSuccess: ({ siteName }) => {
           showMessage('MSG128', { site_name: siteName });
-          reload();
+          void reload();
         },
         onError: (error) => {
           if (isUnauthorizedError(error)) return;
           if (error.status === 409) {
             setNotice({ text: conflictText(error) });
-            reload();
+            void reload();
           } else if (error.status === 502) {
             const taken = error.params.taken;
-            setNotice({
+            void showFailureAfterReload({
               text: REVIEW_TEXTS.failed(String(error.params.step)),
               reject: taken
                 ? { signup, reason: prefilledReason(signup, String(taken)) }
@@ -193,7 +203,7 @@ export function SignupsPage() {
           type="error"
           showIcon
           title={notice.text}
-          action={notice.reject && <RejectButton offer={notice.reject} onOpen={setRejecting} />}
+          action={notice.reject && <RejectButton offer={notice.reject} onOpen={openReject} />}
         />
       )}
       <DataTable<SignupReview>
@@ -219,7 +229,7 @@ export function SignupsPage() {
           onClose={() => setRejecting(null)}
           onChanged={() => {
             setNotice(null);
-            reload();
+            void reload();
           }}
         />
       )}

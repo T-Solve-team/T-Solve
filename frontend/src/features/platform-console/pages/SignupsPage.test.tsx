@@ -151,6 +151,42 @@ describe('SignupsPage', () => {
     );
   });
 
+  it('AC-004.5 AC-004.6 sends the refreshed version on retry and on the offered Reject (BUG-541)', async () => {
+    const content = seedSignups().slice(0, 2);
+    const approvals: unknown[] = [];
+    let rejection: unknown;
+    server.use(
+      http.get('*/api/v1/console/signups', () =>
+        HttpResponse.json<SignupReviewPage>({
+          content,
+          page: { number: 0, size: 20, totalElements: 2, totalPages: 1 },
+        }),
+      ),
+      http.post(APPROVE_URL, async ({ params, request }) => {
+        const signup = content.find((row) => row.signupId === params.id);
+        if (!signup) return problem(404, 'MSG04');
+        approvals.push(await request.json());
+        signup.version += 2; // Claim and restore.
+        return approvals.length === 1
+          ? problem(502, undefined, { params: { step: 'migrate' } })
+          : problem(502, undefined, { params: { step: 'create', taken: 'SITE_NAME' } });
+      }),
+      http.post(REJECT_URL, async ({ request }) => {
+        rejection = await request.json();
+        return HttpResponse.json({ emailQueued: true });
+      }),
+    );
+    const { user } = await open();
+    await user.click(rowOf('Initech').getByRole('button', { name: 'Approve' }));
+    await screen.findByText(REVIEW_TEXTS.failed('migrate'));
+    await user.click(rowOf('Initech').getByRole('button', { name: 'Approve' }));
+    await user.click(await offeredReject());
+    expect(approvals).toEqual([{ version: 1 }, { version: 3 }]);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(rejection).toMatchObject({ version: 5 }));
+  });
+
   it('AC-005.1 AC-004.9 rejects a non-Google Sign-up with its reason prefilled', async () => {
     const { user } = await open();
     await user.click(rowOf('Initech').getByRole('button', { name: 'Reject' }));
