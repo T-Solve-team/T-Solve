@@ -33,6 +33,8 @@ import vn.tsolve.identity.TwoTenantDatabases;
             "DB_NAME=unused",
             "DB_USER=unused",
             "DB_PASSWORD=unused",
+            "tsolve.identity.mock.account-email=admin@acme.test",
+            "tsolve.identity.mock.company-domain=acme.test",
             "tsolve.identity.mock.workspace-id=00000000-0000-4000-8000-00000000000a"
         })
 @AutoConfigureMockMvc
@@ -47,6 +49,12 @@ class MockSignedInCallerIT {
 
     @Autowired
     private MockIdentityProperties properties;
+
+    @Test
+    void usesAcmeIdentityRegardlessOfLocalEnvironment_BUG_196() {
+        assertThat(properties.accountEmail()).isEqualTo("admin@acme.test");
+        assertThat(properties.companyDomain()).isEqualTo("acme.test");
+    }
 
     @Test
     void seedsKnowledgeManagersWithTheTwoColumnKey_BUG_333() {
