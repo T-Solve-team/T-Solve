@@ -3772,3 +3772,5 @@
 {"ts":"2026-12-21T13:25:54.450Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
 {"ts":"2026-12-21T13:25:54.818Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-21T13:25:55.199Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T08:26:29.164Z","type":"spec-approved","module":"identity","specHash":"13417669907d1496fbc9c0d7964374cea026e85d7461afb22600358964ea51bc"}
+{"ts":"2026-12-22T08:27:31.287Z","type":"spec-approved","module":"fe-foundation","specHash":"d6fc5ffc9e0ab1e36bc99eca3d37f6ef61fe9a72720874f1e5bed1cf96481537"}
