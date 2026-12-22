@@ -3772,3 +3772,4 @@
 {"ts":"2026-12-21T13:25:54.450Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
 {"ts":"2026-12-21T13:25:54.818Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-21T13:25:55.199Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T08:08:43.610Z","type":"quick-opened","what":"KAN-560: user guides for employees and resolvers","files":["docs/user-guides/README.md","docs/user-guides/employee.md","docs/user-guides/resolver.md"]}
