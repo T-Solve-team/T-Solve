@@ -637,7 +637,7 @@
         "jira-tenant-resolver": "in-progress",
         "ai-vps": "pending",
         "demo-seed-contributors": "pending",
-        "backup-restore": "pending",
+        "backup-restore": "in-progress",
         "monitoring": "evaluating",
         "load-test": "pending",
         "forge-security-chain": "pending",

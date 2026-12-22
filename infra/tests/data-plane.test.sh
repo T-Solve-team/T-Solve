@@ -713,7 +713,8 @@ check_t21() {
   fi
   for s in backend worker; do
     b="$(service_block "$s" "$sout")"
-    for var in GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN GARAGE_RPC_SECRET; do
+    for var in GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN GARAGE_RPC_SECRET RESTIC_PASSWORD BACKUP_R2_ACCESS_KEY \
+      BACKUP_R2_SECRET_KEY; do
       grep -q "^      $var: \"\"$" <<<"$b" || { ok=0; note "staging $s does not blank $var"; }
     done
     for var in "$ADMIN_TOKEN" "$METRICS_TOKEN" "$RPC_SECRET"; do
