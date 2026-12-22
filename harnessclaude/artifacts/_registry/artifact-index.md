@@ -429,3 +429,5 @@ Master registry of all artifacts in this workspace.
 | — | test-report | tracker | pass | artifacts/06-evaluation/tracker/task-13-suggestion-answer-test-report.md |
 | — | review | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-review.md |
 | — | test-report | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-test-report.md |
+| — | review | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-review.md |
+| — | test-report | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-test-report.md |
