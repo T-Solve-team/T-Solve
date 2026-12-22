@@ -617,7 +617,7 @@
         "workspace-registry": "pending",
         "web-tenant-resolver": "passing",
         "file-storage": "passing",
-        "local-compose": "pending",
+        "local-compose": "in-progress",
         "ci-images": "pending",
         "staging-servers": "pending",
         "edge-caddy": "pending",
@@ -667,7 +667,7 @@
         "invitation-email": "passing",
         "console-workspace-create": "pending"
       },
-      "lastUpdated": "2026-12-22T12:10:19.568Z",
+      "lastUpdated": "2026-12-22T16:09:53.893Z",
       "branch": "feat/platform",
       "repos": [
         "default"

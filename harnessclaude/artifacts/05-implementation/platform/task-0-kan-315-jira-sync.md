@@ -31,7 +31,7 @@ Checked the 40 features that were not passing against the supplied Jira list. Re
 | tenant-schema | pending | pending | KAN-98 Jira not checked | Old Task 2. |
 | row-level-security | pending | pending | KAN-100 Jira not checked | Old Task 3. |
 | workspace-registry | pending | pending | KAN-98 Jira not checked | Old Task 4. |
-| local-compose | pending | pending | KAN-259 To Do | Open PR. |
+| local-compose | pending | in-progress | KAN-259 | Merged in #661. `infra/tests/local-stack.test.sh` has not been run and nobody has started the stack from the README, so the task is not done. |
 | ci-images | pending | pending | KAN-250 To Do | Jira still To Do. |
 | staging-servers | pending | pending | KAN-261 To Do | Jira still To Do. |
 | edge-caddy | pending | pending | KAN-262 In Progress | Open PR. |
@@ -41,7 +41,7 @@ Checked the 40 features that were not passing against the supplied Jira list. Re
 | signed-url-route | pending | pending | KAN-265 To Do | Jira still To Do. |
 | jira-site-link | evaluating | evaluating | KAN-266 Done | No matching pass review. |
 | forge-token | pending | pending | KAN-267 To Do | Jira still To Do. |
-| jira-tenant-resolver | pending | pending | KAN-269 To Do | Jira still To Do. |
+| jira-tenant-resolver | pending | in-progress | KAN-269 | Moved by #663, which covers AC-006.4 and AC-006.5. The other criteria of Task 21 are open. |
 | ai-vps | pending | pending | KAN-270 To Do | Jira still To Do. |
 | demo-seed-contributors | pending | pending | KAN-271 To Do | Open PR. |
 | backup-restore | pending | pending | KAN-272 To Do | Open PR. |

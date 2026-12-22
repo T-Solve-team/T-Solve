@@ -3837,3 +3837,4 @@
 {"ts":"2026-12-22T12:10:19.301Z","type":"feature-status","module":"platform","feature":"local-data-plane","from":"evaluating","to":"passing"}
 {"ts":"2026-12-22T12:10:19.444Z","type":"feature-status","module":"platform","feature":"monitoring","from":"pending","to":"in-progress"}
 {"ts":"2026-12-22T12:10:19.571Z","type":"feature-status","module":"platform","feature":"monitoring","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T16:09:53.902Z","type":"feature-status","module":"platform","feature":"local-compose","from":"pending","to":"in-progress"}
