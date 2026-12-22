@@ -211,7 +211,7 @@ describe('SignupsPage', () => {
     await waitFor(() => expect(screen.queryByText('Initech')).not.toBeInTheDocument());
   });
 
-  it('AC-005.2 AC-005.3 checks the reason, shows the server refusals and tells who decided first', async () => {
+  it('AC-005.2 AC-005.3 checks the reason, shows the server refusals and tells who decided first (BUG-543)', async () => {
     server.use(
       http.post(
         REJECT_URL,
@@ -238,20 +238,23 @@ describe('SignupsPage', () => {
     await user.click(rowOf('Hooli').getByRole('button', { name: 'Reject' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
     const reason = dialog.getByRole('textbox', { name: 'Reason' });
+    // The form redraws its error, so a found element can be gone before it is checked (BUG-543).
+    const shown = (text: string) =>
+      waitFor(() => expect(dialog.getByText(text)).toBeInTheDocument());
     const send = () => user.click(dialog.getByRole('button', { name: 'Reject' }));
     await send();
-    expect(await dialog.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
+    await shown(msg('MSG01', { field_name: 'Reason' }));
     await user.click(reason);
     await user.paste('x'.repeat(501));
     await send();
-    expect(await dialog.findByText(REVIEW_TEXTS.reasonTooLong)).toBeInTheDocument();
+    await shown(REVIEW_TEXTS.reasonTooLong);
     await user.clear(reason);
     await user.type(reason, 'Duplicate company');
     await send();
-    expect(await dialog.findByText(REVIEW_TEXTS.reasonTooLong)).toBeInTheDocument();
+    await shown(REVIEW_TEXTS.reasonTooLong);
     await user.type(reason, '.');
     await send();
-    expect(await dialog.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
+    await shown(msg('MSG01', { field_name: 'Reason' }));
     await user.type(reason, '.');
     await send();
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
