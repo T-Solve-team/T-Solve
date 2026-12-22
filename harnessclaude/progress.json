@@ -634,7 +634,7 @@
         "signed-url-route": "pending",
         "jira-site-link": "evaluating",
         "forge-token": "pending",
-        "jira-tenant-resolver": "pending",
+        "jira-tenant-resolver": "in-progress",
         "ai-vps": "pending",
         "demo-seed-contributors": "pending",
         "backup-restore": "pending",

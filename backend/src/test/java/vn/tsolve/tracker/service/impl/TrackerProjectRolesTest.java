@@ -68,8 +68,18 @@ class TrackerProjectRolesTest {
         given(jira.roleActors(ACCOUNT, "DP", 999)).willThrow(new JiraRejectedException(404));
         given(jira.projectRoles(ACCOUNT, "DP")).willThrow(new JiraUnavailableException(0));
 
+        given(jira.roleActors(ACCOUNT, "DP", 500)).willThrow(new JiraUnavailableException(503));
+        given(jira.projectRoles(ACCOUNT, "OTHER")).willThrow(new IllegalStateException("planted-body"));
+
         assertThat(service().roleActors("DP", 999)).isEmpty();
         assertThat(service().projectRoles("DP")).isEmpty();
-        assertThat(output).contains("Jira answered 404").contains("no answer").doesNotContain("app-token");
+        assertThat(service().roleActors("DP", 500)).isEmpty();
+        assertThat(service().projectRoles("OTHER")).isEmpty();
+        assertThat(output)
+                .contains("Jira answered 404")
+                .contains("no answer")
+                .contains("Jira answered 503")
+                .contains("IllegalStateException")
+                .doesNotContain("app-token", "planted-body");
     }
 }
