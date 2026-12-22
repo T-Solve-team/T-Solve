@@ -21,7 +21,7 @@ x-backend-env: &backend-env
     - ${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}
 
 # The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
-# client, the provisioner client, Grafana, Garage and the Postgres monitoring role). `environment:` wins over
+# client, the provisioner client, Grafana, Garage, backups and the Postgres monitoring role). `environment:` wins over
 # `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* keep Keycloak provisioning off in the
 # long-running processes; only the one-off `ops` service gets them, to set up a company's sign-in.
 x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
@@ -33,6 +33,9 @@ x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
   GARAGE_RPC_SECRET: ""
   GARAGE_ADMIN_TOKEN: ""
   GARAGE_METRICS_TOKEN: ""
+  RESTIC_PASSWORD: ""
+  BACKUP_R2_ACCESS_KEY: ""
+  BACKUP_R2_SECRET_KEY: ""
   PG_MONITOR_USER: ""
   PG_MONITOR_PASSWORD: ""
 
