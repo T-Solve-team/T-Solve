@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,23 +25,29 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
+import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
+import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.entity.IssueAssistEvent;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.event.IssueClosedEvent;
 import vn.tsolve.tracker.event.IssueReopenedEvent;
+import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.repository.IssueAssistEventRepository;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
 import vn.tsolve.tracker.service.IssueAssistRecorder;
 import vn.tsolve.tracker.service.IssueHandover;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -71,6 +78,12 @@ class IssueStatusChangesImplTest {
 
     @Mock
     private IssueAssistEventRepository eventRepository;
+
+    @Mock
+    private JiraServiceAccount serviceAccount;
+
+    @Mock
+    private TicketTrackerClient jira;
 
     @BeforeEach
     void reopenRecordedOnceAsked() {
@@ -162,6 +175,64 @@ class IssueStatusChangesImplTest {
     }
 
     @Test
+    void aLateReopenOfAnIssueDoneAgainEndsClosed_AC_019_2_AC_019_7_BUG_556() {
+        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        JiraAccount account = mock(JiraAccount.class);
+        given(serviceAccount.current()).willReturn(Optional.of(account));
+        given(jira.issueState(account, KEY)).willReturn(new TrackerIssueState("done", null, null, null, null, null));
+
+        changes(7).finishReopen(SUGGESTION_ID);
+
+        verify(handover).handOver(KEY, IssueOutcome.REOPENED, "REOPENED_IN_JIRA");
+        InOrder ordered = inOrder(events);
+        ordered.verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
+        ordered.verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void aReopenOfAnIssueStillOpenPublishesOnlyReopened_AC_019_2_BUG_556() {
+        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        JiraAccount account = mock(JiraAccount.class);
+        given(serviceAccount.current()).willReturn(Optional.of(account));
+        given(jira.issueState(account, KEY))
+                .willReturn(new TrackerIssueState("indeterminate", null, null, null, null, null));
+
+        changes(7).finishReopen(SUGGESTION_ID);
+
+        verify(handover).handOver(KEY, IssueOutcome.REOPENED, "REOPENED_IN_JIRA");
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void readsJiraBeforeTheHandOverSoAnUnavailableJiraIsRetried_E125_BUG_556() {
+        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        JiraAccount account = mock(JiraAccount.class);
+        given(serviceAccount.current()).willReturn(Optional.of(account));
+        JiraUnavailableException unavailable = new JiraUnavailableException(503);
+        given(jira.issueState(account, KEY)).willThrow(unavailable);
+
+        assertThatThrownBy(() -> changes(7).finishReopen(SUGGESTION_ID)).isSameAs(unavailable);
+
+        verifyNoInteractions(handover, events);
+    }
+
+    @Test
+    void handsOverWhenJiraRefusesTheStatusRead_BUG_556() {
+        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        JiraAccount account = mock(JiraAccount.class);
+        given(serviceAccount.current()).willReturn(Optional.of(account));
+        given(jira.issueState(account, KEY)).willThrow(new JiraRejectedException(403));
+
+        changes(7).finishReopen(SUGGESTION_ID);
+
+        verify(handover).handOver(KEY, IssueOutcome.REOPENED, "REOPENED_IN_JIRA");
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
     void expiresTheAnswerLinksAndPublishesWhenTheIssueMovesIntoDone_TR3_AC_019_7() {
         stored(IssueOutcome.WAITING_FOR_REPORTER, null);
         Instant at = Instant.parse("2026-12-14T10:00:00Z");
@@ -246,6 +317,8 @@ class IssueStatusChangesImplTest {
                 events,
                 followUps,
                 eventRepository,
+                serviceAccount,
+                jira,
                 reopenDays);
     }
 }
