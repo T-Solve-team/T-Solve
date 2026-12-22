@@ -664,7 +664,8 @@
         "workspace-restore": "pending",
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing",
-        "invitation-email": "passing"
+        "invitation-email": "passing",
+        "console-workspace-create": "pending"
       },
       "lastUpdated": "2026-12-22T04:00:00.441Z",
       "branch": "feat/platform",
