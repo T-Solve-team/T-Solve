@@ -10,7 +10,7 @@ import { HistoryFilters } from '../components/HistoryFilters';
 import { TriageResultDetailModal } from '../components/TriageResultDetailModal';
 import styles from '../components/TriageHistory.module.css';
 import { historyDateRange } from '../hooks/history-filters';
-import { useSuggestionHistory } from '../hooks/useSuggestionHistory';
+import { useHistoryProjects, useSuggestionHistory } from '../hooks/useSuggestionHistory';
 
 function safeIssueUrl(value: string | null): string | null {
   if (value === null) return null;
@@ -27,13 +27,19 @@ function safeIssueUrl(value: string | null): string | null {
 export function TriageHistoryPage() {
   const list = useListSearchParams({ field: 'createdAt', order: 'desc' });
   const [params] = useSearchParams();
-  const { session, isProjectManagerOf } = useSession();
+  const { session } = useSession();
+  const projects = useHistoryProjects();
   const range = historyDateRange(list.getFilter('from'), list.getFilter('to'));
   const [selectedIssue, setSelectedIssue] = useState<string | null>(null);
   const answer = list.getFilter('answer');
   const projectId = list.getFilter('projectId');
   const staleAnswer = answer !== null && !['YES', 'NO', 'NONE'].includes(answer);
-  const staleProject = projectId !== null && !isProjectManagerOf(projectId);
+  // Use the filter's options because the session is cached for the whole visit.
+  const unknownProject =
+    projectId !== null && !projects.data?.some((project) => project.projectId === projectId);
+  const checkingProject = unknownProject && (projects.isPending || projects.isFetching);
+  const staleProject =
+    projectId === '' || (unknownProject && projects.isSuccess && !projects.isFetching);
   const staleFilters = staleAnswer || staleProject;
   const history = useSuggestionHistory(
     {
@@ -45,7 +51,7 @@ export function TriageHistoryPage() {
       size: list.apiPaging.size,
       sort: ['createdAt,desc'],
     },
-    range.valid && Boolean(session) && !staleFilters,
+    range.valid && Boolean(session) && !staleFilters && !checkingProject,
   );
 
   if (session && staleFilters) {
@@ -112,7 +118,7 @@ export function TriageHistoryPage() {
     <Flex vertical gap="large">
       <HistoryFilters />
       {range.valid &&
-        (history.isPending && !history.data ? (
+        ((checkingProject || history.isPending) && !history.data ? (
           <LoadingState />
         ) : (
           <DataTable<SuggestionResultSummary>
@@ -120,7 +126,7 @@ export function TriageHistoryPage() {
             columns={columns}
             rows={history.data?.content}
             rowKey={(row) => row.issueKey}
-            loading={history.isFetching}
+            loading={checkingProject || history.isFetching}
             error={history.isError ? history.error : null}
             onRetry={() => void history.refetch()}
             pagination={{
