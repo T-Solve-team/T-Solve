@@ -1,6 +1,6 @@
 // Runs before every test file (vite.config.ts → test.setupFiles).
 import '@testing-library/jest-dom/vitest';
-import { configure } from '@testing-library/react';
+import { act, cleanup, configure } from '@testing-library/react';
 import type { SetupServer } from 'msw/node';
 
 // BUG-202, BUG-239, BUG-262, BUG-310, BUG-375 – BUG-381, BUG-385: under full-suite load (or with mvn verify running)
@@ -15,6 +15,7 @@ configure({ asyncUtilTimeout: 5_000 });
 type AppModules = {
   resetMockData: () => void;
   resetSiteState: () => void;
+  dismissAcknowledgement: (code: 'MSG07') => void;
   server: {
     listen: (options: { onUnhandledFrame: 'error' }) => void;
     resetHandlers: () => void;
@@ -137,16 +138,24 @@ function keepStartedExchangesMocked(
 // Every request is answered by the same MSW handlers as mock mode (guideline 10). A request with no handler
 // fails the test, so a missing mock is found at once.
 beforeAll(async () => {
-  const [{ resetMockData }, { server }, { resetSiteState }] = await Promise.all([
-    import('@/mocks/handlers'),
-    import('@/mocks/server'),
-    import('@/shared/api'),
-  ]);
-  app = { resetMockData, resetSiteState, server };
+  const [{ resetMockData }, { server }, { resetSiteState }, { dismissAcknowledgement }] =
+    await Promise.all([
+      import('@/mocks/handlers'),
+      import('@/mocks/server'),
+      import('@/shared/api'),
+      // A test's message mock may omit the dialog API.
+      vi.importActual<Pick<AppModules, 'dismissAcknowledgement'>>('@/shared/messages'),
+    ]);
+  app = { resetMockData, resetSiteState, dismissAcknowledgement, server };
   server.listen({ onUnhandledFrame: 'error' });
   globalThis.fetch = keepStartedExchangesMocked(globalThis.fetch, server.events);
 });
-afterEach(() => {
+afterEach(async () => {
+  // BUG-009: dismiss while mounted, then unmount before handleUnauthorized resumes so guards cannot redirect.
+  act(() => app?.dismissAcknowledgement('MSG07'));
+  cleanup();
+  // Let resetSession finish cancelling queries on the old client even when the test uses fake timers.
+  await new Promise<void>((resolve) => nativeSetTimeout(resolve, 0));
   app?.server.resetHandlers();
   app?.resetMockData();
   // The site state is module state: MSG119 / MSG120 / MSG123 of one test must not reach the next (AC-011.6).
