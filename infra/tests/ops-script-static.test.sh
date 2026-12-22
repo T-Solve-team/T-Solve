@@ -339,7 +339,7 @@ else
     has_env "$var" x || problems+=("$var is not the env-file value")
   done
   has_env SPRING_PROFILES_ACTIVE ops || problems+=("SPRING_PROFILES_ACTIVE is not ops")
-  has_env OPS_ENV_FILE_MARKER read || problems+=("the env file is not read")
+  has_env OPS_ENV_FILE_MARKER read && problems+=("a name nobody listed reaches ops")
   grep -qx '    image: tsolve-backend:staging' <<<"$BLOCK" || problems+=("image is not tsolve-backend:staging")
   grep -qE '^      tsolve: ' <<<"$BLOCK" || problems+=("not on the tsolve network")
   grep -q '^    ports:' <<<"$BLOCK" && problems+=("ops publishes a port")
@@ -358,7 +358,7 @@ else
   for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD \
     GRAFANA_ALERT_WEBHOOK_URL GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN PG_MONITOR_USER \
     PG_MONITOR_PASSWORD; do
-    has_env "$var" '""' || problems+=("$var is not blank")
+    has_env "$var" '.*' && problems+=("ops gets $var")
   done
   has_env DB_HOST db || problems+=("DB_HOST is not db")
   has_env TENANT_DB_HOST db || problems+=("TENANT_DB_HOST is not db")

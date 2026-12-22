@@ -56,6 +56,11 @@ values are yours (domain, slug, Google client, emails). Keep `SEARCH_DEV_SCOPE` 
 equal `workspace.workspace_id` in the Workspace's own database (the script refuses a mismatch),
 and the Workspace's Google domain and `TSOLVE_DEMO_ORG_ID` live in its Registry row. Compose reads this one file.
 
+No container gets the whole file. `backend`, `worker` and `ops` receive only the names `compose.staging.yml` lists for
+them, so a name that is in the file but in no list has no effect: add a new backend setting to `x-backend-env`, or to one
+service when it is a secret only that service uses. `infra/tests/service-env.test.sh` fails while a setting the backend
+reads is missing from the lists.
+
 To keep the file elsewhere, also run `export TSOLVE_ENV_FILE=/path/to/.env` in your shell. Shorthand used below:
 
 ```bash

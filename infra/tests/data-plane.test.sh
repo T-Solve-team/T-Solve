@@ -714,7 +714,7 @@ check_t21() {
   for s in backend worker; do
     b="$(service_block "$s" "$sout")"
     for var in GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN GARAGE_RPC_SECRET; do
-      grep -q "^      $var: \"\"$" <<<"$b" || { ok=0; note "staging $s does not blank $var"; }
+      if grep -q "^      $var:" <<<"$b"; then ok=0; note "staging $s gets $var"; fi
     done
     for var in "$ADMIN_TOKEN" "$METRICS_TOKEN" "$RPC_SECRET"; do
       if grep -qF -- "$var" <<<"$b"; then ok=0; note "staging $s receives a Garage secret value (${var:0:4}...)"; fi
