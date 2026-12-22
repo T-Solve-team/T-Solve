@@ -19,7 +19,7 @@ them (step 5). No other Workspace changes, and the Workspace stays Suspended unt
 2. Wait for the written answer of that Admin. A chat message from somebody else, or a phone call, is no consent.
 3. File the answer where the operators keep support cases. The **consent reference** is the id of that record, such as
    `CASE-2026-014`. Use an id, never an email address or the text of the answer: the reference is written into the
-   company's own Audit Log. The script refuses a value with an at sign.
+   company's own Audit Log. The script refuses a value with an at sign. Use a new reference for every restore.
 
 ## 2. Choose the snapshot
 
@@ -123,15 +123,16 @@ and paste the block again. Pasted again after it worked, it stops with `does not
 replaced no file or the files are already back; that is fine. Files that only the snapshot had stay in the storage
 after going back: they count in the storage gauge, go into the backups and can be files a user had deleted.
 
-**Then restart the backend**, before the Workspace is reactivated: its start migrates every Workspace database, and the
-one you went back to can be behind after a deploy. Every company is offline until it is healthy again:
+**Then** either run step 3 again (no restart needed), or give the restore up. Only to give it up, **restart the
+backend** first: its start migrates every Workspace database, and the one you went back to can be behind after a deploy.
+Every company is offline until it is healthy again:
 
 ```bash
 dc restart backend
 dc ps backend   # repeat until STATUS says (healthy)
 ```
 
-Then run step 3 again, or reactivate if you give the restore up.
+When it is healthy, reactivate the Workspace.
 
 **Delete the old database and files**, only after the Admin has checked the result. The block first looks for the
 `WORKSPACE_RESTORED` entry of this restore in the live database. `division by zero` means there is none: nothing is
@@ -141,7 +142,7 @@ deleted, and `<db_name>_old` can be the only copy of the data.
 ref=<consent reference of this restore>
 psql_db -v ref="${ref:?}" <<'SQL' && # delete-old
 \connect :"db"
-SELECT 1 / count(*) AS restore_recorded FROM audit_log_entry
+SELECT 1 / (count(*) > 0)::int AS restore_recorded FROM audit_log_entry
 WHERE action = 'WORKSPACE_RESTORED' AND details ->> 'consentRef' = :'ref';
 \connect postgres
 DROP DATABASE :"old";
