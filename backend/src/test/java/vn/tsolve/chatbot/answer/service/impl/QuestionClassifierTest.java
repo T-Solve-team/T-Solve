@@ -1,8 +1,12 @@
 package vn.tsolve.chatbot.answer.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -47,18 +51,15 @@ class QuestionClassifierTest {
                 "  GOOD\tMORNING. ",
                 "thank-you",
                 "ca\u0309m o\u031bn",
+                "thanks \u2764\ufe0f",
+                "\ud83d\udc68\u200d\ud83d\udcbb thanks",
+                "thanks\u200b",
                 "\u00a0CHÀO\u2003BẠN\u00a0"
             })
-    void normalizesPunctuationEmojiAndCase_AC_009_1(String phrase) {
+    void normalizesPunctuationEmojiJoinersAndCase_AC_009_1_BUG_326(String phrase) {
         assertThat(QuestionClassifier.isGreeting(phrase)).isTrue();
         assertThat(QuestionClassifier.isGreeting("xin chao")).isFalse();
         assertThat(QuestionClassifier.isGreeting("hi, how do I reset my VPN?")).isFalse();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"thanks \u2764\ufe0f", "\ud83d\udc68\u200d\ud83d\udcbb thanks", "thanks\u200b"})
-    void stripsEmojiJoinersAndSelectors_AC_009_1_BUG_326(String phrase) {
-        assertThat(QuestionClassifier.isGreeting(phrase)).isTrue();
     }
 
     @ParameterizedTest
@@ -83,15 +84,7 @@ class QuestionClassifierTest {
                 "{}",
                 "{\"category\":null,\"query\":\"VPN\"}",
                 "{\"category\":123,\"query\":\"VPN\"}",
-                "{\"category\":\"OFF_TOPIC\",\"query\":\"\"} trailing"
-            })
-    void failsOpenOnBadJson_AC_009_6(String json) {
-        assertFallback(classifier.parse(json));
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
+                "{\"category\":\"OFF_TOPIC\",\"query\":\"\"} trailing",
                 "{\"category\":\"OTHER\",\"query\":\"VPN\"}",
                 "{\"category\":\"QUESTION\",\"query\":\"  \"}",
                 "{\"category\":\"QUESTION\"}",
@@ -99,8 +92,19 @@ class QuestionClassifierTest {
                 "{\"category\":\"QUESTION\",\"query\":12}",
                 "{\"category\":\"QUESTION\",\"query\":{}}"
             })
-    void failsOpenOnUnknownCategoryOrBlankQuery_AC_009_6(String json) {
+    void failsOpenOnBadJsonUnknownCategoryOrBlankQuery_AC_009_6(String json) {
         assertFallback(classifier.parse(json));
+    }
+
+    @Test
+    void failsOpenWhenTheMapperReadsNoTree_AC_009_6() throws Exception {
+        var mapper = mock(ObjectMapper.class);
+        var reader = mock(ObjectReader.class);
+        when(mapper.reader()).thenReturn(reader);
+        when(reader.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)).thenReturn(reader);
+        when(reader.readTree("{}")).thenReturn(null);
+
+        assertFallback(new QuestionClassifier(mapper).parse("{}"));
     }
 
     @Test

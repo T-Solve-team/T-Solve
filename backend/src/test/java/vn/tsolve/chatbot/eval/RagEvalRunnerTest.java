@@ -14,17 +14,24 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentMatchers;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
@@ -47,6 +54,25 @@ class RagEvalRunnerTest {
     private static final TSolveUser USER = new TSolveUser(USER_ID, "fake@example.invalid", "Test", Set.of());
     private static final String QUESTION = "  How do I fix error XYZ?  ";
     private static final float[] VECTOR = {1f, 0f};
+
+    /** A failure that happens while the runner is working; the log names the operator-facing reason only. */
+    enum Failure {
+        UNKNOWN_USER("user is unknown or inactive", true),
+        UNKNOWN_WORKSPACE("Workspace is unknown", true),
+        UNEXPECTED_ERROR("unexpected evaluation error", true),
+        EMBEDDING("line 1: embedding failed", false),
+        TICKET_SEARCH("line 1: source retrieval failed", false),
+        WIKI_SEARCH("line 1: source retrieval failed", false),
+        UNWRITABLE_REPORT("could not write the report", false);
+
+        final String message;
+        final boolean beforeAi;
+
+        Failure(String message, boolean beforeAi) {
+            this.message = message;
+            this.beforeAi = beforeAi;
+        }
+    }
 
     @TempDir
     Path directory;
@@ -89,72 +115,97 @@ class RagEvalRunnerTest {
         assertThat(output.lines().count()).isGreaterThan(1);
     }
 
-    @Test
-    void failsBeforeAiForUnknownUser_AC_015_5() throws Exception {
+    @ParameterizedTest
+    @EnumSource(Failure.class)
+    void failsWithTheOperatorReasonOnlyAndWritesNoReport_AC_015_5_AC_015_6(Failure failure) throws Exception {
         writeGold(TICKET_ID, "TICKET");
-        bindWorkspace(Optional.empty());
+        var settings = settings();
+        arrange(failure, settings);
 
-        assertThat(run(settings())).isEqualTo(1);
-        verifyNoInteractions(embeddings, solutions, wiki, llm);
+        var outcome = runLogged(settings);
+
+        assertThat(outcome.exit()).isEqualTo(1);
         assertThat(reportPath()).doesNotExist();
-    }
-
-    @Test
-    void failsBeforeAiForUnknownWorkspace_AC_015_5() throws Exception {
-        writeGold(TICKET_ID, "TICKET");
-        when(tenants.runIn(eq(WORKSPACE_ID), ArgumentMatchers.<Supplier<?>>any()))
-                .thenThrow(new IllegalArgumentException("the Workspace is not known"));
-
-        assertThat(run(settings())).isEqualTo(1);
-        verifyNoInteractions(accounts, embeddings, solutions, wiki, llm);
-        assertThat(reportPath()).doesNotExist();
-    }
-
-    @Test
-    void rejectsMissingGoldFile_AC_015_5() {
-        assertThat(run(settings())).isEqualTo(1);
-        verifyNoInteractions(tenants, accounts, embeddings, solutions, wiki, llm);
-        assertThat(reportPath()).doesNotExist();
-    }
-
-    @Test
-    void validatesEveryLineAndKBeforeRetrieval_AC_015_5() throws Exception {
-        writeGold(TICKET_ID, "TICKET");
-        assertThat(run(settings().withProperty("RAG_EVAL_K", "4"))).isEqualTo(1);
-
-        String valid = Files.readString(goldPath());
-        Files.writeString(goldPath(), valid + "\nprivate malformed content");
-        assertThat(run(settings())).isEqualTo(1);
-        verifyNoInteractions(tenants, accounts, embeddings, solutions, wiki, llm);
-        assertThat(reportPath()).doesNotExist();
-    }
-
-    @Test
-    void embeddingFailureWritesNoReport_AC_015_6() throws Exception {
-        writeGold(TICKET_ID, "TICKET");
-        String first = Files.readString(goldPath());
-        Files.writeString(goldPath(), first + "\n" + first.replace(QUESTION, "Second question"));
-        bindWorkspace(Optional.of(USER));
-        when(embeddings.embed(List.of(QUESTION.trim()))).thenReturn(List.of(VECTOR));
-        when(embeddings.embed(List.of("Second question")))
-                .thenThrow(new IllegalStateException("private provider text"));
-
-        Logger logger = (Logger) LoggerFactory.getLogger(RagEvalRunner.class);
-        var captured = new ListAppender<ILoggingEvent>();
-        captured.start();
-        logger.addAppender(captured);
-        try {
-            assertThat(run(settings())).isEqualTo(1);
-        } finally {
-            logger.detachAppender(captured);
-            captured.stop();
-        }
-
-        assertThat(reportPath()).doesNotExist();
-        assertThat(captured.list).singleElement().satisfies(event -> {
-            assertThat(event.getFormattedMessage()).isEqualTo("rag-eval failed: line 3: embedding failed");
+        assertThat(outcome.logs()).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage()).isEqualTo("rag-eval failed: " + failure.message);
             assertThat(event.getThrowableProxy()).isNull();
         });
+        verifyNoInteractions(llm);
+        if (failure.beforeAi) {
+            verifyNoInteractions(embeddings, solutions, wiki);
+        }
+    }
+
+    static Stream<Arguments> invalidInputs() {
+        return Stream.of(
+                Arguments.of("missing gold file", Map.of(), "MISSING", "gold file is missing or unreadable"),
+                Arguments.of("malformed gold line", Map.of(), "MALFORMED", "line 3: invalid JSON"),
+                Arguments.of(
+                        "K below the source limit",
+                        Map.of("RAG_EVAL_K", "4"),
+                        "VALID",
+                        "RAG_EVAL_K must be at least CHATBOT_SOURCE_LIMIT"),
+                Arguments.of(
+                        "source limit zero",
+                        Map.of("CHATBOT_SOURCE_LIMIT", "0"),
+                        "VALID",
+                        "CHATBOT_SOURCE_LIMIT must be positive"),
+                Arguments.of(
+                        "similarity not finite",
+                        Map.of("CHATBOT_MIN_SIMILARITY", "NaN"),
+                        "VALID",
+                        "CHATBOT_MIN_SIMILARITY must be between 0 and 1"),
+                Arguments.of(
+                        "similarity below zero",
+                        Map.of("CHATBOT_MIN_SIMILARITY", "-0.1"),
+                        "VALID",
+                        "CHATBOT_MIN_SIMILARITY must be between 0 and 1"),
+                Arguments.of(
+                        "similarity above one",
+                        Map.of("CHATBOT_MIN_SIMILARITY", "1.1"),
+                        "VALID",
+                        "CHATBOT_MIN_SIMILARITY must be between 0 and 1"),
+                Arguments.of(
+                        "similarity not a number",
+                        Map.of("CHATBOT_MIN_SIMILARITY", "abc"),
+                        "VALID",
+                        "CHATBOT_MIN_SIMILARITY is missing or invalid"),
+                Arguments.of(
+                        "workspace not a UUID",
+                        Map.of("RAG_EVAL_WORKSPACE_ID", "abc"),
+                        "VALID",
+                        "RAG_EVAL_WORKSPACE_ID is missing or invalid"),
+                Arguments.of(
+                        "gold path blank", Map.of("RAG_EVAL_FILE", " "), "VALID", "RAG_EVAL_FILE must be a valid path"),
+                Arguments.of(
+                        "gold path illegal",
+                        Map.of("RAG_EVAL_FILE", "bad\0path"),
+                        "VALID",
+                        "RAG_EVAL_FILE must be a valid path"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidInputs")
+    void validatesTheFileAndTheSettingsBeforeRetrieval_AC_015_5(
+            String name, Map<String, String> overrides, String gold, String message) throws Exception {
+        if (!gold.equals("MISSING")) {
+            writeGold(TICKET_ID, "TICKET");
+        }
+        if (gold.equals("MALFORMED")) {
+            Files.writeString(goldPath(), Files.readString(goldPath()) + "\nprivate malformed content");
+        }
+        var settings = settings();
+        overrides.forEach(settings::withProperty);
+
+        var outcome = runLogged(settings);
+
+        assertThat(outcome.exit()).isEqualTo(1);
+        assertThat(outcome.logs())
+                .singleElement()
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .isEqualTo("rag-eval failed: " + message);
+        verifyNoInteractions(tenants, accounts, embeddings, solutions, wiki, llm);
+        assertThat(reportPath()).doesNotExist();
     }
 
     @Test
@@ -187,6 +238,18 @@ class RagEvalRunnerTest {
         assertThat(report.at("/lines/0/similarity").isNull()).isTrue();
 
         assertThat(RagEvalRunner.class.getAnnotation(Profile.class).value()).containsExactly("rag-eval");
+        // The Spring constructor wires the JVM exit to the application context; running it would stop the JVM.
+        assertThat(new RagEvalRunner(
+                        embeddings,
+                        solutions,
+                        wiki,
+                        accounts,
+                        tenants,
+                        new ChatbotRetrieval(),
+                        json,
+                        settings(),
+                        mock(ConfigurableApplicationContext.class)))
+                .isNotNull();
         var yaml = new YamlPropertiesFactoryBean();
         yaml.setResources(new ClassPathResource("application-rag-eval.yml"));
         assertThat(yaml.getObject())
@@ -201,6 +264,41 @@ class RagEvalRunnerTest {
                 .containsEntry("CHATBOT_CONVERSATION_CLEANUP_CRON", "-")
                 .containsEntry("tsolve.search.embedding.catch-up-enabled", false)
                 .containsEntry("tsolve.ticket.preview-cleanup.enabled", false);
+    }
+
+    private void arrange(Failure failure, MockEnvironment settings) {
+        switch (failure) {
+            case UNKNOWN_USER -> bindWorkspace(Optional.empty());
+            case UNKNOWN_WORKSPACE ->
+                when(tenants.runIn(eq(WORKSPACE_ID), ArgumentMatchers.<Supplier<?>>any()))
+                        .thenThrow(new IllegalArgumentException("the Workspace is not known"));
+            case UNEXPECTED_ERROR ->
+                when(tenants.runIn(eq(WORKSPACE_ID), ArgumentMatchers.<Supplier<?>>any()))
+                        .thenThrow(new IllegalStateException("private provider text"));
+            case EMBEDDING -> {
+                bindWorkspace(Optional.of(USER));
+                when(embeddings.embed(List.of(QUESTION.trim()))).thenThrow(new IllegalStateException("private text"));
+            }
+            case TICKET_SEARCH -> {
+                bindEmbedding();
+                when(solutions.nearest(VECTOR, 0, 10)).thenThrow(new IllegalStateException("private text"));
+            }
+            case WIKI_SEARCH -> {
+                bindEmbedding();
+                when(wiki.nearest(USER, VECTOR, 0, 10)).thenThrow(new IllegalStateException("private text"));
+            }
+            case UNWRITABLE_REPORT -> {
+                bindEmbedding();
+                settings.withProperty(
+                        "RAG_EVAL_REPORT",
+                        directory.resolve("missing").resolve("report.json").toString());
+            }
+        }
+    }
+
+    private void bindEmbedding() {
+        bindWorkspace(Optional.of(USER));
+        when(embeddings.embed(List.of(QUESTION.trim()))).thenReturn(List.of(VECTOR));
     }
 
     private void bindWorkspace(Optional<TSolveUser> user) {
@@ -229,6 +327,21 @@ class RagEvalRunnerTest {
                 .withProperty("RAG_EVAL_REPORT", reportPath().toString())
                 .withProperty("RAG_EVAL_WORKSPACE_ID", WORKSPACE_ID.toString())
                 .withProperty("RAG_EVAL_USER_ID", USER_ID.toString());
+    }
+
+    private record Outcome(int exit, List<ILoggingEvent> logs) {}
+
+    private Outcome runLogged(MockEnvironment settings) {
+        Logger logger = (Logger) LoggerFactory.getLogger(RagEvalRunner.class);
+        var captured = new ListAppender<ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        try {
+            return new Outcome(run(settings), List.copyOf(captured.list));
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+        }
     }
 
     private int run(MockEnvironment settings) {
