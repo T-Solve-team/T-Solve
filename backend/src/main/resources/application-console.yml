@@ -1,0 +1,5 @@
+# The Console uses the web process's tenant routing and startup migrator. Only the worker runs queued jobs.
+tsolve:
+  worker:
+    web-jobs-enabled: true
+    enabled: false
