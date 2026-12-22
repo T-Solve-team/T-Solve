@@ -943,9 +943,9 @@ High row into a task.
 | 112 | STORY-016 | State transitions | A Workspace that never synchronised (no success timestamp) | Medium | No stale-sync alert; the Console shows the missing synchronisation | tenant-test.yml (T34) |
 | 113 | STORY-016 | State transitions | A Workspace suspended while its alert fires | Medium | The alert resolves, at the latest one gauge refresh (15 minutes) later | tenant-test.yml (T34) |
 | 114 | STORY-016 | Timing | Gauge refresh every 15 minutes, wait of 15 minutes in the recording rule | Medium | The minimum wait is the refresh interval (a lower value is raised to it at container start, with a warning), so one reading held a full 15 minutes can fire | tenant-test.yml (T34) |
-| 115 | STORY-017 | Timing | The Workspace is reactivated between preflight and finish | High | `restore-finish` checks the status again and refuses; the Operator suspends and re-runs | RestoreOpsIT (T35) |
-| 116 | STORY-017 | Data integrity | The snapshot is older than the current tenant changelog | Medium | `restore-finish` applies the changelog before the Workspace can be reactivated | RestoreOpsIT (T35) |
-| 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | RestoreOpsIT (T35) |
+| 115 | STORY-017 | Timing | The Workspace is reactivated between preflight and finish | High | The swap locks the Workspace's row and stops unless it is Suspended; `restore-finish` checks again and refuses. The Operator suspends and re-runs | OpsRunnerIT (T35) |
+| 116 | STORY-017 | Data integrity | The snapshot is older than the current tenant changelog | Medium | `restore-finish` applies the changelog before the Workspace can be reactivated | OpsRunnerIT (T35) |
+| 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | OpsRunnerIT (T35) |
 | 118 | STORY-013 | Timing | Two creations race for one Google domain | High | One created; the other refused with `MSG138` at step 4, before step 5, undone | WorkspaceProvisioningRulesIT (T7b) |
 | 119 | STORY-013 | Input extremes | Company name of 200 characters after trimming; 201 | Low | 200 accepted (stored trimmed); 201 refused on `companyName` | WorkspaceRulesTest (T7b) |
 | 120 | STORY-001 | State transitions | `db-init` runs on a volume where `DB_USER` still owns `DB_NAME` (staging before the hand-over, an old local volume) | Critical | The owner is not changed; the script exits 0 | DataPlaneRolesIT (T7c) |
@@ -1186,11 +1186,14 @@ to one gauge refresh (15 minutes), until `tsolve_workspace_info` shows the new s
 
 ```
 restore-workspace.sh --site S --snapshot ID --consent-ref R
-  1. consent reference present                       (else refuse, AC-017.2)
+  1. consent reference present, not an email         (else refuse, AC-017.2); lock against a second run
   2. ops restore-preflight --site S                  (known and Suspended, else refuse, AC-017.3)
-  3. restic restore ID → tmp; dump of S present      (else refuse, AC-017.3)
-  4. terminate S's connections; pg_restore --clean --if-exists into S's database as the owner user
-  5. aws s3 sync --delete tmp/prefix → <workspaceId>/
+     <db>_old must not exist, names ≤ 63 characters  (else refuse, nothing downloaded)
+  3. restic restore ID → tmp; dump and files folder of S present   (else refuse, AC-017.3); a partial tag warns
+  4. pg_restore as the owner user into <db>_new from the template; its tenant_identity = S's id;
+     in one transaction on the Registry database (lock_timeout 10 s): lock S's row, stop unless Suspended,
+     end <db>'s connections, rename <db> → <db>_old, close it, rename <db>_new → <db>
+  5. rclone sync (deletes too) tmp/prefix → <workspaceId>/, replaced files → restore-old/<workspaceId>/
   6. ops restore-finish --site S --snapshot-time T --consent-ref R
        tenant changelog as owner → tenant_identity = S's id → TenantAuditLog (runIn S) → OperatorAuditTrail
 ```
@@ -1199,6 +1202,11 @@ The shell does what needs `restic`, `pg_restore` and the S3 client; the `ops` pr
 and the two audit entries (D4). The catalog row is never changed. Any failure names its step, keeps the snapshot files,
 leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says "restored but not recorded"
 (AC-017.5). Runbook `docs/runbooks/restore-workspace.md`. AC-014.4 (the drill into staging) stays Task 24.
+
+A restore never replaces a live database and can be undone (decisions of 22 and 23/12): `<db>_old` (closed to
+connections) and `restore-old/<workspaceId>/` stay until the company's Admin has checked the result, then the Operator
+deletes them by hand. While `<db>_old` exists no restore of that Workspace starts. No stop, not even a kill, leaves
+`<db>` closed or missing.
 
 ### Decisions (06/12)
 

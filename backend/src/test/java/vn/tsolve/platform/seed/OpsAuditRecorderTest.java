@@ -255,7 +255,7 @@ class OpsAuditRecorderTest {
             environment.withProperty("TSOLVE_OPS_ACTOR", actor);
         }
         List<Integer> exits = new ArrayList<>();
-        new OpsRunner(provisioning, trail, environment, exits::add).run(new DefaultApplicationArguments(args));
+        new OpsRunner(provisioning, null, trail, environment, exits::add).run(new DefaultApplicationArguments(args));
         assertThat(exits).as("the runner exits exactly once").hasSize(1);
         return exits.getFirst();
     }

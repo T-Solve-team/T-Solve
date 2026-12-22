@@ -22,8 +22,9 @@ import vn.tsolve.platform.service.WorkspaceProvisioning;
 
 /**
  * The operations runner of the {@code ops} profile (STORY-013): {@code create}, {@code suspend}, {@code reactivate} and
- * {@code resend-invitation} and nothing else. It prints the address or the rule that refused, never a password or an
- * email, and asks for exactly one exit code.
+ * {@code resend-invitation} for {@code workspace.sh}, and the two restore steps of {@code restore-workspace.sh}
+ * (STORY-017), which the usage leaves out: that script is the only way to restore. It prints the address or the rule
+ * that refused, never a password or an email, and asks for exactly one exit code.
  */
 @Component
 @Profile("ops")
@@ -34,11 +35,15 @@ public class OpsRunner implements ApplicationRunner {
     private static final String ADMIN_EMAIL = "--admin-email";
     private static final String GOOGLE_DOMAIN = "--google-domain";
     private static final String COMPANY_NAME = "--company-name";
+    private static final String SNAPSHOT_TIME = "--snapshot-time";
+    private static final String CONSENT_REF = "--consent-ref";
     private static final Map<String, List<String>> OPTIONS = Map.of(
             "create", List.of(SITE, ADMIN_EMAIL, GOOGLE_DOMAIN, COMPANY_NAME),
             "suspend", List.of(SITE),
             "reactivate", List.of(SITE),
-            "resend-invitation", List.of(SITE));
+            "resend-invitation", List.of(SITE),
+            "restore-preflight", List.of(SITE),
+            "restore-finish", List.of(SITE, SNAPSHOT_TIME, CONSENT_REF));
     private static final String USAGE = "Usage: create --site <name> --admin-email <email> --google-domain <domain> "
             + "--company-name <name> | suspend --site <name> | reactivate --site <name> "
             + "| resend-invitation --site <name>";
@@ -46,6 +51,7 @@ public class OpsRunner implements ApplicationRunner {
     private static final int EXIT_USAGE = 2;
 
     private final WorkspaceProvisioning provisioning;
+    private final RestoreOpsCommands restore;
     private final OpsAuditRecorder audit;
     private final Environment environment;
     private final IntConsumer exit;
@@ -53,14 +59,26 @@ public class OpsRunner implements ApplicationRunner {
     @Autowired
     public OpsRunner(
             WorkspaceProvisioning provisioning,
+            RestoreOpsCommands restore,
             OperatorAuditTrail trail,
             Environment environment,
             ConfigurableApplicationContext context) {
-        this(provisioning, trail, environment, code -> System.exit(SpringApplication.exit(context, () -> code)));
+        this(
+                provisioning,
+                restore,
+                trail,
+                environment,
+                code -> System.exit(SpringApplication.exit(context, () -> code)));
     }
 
-    OpsRunner(WorkspaceProvisioning provisioning, OperatorAuditTrail trail, Environment environment, IntConsumer exit) {
+    OpsRunner(
+            WorkspaceProvisioning provisioning,
+            RestoreOpsCommands restore,
+            OperatorAuditTrail trail,
+            Environment environment,
+            IntConsumer exit) {
         this.provisioning = provisioning;
+        this.restore = restore;
         this.audit = new OpsAuditRecorder(trail);
         this.environment = environment;
         this.exit = exit;
@@ -110,11 +128,32 @@ public class OpsRunner implements ApplicationRunner {
                     provisioning.resendFirstAdminInvitation(options.get(SITE));
                     LOG.info("Invitation queued.");
                 }
+                case "restore-preflight" -> {
+                    var target = restore.preflight(options.get(SITE));
+                    // The script reads this line.
+                    LOG.info("RESTORE_TARGET {} {} {}", target.workspaceId(), target.dbName(), target.dbUser());
+                    return 0; // nothing happened yet: restore-finish records the restore
+                }
+                case "restore-finish" -> {
+                    restore.finish(
+                            options.get(SITE),
+                            options.get(SNAPSHOT_TIME),
+                            options.get(CONSENT_REF),
+                            "ops-script:" + user);
+                    LOG.info("Workspace restored. It is still Suspended.");
+                }
                 default -> throw new IllegalStateException("unhandled command");
             }
         } catch (WorkspaceRuleException refusal) {
             LOG.error("Refused: {}{}", refusal.getRule(), undoNote(refusal, ""));
             result = "REFUSED: " + refusal.getRule();
+            code = EXIT_FAILED;
+        } catch (RestoreOpsCommands.RestoreFailedException failure) {
+            LOG.error(
+                    "{} ({})",
+                    failure.getMessage(),
+                    failure.getCause().getClass().getSimpleName());
+            result = "FAILED: " + command;
             code = EXIT_FAILED;
         } catch (WorkspaceCreationFailedException failure) {
             LOG.error(
