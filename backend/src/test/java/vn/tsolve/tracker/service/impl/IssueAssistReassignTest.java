@@ -20,9 +20,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -141,31 +145,25 @@ class IssueAssistReassignTest {
         verifyNoInteractions(notifier);
     }
 
-    @Test
-    void refusesWhenCallerIsNotProjectManagerOfIssueProject_E74_AC_021_4() {
-        givenIssueRow(ISSUE_KEY, SUMMARY, OLD_RESOLVER);
-        given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(OTHER_PM_ID));
-
-        assertThatThrownBy(() -> service().reassign(ISSUE_KEY, PM_ID, NEW_RESOLVER))
-                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
-                    assertThat(e.getFailure()).isEqualTo(Failure.REFUSED);
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(e.getCode()).isEqualTo("MSG08");
-                    assertThat(e.getIssueKey()).isEqualTo(ISSUE_KEY);
-                    assertThat(e.getCause()).isNull();
-                });
-
-        verify(ports, never()).resolvers(any());
-        verifyNoInteractions(serviceAccount, jira, recorder, notifier);
+    static Stream<Arguments> refusedReassignments() {
+        return Stream.of(
+                // caller is not a Project Manager of the issue's project
+                Arguments.of(Set.of(OTHER_PM_ID), null, NEW_RESOLVER),
+                Arguments.of(null, null, NEW_RESOLVER),
+                // target is not a Resolver of the issue's project
+                Arguments.of(Set.of(PM_ID), Set.of(OLD_RESOLVER), NON_RESOLVER),
+                Arguments.of(Set.of(PM_ID), null, NEW_RESOLVER));
     }
 
-    @Test
-    void refusesWhenTargetIsNotResolverOfIssueProject_E74_AC_021_4() {
+    @ParameterizedTest
+    @MethodSource("refusedReassignments")
+    void refusesWhenCallerIsNotProjectManagerOrTargetIsNotResolverOfIssueProject_E74_AC_021_4(
+            Set<UUID> managers, Set<UUID> resolvers, UUID target) {
         givenIssueRow(ISSUE_KEY, SUMMARY, OLD_RESOLVER);
-        given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
-        given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(OLD_RESOLVER));
+        given(ports.projectManagers(PROJECT_ID)).willReturn(managers);
+        lenient().when(ports.resolvers(PROJECT_ID)).thenReturn(resolvers);
 
-        assertThatThrownBy(() -> service().reassign(ISSUE_KEY, PM_ID, NON_RESOLVER))
+        assertThatThrownBy(() -> service().reassign(ISSUE_KEY, PM_ID, target))
                 .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
                     assertThat(e.getFailure()).isEqualTo(Failure.REFUSED);
                     assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -223,13 +221,17 @@ class IssueAssistReassignTest {
         verify(notifier, never()).handedOver(any(), any(), any(), any());
     }
 
-    @Test
-    void keepsResolverRecordsActionFailedAndTellsManagersWhenTargetHasNoJiraAccount_AC_021_5() {
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            nullValues = "NULL",
+            value = {"NULL", "' '"})
+    void keepsResolverRecordsActionFailedAndTellsManagersWhenTargetHasNoJiraAccount_AC_021_5(String jiraAccountId) {
         givenIssueRow(ISSUE_KEY, SUMMARY, OLD_RESOLVER);
         given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
         given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(NEW_RESOLVER));
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
-        given(ports.jiraAccountId(NEW_RESOLVER)).willReturn(Optional.empty());
+        given(ports.jiraAccountId(NEW_RESOLVER)).willReturn(Optional.ofNullable(jiraAccountId));
 
         service().reassign(ISSUE_KEY, PM_ID, NEW_RESOLVER);
 
@@ -324,19 +326,28 @@ class IssueAssistReassignTest {
         verifyNoInteractions(serviceAccount, jira, ports, recorder, notifier);
     }
 
-    @Test
-    void fallsBackToIssueKeyForNoticeTitleWhenSummaryIsBlank_AC_021_5() {
-        givenIssueRow(ISSUE_KEY, "   ", OLD_RESOLVER);
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            nullValues = "NULL",
+            value = {
+                "'   ' | ITSUP-12 | ITSUP-12 | ITSUP",
+                "NULL  | ITSUP-12 | ITSUP-12 | ITSUP",
+                "Printer jam | NODASH | Printer jam | NULL"
+            })
+    void fallsBackToIssueKeyForNoticeTitleAndNoProjectWhenSummaryIsBlankOrKeyHasNoDash_AC_021_5(
+            String summary, String issueKey, String title, String project) {
+        givenIssueRow(issueKey, summary, OLD_RESOLVER);
         given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
         given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(NEW_RESOLVER));
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(ports.jiraAccountId(NEW_RESOLVER)).willReturn(Optional.empty());
 
-        service().reassign(ISSUE_KEY, PM_ID, NEW_RESOLVER);
+        service().reassign(issueKey, PM_ID, NEW_RESOLVER);
 
         verify(notifier)
                 .actionFailed(
-                        new IssueNotice(ISSUE_KEY, ISSUE_KEY, "ITSUP"),
+                        new IssueNotice(issueKey, title, project),
                         Set.of(PM_ID),
                         IssueAssistReasons.text("RESOLVER_NOT_LINKED"),
                         null);
@@ -344,6 +355,13 @@ class IssueAssistReassignTest {
 
     @Test
     void rejectsMissingArgumentsWithoutTouchingRepositoryOrJira_AC_021_3() {
+        assertThatThrownBy(() -> service().reassign(null, PM_ID, NEW_RESOLVER))
+                .isInstanceOf(IllegalArgumentException.class);
+        // The public constructor (the one Spring uses) applies the same checks.
+        assertThatThrownBy(() -> new IssueAssistActionsImpl(
+                                suggestionResultRepository, serviceAccount, jira, ports, recorder, notifier)
+                        .reassign(ISSUE_KEY, null, NEW_RESOLVER))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service().reassign("   ", PM_ID, NEW_RESOLVER))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service().reassign(ISSUE_KEY, null, NEW_RESOLVER))
