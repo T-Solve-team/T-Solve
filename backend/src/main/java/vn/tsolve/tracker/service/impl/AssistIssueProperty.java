@@ -66,7 +66,7 @@ class AssistIssueProperty {
     }
 
     private static Optional<Instant> parseInstant(JsonNode node) {
-        if (node == null || !node.isTextual()) {
+        if (!node.isTextual()) {
             return Optional.empty();
         }
         String text = node.asText().trim();

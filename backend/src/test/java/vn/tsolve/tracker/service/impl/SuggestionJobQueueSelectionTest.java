@@ -3,7 +3,8 @@ package vn.tsolve.tracker.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import vn.tsolve.tracker.service.SuggestionJobQueue;
 import vn.tsolve.tracker.service.SuggestionJobService;
@@ -25,37 +26,25 @@ class SuggestionJobQueueSelectionTest {
             .withUserConfiguration(
                     InProcessSuggestionJobQueue.class, WorkerSuggestionJobQueue.class, WebSuggestionJobQueue.class);
 
-    @Test
-    void runsInProcessWhenTheWorkerIsNotConfigured_AC_011_9() {
-        runner.run(context ->
-                assertThat(context.getBean(SuggestionJobQueue.class)).isInstanceOf(InProcessSuggestionJobQueue.class));
-    }
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            nullValues = "NONE",
+            value = {
+                "NONE | NONE | InProcessSuggestionJobQueue",
+                "tsolve.worker.enabled=false | NONE | InProcessSuggestionJobQueue",
+                "tsolve.worker.enabled=true | NONE | WorkerSuggestionJobQueue",
+                "tsolve.worker.web-jobs-enabled=true | NONE | WebSuggestionJobQueue",
+                "tsolve.worker.web-jobs-enabled=true | tsolve.worker.enabled=true | WorkerSuggestionJobQueue"
+            })
+    void selectsTheQueueFromTheWorkerSettings_AC_011_1_AC_011_9_AC_011_10_BUG_342(
+            String first, String second, String expected) {
+        String[] properties = java.util.stream.Stream.of(first, second)
+                .filter(java.util.Objects::nonNull)
+                .toArray(String[]::new);
 
-    @Test
-    void runsInProcessWhenTheWorkerIsDisabled_AC_011_9() {
-        runner.withPropertyValues("tsolve.worker.enabled=false")
-                .run(context -> assertThat(context.getBean(SuggestionJobQueue.class))
-                        .isInstanceOf(InProcessSuggestionJobQueue.class));
-    }
-
-    @Test
-    void usesTheWorkerWhenItIsEnabled_AC_011_1() {
-        runner.withPropertyValues("tsolve.worker.enabled=true")
-                .run(context -> assertThat(context.getBean(SuggestionJobQueue.class))
-                        .isInstanceOf(WorkerSuggestionJobQueue.class));
-    }
-
-    @Test
-    void queuesForTheWorkerProcessWhenWebJobsAreEnabled_AC_011_10_BUG_342() {
-        runner.withPropertyValues("tsolve.worker.web-jobs-enabled=true")
-                .run(context -> assertThat(context.getBean(SuggestionJobQueue.class))
-                        .isInstanceOf(WebSuggestionJobQueue.class));
-    }
-
-    @Test
-    void usesTheWorkerWhenBothAreEnabled_AC_011_1_BUG_342() {
-        runner.withPropertyValues("tsolve.worker.web-jobs-enabled=true", "tsolve.worker.enabled=true")
-                .run(context -> assertThat(context.getBean(SuggestionJobQueue.class))
-                        .isInstanceOf(WorkerSuggestionJobQueue.class));
+        runner.withPropertyValues(properties).run(context -> assertThat(
+                        context.getBean(SuggestionJobQueue.class).getClass().getSimpleName())
+                .isEqualTo(expected));
     }
 }
