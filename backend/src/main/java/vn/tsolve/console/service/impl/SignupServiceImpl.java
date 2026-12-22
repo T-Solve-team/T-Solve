@@ -80,6 +80,8 @@ public class SignupServiceImpl implements SignupService {
         if (signups.hasProvisioning(email)) throw SignupProblem.provisioning();
         // Replace first: this address's own PENDING holds nothing, and a refusal below rolls the replace back.
         signups.replacePending(email);
+        // Again: an approve that claimed the row since the check above left nothing to replace (AC-002.12).
+        if (signups.hasProvisioning(email)) throw SignupProblem.provisioning();
         if (catalog.findBySiteName(site).isPresent() || signups.holdsSiteName(site)) throw taken("siteName", "MSG125");
         if (signups.holdsDomain(domain)
                 || catalog.findAll().stream().anyMatch(w -> domain.equalsIgnoreCase(w.googleDomain()))) {

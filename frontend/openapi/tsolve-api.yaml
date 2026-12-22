@@ -1154,8 +1154,11 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/SignupRejectRequest' }
       responses:
-        '204':
-          description: Rejected; the company is emailed (AC-003.3).
+        '200':
+          description: Rejected, with the outcome of queueing the email (AC-003.3, AC-003.4).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupRejected' }
         '400':
           description: >
             fieldErrors on reason: MSG01, or params.reason REASON_TOO_LONG over 500 characters (AC-005.2).
@@ -5720,6 +5723,11 @@ components:
       properties:
         reason: { type: string, maxLength: 500 }
         version: { type: integer }
+    SignupRejected:
+      type: object
+      required: [emailQueued]
+      properties:
+        emailQueued: { type: boolean }
     WorkspaceActionRequest:
       type: object
       description: >

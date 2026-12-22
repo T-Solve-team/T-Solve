@@ -1,16 +1,125 @@
 package vn.tsolve.console.repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import vn.tsolve.console.dto.SignupReview;
 
-/** Reads {@code workspace_signup} over the catalog's {@code registryJdbcClient}. */
+/** Sign-ups on the catalog's {@code registryJdbcClient}. */
 public class WorkspaceSignupRepository {
 
     private final JdbcClient jdbc;
 
     public WorkspaceSignupRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public Page<SignupReview> list(boolean history, Pageable page) {
+        String where = history
+                ? " WHERE status IN ('APPROVED', 'REJECTED')"
+                : " WHERE status IN ('PENDING_APPROVAL', 'PROVISIONING')";
+        String order = history
+                ? " ORDER BY submitted_at DESC, workspace_signup_id DESC"
+                : " ORDER BY submitted_at, workspace_signup_id";
+        long total = jdbc.sql("SELECT count(*) FROM workspace_signup" + where)
+                .query(Long.class)
+                .single();
+        var rows = jdbc.sql("SELECT * FROM workspace_signup" + where + order + " LIMIT ? OFFSET ?")
+                .params(page.getPageSize(), page.getOffset())
+                .query(WorkspaceSignupRepository::review)
+                .list();
+        return new PageImpl<>(rows, page, total);
+    }
+
+    public List<SignupReview> timedOut(Instant before) {
+        return jdbc.sql("""
+                SELECT * FROM workspace_signup WHERE status='PROVISIONING' AND acted_at < ?
+                ORDER BY acted_at, workspace_signup_id
+                """)
+                .param(Timestamp.from(before))
+                .query(WorkspaceSignupRepository::review)
+                .list();
+    }
+
+    public Optional<SignupReview> claim(UUID id, int version, String actor, Instant at) {
+        return jdbc.sql("""
+                UPDATE workspace_signup SET status='PROVISIONING', version=version+1, acted_by=?, acted_at=?
+                WHERE workspace_signup_id=? AND version=? AND status='PENDING_APPROVAL'
+                RETURNING *
+                """)
+                .params(actor, Timestamp.from(at), id, version)
+                .query(WorkspaceSignupRepository::review)
+                .optional();
+    }
+
+    public Optional<SignupReview> reject(UUID id, int version, String reason, String actor, Instant at) {
+        return jdbc.sql("""
+                UPDATE workspace_signup SET status='REJECTED', version=version+1, reject_reason=?, acted_by=?, acted_at=?
+                WHERE workspace_signup_id=? AND version=? AND status='PENDING_APPROVAL'
+                RETURNING *
+                """)
+                .params(reason, actor, Timestamp.from(at), id, version)
+                .query(WorkspaceSignupRepository::review)
+                .optional();
+    }
+
+    /** Only a returning create can supersede a timeout that restored this exact claim. */
+    public boolean approve(UUID id, int version, UUID workspaceId, boolean allowRestored) {
+        return jdbc.sql("""
+                UPDATE workspace_signup SET status='APPROVED', version=version+1, workspace_id=?, failure_step=NULL
+                WHERE workspace_signup_id=? AND ((status='PROVISIONING' AND version=?)
+                    OR (? AND status='PENDING_APPROVAL' AND version=?))
+                """)
+                        .params(workspaceId, id, version, allowRestored, version + 1)
+                        .update()
+                == 1;
+    }
+
+    public boolean restore(UUID id, int version, String step) {
+        return jdbc.sql("""
+                UPDATE workspace_signup SET status='PENDING_APPROVAL', version=version+1, failure_step=?
+                WHERE workspace_signup_id=? AND version=? AND status='PROVISIONING'
+                """).params(step, id, version).update() == 1;
+    }
+
+    public record Decision(String status, String actor, Instant at, UUID workspaceId) {}
+
+    public Optional<Decision> decision(UUID id) {
+        return jdbc.sql("""
+                SELECT status, coalesce(acted_by,'Unknown operator'), coalesce(acted_at,submitted_at), workspace_id
+                FROM workspace_signup WHERE workspace_signup_id=?
+                """)
+                .param(id)
+                .query((rs, n) -> new Decision(
+                        rs.getString(1), rs.getString(2), rs.getTimestamp(3).toInstant(), rs.getObject(4, UUID.class)))
+                .optional();
+    }
+
+    private static SignupReview review(ResultSet rs, int row) throws SQLException {
+        String status = rs.getString("status");
+        boolean pending = "PENDING_APPROVAL".equals(status);
+        Timestamp actedAt = pending ? null : rs.getTimestamp("acted_at");
+        return new SignupReview(
+                rs.getObject("workspace_signup_id", UUID.class),
+                rs.getString("company_name"),
+                rs.getString("site_name"),
+                rs.getString("google_domain"),
+                rs.getString("email"),
+                rs.getTimestamp("submitted_at").toInstant(),
+                status,
+                rs.getInt("version"),
+                rs.getBoolean("mx_not_google"),
+                pending ? null : rs.getString("acted_by"),
+                actedAt == null ? null : actedAt.toInstant(),
+                rs.getString("reject_reason"));
     }
 
     public long countByStatus(String status) {

@@ -692,7 +692,7 @@
         "signup-submit": "passing",
         "signup-emails": "evaluating",
         "signup-screens": "evaluating",
-        "signup-review-api": "pending",
+        "signup-review-api": "in-progress",
         "signup-review-screen": "evaluating",
         "operator-audit-trail": "in-progress",
         "landing-page": "evaluating",

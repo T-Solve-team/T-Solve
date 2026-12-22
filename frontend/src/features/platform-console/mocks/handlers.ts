@@ -5,6 +5,7 @@ import type {
   OperatorAuditEntryPage,
   SignupApproved,
   SignupApproveRequest,
+  SignupRejected,
   SignupRejectRequest,
   SignupReview,
   SignupReviewPage,
@@ -187,7 +188,7 @@ export const handlers: HttpHandler[] = [
         actedAt: new Date().toISOString(),
         rejectReason: reason,
       });
-      return new HttpResponse(null, { status: 204 });
+      return HttpResponse.json<SignupRejected>({ emailQueued: true });
     },
   ),
   http.get('*/api/v1/console/audit', async ({ request }) => {
