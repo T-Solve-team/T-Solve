@@ -55,9 +55,8 @@ class IssueAssistPortsTest {
     private ProjectRoles projectRoles;
 
     @Test
-    void
-            everyPortDefaultsSafelyWhenItsBeanIsAbsent_AC_018_3_AC_021_2_AC_021_5_AC_020_2_AC_021_7_AC_018_7_AC_018_6_AC_022_7(
-                    CapturedOutput output) {
+    void everyPortDefaultsSafelyWhenItsBeanIsAbsent_AC_018_3_AC_021_2_AC_021_5_AC_020_2_AC_021_7_AC_018_7_AC_018_6(
+            CapturedOutput output) {
         given(projectRoles.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_A, RESOLVER_B));
         given(projectRoles.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
         IssueAssistPorts ports = ports(new StaticListableBeanFactory());
@@ -78,7 +77,7 @@ class IssueAssistPortsTest {
     }
 
     @Test
-    void everyPortDelegatesToItsBeanWhenPresent_AC_018_3_AC_021_1_AC_021_2_AC_020_2_AC_018_7_AC_018_6() {
+    void everyPortDelegatesToItsBeanWhenPresent_AC_018_3_AC_021_1_AC_021_2_AC_020_2_AC_018_7_AC_018_6_AC_022_7() {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("autoCloseSettings", autoCloseSettings);
         beans.addBean("projectResolvers", projectResolvers);

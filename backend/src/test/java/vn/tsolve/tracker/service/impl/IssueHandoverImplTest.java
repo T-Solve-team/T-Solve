@@ -23,10 +23,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -560,32 +563,53 @@ class IssueHandoverImplTest {
     }
 
     @Test
-    void rejectsAnUnknownIssueAndABlankKeyOrBadCauseWithoutCallingJira_AC_021_1() {
+    void rejectsAnUnknownIssueWithoutCallingJira_AC_021_1() {
         given(suggestionResultRepository.findByJiraIssueKey("ITSUP-404")).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().handOver("ITSUP-404", IssueOutcome.HANDED_TO_PERSON, "NEED_PERSON"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("ITSUP-404");
         verifyNoInteractions(serviceAccount, jira, jiraAccountLinks, ports, recorder, notifier);
+    }
 
-        // The key and the cause are checked before the row is read: none of these reaches the repository again.
-        for (String key : new String[] {null, "  "}) {
-            assertThatThrownBy(() -> service().handOver(key, IssueOutcome.HANDED_TO_PERSON, "NEED_PERSON"))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-        for (String cause : new String[] {null, "  ", "A".repeat(81), "need_person"}) {
-            assertThatThrownBy(() -> service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, cause))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageNotContaining(cause == null || cause.isBlank() ? "\u0000" : cause);
-        }
-        // The public constructor (the one Spring uses) applies the same checks.
+    static Stream<Arguments> badKeysAndCauses() {
+        String tooLong = "A".repeat(81);
+        return Stream.of(
+                Arguments.of("null key", null, "NEED_PERSON", "Issue key is required"),
+                Arguments.of("blank key", "  ", "NEED_PERSON", "Issue key is required"),
+                Arguments.of("null cause", ISSUE_KEY, null, "Hand-over cause is required"),
+                Arguments.of("blank cause", ISSUE_KEY, "  ", "Hand-over cause is required"),
+                Arguments.of("cause over 80 characters", ISSUE_KEY, tooLong, "at most 80 characters"),
+                Arguments.of("lower-case cause", ISSUE_KEY, "need_person", "must match [A-Z_]+"));
+    }
+
+    // The key and the cause are checked before the row is read, so nothing is read or called.
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("badKeysAndCauses")
+    void rejectsABlankKeyOrABadCauseWithoutReadingOrCallingAnything_AC_021_1(
+            String caseName, String key, String cause, String message) {
+        assertThatThrownBy(() -> service().handOver(key, IssueOutcome.HANDED_TO_PERSON, cause))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(message)
+                .satisfies(e -> {
+                    if (cause != null && !cause.isBlank()) {
+                        assertThat(e.getMessage()).doesNotContain(cause);
+                    }
+                });
+
+        verifyNoInteractions(
+                suggestionResultRepository, serviceAccount, jira, jiraAccountLinks, ports, recorder, notifier);
+    }
+
+    // The public constructor (the one Spring uses) applies the same checks.
+    @Test
+    void theSpringConstructorAppliesTheSameChecks_AC_021_1() {
         IssueHandoverImpl wired = new IssueHandoverImpl(
                 suggestionResultRepository, serviceAccount, jira, jiraAccountLinks, ports, recorder, notifier);
-        assertThatThrownBy(() -> wired.handOver(null, IssueOutcome.HANDED_TO_PERSON, "NEED_PERSON"))
-                .isInstanceOf(IllegalArgumentException.class);
 
-        verify(suggestionResultRepository, times(1)).findByJiraIssueKey(any());
-        verifyNoInteractions(serviceAccount, jira, jiraAccountLinks, ports, recorder, notifier);
+        assertThatThrownBy(() -> wired.handOver(null, IssueOutcome.HANDED_TO_PERSON, "NEED_PERSON"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Issue key is required");
     }
 
     @Test

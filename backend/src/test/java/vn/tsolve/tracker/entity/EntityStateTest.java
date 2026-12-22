@@ -14,7 +14,7 @@ class EntityStateTest {
     private static final Instant NOW = Instant.parse("2026-12-14T02:00:00Z");
 
     @Test
-    void suggestionResultKnowsWhenItHasASuggestionOrACommentAndATokenWhenItIsUnused_AC_011_4_AC_012_4_TR3() {
+    void suggestionResultKnowsWhenItHasASuggestionOrACommentAndATokenWhenItIsUnused_TR3() {
         SuggestionResult result = new SuggestionResult(UUID.randomUUID(), "ITSUP-1", "Summary", "Description", NOW);
         assertThat(result.hasSuggestion()).isFalse();
         assertThat(result.hasComment()).isFalse();

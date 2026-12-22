@@ -122,26 +122,27 @@ class IssueAssistDuplicateDismissTest {
         verifyNoInteractions(automaticCommentPoster, serviceAccount, jira, notifier);
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"RESTRICTED_SOURCE", "BELOW_THRESHOLD", "ASKED_BEFORE", "ASSIST_OFF", "-NO-SOLUTION-"})
+    static Stream<Arguments> ineligibleRows() {
+        return Stream.of(
+                Arguments.of("no complex reason", null, SUGGESTED_SOLUTION),
+                Arguments.of("restricted source", "RESTRICTED_SOURCE", SUGGESTED_SOLUTION),
+                Arguments.of("below threshold", "BELOW_THRESHOLD", SUGGESTED_SOLUTION),
+                Arguments.of("asked before", "ASKED_BEFORE", SUGGESTED_SOLUTION),
+                Arguments.of("assist off", "ASSIST_OFF", SUGGESTED_SOLUTION),
+                Arguments.of("no suggested solution", "POSSIBLE_DUPLICATE", null),
+                Arguments.of("empty suggested solution", "POSSIBLE_DUPLICATE", ""),
+                Arguments.of("blank suggested solution", "POSSIBLE_DUPLICATE", "   "));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("ineligibleRows")
     void recordsDismissedWithoutCallingPosterWhenReasonIsIneligibleOrSuggestedSolutionMissing_E83_AC_020_2(
-            String complexReason) {
-        boolean noSolution = "-NO-SOLUTION-".equals(complexReason);
-        String[] solutions = noSolution ? new String[] {null, "", "   "} : new String[] {SUGGESTED_SOLUTION};
-        for (String suggestedSolution : solutions) {
-            givenIssueRow(
-                    ISSUE_KEY,
-                    SUMMARY,
-                    null,
-                    noSolution ? "POSSIBLE_DUPLICATE" : complexReason,
-                    suggestedSolution,
-                    false);
+            String caseName, String complexReason, String suggestedSolution) {
+        givenIssueRow(ISSUE_KEY, SUMMARY, null, complexReason, suggestedSolution, false);
 
-            serviceWithPoster().dismissDuplicate(ISSUE_KEY);
-        }
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
 
-        verify(recorder, times(solutions.length)).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
         verifyNoInteractions(automaticCommentPoster, serviceAccount, jira, notifier);
     }
 

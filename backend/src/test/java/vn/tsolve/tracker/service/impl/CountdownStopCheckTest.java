@@ -33,7 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
@@ -273,50 +272,120 @@ class CountdownStopCheckTest {
         verifyNoInteractions(reminderStep, closeStep);
     }
 
+    /** What Jira and the ports answer for one stop reason, and which collaborators the check must leave alone. */
+    record StopCase(
+            String reason,
+            TrackerIssueState issue,
+            List<TrackerCommentMeta> comments,
+            List<TrackerAssigneeChange> changes,
+            boolean personAssigned,
+            boolean resolverCommented,
+            boolean jiraUntouched,
+            boolean portsUntouched) {
+
+        @Override
+        public String toString() {
+            return reason + " / " + issue.priorityName();
+        }
+    }
+
+    private static TrackerIssueState issueWith(String category, String priority, String assignee) {
+        return new TrackerIssueState(category, priority, assignee, REPORTER_JIRA_ID, "ITSUP", "software");
+    }
+
+    static Stream<StopCase> stopCases() {
+        List<TrackerCommentMeta> none = List.of();
+        List<TrackerAssigneeChange> noChange = List.of();
+        return Stream.of(
+                new StopCase(
+                        "PRIORITY_URGENT",
+                        issueWith("indeterminate", "High", null),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "PRIORITY_URGENT",
+                        issueWith("indeterminate", "Highest", null),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "PRIORITY_URGENT",
+                        issueWith("indeterminate", "high", null),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "PRIORITY_URGENT",
+                        issueWith("indeterminate", "HIGHEST", null),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "RESOLVER_ASSIGNED",
+                        issueWith("indeterminate", "Medium", null),
+                        none,
+                        List.of(new TrackerAssigneeChange(PERSON_JIRA_ID, AFTER_COMMENT)),
+                        true,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "RESOLVER_COMMENTED",
+                        issueWith("indeterminate", "Medium", null),
+                        List.of(new TrackerCommentMeta(RESOLVER_JIRA_ID, AFTER_COMMENT)),
+                        noChange,
+                        false,
+                        true,
+                        false,
+                        false),
+                new StopCase(
+                        "ISSUE_NOT_OPEN",
+                        issueWith("done", "Highest", PERSON_JIRA_ID),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        true,
+                        true));
+    }
+
     @ParameterizedTest
-    @CsvSource({
-        "PRIORITY_URGENT, High",
-        "PRIORITY_URGENT, Highest",
-        "PRIORITY_URGENT, high",
-        "PRIORITY_URGENT, HIGHEST",
-        "RESOLVER_ASSIGNED, Medium",
-        "RESOLVER_COMMENTED, Medium",
-        "ISSUE_NOT_OPEN, Highest"
-    })
+    @MethodSource("stopCases")
     void
             stopsCountdownWithTheReasonWhenTheIssueIsDoneUrgentAssignedByAPersonOrCommentedByAResolver_AC_018_5_row_96_row_97(
-                    String reason, String priority) {
+                    StopCase stop) {
         SuggestionResult row = countdownRow("REMINDER_DUE");
-        TrackerIssueState issue = new TrackerIssueState(
-                "ISSUE_NOT_OPEN".equals(reason) ? "done" : "indeterminate",
-                priority,
-                "ISSUE_NOT_OPEN".equals(reason) ? PERSON_JIRA_ID : null,
-                REPORTER_JIRA_ID,
-                "ITSUP",
-                "software");
-        if (!"ISSUE_NOT_OPEN".equals(reason)) {
+        if (!stop.jiraUntouched()) {
             given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
-                    .willReturn(
-                            "RESOLVER_COMMENTED".equals(reason)
-                                    ? List.of(new TrackerCommentMeta(RESOLVER_JIRA_ID, AFTER_COMMENT))
-                                    : List.of());
+                    .willReturn(stop.comments());
             given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
-                    .willReturn(
-                            "RESOLVER_ASSIGNED".equals(reason)
-                                    ? List.of(new TrackerAssigneeChange(PERSON_JIRA_ID, AFTER_COMMENT))
-                                    : List.of());
+                    .willReturn(stop.changes());
         }
-        if ("RESOLVER_ASSIGNED".equals(reason)) {
+        if (stop.personAssigned()) {
             given(jira.selfAccountId(JIRA_ACCOUNT)).willReturn(BOT_JIRA_ID);
         }
-        if ("RESOLVER_COMMENTED".equals(reason)) {
+        if (stop.resolverCommented()) {
             given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_ID));
             given(jiraAccountLinks.linkedAccountIds(Set.of(RESOLVER_JIRA_ID)))
                     .willReturn(Map.of(RESOLVER_JIRA_ID, RESOLVER_ID));
         }
         given(suggestionResultRepository.stopRunningCountdown(SUGGESTION_ID)).willReturn(1);
+        String reason = stop.reason();
 
-        boolean stopped = stopCheck().check(row, issue, JIRA_ACCOUNT, NOW);
+        boolean stopped = stopCheck().check(row, stop.issue(), JIRA_ACCOUNT, NOW);
 
         assertThat(stopped).isTrue();
         verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
@@ -336,8 +405,11 @@ class CountdownStopCheckTest {
                                 null,
                                 "countdown-stopped:" + reason)));
         verifyNoInteractions(handover);
-        if ("ISSUE_NOT_OPEN".equals(reason)) {
-            verifyNoInteractions(jira, ports, jiraAccountLinks);
+        if (stop.jiraUntouched()) {
+            verifyNoInteractions(jira);
+        }
+        if (stop.portsUntouched()) {
+            verifyNoInteractions(ports, jiraAccountLinks);
         }
     }
 
