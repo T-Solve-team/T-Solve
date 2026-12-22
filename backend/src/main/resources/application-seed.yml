@@ -1,0 +1,9 @@
+spring:
+  main:
+    web-application-type: none
+  liquibase:
+    enabled: false  # Provisioning migrates each new database.
+tsolve:
+  worker:
+    web-jobs-enabled: true
+    enabled: false

@@ -9,8 +9,8 @@ import org.springframework.util.StringUtils;
 
 /**
  * Which implementation of {@link WorkspaceSignInProvisioner} is wired (AC-001.60): the Keycloak adapter in
- * {@code ops} or {@code console} with the three values set, the no-op bean otherwise. Kept apart from both implementations,
- * so the port does not depend on its adapter.
+ * {@code ops}, {@code console} or {@code seed} with the three values set, the no-op bean otherwise.
+ * Kept apart from both implementations so the port does not depend on its adapter.
  */
 public final class ProvisioningWiring {
 
@@ -35,7 +35,7 @@ public final class ProvisioningWiring {
     }
 
     private static boolean isConfigured(Environment env) {
-        return env.acceptsProfiles(Profiles.of("ops", "console"))
+        return env.acceptsProfiles(Profiles.of("ops", "console", "seed"))
                 && StringUtils.hasText(env.getProperty(PREFIX + ".admin-client-secret"))
                 && StringUtils.hasText(env.getProperty(PREFIX + ".google-client-id"))
                 && StringUtils.hasText(env.getProperty(PREFIX + ".google-client-secret"));

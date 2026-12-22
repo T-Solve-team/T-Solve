@@ -10,11 +10,11 @@ import vn.tsolve.platform.service.InvitationJobQueue;
 import vn.tsolve.platform.service.OperatorAuditTrail;
 
 /**
- * Platform checks both provisioning ports for ops and Console (AC-013.15). Only ops requires the Operator Audit
+ * Platform checks both provisioning ports for ops, seed and Console (AC-013.15). Only ops requires the Operator Audit
  * port at startup (AC-013.31).
  */
 @Configuration(proxyBeanMethods = false)
-@Profile({"ops", "console"})
+@Profile({"ops", "console", "seed"})
 public class ProvisioningPortsCheck {
 
     @Bean

@@ -16,7 +16,7 @@ import org.springframework.util.StringUtils;
  */
 @Component
 @ConditionalOnExpression("!'${tsolve.registry.url:}'.isBlank()")
-@Profile("!dev & !worker & !ops")
+@Profile("!dev & !worker & !ops & !seed")
 @DependsOn("registryLiquibase")
 public class TenantStartupMigrator {
 
