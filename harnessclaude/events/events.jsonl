@@ -3857,3 +3857,5 @@
 {"ts":"2026-12-22T18:32:39.657Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":null,"to":"pending"}
 {"ts":"2026-12-22T19:03:12.251Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":"pending","to":"in-progress"}
 {"ts":"2026-12-22T19:31:18.869Z","type":"feature-status","module":"tracker","feature":"jira-done-events","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T19:51:14.893Z","type":"quick-opened","what":"BUG-556: keep triage closed when a late reopen follow-up finds the Issue Done in Jira","files":["backend/src/main/java/vn/tsolve/tracker/service/impl/IssueStatusChangesImpl.java","backend/src/test/java/vn/tsolve/tracker/service/impl/IssueStatusChangesImplTest.java"]}
+{"ts":"2026-12-22T19:55:19.985Z","type":"quick-closed","what":"BUG-556: keep triage closed when a late reopen follow-up finds the Issue Done in Jira","files":["backend/src/main/java/vn/tsolve/tracker/service/impl/IssueStatusChangesImpl.java","backend/src/test/java/vn/tsolve/tracker/service/impl/IssueStatusChangesImplTest.java"]}
