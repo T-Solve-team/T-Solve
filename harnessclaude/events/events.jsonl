@@ -3843,3 +3843,5 @@
 {"ts":"2026-12-22T12:10:19.444Z","type":"feature-status","module":"platform","feature":"monitoring","from":"pending","to":"in-progress"}
 {"ts":"2026-12-22T12:10:19.571Z","type":"feature-status","module":"platform","feature":"monitoring","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-22T16:09:53.902Z","type":"feature-status","module":"platform","feature":"local-compose","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T18:32:18.371Z","type":"spec-approved","module":"platform-console","specHash":"12b7860c3278c5a1210ad76936a89f25af54145b64c81dc6c2ca57a092f15334"}
+{"ts":"2026-12-22T18:32:39.657Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":null,"to":"pending"}
