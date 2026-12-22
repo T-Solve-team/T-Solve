@@ -146,7 +146,8 @@ final class TestBrowser {
         try {
             response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
-            throw new IllegalStateException("Request to " + target + " failed", e);
+            // The logout query contains the ID token hint.
+            throw new IllegalStateException("Request to " + target.getPath() + " failed", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
