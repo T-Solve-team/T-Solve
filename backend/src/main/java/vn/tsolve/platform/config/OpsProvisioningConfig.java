@@ -19,8 +19,8 @@ import vn.tsolve.platform.tenantdb.TenantDatabaseProvisioner;
 import vn.tsolve.platform.tenantdb.TenantMigrator;
 
 /**
- * Wires provisioning for the {@code ops} runner (AC-013.13): the owner-credential database provisioner and the service,
- * over the Registry beans the profile already starts with (no second Registry pool).
+ * The ops runner and Console share the database provisioner and service (AC-013.13).
+ * Each uses its existing Registry beans and opens no second Registry pool.
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("ops")
