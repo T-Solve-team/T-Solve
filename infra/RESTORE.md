@@ -127,7 +127,7 @@ network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{
 garage() {
   AWS_ACCESS_KEY_ID="$(setting FILE_STORAGE_ACCESS_KEY)" AWS_SECRET_ACCESS_KEY="$(setting FILE_STORAGE_SECRET_KEY)" \
     docker run --rm --network "$network" -v "$files/objects/$ws:/in:ro" \
-    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:v1.70.3 \
+    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:1.70.3 \
     --s3-provider Other --s3-env-auth --s3-region garage --s3-endpoint "$endpoint" "$@"
 }
 prefixes="$(garage lsf --dirs-only ":s3:$bucket")"
