@@ -448,10 +448,10 @@
         "suggestion-accuracy": "passing",
         "issue-assist-panel-service": "passing",
         "knowledge-gap-event": "passing",
-        "history-project-options": "evaluating",
-        "restricted-sources": "evaluating"
+        "history-project-options": "passing",
+        "restricted-sources": "passing"
       },
-      "lastUpdated": "2026-12-17T17:22:16.744Z",
+      "lastUpdated": "2026-12-22T07:28:59.819Z",
       "branch": "feat/triage",
       "repos": [
         "default"
