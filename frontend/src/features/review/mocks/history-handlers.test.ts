@@ -28,7 +28,7 @@ function seed() {
   );
 }
 describe('Review History mock', () => {
-  it('AC-008.1 / AC-008.2 / AC-008.4 scopes, sorts and paginates distinct decisions before counting (BUG-104)', async () => {
+  it('AC-008.1 AC-008.2 AC-008.3 AC-008.4 scopes, sorts and paginates distinct decisions before counting (BUG-104), orders offset timestamps by instant with UUID tie-breaks and includes both Vietnam calendar boundaries', async () => {
     seed();
     const first = reviewStore.history[0];
     if (!first) throw new Error('Missing history');
@@ -52,11 +52,7 @@ describe('Review History mock', () => {
       (await getReviewHistory({ departmentId: MOCK_PROJECTS[2].departmentId })).page.totalElements,
     ).toBe(0);
     expect(reviewStore).toEqual(snapshot);
-  });
-  it('AC-008.1 orders offset timestamps by instant with deterministic UUID tie-breaks', async () => {
-    seed();
-    const first = reviewStore.history[0];
-    if (!first) throw new Error('Missing history');
+
     reviewStore.history.length = 0;
     reviewStore.history.push(
       { ...first, decisionId: ticketUuid(952), timestamp: '2026-11-01T03:00:00+07:00' },
@@ -68,11 +64,7 @@ describe('Review History mock', () => {
       ticketUuid(951),
       ticketUuid(952),
     ]);
-  });
-  it('AC-008.3 includes both Vietnam calendar boundaries and rejects invalid paired ranges without writes', async () => {
-    seed();
-    const first = reviewStore.history[0];
-    if (!first) throw new Error('Missing history');
+
     reviewStore.history.length = 0;
     [
       '2026-10-31T16:59:59.999Z',
@@ -87,7 +79,7 @@ describe('Review History mock', () => {
         (e) => e.decisionId,
       ),
     ).toEqual([ticketUuid(952), ticketUuid(951)]);
-    const snapshot = structuredClone(reviewStore);
+    const before = structuredClone(reviewStore);
     for (const range of [
       { dateFrom: '2026-11-01' },
       { dateFrom: '2026-02-30', dateTo: '2026-03-01' },
@@ -95,11 +87,26 @@ describe('Review History mock', () => {
       { dateFrom: 'invalid', dateTo: '2026-11-01' },
     ]) {
       await expect(getReviewHistory(range)).rejects.toMatchObject({ status: 400, code: 'MSG39' });
-      expect(reviewStore).toEqual(snapshot);
+      expect(reviewStore).toEqual(before);
     }
     expect(
       (await getReviewHistory({ dateFrom: '2099-01-01', dateTo: '2099-01-01' })).page.totalElements,
     ).toBe(0);
+
+    // filters the generated client cannot send are refused with MSG06
+    for (const query of [
+      'departmentId=bad',
+      'decision=BOGUS',
+      'sort=title,asc',
+      'page=-1',
+      'page=x',
+      'size=0',
+      'size=101',
+    ]) {
+      const response = await fetch(`/api/v1/review-history?${query}`);
+      expect([query, response.status]).toEqual([query, 400]);
+    }
+    expect(reviewStore).toEqual(before);
   });
   it('AC-008.5 snapshots UUID/actor and content for all existing producers, with no record on failure', async () => {
     const user = await getMe();
