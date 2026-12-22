@@ -13,9 +13,12 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -102,37 +105,47 @@ class TrackerProjectServiceImplTest {
         verify(jira).projectStatuses(ACCOUNT, "ITSUP");
     }
 
-    @Test
-    void returnsNotFoundWithoutReadingStatusesWhenProjectIsMissing_AC_013_4_AC_013_11() {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.findProject(ACCOUNT, "ITSUP")).willReturn(Optional.empty());
-
-        TrackerProjectLookup lookup = service().findProject("ITSUP");
-
-        assertEmptyLookup(lookup, Outcome.NOT_FOUND);
-        verify(jira, never()).projectStatuses(any(), anyString());
+    static Stream<Arguments> failingLookups() {
+        // failing read (false = the project, true = its statuses), failure (null = project not found), outcome
+        return Stream.of(
+                Arguments.of(false, null, Outcome.NOT_FOUND),
+                Arguments.of(false, new JiraRejectedException(404), Outcome.NOT_FOUND),
+                Arguments.of(true, new JiraRejectedException(404), Outcome.NOT_FOUND),
+                Arguments.of(false, new JiraRejectedException(401), Outcome.DENIED),
+                Arguments.of(false, new JiraRejectedException(403), Outcome.DENIED),
+                Arguments.of(false, new JiraRejectedException(400), Outcome.DENIED),
+                Arguments.of(true, new JiraRejectedException(401), Outcome.DENIED),
+                Arguments.of(true, new JiraRejectedException(403), Outcome.DENIED),
+                Arguments.of(true, new JiraRejectedException(400), Outcome.DENIED),
+                Arguments.of(false, new JiraUnavailableException(500), Outcome.UNAVAILABLE),
+                Arguments.of(false, new JiraUnavailableException(429), Outcome.UNAVAILABLE),
+                Arguments.of(false, new JiraUnavailableException(0), Outcome.UNAVAILABLE),
+                Arguments.of(true, new JiraUnavailableException(503), Outcome.UNAVAILABLE),
+                Arguments.of(true, new JiraUnavailableException(429), Outcome.UNAVAILABLE),
+                Arguments.of(true, new JiraUnavailableException(0), Outcome.UNAVAILABLE));
     }
 
-    @Test
-    void returnsNotFoundWhenProjectReadThrows404_AC_013_4_AC_013_11() {
+    @ParameterizedTest
+    @MethodSource("failingLookups")
+    void
+            reportsNotFoundDeniedOrUnavailableWithNoPartialProjectAndNoStatusReadAfterAFailedProjectRead_AC_013_4_AC_013_6_AC_013_7_AC_013_8_AC_013_11(
+                    boolean statusesFail, RuntimeException failure, Outcome expected) {
         given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.findProject(ACCOUNT, "ITSUP")).willThrow(new JiraRejectedException(404));
-
-        TrackerProjectLookup lookup = service().findProject("ITSUP");
-
-        assertEmptyLookup(lookup, Outcome.NOT_FOUND);
-        verify(jira, never()).projectStatuses(any(), anyString());
-    }
-
-    @Test
-    void returnsNotFoundWithoutPartialProjectWhenStatusesAreMissing_AC_013_4() {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.findProject(ACCOUNT, "itsup")).willReturn(Optional.of("ITSUP"));
-        given(jira.projectStatuses(ACCOUNT, "ITSUP")).willThrow(new JiraRejectedException(404));
+        if (statusesFail) {
+            given(jira.findProject(ACCOUNT, "itsup")).willReturn(Optional.of("ITSUP"));
+            given(jira.projectStatuses(ACCOUNT, "ITSUP")).willThrow(failure);
+        } else if (failure == null) {
+            given(jira.findProject(ACCOUNT, "itsup")).willReturn(Optional.empty());
+        } else {
+            given(jira.findProject(ACCOUNT, "itsup")).willThrow(failure);
+        }
 
         TrackerProjectLookup lookup = service().findProject("itsup");
 
-        assertEmptyLookup(lookup, Outcome.NOT_FOUND);
+        assertEmptyLookup(lookup, expected);
+        if (!statusesFail) {
+            verify(jira, never()).projectStatuses(any(), anyString());
+        }
     }
 
     @Test
@@ -144,54 +157,6 @@ class TrackerProjectServiceImplTest {
         assertEmptyLookup(lookup, Outcome.DENIED);
         verify(serviceAccount).current();
         verifyNoInteractions(jira);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {401, 403, 400})
-    void deniesRejectedProjectReadsWithoutReadingStatuses_AC_013_6_AC_013_11(int status) {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.findProject(ACCOUNT, "ITSUP")).willThrow(new JiraRejectedException(status));
-
-        TrackerProjectLookup lookup = service().findProject("ITSUP");
-
-        assertEmptyLookup(lookup, Outcome.DENIED);
-        verify(jira, never()).projectStatuses(any(), anyString());
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {401, 403, 400})
-    void deniesRejectedStatusesReadsWithoutPartialProject_AC_013_6(int status) {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.findProject(ACCOUNT, "itsup")).willReturn(Optional.of("ITSUP"));
-        given(jira.projectStatuses(ACCOUNT, "ITSUP")).willThrow(new JiraRejectedException(status));
-
-        TrackerProjectLookup lookup = service().findProject("itsup");
-
-        assertEmptyLookup(lookup, Outcome.DENIED);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {500, 429, 0})
-    void reportsUnavailableProjectWithoutReadingStatuses_AC_013_7_AC_013_8_AC_013_11(int status) {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.findProject(ACCOUNT, "ITSUP")).willThrow(new JiraUnavailableException(status));
-
-        TrackerProjectLookup lookup = service().findProject("ITSUP");
-
-        assertEmptyLookup(lookup, Outcome.UNAVAILABLE);
-        verify(jira, never()).projectStatuses(any(), anyString());
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {503, 429, 0})
-    void reportsUnavailableStatusesWithoutPartialProject_AC_013_7_AC_013_8(int status) {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.findProject(ACCOUNT, "itsup")).willReturn(Optional.of("ITSUP"));
-        given(jira.projectStatuses(ACCOUNT, "ITSUP")).willThrow(new JiraUnavailableException(status));
-
-        TrackerProjectLookup lookup = service().findProject("itsup");
-
-        assertEmptyLookup(lookup, Outcome.UNAVAILABLE);
     }
 
     @Test
@@ -290,31 +255,43 @@ class TrackerProjectServiceImplTest {
         given(jira.hasProjectPermissions(ACCOUNT, "OPS", CHATBOT_PERMISSIONS)).willReturn(true);
     }
 
-    @Test
-    void isReadyWhenOnlyFieldsTheChatbotSendsAreRequired_AC_012_7() {
-        readyAccount();
-        given(jira.createFields(ACCOUNT, "OPS", "Task"))
-                .willReturn(Optional.of(List.of(
-                        new TrackerCreateField("summary", true, false),
-                        new TrackerCreateField("description", true, false),
-                        new TrackerCreateField("project", true, false),
-                        new TrackerCreateField("issuetype", true, false),
-                        new TrackerCreateField("reporter", true, false),
-                        new TrackerCreateField("labels", true, false),
-                        new TrackerCreateField("customfield_10020", false, false))));
-
-        assertThat(service().checkChatbotProject("OPS")).isEqualTo(ChatbotProjectCheck.READY);
+    static Stream<Arguments> createFieldSets() {
+        return Stream.of(
+                // only fields the Chatbot sends are required
+                Arguments.of(
+                        Optional.of(List.of(
+                                new TrackerCreateField("summary", true, false),
+                                new TrackerCreateField("description", true, false),
+                                new TrackerCreateField("project", true, false),
+                                new TrackerCreateField("issuetype", true, false),
+                                new TrackerCreateField("reporter", true, false),
+                                new TrackerCreateField("labels", true, false),
+                                new TrackerCreateField("customfield_10020", false, false))),
+                        ChatbotProjectCheck.READY),
+                // another required field has a default
+                Arguments.of(
+                        Optional.of(List.of(
+                                new TrackerCreateField("summary", true, false),
+                                new TrackerCreateField("priority", true, true))),
+                        ChatbotProjectCheck.READY),
+                // no Task type
+                Arguments.of(Optional.empty(), ChatbotProjectCheck.NOT_READY),
+                // a custom field is required without a default
+                Arguments.of(
+                        Optional.of(List.of(
+                                new TrackerCreateField("summary", true, false),
+                                new TrackerCreateField("customfield_10010", true, false))),
+                        ChatbotProjectCheck.NOT_READY));
     }
 
-    @Test
-    void isReadyWhenAnotherRequiredFieldHasADefault_AC_012_7() {
+    @ParameterizedTest
+    @MethodSource("createFieldSets")
+    void isReadyOnlyWhenTheTaskTypeExistsAndNoOtherFieldIsRequiredWithoutDefault_AC_012_7_AC_012_9(
+            Optional<List<TrackerCreateField>> fields, ChatbotProjectCheck expected) {
         readyAccount();
-        given(jira.createFields(ACCOUNT, "OPS", "Task"))
-                .willReturn(Optional.of(List.of(
-                        new TrackerCreateField("summary", true, false),
-                        new TrackerCreateField("priority", true, true))));
+        given(jira.createFields(ACCOUNT, "OPS", "Task")).willReturn(fields);
 
-        assertThat(service().checkChatbotProject("OPS")).isEqualTo(ChatbotProjectCheck.READY);
+        assertThat(service().checkChatbotProject("OPS")).isEqualTo(expected);
     }
 
     @Test
@@ -325,23 +302,20 @@ class TrackerProjectServiceImplTest {
         verifyNoInteractions(jira);
     }
 
-    @Test
-    void isDeniedWhenAPermissionIsMissing_AC_012_8() {
+    @ParameterizedTest
+    @ValueSource(ints = {0, 400, 401, 403, 404})
+    void isDeniedWhenAPermissionIsMissingOrJiraRefuses_AC_012_8(int refusedStatus) {
         given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.hasProjectPermissions(ACCOUNT, "OPS", CHATBOT_PERMISSIONS)).willReturn(false);
+        if (refusedStatus == 0) {
+            given(jira.hasProjectPermissions(ACCOUNT, "OPS", CHATBOT_PERMISSIONS))
+                    .willReturn(false);
+        } else {
+            given(jira.hasProjectPermissions(ACCOUNT, "OPS", CHATBOT_PERMISSIONS))
+                    .willThrow(new JiraRejectedException(refusedStatus));
+        }
 
         assertThat(service().checkChatbotProject("OPS")).isEqualTo(ChatbotProjectCheck.DENIED);
         verify(jira, never()).createFields(any(), anyString(), anyString());
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {400, 401, 403, 404})
-    void isDeniedWhenJiraRefuses_AC_012_8(int status) {
-        given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
-        given(jira.hasProjectPermissions(ACCOUNT, "OPS", CHATBOT_PERMISSIONS))
-                .willThrow(new JiraRejectedException(status));
-
-        assertThat(service().checkChatbotProject("OPS")).isEqualTo(ChatbotProjectCheck.DENIED);
     }
 
     @Test
@@ -353,25 +327,6 @@ class TrackerProjectServiceImplTest {
 
             assertThat(service().checkChatbotProject("OPS")).isEqualTo(ChatbotProjectCheck.UNAVAILABLE);
         }
-    }
-
-    @Test
-    void isNotReadyWithoutATaskType_AC_012_9() {
-        readyAccount();
-        given(jira.createFields(ACCOUNT, "OPS", "Task")).willReturn(Optional.empty());
-
-        assertThat(service().checkChatbotProject("OPS")).isEqualTo(ChatbotProjectCheck.NOT_READY);
-    }
-
-    @Test
-    void isNotReadyWhenACustomFieldIsRequiredWithoutDefault_AC_012_9() {
-        readyAccount();
-        given(jira.createFields(ACCOUNT, "OPS", "Task"))
-                .willReturn(Optional.of(List.of(
-                        new TrackerCreateField("summary", true, false),
-                        new TrackerCreateField("customfield_10010", true, false))));
-
-        assertThat(service().checkChatbotProject("OPS")).isEqualTo(ChatbotProjectCheck.NOT_READY);
     }
 
     @Test
