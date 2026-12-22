@@ -519,9 +519,22 @@ first admin stay manual (sections 5 and 6). One deploy runs at a time (a second 
 
 ### Redeploy or roll back
 
-Actions, "CD staging", "Run workflow", and enter the `sha` (empty means the latest `main`). To roll back, enter the
-previous SHA from the run summary or `deploy.log`; it must still be on `main`. A rollback does not undo database
-migrations.
+Actions, "CD staging", "Run workflow", and enter the `sha`: a commit, or a release tag such as `v1.0.0` (empty means the
+latest `main`). The commit must be on `main`.
+
+To roll back:
+
+1. Pick the version: the previous SHA from the run summary or `deploy.log`, or an older release tag.
+2. Look for migrations it does not know:
+   `git diff --stat <older>..<deployed> -- backend/src/main/resources/db`. **Liquibase changesets are forward-only: a
+   rollback does not undo them**, and the older code then runs on the newer schema. New tables and nullable columns are
+   safe. When a changeset dropped, renamed or tightened something the older code uses, do not roll back: fix forward
+   with a new commit.
+3. Run the workflow with that version. It runs the same smoke checks as every deploy.
+4. Stop the next merge from deploying `main` again: `gh workflow disable cd-staging.yml`. Do this after step 3: a disabled
+   workflow cannot be run by hand either.
+5. Read the "manual step needed" warning of the run: the files it names are not rolled back by CD either.
+6. When the fix is on `main`: `gh workflow enable cd-staging.yml`, then run it with an empty `sha`.
 
 ### When the script changes
 
