@@ -43,7 +43,8 @@ class IssueAnswerControllerTest {
     private IssueAnswerService answers;
 
     @Test
-    void recordsTheAnswerWithNoSessionAndNoCsrfToken_AC_017_1_AC_017_5() throws Exception {
+    void recordsTheAnswerWithNoSessionAndNoCsrfTokenAndAnswers404ForAnUnknownToken_AC_017_1_AC_017_4_AC_017_5_E114()
+            throws Exception {
         given(answers.answer(TOKEN))
                 .willReturn(new IssueAnswerView("ITSUP-1", "VPN drops", AnswerKind.SOLVED, true, false));
 
@@ -54,19 +55,17 @@ class IssueAnswerControllerTest {
                 .andExpect(jsonPath("$.answer").value("SOLVED"))
                 .andExpect(jsonPath("$.recorded").value(true))
                 .andExpect(jsonPath("$.reasonAllowed").value(false));
-    }
 
-    @Test
-    void answers404Msg06ForAnUnknownToken_AC_017_4_E114() throws Exception {
-        given(answers.answer(TOKEN)).willThrow(IssueAnswerException.notFound());
+        // An unknown token answers 404 MSG06 (E114).
+        given(answers.answer("unknown-token")).willThrow(IssueAnswerException.notFound());
 
-        mvc.perform(post("/api/v1/issue-answers/{token}", TOKEN))
+        mvc.perform(post("/api/v1/issue-answers/{token}", "unknown-token"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MSG06"));
     }
 
     @Test
-    void storesTheReasonWithNoSessionAndNoCsrfToken_AC_017_3() throws Exception {
+    void storesTheReasonWithNoSessionAndNoCsrfTokenAndAnswers400ForAnEmptyOrTooLongReason_AC_017_3() throws Exception {
         mvc.perform(post("/api/v1/issue-answers/{token}/reason", TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"text\":\"Still drops after the update.\"}"))
@@ -74,10 +73,7 @@ class IssueAnswerControllerTest {
 
         verify(answers).reason(TOKEN, "Still drops after the update.");
         assertThat(new IssueAnswerReason("Still drops").toString()).doesNotContain("Still drops");
-    }
 
-    @Test
-    void answers400ForAnEmptyOrTooLongReason_AC_017_3() throws Exception {
         willThrow(IssueAnswerException.invalidReason("MSG02")).given(answers).reason(TOKEN, "x");
 
         mvc.perform(post("/api/v1/issue-answers/{token}/reason", TOKEN)
