@@ -3756,6 +3756,8 @@
 {"ts":"2026-12-20T04:45:38.543Z","type":"feature-status","module":"platform-console","feature":"landing-page","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T04:45:38.999Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T04:45:39.463Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T06:58:36.678Z","type":"quick-opened","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-20T07:06:04.536Z","type":"quick-closed","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-12-20T19:58:21.668Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":null,"to":"pending"}
 {"ts":"2026-12-20T19:58:25.225Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T19:58:25.555Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"in-progress","to":"evaluating"}
@@ -3774,3 +3776,5 @@
 {"ts":"2026-12-21T13:25:55.199Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}
 {"ts":"2026-12-22T08:01:14.444Z","type":"quick-opened","what":"BUG-009: tests start without an open session dialog","files":["frontend/src/test/setup.ts","frontend/src/app/providers/global-errors.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-12-22T08:09:38.370Z","type":"quick-closed","what":"BUG-009: tests start without an open session dialog","files":["frontend/src/test/setup.ts","frontend/src/app/providers/global-errors.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T09:29:28.433Z","type":"quick-opened","what":"Rename the timeline label test from BUG-532 to BUG-547","files":["frontend/src/features/triage/pages/IssueAssistPage.test.tsx"]}
+{"ts":"2026-12-22T09:32:01.702Z","type":"quick-closed","what":"Rename the timeline label test from BUG-532 to BUG-547","files":["frontend/src/features/triage/pages/IssueAssistPage.test.tsx"]}
