@@ -3756,6 +3756,8 @@
 {"ts":"2026-12-20T04:45:38.543Z","type":"feature-status","module":"platform-console","feature":"landing-page","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T04:45:38.999Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T04:45:39.463Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T06:58:36.678Z","type":"quick-opened","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-20T07:06:04.536Z","type":"quick-closed","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-12-20T19:58:21.668Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":null,"to":"pending"}
 {"ts":"2026-12-20T19:58:25.225Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T19:58:25.555Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"in-progress","to":"evaluating"}
@@ -3775,3 +3777,5 @@
 {"ts":"2026-12-22T03:57:20.358Z","type":"feature-status","module":"platform","feature":"console-workspace-create","from":"pending","to":"in-progress"}
 {"ts":"2026-12-22T04:22:35.873Z","type":"commit-recorded","module":"platform","repo":"default","sha":"0ce68d0870dcb3b434f62de362ef9486c7970a28"}
 {"ts":"2026-12-22T04:58:16.429Z","type":"feature-status","module":"platform-console","feature":"signup-review-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T09:29:28.433Z","type":"quick-opened","what":"Rename the timeline label test from BUG-532 to BUG-547","files":["frontend/src/features/triage/pages/IssueAssistPage.test.tsx"]}
+{"ts":"2026-12-22T09:32:01.702Z","type":"quick-closed","what":"Rename the timeline label test from BUG-532 to BUG-547","files":["frontend/src/features/triage/pages/IssueAssistPage.test.tsx"]}
