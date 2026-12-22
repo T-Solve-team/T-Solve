@@ -811,7 +811,8 @@ file are excluded.
 
 3. Confirm the first snapshot ID in the journal and check `tsolve_backup_last_run_success{job="backup"}` is 1
    and `tsolve_backup_last_run_timestamp_seconds` is recent in Grafana Explore. Fix any named failure and rerun
-   the service. See [RESTORE.md](RESTORE.md) for the staging drill, its timing record and server recovery.
+   the service. See [RESTORE.md](RESTORE.md) for the staging drill, its timing record and server recovery,
+   and [restore-workspace.md](../docs/runbooks/restore-workspace.md) to restore one Workspace in place.
 
 ---
 

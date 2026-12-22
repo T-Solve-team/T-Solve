@@ -1,8 +1,11 @@
 package vn.tsolve.platform.seed;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -44,7 +47,10 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.env.MockEnvironment;
+import org.testcontainers.utility.MountableFile;
+import vn.tsolve.common.audit.impl.TenantAuditLogImpl;
 import vn.tsolve.common.tenant.RoutingRunner;
+import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner;
 import vn.tsolve.platform.config.OpsProvisioningConfig;
 import vn.tsolve.platform.config.ProvisioningPortsCheck;
@@ -54,11 +60,13 @@ import vn.tsolve.platform.dto.WorkspaceSuspended;
 import vn.tsolve.platform.registry.PasswordCipher;
 import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.registry.RegistryRepository.NewWorkspace;
+import vn.tsolve.platform.registry.TenantPoolRegistry;
 import vn.tsolve.platform.service.FirstAdminCreator;
 import vn.tsolve.platform.service.OperatorAuditTrail;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
 import vn.tsolve.platform.service.impl.JobRunrInvitationJobQueue;
 import vn.tsolve.platform.service.impl.WorkspaceProvisioningService;
+import vn.tsolve.platform.tenantdb.TenantMigrator;
 import vn.tsolve.platform.tenantdb.TenantMigratorConfig;
 import vn.tsolve.support.PostgresTestBase;
 import vn.tsolve.worker.config.WebJobsConfiguration;
@@ -128,7 +136,10 @@ class OpsRunnerIT {
                         JobRunrInvitationJobQueue.class,
                         ProvisioningPortsCheck.class,
                         OpsProvisioningConfig.class,
+                        TenantAuditLogImpl.class,
+                        RestoreOpsCommands.class,
                         OpsRunner.class)
+                .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(FirstAdminCreator.class, () -> ADMIN)
                 .withBean(OperatorAuditTrail.class, () -> mock(OperatorAuditTrail.class))
                 .withBean(WorkspaceSignInProvisioner.class, () -> mock(WorkspaceSignInProvisioner.class))
@@ -509,6 +520,191 @@ class OpsRunnerIT {
                 Arguments.of("no recorded first Admin", false, false, "acme", "no first Admin recorded"));
     }
 
+    // --- restore one Workspace (STORY-017) ------------------------------------------------------------------------
+
+    private static final String SNAPSHOT_TIME = "2026-12-20T02:03:04.123456789+07:00";
+
+    @Test
+    @DisplayName("AC-017.1 AC-017.4 edge 116 edge 117 a dump goes back as the script restores it, migrated, recorded, "
+            + "still Suspended")
+    void restoresTheDumpAndRecordsIt_AC_017_1_AC_017_4_edge_116_edge_117(CapturedOutput output) throws Exception {
+        assertThat(ops(create("acme", ADMIN_EMAIL, "acme.test", "Acme Ltd"))).isZero();
+        Map<String, Object> row = registryRowOf("acme");
+        UUID id = (UUID) row.get("workspace_id");
+        String database = (String) row.get("db_name");
+        inDatabase(database, "CREATE TABLE before_backup (id int)");
+        inDatabase(database, "ALTER TABLE before_backup OWNER TO " + PostgresTestBase.OWNER_USER);
+        // The runAlways changeset gets a new time when the changelog runs on the restored database.
+        inDatabase(database, "UPDATE databasechangelog SET dateexecuted = '2000-01-01'");
+        container("pg_dump -Fc -U \"$PGUSER\" -d " + database + " >/tmp/acme.dump");
+        inDatabase(database, "CREATE TABLE after_backup (id int)");
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+        Map<String, Object> before = fullRegistryRowOf("acme");
+        int printedBefore = output.getAll().length();
+
+        assertThat(ops("restore-preflight", "--site", "acme")).isZero();
+        assertThat(output.getAll().substring(printedBefore))
+                .contains("RESTORE_TARGET " + id + " " + database + " " + database);
+        context.getBean("tenantDataSources", TenantPoolRegistry.class).evict(id); // the script is another process
+        restoreDatabase(database, id);
+        int exit = ops(
+                "restore-finish", "--site", "acme", "--snapshot-time", SNAPSHOT_TIME, "--consent-ref", "CONSENT-42");
+
+        assertThat(exit).as(output.getAll().substring(printedBefore)).isZero();
+        assertThat(fullRegistryRowOf("acme")).isEqualTo(before);
+        JdbcTemplate restored = tenantJdbc(database);
+        assertThat(restored.queryForObject("select to_regclass('public.before_backup') is not null", Boolean.class))
+                .isTrue();
+        assertThat(restored.queryForObject("select to_regclass('public.after_backup') is null", Boolean.class))
+                .isTrue();
+        assertThat(restored.queryForObject(
+                        "select max(dateexecuted) > '2000-01-02' from databasechangelog", Boolean.class))
+                .isTrue();
+        assertThat(restored.queryForObject(
+                        "select has_table_privilege(?, 'tenant_identity', 'SELECT') "
+                                + "and not has_table_privilege(?, 'tenant_identity', 'INSERT') "
+                                + "and has_table_privilege(?, 'audit_log_entry', 'INSERT')",
+                        Boolean.class,
+                        database,
+                        database,
+                        database))
+                .isTrue();
+        Map<String, Object> entry = restored.queryForMap(
+                "select actor_email, target_id, details ->> 'snapshotTime' as at, details ->> 'consentRef' as consent "
+                        + "from audit_log_entry where action = 'WORKSPACE_RESTORED'");
+        assertThat(entry)
+                .containsEntry("actor_email", "ops-script:it-tester")
+                .containsEntry("target_id", id)
+                .containsEntry("at", "2026-12-19T19:03:04.123456789Z")
+                .containsEntry("consent", "CONSENT-42");
+        verify(context.getBean(OperatorAuditTrail.class))
+                .record("ops-script:it-tester", "restore-finish", "acme", "DONE");
+        assertThat(output.getAll().substring(printedBefore))
+                .doesNotContain(CIPHER.decrypt(id, (String) row.get("db_password")))
+                .doesNotContain(PostgresTestBase.OWNER_PASSWORD)
+                .doesNotContain("CONSENT-42")
+                .doesNotContainIgnoringCase(ADMIN_EMAIL);
+    }
+
+    @Test
+    @DisplayName("AC-017.1 a dump of another Workspace is refused before the live database is touched")
+    void refusesTheDumpOfAnotherWorkspace_AC_017_1() throws Exception {
+        assertThat(ops(create("acme", ADMIN_EMAIL, "acme.test", "Acme Ltd"))).isZero();
+        String database = (String) registryRowOf("acme").get("db_name");
+        container("pg_dump -Fc -U \"$PGUSER\" -d " + database + " >/tmp/acme.dump");
+        inDatabase(database, "CREATE TABLE live (id int)");
+
+        assertThatThrownBy(() -> restoreDatabase(database, UUID.randomUUID())).hasMessageContaining("tenant_identity");
+
+        assertThat(tenantJdbc(database).queryForObject("select to_regclass('public.live') is not null", Boolean.class))
+                .isTrue();
+        assertThat(databaseNames()).containsExactly(database);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("restoreRefusals")
+    @DisplayName("AC-017.2 AC-017.3 edge 115 each restore refusal exits non-zero, says why and changes nothing")
+    void restoreRefusalsChangeNothing_AC_017_2_AC_017_3_edge_115(
+            String label, WorkspaceStatus status, String[] args, String reason, CapturedOutput output)
+            throws Exception {
+        seed("acme", status, "admin@acme.test", "acme.test");
+        Map<String, Object> before = fullRegistryRowOf("acme");
+        int printedBefore = output.getAll().length();
+
+        assertThat(ops(args)).isEqualTo(1);
+
+        assertThat(output.getAll().substring(printedBefore)).contains(reason).doesNotContain("RESTORE_TARGET");
+        assertThat(fullRegistryRowOf("acme")).isEqualTo(before);
+    }
+
+    static Stream<Arguments> restoreRefusals() {
+        return Stream.of(
+                Arguments.of(
+                        "preflight of an Active Workspace",
+                        WorkspaceStatus.ACTIVE,
+                        new String[] {"restore-preflight", "--site", "acme"},
+                        "suspend it first"),
+                Arguments.of(
+                        "preflight of an unknown site",
+                        WorkspaceStatus.SUSPENDED,
+                        new String[] {"restore-preflight", "--site", "nobody"},
+                        "no Workspace"),
+                Arguments.of(
+                        "finish after a reactivation",
+                        WorkspaceStatus.ACTIVE,
+                        finish(SNAPSHOT_TIME, "CONSENT-42"),
+                        "suspend it first"),
+                Arguments.of(
+                        "finish with a blank consent",
+                        WorkspaceStatus.SUSPENDED,
+                        finish(SNAPSHOT_TIME, " "),
+                        "consent reference is required"),
+                Arguments.of(
+                        "finish with a bad time",
+                        WorkspaceStatus.SUSPENDED,
+                        finish("yesterday", "CONSENT-42"),
+                        "snapshot time"));
+    }
+
+    @Test
+    @DisplayName("AC-017.5 AC-017.6 a failed Audit Log write says restored but not recorded; a failed step is named")
+    void aFailedFinishSaysWhatFailedAndStaysSuspended_AC_017_5_AC_017_6(CapturedOutput output) throws Exception {
+        assertThat(ops(create("acme", ADMIN_EMAIL, "acme.test", "Acme Ltd"))).isZero();
+        assertThat(ops("suspend", "--site", "acme")).isZero();
+        String database = (String) registryRowOf("acme").get("db_name");
+        var unrecorded = new RestoreOpsCommands(
+                context.getBean(RegistryRepository.class),
+                context.getBean(TenantMigrator.class),
+                context.getBean(TenantContext.class),
+                context.getBean(JdbcTemplate.class),
+                (action, actor, detail) -> {
+                    throw new IllegalStateException("secret-connection");
+                });
+        int printedBefore = output.getAll().length();
+
+        assertThat(ops(unrecorded, finish(SNAPSHOT_TIME, "CONSENT-42"))).isEqualTo(1);
+
+        assertThat(output.getAll().substring(printedBefore))
+                .contains("done but not recorded")
+                .doesNotContain("secret-connection");
+        inDatabase(database, "UPDATE tenant_identity SET tenant_id = gen_random_uuid()");
+        assertThat(ops(finish(SNAPSHOT_TIME, "CONSENT-42"))).isEqualTo(1);
+        assertThat(output.getAll().substring(printedBefore)).contains("failed at step: tenant_identity check");
+        assertThat(registryRowOf("acme").get("status")).isEqualTo("SUSPENDED");
+    }
+
+    private static String[] finish(String time, String consent) {
+        return new String[] {"restore-finish", "--site", "acme", "--snapshot-time", time, "--consent-ref", consent};
+    }
+
+    /** infra/ops/restore-database.sh, run in the database container as restore-workspace.sh runs it. */
+    private static void restoreDatabase(String database, UUID id) throws Exception {
+        PostgresTestBase.instance()
+                .copyFileToContainer(
+                        MountableFile.forHostPath("../infra/ops/restore-database.sh"), "/tmp/restore-database.sh");
+        container("bash /tmp/restore-database.sh " + database + " " + PostgresTestBase.OWNER_USER + " " + database + " "
+                + id + " </tmp/acme.dump");
+    }
+
+    private static void container(String command) throws Exception {
+        var result = PostgresTestBase.instance().execInContainer("bash", "-c", command);
+        if (result.getExitCode() != 0) {
+            throw new IllegalStateException(result.getStderr());
+        }
+    }
+
+    private static void inDatabase(String database, String sql) throws SQLException {
+        try (Connection connection = PostgresTestBase.superuserConnection(database);
+                Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+
+    private static JdbcTemplate tenantJdbc(String database) {
+        return new JdbcTemplate(new DriverManagerDataSource(
+                PostgresTestBase.url(database), PostgresTestBase.OWNER_USER, PostgresTestBase.OWNER_PASSWORD));
+    }
+
     // --- what the runner does not offer ---------------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0}")
@@ -623,9 +819,14 @@ class OpsRunnerIT {
 
     /** Runs the runner once over the given source arguments and returns the one exit code it asked for. */
     private static int ops(String... args) {
+        return ops(context.getBean(RestoreOpsCommands.class), args);
+    }
+
+    private static int ops(RestoreOpsCommands restore, String... args) {
         List<Integer> exits = new ArrayList<>();
         new OpsRunner(
                         context.getBean(WorkspaceProvisioning.class),
+                        restore,
                         context.getBean(OperatorAuditTrail.class),
                         context.getEnvironment(),
                         exits::add)

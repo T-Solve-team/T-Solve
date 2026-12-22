@@ -259,6 +259,9 @@ jobs:
       - name: Nightly backup checks
         run: bash infra/tests/backup.test.sh
 
+      - name: Workspace restore checks
+        run: bash infra/tests/restore-workspace.test.sh
+
       - name: Grafana dashboard checks
         run: bash infra/tests/grafana-dashboard.test.sh
 

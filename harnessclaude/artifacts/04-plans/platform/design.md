@@ -1189,8 +1189,9 @@ restore-workspace.sh --site S --snapshot ID --consent-ref R
   1. consent reference present                       (else refuse, AC-017.2)
   2. ops restore-preflight --site S                  (known and Suspended, else refuse, AC-017.3)
   3. restic restore ID → tmp; dump of S present      (else refuse, AC-017.3)
-  4. terminate S's connections; pg_restore --clean --if-exists into S's database as the owner user
-  5. aws s3 sync --delete tmp/prefix → <workspaceId>/
+  4. pg_restore as the owner user into a new database from the template; its tenant_identity = S's id;
+     then drop S's database (ends its connections) and rename the new one to its name
+  5. rclone sync (deletes too) tmp/prefix → <workspaceId>/
   6. ops restore-finish --site S --snapshot-time T --consent-ref R
        tenant changelog as owner → tenant_identity = S's id → TenantAuditLog (runIn S) → OperatorAuditTrail
 ```
