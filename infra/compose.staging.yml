@@ -47,7 +47,7 @@ services:
     # Built when the server has no image with this tag: a new version in caddy/Dockerfile needs a new tag here.
     build:
       context: ./caddy
-    image: tsolve-caddy:2.11.7-ratelimit-5625512
+    image: tsolve-caddy:2.11.9-ratelimit-5625512
     restart: unless-stopped
     mem_limit: ${CADDY_MEM_LIMIT:-128m}
     ports:

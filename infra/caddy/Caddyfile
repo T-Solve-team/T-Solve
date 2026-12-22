@@ -1,4 +1,4 @@
-# T-Solve edge proxy (caddy 2.11.7 with the rate-limit module, built by infra/caddy/Dockerfile).
+# T-Solve edge proxy (caddy 2.11.9 with the rate-limit module, built by infra/caddy/Dockerfile).
 # Automatic HTTPS per explicit host (HTTP-01 / TLS-ALPN-01); no wildcard certificate, no DNS provider.
 # HTTP -> HTTPS redirect is automatic.
 #
