@@ -522,9 +522,61 @@ GitHub queues deployments in one concurrency group. The VPS script refuses a sec
 
 ### Redeploy or roll back
 
-Actions, "CD staging", "Run workflow", and enter the `sha` (empty means the latest `main`). To roll back, enter the
-previous SHA from the run summary or `deploy.log`; it must still be on `main`. A rollback does not undo database
-migrations.
+Actions, "CD staging", "Run workflow", and enter the `sha`: a commit, or a release tag such as `v1.0.0` (empty means the
+latest `main`). The commit must be on `main`.
+
+To roll back:
+
+1. Pick the version: the previous SHA from the run summary or `deploy.log`, or an older release tag.
+2. Look for migrations it does not know:
+   `git diff --stat <older>..<deployed> -- backend/src/main/resources/db`. **Liquibase changesets are forward-only: a
+   rollback does not undo them**, and the older code then runs on the newer schema. New tables and nullable columns are
+   safe. When a changeset dropped, renamed or tightened something the older code uses, do not roll back: fix forward
+   with a new commit.
+3. Run the workflow with that version. It runs the same smoke checks as every deploy.
+4. Stop the next merge from deploying `main` again: `gh workflow disable cd-staging.yml`. Do this after step 3: a disabled
+   workflow cannot be run by hand either.
+5. Read the "manual step needed" warning of the run: the files it names are not rolled back by CD either.
+6. When the fix is on `main`: `gh workflow enable cd-staging.yml`, then run it with an empty `sha`.
+
+### Production
+
+"CD production" (`.github/workflows/cd-production.yml`, KAN-15) promotes one version by hand, after an approval. **It is
+not set up yet: there is no production server.** Until the steps below are done, a run stops at its first job and deploys
+nothing.
+
+It deploys the same commit that ran on staging, with the same script and the same compose file, on a **second server**.
+Production cannot share the staging server: both stacks need ports 80 and 443. The server builds its own images, as
+staging does (there is no registry). Migrations also work as on staging: the backend applies the Registry changelog and
+every Workspace database's changelog when it starts, and the smoke checks fail when it does not come up.
+
+Set up, once:
+
+1. Decide the domains. Staging runs on `tsolve.io.vn` today. If production takes that name, move staging to another one
+   first (sections 3 and 10).
+2. Prepare the server as in sections 1 to 6, with `/srv/tsolve/production` in place of `/srv/tsolve/staging`: its own
+   `.env` with **new** secrets, none copied from staging.
+3. As root, write `/etc/tsolve-deploy.conf` (mode 644, owner root), with a real Workspace site of production:
+
+   ```
+   TSOLVE_STATE_DIR=/srv/tsolve/production
+   TSOLVE_SMOKE_API=https://api.<production domain>
+   TSOLVE_SMOKE_SITE=https://<workspace>.<production domain>
+   ```
+
+4. Install the script and a **new** deploy key (setup steps 1, 2, 4 and 5 above, comment `tsolve-cd-production`).
+5. In GitHub, Settings, Environments: create `production`. **Required:** "Required reviewers" (the lead), "Prevent
+   self-review" if a second person can approve, and Deployment branches limited to `main`. The workflow refuses to run
+   without the reviewers and the branch rule. Then add the secrets `PRODUCTION_SSH_KEY` and
+   `PRODUCTION_SSH_KNOWN_HOSTS` and the variables `PRODUCTION_SSH_USER` and `PRODUCTION_SSH_HOST`.
+
+Promote: check the version on staging, then Actions, "CD production", "Run workflow" with `version` (a new `vX.Y.Z`) and
+`sha` (the commit staging runs). The commit must be on `main` with a green CI run. After the approval it is deployed, and
+only then the tag and the GitHub Release with generated notes are created. If only the job `release` fails, re-run that
+job: production is already deployed.
+
+Roll back: run it with an older `version` and an empty `sha`; the approval is needed again and no release is created. The
+migration rules of "Redeploy or roll back" apply.
 
 ### When the script changes
 
@@ -783,6 +835,25 @@ EOF
 ```
 
 ---
+
+## Local development (whole stack)
+
+From the repo root copy `.env.example` to `.env` and fill the [data plane variables](#local-data-plane-variables-env).
+Set `COMPOSE_FILE=docker-compose.yml` to keep the data ports private. Keep the template's two Compose lines for
+the host workflow below (`docker compose up -d db db-init redis`, optionally adding `keycloak fake-google`).
+
+- Set `TSOLVE_LOGIN_ORIGIN=http://login.localhost`, `TSOLVE_ADMIN_ORIGIN=http://admin.localhost`,
+  `TSOLVE_SITE_ORIGIN_TEMPLATE=http://{slug}.localhost`, `TSOLVE_WEB_BASE_URL=http://localhost/` and
+  `FILE_STORAGE_PUBLIC_URL_PATTERN=http://{site}.localhost`.
+- Fill `WORKSPACE_SECRET_KEY`, `CATALOG_SECRET_KEY` (separate Base64 keys of 32 bytes), `SIGNUP_TOKEN_SECRET`,
+  `KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_CONSOLE_CLIENT_SECRET`, `KEYCLOAK_ADMIN_CLIENT_SECRET`,
+  `GRAFANA_OIDC_CLIENT_SECRET`, `PLATFORM_OPERATOR_EMAILS`, `CORS_ALLOWED_ORIGINS`, `TSOLVE_JIRA_APP_ID`,
+  `FORGE_JWKS_URI` and `OLLAMA_CHAT_MODEL`. Compose supplies the internal database, Redis, Garage, Docling and Ollama addresses.
+
+Run `docker compose up` (or `docker compose up -d --build --wait`). The first start downloads `bge-m3` and the chat
+model. Check `http://api.localhost/actuator/health`, then run the [local workspace create command](#company-workspaces-the-ops-script)
+and open `http://acme.localhost` or `http://admin.localhost`. Caddy serves HTTP on loopback port 80. The imported
+Keycloak realms still register port 8080 callbacks, so use the host workflow for interactive sign-in.
 
 ## Local development (data plane)
 

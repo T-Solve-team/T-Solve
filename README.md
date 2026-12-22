@@ -159,6 +159,19 @@ Backend HTML: `backend/target/site/jacoco-merged/index.html`; XML:
 `backend/target/site/jacoco-merged/jacoco.xml` (merged unit and integration test coverage).
 Frontend HTML: `frontend/coverage/index.html`.
 
+### Code quality (SonarQube Cloud)
+
+The **Sonar** workflow analyses every pull request into `main` and every push to `main`. It is advisory: never make it a
+required check. Settings: `sonar-project.properties`. Coverage is not uploaded. Until it is set up it skips with a notice.
+
+Set up, once (a GitHub organisation owner):
+
+1. On sonarcloud.io, sign in with GitHub, import the organisation `T-Solve-team` (free for a public repository) and the
+   repository `T-Solve`. Compare the organisation and project keys with `sonar-project.properties`.
+2. In the project, Administration, Analysis Method: turn off Automatic Analysis (it cannot run beside the workflow).
+3. Under your account, Security: create a token. Then run `gh secret set SONAR_TOKEN --repo T-Solve-team/T-Solve` and paste
+   it when asked.
+
 ## API examples
 
 | Method | Path | Description |
