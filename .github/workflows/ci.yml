@@ -262,5 +262,8 @@ jobs:
       - name: Grafana sign-in checks
         run: bash infra/tests/grafana-sso.test.sh
 
+      - name: Deploy script checks (KAN-14, KAN-15)
+        run: bash infra/tests/deploy-docker-config.test.sh
+
       - name: Data plane compose and file checks
         run: bash infra/tests/data-plane.test.sh --static
