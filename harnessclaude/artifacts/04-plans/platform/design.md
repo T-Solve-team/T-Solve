@@ -594,7 +594,7 @@ another's; no such use exists yet (see Out of Scope of the spec).
   databases from the Registry and writes one compressed custom-format dump per database (Registry, Jobs, each
   Workspace) plus a copy of each Workspace prefix of the bucket, sends them with `restic` (encrypted, deduplicated) to a
   Cloudflare R2 bucket limited by its own token (W5, ADR-015), keeps seven days (`restic forget`), exits non-zero naming the database or prefix that failed, and raises the alert. `CATALOG_SECRET_KEY` is
-  kept apart from the dumps and left out of the backed-up `.env` copy (the restic password is kept offline by two people); Redis is not backed up. `infra/RESTORE.md` restores one Workspace onto staging under new
+  kept apart from the dumps; no env file is backed up (two people keep the restic password, the two secret keys and a copy of the env file offline); Redis is not backed up. `infra/RESTORE.md` restores one Workspace onto staging under new
   database name, user and password and rewrites its Registry row for staging (the restored row never carries a
   production name, user or password, AC-014.5), and records the time. Monitoring (W3): the backend and worker expose metrics; Grafana
   Alloy is the one collector (the backend and worker metrics, host metrics, PostgreSQL, Redis and the Garage metrics

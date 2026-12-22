@@ -4,8 +4,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntConsumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +15,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.exception.WorkspaceCreationFailedException;
 import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.service.OperatorAuditTrail;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
@@ -32,7 +31,6 @@ import vn.tsolve.platform.service.WorkspaceProvisioning;
 public class OpsRunner implements ApplicationRunner {
 
     private static final Logger LOG = LoggerFactory.getLogger(OpsRunner.class);
-    private static final Pattern STEP = Pattern.compile("failed at step (\\d+)");
     private static final String SITE = "--site";
     private static final String ADMIN_EMAIL = "--admin-email";
     private static final String GOOGLE_DOMAIN = "--google-domain";
@@ -157,21 +155,17 @@ public class OpsRunner implements ApplicationRunner {
                     failure.getCause().getClass().getSimpleName());
             result = "FAILED: " + command;
             code = EXIT_FAILED;
+        } catch (WorkspaceCreationFailedException failure) {
+            LOG.error(
+                    "Provisioning failed at step {}.{}",
+                    failure.step(),
+                    failure.step() == 0 ? "" : undoNote(failure, " Everything was undone."));
+            result = "FAILED: step " + failure.step();
+            code = EXIT_FAILED;
         } catch (RuntimeException failure) {
             code = EXIT_FAILED;
-            result = "FAILED: " + command;
-            String step = "unknown";
-            if (failure instanceof IllegalStateException && "create".equals(command)) {
-                // Only the step: the message and cause of a failed step can name an email or a connection.
-                Matcher matcher = STEP.matcher(String.valueOf(failure.getMessage()));
-                step = matcher.find() ? matcher.group(1) : step;
-                LOG.error("Provisioning failed at step {}.{}", step, undoNote(failure, " Everything was undone."));
-            } else {
-                LOG.error("The command failed: {}", failure.getClass().getSimpleName());
-            }
-            if ("create".equals(command)) {
-                result = "FAILED: step " + step;
-            }
+            result = "create".equals(command) ? "FAILED: step unknown" : "FAILED: " + command;
+            LOG.error("The command failed: {}", failure.getClass().getSimpleName());
         }
         return audit.record(user, command, options.get(SITE), result) ? code : EXIT_FAILED;
     }

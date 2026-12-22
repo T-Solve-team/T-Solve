@@ -3,8 +3,11 @@
 **AC-014.4, AC-014.5 · Hiếu runs this drill.** Use an access-restricted staging stack at the backup's
 application version. Block delivery to real mail, Jira and other production integrations. Use an approved
 Workspace and test account. Keep the drill data off shared terminals and logs. No tracing or shell history
-containing secrets. Two people keep the restic password and `CATALOG_SECRET_KEY` offline, separate from the
-dumps. The staging stack always uses its own catalog key.
+containing secrets. Two people keep the restic password, `CATALOG_SECRET_KEY`, `WORKSPACE_SECRET_KEY` and a copy
+of the env file offline, separate from the dumps (no env file is backed up). The staging stack always uses its own
+catalog key.
+
+The Keycloak database is not backed up yet; a follow-up task will do it.
 
 Use Bash from `/srv/tsolve/src` as `deploy`. Stop on any error. Start timing before the download and finish
 after the browser checks. Use a fresh site, staging Keycloak Organization, test Google domain and approved
@@ -81,8 +84,8 @@ repo() {
 repo snapshots
 ```
 
-Match the ID and time to a successful run in the production journal. A failed run can still create a
-partial snapshot. Confirm both paths with `repo ls`. An empty prefix is valid if it was empty on production.
+Pick a snapshot tagged `complete` and match its ID and time to the production journal. A run with a failure
+creates a snapshot tagged `partial`. Confirm both paths with `repo ls`. An empty prefix is valid if it was empty on production.
 
 ```bash
 snap='<snapshot-id>'
