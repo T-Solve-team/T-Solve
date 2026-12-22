@@ -781,7 +781,8 @@ public class JiraClient implements TicketTrackerClient {
     }
 
     private static String optionalText(JsonNode node) {
-        if (node == null || !node.isTextual()) {
+        // Every caller passes a path(..) result, which is a MissingNode rather than null.
+        if (!node.isTextual()) {
             return null;
         }
         String value = node.asText();
