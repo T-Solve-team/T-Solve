@@ -41,6 +41,15 @@ public final class SignupProblem extends ErrorResponseException {
         return problem;
     }
 
+    public static SignupProblem conflict(String status, String operator, String at) {
+        return new SignupProblem(HttpStatus.CONFLICT, Map.of("status", status, "operator", operator, "at", at));
+    }
+
+    public static SignupProblem creationFailed(String step, String taken) {
+        return new SignupProblem(
+                HttpStatus.BAD_GATEWAY, taken == null ? Map.of("step", step) : Map.of("step", step, "taken", taken));
+    }
+
     public static SignupProblem provisioning() {
         return new SignupProblem(HttpStatus.CONFLICT, Map.of("reason", "PROVISIONING"));
     }

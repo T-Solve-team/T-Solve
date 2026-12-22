@@ -187,6 +187,16 @@ describe('SignupsPage', () => {
     await waitFor(() => expect(rejection).toMatchObject({ version: 5 }));
   });
 
+  it('AC-003.4 warns when the Sign-up was rejected but the email could not be queued', async () => {
+    server.use(http.post(REJECT_URL, () => HttpResponse.json({ emailQueued: false })));
+    const { user } = await open();
+    await user.click(rowOf('Initech').getByRole('button', { name: 'Reject' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    expect(await screen.findByText('The email could not be queued.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('AC-005.1 AC-004.9 rejects a non-Google Sign-up with its reason prefilled', async () => {
     const { user } = await open();
     await user.click(rowOf('Initech').getByRole('button', { name: 'Reject' }));

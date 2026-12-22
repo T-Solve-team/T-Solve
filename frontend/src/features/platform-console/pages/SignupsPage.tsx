@@ -72,6 +72,7 @@ export function SignupsPage() {
   const page = Math.max(1, Number(params.get('page')) || 1);
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [emailFailed, setEmailFailed] = useState(false);
   const [rejecting, setRejecting] = useState<Offer | null>(null);
   const list = useListSignups(
     { view, page: page - 1, size: PAGE_SIZE },
@@ -198,6 +199,14 @@ export function SignupsPage() {
           { key: 'HISTORY', label: 'History' },
         ]}
       />
+      {emailFailed && (
+        <Alert
+          type="warning"
+          showIcon
+          closable={{ onClose: () => setEmailFailed(false) }}
+          title="The email could not be queued."
+        />
+      )}
       {notice && (
         <Alert
           type="error"
@@ -227,7 +236,8 @@ export function SignupsPage() {
           signup={rejecting.signup}
           reason={rejecting.reason}
           onClose={() => setRejecting(null)}
-          onChanged={() => {
+          onChanged={(result) => {
+            if (result) setEmailFailed(!result.emailQueued);
             setNotice(null);
             void reload();
           }}
