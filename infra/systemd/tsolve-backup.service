@@ -1,0 +1,11 @@
+[Unit]
+Description=T-Solve PostgreSQL and Garage backup to R2
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/tsolve/src
+ExecStart=/usr/bin/bash infra/scripts/backup-db.sh

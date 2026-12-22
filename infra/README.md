@@ -636,7 +636,8 @@ sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic au
      service after ~3 minutes; `dc start` it again.
    - Garage: Alloy always scrapes `garage:3903`, so "Garage unreachable" fires as soon as step 2 runs against a Garage
      without that admin API. Run step 2 after the switch in section 14; then `dc stop garage` fires it once.
-   - Nightly backup: silent until Task 24 writes `tsolve_backup_last_run_success`.
+   - Nightly backup failed fires when Alloy reads `tsolve_backup_last_run_success 0` from the last run (section 16).
+     A missing series raises no alert. Check the timer and the timestamp after installation.
    - Workspace jobs waiting: make more than `ALERT_JOBS_WAITING` jobs wait in one Active Workspace (lower it first, as
      below, if needed); wait `ALERT_JOBS_WAITING_MINUTES` plus one metrics refresh for one firing message; let the jobs
      drain and wait for the resolved message.
@@ -776,6 +777,41 @@ held="$(echo "SELECT 1 FROM tenant_workspace WHERE db_name = :'n'" |
 echo 'DROP DATABASE :"n" WITH (FORCE); DROP ROLE IF EXISTS :"n";' | psql -X -U postgres -d postgres -v n="$name"
 EOF
 ```
+
+---
+
+## 16. Nightly backup
+
+At 02:00 server time plus up to ten minutes, `tsolve-backup.timer` runs as `deploy` from the CD checkout.
+Under `BACKUP_DIR/YYYY-MM-DD` (UTC) it writes a compressed PostgreSQL archive per database (Registry, Jobs and
+each registered Workspace) and `objects/<workspace UUID>/` from Garage. The local files are private but unencrypted.
+Only restic sends data off-server, encrypted and deduplicated. Local retention is seven days and restic keeps
+seven daily snapshots. A failed item is named in the journal and the other files still go to R2. On a partial
+retry the earlier local copy stays in place and remote pruning waits for the next run. Redis and the env
+file are excluded.
+
+1. Create a dedicated private R2 bucket for this environment and an Object Read & Write token scoped to that
+   bucket alone. Before CD, add all seven names from the backup block of `infra/staging.env.example` to the server
+   env file. Set the HTTPS endpoint, bucket, S3 access key ID and secret, and a new random `RESTIC_PASSWORD`.
+   Two people must keep offline copies of both the restic password and `CATALOG_SECRET_KEY`, separate from all
+   dumps and the R2 bucket. Keep the env file mode 600.
+2. From `/srv/tsolve/src`, prepare the directories (adjust both paths if overridden). Start or recreate the
+   monitoring stack as in section 13 step 2 to pick up the read-only metrics mount, and configure the alert webhook.
+
+   ```bash
+   sudo install -d -o deploy -g deploy -m 700 /srv/tsolve/staging/backups
+   sudo install -d -o deploy -g deploy -m 755 /srv/tsolve/staging/backup-metrics
+   sudo install -m 644 infra/systemd/tsolve-backup.{service,timer} /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now tsolve-backup.timer
+   sudo systemctl start tsolve-backup.service
+   sudo journalctl -u tsolve-backup.service -n 30
+   systemctl list-timers tsolve-backup.timer
+   ```
+
+3. Confirm the first snapshot ID in the journal and check `tsolve_backup_last_run_success{job="backup"}` is 1
+   and `tsolve_backup_last_run_timestamp_seconds` is recent in Grafana Explore. Fix any named failure and rerun
+   the service. See [RESTORE.md](RESTORE.md) for the staging drill, its timing record and server recovery.
 
 ---
 

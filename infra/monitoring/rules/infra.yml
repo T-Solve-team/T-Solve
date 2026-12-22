@@ -19,7 +19,7 @@ groups:
         expr: max_over_time(up{job="garage"}[1m]) == 0
 
       - record: tsolve:backup_failed
-        # Stand-in until Task 24: 1 = last run ok, 0 = failed. A missing series raises nothing (no backup yet).
+        # Alloy reads tsolve_backup.prom after each run. 1 = success, 0 = failure. No series before the first run.
         expr: tsolve_backup_last_run_success == 0
 
       - record: tsolve:redis_memory_high
