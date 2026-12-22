@@ -3774,6 +3774,7 @@
 {"ts":"2026-12-21T13:25:54.450Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
 {"ts":"2026-12-21T13:25:54.818Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-21T13:25:55.199Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T07:19:18.636Z","type":"feature-status","module":"platform-console","feature":"signup-email-code","from":"evaluating","to":"passing"}
 {"ts":"2026-12-22T04:52:33.924Z","type":"feature-status","module":"tracker","feature":"suggestion-answer","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-22T04:52:34.458Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-22T04:52:35.117Z","type":"feature-status","module":"tracker","feature":"suggestion-answer","from":"evaluating","to":"passing"}
