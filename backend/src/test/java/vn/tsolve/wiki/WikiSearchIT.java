@@ -13,6 +13,7 @@ import org.mockito.Mockito;
 import vn.tsolve.ai.client.EmbeddingClient;
 import vn.tsolve.wiki.dto.WikiDocumentSummary;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.service.impl.WikiSearchServiceImpl;
 
@@ -51,7 +52,10 @@ class WikiSearchIT extends WikiReadTestSupport {
                         "Reader Name",
                         UPDATED,
                         IndexStatus.INDEXED,
-                        null));
+                        null,
+                        WikiDocumentSource.UPLOAD,
+                        null,
+                        false));
         assertThat(search(false, 0.9).search(user, "repair"))
                 .extracting(WikiDocumentSummary::documentId)
                 .containsExactly(both, keyword);

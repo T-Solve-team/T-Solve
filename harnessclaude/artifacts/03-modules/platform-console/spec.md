@@ -13,6 +13,7 @@ owner: BA
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
 | 2026-12-06 | STORY-001..STORY-011 | Initial spec v2 (WP-12, KAN-511): company sign-up on `tsolve.io.vn/signup` with an emailed 6-digit code, Operator approval through `WorkspaceProvisioning`, overview counts, Workspace load table read from Prometheus with a Grafana link, suspend / reactivate with a reason and a customer email, resending the first-Admin invitation, Operator Audit, Console access. Decisions C1–C12 | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 83–89 and 93, handoff WP-12, ADR-0006; user decisions 06/12 recorded in `grilling-decisions.md` (Q1–Q26) |
+| 2026-12-21 | STORY-009 | API row `POST /workspaces/<id>/invitation` lists 404, 409 `MSG140` or `MSG06`, 502 `MSG06` (no criterion changed) | Merged backend and contract answer these; Đặng Tấn Bình approved the 404 and 502 additions on 2026-12-21; Task 7 review informational finding 2 |
 
 | 2026-12-06 | STORY-001, STORY-004 | AC-001.14 reworded (plain warning that T-Solve signs in with Google Workspace only); new AC-004.9 (Operator warning and prefilled Reject reason for a Sign-up whose email is not on Google); C15; Microsoft sign-in added to Out of Scope and proposed to the PO | Business-flow review: `fpt.com` runs on Microsoft 365; user decision 06/12 (Q30) |
 
@@ -27,6 +28,7 @@ owner: BA
 | 2026-12-16 | STORY-006, STORY-007 | AC-007.6: the single filter (All, Has a problem, Active, Suspended) becomes combined filters, Status and Health with several values each, plus the search, kept in the address, with "Clear filters"; the Overview counts open these filters (AC-006.1 unchanged) | User decision 16/12 (KAN-555): filter by several criteria at once |
 | 2026-12-16 | STORY-007 | AC-007.1: "last Jira synchronisation" becomes "last synchronisation with its ticket tracker"; the column and the flag reasons say "tracker", not Jira | User decision 16/12 (KAN-555): T-Solve integrates with several ticket trackers |
 | 2026-12-16 | STORY-001 | Interface Contracts: the redirect of `GET /links/<token>` is named: `/signup/company#token=…` when valid, `/signup/link?reason=…&email=<masked>` otherwise. No criterion changed | User decision 16/12 (KAN-536): the token stays out of logs and `Referer` (NFR 4) |
+| 2026-12-20 | STORY-011, STORY-012 (new) | AC-011.3 reworded: `/` on the base domain shows the landing page instead of redirecting to `/signup`. New STORY-012 (AC-012.1–AC-012.7): the landing page that introduces T-Solve to IT support leads and leads to the sign-up. The sign-up steps of STORY-001 and STORY-002 are restyled in the same base-domain style (C17); no sign-up criterion changed | User request 20/12 (KAN-589): a landing page with the features and a link to sign-up, and a sign-up that is less plain; design approved in the Impeccable review (direction "Service manual", verdict ship) |
 
 ## Decisions (2026-12-06)
 
@@ -50,6 +52,7 @@ security rules.
 | C15 | Companies not on Google Workspace (e.g. `fpt.com`, whose MX is Microsoft 365) | Known product limit: T-Solve signs in with Google only (ADR-0003). The sign-up warns in plain words and is not refused; the Operator sees the warning and a prefilled Reject reason (AC-001.14, AC-004.9). Sign-in with Microsoft is proposed to the PO for a later version; no change to WP-12 scope (Q30, user decision 06/12). |
 | C17 | When to check Google Workspace | On the email step, before the code is sent, through a public email check: MX records are public DNS data, so checking early reveals nothing new, and a company on Microsoft 365 learns of the limit before it reads any email. Whether a domain already has a Workspace stays hidden until the code is right (C6) (user decision 06/12). |
 | C13 | Bots on the code request | No CAPTCHA: the per-email and per-IP limits and the emailed code are the protection (Q8; Turnstile was chosen, then cut on 06/12 because the customer gains nothing from it). |
+| C17 | Base-domain style (20/12, KAN-589) | The landing page and the sign-up steps on the bare base domain use their own "Service manual" style: white paper, navy line drawings with hatching, blue #2F4FE0 actions, caution yellow notes, Archivo condensed for headings and Inter for text, corners up to 4px. The Workspace app and the Console keep the app theme. The style is recorded in `04-plans/platform-console/landing-design.md`. |
 | C16 | Scope trim (06/12) | Keep every feature the defence board asked for and every one that makes the customer's life easier; cut what the customer never sees: Turnstile, masking Sign-up emails after 90 days, CSV export of the Operator Audit, the Workspace Audit Log entry on suspend (the Admin email already tells the company). All four are listed under Out of Scope. |
 | C14 | Builder check (06/12) | AC-001.11: the polling page receives its own verification token when the email is verified on another device. AC-004.7: a timed-out PROVISIONING whose Workspace was in fact created becomes APPROVED, not PENDING_APPROVAL, so a re-approve never collides with its own Workspace. |
 | C12 | Operator Audit | Append-only, kept forever, filterable on screen; a Sign-up's email is stored masked in it (Q9, trimmed by C16). |
@@ -216,10 +219,22 @@ security rules.
 - Acceptance:
   - AC-011.1: THE endpoints `/api/v1/console/**` SHALL be served only on `admin.` and only to an Operator session (identity AC-001.29); every other caller SHALL get 401 or 403 `MSG08`, and an Operator session whose email left the allow-list SHALL get identity AC-001.33.
   - AC-011.2: THE endpoints `/api/v1/signups/**` SHALL be served only on the base domain, without a session, and SHALL bind no Workspace.
-  - AC-011.3: WHEN a browser opens `https://tsolve.io.vn/`, THE web app SHALL redirect to `/signup`.
+  - AC-011.3: WHEN a browser opens `https://tsolve.io.vn/`, THE web app SHALL show the landing page of STORY-012.
   - AC-011.4: THE Console SHALL offer no action that deletes a Workspace, changes its site name, edits an Admin, or reads data inside a Workspace beyond the counts of STORY-007 (GBR-37, GBR-38).
   - AC-011.5: EVERY state-changing Console request SHALL carry the CSRF token of the Operator session; IF it is missing, THEN THE backend SHALL answer 403 and change nothing.
   - AC-011.6: IF a browser opens a path of the base domain other than `/`, `/signup` and its steps, THEN THE web app SHALL show the 404 page and no Workspace or Console screen.
+
+### STORY-012: Landing page on the base domain (KAN-589)
+As the lead of an IT support team, I want a page that shows what T-Solve does before I sign up, so that I can decide to create a Workspace for my company.
+
+- Acceptance criteria:
+  - AC-012.1: WHEN the landing page opens, THE first screen SHALL show the headline "The service manual your team writes by closing tickets.", the line "T-Solve turns resolved tickets into reviewed Solutions your team finds on the next ticket.", a "Work email" field and the action "Create your workspace".
+  - AC-012.2: WHEN the visitor submits a landing-page email field holding one valid email address, THE web app SHALL open the email step `/signup` with that address filled in (trimmed, lower case).
+  - AC-012.3: IF the submitted value is empty or not one valid email address, THEN THE field SHALL show "Enter a valid email address, like name@company.com." and THE page SHALL stay; the free-mail refusal stays with the email step (AC-001.4).
+  - AC-012.4: THE page SHALL explain the loop in four chapters, in this order: the Solution written in the ticket tracker when the ticket is resolved (Solution Form, Rewrite with AI, Finish); the review by a Project Manager, stating that an unreviewed Solution never appears in search, the chatbot or a ticket; finding Solutions by search and asking the Knowledge Chatbot, whose answers cite only sources the asker may read; and the suggestion on the next ticket with "Solved" and "Not solved".
+  - AC-012.5: THE page SHALL speak of "your ticket tracker" and name Jira Cloud only as the tracker available now; it SHALL name no other tracker and show no prices, customers, usage numbers or test results.
+  - AC-012.6: EVERY figure drawn with sample data SHALL carry the label "Demo data", or "Illustration" for a figure with no data, in its caption.
+  - AC-012.7: THE running header and the closing section SHALL each offer "Create your workspace" leading to `/signup`, and the header's chapter links SHALL scroll to their chapter.
 
 ## Out of Scope
 - An Operator form that creates a Workspace directly (the ops script remains, platform STORY-013).
@@ -258,7 +273,7 @@ security rules.
 | `GET /overview` | counts (STORY-006) |
 | `GET /workspaces` | rows with load, flags, reasons, `loadAvailable` (STORY-007) |
 | `POST /workspaces/<id>/suspend` · `/reactivate` `{reasonCode, note, shareReason, version}` | 200 · 400 · 409 · 502 (STORY-008) |
-| `POST /workspaces/<id>/invitation` | 200 · 409 `MSG140` (STORY-009) |
+| `POST /workspaces/<id>/invitation` | 200 · 404 · 409 `MSG140` or `MSG06` · 502 `MSG06` (STORY-009) — 404 unknown Workspace id; 409 `MSG140` an Admin has signed in; 409 `MSG06` no first Admin recorded; 502 `MSG06` the invitation could not be queued or the identity read failed (no audit entry, nothing sent) |
 | `GET /signups?status=` | Sign-ups (AC-004.1) |
 | `POST /signups/<id>/approve` `{version}` · `/reject` `{reason, version}` | 200 · 400 · 409 · 502 (STORY-004, STORY-005) |
 | `GET /audit` | entries (STORY-010) |

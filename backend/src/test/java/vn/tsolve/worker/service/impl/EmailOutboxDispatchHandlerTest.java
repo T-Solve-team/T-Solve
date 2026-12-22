@@ -103,6 +103,24 @@ class EmailOutboxDispatchHandlerTest {
         handler.run(new EmailOutboxDispatchRequest());
     }
 
+    @Test
+    void retriesPlatformEmailWithoutTenantLookup_AC_004_13() {
+        Row first = new Row(UUID.randomUUID(), null, row(0, NOW, null).email(), 0, NOW, null);
+        due(first);
+        doThrow(new SmtpEmailSender.DeliveryException())
+                .doNothing()
+                .when(sender)
+                .send(first.email());
+        run();
+        verify(repository).reschedule(first.claimed(NOW), NOW.plusSeconds(300));
+        clock.now = NOW.plusSeconds(300);
+        Row retry = new Row(first.id(), null, first.email(), 1, NOW, null);
+        due(retry);
+        run();
+        verify(repository).finish(retry.claimed(clock.now), "SENT", clock.now);
+        verifyNoInteractions(tenants);
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void sendsPastHeldRowsAndCachesEligibility_AC_004_4_BUG_218(boolean throwsLookup) {
@@ -279,6 +297,54 @@ class EmailOutboxDispatchHandlerTest {
         verify(sender).send(second.email());
         verify(repository).finish(second.claimed(NOW), "SENT", NOW);
         verify(repository, never()).finish(eq(first.claimed(NOW)), any(), any());
+    }
+
+    @Test
+    @DisplayName("AC-004.13 AC-004.7 AC-004.11 retry a platform message without tenant lookup or payload disclosure")
+    void retriesPlatformWithoutTenantLookup_AC_004_13() {
+        String[] privateFields = {
+            "platform@example.test",
+            "platform private subject",
+            "platform private text",
+            "platform private HTML",
+            "platform private credential"
+        };
+        var email = new OutboundEmail(privateFields[0], privateFields[1], privateFields[2], privateFields[3]);
+        var row = new Row(UUID.randomUUID(), null, email, 0, NOW, null);
+        due(row);
+        when(tenants.isWorkspaceActive(any())).thenReturn(false);
+        var failure = new SmtpEmailSender.DeliveryException();
+        failure.initCause(new IllegalStateException(String.join(" ", privateFields)));
+        doThrow(failure).when(sender).send(email);
+        Logger logger = (Logger) LoggerFactory.getLogger(EmailOutboxDispatchHandler.class);
+        var logs = new ListAppender<ILoggingEvent>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            run();
+
+            var order = inOrder(repository, sender);
+            order.verify(repository).claim(row, NOW, NOW.plusSeconds(300));
+            order.verify(sender).send(email);
+            order.verify(repository).reschedule(row.claimed(NOW), NOW.plus(Duration.ofMinutes(5)));
+            verifyNoInteractions(tenants);
+            assertThat(logs.list)
+                    .filteredOn(event -> event.getFormattedMessage().contains("attempt 1"))
+                    .singleElement()
+                    .satisfies(event -> {
+                        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                        assertThat(event.getFormattedMessage())
+                                .contains(row.id().toString());
+                    });
+            assertThat(logs.list).allSatisfy(event -> {
+                assertThat(event.getFormattedMessage()).doesNotContain(privateFields);
+                assertThat(event.getThrowableProxy()).isNull();
+                assertThat(event.getArgumentArray()).doesNotContain(row, email, failure, failure.getCause());
+            });
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
     }
 
     @Test

@@ -285,3 +285,18 @@ Platform asks (WP-11, Hiếu 06/12): the Grafana dashboards and alerts of platfo
 | 43 | No slot within the wait (AC-003.5) | one `failure`, no HTTP call | `OllamaHttpTest` |
 | 44 | No Workspace bound (startup check, a job without Workspace) | `workspace="_none"` | `OllamaHttpTest` |
 | 45 | Prompt or answer text, email, UUID | never a label value; the meter has only the two tags | `OllamaHttpTest` |
+
+## Change 2026-12-15: a batch waits for a free slot (KAN-502, AC-009.8)
+
+From the evaluation of import-ticket-list Task 37; decided by the user (Đặng Nhật Minh), module owner Trần Hải Anh to be told.
+
+- **How the wait is chosen:** `LlmClient.chatInBatch` and `SensitiveDataScanner.scanInBatch`, used only by `draftBatch`
+  (chosen; alternatives: a thread-local flag, hidden from the reader; a longer `AI_PERMIT_WAIT`, which would slow
+  every screen that calls AI). `OllamaHttp.post` takes the wait; the semaphore stays the same.
+- `AI_BATCH_PERMIT_WAIT`, default 5 min, in `.env.example` and `infra/staging.env.example`.
+- Stop (AC-009.5) takes effect after the wait at the latest; the caller already shows the run as stopped.
+
+| # | Case | Expected | Test |
+|---|------|----------|------|
+| 46 | A slot frees after `AI_PERMIT_WAIT`, within the batch wait | the batch call succeeds, a normal call fails | `OllamaHttpTest` |
+| 47 | No slot within the batch wait | draft `FAILED`; scan falls back to the patterns | `OllamaHttpTest`, `DraftBatchTest` |

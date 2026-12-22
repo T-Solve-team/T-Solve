@@ -26,6 +26,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,6 +41,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.ticket.dto.AiFinding;
 import vn.tsolve.ticket.dto.ImportResultResponse;
 import vn.tsolve.ticket.dto.MessageRef;
 import vn.tsolve.ticket.entity.ImportBatch;
@@ -179,6 +182,23 @@ class ImportConfirmServiceImplTest {
         assertThat(saved.get(1).getWriter()).isNull();
         assertThat(saved.get(1).getResolvedDate()).isNull();
         assertThat(transactions).containsExactly("commit");
+    }
+
+    @Test
+    void storesEmptyOptionalSectionsAsNull_AC_002_2() {
+        ImportPreviewRow row = new ImportPreviewRow(
+                PREVIEW,
+                1,
+                new ImportPreviewRow.Values(
+                        "T-1", "Login fails", null, null, null, "", "Bad token", "Restart", "  ", " \t "),
+                List.of(),
+                ImportType.WITH_SOLUTION);
+        when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID)).thenReturn(List.of(row));
+
+        service.confirm(PM, PREVIEW);
+
+        assertThat(savedTickets().get(0).getSolution())
+                .isEqualTo(new Ticket.Solution(null, "Bad token", "Restart", null, null));
     }
 
     @Test
@@ -546,6 +566,51 @@ class ImportConfirmServiceImplTest {
         service.publishRow(PM, PREVIEW, ROW);
 
         assertThat(savedTickets().get(0).getSource()).isEqualTo(TicketSource.JIRA_IMPORT);
+    }
+
+    /** The row as the AI fill job leaves it, with a finding and not opened. */
+    private void aiDraftedRow(TicketSource source) {
+        withoutSolutions(source);
+        ReflectionTestUtils.setField(publishable, "status", PreviewRowStatus.NEEDS_SOLUTION);
+        publishable.storeAiDraft(
+                new ImportPreviewRow.Sections("Slow", "Worn belt", "Replace the belt", null, null),
+                List.of(new AiFinding("HOST_NAME", "SYMPTOMS", "srv•••", null)),
+                true);
+        when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID)).thenReturn(List.of(publishable));
+        when(rows.countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.ERROR)).thenReturn(0L);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void assertPublishedAsAnyValidRow() {
+        Ticket ticket = savedTickets().get(0);
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.PUBLISHED);
+        assertThat(ticket.getSolution())
+                .isEqualTo(new Ticket.Solution("Slow", "Worn belt", "Replace the belt", null, null));
+        ArgumentCaptor<List<TicketDecision>> decision = ArgumentCaptor.forClass(List.class);
+        verify(decisions).saveAll(decision.capture());
+        assertThat(decision.getValue())
+                .singleElement()
+                .matches(d -> d.getReviewer().equals(PM) && d.getDecision() == TicketDecision.Decision.APPROVED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"CSV", "JIRA_IMPORT"})
+    void confirmAndFinishSaveAnAiDraftedRowAsAnyValidRow_AC_018_15(TicketSource source) {
+        aiDraftedRow(source);
+
+        service.confirm(PM, PREVIEW);
+
+        assertPublishedAsAnyValidRow();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"CSV", "JIRA_IMPORT"})
+    void publishingOneAiDraftedRowSavesItAsAnyValidRow_AC_018_15(TicketSource source) {
+        aiDraftedRow(source);
+
+        service.publishRow(PM, PREVIEW, ROW);
+
+        assertPublishedAsAnyValidRow();
     }
 
     @Test

@@ -85,6 +85,17 @@ class WikiIndexJobHandlerTest {
     }
 
     @Test
+    void neverIndexesADocumentWithConfluenceViewRestrictions_AC_009_11() {
+        WikiDocument document = document("Restricted text");
+        document.markAccessUnmapped(true, java.time.Instant.EPOCH);
+        when(documents.findById(id)).thenReturn(Optional.of(document));
+
+        handler.execute(id);
+
+        verifyNoInteractions(embeddings);
+    }
+
+    @Test
     void embedsFirstTwoHundredPassagesInBatchesOfSixteenBeforeWriting_AC_004_14() {
         List<String> passages = IntStream.range(0, 201)
                 .mapToObj(i -> "passage-%03d ".formatted(i) + "x".repeat(980))

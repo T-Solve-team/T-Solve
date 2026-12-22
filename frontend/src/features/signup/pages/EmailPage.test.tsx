@@ -19,13 +19,13 @@ async function open(path = '/signup') {
 describe('EmailPage', () => {
   beforeEach(() => sessionStorage.clear());
 
-  it('AC-011.3 AC-011.6 AC-001.1 serves only the sign-up on the base domain and sends a code to a work email', async () => {
+  it('AC-011.6 AC-001.1 serves only the landing page and the sign-up on the base domain and sends a code to a work email', async () => {
     const other = renderApp('/users', BASE);
     expect(
       await screen.findByText('This page does not exist.', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     other.unmount();
-    const { user, email, router } = await open('/');
+    const { user, email, router } = await open('/signup');
     expect(router.state.location.pathname).toBe('/signup');
     await user.type(email, 'lan@globex.com');
     await user.tab();

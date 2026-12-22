@@ -70,7 +70,8 @@ class WikiPermissionServiceImplTest {
                 List.of("Manager"),
                 new WikiSpaceSettings.OwnDepartment(department, "Support", true),
                 List.of(),
-                List.of());
+                List.of(),
+                null);
         when(permissions.getSettings(1L)).thenReturn(settings);
         assertThat(service.getSettings(manager, space)).isEqualTo(settings);
     }

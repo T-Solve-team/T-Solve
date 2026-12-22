@@ -15,7 +15,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -49,76 +53,52 @@ class TicketSuggestionControllerTest {
     @MockBean
     private TicketSuggestionService service;
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("bodies")
     @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsMissingOrLongSummary_AC_009_4() throws Exception {
-        for (String body : List.of("{}", "{\"summary\":null}", "{\"summary\":\"\"}", "{\"summary\":\"   \"}")) {
-            mvc.perform(post(PATH)
-                            .with(csrf())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(body))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("MSG01"))
-                    .andExpect(jsonPath("$.fieldErrors[0].field").value("summary"))
-                    .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"));
+    void validatesSummaryAndDescriptionBeforeSuggesting_AC_009_4(
+            String body, String code, String field, Integer maxLength) throws Exception {
+        when(service.suggest(any(), any())).thenReturn(List.of());
+
+        var result = mvc.perform(
+                post(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
+
+        if (code == null) {
+            result.andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+            return;
         }
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"" + "x".repeat(256) + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("summary"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(255));
-        verifyNoInteractions(service);
-
-        when(service.suggest(any(), any())).thenReturn(List.of());
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"" + "x".repeat(255) + "\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isEmpty());
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsLongDescription_AC_009_4() throws Exception {
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"Printer\",\"description\":\"" + "x".repeat(32768) + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("description"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(32767));
-        verifyNoInteractions(service);
-
-        when(service.suggest(any(), any())).thenReturn(List.of());
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"Printer\",\"description\":\"" + "x".repeat(32767) + "\"}"))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void rejectsNulInSummaryBeforeSuggesting_AC_009_4() throws Exception {
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"Printer\\u0000jams\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG06"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("summary"));
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value(code));
+        if (maxLength != null) {
+            result.andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(maxLength));
+        }
         verifyNoInteractions(service);
     }
 
+    private static Stream<Arguments> bodies() {
+        return Stream.of(
+                Arguments.of("{}", "MSG01", "summary", null),
+                Arguments.of("{\"summary\":null}", "MSG01", "summary", null),
+                Arguments.of("{\"summary\":\"\"}", "MSG01", "summary", null),
+                Arguments.of("{\"summary\":\"   \"}", "MSG01", "summary", null),
+                Arguments.of("{\"summary\":\"" + "x".repeat(256) + "\"}", "MSG02", "summary", 255),
+                Arguments.of("{\"summary\":\"" + "x".repeat(255) + "\"}", null, null, null),
+                Arguments.of(
+                        "{\"summary\":\"Printer\",\"description\":\"" + "x".repeat(32768) + "\"}",
+                        "MSG02",
+                        "description",
+                        32767),
+                Arguments.of(
+                        "{\"summary\":\"Printer\",\"description\":\"" + "x".repeat(32767) + "\"}", null, null, null),
+                // a NUL in the summary
+                Arguments.of("{\"summary\":\"Printer\\u0000jams\"}", "MSG06", "summary", null));
+    }
+
     @Test
-    void refusesForgeTokenAlone_AC_009_5() throws Exception {
+    @WithTSolveUser(roles = Role.EMPLOYEE)
+    void refusesForgeTokenAnonymousCallersAndEmployees_AC_009_5() throws Exception {
         mvc.perform(post(PATH)
                         .with(anonymous())
                         .with(csrf())
@@ -134,12 +114,6 @@ class TicketSuggestionControllerTest {
                         .content("{\"summary\":\"Printer\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.EMPLOYEE)
-    void answers403ForEmployee_AC_009_5() throws Exception {
         mvc.perform(post(PATH)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -151,18 +125,7 @@ class TicketSuggestionControllerTest {
 
     @Test
     @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void allowsProjectManager_AC_009_5() throws Exception {
-        when(service.suggest(any(), any())).thenReturn(List.of());
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"Printer\"}"))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void ignoresWorkspaceParameter_AC_006_10() throws Exception {
+    void allowsProjectManagerAndIgnoresWorkspaceParameter_AC_009_5_AC_006_10() throws Exception {
         when(service.suggest(any(), any())).thenReturn(List.of());
         String body = "{\"summary\":\" Printer \",\"description\":\" Paper stuck \"}";
         mvc.perform(post(PATH)

@@ -17,10 +17,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -36,9 +38,7 @@ import vn.tsolve.common.session.dto.ProjectRole;
 import vn.tsolve.common.session.lookup.ProjectMembershipLookup;
 import vn.tsolve.identity.service.UserListService;
 import vn.tsolve.knowledgegap.dto.GapDepartmentResponse;
-import vn.tsolve.knowledgegap.dto.GapPersonResponse;
 import vn.tsolve.knowledgegap.dto.KnowledgeGapDetailResponse;
-import vn.tsolve.knowledgegap.dto.KnowledgeGapLinkResponse;
 import vn.tsolve.knowledgegap.dto.RenameKnowledgeGapRequest;
 import vn.tsolve.knowledgegap.entity.GapLinkType;
 import vn.tsolve.knowledgegap.entity.GapStatus;
@@ -66,6 +66,9 @@ class KnowledgeGapRenameTest {
     private static final UUID DEPT_B = UUID.fromString("14000000-0000-0000-0000-000000000021");
     private static final UUID LINK_ID = UUID.fromString("14000000-0000-0000-0000-000000000030");
 
+    private static final ProjectMembership PM_OF_DEPT_A =
+            new ProjectMembership(UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER);
+
     private KnowledgeGapTopicRepository topics;
     private ProjectMembershipLookup membershipLookup;
     private UserListService userListService;
@@ -83,274 +86,113 @@ class KnowledgeGapRenameTest {
         scopeResolver = new GapScopeResolver(membershipLookup);
     }
 
-    @Test
-    void renamesOpenTopicWithTrimmedTitleUsingWriteLockAndReturnsDetail_AC_007_1() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "How do I reconnect VPN?", OTHER_USER_ID, DUE_DATE);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("renames")
+    void renamesTopicWithTrimmedTitleUsingWriteLockAndReturnsDetailWithoutTouchingTheRest_Edge29_AC_007_1_BUG_446(
+            String label,
+            Role role,
+            List<ProjectMembership> memberships,
+            KnowledgeGapTopic topic,
+            String requestedTitle,
+            String expectedTitle) {
+        TSolveUser caller = user(role);
+        GapStatus statusBefore = topic.getStatus();
+        UUID assigneeBefore = topic.getAssigneeId();
+        LocalDate dueDateBefore = topic.getDueDate();
+        UUID linkBefore = topic.getLinkId();
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(memberships);
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
+        KnowledgeGapDetailResponse expected = detailOf(topic, expectedTitle);
+        when(queryService.detail(caller, TOPIC_ID.toString())).thenReturn(expected);
 
-        KnowledgeGapDetailResponse expected = detailOf(
-                TOPIC_ID,
-                "VPN reconnect drops after sleep",
-                new GapDepartmentResponse(DEPT_A, "IT Support"),
-                GapStatus.OPEN,
-                new GapPersonResponse(OTHER_USER_ID, "Alice Nguyen"),
-                DUE_DATE,
-                null);
-        when(queryService.detail(pm, TOPIC_ID.toString())).thenReturn(expected);
-
-        KnowledgeGapDetailResponse actual = commandService()
-                .rename(pm, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("  VPN reconnect drops after sleep\t "));
+        KnowledgeGapDetailResponse actual =
+                commandService().rename(caller, TOPIC_ID.toString(), new RenameKnowledgeGapRequest(requestedTitle));
 
         assertThat(actual).isEqualTo(expected);
-        assertThat(topic.getTitle()).isEqualTo("VPN reconnect drops after sleep");
-        assertThat(topic.getStatus()).isEqualTo(GapStatus.OPEN);
-        assertThat(topic.getAssigneeId()).isEqualTo(OTHER_USER_ID);
-        assertThat(topic.getDueDate()).isEqualTo(DUE_DATE);
+        assertThat(topic.getTitle()).isEqualTo(expectedTitle);
+        assertThat(topic.getStatus()).isEqualTo(statusBefore);
+        assertThat(topic.getAssigneeId()).isEqualTo(assigneeBefore);
+        assertThat(topic.getDueDate()).isEqualTo(dueDateBefore);
+        assertThat(topic.getLinkId()).isEqualTo(linkBefore);
         assertThat(topic.getSignalCount()).isEqualTo(5);
         assertThat(topic.getLastSignalAt()).isEqualTo(LAST_SIGNAL_AT);
-
         verify(topics).findByIdForUpdate(TOPIC_ID);
         verify(topics).save(topic);
-        verify(queryService).detail(pm, TOPIC_ID.toString());
+        verify(queryService).detail(caller, TOPIC_ID.toString());
         verifyNoInteractions(events);
     }
 
-    @Test
-    void renamesClosedAndNoDepartmentTopicsByKnowledgeManagerAndAccepts120CharsAfterTrim_AC_007_1() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidTitles")
+    void rejectsMissingBlankOrOver120CodePointTitlesWith400Msg01Or02BeforeLoadingTopic_Edge29_AC_007_2_BUG_446(
+            String label, RenameKnowledgeGapRequest request, String expectedCode) {
         TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
 
-        String exact120 = "a".repeat(120);
-        KnowledgeGapTopic closed = closedTopic(TOPIC_ID, DEPT_A, "Old closed title");
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(closed));
-        KnowledgeGapDetailResponse expectedClosed = detailOf(
-                TOPIC_ID,
-                exact120,
-                new GapDepartmentResponse(DEPT_A, "IT Support"),
-                GapStatus.CLOSED,
-                null,
-                null,
-                new KnowledgeGapLinkResponse(GapLinkType.SOLUTION, LINK_ID, "Existing Fix"));
-        when(queryService.detail(km, TOPIC_ID.toString())).thenReturn(expectedClosed);
-
-        KnowledgeGapDetailResponse actualClosed = commandService()
-                .rename(km, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("   " + exact120 + "\t "));
-
-        assertThat(actualClosed).isEqualTo(expectedClosed);
-        assertThat(closed.getTitle()).isEqualTo(exact120);
-        assertThat(closed.getStatus()).isEqualTo(GapStatus.CLOSED);
-        assertThat(closed.getLinkId()).isEqualTo(LINK_ID);
-
-        KnowledgeGapTopic noDept = openTopic(TOPIC_ID, null, "Office badge", null, null);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(noDept));
-        KnowledgeGapDetailResponse expectedNoDept =
-                detailOf(TOPIC_ID, "Office badge replacement", null, GapStatus.OPEN, null, null, null);
-        when(queryService.detail(km, TOPIC_ID.toString())).thenReturn(expectedNoDept);
-
-        KnowledgeGapDetailResponse actualNoDept = commandService()
-                .rename(km, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("Office badge replacement"));
-
-        assertThat(actualNoDept).isEqualTo(expectedNoDept);
-        assertThat(noDept.getTitle()).isEqualTo("Office badge replacement");
-        verifyNoInteractions(events);
-    }
-
-    @Test
-    void storesHtmlLikeTitleLiterallyAsText_Edge29_AC_007_1() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "Original title", null, null);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        String scriptTitle = "<script>alert(1)</script>";
-        KnowledgeGapDetailResponse expected = detailOf(
-                TOPIC_ID,
-                scriptTitle,
-                new GapDepartmentResponse(DEPT_A, "IT Support"),
-                GapStatus.OPEN,
-                null,
-                null,
-                null);
-        when(queryService.detail(km, TOPIC_ID.toString())).thenReturn(expected);
-
-        KnowledgeGapDetailResponse actual = commandService()
-                .rename(km, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("  " + scriptTitle + "  "));
-
-        assertThat(actual).isEqualTo(expected);
-        assertThat(topic.getTitle()).isEqualTo(scriptTitle);
-        verify(topics).save(topic);
-        verifyNoInteractions(events);
-    }
-
-    @Test
-    void rejectsNullEmptyAndWhitespaceOnlyTitlesWith400Msg01BeforeLoadingTopic_Edge29_AC_007_2() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        KnowledgeGapCommandServiceImpl svc = commandService();
-
-        List<RenameKnowledgeGapRequest> invalidRequests = List.of(
-                new RenameKnowledgeGapRequest(null),
-                new RenameKnowledgeGapRequest(""),
-                new RenameKnowledgeGapRequest("   \t\n "),
-                new RenameKnowledgeGapRequest(" ".repeat(150)));
-
-        assertThatThrownBy(() -> svc.rename(km, TOPIC_ID.toString(), null))
+        assertThatThrownBy(() -> commandService().rename(km, TOPIC_ID.toString(), request))
                 .isInstanceOf(MessageCodeException.class)
                 .satisfies(error -> {
                     MessageCodeException coded = (MessageCodeException) error;
                     assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(coded.getCode()).isEqualTo("MSG01");
+                    assertThat(coded.getCode()).isEqualTo(expectedCode);
                     assertThat(coded.getField()).isEqualTo("title");
                     assertThat(coded.getParams()).containsEntry("field_name", "title");
+                    if ("MSG02".equals(expectedCode)) {
+                        assertThat(coded.getParams()).containsEntry("max_length", 120);
+                    }
                 });
 
-        for (RenameKnowledgeGapRequest request : invalidRequests) {
-            assertThatThrownBy(() -> svc.rename(km, TOPIC_ID.toString(), request))
-                    .isInstanceOf(MessageCodeException.class)
-                    .satisfies(error -> {
-                        MessageCodeException coded = (MessageCodeException) error;
-                        assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(coded.getCode()).isEqualTo("MSG01");
-                        assertThat(coded.getField()).isEqualTo("title");
-                        assertThat(coded.getParams()).containsEntry("field_name", "title");
-                    });
-        }
-
         verifyNoInteractions(topics, membershipLookup, queryService, events);
     }
 
-    @Test
-    void rejectsTitleLongerThan120CharactersAfterTrimWith400Msg02AndMaxLength120_Edge29_AC_007_2() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        KnowledgeGapCommandServiceImpl svc = commandService();
-
-        List<RenameKnowledgeGapRequest> tooLongRequests = List.of(
-                new RenameKnowledgeGapRequest("a".repeat(121)),
-                new RenameKnowledgeGapRequest("   " + "b".repeat(121) + "   "));
-
-        for (RenameKnowledgeGapRequest request : tooLongRequests) {
-            assertThatThrownBy(() -> svc.rename(km, TOPIC_ID.toString(), request))
-                    .isInstanceOf(MessageCodeException.class)
-                    .satisfies(error -> {
-                        MessageCodeException coded = (MessageCodeException) error;
-                        assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(coded.getCode()).isEqualTo("MSG02");
-                        assertThat(coded.getField()).isEqualTo("title");
-                        assertThat(coded.getParams())
-                                .containsEntry("field_name", "title")
-                                .containsEntry("max_length", 120);
-                    });
-        }
-
-        verifyNoInteractions(topics, membershipLookup, queryService, events);
-    }
-
-    @Test
-    void rejectsProjectManagerSeeingTopicOnlyAsAssigneeWith403Msg08_AC_007_3() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        KnowledgeGapTopic deptBTopic = openTopic(TOPIC_ID, DEPT_B, "Other department gap", CALLER_ID, DUE_DATE);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(deptBTopic));
-
-        assertThatThrownBy(() -> commandService()
-                        .rename(pm, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("Attempted rename")))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThat(deptBTopic.getTitle()).isEqualTo("Other department gap");
-
-        KnowledgeGapTopic noDeptAssigned = openTopic(TOPIC_ID, null, "No dept assigned to PM", CALLER_ID, DUE_DATE);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(noDeptAssigned));
-
-        assertThatThrownBy(() -> commandService()
-                        .rename(pm, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("Attempted rename")))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThat(noDeptAssigned.getTitle()).isEqualTo("No dept assigned to PM");
-
-        verify(topics, never()).save(any());
-        verifyNoInteractions(queryService, events);
-    }
-
-    @Test
-    void rejectsTicketResolverAssignedToTopicWith403Msg08_AC_007_3() {
-        TSolveUser resolver = user(Role.TICKET_RESOLVER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-
-        KnowledgeGapTopic assigned = openTopic(TOPIC_ID, DEPT_A, "Assigned to resolver", CALLER_ID, DUE_DATE);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(assigned));
-
-        assertThatThrownBy(() -> commandService()
-                        .rename(resolver, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("Resolver rename")))
-                .isInstanceOf(AccessDeniedException.class);
-
-        assertThat(assigned.getTitle()).isEqualTo("Assigned to resolver");
-        verify(topics, never()).save(any());
-        verifyNoInteractions(queryService, events);
-    }
-
-    @Test
-    void rejectsOutOfScopeAndUnknownTopicWith404Msg04_AC_007_3() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        KnowledgeGapTopic hidden = openTopic(TOPIC_ID, DEPT_B, "Hidden topic", OTHER_USER_ID, DUE_DATE);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(hidden));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("callersWhoMayNotManage")
+    void rejectsCallerWhoSeesTopicOnlyAsAssigneeWith403Msg08_AC_007_3(
+            String label, Role role, List<ProjectMembership> memberships, KnowledgeGapTopic topic) {
+        TSolveUser caller = user(role);
+        String titleBefore = topic.getTitle();
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(memberships);
+        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
 
         assertThatThrownBy(() ->
-                        commandService().rename(pm, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("New title")))
+                        commandService().rename(caller, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("Renamed")))
+                .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(topic.getTitle()).isEqualTo(titleBefore);
+        verify(topics, never()).save(any());
+        verifyNoInteractions(queryService, events);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("topicsThatAreNotFound")
+    void rejectsOutOfScopeUnknownAndNonUuidTopicWith404Msg04_AC_007_3(
+            String label, Role role, List<ProjectMembership> memberships, KnowledgeGapTopic topic, String gapId) {
+        TSolveUser caller = user(role);
+        String titleBefore = topic == null ? null : topic.getTitle();
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(memberships);
+        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.ofNullable(topic));
+
+        assertThatThrownBy(() -> commandService().rename(caller, gapId, new RenameKnowledgeGapRequest("New title")))
                 .isInstanceOf(KnowledgeGapNotFoundException.class)
                 .satisfies(error -> assertThat(((KnowledgeGapNotFoundException) error).getCode())
                         .isEqualTo("MSG04"));
 
-        KnowledgeGapTopic noDept = openTopic(TOPIC_ID, null, "Unassigned no dept", null, null);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(noDept));
-
-        assertThatThrownBy(() ->
-                        commandService().rename(pm, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("New title")))
-                .isInstanceOf(KnowledgeGapNotFoundException.class);
-
-        TSolveUser resolver = user(Role.TICKET_RESOLVER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(hidden));
-
-        assertThatThrownBy(() -> commandService()
-                        .rename(resolver, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("New title")))
-                .isInstanceOf(KnowledgeGapNotFoundException.class);
-
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.empty());
-        assertThatThrownBy(() ->
-                        commandService().rename(pm, TOPIC_ID.toString(), new RenameKnowledgeGapRequest("New title")))
-                .isInstanceOf(KnowledgeGapNotFoundException.class);
-
-        assertThat(hidden.getTitle()).isEqualTo("Hidden topic");
-        assertThat(noDept.getTitle()).isEqualTo("Unassigned no dept");
+        if (!gapId.equals(TOPIC_ID.toString())) {
+            verify(topics, never()).findByIdForUpdate(any());
+            verifyNoInteractions(membershipLookup);
+        }
+        if (topic != null) {
+            assertThat(topic.getTitle()).isEqualTo(titleBefore);
+        }
         verify(topics, never()).save(any());
         verifyNoInteractions(queryService, events);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"abc", "1-1-1-1-1", "", "   "})
-    void rejectsNonUuidGapIdWith404Msg04WithoutQueryingRepositories_AC_007_3(String rawId) {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-
-        assertThatThrownBy(() -> commandService().rename(km, rawId, new RenameKnowledgeGapRequest("Valid title")))
-                .isInstanceOf(KnowledgeGapNotFoundException.class)
-                .satisfies(error -> assertThat(((KnowledgeGapNotFoundException) error).getCode())
-                        .isEqualTo("MSG04"));
-
-        verifyNoInteractions(topics, membershipLookup, queryService, events);
-    }
-
     @Test
-    void entityRenameTrimsAndRejectsNullBlankOrOver120WithoutMutatingTitle_Edge29_AC_007_1() {
+    void
+            entityRenameTrimsCountsCodePointsAndRejectsNullBlankOrOver120WithoutMutatingTitle_Edge29_AC_007_1_AC_007_2_BUG_446() {
         KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "Original title", null, null);
+        String emoji120 = "🚀".repeat(120);
+        String emoji121 = "🚀".repeat(121);
 
         assertThatThrownBy(() -> topic.rename(null)).isInstanceOf(NullPointerException.class);
         assertThat(topic.getTitle()).isEqualTo("Original title");
@@ -361,21 +203,123 @@ class KnowledgeGapRenameTest {
         assertThatThrownBy(() -> topic.rename("a".repeat(121))).isInstanceOf(IllegalArgumentException.class);
         assertThat(topic.getTitle()).isEqualTo("Original title");
 
-        topic.rename("  Updated title  ");
-        assertThat(topic.getTitle()).isEqualTo("Updated title");
-    }
-
-    @Test
-    void entityRenameCountsUnicodeCodePointsOutsideTheBmp_AC_007_1_AC_007_2_BUG_446() {
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "Original title", null, null);
-        String emoji120 = "\uD83D\uDE80".repeat(120);
-        String emoji121 = "\uD83D\uDE80".repeat(121);
-
         assertThatThrownBy(() -> topic.rename(emoji121)).isInstanceOf(IllegalArgumentException.class);
         assertThat(topic.getTitle()).isEqualTo("Original title");
 
+        topic.rename("  Updated title  ");
+        assertThat(topic.getTitle()).isEqualTo("Updated title");
+
         topic.rename("  " + emoji120 + "  ");
         assertThat(topic.getTitle()).isEqualTo(emoji120);
+    }
+
+    private static Stream<Arguments> renames() {
+        String exact120 = "a".repeat(120);
+        String scriptTitle = "<script>alert(1)</script>";
+        String emoji120 = "🚀".repeat(120);
+        return Stream.of(
+                Arguments.of(
+                        "project manager trims the title of an open assigned topic",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        openTopic(TOPIC_ID, DEPT_A, "How do I reconnect VPN?", OTHER_USER_ID, DUE_DATE),
+                        "  VPN reconnect drops after sleep\t ",
+                        "VPN reconnect drops after sleep"),
+                Arguments.of(
+                        "knowledge manager renames a closed topic to exactly 120 characters",
+                        Role.KNOWLEDGE_MANAGER,
+                        List.of(),
+                        closedTopic(TOPIC_ID, DEPT_A, "Old closed title"),
+                        "   " + exact120 + "\t ",
+                        exact120),
+                Arguments.of(
+                        "knowledge manager renames a No Department topic",
+                        Role.KNOWLEDGE_MANAGER,
+                        List.of(),
+                        openTopic(TOPIC_ID, null, "Office badge", null, null),
+                        "Office badge replacement",
+                        "Office badge replacement"),
+                Arguments.of(
+                        "HTML-like title is stored literally as text",
+                        Role.KNOWLEDGE_MANAGER,
+                        List.of(),
+                        openTopic(TOPIC_ID, DEPT_A, "Original title", null, null),
+                        "  " + scriptTitle + "  ",
+                        scriptTitle),
+                Arguments.of(
+                        "120 code points outside the BMP are accepted",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        openTopic(TOPIC_ID, DEPT_A, "Original title", null, null),
+                        "  " + emoji120 + "  ",
+                        emoji120));
+    }
+
+    private static Stream<Arguments> invalidTitles() {
+        String emoji121 = "🚀".repeat(121);
+        return Stream.of(
+                Arguments.of("no request body", null, "MSG01"),
+                Arguments.of("no title", new RenameKnowledgeGapRequest(null), "MSG01"),
+                Arguments.of("empty title", new RenameKnowledgeGapRequest(""), "MSG01"),
+                Arguments.of("whitespace title", new RenameKnowledgeGapRequest("   \t\n "), "MSG01"),
+                Arguments.of("150 spaces", new RenameKnowledgeGapRequest(" ".repeat(150)), "MSG01"),
+                Arguments.of("121 characters", new RenameKnowledgeGapRequest("a".repeat(121)), "MSG02"),
+                Arguments.of(
+                        "121 characters after trim",
+                        new RenameKnowledgeGapRequest("   " + "b".repeat(121) + "   "),
+                        "MSG02"),
+                Arguments.of("121 code points outside the BMP", new RenameKnowledgeGapRequest(emoji121), "MSG02"),
+                Arguments.of(
+                        "121 code points outside the BMP after trim",
+                        new RenameKnowledgeGapRequest("   " + emoji121 + "   "),
+                        "MSG02"));
+    }
+
+    private static Stream<Arguments> callersWhoMayNotManage() {
+        return Stream.of(
+                Arguments.of(
+                        "project manager sees an other-department topic as assignee",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        openTopic(TOPIC_ID, DEPT_B, "Other department gap", CALLER_ID, DUE_DATE)),
+                Arguments.of(
+                        "project manager sees a No Department topic as assignee",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        openTopic(TOPIC_ID, null, "No dept assigned to PM", CALLER_ID, DUE_DATE)),
+                Arguments.of(
+                        "ticket resolver assigned to the topic",
+                        Role.TICKET_RESOLVER,
+                        List.of(),
+                        openTopic(TOPIC_ID, DEPT_A, "Assigned to resolver", CALLER_ID, DUE_DATE)));
+    }
+
+    private static Stream<Arguments> topicsThatAreNotFound() {
+        String topicId = TOPIC_ID.toString();
+        return Stream.of(
+                Arguments.of(
+                        "PM and an other-department topic assigned to someone else",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        openTopic(TOPIC_ID, DEPT_B, "Hidden topic", OTHER_USER_ID, DUE_DATE),
+                        topicId),
+                Arguments.of(
+                        "PM and an unassigned No Department topic",
+                        Role.PROJECT_MANAGER,
+                        List.of(PM_OF_DEPT_A),
+                        openTopic(TOPIC_ID, null, "Unassigned no dept", null, null),
+                        topicId),
+                Arguments.of(
+                        "ticket resolver and a topic assigned to someone else",
+                        Role.TICKET_RESOLVER,
+                        List.of(),
+                        openTopic(TOPIC_ID, DEPT_B, "Hidden topic", OTHER_USER_ID, DUE_DATE),
+                        topicId),
+                Arguments.of("unknown topic id", Role.PROJECT_MANAGER, List.of(PM_OF_DEPT_A), null, topicId),
+                Arguments.of("not a UUID", Role.KNOWLEDGE_MANAGER, List.of(), null, "abc"),
+                Arguments.of("malformed UUID", Role.KNOWLEDGE_MANAGER, List.of(), null, "1-1-1-1-1"),
+                Arguments.of("empty id", Role.KNOWLEDGE_MANAGER, List.of(), null, ""),
+                Arguments.of("blank id", Role.KNOWLEDGE_MANAGER, List.of(), null, "   "));
     }
 
     private KnowledgeGapCommandServiceImpl commandService() {
@@ -428,31 +372,26 @@ class KnowledgeGapRenameTest {
         return topic;
     }
 
-    private static KnowledgeGapDetailResponse detailOf(
-            UUID id,
-            String title,
-            GapDepartmentResponse department,
-            GapStatus status,
-            GapPersonResponse assignee,
-            LocalDate dueDate,
-            KnowledgeGapLinkResponse link) {
+    private static KnowledgeGapDetailResponse detailOf(KnowledgeGapTopic topic, String title) {
         return new KnowledgeGapDetailResponse(
-                id,
+                topic.getId(),
                 title,
-                department,
-                status,
+                topic.getDepartmentId() == null
+                        ? null
+                        : new GapDepartmentResponse(topic.getDepartmentId(), "IT Support"),
+                topic.getStatus(),
                 false,
                 5,
                 5,
                 LAST_SIGNAL_AT,
-                assignee,
-                dueDate,
+                null,
+                topic.getDueDate(),
                 false,
                 CREATED_AT,
                 List.of(),
-                status == GapStatus.CLOSED ? LAST_SIGNAL_AT : null,
-                status == GapStatus.CLOSED ? "Other User" : null,
-                link,
+                null,
+                null,
+                null,
                 null,
                 null);
     }

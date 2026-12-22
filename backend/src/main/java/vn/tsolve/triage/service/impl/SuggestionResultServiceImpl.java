@@ -6,6 +6,7 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -109,6 +110,15 @@ public class SuggestionResultServiceImpl implements SuggestionResultService {
                             sources.ticketCount(),
                             sources.wikiCount());
                 });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SuggestionProject> projects(String user) {
+        return managedProjects.of(user).stream()
+                .sorted(Comparator.comparing(ManagedProject::key))
+                .map(SuggestionResultServiceImpl::project)
+                .toList();
     }
 
     @Override

@@ -3,6 +3,7 @@ package vn.tsolve.wiki.dto;
 import java.time.Instant;
 import java.util.UUID;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 
 public record WikiDocumentDetail(
@@ -18,8 +19,11 @@ public record WikiDocumentDetail(
         Instant updatedAt,
         String content,
         String fileName,
-        long fileSize,
+        Long fileSize,
         boolean canDelete,
         boolean inTrash,
         IndexStatus indexStatus,
-        String indexError) {}
+        String indexError,
+        WikiDocumentSource source,
+        String sourceUrl,
+        boolean notAtSource) {}

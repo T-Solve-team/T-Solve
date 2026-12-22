@@ -13,6 +13,7 @@ import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'ms
 
 import { ImportPreviewRowStatus, ImportSource, ImportType } from '../model';
 import type {
+  AiFillState,
   CreateManualTicketBody,
   DraftSavedResponse,
   FillSolutionRequest,
@@ -43,6 +44,17 @@ export const getUploadCsvImportResponseMessageRefMock = (
         faker.number.float({ fractionDigits: 2 }),
       ]),
     },
+  },
+  ...overrideResponse,
+});
+
+export const getUploadCsvImportResponseAiFillStateMock = (
+  overrideResponse: Partial<AiFillState> = {},
+): AiFillState => ({
+  ...{
+    status: faker.helpers.arrayElement(['RUNNING', 'DONE', 'STOPPED'] as const),
+    done: faker.number.int(),
+    total: faker.number.int(),
   },
   ...overrideResponse,
 });
@@ -128,6 +140,13 @@ export const getUploadCsvImportResponseMock = (
             },
           }),
         ),
+        aiFillStatus: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+          null,
+        ]),
+        aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
       }),
     ),
     page: {
@@ -137,6 +156,9 @@ export const getUploadCsvImportResponseMock = (
       totalPages: faker.number.int(),
     },
   },
+  aiFill: faker.helpers.arrayElement([{ ...getUploadCsvImportResponseAiFillStateMock() }, null]),
+  aiDraftedNotOpenedCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  aiFillEligibleCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
   ...overrideResponse,
 });
 
@@ -151,6 +173,17 @@ export const getGetImportPreviewResponseMessageRefMock = (
         faker.number.float({ fractionDigits: 2 }),
       ]),
     },
+  },
+  ...overrideResponse,
+});
+
+export const getGetImportPreviewResponseAiFillStateMock = (
+  overrideResponse: Partial<AiFillState> = {},
+): AiFillState => ({
+  ...{
+    status: faker.helpers.arrayElement(['RUNNING', 'DONE', 'STOPPED'] as const),
+    done: faker.number.int(),
+    total: faker.number.int(),
   },
   ...overrideResponse,
 });
@@ -236,6 +269,13 @@ export const getGetImportPreviewResponseMock = (
             },
           }),
         ),
+        aiFillStatus: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+          null,
+        ]),
+        aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
       }),
     ),
     page: {
@@ -245,6 +285,9 @@ export const getGetImportPreviewResponseMock = (
       totalPages: faker.number.int(),
     },
   },
+  aiFill: faker.helpers.arrayElement([{ ...getGetImportPreviewResponseAiFillStateMock() }, null]),
+  aiDraftedNotOpenedCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  aiFillEligibleCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
   ...overrideResponse,
 });
 
@@ -306,6 +349,13 @@ export const getGetImportPreviewRowsResponseMock = (
           },
         }),
       ),
+      aiFillStatus: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+        null,
+      ]),
+      aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+      opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+      findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
     }),
   ),
   page: {
@@ -380,6 +430,44 @@ export const getGetImportPreviewRowResponseMock = (
     })),
     undefined,
   ]),
+  aiFillStatus: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+    null,
+  ]),
+  aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  findings: faker.helpers.arrayElement([
+    Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      kind: faker.helpers.arrayElement([
+        'PASSWORD',
+        'API_KEY_OR_TOKEN',
+        'PRIVATE_KEY',
+        'CONNECTION_STRING',
+        'EMAIL',
+        'PHONE_NUMBER',
+        'NATIONAL_ID',
+        'CARD_NUMBER',
+        'INTERNAL_IP',
+        'HOST_NAME',
+        'OTHER',
+      ] as const),
+      section: faker.helpers.arrayElement([
+        'SYMPTOMS',
+        'ROOT_CAUSE',
+        'RESOLUTION_STEPS',
+        'WORKAROUND',
+        'SCOPE_OF_APPLICABILITY',
+      ] as const),
+      maskedExcerpt: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      label: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+    })),
+    undefined,
+  ]),
+  aiChecked: faker.helpers.arrayElement([faker.datatype.boolean(), null]),
   ...overrideResponse,
 });
 
@@ -394,6 +482,17 @@ export const getRemoveImportPreviewRowsResponseMessageRefMock = (
         faker.number.float({ fractionDigits: 2 }),
       ]),
     },
+  },
+  ...overrideResponse,
+});
+
+export const getRemoveImportPreviewRowsResponseAiFillStateMock = (
+  overrideResponse: Partial<AiFillState> = {},
+): AiFillState => ({
+  ...{
+    status: faker.helpers.arrayElement(['RUNNING', 'DONE', 'STOPPED'] as const),
+    done: faker.number.int(),
+    total: faker.number.int(),
   },
   ...overrideResponse,
 });
@@ -482,6 +581,13 @@ export const getRemoveImportPreviewRowsResponseMock = (
             },
           }),
         ),
+        aiFillStatus: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+          null,
+        ]),
+        aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
       }),
     ),
     page: {
@@ -491,6 +597,12 @@ export const getRemoveImportPreviewRowsResponseMock = (
       totalPages: faker.number.int(),
     },
   },
+  aiFill: faker.helpers.arrayElement([
+    { ...getRemoveImportPreviewRowsResponseAiFillStateMock() },
+    null,
+  ]),
+  aiDraftedNotOpenedCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  aiFillEligibleCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
   ...overrideResponse,
 });
 
@@ -505,6 +617,17 @@ export const getFillImportPreviewSolutionResponseMessageRefMock = (
         faker.number.float({ fractionDigits: 2 }),
       ]),
     },
+  },
+  ...overrideResponse,
+});
+
+export const getFillImportPreviewSolutionResponseAiFillStateMock = (
+  overrideResponse: Partial<AiFillState> = {},
+): AiFillState => ({
+  ...{
+    status: faker.helpers.arrayElement(['RUNNING', 'DONE', 'STOPPED'] as const),
+    done: faker.number.int(),
+    total: faker.number.int(),
   },
   ...overrideResponse,
 });
@@ -593,6 +716,13 @@ export const getFillImportPreviewSolutionResponseMock = (
             },
           }),
         ),
+        aiFillStatus: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+          null,
+        ]),
+        aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
       }),
     ),
     page: {
@@ -602,6 +732,12 @@ export const getFillImportPreviewSolutionResponseMock = (
       totalPages: faker.number.int(),
     },
   },
+  aiFill: faker.helpers.arrayElement([
+    { ...getFillImportPreviewSolutionResponseAiFillStateMock() },
+    null,
+  ]),
+  aiDraftedNotOpenedCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  aiFillEligibleCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
   ...overrideResponse,
 });
 
@@ -676,6 +812,276 @@ export const getPublishImportPreviewRowResponseMock = (
   ...overrideResponse,
 });
 
+export const getStartImportPreviewAiFillResponseMessageRefMock = (
+  overrideResponse: Partial<MessageRef> = {},
+): MessageRef => ({
+  ...{
+    code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    params: {
+      [faker.string.alphanumeric(5)]: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.number.float({ fractionDigits: 2 }),
+      ]),
+    },
+  },
+  ...overrideResponse,
+});
+
+export const getStartImportPreviewAiFillResponseAiFillStateMock = (
+  overrideResponse: Partial<AiFillState> = {},
+): AiFillState => ({
+  ...{
+    status: faker.helpers.arrayElement(['RUNNING', 'DONE', 'STOPPED'] as const),
+    done: faker.number.int(),
+    total: faker.number.int(),
+  },
+  ...overrideResponse,
+});
+
+export const getStartImportPreviewAiFillResponseMock = (
+  overrideResponse: Partial<Extract<ImportPreviewResponse, object>> = {},
+): ImportPreviewResponse => ({
+  previewId: faker.number.int(),
+  projectId: faker.string.uuid(),
+  fileName: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  importType: faker.helpers.arrayElement(Object.values(ImportType)),
+  source: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(Object.values(ImportSource)),
+    undefined,
+  ]),
+  resolvedFrom: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 10), null]),
+  resolvedTo: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 10), null]),
+  draftSavedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + 'Z',
+    null,
+  ]),
+  validCount: faker.number.int(),
+  errorCount: faker.number.int(),
+  removedCount: faker.number.int(),
+  needsSolutionCount: faker.number.int(),
+  message: faker.helpers.arrayElement([
+    { ...getStartImportPreviewAiFillResponseMessageRefMock() },
+    null,
+  ]),
+  rows: {
+    content: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
+        rowNo: faker.number.int(),
+        ticketId: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        title: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        author: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        resolvedDate: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        symptoms: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        rootCause: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        resolutionSteps: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        workaround: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        scope: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        status: faker.helpers.arrayElement(Object.values(ImportPreviewRowStatus)),
+        errors: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+          () => ({
+            code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            field: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+            params: {
+              [faker.string.alphanumeric(5)]: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                faker.number.float({ fractionDigits: 2 }),
+              ]),
+            },
+          }),
+        ),
+        aiFillStatus: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+          null,
+        ]),
+        aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      }),
+    ),
+    page: {
+      size: faker.number.int(),
+      number: faker.number.int(),
+      totalElements: faker.number.int(),
+      totalPages: faker.number.int(),
+    },
+  },
+  aiFill: faker.helpers.arrayElement([
+    { ...getStartImportPreviewAiFillResponseAiFillStateMock() },
+    null,
+  ]),
+  aiDraftedNotOpenedCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  aiFillEligibleCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  ...overrideResponse,
+});
+
+export const getStopImportPreviewAiFillResponseMessageRefMock = (
+  overrideResponse: Partial<MessageRef> = {},
+): MessageRef => ({
+  ...{
+    code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    params: {
+      [faker.string.alphanumeric(5)]: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.number.float({ fractionDigits: 2 }),
+      ]),
+    },
+  },
+  ...overrideResponse,
+});
+
+export const getStopImportPreviewAiFillResponseAiFillStateMock = (
+  overrideResponse: Partial<AiFillState> = {},
+): AiFillState => ({
+  ...{
+    status: faker.helpers.arrayElement(['RUNNING', 'DONE', 'STOPPED'] as const),
+    done: faker.number.int(),
+    total: faker.number.int(),
+  },
+  ...overrideResponse,
+});
+
+export const getStopImportPreviewAiFillResponseMock = (
+  overrideResponse: Partial<Extract<ImportPreviewResponse, object>> = {},
+): ImportPreviewResponse => ({
+  previewId: faker.number.int(),
+  projectId: faker.string.uuid(),
+  fileName: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  importType: faker.helpers.arrayElement(Object.values(ImportType)),
+  source: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(Object.values(ImportSource)),
+    undefined,
+  ]),
+  resolvedFrom: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 10), null]),
+  resolvedTo: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 10), null]),
+  draftSavedAt: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + 'Z',
+    null,
+  ]),
+  validCount: faker.number.int(),
+  errorCount: faker.number.int(),
+  removedCount: faker.number.int(),
+  needsSolutionCount: faker.number.int(),
+  message: faker.helpers.arrayElement([
+    { ...getStopImportPreviewAiFillResponseMessageRefMock() },
+    null,
+  ]),
+  rows: {
+    content: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
+        rowNo: faker.number.int(),
+        ticketId: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        title: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        author: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        resolvedDate: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        symptoms: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        rootCause: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        resolutionSteps: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        workaround: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        scope: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        status: faker.helpers.arrayElement(Object.values(ImportPreviewRowStatus)),
+        errors: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+          () => ({
+            code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            field: faker.helpers.arrayElement([
+              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              null,
+            ]),
+            params: {
+              [faker.string.alphanumeric(5)]: faker.helpers.arrayElement([
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                faker.number.float({ fractionDigits: 2 }),
+              ]),
+            },
+          }),
+        ),
+        aiFillStatus: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+          null,
+        ]),
+        aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      }),
+    ),
+    page: {
+      size: faker.number.int(),
+      number: faker.number.int(),
+      totalElements: faker.number.int(),
+      totalPages: faker.number.int(),
+    },
+  },
+  aiFill: faker.helpers.arrayElement([
+    { ...getStopImportPreviewAiFillResponseAiFillStateMock() },
+    null,
+  ]),
+  aiDraftedNotOpenedCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  aiFillEligibleCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  ...overrideResponse,
+});
+
 export const getPullJiraImportResponseMessageRefMock = (
   overrideResponse: Partial<MessageRef> = {},
 ): MessageRef => ({
@@ -687,6 +1093,17 @@ export const getPullJiraImportResponseMessageRefMock = (
         faker.number.float({ fractionDigits: 2 }),
       ]),
     },
+  },
+  ...overrideResponse,
+});
+
+export const getPullJiraImportResponseAiFillStateMock = (
+  overrideResponse: Partial<AiFillState> = {},
+): AiFillState => ({
+  ...{
+    status: faker.helpers.arrayElement(['RUNNING', 'DONE', 'STOPPED'] as const),
+    done: faker.number.int(),
+    total: faker.number.int(),
   },
   ...overrideResponse,
 });
@@ -772,6 +1189,13 @@ export const getPullJiraImportResponseMock = (
             },
           }),
         ),
+        aiFillStatus: faker.helpers.arrayElement([
+          faker.helpers.arrayElement(['DRAFTING', 'FAILED'] as const),
+          null,
+        ]),
+        aiDrafted: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        opened: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+        findingCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
       }),
     ),
     page: {
@@ -781,6 +1205,9 @@ export const getPullJiraImportResponseMock = (
       totalPages: faker.number.int(),
     },
   },
+  aiFill: faker.helpers.arrayElement([{ ...getPullJiraImportResponseAiFillStateMock() }, null]),
+  aiDraftedNotOpenedCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  aiFillEligibleCount: faker.helpers.arrayElement([faker.number.int(), undefined]),
   ...overrideResponse,
 });
 
@@ -1165,6 +1592,54 @@ export const getPublishImportPreviewRowMockHandler = (
   );
 };
 
+export const getStartImportPreviewAiFillMockHandler = (
+  overrideResponse?:
+    | ImportPreviewResponse
+    | ((
+        info: Parameters<HttpResponseResolver<{ previewId: string }>>[0],
+      ) => Promise<ImportPreviewResponse> | ImportPreviewResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ previewId: string }>(
+    '*/api/v1/imports/previews/:previewId/ai-fill',
+    async (info: Parameters<HttpResponseResolver<{ previewId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartImportPreviewAiFillResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
+export const getStopImportPreviewAiFillMockHandler = (
+  overrideResponse?:
+    | ImportPreviewResponse
+    | ((
+        info: Parameters<HttpResponseResolver<{ previewId: string }>>[0],
+      ) => Promise<ImportPreviewResponse> | ImportPreviewResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ previewId: string }>(
+    '*/api/v1/imports/previews/:previewId/ai-fill/stop',
+    async (info: Parameters<HttpResponseResolver<{ previewId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStopImportPreviewAiFillResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
 export const getPullJiraImportMockHandler = (
   overrideResponse?:
     | ImportPreviewResponse
@@ -1361,6 +1836,8 @@ export const getImportMock = () => [
   getFillImportPreviewSolutionMockHandler(),
   getConfirmImportMockHandler(),
   getPublishImportPreviewRowMockHandler(),
+  getStartImportPreviewAiFillMockHandler(),
+  getStopImportPreviewAiFillMockHandler(),
   getPullJiraImportMockHandler(),
   getSaveImportDraftMockHandler(),
   getListImportDraftsMockHandler(),

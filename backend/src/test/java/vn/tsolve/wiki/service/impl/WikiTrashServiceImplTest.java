@@ -45,6 +45,7 @@ import vn.tsolve.wiki.dto.WikiTrashItem;
 import vn.tsolve.wiki.entity.WikiDocument;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
 import vn.tsolve.wiki.entity.WikiDocument.Status;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.repository.AccessRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
@@ -117,11 +118,14 @@ class WikiTrashServiceImplTest {
                 Instant.EPOCH,
                 "Text",
                 "guide.pdf",
-                42,
+                42L,
                 false,
                 true,
                 IndexStatus.INDEXED,
-                null);
+                null,
+                WikiDocumentSource.UPLOAD,
+                null,
+                false);
         var browse = new WikiBrowseServiceImpl(search);
         when(search.findDocument(user, id)).thenReturn(Optional.empty());
         when(search.findTrashedDocument(user, id)).thenReturn(Optional.of(detail));

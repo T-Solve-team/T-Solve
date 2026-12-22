@@ -59,7 +59,7 @@ public class GapHandoverServiceImpl implements GapHandoverService {
             return;
         }
         Set<UUID> recipientIds = event.recipientAccountIds();
-        if (recipientIds == null || recipientIds.isEmpty()) {
+        if (recipientIds.isEmpty()) {
             log.warn("Knowledge gap hand-over skipped: no recipient for project {}", event.projectId());
             return;
         }
