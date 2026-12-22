@@ -18,6 +18,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,47 +52,39 @@ class KnowledgeGapTopicsImplTest {
         SecurityContextHolder.clearContext();
     }
 
-    @Test
-    void countsOpenTopicsForGivenDepartments_AC_009_1() {
-        Set<UUID> departmentIds = Set.of(DEPT_A, DEPT_B);
+    @ParameterizedTest(name = "department filter present: {0}")
+    @ValueSource(booleans = {true, false})
+    void
+            countsOpenTopicsOfGivenDepartmentsOrOfTheWholeWorkspaceWhenNoneAndPerformsNoAccessCheck_Edge33_AC_009_1_AC_009_2_AC_009_4(
+                    boolean filtered) {
+        Set<UUID> departmentIds = filtered ? Set.of(DEPT_A, DEPT_B) : Set.of();
         when(tenantContext.requireWorkspaceId()).thenReturn(WORKSPACE_ID);
         when(topics.countByStatusAndDepartmentIdIn(GapStatus.OPEN, departmentIds))
                 .thenReturn(5L);
+        when(topics.countByStatus(GapStatus.OPEN)).thenReturn(9L);
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
 
         long count = service.openCount(departmentIds);
 
-        assertThat(count).isEqualTo(5L);
+        assertThat(count).isEqualTo(filtered ? 5L : 9L);
         verify(tenantContext).requireWorkspaceId();
-        verify(topics).countByStatusAndDepartmentIdIn(GapStatus.OPEN, departmentIds);
-        verify(topics, never()).countByStatus(any());
+        if (filtered) {
+            verify(topics).countByStatusAndDepartmentIdIn(GapStatus.OPEN, departmentIds);
+            verify(topics, never()).countByStatus(any());
+        } else {
+            verify(topics).countByStatus(GapStatus.OPEN);
+            verify(topics, never()).countByStatusAndDepartmentIdIn(any(), any());
+        }
         verifyNoMoreInteractions(topics);
     }
 
     @Test
-    void countsAllOpenTopicsInWorkspaceWhenDepartmentSetIsEmpty_Edge33_AC_009_2() {
-        when(tenantContext.requireWorkspaceId()).thenReturn(WORKSPACE_ID);
-        when(topics.countByStatus(GapStatus.OPEN)).thenReturn(9L);
-
-        long count = service.openCount(Set.of());
-
-        assertThat(count).isEqualTo(9L);
-        verify(tenantContext).requireWorkspaceId();
-        verify(topics).countByStatus(GapStatus.OPEN);
-        verify(topics, never()).countByStatusAndDepartmentIdIn(any(), any());
-        verifyNoMoreInteractions(topics);
-    }
-
-    @Test
-    void rejectsNullDepartmentIdsAndCountsNothing_Edge33_AC_009_3() {
+    void countsNothingForNullDepartmentIdsOrWithoutABoundWorkspace_Edge33_AC_009_3() {
         assertThatThrownBy(() -> service.openCount(null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.openCount(Collections.singleton(null)))
                 .isInstanceOf(IllegalArgumentException.class);
-
         verifyNoInteractions(topics, tenantContext);
-    }
 
-    @Test
-    void propagatesTenantExceptionWhenNoWorkspaceIsBoundAndCountsNothing_Edge33_AC_009_3() {
         when(tenantContext.requireWorkspaceId())
                 .thenThrow(new NoTenantException("no Workspace is bound to this thread"));
 
@@ -101,7 +95,7 @@ class KnowledgeGapTopicsImplTest {
     }
 
     @Test
-    void declaresReadOnlyTransactionAndPerformsNoAccessCheck_AC_009_4() throws Exception {
+    void declaresReadOnlyTransactionAndNoAuthorizationAnnotation_AC_009_4() throws Exception {
         Transactional transactional = KnowledgeGapTopicsImpl.class.getAnnotation(Transactional.class);
         assertThat(transactional).isNotNull();
         assertThat(transactional.readOnly()).isTrue();
@@ -118,17 +112,5 @@ class KnowledgeGapTopicsImplTest {
         assertThat(constructors).hasSize(1);
         assertThat(constructors[0].getParameterTypes())
                 .containsExactly(KnowledgeGapTopicRepository.class, TenantContext.class);
-
-        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        when(tenantContext.requireWorkspaceId()).thenReturn(WORKSPACE_ID);
-        when(topics.countByStatus(GapStatus.OPEN)).thenReturn(3L);
-        when(topics.countByStatusAndDepartmentIdIn(GapStatus.OPEN, Set.of(DEPT_A)))
-                .thenReturn(2L);
-
-        assertThat(service.openCount(Set.of())).isEqualTo(3L);
-        assertThat(service.openCount(Set.of(DEPT_A))).isEqualTo(2L);
-        verify(topics).countByStatus(GapStatus.OPEN);
-        verify(topics).countByStatusAndDepartmentIdIn(GapStatus.OPEN, Set.of(DEPT_A));
-        verifyNoMoreInteractions(topics);
     }
 }

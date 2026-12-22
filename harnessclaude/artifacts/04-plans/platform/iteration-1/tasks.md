@@ -462,13 +462,17 @@ config fetches the client by name). The catalog only reads `TenantContext` and n
 planning: no cache; `ObjectFileStorage.signedUrl` already reads the catalog through an `ObjectProvider`.
 **Not covered:** `claimEmail` with a null or blank email: not validated here; identity Task 14 precondition (PR #324 review Minor 4).
 **Edge rows:** #26 (race), #76 (`claimEmail` with nothing bound).
+**KAN-551 Task 6 extension (AC-004.17, AC-004.18):** In `WorkspaceCatalogIT`, seed a nonzero version and verify
+that the id, site name and cloud id lookups, `findActive()` and `findAll()` return the stored status and version
+together. Change both in one SQL update and verify the next read reflects the pair. Keep the exact component
+check and the checks for connection data below.
 **Tests (13 new, 2 updated):**
 - `WorkspaceCatalogIT` (`PostgresTestBase`; fixture rows written with plain JDBC; the context has no business
   `DataSource`; a `TenantContext` fixture fails the test if the catalog calls `runIn`), 13 tests: (1) `findById` returns
-  id, site name, status, Google domain, org id and Jira URL and cloud id, NULL columns map to empty, an unknown id is
+  id, site name, company name, status, Google domain, org id, Jira URL, cloud id and version, NULL columns map to empty, an unknown id is
   empty (AC-004.17); (2) `findBySiteName("BlueFin")` finds the row, an unknown name is empty (AC-004.17); (3)
   `findByCloudId` finds the row, an unknown or null cloud id is empty (AC-004.17); (4) no lookup returns connection
-  data: `WorkspaceSummary` components are exactly the seven contract fields and no result's `toString()` holds the row's
+  data: `WorkspaceSummary` components are exactly the nine contract fields and no result's `toString()` holds the row's
   db name, user or password markers (AC-004.18); (5) `findActive` holds only ACTIVE rows and is empty for an empty
   Registry (AC-004.29); (6) `findActive` follows a status change (set by SQL) on the next call, no cache (AC-004.29);
   (7) the catalog never binds a Workspace: after each lookup, `findActive` and `claimEmail`, `currentWorkspaceId()` is

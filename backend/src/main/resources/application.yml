@@ -72,6 +72,8 @@ tsolve:
     jira-sync:
       interval-minutes: ${IDENTITY_JIRA_SYNC_INTERVAL_MINUTES:15}
   wiki:
+    confluence:
+      sync-interval-minutes: ${WIKI_CONFLUENCE_SYNC_INTERVAL:60}
     search:
       min-similarity: ${WIKI_SEARCH_MIN_SIMILARITY:0.55}
   workspace:
@@ -86,6 +88,10 @@ tsolve:
   # Platform Console and sign-up (platform-console). Thresholds and limits carry the spec's defaults; the two URLs have
   # none. GRAFANA_TENANT_DASHBOARD_URL holds {siteName}; unset or without it, the Console shows no Grafana link.
   console:
+    signup-token-secret: ${SIGNUP_TOKEN_SECRET:}
+    signup-mx-timeout: ${SIGNUP_MX_TIMEOUT:3s}
+    signup-code-retention: ${SIGNUP_CODE_RETENTION:24h}
+    signup-cleanup-interval: ${SIGNUP_CLEANUP_INTERVAL:PT1H}
     signup-free-email-domains: ${SIGNUP_FREE_EMAIL_DOMAINS:gmail.com,yahoo.com,outlook.com,hotmail.com,live.com,icloud.com}
     signup-code-ttl-minutes: ${SIGNUP_CODE_TTL_MINUTES:10}
     signup-code-max-attempts: ${SIGNUP_CODE_MAX_ATTEMPTS:5}
@@ -166,6 +172,12 @@ tsolve:
       read-timeout: 10s
     # STORY-019: an Issue T-Solve closed and moved out of Done within this many calendar days is recorded as reopened.
     reopen-days: ${TRACKER_REOPEN_DAYS:7}
+    # STORY-023: assign a handed-over Issue with no assignee to the Resolver who solved the most similar tickets.
+    auto-assign:
+      enabled: ${TRACKER_AUTO_ASSIGN_ENABLED:false}
+      min-similarity: ${TRACKER_AUTO_ASSIGN_MIN_SIMILARITY:0.5}
+      min-score: ${TRACKER_AUTO_ASSIGN_MIN_SCORE:1.0}
+      load-penalty: ${TRACKER_AUTO_ASSIGN_LOAD_PENALTY:0.1}
   # Central sign-in (identity). All from the environment with no default: startup fails while one is missing.
   auth:
     login-origin: ${TSOLVE_LOGIN_ORIGIN}

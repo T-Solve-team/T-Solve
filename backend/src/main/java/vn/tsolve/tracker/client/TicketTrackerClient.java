@@ -2,7 +2,9 @@ package vn.tsolve.tracker.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import vn.tsolve.tracker.dto.CommentRun;
 import vn.tsolve.tracker.dto.JiraAccount;
@@ -132,4 +134,17 @@ public interface TicketTrackerClient {
 
     /** Transitions the issue in Jira using the given transition id (STORY-018, AC-018.2). */
     void transition(JiraAccount account, String issueKey, String transitionId);
+
+    /**
+     * Jira assignee accountId of each given issue, read in one bulk fetch of at most 20 valid keys; unassigned,
+     * missing or inaccessible issues and invalid keys are left out. No call is made without valid keys
+     * (STORY-023, AC-023.2).
+     */
+    Map<String, String> assignees(JiraAccount account, Collection<String> issueKeys);
+
+    /**
+     * Number of open issues (status category not Done) of a Jira project assigned to each given accountId, read in one
+     * paged search of at most five pages; no call is made without a valid project key or accountId (AC-023.2).
+     */
+    Map<String, Integer> openIssueCounts(JiraAccount account, String projectKey, Collection<String> accountIds);
 }

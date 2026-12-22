@@ -140,6 +140,31 @@ class SolutionNotifierTest {
     }
 
     @Test
+    void AC_010_1_aNewVersionGetsNoJiraIssueKeySoItsEmailHasNoUpdateInJira() {
+        Ticket version = ticket("SRC-12", WRITER);
+        ReflectionTestUtils.setField(version, "source", TicketSource.UPDATE);
+
+        for (Action action : List.of(Action.REJECTED, Action.CHANGES_REQUESTED)) {
+            notifier.decided(List.of(version), List.of(decision("Add steps")), action);
+        }
+
+        var target = ArgumentCaptor.forClass(NotificationTarget.class);
+        verify(notifications, org.mockito.Mockito.times(2)).notify(any(), any(), target.capture(), any(), any());
+        assertThat(target.getAllValues())
+                .allSatisfy(sent ->
+                        assertThat(sent).extracting("key", "jiraIssueKey").containsExactly("SRC-12", null));
+    }
+
+    @Test
+    void AC_010_1_aSolutionFormTicketKeepsItsJiraIssueKey() {
+        notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision("Add steps")), Action.CHANGES_REQUESTED);
+
+        var target = ArgumentCaptor.forClass(NotificationTarget.class);
+        verify(notifications).notify(any(), any(), target.capture(), any(), any());
+        assertThat(target.getValue().jiraIssueKey()).isEqualTo("SRC-12");
+    }
+
+    @Test
     void AC_001_1_waitingReviewNotifiesTheProjectManagersOfTheProject() {
         UUID manager = new UUID(7, 9);
         when(tickets.findProjectManagerIds(PROJECT)).thenReturn(List.of(manager));

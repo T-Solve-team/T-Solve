@@ -114,7 +114,7 @@ class WikiPortsTest {
     void reportsExactlyTheUnavailableInputIds_AC_001_6() {
         UUID available = UUID.randomUUID();
         UUID missing = UUID.randomUUID();
-        when(repository.findAvailableDocuments(eq(USER_ID), anyCollection())).thenReturn(Set.of(available));
+        when(repository.findAvailableSources(eq(USER_ID), anyCollection())).thenReturn(Set.of(available));
 
         assertThat(new WikiSourcesImpl(repository).unavailable(USER, Set.of(available, missing)))
                 .containsExactly(missing);
@@ -130,7 +130,7 @@ class WikiPortsTest {
     void dropsMalformedIdsAndPreservesTheGivenAvailableIds_AC_001_8() {
         String available = UUID.randomUUID().toString().toUpperCase(java.util.Locale.ROOT);
         String missing = UUID.randomUUID().toString();
-        when(repository.findAvailableDocuments(eq(USER_ID), anyCollection()))
+        when(repository.findAvailableSources(eq(USER_ID), anyCollection()))
                 .thenReturn(Set.of(UUID.fromString(available)));
 
         assertThat(new WikiDocumentAccessImpl(repository)

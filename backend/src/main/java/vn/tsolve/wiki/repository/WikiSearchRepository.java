@@ -16,6 +16,7 @@ import vn.tsolve.wiki.dto.WikiFolder;
 import vn.tsolve.wiki.dto.WikiSpace;
 import vn.tsolve.wiki.dto.WikiTrashItem;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.repository.AccessRepository.AccessSql;
 
@@ -25,12 +26,13 @@ import vn.tsolve.wiki.repository.AccessRepository.AccessSql;
 public class WikiSearchRepository {
     private static final String SUMMARY_COLUMNS = """
             w.wiki_document_id, w.title, s.public_id AS space_public_id, s.name AS space_name,
-            w.folder_id, f.name AS folder_name, w.visibility, w.document_type, o.full_name AS owner, w.updated_at,
-            w.index_status, w.index_error
+            w.folder_id, f.name AS folder_name, w.visibility, w.document_type,
+            COALESCE(o.full_name, w.source_author) AS owner, w.updated_at,
+            w.index_status, w.index_error, w.source, w.source_url, w.not_at_source
             """;
     private static final String DOCUMENT_JOINS = """
             FROM wiki_document w JOIN space s ON s.space_id = w.space_id
-            JOIN app_user o ON o.id = w.owner_id
+            LEFT JOIN app_user o ON o.id = w.owner_id
             LEFT JOIN folder f ON f.folder_id = w.folder_id
             """;
     private final NamedParameterJdbcTemplate jdbc;
@@ -136,7 +138,11 @@ public class WikiSearchRepository {
 
     public Optional<WikiDocumentDetail> findDocument(UUID userId, UUID documentId) {
         return findDocument(
-                userId, documentId, AccessSql.VIEWABLE_DOCUMENT, "(" + AccessSql.MANAGES_SPACE + ")", false);
+                userId,
+                documentId,
+                AccessSql.VIEWABLE_DOCUMENT,
+                "(w.source = 'UPLOAD' AND " + AccessSql.MANAGES_SPACE + ")",
+                false);
     }
 
     private Optional<WikiDocumentDetail> findDocument(
@@ -162,11 +168,14 @@ public class WikiSearchRepository {
                                     item.updatedAt(),
                                     row.getString("content"),
                                     row.getString("file_name"),
-                                    row.getLong("file_size"),
+                                    row.getObject("file_size", Long.class),
                                     row.getBoolean("can_delete"),
                                     inTrash,
                                     item.indexStatus(),
-                                    item.indexError());
+                                    item.indexError(),
+                                    item.source(),
+                                    item.sourceUrl(),
+                                    item.notAtSource());
                         })
                 .stream()
                 .findFirst();
@@ -211,7 +220,10 @@ public class WikiSearchRepository {
                 row.getString("owner"),
                 row.getTimestamp("updated_at").toInstant(),
                 IndexStatus.valueOf(row.getString("index_status")),
-                row.getString("index_error"));
+                row.getString("index_error"),
+                WikiDocumentSource.valueOf(row.getString("source")),
+                row.getString("source_url"),
+                row.getBoolean("not_at_source"));
     }
 
     public record SpaceAccess(long spaceId, boolean viewable) {}

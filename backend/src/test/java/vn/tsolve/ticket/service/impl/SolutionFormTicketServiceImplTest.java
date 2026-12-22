@@ -20,6 +20,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import vn.tsolve.common.exception.CodedException;
 import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
@@ -105,7 +107,7 @@ class SolutionFormTicketServiceImplTest {
 
     @Test
     void AC_001_1_aResubmissionTellsTheProjectManagersWithTheStoredTitle() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any()))
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.of(TICKET));
         given(tickets.findById(TICKET)).willReturn(Optional.of(stored("Stored title")));
 
@@ -146,6 +148,7 @@ class SolutionFormTicketServiceImplTest {
                         "Update to 5.2",
                         null,
                         "Windows laptops",
+                        "PROJECT",
                         VIETNAM_TODAY);
         verify(drafts).deleteDraft(WRITER, PROJECT, ISSUE);
     }
@@ -159,7 +162,18 @@ class SolutionFormTicketServiceImplTest {
 
         verify(tickets)
                 .insertSolutionFormTicket(
-                        any(), any(), eq("😀".repeat(200)), any(), any(), any(), any(), any(), any(), any(), any());
+                        any(),
+                        any(),
+                        eq("😀".repeat(200)),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any());
     }
 
     @Test
@@ -193,6 +207,7 @@ class SolutionFormTicketServiceImplTest {
                         "Update to 5.2",
                         null,
                         null,
+                        "PROJECT",
                         VIETNAM_TODAY);
     }
 
@@ -217,7 +232,8 @@ class SolutionFormTicketServiceImplTest {
                         CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG01"));
 
         verify(tickets, never())
-                .insertSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+                .insertSolutionFormTicket(
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(drafts, never()).deleteDraft(any(), any(), any());
     }
 
@@ -249,7 +265,7 @@ class SolutionFormTicketServiceImplTest {
 
     @Test
     void resubmitsTheSameTicketWithANewDueDateAndDeletesTheDraft_AC_012_4() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any()))
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.of(TICKET));
 
         SubmittedSolutionTicket ticket = service.resubmit(submission("VPN drops", full()));
@@ -264,13 +280,14 @@ class SolutionFormTicketServiceImplTest {
                         "Update to 5.2",
                         null,
                         "Windows laptops",
+                        "PROJECT",
                         VIETNAM_TODAY);
         verify(drafts).deleteDraft(WRITER, PROJECT, ISSUE);
     }
 
     @Test
     void refusesAResubmissionThatIsNoLongerInChangesRequestedWithMsg06_AC_012_5() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any()))
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.resubmit(submission("VPN drops", full())))
@@ -300,15 +317,24 @@ class SolutionFormTicketServiceImplTest {
         assertThat(service.findResubmittable(ISSUE, WRITER)).contains(full());
     }
 
+    // Only a reviewer widens a Solution to the whole company (D52).
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(names = "COMPANY")
+    void aSubmissionCarriesOnlyProjectOrDepartment_AC_011_3(SolutionScope refused) {
+        assertThatThrownBy(() -> new SolutionFormSubmission(PROJECT, ISSUE, "VPN", WRITER, "Ngo Bao", full(), refused))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private void givenInserted() {
         given(tickets.insertSolutionFormTicket(
-                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.of(TICKET));
     }
 
     private void givenNothingInserted() {
         given(tickets.insertSolutionFormTicket(
-                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.empty());
     }
 
@@ -317,6 +343,6 @@ class SolutionFormTicketServiceImplTest {
     }
 
     private static SolutionFormSubmission submission(String summary, SolutionSections sections) {
-        return new SolutionFormSubmission(PROJECT, ISSUE, summary, WRITER, "Ngo Bao", sections);
+        return new SolutionFormSubmission(PROJECT, ISSUE, summary, WRITER, "Ngo Bao", sections, SolutionScope.PROJECT);
     }
 }

@@ -1,19 +1,17 @@
 import { Button, DatePicker, Flex, Select, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router';
-import { useSession } from '@/shared/auth';
 import { msg } from '@/shared/messages';
 import { historyDateRange } from '../hooks/history-filters';
+import { useHistoryProjects } from '../hooks/useSuggestionHistory';
 import styles from './TriageHistory.module.css';
 
 export function HistoryFilters() {
-  const { session } = useSession();
+  const { data: managed = [], isPending } = useHistoryProjects();
   const [params, setParams] = useSearchParams();
   const from = params.get('from');
   const to = params.get('to');
   const range = historyDateRange(from, to);
-  const managed =
-    session?.projects.filter((project) => project.roleInProject === 'PROJECT_MANAGER') ?? [];
 
   function setFilters(changes: Record<string, string | null>) {
     setParams((current) => {
@@ -33,6 +31,7 @@ export function HistoryFilters() {
         <label htmlFor="triage-project">Project</label>
         <Select
           id="triage-project"
+          loading={isPending}
           virtual={false}
           className={styles.select}
           value={params.get('projectId') ?? ''}
@@ -41,7 +40,7 @@ export function HistoryFilters() {
             { value: '', label: 'All managed Projects' },
             ...managed.map((project) => ({
               value: project.projectId,
-              label: project.jiraProjectKey,
+              label: project.key,
             })),
           ]}
         />

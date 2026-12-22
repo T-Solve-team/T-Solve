@@ -31,3 +31,6 @@ Update Solution — master design section "Change 2026-12-07". Planning decision
 
 Change 2026-12-09 (KAN-514, STORY-014, AC-008.1, AC-013.17, Tasks 39–41): Solution uses, scope-aware Ticket Detail and
 the audit action rename — master design section "Change 2026-12-09". Planning decisions U1–U6 are for the PO to decide.
+
+Change 2026-12-16 (KAN-537, BUG-495, STORY-011, Tasks 42–43): the Solution Form ticket follows the issue's security
+level, and one correction of the stored tickets — master design section "Change 2026-12-16".

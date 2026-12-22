@@ -152,6 +152,7 @@ public class WikiTrashServiceImpl implements WikiTrashService {
             }
             throw new NotFoundException("MSG110", Map.of());
         }
+        if (access.isConfluenceLinked(space.spaceId())) throw new BusinessRuleException("MSG06", Map.of());
         // Share the indexer's row lock so indexing and trash transitions cannot overwrite each other.
         WikiDocument document =
                 documents.findForIndexing(documentId).orElseThrow(() -> new NotFoundException("MSG110", Map.of()));

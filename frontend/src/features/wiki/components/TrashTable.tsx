@@ -6,14 +6,18 @@ import { paths } from '@/shared/routing';
 import { cells, ConfirmDialog, DataTable, LoadingState, type DataTableColumn } from '@/shared/ui';
 import { useWikiTrashMutations } from '../hooks/useWikiTrashMutations';
 
-type TrashTableProps = { spaceId: string };
+type TrashTableProps = {
+  spaceId: string;
+  /** A Space linked to Confluence changes only through its synchronisation (AC-009.20). */
+  isReadOnly?: boolean;
+};
 
-export function TrashTable({ spaceId }: TrashTableProps) {
+export function TrashTable({ spaceId, isReadOnly = false }: TrashTableProps) {
   const trash = useListWikiTrash(spaceId);
   const { restore, permanent } = useWikiTrashMutations(spaceId);
   const [selected, setSelected] = useState<WikiTrashItem | null>(null);
   const isBusy = restore.isPending || permanent.isPending;
-  const columns: DataTableColumn<WikiTrashItem>[] = [
+  const allColumns: DataTableColumn<WikiTrashItem>[] = [
     {
       key: 'title',
       title: 'Title',
@@ -48,9 +52,7 @@ export function TrashTable({ spaceId }: TrashTableProps) {
           <Button
             disabled={isBusy}
             loading={restore.isPending && restore.variables?.documentId === row.documentId}
-            onClick={() => {
-              if (!isBusy) restore.mutate({ documentId: row.documentId });
-            }}
+            onClick={() => restore.mutate({ documentId: row.documentId })}
           >
             Restore
           </Button>
@@ -69,6 +71,8 @@ export function TrashTable({ spaceId }: TrashTableProps) {
       ),
     },
   ];
+
+  const columns = isReadOnly ? allColumns.filter((column) => column.key !== 'actions') : allColumns;
 
   if (trash.isPending) return <LoadingState />;
   return (
@@ -92,9 +96,7 @@ export function TrashTable({ spaceId }: TrashTableProps) {
           params={{ title: selected.title }}
           isDanger
           isConfirming={permanent.isPending}
-          onCancel={() => {
-            if (!permanent.isPending) setSelected(null);
-          }}
+          onCancel={() => setSelected(null)}
           onConfirm={() => {
             if (!selected || isBusy) return;
             permanent.mutate(

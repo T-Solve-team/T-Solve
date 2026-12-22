@@ -20,9 +20,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
@@ -78,6 +81,9 @@ class KnowledgeGapAssignTest {
     private static final UUID ASSIGNEE_2 = UUID.fromString("12000000-0000-0000-0000-000000000031");
     private static final UUID INELIGIBLE_ID = UUID.fromString("12000000-0000-0000-0000-000000000032");
 
+    private static final ProjectMembership PM_OF_DEPT_A =
+            new ProjectMembership(UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER);
+
     private KnowledgeGapTopicRepository topics;
     private KnowledgeGapSignalRepository signals;
     private ProjectMembershipLookup membershipLookup;
@@ -105,69 +111,59 @@ class KnowledgeGapAssignTest {
         scopeResolver = new GapScopeResolver(membershipLookup);
     }
 
-    @Test
-    void assignsOpenTopicWithWriteLockAndReturnsDetail_AC_004_1() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", null, null);
+    @ParameterizedTest
+    @MethodSource("assignments")
+    void assignsOpenTopicWithWriteLockReturnsDetailAndPublishesAssignedEventWithAssignKey_AC_004_1_AC_004_2(
+            boolean projectManager,
+            UUID topicDepartment,
+            UUID previousAssignee,
+            LocalDate previousDueDate,
+            UUID newAssignee,
+            LocalDate dueDate,
+            GapDepartmentResponse detailDepartment,
+            String expectedEventDepartmentName) {
+        TSolveUser caller = projectManager ? user(Role.PROJECT_MANAGER) : user(Role.KNOWLEDGE_MANAGER);
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(projectManager ? List.of(PM_OF_DEPT_A) : List.of());
+        KnowledgeGapTopic topic =
+                openTopic(TOPIC_ID, topicDepartment, "VPN handshake timeout", previousAssignee, previousDueDate);
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(assigneesPort.isEligible(ASSIGNEE_1)).thenReturn(true);
-
-        KnowledgeGapDetailResponse expected = detailOf(
-                TOPIC_ID,
-                "VPN handshake timeout",
-                new GapDepartmentResponse(DEPT_A, "IT Support"),
-                ASSIGNEE_1,
-                "Alice Nguyen",
-                TODAY_VIETNAM);
-        when(queryService.detail(pm, TOPIC_ID.toString())).thenReturn(expected);
+        when(assigneesPort.isEligible(newAssignee)).thenReturn(true);
+        KnowledgeGapDetailResponse expected =
+                detailOf(TOPIC_ID, "VPN handshake timeout", detailDepartment, newAssignee, "Alice Nguyen", dueDate);
+        when(queryService.detail(caller, TOPIC_ID.toString())).thenReturn(expected);
 
         KnowledgeGapDetailResponse actual = commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                .assign(pm, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, TODAY_VIETNAM));
+                .assign(caller, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(newAssignee, dueDate));
 
         assertThat(actual).isEqualTo(expected);
-        assertThat(topic.getAssigneeId()).isEqualTo(ASSIGNEE_1);
-        assertThat(topic.getDueDate()).isEqualTo(TODAY_VIETNAM);
+        assertThat(topic.getAssigneeId()).isEqualTo(newAssignee);
+        assertThat(topic.getDueDate()).isEqualTo(dueDate);
         assertThat(topic.getAssignedBy()).isEqualTo(CALLER_ID);
         assertThat(topic.getAssignedAt()).isEqualTo(NOW_VIETNAM_AFTER_MIDNIGHT);
         verify(topics).findByIdForUpdate(TOPIC_ID);
         verify(topics).save(topic);
-        verify(queryService).detail(pm, TOPIC_ID.toString());
+        verify(queryService).detail(caller, TOPIC_ID.toString());
+
+        ArgumentCaptor<KnowledgeGapAssignedEvent> eventCaptor =
+                ArgumentCaptor.forClass(KnowledgeGapAssignedEvent.class);
+        verify(events).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue())
+                .isEqualTo(new KnowledgeGapAssignedEvent(
+                        TOPIC_ID,
+                        newAssignee,
+                        "VPN handshake timeout",
+                        expectedEventDepartmentName,
+                        dueDate,
+                        "assign:" + NOW_VIETNAM_AFTER_MIDNIGHT));
+        assertThat(eventCaptor.getValue().toString())
+                .contains(TOPIC_ID.toString(), newAssignee.toString())
+                .doesNotContain("VPN handshake timeout");
     }
 
     @Test
-    void replacesEarlierAssignmentForNoDepartmentTopicByKnowledgeManager_AC_004_1() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, null, "Office badge reset", ASSIGNEE_1, TODAY_VIETNAM);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(assigneesPort.isEligible(ASSIGNEE_2)).thenReturn(true);
-
-        KnowledgeGapDetailResponse expected =
-                detailOf(TOPIC_ID, "Office badge reset", null, ASSIGNEE_2, "Bob Tran", NEXT_WEEK);
-        when(queryService.detail(km, TOPIC_ID.toString())).thenReturn(expected);
-
-        KnowledgeGapDetailResponse actual = commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                .assign(km, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_2, NEXT_WEEK));
-
-        assertThat(actual).isEqualTo(expected);
-        assertThat(topic.getAssigneeId()).isEqualTo(ASSIGNEE_2);
-        assertThat(topic.getDueDate()).isEqualTo(NEXT_WEEK);
-        assertThat(topic.getAssignedBy()).isEqualTo(CALLER_ID);
-        assertThat(topic.getAssignedAt()).isEqualTo(NOW_VIETNAM_AFTER_MIDNIGHT);
-    }
-
-    @Test
-    void publishesAssignedEventWithAssignKeyForNewAssignee_AC_004_2() {
+    void storesNewDueDateWithoutPublishingEventWhenAssigneeUnchangedSoDoubleSubmitPublishesOnce_Edge21_AC_004_3() {
         TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of(PM_OF_DEPT_A));
         KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", null, null);
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
         when(assigneesPort.isEligible(ASSIGNEE_1)).thenReturn(true);
@@ -179,105 +175,17 @@ class KnowledgeGapAssignTest {
                         ASSIGNEE_1,
                         "Alice Nguyen",
                         NEXT_WEEK));
+        KnowledgeGapCommandServiceImpl svc = commandService(NOW_VIETNAM_AFTER_MIDNIGHT);
 
-        commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                .assign(pm, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK));
+        svc.assign(pm, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, TODAY_VIETNAM));
+        verify(events, times(1)).publishEvent(any(KnowledgeGapAssignedEvent.class));
 
-        ArgumentCaptor<KnowledgeGapAssignedEvent> eventCaptor =
-                ArgumentCaptor.forClass(KnowledgeGapAssignedEvent.class);
-        verify(events).publishEvent(eventCaptor.capture());
-        assertThat(eventCaptor.getValue())
-                .isEqualTo(new KnowledgeGapAssignedEvent(
-                        TOPIC_ID,
-                        ASSIGNEE_1,
-                        "VPN handshake timeout",
-                        "IT Support",
-                        NEXT_WEEK,
-                        "assign:" + NOW_VIETNAM_AFTER_MIDNIGHT));
-    }
-
-    @Test
-    void publishesAssignedEventWithNullDepartmentNameWhenReassignedNoDepartmentTopic_AC_004_2() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, null, "Office badge reset", ASSIGNEE_1, TODAY_VIETNAM);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(assigneesPort.isEligible(ASSIGNEE_2)).thenReturn(true);
-        when(queryService.detail(km, TOPIC_ID.toString()))
-                .thenReturn(detailOf(TOPIC_ID, "Office badge reset", null, ASSIGNEE_2, "Bob Tran", NEXT_WEEK));
-
-        commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                .assign(km, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_2, NEXT_WEEK));
-
-        ArgumentCaptor<KnowledgeGapAssignedEvent> eventCaptor =
-                ArgumentCaptor.forClass(KnowledgeGapAssignedEvent.class);
-        verify(events).publishEvent(eventCaptor.capture());
-        assertThat(eventCaptor.getValue())
-                .isEqualTo(new KnowledgeGapAssignedEvent(
-                        TOPIC_ID,
-                        ASSIGNEE_2,
-                        "Office badge reset",
-                        null,
-                        NEXT_WEEK,
-                        "assign:" + NOW_VIETNAM_AFTER_MIDNIGHT));
-    }
-
-    @Test
-    void storesNewDueDateWithoutPublishingEventWhenAssigneeUnchanged_AC_004_3() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", ASSIGNEE_1, TODAY_VIETNAM);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(assigneesPort.isEligible(ASSIGNEE_1)).thenReturn(true);
-        when(queryService.detail(pm, TOPIC_ID.toString()))
-                .thenReturn(detailOf(
-                        TOPIC_ID,
-                        "VPN handshake timeout",
-                        new GapDepartmentResponse(DEPT_A, "IT Support"),
-                        ASSIGNEE_1,
-                        "Alice Nguyen",
-                        NEXT_WEEK));
-
-        commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                .assign(pm, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK));
+        svc.assign(pm, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK));
 
         assertThat(topic.getAssigneeId()).isEqualTo(ASSIGNEE_1);
         assertThat(topic.getDueDate()).isEqualTo(NEXT_WEEK);
         assertThat(topic.getAssignedBy()).isEqualTo(CALLER_ID);
         assertThat(topic.getAssignedAt()).isEqualTo(NOW_VIETNAM_AFTER_MIDNIGHT);
-        verify(topics).save(topic);
-        verifyNoInteractions(events);
-    }
-
-    @Test
-    void doubleSubmitOfSameAssignmentPublishesEventOnlyOnce_Edge21_AC_004_3() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", null, null);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        when(assigneesPort.isEligible(ASSIGNEE_1)).thenReturn(true);
-        when(queryService.detail(pm, TOPIC_ID.toString()))
-                .thenReturn(detailOf(
-                        TOPIC_ID,
-                        "VPN handshake timeout",
-                        new GapDepartmentResponse(DEPT_A, "IT Support"),
-                        ASSIGNEE_1,
-                        "Alice Nguyen",
-                        NEXT_WEEK));
-
-        KnowledgeGapCommandServiceImpl svc = commandService(NOW_VIETNAM_AFTER_MIDNIGHT);
-        AssignKnowledgeGapRequest request = new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK);
-
-        svc.assign(pm, TOPIC_ID.toString(), request);
-        svc.assign(pm, TOPIC_ID.toString(), request);
-
         verify(topics, times(2)).save(topic);
         verify(events, times(1)).publishEvent(any(KnowledgeGapAssignedEvent.class));
     }
@@ -297,6 +205,9 @@ class KnowledgeGapAssignTest {
         assertThat(realQuery.assignees(null)).isEmpty();
         verify(assigneesPort).search("", 20);
 
+        when(assigneesPort.search("none", 20)).thenReturn(null);
+        assertThat(realQuery.assignees("none")).isEmpty();
+
         List<AssigneeOption> overflow = IntStream.range(0, 25)
                 .mapToObj(i -> new AssigneeOption(UUID.randomUUID(), "User " + i, "u" + i + "@example.test"))
                 .toList();
@@ -308,39 +219,34 @@ class KnowledgeGapAssignTest {
                 .isEmpty();
     }
 
-    @Test
-    void rejectsMissingAssigneeIdOrDueDateWith400Msg01BeforeLoadingTopic_AC_004_5() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("incompleteRequests")
+    void rejectsMissingAssigneeIdOrDueDateWith400Msg01BeforeLoadingTopic_AC_004_5(
+            String label, AssignKnowledgeGapRequest request, String expectedField) {
         TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        KnowledgeGapCommandServiceImpl svc = commandService(NOW_VIETNAM_AFTER_MIDNIGHT);
 
-        assertThatThrownBy(() -> svc.assign(km, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(null, NEXT_WEEK)))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error -> {
-                    MessageCodeException coded = (MessageCodeException) error;
-                    assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(coded.getCode()).isEqualTo("MSG01");
-                    assertThat(coded.getField()).isEqualTo("assigneeId");
-                    assertThat(coded.getParams()).containsEntry("field_name", "assigneeId");
-                });
-
-        assertThatThrownBy(() -> svc.assign(km, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, null)))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error -> {
-                    MessageCodeException coded = (MessageCodeException) error;
-                    assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(coded.getCode()).isEqualTo("MSG01");
-                    assertThat(coded.getField()).isEqualTo("dueDate");
-                    assertThat(coded.getParams()).containsEntry("field_name", "dueDate");
-                });
-
-        assertThatThrownBy(() -> svc.assign(km, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(null, null)))
-                .isInstanceOf(InvalidFieldsException.class)
-                .satisfies(error -> {
-                    InvalidFieldsException invalid = (InvalidFieldsException) error;
-                    assertThat(invalid.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(invalid.getCode()).isEqualTo("MSG01");
-                    assertThat(invalid.getErrors()).hasSize(2);
-                });
+        if (expectedField == null) {
+            assertThatThrownBy(
+                            () -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT).assign(km, TOPIC_ID.toString(), request))
+                    .isInstanceOf(InvalidFieldsException.class)
+                    .satisfies(error -> {
+                        InvalidFieldsException invalid = (InvalidFieldsException) error;
+                        assertThat(invalid.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(invalid.getCode()).isEqualTo("MSG01");
+                        assertThat(invalid.getErrors()).hasSize(2);
+                    });
+        } else {
+            assertThatThrownBy(
+                            () -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT).assign(km, TOPIC_ID.toString(), request))
+                    .isInstanceOf(MessageCodeException.class)
+                    .satisfies(error -> {
+                        MessageCodeException coded = (MessageCodeException) error;
+                        assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(coded.getCode()).isEqualTo("MSG01");
+                        assertThat(coded.getField()).isEqualTo(expectedField);
+                        assertThat(coded.getParams()).containsEntry("field_name", expectedField);
+                    });
+        }
 
         verifyNoInteractions(topics, membershipLookup, assigneesPort, queryService, events);
     }
@@ -387,14 +293,19 @@ class KnowledgeGapAssignTest {
         assertThat(topic.getDueDate()).isEqualTo(YESTERDAY_VIETNAM);
     }
 
-    @Test
-    void rejectsIneligibleDeactivatedOrWrongRoleAssigneeWith400Msg06_Edge20_AC_004_6() {
+    @ParameterizedTest(name = "assignees port registered: {0}")
+    @ValueSource(booleans = {true, false})
+    void rejectsIneligibleDeactivatedWrongRoleOrEveryAssigneeWithoutPortWith400Msg06_Edge20_AC_004_6(
+            boolean portRegistered) {
         TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
         when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
 
         KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", null, null);
         when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
         when(assigneesPort.isEligible(INELIGIBLE_ID)).thenReturn(false);
+        if (!portRegistered) {
+            assigneesPort = null;
+        }
 
         assertThatThrownBy(() -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
                         .assign(km, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(INELIGIBLE_ID, NEXT_WEEK)))
@@ -408,29 +319,6 @@ class KnowledgeGapAssignTest {
 
         assertThat(topic.getAssigneeId()).isNull();
         assertThat(topic.getDueDate()).isNull();
-        verify(topics, never()).save(any());
-        verifyNoInteractions(queryService, events);
-    }
-
-    @Test
-    void rejectsEveryAssigneeWith400Msg06WhenAssigneesPortHasNoBean_Edge20_AC_004_6() {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-
-        KnowledgeGapTopic topic = openTopic(TOPIC_ID, DEPT_A, "VPN handshake timeout", null, null);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
-        assigneesPort = null;
-
-        assertThatThrownBy(() -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                        .assign(km, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK)))
-                .isInstanceOf(MessageCodeException.class)
-                .satisfies(error -> {
-                    MessageCodeException coded = (MessageCodeException) error;
-                    assertThat(coded.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(coded.getCode()).isEqualTo("MSG06");
-                });
-
-        assertThat(topic.getAssigneeId()).isNull();
         verify(topics, never()).save(any());
         verifyNoInteractions(queryService, events);
     }
@@ -459,84 +347,104 @@ class KnowledgeGapAssignTest {
         verifyNoInteractions(assigneesPort, queryService, events);
     }
 
-    @Test
-    void rejectsProjectManagerSeeingTopicOnlyAsAssigneeWith403Msg08_Edge19_AC_004_8() {
-        TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        // PM manages DEPT_A only, but sees this closed DEPT_B topic because it is assigned to them.
-        // 403 MSG08 must fire before 409 MSG_NEW_KG_2 and store nothing.
-        KnowledgeGapTopic deptBTopic = closedTopic(TOPIC_ID, DEPT_B, "Other department gap");
-        ReflectionTestUtils.setField(deptBTopic, "assigneeId", CALLER_ID);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(deptBTopic));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("callersWhoMayNotManage")
+    void rejectsCallerWhoSeesTopicOnlyAsAssigneeWith403Msg08BeforeClosedCheck_Edge19_AC_004_8(
+            String label, TSolveUser caller, List<ProjectMembership> memberships, KnowledgeGapTopic topic) {
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(memberships);
+        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(topic));
 
         assertThatThrownBy(() -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                        .assign(pm, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_2, NEXT_WEEK)))
+                        .assign(caller, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_2, NEXT_WEEK)))
                 .isInstanceOf(AccessDeniedException.class);
 
-        assertThat(deptBTopic.getAssigneeId()).isEqualTo(CALLER_ID);
+        assertThat(topic.getAssigneeId()).isEqualTo(CALLER_ID);
         verify(topics, never()).save(any());
         verifyNoInteractions(assigneesPort, queryService, events);
     }
 
-    @Test
-    void rejectsTicketResolverAssignedToTopicWith403Msg08_AC_004_8() {
-        TSolveUser resolver = user(Role.TICKET_RESOLVER);
-        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of());
-
-        KnowledgeGapTopic assigned = openTopic(TOPIC_ID, DEPT_A, "Assigned to resolver", CALLER_ID, TODAY_VIETNAM);
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(assigned));
-
-        assertThatThrownBy(() -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                        .assign(resolver, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_2, NEXT_WEEK)))
-                .isInstanceOf(AccessDeniedException.class);
-
-        assertThat(assigned.getAssigneeId()).isEqualTo(CALLER_ID);
-        verify(topics, never()).save(any());
-        verifyNoInteractions(assigneesPort, queryService, events);
-    }
-
-    @Test
-    void rejectsOutOfScopeAndUnknownTopicWith404Msg04BeforeManagerAndClosedChecks_AC_004_8() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("topicsThatAreNotFound")
+    void rejectsOutOfScopeUnknownAndNonUuidTopicWith404Msg04BeforeManagerAndClosedChecks_AC_004_8(
+            String label, String gapId, boolean topicVisibleToLookup) {
         TSolveUser pm = user(Role.PROJECT_MANAGER);
-        when(membershipLookup.findProjects(CALLER_ID))
-                .thenReturn(List.of(new ProjectMembership(
-                        UUID.randomUUID(), "SUP", DEPT_A, "IT Support", ProjectRole.PROJECT_MANAGER)));
-
-        // Out-of-scope DEPT_B topic (not assigned to PM) -> 404 MSG04 (not 403/409).
-        KnowledgeGapTopic hidden = closedTopic(TOPIC_ID, DEPT_B, "Hidden topic");
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.of(hidden));
+        when(membershipLookup.findProjects(CALLER_ID)).thenReturn(List.of(PM_OF_DEPT_A));
+        // Out-of-scope DEPT_B topic (not assigned to the PM) is closed so a 404 must beat 403 and 409.
+        when(topics.findByIdForUpdate(TOPIC_ID))
+                .thenReturn(
+                        topicVisibleToLookup
+                                ? Optional.of(closedTopic(TOPIC_ID, DEPT_B, "Hidden topic"))
+                                : Optional.empty());
 
         assertThatThrownBy(() -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                        .assign(pm, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK)))
+                        .assign(pm, gapId, new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK)))
                 .isInstanceOf(KnowledgeGapNotFoundException.class)
                 .satisfies(error -> assertThat(((KnowledgeGapNotFoundException) error).getCode())
                         .isEqualTo("MSG04"));
 
-        // Unknown topic id -> 404 MSG04.
-        when(topics.findByIdForUpdate(TOPIC_ID)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                        .assign(pm, TOPIC_ID.toString(), new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK)))
-                .isInstanceOf(KnowledgeGapNotFoundException.class);
-
+        if (!gapId.equals(TOPIC_ID.toString())) {
+            verify(topics, never()).findByIdForUpdate(any());
+            verifyNoInteractions(membershipLookup);
+        }
         verify(topics, never()).save(any());
         verifyNoInteractions(assigneesPort, queryService, events);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"abc", "1-1-1-1-1", "", "   "})
-    void rejectsNonUuidGapIdWith404Msg04WithoutQueryingRepositories_AC_004_8(String rawId) {
-        TSolveUser km = user(Role.KNOWLEDGE_MANAGER);
+    private static Stream<Arguments> assignments() {
+        return Stream.of(
+                Arguments.of(
+                        true,
+                        DEPT_A,
+                        null,
+                        null,
+                        ASSIGNEE_1,
+                        TODAY_VIETNAM,
+                        new GapDepartmentResponse(DEPT_A, "IT Support"),
+                        "IT Support"),
+                Arguments.of(false, null, ASSIGNEE_1, TODAY_VIETNAM, ASSIGNEE_2, NEXT_WEEK, null, null),
+                Arguments.of(
+                        false, DEPT_A, null, null, ASSIGNEE_1, NEXT_WEEK, new GapDepartmentResponse(DEPT_A, ""), null));
+    }
 
-        assertThatThrownBy(() -> commandService(NOW_VIETNAM_AFTER_MIDNIGHT)
-                        .assign(km, rawId, new AssignKnowledgeGapRequest(ASSIGNEE_1, NEXT_WEEK)))
-                .isInstanceOf(KnowledgeGapNotFoundException.class)
-                .satisfies(error -> assertThat(((KnowledgeGapNotFoundException) error).getCode())
-                        .isEqualTo("MSG04"));
+    private static Stream<Arguments> incompleteRequests() {
+        return Stream.of(
+                Arguments.of("no assignee", new AssignKnowledgeGapRequest(null, NEXT_WEEK), "assigneeId"),
+                Arguments.of("no due date", new AssignKnowledgeGapRequest(ASSIGNEE_1, null), "dueDate"),
+                Arguments.of("neither", new AssignKnowledgeGapRequest(null, null), null),
+                Arguments.of("no request body", null, null));
+    }
 
-        verifyNoInteractions(topics, membershipLookup, assigneesPort, queryService, events);
+    private static Stream<Arguments> callersWhoMayNotManage() {
+        // PM manages DEPT_A only, but sees a closed DEPT_B topic because it is assigned to them.
+        KnowledgeGapTopic closedOtherDepartment = closedTopic(TOPIC_ID, DEPT_B, "Other department gap");
+        ReflectionTestUtils.setField(closedOtherDepartment, "assigneeId", CALLER_ID);
+        KnowledgeGapTopic noDepartmentAssigned = openTopic(TOPIC_ID, null, "No dept assigned to PM", CALLER_ID, null);
+        return Stream.of(
+                Arguments.of(
+                        "project manager sees a closed other-department topic as assignee",
+                        user(Role.PROJECT_MANAGER),
+                        List.of(PM_OF_DEPT_A),
+                        closedOtherDepartment),
+                Arguments.of(
+                        "project manager sees a No Department topic as assignee",
+                        user(Role.PROJECT_MANAGER),
+                        List.of(PM_OF_DEPT_A),
+                        noDepartmentAssigned),
+                Arguments.of(
+                        "ticket resolver assigned to the topic",
+                        user(Role.TICKET_RESOLVER),
+                        List.of(),
+                        openTopic(TOPIC_ID, DEPT_A, "Assigned to resolver", CALLER_ID, TODAY_VIETNAM)));
+    }
+
+    private static Stream<Arguments> topicsThatAreNotFound() {
+        return Stream.of(
+                Arguments.of("out-of-scope closed topic of another department", TOPIC_ID.toString(), true),
+                Arguments.of("unknown topic id", TOPIC_ID.toString(), false),
+                Arguments.of("not a UUID", "abc", false),
+                Arguments.of("malformed UUID", "1-1-1-1-1", false),
+                Arguments.of("empty id", "", false),
+                Arguments.of("blank id", "   ", false));
     }
 
     private KnowledgeGapCommandServiceImpl commandService(Instant now) {

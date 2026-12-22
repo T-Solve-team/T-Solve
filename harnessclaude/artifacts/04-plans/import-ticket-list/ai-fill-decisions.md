@@ -17,7 +17,7 @@ changes only the criteria named.
 | A6 | How does the screen follow progress? | Refresh every 5 s · Server-Sent Events (as `notification` N5) | Refresh every 5 s while `RUNNING` | Few users and short runs; no new stream endpoint | AC-019.2 | PO to decide |
 | A7 | Sensitive-data findings of `ai` STORY-008? | Show on the row and in the popup, warn only · block Confirm until opened | Show them (kind, section, masked excerpt); never block | `ai` AC-008.7 says the scan only warns | AC-018.5, AC-019.5, AC-019.6 | PO to decide |
 | A8 | Does the Published Ticket keep an "AI drafted" mark? | No · yes, shown on Solution Detail | No: the Confirm is the Project Manager's approval (story 54) | The brief asks for the label on the preview only | AC-018.15, Out of Scope | PO to decide |
-| A9 | "N AI-drafted rows not opened" before Confirm or Finish? | A confirm dialog · block until all are opened | A confirm dialog (`MSG_NEW_5`); "opened" = the row's popup was opened | Story 53 says "warning" | AC-018.13, AC-019.7 | PO to decide |
+| A9 | "N AI-drafted rows not opened" before Confirm or Finish? | A confirm dialog · block until all are opened | A confirm dialog (`MSG_NEW_IMPORT_1`); "opened" = the row's popup was opened | Story 53 says "warning" | AC-018.13, AC-019.7 | PO to decide |
 | A10 | Does saving a Solution by hand remove the AI mark? | Yes · keep "AI drafted (edited)" | Yes: Apply or Fill solution clears the AI mark and the findings | After a save the text is the Project Manager's | AC-018.12 | PO to decide |
 
 Not decided here: story 55 (an Issue with a Jira security level → Solution scope PROJECT) is already

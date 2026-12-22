@@ -2,9 +2,6 @@ package vn.tsolve.worker.config;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Clock;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import javax.sql.DataSource;
 import liquibase.integration.spring.SpringLiquibase;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,7 +16,6 @@ import org.springframework.context.annotation.DependsOn;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.worker.repository.EmailOutboxRepository;
 import vn.tsolve.worker.service.EmailOutboxService;
-import vn.tsolve.worker.service.WorkerTenantService;
 import vn.tsolve.worker.service.impl.EmailOutboxServiceImpl;
 
 /**
@@ -90,41 +86,9 @@ public class OutboxOnlyConfiguration {
         return new EmailOutboxRepository(pool.dataSource());
     }
 
-    /** The outbox queues for the Workspace bound in the {@link TenantContext}; nothing bound is refused (AC-002.16). */
+    /** A web request uses the holder directly. A WorkerTenantService bean would mark this process as a worker. */
     @Bean
     EmailOutboxService emailOutboxService(EmailOutboxRepository repository, TenantContext tenantContext) {
-        return new EmailOutboxServiceImpl(repository, new RequestTenant(tenantContext), Clock.systemUTC());
-    }
-
-    /**
-     * The outbox only asks for the bound Workspace. Not a bean: a {@link WorkerTenantService} bean would tell
-     * WorkspaceJiraServiceAccount and the review expiry that a web request is a worker job.
-     */
-    private record RequestTenant(TenantContext tenantContext) implements WorkerTenantService {
-        @Override
-        public Optional<UUID> currentWorkspaceId() {
-            // Throws NoTenantException when nothing is bound.
-            return Optional.of(tenantContext.requireWorkspaceId());
-        }
-
-        @Override
-        public Optional<UUID> enqueueWorkspaceId() {
-            return Optional.empty();
-        }
-
-        @Override
-        public void runIn(UUID workspaceId, Runnable action) {
-            throw new UnsupportedOperationException("The web outbox does not bind Workspaces");
-        }
-
-        @Override
-        public boolean isWorkspaceActive(UUID workspaceId) {
-            throw new UnsupportedOperationException("The web outbox does not check Workspace status");
-        }
-
-        @Override
-        public Set<UUID> activeWorkspaceIds() {
-            throw new UnsupportedOperationException("The web outbox does not list Workspaces");
-        }
+        return new EmailOutboxServiceImpl(repository, tenantContext, Clock.systemUTC());
     }
 }

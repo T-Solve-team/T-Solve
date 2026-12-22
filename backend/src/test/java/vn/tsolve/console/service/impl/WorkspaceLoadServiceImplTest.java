@@ -2,9 +2,15 @@ package vn.tsolve.console.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -33,6 +39,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpRequest;
@@ -83,10 +90,14 @@ class WorkspaceLoadServiceImplTest {
     private final AtomicInteger userReads = new AtomicInteger();
 
     private ConsoleProperties properties = properties(0.05, 24, 300, 100, 30, PROMETHEUS);
-    private WorkspaceAccountReader accounts = workspaceId -> {
-        userReads.incrementAndGet();
-        return users.getOrDefault(workspaceId, 1L);
-    };
+    private WorkspaceAccountReader accounts = mock(WorkspaceAccountReader.class);
+
+    WorkspaceLoadServiceImplTest() {
+        when(accounts.countActiveAccounts(any())).thenAnswer(invocation -> {
+            userReads.incrementAndGet();
+            return users.getOrDefault(invocation.getArgument(0), 1L);
+        });
+    }
 
     @Test
     void listsEveryWorkspaceWithCatalogUsersAndLoadColumns_AC_007_1_AC_007_2() {
@@ -376,12 +387,10 @@ class WorkspaceLoadServiceImplTest {
         WorkspaceSummary broken = workspace("Broken Users", "broken", WorkspaceStatus.ACTIVE);
         workspace("No Traffic", "idle", WorkspaceStatus.ACTIVE);
         workspace("No Series", "fresh", WorkspaceStatus.ACTIVE);
-        accounts = workspaceId -> {
-            if (workspaceId.equals(broken.id())) {
-                throw new IllegalStateException("tenant database unreachable");
-            }
-            return 3L;
-        };
+        accounts = mock(WorkspaceAccountReader.class);
+        when(accounts.countActiveAccounts(any())).thenReturn(3L);
+        when(accounts.countActiveAccounts(broken.id()))
+                .thenThrow(new IllegalStateException("tenant database unreachable"));
         prometheus.load("broken").requestsPerMinute = 30.0;
         Load idle = prometheus.load("idle");
         idle.requestsPerMinute = 0.0;
@@ -404,6 +413,59 @@ class WorkspaceLoadServiceImplTest {
                 .allSatisfy(
                         field -> assertThat(fresh.get(field).isNull()).as(field).isTrue());
         assertThat(fresh.get("flags")).isEmpty();
+    }
+
+    @Test
+    void rowsTellWhetherAnAdminSignedIn_AC_009_1() {
+        WorkspaceSummary waiting = workspace("Waiting Co", "waiting", WorkspaceStatus.ACTIVE);
+        WorkspaceSummary signed = workspace("Signed Co", "signed", WorkspaceStatus.ACTIVE);
+        when(accounts.hasAdminSignedIn(waiting.id())).thenReturn(false);
+        when(accounts.hasAdminSignedIn(signed.id())).thenReturn(true);
+
+        JsonNode list = list(service());
+
+        assertThat(row(list, "waiting").get("adminSignedIn").asBoolean()).isFalse();
+        assertThat(row(list, "signed").get("adminSignedIn").asBoolean()).isTrue();
+    }
+
+    @Test
+    void hidesResendWhenTheAdminReadFails_edge_3() {
+        WorkspaceSummary broken = workspace("Broken Co", "broken", WorkspaceStatus.ACTIVE);
+        WorkspaceSummary waiting = workspace("Waiting Co", "waiting", WorkspaceStatus.ACTIVE);
+        when(accounts.hasAdminSignedIn(broken.id()))
+                .thenThrow(new IllegalStateException("cannot read ada@broken.example"));
+        when(accounts.hasAdminSignedIn(waiting.id())).thenReturn(false);
+        Logger logger = (Logger) LoggerFactory.getLogger(WorkspaceLoadServiceImpl.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+
+        JsonNode list;
+        try {
+            list = list(service());
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(row(list, "broken").get("adminSignedIn").asBoolean()).isTrue();
+        assertThat(row(list, "waiting").get("adminSignedIn").asBoolean()).isFalse();
+        assertThat(appender.list)
+                .allSatisfy(event -> assertThat(event.getFormattedMessage()).doesNotContain("@"));
+    }
+
+    @Test
+    void readsAdminSignInOncePer60Seconds_E18() {
+        IntStream.range(0, 3).forEach(i -> workspace("Company " + i, "site-" + i, WorkspaceStatus.ACTIVE));
+        WorkspaceLoadServiceImpl service = service();
+
+        list(service);
+        clock.set(NOW.plusSeconds(59));
+        list(service);
+        verify(accounts, times(3)).hasAdminSignedIn(any());
+
+        clock.set(NOW.plusSeconds(61));
+        list(service);
+        verify(accounts, times(6)).hasAdminSignedIn(any());
     }
 
     // --- set-up
@@ -438,7 +500,10 @@ class WorkspaceLoadServiceImplTest {
                 heavyWaiting,
                 refresh,
                 GRAFANA,
-                prometheusUrl);
+                prometheusUrl,
+                null,
+                null,
+                null);
     }
 
     private WorkspaceSummary workspace(String company, String site, WorkspaceStatus status) {

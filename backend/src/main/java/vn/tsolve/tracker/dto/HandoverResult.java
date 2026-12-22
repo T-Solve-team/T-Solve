@@ -8,6 +8,7 @@ public record HandoverResult(Status status, UUID resolverId, String reason) {
     public enum Status {
         KEPT_ASSIGNEE,
         ASSIGNED_DEFAULT,
+        AUTO_ASSIGNED,
         UNASSIGNED,
         ACTION_FAILED
     }
