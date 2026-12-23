@@ -85,7 +85,7 @@ class JiraAccountLinkRepositoryIT {
 
     @Test
     @DisplayName("AC-001.77 reads the link of one tracker account, and nothing for another")
-    void readsTheLinkOfOneTrackerAccount_AC_001_77() {
+    void readsTheLinkOfOneTrackerAccount_AC_001_77_AC_001_83() {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         UUID account = UUID.randomUUID();
         db.update(
@@ -98,6 +98,8 @@ class JiraAccountLinkRepositoryIT {
 
         assertThat(links.find("jira-acct-1")).contains(new JiraAccountLink("jira-acct-1", account, linkedAt));
         assertThat(links.find("jira-acct-2")).isEmpty();
+        assertThat(links.trackerAccountId(account)).as("AC-001.83").contains("jira-acct-1");
+        assertThat(links.trackerAccountId(UUID.randomUUID())).isEmpty();
     }
 
     @Test
