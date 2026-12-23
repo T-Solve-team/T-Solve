@@ -231,3 +231,16 @@ KAN-571.
 **Dependencies:** Task 11
 **Estimated size:** small
 **Verification:** `mvn test -Dtest=OllamaHttpTest`; `mvn verify`.
+
+## Task 13: Chat calls send think false
+
+**Story:** STORY-001
+**Feature:** chat-think-false
+**Jira:** KAN-377 · branch `feat/KAN-377-chatbot-tune-rag-retrieval`
+**Description:** AC-001.1 (2026-12-23): master design "Change 2026-12-23".
+**Files:**
+- Modify: `B/client/OllamaLlmClient.java`
+- Test: `BT/client/OllamaLlmClientTest.java` (a normal and a batch call)
+**Dependencies:** none
+**Estimated size:** small
+**Verification:** `mvn test -Dtest=OllamaLlmClientTest`; the CI of the pull request.

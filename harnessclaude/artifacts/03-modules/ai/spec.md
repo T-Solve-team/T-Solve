@@ -21,6 +21,7 @@ owner: BA
 | 2026-12-08 | — | Non-Functional 2 and 3 were listed twice (the 05/12 and 06/12 rows merged side by side): one item each now, 2 keeping the sensitive-data match and masked excerpt, 3 keeping the metric label of AC-003.9. No criterion changed | Planning KAN-501 (Trần Hải Anh, 08/12): a merge left duplicate items |
 | 2026-12-15 | STORY-003, STORY-009 | New AC-009.8: an LLM call of a batch waits up to `AI_BATCH_PERMIT_WAIT` (default 5 min) for a free slot. AC-003.5 names that exception. Other calls keep `AI_PERMIT_WAIT` | Evaluation of import-ticket-list Task 37 (KAN-502): a busy AI server made a batch mark issues `FAILED` that the LLM never saw. Decided by the user (Đặng Nhật Minh) 15/12; module owner Trần Hải Anh to be told |
 | 2026-12-19 | STORY-009 | AC-009.8: calls of batches hold at most `AI_MAX_CONCURRENT` − 1 slots (at least 1), so one slot stays free for other calls | PR #551 review (KAN-502): two Workspaces running AI fill held both slots, so a Wiki embed or a suggestion call got no slot for the whole runs. Done in this PR instead of the follow-up KAN-571; decided by the user (Đặng Nhật Minh) 19/12 |
+| 2026-12-23 | STORY-001 | AC-001.1: every chat call, a batch call included, also sends `"think": false` | KAN-377: a hybrid model such as Qwen3 otherwise writes a thinking block before the answer, which uses up the chat time limit (part of BUG-335). Module owner Trần Hải Anh to be told |
 
 ## Sources
 
@@ -70,7 +71,7 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
 - As a backend developer of `search`, `wiki`, `triage` or `chatbot`, I want one client for the Ollama chat model so
   that every AI feature calls the LLM the same way.
 - Acceptance:
-  - AC-001.1: WHEN a caller asks `LlmClient` for a chat completion with a list of messages (each with the role `system`, `user` or `assistant` and its text), THE ai module SHALL send them in one `POST {OLLAMA_BASE_URL}/api/chat` with the model `OLLAMA_CHAT_MODEL` and `"stream": false`, and SHALL return the text of the answer's message.
+  - AC-001.1: WHEN a caller asks `LlmClient` for a chat completion with a list of messages (each with the role `system`, `user` or `assistant` and its text), THE ai module SHALL send them in one `POST {OLLAMA_BASE_URL}/api/chat` with the model `OLLAMA_CHAT_MODEL`, `"stream": false` and `"think": false`, and SHALL return the text of the answer's message.
   - AC-001.2: WHERE the caller gives a JSON schema, THE ai module SHALL send it as the request's `format` and SHALL return the answer only if its text parses as a JSON object.
   - AC-001.3: IF the answer's text is empty or blank, or a JSON answer does not parse as a JSON object, THEN THE ai module SHALL throw `AiUnavailableException`.
 

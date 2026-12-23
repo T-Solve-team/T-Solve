@@ -1,7 +1,9 @@
 package vn.tsolve.ai.client;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -77,7 +79,7 @@ class OllamaLlmClientTest {
 
         assertThat(text).isEqualTo("Xin chào");
         ollama.verify(postRequestedFor(urlEqualTo("/api/chat")).withRequestBody(equalToJson("""
-                        {"model":"qwen-test","stream":false,
+                        {"model":"qwen-test","stream":false,"think":false,
                          "messages":[{"role":"system","content":"Be short"},{"role":"user","content":"Hello"}]}
                         """)));
     }
@@ -107,6 +109,8 @@ class OllamaLlmClientTest {
         });
 
         assertThat(batch.get(5, TimeUnit.SECONDS)).isEqualTo("Drafted");
+        ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
+                .withRequestBody(matchingJsonPath("$.think", equalTo("false"))));
     }
 
     @Test
