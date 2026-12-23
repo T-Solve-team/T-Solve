@@ -60,9 +60,7 @@ export function StillRightModal({
       isSubmitting={stillRight.isPending}
       isOkDisabled={isDisabled}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose}
     >
       <FormField<StillRightFormValues>
         name="reason"
