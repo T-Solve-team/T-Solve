@@ -205,8 +205,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
-          cache-dependency-path: backend/pom.xml
+
+      # One Maven cache for every part, saved only by `unit` (KAN-593). setup-java's own cache was saved by
+      # whichever part finished first, and the IT parts skip Spotless, so the formatter it downloads was never
+      # cached and `unit` fetched it from Maven Central on every run (HTTP 429 failed it). `unit` saves only when
+      # it succeeds, so a failed download never leaves an incomplete cache under the key. Bump v2 to rebuild it.
+      - name: Restore the Maven cache
+        id: m2
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-v2-${{ runner.os }}-${{ hashFiles('backend/pom.xml') }}
+          restore-keys: maven-v2-${{ runner.os }}-
 
       # Integration tests use Testcontainers on the runner's Docker (Failsafe). No Maven wrapper yet, so this
       # uses the runner's Maven. `set -f` keeps the shell from expanding the * in the test patterns.
@@ -218,6 +228,13 @@ jobs:
         run: |
           set -f
           mvn -B -ntp -Daether.remoteRepositoryFilter.prefixes=false verify $MVN_ARGS
+
+      - name: Save the Maven cache (unit part)
+        if: success() && matrix.part == 'unit' && steps.m2.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2.outputs.cache-primary-key }}
 
   # Keeps the check name `backend`: green only when every part is green; skipped parts (folder unchanged) count
   # as success.
