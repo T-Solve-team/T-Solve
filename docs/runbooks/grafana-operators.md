@@ -15,10 +15,11 @@ mon() { dc -f infra/compose.monitoring.yml "$@"; }
 ## Add or remove an Operator
 
 1. Edit `PLATFORM_OPERATOR_EMAILS` (comma-separated) in `/srv/tsolve/staging/.env`. The Console reads the same list.
-2. Recreate both readers (`restart` does not read `.env` again):
+2. Recreate all readers (`restart` does not read `.env` again). `console` serves `admin.` and reads the list only at
+   start-up:
 
    ```bash
-   dc up -d --no-deps --force-recreate --wait backend
+   dc up -d --no-deps --force-recreate --wait backend console
    mon up -d --no-deps --force-recreate --wait grafana
    ```
 
