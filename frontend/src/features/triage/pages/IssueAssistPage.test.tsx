@@ -184,6 +184,57 @@ describe('Issue Assist', () => {
     expect(entries[1]).toHaveTextContent('Handed to a Resolver');
   });
 
+  it('AC-009.13 AC-009.14 lets a Project Manager reassign the Resolver and reloads the issue', async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    let details = 0;
+    server.events.on('request:start', async ({ request }) => {
+      const { pathname } = new URL(request.url);
+      if (request.method === 'GET' && pathname.endsWith(`/issue-assist/${ISSUE}`)) details += 1;
+      if (request.method === 'PUT') sent.push([pathname, await request.clone().json()]);
+    });
+    renderApp(paths.issueAssistDetail(ISSUE), { role: 'PROJECT_MANAGER' });
+    await user.click(await screen.findByRole('button', { name: 'Reassign' }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reassign Resolver' });
+    const confirm = within(dialog).getByRole('button', { name: 'Reassign' });
+
+    await user.click(confirm);
+    expect(
+      await within(dialog).findByText(msg('MSG01', { field_name: 'Resolver' })),
+    ).toBeInTheDocument();
+
+    // A refusal keeps the dialog open with the server's message.
+    server.use(
+      http.put('*/api/v1/issue-assist/:issueKey/resolver', () => problem(503, 'MSG06'), {
+        once: true,
+      }),
+    );
+    await user.click(within(dialog).getByRole('combobox', { name: 'Resolver' }));
+    await user.click(await screen.findByTitle('Trần Thị Lan'));
+    expect(screen.queryByTitle('Đỗ Minh Quân')).not.toBeInTheDocument();
+    await user.click(confirm);
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+
+    const before = details;
+    await user.click(confirm);
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    await waitFor(() => expect(details).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual([
+      `/api/v1/issue-assist/${ISSUE}/resolver`,
+      { resolverId: '00000000-0000-4000-8000-000000000002' },
+    ]);
+    server.events.removeAllListeners();
+  });
+
+  it('AC-009.13 shows no Reassign button to anyone but a Project Manager of the Project', async () => {
+    renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
+    await screen.findByRole('heading', { name: ISSUE }, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
+  });
+
   it('labels the auto-assigned event (BUG-547)', async () => {
     server.use(
       http.get(DETAIL, () =>

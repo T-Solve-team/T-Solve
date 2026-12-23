@@ -433,8 +433,8 @@
       }
     },
     "triage": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "suggestion-history": "passing",
         "suggestion-history-contract": "passing",
@@ -450,9 +450,10 @@
         "issue-assist-panel-service": "passing",
         "knowledge-gap-event": "passing",
         "history-project-options": "passing",
-        "restricted-sources": "passing"
+        "restricted-sources": "passing",
+        "issue-assist-reassign": "evaluating"
       },
-      "lastUpdated": "2026-12-22T07:28:59.819Z",
+      "lastUpdated": "2026-12-23T23:39:25.525Z",
       "branch": "feat/triage",
       "repos": [
         "default"

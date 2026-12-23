@@ -376,3 +376,15 @@ screen do not change: the field is already nullable and shows "—". Test first.
 **Dependencies:** Task 7, Task 9 (passing)
 **Estimated size:** small
 **Verification:** `bun harnessclaude/hooks/sdd.ts trace triage`; in `backend/`, `mvn verify`.
+
+---
+
+## Task 16: Reassign the Resolver on the web (KAN-544)
+
+**Story:** STORY-009
+**Feature:** issue-assist-reassign
+**Description:** AC-009.13, AC-009.14. `ReassignResolverDialog` on the Issue Assist detail, over the tracker's existing
+`reassignIssueResolver` and project-integration's `listProjectMembers`; no backend change.
+**Files:** `frontend/src/features/triage/{components/ReassignResolverDialog.tsx,components/IssueAssistDetail.tsx,hooks/useIssueAssist.ts,mocks/handlers.ts}` and tests
+**Dependencies:** tracker Task 28
+**Estimated size:** small

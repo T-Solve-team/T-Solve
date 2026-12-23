@@ -1522,8 +1522,8 @@
     }
   },
   "triage": {
-    "specHash": "4e1325c1279b2c39e0245239a9c5836201c118d4f9beb1dae479b27f6168f338",
-    "approvedAt": "2026-12-17T17:08:38.990Z",
+    "specHash": "2303d646e65f1bc96fbe9b10c1cca8d34e5f125545ad200fc4f7061b802fdd0c",
+    "approvedAt": "2026-12-23T23:32:01.061Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager opens , THE frontend SHALL show screen 10.1 with columns Issue, Sources, Suggested solution and Reporter's answer, ordered by newest result first.",
@@ -1603,6 +1603,8 @@
       "AC-009.10": "WHEN the user opens an issue, THE frontend SHALL show its detail with the classification reason in words, the Confidence as a percentage, the sources, \"N restricted sources\" when N > 0, the duplicate warning with Confirm and Not a duplicate for a Resolver, the wrong marks, and the timeline oldest first.",
       "AC-009.11": "WHILE the list or detail loads, THE frontend SHALL show LoadingState; IF none match, THEN MSG04; IF a request fails, THEN ErrorState with retry.",
       "AC-009.12": "IF a Ticket of scope PROJECT is among the sources of the suggested solution and the viewer is neither a Resolver nor a Project Manager of the issue's Project, THEN THE backend SHALL return the detail of AC-009.4 with a null suggested solution and that Ticket counted as a restricted source; every other viewer of AC-009.4 SHALL get the full suggested solution.",
+      "AC-009.13": "WHILE the Issue Assist detail shows a classified issue to a Project Manager of its Project, THE web app SHALL show a button \"Reassign\" beside the Resolver; to anyone else it SHALL show none.",
+      "AC-009.14": "WHEN the user clicks \"Reassign\", THE web app SHALL open the dialog \"Reassign Resolver\" with a required Resolver list (the Project's Resolvers, by name, else email), and on \"Reassign\" SHALL call  (tracker AC-021.3); on success it SHALL show MSG05, close the dialog and reload the detail and the list; IF the call fails, THEN it SHALL keep the dialog open and show the message the server answered.",
       "AC-010.1": "WHEN a Project Manager calls  for a Project they manage, THE backend SHALL return, for each threshold from 0.50 to 0.95 in steps of 0.05, the number of issues with a Reporter answer whose Confidence reached it, and the share of them answered Solved.",
       "AC-010.2": "IF the Project has fewer than 30 issues with a Reporter answer, THEN THE backend SHALL return  false and no figures.",
       "AC-010.3": "IF the caller does not manage the Project, THEN THE backend SHALL return 403 (MSG08).",

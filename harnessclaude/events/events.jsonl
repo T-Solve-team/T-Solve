@@ -3863,3 +3863,9 @@
 {"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}
 {"ts":"2026-12-23T16:38:53.717Z","type":"spec-approved","module":"identity","specHash":"020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3"}
 {"ts":"2026-12-23T16:39:28.339Z","type":"spec-approved","module":"platform","specHash":"e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb"}
+{"ts":"2026-12-23T23:32:01.065Z","type":"spec-approved","module":"triage","specHash":"2303d646e65f1bc96fbe9b10c1cca8d34e5f125545ad200fc4f7061b802fdd0c"}
+{"ts":"2026-12-23T23:32:01.177Z","type":"module-status","module":"triage","from":"completed","to":"planned"}
+{"ts":"2026-12-23T23:32:01.287Z","type":"module-status","module":"triage","from":"planned","to":"implementing"}
+{"ts":"2026-12-23T23:32:01.404Z","type":"feature-status","module":"triage","feature":"issue-assist-reassign","from":null,"to":"pending"}
+{"ts":"2026-12-23T23:32:01.509Z","type":"feature-status","module":"triage","feature":"issue-assist-reassign","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T23:39:25.526Z","type":"feature-status","module":"triage","feature":"issue-assist-reassign","from":"in-progress","to":"evaluating"}
