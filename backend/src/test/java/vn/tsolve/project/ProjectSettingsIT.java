@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -193,6 +194,15 @@ class ProjectSettingsIT {
         assertThat(db.queryForObject(
                         "SELECT count(*) FROM audit_log_entry WHERE target_id = ?", Integer.class, ACTIVE_PROJECT))
                 .isEqualTo(1);
+        // One threshold change, not a second one for the unchanged save (AC-022.9).
+        assertThat(db.queryForList(
+                        "SELECT old_value, new_value FROM project_threshold_change WHERE project_id = ?",
+                        ACTIVE_PROJECT))
+                .singleElement()
+                .satisfies(change -> {
+                    assertThat(change.get("old_value")).isNull();
+                    assertThat(change.get("new_value")).isEqualTo(new BigDecimal("0.80"));
+                });
     }
 
     @Test

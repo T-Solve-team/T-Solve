@@ -52,6 +52,7 @@ import vn.tsolve.project.dto.ProjectSettingsRequest;
 import vn.tsolve.project.dto.ProjectSettingsResponse;
 import vn.tsolve.project.entity.ProjectStatus;
 import vn.tsolve.project.exception.ProjectTrackerUnavailableException;
+import vn.tsolve.project.repository.ProjectAssistHistoryRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
@@ -80,6 +81,9 @@ class ProjectSettingsServiceImplTest {
     private ProjectSettingsRepository repository;
 
     @Mock
+    private ProjectAssistHistoryRepository assistHistory;
+
+    @Mock
     private ProjectPeople people;
 
     @Mock
@@ -103,6 +107,7 @@ class ProjectSettingsServiceImplTest {
         service = new ProjectSettingsServiceImpl(
                 scope,
                 repository,
+                assistHistory,
                 people,
                 tracker,
                 audit,
@@ -128,6 +133,7 @@ class ProjectSettingsServiceImplTest {
         service = new ProjectSettingsServiceImpl(
                 scope,
                 repository,
+                assistHistory,
                 people,
                 tracker,
                 audit,
@@ -266,6 +272,7 @@ class ProjectSettingsServiceImplTest {
                         eq("PROJECT"),
                         eq(PROJECT),
                         detailsCaptor.capture());
+        verify(assistHistory).recordThresholdChange(PROJECT, null, new BigDecimal("0.70"));
         assertThat(detailsCaptor.getValue()).containsEntry("operation", "SETTINGS");
         @SuppressWarnings("unchecked")
         Map<String, Map<String, Object>> changes =
@@ -331,7 +338,7 @@ class ProjectSettingsServiceImplTest {
                         any(),
                         any(),
                         anyInt());
-        verifyNoInteractions(audit, tracker);
+        verifyNoInteractions(audit, tracker, assistHistory);
     }
 
     @ParameterizedTest
