@@ -3851,3 +3851,6 @@
 {"ts":"2026-12-23T15:30:10.269Z","type":"feature-status","module":"platform","feature":"console-service","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T15:30:10.522Z","type":"feature-status","module":"platform","feature":"console-service","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T15:30:10.829Z","type":"feature-status","module":"platform","feature":"console-service","from":"evaluating","to":"passing"}
+{"ts":"2026-12-23T14:43:24.504Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T14:55:05.156Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}

@@ -235,6 +235,13 @@ describe('message catalog', () => {
     expect(entry('MSG143')).toEqual({ type: 'inline', text: 'Not a member of any Project.' });
   });
 
+  it('AC-004.6 holds MSG155 as a field message with the System_Messages text', () => {
+    expect(entry('MSG155')).toEqual({
+      type: 'field',
+      text: 'This email cannot be added because it is already used in another T-Solve workspace.',
+    });
+  });
+
   it('AC-013.10 holds MSG157 as a field message with the Messages-file text (K121-D41)', () => {
     expect(entry('MSG157')).toEqual({
       type: 'field',
@@ -356,6 +363,8 @@ describe('message catalog', () => {
       ...NOT_IN_REPORT3,
       // K121-D41: numbered in the Messages file, not yet in report3-messages.json.
       'MSG157',
+      // platform-console AC-004.6 (KAN-601): System_Messages, not yet in report3-messages.json.
+      'MSG155',
       // chatbot STORY-016 (KAN-242): provisional until System_Messages numbers or words them.
       'MSG144',
       'MSG145',

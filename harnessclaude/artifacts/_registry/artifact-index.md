@@ -428,6 +428,8 @@ Master registry of all artifacts in this workspace.
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-10-signup-site-check-review.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-test-report.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-512-drop-retry-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-512-drop-retry-test-report.md |
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-9-signup-email-code-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-9-signup-email-code-test-report.md |
 | — | review | tracker | pass | artifacts/06-evaluation/tracker/task-13-suggestion-answer-review.md |
@@ -436,3 +438,6 @@ Master registry of all artifacts in this workspace.
 | — | test-report | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-test-report.md |
 | — | review | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-review.md |
 | — | test-report | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-test-report.md |
+| — | session-log | platform-console | in-progress | artifacts/05-implementation/platform-console/task-18-signup-review-fixes.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-18-signup-review-fixes-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-18-signup-review-fixes-test-report.md |

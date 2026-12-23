@@ -4,13 +4,40 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+@ExtendWith(OutputCaptureExtension.class)
 class ProvisioningTimeoutJobIT extends SignupReviewTestSupport {
     @Test
-    void matchingWorkspaceApprovesOnce_AC_004_7_E2() {
+    void workspaceWithoutFirstAdminStaysProvisioningAndLogsIds_AC_004_7_E19(CapturedOutput output) {
         var workspace = workspace("acme", "ACME.TEST");
+        provisioningSince(id, 601);
+        job.reconcile();
+        assertThat(row(id))
+                .containsEntry("status", "PROVISIONING")
+                .containsEntry("version", 1)
+                .containsEntry("workspace_id", null);
+        assertThat(errorLines(output)).hasSize(1);
+        job.reconcile();
+        assertThat(row(id)).containsEntry("status", "PROVISIONING").containsEntry("version", 1);
+        assertThat(audit.list(null, null, null, id, null, null, 0, 50)).isEmpty();
+        // The email, site name, domain and company name all hold "acme"; ids are hex and cannot.
+        assertThat(errorLines(output)).hasSize(2).allSatisfy(line -> assertThat(line)
+                .contains(id.toString(), workspace.id().toString())
+                .doesNotContainIgnoringCase("acme"));
+        db.update("DELETE FROM tenant_workspace");
+        job.reconcile();
+        assertThat(row(id)).containsEntry("status", "PENDING_APPROVAL").containsEntry("failure_step", "timeout");
+        verifyNoInteractions(provisioning, email);
+    }
+
+    @Test
+    void workspaceWithFirstAdminIsApproved_AC_004_7_E2() {
+        var workspace = workspaceWithFirstAdmin("acme", "ACME.TEST");
         provisioningSince(id, 601);
         job.reconcile();
         job.reconcile();

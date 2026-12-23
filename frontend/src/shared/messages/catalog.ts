@@ -328,6 +328,11 @@ export const MESSAGES = {
     level: 'success',
     text: '{count} Solution(s) confirmed still right and published again.',
   },
+  // platform-console AC-004.6 (KAN-601): System_Messages text; not yet in report3-messages.json.
+  MSG155: {
+    type: 'field',
+    text: 'This email cannot be added because it is already used in another T-Solve workspace.',
+  },
   // KAN-121 K121-D41: the Messages-file text; not yet in report3-messages.json.
   MSG157: {
     type: 'field',
