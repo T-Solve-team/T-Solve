@@ -232,7 +232,7 @@ class IssueAssistContextIT {
     }
 
     @Test
-    void assistSwitchAndThresholdOfTheProjectReplaceTheStandIn_BUG_559_AC_022_1_AC_022_7_AC_015_7() {
+    void assistSwitchAndThresholdOfTheProjectReplaceTheStandIn_BUG_565_AC_022_1_AC_022_7_AC_015_7() {
         assertThat(context.getBeansOfType(AssistSettings.class).values())
                 .singleElement()
                 .isInstanceOf(ProjectAssistSettings.class);

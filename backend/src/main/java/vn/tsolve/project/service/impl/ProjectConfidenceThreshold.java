@@ -16,7 +16,8 @@ public class ProjectConfidenceThreshold implements AssistSettings {
 
     @Override
     public OptionalDouble confidenceThreshold(UUID projectId) {
-        Double threshold = ports.assistSetting(projectId).threshold();
-        return threshold == null ? OptionalDouble.empty() : OptionalDouble.of(threshold);
+        return ports.confidenceThreshold(projectId)
+                .map(threshold -> OptionalDouble.of(threshold.doubleValue()))
+                .orElseGet(OptionalDouble::empty);
     }
 }

@@ -26,7 +26,7 @@ import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.triage.dto.AssistSetting;
 
-/** BUG-559: triage and the dashboard read the Project's own Issue Assist settings, not a stand-in. */
+/** BUG-565: triage and the dashboard read the Project's own Issue Assist settings, not a stand-in. */
 @ExtendWith(MockitoExtension.class)
 class ProjectAssistSettingsTest {
     private static final UUID PROJECT = new UUID(542, 100);
@@ -60,7 +60,7 @@ class ProjectAssistSettingsTest {
         "true, WAITING_TO_COMPLETE, false",
         "true, REMOVED, false",
     })
-    void answersOnOnlyForAnActiveProjectWithItsSwitchOn_BUG_559_AC_022_1_AC_015_7(
+    void answersOnOnlyForAnActiveProjectWithItsSwitchOn_BUG_565_AC_022_1_AC_015_7(
             boolean assistEnabled, ProjectState state, boolean expected) {
         ProjectSettingsRow row = row(assistEnabled, new BigDecimal("0.85"));
         given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
@@ -71,7 +71,7 @@ class ProjectAssistSettingsTest {
     }
 
     @Test
-    void answersNoThresholdWhenTheProjectHasNone_BUG_559_AC_022_1() {
+    void answersNoThresholdWhenTheProjectHasNone_BUG_565_AC_022_1() {
         ProjectSettingsRow row = row(true, null);
         given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
         given(stateResolver.state(row)).willReturn(ProjectState.ACTIVE);

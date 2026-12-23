@@ -103,6 +103,14 @@ public class ProjectAssistPorts implements AutoCloseSettings, ProjectResolvers {
         return settings.findByProjectId(projectId).map(this::toAssistSetting).orElse(ASSIST_OFF);
     }
 
+    Optional<BigDecimal> confidenceThreshold(UUID projectId) {
+        tenantScope.currentWorkspaceId();
+        if (projectId == null) {
+            return Optional.empty();
+        }
+        return settings.findByProjectId(projectId).map(ProjectSettingsRow::confidenceThreshold);
+    }
+
     private AssistSetting toAssistSetting(ProjectSettingsRow row) {
         boolean enabled = row.assistEnabled() && stateResolver.state(row) == ProjectState.ACTIVE;
         BigDecimal threshold = row.confidenceThreshold();
