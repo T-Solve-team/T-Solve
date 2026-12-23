@@ -325,7 +325,7 @@ public class SolutionAiServiceImpl implements SolutionAiService {
                 .readerFor(JsonNode.class)
                 .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .readValue(answer);
-        return root != null && root.isObject() ? root : null;
+        return root.isObject() ? root : null;
     }
 
     private String section(JsonNode root, String name) {

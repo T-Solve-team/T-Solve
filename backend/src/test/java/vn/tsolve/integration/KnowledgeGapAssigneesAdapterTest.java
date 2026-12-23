@@ -8,7 +8,11 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.identity.dto.DirectoryAccount;
 import vn.tsolve.identity.service.AssignableAccounts;
 import vn.tsolve.knowledgegap.service.AssigneeOption;
@@ -39,40 +43,36 @@ class KnowledgeGapAssigneesAdapterTest {
         verifyNoMoreInteractions(assignableAccounts);
     }
 
-    @Test
-    void passesQueryAndLimitThrough_AC_004_4() {
-        when(assignableAccounts.search("alice", 5)).thenReturn(List.of());
-        when(assignableAccounts.search("bob", 20)).thenReturn(List.of());
-        when(assignableAccounts.search(null, 20)).thenReturn(List.of());
+    @ParameterizedTest
+    @MethodSource("emptySearchForwardingCases")
+    void forwardsQueryWithCappedLimitAndReturnsEmptyWhenNoneFound_AC_004_4(
+            String query, int requestedLimit, int expectedLimit) {
+        when(assignableAccounts.search(query, expectedLimit)).thenReturn(List.of());
 
-        adapter.search("alice", 5);
-        adapter.search("bob", 50);
-        adapter.search(null, 20);
-
-        verify(assignableAccounts).search("alice", 5);
-        verify(assignableAccounts).search("bob", 20);
-        verify(assignableAccounts).search(null, 20);
+        assertThat(adapter.search(query, requestedLimit)).isEmpty();
+        verify(assignableAccounts).search(query, expectedLimit);
         verifyNoMoreInteractions(assignableAccounts);
     }
 
-    @Test
-    void answersEligibilityFromIdentity_AC_004_6() {
-        when(assignableAccounts.isAssignable(ACCOUNT_1)).thenReturn(true);
-        when(assignableAccounts.isAssignable(ACCOUNT_2)).thenReturn(false);
+    private static Stream<Arguments> emptySearchForwardingCases() {
+        return Stream.of(
+                Arguments.of("alice", 5, 5),
+                Arguments.of("bob", 50, 20),
+                Arguments.of(null, 20, 20),
+                Arguments.of("nobody", 20, 20));
+    }
 
-        assertThat(adapter.isEligible(ACCOUNT_1)).isTrue();
-        assertThat(adapter.isEligible(ACCOUNT_2)).isFalse();
-        verify(assignableAccounts).isAssignable(ACCOUNT_1);
-        verify(assignableAccounts).isAssignable(ACCOUNT_2);
+    @ParameterizedTest
+    @MethodSource("eligibilityCases")
+    void answersEligibilityFromIdentity_AC_004_6(UUID accountId, boolean expected) {
+        when(assignableAccounts.isAssignable(accountId)).thenReturn(expected);
+
+        assertThat(adapter.isEligible(accountId)).isEqualTo(expected);
+        verify(assignableAccounts).isAssignable(accountId);
         verifyNoMoreInteractions(assignableAccounts);
     }
 
-    @Test
-    void returnsEmptyWhenIdentityFindsNone_AC_004_4() {
-        when(assignableAccounts.search("nobody", 20)).thenReturn(List.of());
-
-        assertThat(adapter.search("nobody", 20)).isEmpty();
-        verify(assignableAccounts).search("nobody", 20);
-        verifyNoMoreInteractions(assignableAccounts);
+    private static Stream<Arguments> eligibilityCases() {
+        return Stream.of(Arguments.of(ACCOUNT_1, true), Arguments.of(ACCOUNT_2, false));
     }
 }
