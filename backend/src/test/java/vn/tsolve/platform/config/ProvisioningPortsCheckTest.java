@@ -20,16 +20,14 @@ import vn.tsolve.platform.service.impl.JobRunrInvitationJobQueue;
 import vn.tsolve.worker.config.WebJobsConfiguration;
 
 /**
- * Task 7a (KAN-255): the {@code ops} profile refuses to start without a bean for each provisioning port and names the
- * missing one (AC-013.15, edge 64). The check is {@link ProvisioningPortsCheck}; the part for the Platform Console
- * profile comes with {@code platform-console}'s backend task (decision Q4).
+ * Platform checks both provisioning ports for ops and Console (AC-013.15, edge 64). Only ops needs the audit port.
  */
 class ProvisioningPortsCheckTest {
 
     private final ApplicationContextRunner runner =
             new ApplicationContextRunner().withUserConfiguration(ProvisioningPortsCheck.class);
 
-    private final ApplicationContextRunner opsRunner = new ApplicationContextRunner()
+    private final ApplicationContextRunner jobsRunner = new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(
                     ProvisioningPortsCheck.class,
@@ -37,7 +35,9 @@ class ProvisioningPortsCheckTest {
                     JobRunrInvitationJobQueue.class,
                     ThreadLocalTenantContext.class)
             .withBean(KnownWorkspaces.class, () -> id -> false)
-            .withBean(FirstAdminCreator.class, () -> mock(FirstAdminCreator.class))
+            .withBean(FirstAdminCreator.class, () -> mock(FirstAdminCreator.class));
+
+    private final ApplicationContextRunner opsRunner = jobsRunner
             .withBean(OperatorAuditTrail.class, () -> mock(OperatorAuditTrail.class))
             .withPropertyValues("spring.profiles.active=ops");
 
@@ -59,6 +59,29 @@ class ProvisioningPortsCheckTest {
     static Stream<Arguments> missingPort() {
         return Stream.of(
                 Arguments.of("FirstAdminCreator", false, true), Arguments.of("InvitationJobQueue", true, false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("missingPort")
+    void missingConsolePortNamesIt_AC_013_15(String missing, boolean withCreator, boolean withQueue) {
+        withPorts(runner.withPropertyValues("spring.profiles.active=console"), withCreator, withQueue, false)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining(missing);
+                });
+    }
+
+    @Test
+    void consoleQueuesInvitationsWithoutWorkerOrOpsAudit_AC_013_15_AC_013_17() {
+        jobsRunner
+                .withPropertyValues(
+                        "spring.profiles.active=console", "tsolve.worker.jdbc-url=jdbc:postgresql://127.0.0.1:1/unused")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(InvitationJobQueue.class)).isInstanceOf(JobRunrInvitationJobQueue.class);
+                    assertThat(context.getEnvironment().getProperty("tsolve.worker.enabled"))
+                            .isEqualTo("false");
+                });
     }
 
     @Test
@@ -86,8 +109,7 @@ class ProvisioningPortsCheckTest {
 
     @ParameterizedTest(name = "AC-013.15 edge 64 default profile with creator={0}, queue={1} starts")
     @MethodSource("anyPorts")
-    @DisplayName("AC-013.15 a process that is not the ops profile starts without the ports (the Console part is "
-            + "platform-console's)")
+    @DisplayName("AC-013.15 the Workspace web process starts without the provisioning ports")
     void defaultProfileIsNotChecked_AC_013_15(boolean withCreator, boolean withQueue) {
         withPorts(runner, withCreator, withQueue, false)
                 .run(context -> assertThat(context).hasNotFailed());
