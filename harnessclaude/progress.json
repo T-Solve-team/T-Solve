@@ -266,9 +266,10 @@
         "project-detail-readonly-ui": "passing",
         "project-settings-tab": "passing",
         "project-retired-code-removal": "passing",
-        "project-sync-metrics": "pending"
+        "project-sync-metrics": "pending",
+        "project-assist-history": "evaluating"
       },
-      "lastUpdated": "2026-12-17T12:49:25.148Z",
+      "lastUpdated": "2026-12-23T15:31:08.367Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
