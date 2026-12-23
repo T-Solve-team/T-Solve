@@ -12,7 +12,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.security.access.AccessDeniedException;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
@@ -41,22 +44,21 @@ class JiraIssueAccessReviewAdapterTest {
         assertThat(writer).isEqualTo(new WriterIssue(USER.id(), PROJECT));
     }
 
-    @Test
-    void refusesANonMemberBeforeTheFeedbackIsRead_AC_008_7() {
-        givenContext(new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false));
+    static Stream<JiraIssueContext> nonWriters() {
+        return Stream.of(
+                new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false),
+                new JiraIssueContext(Optional.empty(), Optional.of(PROJECT), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonWriters")
+    void refusesANonMemberOrUnlinkedAccountBeforeTheFeedbackIsRead_AC_008_7(JiraIssueContext context) {
+        givenContext(context);
         AtomicBoolean read = new AtomicBoolean();
 
         assertThatThrownBy(() -> adapter.inWriterIssue(CALLER, "ITSUP-12", issue -> read.getAndSet(true)))
                 .isInstanceOf(AccessDeniedException.class);
         assertThat(read).isFalse();
-    }
-
-    @Test
-    void refusesAnUnlinkedAccount_AC_008_7() {
-        givenContext(new JiraIssueContext(Optional.empty(), Optional.of(PROJECT), false));
-
-        assertThatThrownBy(() -> adapter.inWriterIssue(CALLER, "ITSUP-12", issue -> issue))
-                .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
