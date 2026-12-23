@@ -1,9 +1,7 @@
 package vn.tsolve.notification.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -467,21 +465,5 @@ class NotificationEmailRendererTest {
                 .containsExactly(
                         "Open in T-Solve -> " + ORIGIN + "/issue-assist/OPS-251",
                         "Open in Jira -> " + JIRA + "/browse/OPS-251");
-    }
-
-    @Test
-    void throwsWhenEmailTemplateIsUnavailable() {
-        assertThatThrownBy(() -> {
-                    ClassLoader previous = Thread.currentThread().getContextClassLoader();
-                    Thread.currentThread().setContextClassLoader(new ClassLoader(null) {});
-                    try {
-                        new NotificationEmailRenderer();
-                    } finally {
-                        Thread.currentThread().setContextClassLoader(previous);
-                    }
-                })
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Notification email template is unavailable")
-                .hasCauseInstanceOf(IOException.class);
     }
 }

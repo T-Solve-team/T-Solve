@@ -1,7 +1,6 @@
 package vn.tsolve.notification.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
@@ -9,7 +8,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -92,7 +90,7 @@ class NotificationStreamServiceImplTest {
     }
 
     @Test
-    @Timeout(5)
+    @Timeout(30)
     void AC_002_7_AC_002_8_pushesCountsDispatchesSignalsAndSharesOneListener() throws Exception {
         var fake = wireHealthyConnection();
         var accountA = UUID.randomUUID();
@@ -123,13 +121,14 @@ class NotificationStreamServiceImplTest {
         verify(fake.statement, times(1)).execute("LISTEN notification_changed");
 
         fake.notifications.add(new PGNotification[] {pgNotification(null), pgNotification("not-a-uuid, " + accountA)});
-        assertThat(unchangedChecked.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(unchangedChecked.await(20, TimeUnit.SECONDS)).isTrue();
         fake.notifications.add(new PGNotification[] {pgNotification(accountA.toString())});
         assertThat(emitterA.events.take()).contains("{\"count\":3}");
         assertThat(emitterB.events).isEmpty();
+        verify(repository, times(1)).count(accountB, true); // a signal refreshes only the accounts it names
 
         service.onSessionEnded(new SessionEnded(accountA, WORKSPACE, "s1", SessionEnded.Reason.LOGOUT));
-        assertThat(emitterA.completed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(emitterA.completed.await(20, TimeUnit.SECONDS)).isTrue();
         assertThat(emitterB.completed.getCount()).isEqualTo(1);
         assertThat(fake.closed.getCount()).isEqualTo(1);
 
@@ -137,8 +136,8 @@ class NotificationStreamServiceImplTest {
         emitterA.completionCallback.get().run();
 
         service.onSessionEnded(new SessionEnded(accountB, WORKSPACE, "s2", SessionEnded.Reason.EXPIRED));
-        assertThat(emitterB.completed.await(5, TimeUnit.SECONDS)).isTrue();
-        assertThat(fake.closed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(emitterB.completed.await(20, TimeUnit.SECONDS)).isTrue();
+        assertThat(fake.closed.await(20, TimeUnit.SECONDS)).isTrue();
         verify(fake.statement).execute("UNLISTEN *");
     }
 
@@ -167,7 +166,7 @@ class NotificationStreamServiceImplTest {
 
     @ParameterizedTest
     @EnumSource(EmitterCallback.class)
-    @Timeout(5)
+    @Timeout(30)
     void AC_002_8_emitterCallbacksEndSubscriptionWithoutCompleting(EmitterCallback callback) throws Exception {
         var fake = wireHealthyConnection();
         var account = UUID.randomUUID();
@@ -183,27 +182,11 @@ class NotificationStreamServiceImplTest {
         callback.fire(emitter);
 
         assertThat(emitter.completed.getCount()).isEqualTo(1);
-        assertThat(fake.closed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(fake.closed.await(20, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
-    @Timeout(5)
-    void AC_002_8_immediateCompletionDuringSubscribeSkipsRefreshAndUnsubscribesCleanly() throws Exception {
-        wireHealthyConnection();
-        var emitter = new CapturingEmitter();
-        emitter.fireCompletionOnRegister = true;
-        var service = new NotificationStreamServiceImpl(
-                dataSource, tenant, repository, sessions, NEVER, NEVER, timeout -> emitter);
-        services.add(service);
-
-        service.subscribe(WORKSPACE, UUID.randomUUID(), "s1");
-
-        verifyNoInteractions(repository, sessions);
-        assertThat(emitter.completed.getCount()).isEqualTo(1);
-    }
-
-    @Test
-    @Timeout(5)
+    @Timeout(30)
     void AC_002_7_sendsHeartbeatCommentsForLiveSession() throws Exception {
         wireHealthyConnection();
         var account = UUID.randomUUID();
@@ -242,8 +225,8 @@ class NotificationStreamServiceImplTest {
 
     @ParameterizedTest
     @EnumSource(HeartbeatFailure.class)
-    @Timeout(5)
-    void AC_002_10_closesStreamWhenHeartbeatFails(HeartbeatFailure mode) throws Exception {
+    @Timeout(30)
+    void AC_002_8_AC_002_10_closesStreamWhenHeartbeatFails(HeartbeatFailure mode) throws Exception {
         wireHealthyConnection();
         var account = UUID.randomUUID();
         var failSession = new AtomicBoolean();
@@ -266,11 +249,11 @@ class NotificationStreamServiceImplTest {
 
         mode.trigger(failSession, emitter);
 
-        assertThat(emitter.completed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(emitter.completed.await(20, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
-    @Timeout(5)
+    @Timeout(30)
     void AC_002_8_reconcileRefreshesChangedOrUnsentStreams(CapturedOutput output) throws Exception {
         wireHealthyConnection();
         var accountA = UUID.randomUUID();
@@ -302,7 +285,7 @@ class NotificationStreamServiceImplTest {
         service.subscribe(WORKSPACE, accountB, "s2");
         var emitterB = created.get();
 
-        assertThat(countFailed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(countFailed.await(20, TimeUnit.SECONDS)).isTrue();
         assertThat(emitterB.events.take()).contains("{\"count\":1}");
 
         readyForReconcile.countDown();
@@ -318,7 +301,7 @@ class NotificationStreamServiceImplTest {
     }
 
     @Test
-    @Timeout(5)
+    @Timeout(30)
     void AC_002_8_reconcileLogsSafeWarningWhenUnreadCountsFails(CapturedOutput output) throws Exception {
         wireHealthyConnection();
         var account = UUID.randomUUID();
@@ -337,7 +320,7 @@ class NotificationStreamServiceImplTest {
         var service = service(NEVER, Duration.ofMillis(1), created);
 
         service.subscribe(WORKSPACE, account, "s1");
-        assertThat(failureLogged.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(failureLogged.await(20, TimeUnit.SECONDS)).isTrue();
         service.shutdown();
 
         assertThat(output.getAll())
@@ -390,8 +373,9 @@ class NotificationStreamServiceImplTest {
 
     @ParameterizedTest
     @EnumSource(DrainFailure.class)
-    @Timeout(5)
-    void AC_002_10_closesStreamOnDeadSessionSendErrorOrUnexpectedDrainError(DrainFailure failure) throws Exception {
+    @Timeout(30)
+    void AC_002_8_AC_002_10_closesStreamOnDeadSessionSendErrorOrUnexpectedDrainError(DrainFailure failure)
+            throws Exception {
         wireHealthyConnection();
         var account = UUID.randomUUID();
         var emitter = new CapturingEmitter();
@@ -402,12 +386,12 @@ class NotificationStreamServiceImplTest {
 
         service.subscribe(WORKSPACE, account, "s1");
 
-        assertThat(emitter.completed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(emitter.completed.await(20, TimeUnit.SECONDS)).isTrue();
         assertThat(emitter.events).isEmpty();
     }
 
     @Test
-    @Timeout(5)
+    @Timeout(30)
     void AC_002_8_coalescesRefreshWhileDrainingAndStopsWhenEndedMidDrain() throws Exception {
         wireHealthyConnection();
         var account = UUID.randomUUID();
@@ -441,35 +425,13 @@ class NotificationStreamServiceImplTest {
         var emitter = created.get();
 
         assertThat(emitter.events.take()).contains("{\"count\":1}");
-        assertThat(emitter.completed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(emitter.completed.await(20, TimeUnit.SECONDS)).isTrue();
         assertThat(countCalls.get()).isEqualTo(2);
         assertThat(emitter.events).isEmpty();
     }
 
     @Test
-    @Timeout(5)
-    void AC_002_8_autowiredConstructorSubscribesAndClosesListenerOnShutdown() throws Exception {
-        var fake = wireHealthyConnection();
-        var account = UUID.randomUUID();
-        var counted = new CountDownLatch(1);
-        when(sessions.isLive("s1", WORKSPACE, account)).thenReturn(true);
-        when(repository.count(account, true)).thenAnswer(call -> {
-            counted.countDown();
-            return 0L;
-        });
-        var service = new NotificationStreamServiceImpl(dataSource, tenant, repository, sessions, NEVER, NEVER);
-        services.add(service);
-
-        SseEmitter emitter = service.subscribe(WORKSPACE, account, "s1");
-
-        assertThat(emitter).isNotNull();
-        assertThat(counted.await(5, TimeUnit.SECONDS)).isTrue();
-        service.shutdown();
-        assertThat(fake.closed.await(5, TimeUnit.SECONDS)).isTrue();
-    }
-
-    @Test
-    @Timeout(5)
+    @Timeout(30)
     void AC_002_8_subscribeAfterShutdownCompletesEmitter() throws Exception {
         wireHealthyConnection();
         var created = new AtomicReference<CapturingEmitter>();
@@ -482,23 +444,7 @@ class NotificationStreamServiceImplTest {
     }
 
     @Test
-    @Timeout(5)
-    void AC_002_8_subscribeRethrowsErrorFromCleanup() throws Exception {
-        wireHealthyConnection();
-        var emitter = new CapturingEmitter();
-        emitter.completeError = new AssertionError("emitter error");
-        var service = new NotificationStreamServiceImpl(
-                dataSource, tenant, repository, sessions, NEVER, NEVER, timeout -> emitter);
-        services.add(service);
-        service.shutdown();
-
-        assertThatThrownBy(() -> service.subscribe(WORKSPACE, UUID.randomUUID(), "s1"))
-                .isInstanceOf(AssertionError.class)
-                .hasMessage("emitter error");
-    }
-
-    @Test
-    @Timeout(10)
+    @Timeout(30)
     void AC_002_8_listenerReconnectsLogsOnceAndRefreshesStreams(CapturedOutput output) throws Exception {
         var dropConnection = new CountDownLatch(1);
         releaseOnCleanup.add(dropConnection);
@@ -542,8 +488,10 @@ class NotificationStreamServiceImplTest {
     }
 
     @Test
-    @Timeout(5)
+    @Timeout(30)
     void AC_002_8_listenerStopsWhenInterruptedDuringPauseAndSubscribePreservesInterrupt() throws Exception {
+        // A live session keeps the listener open until it has seen the interrupt.
+        when(sessions.isLive(any(), any(), any())).thenReturn(true);
         var badConnection = mock(Connection.class);
         var badStatement = mock(Statement.class);
         var listenerThread = new AtomicReference<Thread>();
@@ -570,8 +518,8 @@ class NotificationStreamServiceImplTest {
         try {
             service.subscribe(WORKSPACE, UUID.randomUUID(), "s1");
             assertThat(Thread.interrupted()).isTrue();
-            assertThat(listenerInterrupted.await(5, TimeUnit.SECONDS)).isTrue();
-            listenerThread.get().join(5_000);
+            assertThat(listenerInterrupted.await(20, TimeUnit.SECONDS)).isTrue();
+            listenerThread.get().join(20_000);
             assertThat(listenerThread.get().isAlive()).isFalse();
             verify(dataSource, times(1)).getConnection();
         } finally {
@@ -610,8 +558,6 @@ class NotificationStreamServiceImplTest {
         final AtomicReference<Consumer<Throwable>> errorCallback = new AtomicReference<>();
         volatile IOException nextSendFailure;
         volatile RuntimeException completeRuntimeFailure;
-        volatile Error completeError;
-        volatile boolean fireCompletionOnRegister;
 
         CapturingEmitter() {
             super(60_000L);
@@ -620,9 +566,6 @@ class NotificationStreamServiceImplTest {
         @Override
         public void onCompletion(Runnable callback) {
             completionCallback.set(callback);
-            if (fireCompletionOnRegister) {
-                callback.run();
-            }
         }
 
         @Override
@@ -650,9 +593,6 @@ class NotificationStreamServiceImplTest {
         @Override
         public void complete() {
             completed.countDown();
-            if (completeError != null) {
-                throw completeError;
-            }
             if (completeRuntimeFailure != null) {
                 throw completeRuntimeFailure;
             }

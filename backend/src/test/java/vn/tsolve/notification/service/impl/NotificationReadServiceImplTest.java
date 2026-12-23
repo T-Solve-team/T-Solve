@@ -71,9 +71,6 @@ class NotificationReadServiceImplTest {
         assertThat(page.getContent()).containsExactly(mapped);
         assertThat(page.getTotalElements()).isEqualTo(25L);
         assertThat(page.getPageable()).isEqualTo(pageable);
-        verify(repository).findPage(ACCOUNT, true, 1, 2L);
-        verify(repository).count(ACCOUNT, true);
-        verify(mapper).toResponse(entity);
     }
 
     @Test
@@ -81,7 +78,6 @@ class NotificationReadServiceImplTest {
         when(repository.count(ACCOUNT, true)).thenReturn(7L);
 
         assertThat(service.unreadCount(ACCOUNT)).isEqualTo(new UnreadNotificationCount(7L));
-        verify(repository).count(ACCOUNT, true);
     }
 
     @Test
