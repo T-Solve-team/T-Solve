@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +21,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -51,6 +57,7 @@ import vn.tsolve.chatbot.issue.dto.ChatbotJiraIssueResponse;
 import vn.tsolve.chatbot.issue.dto.IssueDepartment;
 import vn.tsolve.chatbot.issue.repository.IssueTargetRepository;
 import vn.tsolve.chatbot.issue.repository.IssueTargetRepository.IssueTarget;
+import vn.tsolve.chatbot.issue.service.ChatbotIssueService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
@@ -66,28 +73,55 @@ class ChatbotIssueServiceImplTest {
             List.of(new IssueTarget(7L, "Helpdesk", "HELP"), new IssueTarget(9000000000L, "IT", "IT"));
     private static final List<IssueDepartment> DEPARTMENTS =
             List.of(new IssueDepartment(7L, "Helpdesk"), new IssueDepartment(9000000000L, "IT"));
+    private static final JiraAccount ACCOUNT = new JiraAccount("https://workspace.atlassian.net/", "cloud-id", "token");
+    private static final ChatbotIssueRequest CREATE =
+            new ChatbotIssueRequest("Reviewed summary", "Reviewed description", 7L);
+
     private final ChatbotAnswerRepository answers = mock(ChatbotAnswerRepository.class);
     private final ChatConversationService conversations = mock(ChatConversationService.class);
     private final IssueTargetRepository targets = mock(IssueTargetRepository.class);
     private final LlmClient llm = mock(LlmClient.class);
     private final JiraServiceAccount accounts = mock(JiraServiceAccount.class);
     private final JiraIssueCreator creator = mock(JiraIssueCreator.class);
-    private static final JiraAccount ACCOUNT = new JiraAccount("https://workspace.atlassian.net/", "cloud-id", "token");
-    private static final ChatbotIssueRequest CREATE =
-            new ChatbotIssueRequest("Reviewed summary", "Reviewed description", 7L);
-    private ChatbotAnswer createAnswer;
     private final ObjectMapper mapper = new ObjectMapper();
+    private ChatbotAnswer createAnswer;
     private ChatbotIssueServiceImpl service;
+
+    enum Operation {
+        DRAFT,
+        CREATE
+    }
+
+    enum DraftFallbackCase {
+        AI_UNAVAILABLE(1),
+        UNEXPECTED_ERROR(1),
+        EXECUTOR_REJECTED(0),
+        DEADLINE_EXPIRED(0);
+
+        final int expectedLlmCalls;
+
+        DraftFallbackCase(int expectedLlmCalls) {
+            this.expectedLlmCalls = expectedLlmCalls;
+        }
+    }
 
     @BeforeEach
     void setUp() {
-        service = service(Runnable::run);
+        service = service(Runnable::run, Duration.ofSeconds(60));
         when(answers.findByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.of(answer("ANSWERED")));
         when(targets.linkedJiraAccountId(USER.id())).thenReturn(Optional.of("jira-user"));
         when(targets.offeredDepartments()).thenReturn(TARGETS);
         createAnswer = answer("ANSWERED");
         when(answers.findForUpdateByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.of(createAnswer));
         when(accounts.current()).thenReturn(Optional.of(ACCOUNT));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0})
+    void rejectsNonPositiveTimeout(long seconds) {
+        assertThatThrownBy(() -> service(Runnable::run, Duration.ofSeconds(seconds)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid chatbot settings");
     }
 
     @ParameterizedTest
@@ -102,28 +136,90 @@ class ChatbotIssueServiceImplTest {
         verifyNoInteractions(answers, conversations, llm, accounts, creator);
     }
 
+    static Stream<Arguments> draftFieldCases() {
+        return Stream.of(
+                Arguments.of("ANSWERED", "  Help  ", "  Details  ", "1", "Help", "Details", 7L),
+                Arguments.of("NO_SOURCE", "Help", "Details", "2", "Help", "Details", 9000000000L),
+                Arguments.of(
+                        "ANSWERED",
+                        "  " + "s".repeat(256) + "  ",
+                        "  " + "d".repeat(10001) + "  ",
+                        "0",
+                        "s".repeat(255),
+                        "d".repeat(10000),
+                        null),
+                Arguments.of(
+                        "ANSWERED",
+                        "  " + "s".repeat(256) + "  ",
+                        "  " + "d".repeat(10001) + "  ",
+                        "-1",
+                        "s".repeat(255),
+                        "d".repeat(10000),
+                        null),
+                Arguments.of(
+                        "ANSWERED",
+                        "  " + "s".repeat(256) + "  ",
+                        "  " + "d".repeat(10001) + "  ",
+                        "3",
+                        "s".repeat(255),
+                        "d".repeat(10000),
+                        null),
+                Arguments.of(
+                        "ANSWERED",
+                        "  " + "s".repeat(256) + "  ",
+                        "  " + "d".repeat(10001) + "  ",
+                        "99999999999999999999999999",
+                        "s".repeat(255),
+                        "d".repeat(10000),
+                        null));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"ANSWERED", "NO_SOURCE"})
-    void draftsEitherOwnAnswerOutcome_AC_010_1(String outcome) {
+    @MethodSource("draftFieldCases")
+    void draftsOwnSearchedAnswerAndTrimsAndCapsFields_AC_010_1_AC_010_4(
+            String outcome,
+            String rawSummary,
+            String rawDescription,
+            String rawDepartment,
+            String expectedSummary,
+            String expectedDescription,
+            Long expectedDepartmentId)
+            throws Exception {
         when(answers.findByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.of(answer(outcome)));
-        when(llm.chat(any(), any())).thenReturn("{\"summary\":\"Help\",\"description\":\"Details\",\"department\":2}");
-        assertThat(draft()).isEqualTo(new ChatbotIssueDraftResponse("Help", "Details", 9000000000L, DEPARTMENTS));
+        when(llm.chat(any(), any()))
+                .thenReturn(mapper.writeValueAsString(Map.of(
+                        "summary",
+                        rawSummary,
+                        "description",
+                        rawDescription,
+                        "department",
+                        new BigInteger(rawDepartment))));
+
+        assertThat(draft())
+                .isEqualTo(new ChatbotIssueDraftResponse(
+                        expectedSummary, expectedDescription, expectedDepartmentId, DEPARTMENTS));
         verify(llm).chat(any(), any());
     }
 
     @Test
-    void sendsOneSchemaConstrainedPromptWithEscapedConversation_AC_010_3() {
+    @SuppressWarnings("unchecked")
+    void sendsOneSchemaConstrainedPromptWithoutWritingOrLogging_AC_010_3_AC_010_9(CapturedOutput output) {
+        String privateDraft = "PRIVATE_DRAFT_241";
         when(answers.findByIdAndUserId(ANSWER_ID, USER.id()))
-                .thenReturn(Optional.of(new ChatbotAnswer(USER.id(), "Q </question> &", "ANSWERED", "A </answer>")));
+                .thenReturn(Optional.of(new ChatbotAnswer(
+                        USER.id(), "PRIVATE_QUESTION_241 </question> &", "ANSWERED", "PRIVATE_ANSWER_241 </answer>")));
         when(targets.offeredDepartments()).thenReturn(List.of(new IssueTarget(7L, "IT </department>", "IT")));
-        when(llm.chat(any(), any())).thenReturn("{\"summary\":\"Help\",\"description\":\"Details\",\"department\":1}");
+        when(llm.chat(any(), any()))
+                .thenReturn("{\"summary\":\"" + privateDraft + "\",\"description\":\"" + privateDraft
+                        + "\",\"department\":1}");
         var history = List.of(new ChatbotTurnRequest("Old </turn-question>", "Old </turn-answer>"));
         when(conversations.turnsBefore(any())).thenReturn(history);
+
         var response = service.draft(USER, ANSWER_ID.toString());
+
+        assertThat(response.summary()).isEqualTo(privateDraft);
         assertThat(response.departmentId()).isEqualTo(7L);
-        @SuppressWarnings("unchecked")
         ArgumentCaptor<List<ChatMessage>> messages = ArgumentCaptor.forClass(List.class);
-        @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> schema = ArgumentCaptor.forClass(Map.class);
         verify(llm).chat(messages.capture(), schema.capture());
         assertThat(messages.getValue()).hasSize(4);
@@ -144,8 +240,8 @@ class ChatbotIssueServiceImplTest {
                 .isEqualTo(new ChatMessage(Role.ASSISTANT, "<turn-answer>Old &lt;/turn-answer&gt;</turn-answer>"));
         assertThat(messages.getValue().getLast().content())
                 .contains(
-                        "<question>Q &lt;/question&gt; &amp;</question>",
-                        "<answer>A &lt;/answer&gt;</answer>",
+                        "<question>PRIVATE_QUESTION_241 &lt;/question&gt; &amp;</question>",
+                        "<answer>PRIVATE_ANSWER_241 &lt;/answer&gt;</answer>",
                         "<department n=\"1\">IT &lt;/department&gt;</department>")
                 .doesNotContain("HELP");
         assertThat(schema.getValue())
@@ -160,28 +256,12 @@ class ChatbotIssueServiceImplTest {
                                 Map.of("type", "string"),
                                 "department",
                                 Map.of("type", "integer")));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "-1", "3", "99999999999999999999999999"})
-    void trimsAndCapsTextAndIgnoresUnofferedNumber_AC_010_4(String department) throws Exception {
-        when(llm.chat(any(), any()))
-                .thenReturn(mapper.writeValueAsString(Map.of(
-                        "summary",
-                        "  " + "s".repeat(256) + "  ",
-                        "description",
-                        "  " + "d".repeat(10001) + "  ",
-                        "department",
-                        new java.math.BigInteger(department))));
-        assertThat(draft())
-                .isEqualTo(new ChatbotIssueDraftResponse("s".repeat(255), "d".repeat(10000), null, DEPARTMENTS));
-    }
-
-    @Test
-    void trimsShortFields_AC_010_4() {
-        when(llm.chat(any(), any()))
-                .thenReturn("{\"summary\":\"  Help  \",\"description\":\"  Details  \",\"department\":1}");
-        assertThat(draft()).isEqualTo(new ChatbotIssueDraftResponse("Help", "Details", 7L, DEPARTMENTS));
+        verify(answers).findByIdAndUserId(ANSWER_ID, USER.id());
+        verifyNoMoreInteractions(answers);
+        verify(targets).linkedJiraAccountId(USER.id());
+        verify(targets).offeredDepartments();
+        verifyNoMoreInteractions(targets);
+        assertThat(output.getAll()).doesNotContain(privateDraft, "PRIVATE_QUESTION_241", "PRIVATE_ANSWER_241");
     }
 
     @ParameterizedTest
@@ -202,29 +282,54 @@ class ChatbotIssueServiceImplTest {
             })
     void fallsBackWithoutRetryForInvalidJsonShape_AC_010_5(String reply) {
         when(llm.chat(any(), any())).thenReturn(reply);
+
         assertEmpty(draft(), DEPARTMENTS);
         verify(llm).chat(any(), any());
     }
 
-    @Test
-    void fallsBackWithoutRetryWhenAiFails_AC_010_5() {
-        when(llm.chat(any(), any())).thenThrow(new AiUnavailableException());
-        assertEmpty(draft(), DEPARTMENTS);
-        verify(llm).chat(any(), any());
-    }
+    @ParameterizedTest
+    @EnumSource(DraftFallbackCase.class)
+    void fallsBackWithoutRetryOrLoggingWhenAiUnavailableRejectedOrTimedOut_AC_010_5_AC_010_9(
+            DraftFallbackCase failureCase, CapturedOutput output) {
+        String privateDraft = "PRIVATE_DRAFT_241";
+        when(answers.findByIdAndUserId(ANSWER_ID, USER.id()))
+                .thenReturn(Optional.of(
+                        new ChatbotAnswer(USER.id(), "PRIVATE_QUESTION_241", "ANSWERED", "PRIVATE_ANSWER_241")));
+        switch (failureCase) {
+            case AI_UNAVAILABLE -> when(llm.chat(any(), any())).thenThrow(new AiUnavailableException());
+            case UNEXPECTED_ERROR -> when(llm.chat(any(), any())).thenThrow(new IllegalStateException(privateDraft));
+            case EXECUTOR_REJECTED ->
+                service = service(
+                        command -> {
+                            throw new RejectedExecutionException(privateDraft);
+                        },
+                        Duration.ofSeconds(60));
+            case DEADLINE_EXPIRED -> {
+                service = service(Runnable::run, Duration.ofNanos(1));
+                when(targets.offeredDepartments()).thenAnswer(invocation -> {
+                    long start = System.nanoTime();
+                    while (System.nanoTime() == start) {
+                        Thread.onSpinWait();
+                    }
+                    return TARGETS;
+                });
+            }
+        }
 
-    @Test
-    void fallsBackWhenExecutorRejects_AC_010_5() {
-        service = service(command -> {
-            throw new RejectedExecutionException("private content");
-        });
         assertEmpty(draft(), DEPARTMENTS);
-        verifyNoInteractions(llm);
+        verify(llm, times(failureCase.expectedLlmCalls)).chat(any(), any());
+        verify(answers).findByIdAndUserId(ANSWER_ID, USER.id());
+        verifyNoMoreInteractions(answers);
+        verify(targets).linkedJiraAccountId(USER.id());
+        verify(targets).offeredDepartments();
+        verifyNoMoreInteractions(targets);
+        assertThat(output.getAll()).doesNotContain(privateDraft, "PRIVATE_QUESTION_241", "PRIVATE_ANSWER_241");
     }
 
     @Test
     void skipsAiWhenNoDepartmentsAreOffered_AC_010_6() {
         when(targets.offeredDepartments()).thenReturn(List.of());
+
         assertEmpty(draft(), List.of());
         verifyNoInteractions(llm);
     }
@@ -232,6 +337,7 @@ class ChatbotIssueServiceImplTest {
     @Test
     void rejectsUnlinkedAccountBeforeLoadingDepartmentsOrCallingAi_AC_010_7() {
         when(targets.linkedJiraAccountId(USER.id())).thenReturn(Optional.empty());
+
         assertThatThrownBy(this::draft)
                 .isInstanceOfSatisfying(BusinessRuleException.class, error -> assertThat(error.getCode())
                         .isEqualTo("MSG146"));
@@ -240,68 +346,70 @@ class ChatbotIssueServiceImplTest {
         verifyNoInteractions(llm);
     }
 
-    @Test
-    void rejectsUnknownAndOtherUsersAnswersBeforeAi_AC_010_8() {
-        when(answers.findByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.empty());
-        assertThatThrownBy(this::draft).isInstanceOf(NotFoundException.class).hasMessage("MSG04");
-        assertThatThrownBy(() -> service.draft(USER, "not-a-uuid"))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessage("MSG04");
-        verify(answers).findByIdAndUserId(ANSWER_ID, USER.id());
-        verifyNoMoreInteractions(answers);
-        verifyNoInteractions(targets, llm, conversations);
+    static Stream<Arguments> rejectedAnswerCases() {
+        String validId = ANSWER_ID.toString();
+        UUID otherId = UUID.fromString("70000000-0000-0000-0000-000000000099");
+        return Stream.of(
+                Arguments.of(Operation.DRAFT, "not-a-uuid", null, null),
+                Arguments.of(Operation.DRAFT, validId, ANSWER_ID, null),
+                Arguments.of(Operation.DRAFT, validId, ANSWER_ID, "GREETING"),
+                Arguments.of(Operation.DRAFT, validId, ANSWER_ID, "OFF_TOPIC"),
+                Arguments.of(Operation.DRAFT, validId, ANSWER_ID, "INJECTION"),
+                Arguments.of(Operation.CREATE, "not-a-uuid", null, null),
+                Arguments.of(Operation.CREATE, otherId.toString(), otherId, null),
+                Arguments.of(Operation.CREATE, validId, ANSWER_ID, null),
+                Arguments.of(Operation.CREATE, validId, ANSWER_ID, "GREETING"),
+                Arguments.of(Operation.CREATE, validId, ANSWER_ID, "OFF_TOPIC"),
+                Arguments.of(Operation.CREATE, validId, ANSWER_ID, "INJECTION"));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GREETING", "OFF_TOPIC", "INJECTION"})
-    void rejectsUnsearchedAnswerBeforeAi_AC_010_1_BUG_327(String outcome) {
-        when(answers.findByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.of(answer(outcome)));
-        when(answers.findForUpdateByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.of(answer(outcome)));
-        assertThatThrownBy(this::draft).isInstanceOf(NotFoundException.class).hasMessage("MSG04");
-        assertThatThrownBy(this::create).isInstanceOf(NotFoundException.class).hasMessage("MSG04");
-        verifyNoInteractions(llm, creator);
-    }
+    @MethodSource("rejectedAnswerCases")
+    void rejectsMalformedUnknownOrUnsearchedAnswer_AC_010_1_AC_010_8_AC_011_9_BUG_327(
+            Operation operation, String answerId, UUID queriedId, String storedOutcome) {
+        Optional<ChatbotAnswer> found = storedOutcome == null ? Optional.empty() : Optional.of(answer(storedOutcome));
+        when(answers.findByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(found);
+        when(answers.findForUpdateByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(found);
 
-    @Test
-    void neitherWritesNorLogsConversationOrDraftEvenOnFailure_AC_010_9(CapturedOutput output) {
-        String secret = "PRIVATE_DRAFT_241";
-        when(answers.findByIdAndUserId(ANSWER_ID, USER.id()))
-                .thenReturn(Optional.of(
-                        new ChatbotAnswer(USER.id(), "PRIVATE_QUESTION_241", "ANSWERED", "PRIVATE_ANSWER_241")));
-        when(llm.chat(any(), any()))
-                .thenReturn("{\"summary\":\"" + secret + "\",\"description\":\"" + secret + "\",\"department\":1}");
-        assertThat(draft().summary()).isEqualTo(secret);
-        when(llm.chat(any(), any())).thenThrow(new IllegalStateException(secret));
-        assertEmpty(draft(), DEPARTMENTS);
-        verify(answers, org.mockito.Mockito.times(2)).findByIdAndUserId(ANSWER_ID, USER.id());
-        verifyNoMoreInteractions(answers);
-        verify(targets, org.mockito.Mockito.times(2)).linkedJiraAccountId(USER.id());
-        verify(targets, org.mockito.Mockito.times(2)).offeredDepartments();
-        verifyNoMoreInteractions(targets);
-        assertThat(output.getAll()).doesNotContain(secret, "PRIVATE_QUESTION_241", "PRIVATE_ANSWER_241");
-    }
-
-    private ChatbotAnswer answer(String outcome) {
-        return new ChatbotAnswer(
-                USER.id(), "Stored question", outcome, outcome.equals("ANSWERED") ? "Stored answer" : "");
-    }
-
-    private ChatbotIssueServiceImpl service(Executor executor) {
-        return new ChatbotIssueServiceImpl(
-                answers, conversations, targets, llm, mapper, executor, Duration.ofSeconds(60), accounts, creator);
+        assertThatThrownBy(() -> {
+                    if (operation == Operation.DRAFT) {
+                        service.draft(USER, answerId);
+                    } else {
+                        service.create(USER, answerId, CREATE);
+                    }
+                })
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("MSG04");
+        if (queriedId == null) {
+            verifyNoInteractions(answers);
+        } else if (operation == Operation.DRAFT) {
+            verify(answers).findByIdAndUserId(queriedId, USER.id());
+            verifyNoMoreInteractions(answers);
+        } else {
+            verify(answers).findForUpdateByIdAndUserId(queriedId, USER.id());
+            verifyNoMoreInteractions(answers);
+        }
+        verifyNoInteractions(targets, accounts, llm, creator, conversations);
+        assertThat(createAnswer.getJiraIssueKey()).isNull();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"ANSWERED", "NO_SOURCE"})
-    void createsEitherOwnAnswerUsingReviewedFieldsAndDefaultProject_AC_011_1(String outcome) {
+    void createsIssueAndRecordsKeyOnLockedAnswer_AC_011_1_AC_011_2(String outcome) throws Exception {
         createAnswer = answer(outcome);
         when(answers.findForUpdateByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.of(createAnswer));
         when(creator.create(any(), any()))
                 .thenReturn(new CreatedIssue("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"));
+
         assertThat(create())
                 .isEqualTo(new ChatbotIssueCreateResult(
                         new ChatbotJiraIssueResponse("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"),
                         true));
+        assertThat(createAnswer.getJiraIssueKey()).isEqualTo("HELP-12");
+        assertThat(ChatbotIssueServiceImpl.class
+                        .getMethod("create", TSolveUser.class, String.class, ChatbotIssueRequest.class)
+                        .getAnnotation(Transactional.class))
+                .isNotNull();
         var order = inOrder(answers, targets, accounts, creator);
         order.verify(answers).findForUpdateByIdAndUserId(ANSWER_ID, USER.id());
         order.verify(targets).linkedJiraAccountId(USER.id());
@@ -310,18 +418,6 @@ class ChatbotIssueServiceImplTest {
         order.verify(creator)
                 .create(ACCOUNT, new NewIssue("HELP", CREATE.summary(), CREATE.description(), "jira-user"));
         verifyNoInteractions(llm);
-    }
-
-    @Test
-    void recordsCreatedKeyOnTheLockedAnswer_AC_011_2() throws Exception {
-        when(creator.create(any(), any()))
-                .thenReturn(new CreatedIssue("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"));
-        assertThat(create().created()).isTrue();
-        assertThat(createAnswer.getJiraIssueKey()).isEqualTo("HELP-12");
-        assertThat(ChatbotIssueServiceImpl.class
-                        .getMethod("create", TSolveUser.class, String.class, ChatbotIssueRequest.class)
-                        .getAnnotation(Transactional.class))
-                .isNotNull();
     }
 
     @Test
@@ -340,7 +436,7 @@ class ChatbotIssueServiceImplTest {
                 .withBean(JiraIssueCreator.class, () -> creator)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    var wired = context.getBean(vn.tsolve.chatbot.issue.service.ChatbotIssueService.class);
+                    var wired = context.getBean(ChatbotIssueService.class);
                     assertThat(wired.create(USER, ANSWER_ID.toString(), CREATE).created())
                             .isTrue();
                     verify(accounts).current();
@@ -353,6 +449,7 @@ class ChatbotIssueServiceImplTest {
         createAnswer.recordJiraIssue("HELP-12");
         when(targets.linkedJiraAccountId(USER.id())).thenReturn(Optional.empty());
         when(targets.offeredDepartments()).thenReturn(List.of());
+
         assertThat(create())
                 .isEqualTo(new ChatbotIssueCreateResult(
                         new ChatbotJiraIssueResponse("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"),
@@ -360,21 +457,29 @@ class ChatbotIssueServiceImplTest {
         verifyNoInteractions(targets, creator, llm);
     }
 
-    @Test
-    void retainsExistingKeyWhenSiteAccountHasBeenRemoved_AC_011_3_AC_011_6() {
-        createAnswer.recordJiraIssue("HELP-12");
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "HELP-12")
+    void refusesMissingServiceAccountAndKeepsExistingKey_AC_011_3_AC_011_6(String existingKey) {
+        if (existingKey != null) {
+            createAnswer.recordJiraIssue(existingKey);
+        }
         when(accounts.current()).thenReturn(Optional.empty());
-        assertThatThrownBy(this::create).isInstanceOfSatisfying(MessageCodeException.class, failure -> {
+
+        assertThatThrownBy(this::create).isInstanceOfSatisfying(ChatbotJiraException.class, failure -> {
             assertThat(failure.getCode()).isEqualTo("MSG148");
             assertThat(failure.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
         });
-        assertThat(createAnswer.getJiraIssueKey()).isEqualTo("HELP-12");
-        verifyNoInteractions(targets, creator, llm);
+        assertThat(createAnswer.getJiraIssueKey()).isEqualTo(existingKey);
+        verify(targets, times(existingKey == null ? 1 : 0)).linkedJiraAccountId(USER.id());
+        verify(targets, times(existingKey == null ? 1 : 0)).offeredDepartments();
+        verifyNoInteractions(creator, llm);
     }
 
     @Test
     void refusesUnlinkedAccountBeforeDepartmentOrServiceAccountChecks_AC_011_4() {
         when(targets.linkedJiraAccountId(USER.id())).thenReturn(Optional.empty());
+
         assertThatThrownBy(this::create)
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("MSG146");
@@ -387,6 +492,7 @@ class ChatbotIssueServiceImplTest {
     @Test
     void rechecksDeactivatedDepartmentBeforeServiceAccountAndJira_AC_011_5() {
         when(targets.offeredDepartments()).thenReturn(List.of(TARGETS.getLast()));
+
         assertThatThrownBy(this::create).isInstanceOfSatisfying(MessageCodeException.class, failure -> {
             assertThat(failure.getCode()).isEqualTo("MSG06");
             assertThat(failure.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -396,22 +502,12 @@ class ChatbotIssueServiceImplTest {
         verifyNoInteractions(accounts, creator, llm);
     }
 
-    @Test
-    void refusesMissingServiceAccountWithoutJiraOrStoredKey_AC_011_6() {
-        when(accounts.current()).thenReturn(Optional.empty());
-        assertThatThrownBy(this::create).isInstanceOfSatisfying(ChatbotJiraException.class, failure -> {
-            assertThat(failure.getCode()).isEqualTo("MSG148");
-            assertThat(failure.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-        });
-        assertThat(createAnswer.getJiraIssueKey()).isNull();
-        verifyNoInteractions(creator, llm);
-    }
-
     @ParameterizedTest
     @CsvSource({"MSG148,502", "MSG157,502", "MSG149,503"})
     void propagatesJiraRefusalAndStoresNothing_AC_011_6_AC_011_7_AC_011_8(String code, int status) {
         var refusal = new ChatbotJiraException(HttpStatus.valueOf(status), code);
         when(creator.create(any(), any())).thenThrow(refusal);
+
         assertThatThrownBy(this::create).isSameAs(refusal);
         assertThat(createAnswer.getJiraIssueKey()).isNull();
         verify(creator).create(any(), any());
@@ -420,16 +516,14 @@ class ChatbotIssueServiceImplTest {
         verifyNoMoreInteractions(answers);
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {"not-a-uuid", "70000000-0000-0000-0000-000000000099", "70000000-0000-0000-0000-000000000001"})
-    void refusesMalformedUnknownAndOtherUsersAnswersWithoutJira_AC_011_9(String id) {
-        when(answers.findForUpdateByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.create(USER, id, CREATE))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessage("MSG04");
-        verifyNoInteractions(targets, accounts, creator, llm);
-        assertThat(createAnswer.getJiraIssueKey()).isNull();
+    private ChatbotAnswer answer(String outcome) {
+        return new ChatbotAnswer(
+                USER.id(), "Stored question", outcome, outcome.equals("ANSWERED") ? "Stored answer" : "");
+    }
+
+    private ChatbotIssueServiceImpl service(Executor executor, Duration timeout) {
+        return new ChatbotIssueServiceImpl(
+                answers, conversations, targets, llm, mapper, executor, timeout, accounts, creator);
     }
 
     private ChatbotIssueCreateResult create() {
