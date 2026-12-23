@@ -19,9 +19,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import vn.tsolve.ai.client.LlmClient;
@@ -61,32 +61,74 @@ class MergeCandidateTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0.9", "0.8"})
-    void AC_007_1_returnsClosestSolutionAtTheConfiguredThreshold(String threshold) {
-        double similarity = Double.parseDouble(threshold);
-        when(similarSolutions.closest(VIEWER_ID, CONTENT))
+    @MethodSource("matchingCandidates")
+    void AC_007_1_AC_007_6_returnsSuggestionAtOrAboveThresholdWithoutChangingContent(
+            String threshold, double similarity, SolutionContent content) {
+        String originalSummary = content.summary();
+        String originalDescription = content.description();
+        SolutionSections originalSections = content.sections();
+        SolutionSections sectionsSnapshot = originalSections == null
+                ? null
+                : new SolutionSections(
+                        originalSections.symptoms(),
+                        originalSections.rootCause(),
+                        originalSections.resolutionSteps(),
+                        originalSections.workaround(),
+                        originalSections.scopeOfApplicability());
+        when(similarSolutions.closest(VIEWER_ID, content))
                 .thenReturn(Optional.of(new SimilarSolution(SOLUTION_ID, TITLE, similarity)));
 
-        assertThat(serviceWithSearch(threshold).mergeCandidate(VIEWER_ID, CONTENT))
+        assertThat(serviceWithSearch(threshold).mergeCandidate(VIEWER_ID, content))
                 .contains(new MergeSuggestion(SOLUTION_ID, TITLE, similarity));
-        verify(similarSolutions).closest(VIEWER_ID, CONTENT);
+        assertThat(content.summary()).isEqualTo(originalSummary);
+        assertThat(content.description()).isEqualTo(originalDescription);
+        assertThat(content.sections()).isSameAs(originalSections).isEqualTo(sectionsSnapshot);
+        verify(similarSolutions).closest(VIEWER_ID, content);
+        verifyNoMoreInteractions(similarSolutions);
+        verifyNoInteractions(mapper);
+        assertThat(logs.list).isEmpty();
     }
 
-    @Test
-    void AC_007_2_returnsEmptyBelowThreshold() {
-        when(similarSolutions.closest(VIEWER_ID, CONTENT))
-                .thenReturn(Optional.of(new SimilarSolution(SOLUTION_ID, TITLE, 0.8999)));
+    private static Stream<Arguments> matchingCandidates() {
+        return Stream.of(
+                Arguments.of("0.9", 0.9, CONTENT),
+                Arguments.of("0.8", 0.8, CONTENT),
+                Arguments.of(
+                        "0.9",
+                        0.95,
+                        new SolutionContent(
+                                " Service outage ",
+                                "Service stopped",
+                                new SolutionSections(" Unavailable ", null, "Restart", "", "Staging"))),
+                Arguments.of("0.9", 0.9, new SolutionContent(" ", "Only description", null)),
+                Arguments.of(
+                        "0.9",
+                        0.9,
+                        new SolutionContent(null, "", new SolutionSections("Symptoms", null, null, null, null))),
+                Arguments.of(
+                        "0.9",
+                        0.9,
+                        new SolutionContent(null, "", new SolutionSections("", "Root cause", null, null, null))),
+                Arguments.of(
+                        "0.9", 0.9, new SolutionContent(null, "", new SolutionSections("", "", "Steps", null, null))),
+                Arguments.of(
+                        "0.9",
+                        0.9,
+                        new SolutionContent(null, "", new SolutionSections("", "", "", "Workaround", null))),
+                Arguments.of("0.9", 0.9, new SolutionContent(null, "", new SolutionSections("", "", "", "", "Scope"))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonMatchingSearchResults")
+    void AC_007_2_returnsEmptyWhenNoSolutionMeetsThreshold(Optional<SimilarSolution> searchResult) {
+        when(similarSolutions.closest(VIEWER_ID, CONTENT)).thenReturn(searchResult);
 
         assertThat(serviceWithSearch("0.9").mergeCandidate(VIEWER_ID, CONTENT)).isEmpty();
         verify(similarSolutions).closest(VIEWER_ID, CONTENT);
     }
 
-    @Test
-    void AC_007_2_returnsEmptyWhenSearchFindsNoSolution() {
-        when(similarSolutions.closest(VIEWER_ID, CONTENT)).thenReturn(Optional.empty());
-
-        assertThat(serviceWithSearch("0.9").mergeCandidate(VIEWER_ID, CONTENT)).isEmpty();
-        verify(similarSolutions).closest(VIEWER_ID, CONTENT);
+    private static Stream<Optional<SimilarSolution>> nonMatchingSearchResults() {
+        return Stream.of(Optional.of(new SimilarSolution(SOLUTION_ID, TITLE, 0.8999)), Optional.empty());
     }
 
     @Test
@@ -126,26 +168,6 @@ class MergeCandidateTest {
         return Stream.of(
                 new SolutionContent("", " \t", null),
                 new SolutionContent(null, "\n", new SolutionSections(" ", null, "\t", "", "\n")));
-    }
-
-    @Test
-    void AC_007_6_returnsOnlyTheSuggestionAndLeavesContentUnchanged() {
-        SolutionSections sections = new SolutionSections(" Unavailable ", null, "Restart", "", "Staging");
-        SolutionContent content = new SolutionContent(" Service outage ", "Service stopped", sections);
-        when(similarSolutions.closest(VIEWER_ID, content))
-                .thenReturn(Optional.of(new SimilarSolution(SOLUTION_ID, TITLE, 0.95)));
-
-        assertThat(serviceWithSearch("0.9").mergeCandidate(VIEWER_ID, content))
-                .contains(new MergeSuggestion(SOLUTION_ID, TITLE, 0.95));
-        assertThat(content.summary()).isEqualTo(" Service outage ");
-        assertThat(content.description()).isEqualTo("Service stopped");
-        assertThat(content.sections())
-                .isSameAs(sections)
-                .isEqualTo(new SolutionSections(" Unavailable ", null, "Restart", "", "Staging"));
-        verify(similarSolutions).closest(VIEWER_ID, content);
-        verifyNoMoreInteractions(similarSolutions);
-        verifyNoInteractions(mapper);
-        assertThat(logs.list).isEmpty();
     }
 
     private SolutionAiService serviceWithSearch(String threshold) {

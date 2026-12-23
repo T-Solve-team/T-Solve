@@ -2,7 +2,9 @@ package vn.tsolve.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -11,24 +13,39 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
-import vn.tsolve.analytics.dto.KnowledgeDashboardResponse;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Coverage;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.DayOutcome;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.DepartmentCoverage;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.DepartmentOption;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Feedback;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Freshness;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Options;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.Outcomes;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ProjectOption;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ProjectOutcome;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.TicketFeedback;
 import vn.tsolve.analytics.exception.InvalidDashboardFilterException;
 import vn.tsolve.analytics.repository.DashboardRepository;
 import vn.tsolve.analytics.repository.DashboardRepository.Department;
+import vn.tsolve.analytics.repository.DashboardRepository.OutcomeCount;
 import vn.tsolve.analytics.repository.DashboardRepository.Project;
+import vn.tsolve.analytics.repository.DashboardRepository.TicketStatusCount;
 import vn.tsolve.analytics.service.impl.DashboardPeriod;
 import vn.tsolve.analytics.service.impl.DashboardScope;
 import vn.tsolve.analytics.service.impl.DashboardServiceImpl;
@@ -40,9 +57,12 @@ import vn.tsolve.common.security.TSolveUser;
 class DashboardServiceImplTest {
     private static final UUID DEPARTMENT = UUID.fromString("00000000-0000-0000-0000-000000000011");
     private static final UUID PROJECT = UUID.fromString("00000000-0000-0000-0000-000000000021");
+    private static final UUID PROJECT_2 = UUID.fromString("00000000-0000-0000-0000-000000000022");
+    private static final UUID TICKET = UUID.fromString("00000000-0000-0000-0000-000000000031");
     private static final TSolveUser ADMIN = user(Role.ADMIN);
     private static final TSolveUser PM = user(Role.PROJECT_MANAGER);
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-06T18:00:00Z"), ZoneOffset.UTC);
+    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final DashboardRepository repository = mock(DashboardRepository.class);
     private DashboardServiceImpl service;
 
@@ -50,7 +70,7 @@ class DashboardServiceImplTest {
     void setUp() {
         var beans = new StaticListableBeanFactory();
         beans.addBean("clock", CLOCK);
-        when(repository.findFreshness()).thenReturn(new KnowledgeDashboardResponse.Freshness(null, false));
+        when(repository.findFreshness()).thenReturn(new Freshness(null, false));
         service = serviceWith(beans);
     }
 
@@ -69,7 +89,7 @@ class DashboardServiceImplTest {
         assertThat(result.period().to()).isEqualTo(LocalDate.of(2026, 11, 7));
         assertThat(result.outcomes().perDay()).hasSize(30);
         assertThat(result.outcomes().perDay())
-                .extracting(KnowledgeDashboardResponse.DayOutcome::date)
+                .extracting(DayOutcome::date)
                 .containsExactlyElementsOf(LocalDate.of(2026, 10, 9)
                         .datesUntil(LocalDate.of(2026, 11, 8))
                         .toList());
@@ -78,9 +98,9 @@ class DashboardServiceImplTest {
     @Test
     void usesUtcClockWhenNoBeanExists_AC_004_2() {
         var withoutClock = serviceWith(new StaticListableBeanFactory());
-        var before = LocalDate.now(Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        var before = LocalDate.now(Clock.system(ZONE));
         var result = withoutClock.dashboard(ADMIN, null, null, null, null);
-        var after = LocalDate.now(Clock.system(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+        var after = LocalDate.now(Clock.system(ZONE));
         assertThat(result.period().to()).isBetween(before, after);
         assertThat(result.period().from()).isEqualTo(result.period().to().minusDays(29));
     }
@@ -102,7 +122,8 @@ class DashboardServiceImplTest {
                 "2026-11-08,2026-11-08",
                 "2025-11-06,2026-11-07",
                 "2026-11-07,2026-11-7",
-                "2026-11-07, 2026-11-07T00:00"
+                "2026-11-07, 2026-11-07T00:00",
+                "2024-01-01,2025-01-01"
             },
             nullValues = "NULL")
     void rejectsInvalidPeriodBeforeIdsOrQueries_AC_004_3(String from, String to) {
@@ -117,18 +138,10 @@ class DashboardServiceImplTest {
         var result = service.dashboard(ADMIN, "2024-01-01", "2024-12-31", null, null);
         assertThat(result.outcomes().perDay()).hasSize(366);
         assertThat(result.outcomes().perDay())
-                .extracting(KnowledgeDashboardResponse.DayOutcome::date)
+                .extracting(DayOutcome::date)
                 .containsExactlyElementsOf(LocalDate.of(2024, 1, 1)
                         .datesUntil(LocalDate.of(2025, 1, 1))
                         .toList());
-    }
-
-    @Test
-    void rejects367Days_AC_004_3() {
-        assertThatThrownBy(() -> service.dashboard(ADMIN, "2024-01-01", "2025-01-01", null, null))
-                .isInstanceOfSatisfying(InvalidDashboardFilterException.class, e -> assertThat(e.getCode())
-                        .isEqualTo("MSG39"));
-        verifyNoInteractions(repository);
     }
 
     @Test
@@ -143,7 +156,7 @@ class DashboardServiceImplTest {
     void returnsZeroFiguresAndNullRates_AC_004_1() {
         var result = service.dashboard(ADMIN, "2026-11-07", "2026-11-07", null, null);
         assertThat(result.outcomes())
-                .isEqualTo(new KnowledgeDashboardResponse.Outcomes(
+                .isEqualTo(new Outcomes(
                         0,
                         0,
                         0,
@@ -151,13 +164,58 @@ class DashboardServiceImplTest {
                         0,
                         0,
                         0,
-                        List.of(new KnowledgeDashboardResponse.DayOutcome(LocalDate.of(2026, 11, 7), 0, 0, 0)),
+                        List.of(new DayOutcome(LocalDate.of(2026, 11, 7), 0, 0, 0)),
                         List.of()));
-        assertThat(result.coverage()).isEqualTo(new KnowledgeDashboardResponse.Coverage(0, 0, null, List.of()));
-        assertThat(result.feedback())
-                .isEqualTo(new KnowledgeDashboardResponse.Feedback(0, 0, null, List.of(), List.of()));
+        assertThat(result.coverage()).isEqualTo(new Coverage(0, 0, null, List.of()));
+        assertThat(result.feedback()).isEqualTo(new Feedback(0, 0, null, List.of(), List.of()));
         assertThat(result.knowledgeGaps().openTopics()).isNull();
         assertThat(result.issueAssist().withAutomaticComment()).isZero();
+    }
+
+    @Test
+    void aggregatesOutcomesCoverageAndPassesOptionsAndFeedback_AC_004_1_AC_004_8_AC_004_9() {
+        Instant start = Instant.parse("2026-11-04T17:00:00Z");
+        Instant end = Instant.parse("2026-11-07T17:00:00Z");
+        var options = new Options(
+                List.of(new DepartmentOption(DEPARTMENT, "IT")),
+                List.of(new ProjectOption(PROJECT, "APP", DEPARTMENT)));
+        var ticketProjects = List.of(PROJECT, PROJECT_2);
+        var feedback = new Feedback(3, 1, 0.75, List.of(new TicketFeedback(TICKET, "VPN fix", 3, 1, 0.75)), List.of());
+        when(repository.findOptions(null)).thenReturn(options);
+        when(repository.findTicketProjectIds(null, null)).thenReturn(ticketProjects);
+        when(repository.findOutcomeCounts(ticketProjects, start, end, ZONE))
+                .thenReturn(List.of(
+                        new OutcomeCount(LocalDate.of(2026, 11, 5), PROJECT, "APP", 2, 1, 0),
+                        new OutcomeCount(LocalDate.of(2026, 11, 7), PROJECT, "APP", 1, 0, 1),
+                        new OutcomeCount(LocalDate.of(2026, 11, 5), PROJECT_2, "OPS", 1, 0, 0)));
+        when(repository.findTicketStatusCounts(ticketProjects))
+                .thenReturn(List.of(
+                        new TicketStatusCount(DEPARTMENT, "IT", "PUBLISHED", 3),
+                        new TicketStatusCount(DEPARTMENT, "IT", "PENDING_REVIEW", 1)));
+        when(repository.findFeedback(ticketProjects, start, end)).thenReturn(feedback);
+
+        var result = service.dashboard(ADMIN, "2026-11-05", "2026-11-07", null, null);
+
+        assertThat(result.options()).isEqualTo(options);
+        assertThat(result.outcomes())
+                .isEqualTo(new Outcomes(
+                        4,
+                        1,
+                        1,
+                        4.0 / 6.0,
+                        1,
+                        0,
+                        0,
+                        List.of(
+                                new DayOutcome(LocalDate.of(2026, 11, 5), 3, 1, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 6), 0, 0, 0),
+                                new DayOutcome(LocalDate.of(2026, 11, 7), 1, 0, 1)),
+                        List.of(
+                                new ProjectOutcome(PROJECT, "APP", 3, 1, 1),
+                                new ProjectOutcome(PROJECT_2, "OPS", 1, 0, 0))));
+        assertThat(result.coverage())
+                .isEqualTo(new Coverage(3, 4, 0.75, List.of(new DepartmentCoverage(DEPARTMENT, "IT", 3, 4, 0.75))));
+        assertThat(result.feedback()).isEqualTo(feedback);
     }
 
     @Test
@@ -173,26 +231,28 @@ class DashboardServiceImplTest {
         verify(repository).findOptions(7L);
     }
 
-    @Test
-    void rejectsOtherDepartment_AC_004_5() {
+    @ParameterizedTest
+    @MethodSource("pmOutOfScopeOrUnknownFilters")
+    void rejectsPmOutOfScopeOrUnknownFilter_AC_004_5(
+            String departmentId, String projectId, Optional<Department> department, Optional<Project> project) {
         when(repository.findUserDepartment(PM.id())).thenReturn(Optional.of(7L));
-        when(repository.findDepartment(DEPARTMENT)).thenReturn(Optional.of(new Department(8, DEPARTMENT, "Other")));
-        assertThatThrownBy(() -> service.dashboard(PM, null, null, DEPARTMENT.toString(), null))
-                .isInstanceOf(AccessDeniedException.class);
+        when(repository.findDepartment(DEPARTMENT)).thenReturn(department);
+        when(repository.findProject(PROJECT)).thenReturn(project);
+        assertThatThrownBy(() -> service.dashboard(PM, null, null, departmentId, projectId))
+                .isInstanceOfSatisfying(AccessDeniedException.class, e -> assertThat(e.getMessage())
+                        .isEqualTo("MSG08"));
+        verify(repository, never()).findOptions(any());
+        verify(repository, never()).findTicketProjectIds(any(), any());
     }
 
-    @Test
-    void rejectsOtherDepartmentsProject_AC_004_5() {
-        when(repository.findUserDepartment(PM.id())).thenReturn(Optional.of(7L));
-        when(repository.findProject(PROJECT)).thenReturn(Optional.of(new Project(PROJECT, 8)));
-        assertThatThrownBy(() -> service.dashboard(PM, null, null, null, PROJECT.toString()))
-                .isInstanceOf(AccessDeniedException.class);
-    }
-
-    @Test
-    void rejectsPmWithoutDepartment_AC_004_5() {
-        assertThatThrownBy(() -> service.dashboard(PM, null, null, null, null))
-                .isInstanceOf(AccessDeniedException.class);
+    @ParameterizedTest
+    @MethodSource("pmWithoutDepartmentFilters")
+    void rejectsPmWithoutDepartmentBeforeIdLookup_AC_004_5(String departmentId, String projectId) {
+        assertThatThrownBy(() -> service.dashboard(PM, null, null, departmentId, projectId))
+                .isInstanceOfSatisfying(AccessDeniedException.class, e -> assertThat(e.getMessage())
+                        .isEqualTo("MSG08"));
+        verify(repository).findUserDepartment(PM.id());
+        verifyNoMoreInteractions(repository);
     }
 
     @Test
@@ -220,20 +280,9 @@ class DashboardServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "",
-                "bad",
-                "1-1-1-1-1",
-                "00000000000000000000000000000011",
-                " 00000000-0000-0000-0000-000000000011",
-                "00000000-0000-0000-0000-000000000011 "
-            })
-    void rejectsMalformedIdsBeforeLookup_AC_004_7(String id) {
-        assertThatThrownBy(() -> service.dashboard(ADMIN, null, null, id, null))
-                .isInstanceOfSatisfying(InvalidDashboardFilterException.class, e -> assertThat(e.getCode())
-                        .isEqualTo("MSG06"));
-        assertThatThrownBy(() -> service.dashboard(ADMIN, null, null, DEPARTMENT.toString(), id))
+    @MethodSource("malformedIds")
+    void rejectsMalformedIdsBeforeLookup_AC_004_7(String departmentId, String projectId) {
+        assertThatThrownBy(() -> service.dashboard(ADMIN, null, null, departmentId, projectId))
                 .isInstanceOfSatisfying(InvalidDashboardFilterException.class, e -> assertThat(e.getCode())
                         .isEqualTo("MSG06"));
         verifyNoInteractions(repository);
@@ -250,34 +299,46 @@ class DashboardServiceImplTest {
                 });
     }
 
-    @Test
-    void answersNotFoundForUnknownIdsToAdmins_AC_004_7() {
-        assertThatThrownBy(() -> service.dashboard(ADMIN, null, null, DEPARTMENT.toString(), null))
+    @ParameterizedTest
+    @MethodSource("unknownAdminIds")
+    void answersNotFoundForUnknownIdsToAdmins_AC_004_7(String departmentId, String projectId) {
+        assertThatThrownBy(() -> service.dashboard(ADMIN, null, null, departmentId, projectId))
                 .isInstanceOfSatisfying(
                         NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
-        assertThatThrownBy(() -> service.dashboard(ADMIN, null, null, null, PROJECT.toString()))
-                .isInstanceOfSatisfying(
-                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
+        verify(repository, never()).findOptions(any());
     }
 
-    @Test
-    void answersForbiddenForUnknownIdsToProjectManagers_AC_004_5() {
-        when(repository.findUserDepartment(PM.id())).thenReturn(Optional.of(7L));
-        assertThatThrownBy(() -> service.dashboard(PM, null, null, DEPARTMENT.toString(), null))
-                .isInstanceOfSatisfying(AccessDeniedException.class, e -> assertThat(e.getMessage())
-                        .isEqualTo("MSG08"));
-        assertThatThrownBy(() -> service.dashboard(PM, null, null, null, PROJECT.toString()))
-                .isInstanceOfSatisfying(AccessDeniedException.class, e -> assertThat(e.getMessage())
-                        .isEqualTo("MSG08"));
+    private static Stream<Arguments> pmOutOfScopeOrUnknownFilters() {
+        return Stream.of(
+                Arguments.of(
+                        DEPARTMENT.toString(),
+                        null,
+                        Optional.of(new Department(8, DEPARTMENT, "Other")),
+                        Optional.empty()),
+                Arguments.of(null, PROJECT.toString(), Optional.empty(), Optional.of(new Project(PROJECT, 8))),
+                Arguments.of(DEPARTMENT.toString(), null, Optional.empty(), Optional.empty()),
+                Arguments.of(null, PROJECT.toString(), Optional.empty(), Optional.empty()));
     }
 
-    @Test
-    void checksProjectManagerDepartmentBeforeLookingUpIds_AC_004_5() {
-        assertThatThrownBy(() -> service.dashboard(PM, null, null, DEPARTMENT.toString(), PROJECT.toString()))
-                .isInstanceOfSatisfying(AccessDeniedException.class, e -> assertThat(e.getMessage())
-                        .isEqualTo("MSG08"));
-        verify(repository).findUserDepartment(PM.id());
-        verifyNoMoreInteractions(repository);
+    private static Stream<Arguments> pmWithoutDepartmentFilters() {
+        return Stream.of(Arguments.of(null, null), Arguments.of(DEPARTMENT.toString(), PROJECT.toString()));
+    }
+
+    private static Stream<Arguments> malformedIds() {
+        List<String> invalid = List.of(
+                "",
+                "bad",
+                "1-1-1-1-1",
+                "00000000000000000000000000000011",
+                " 00000000-0000-0000-0000-000000000011",
+                "00000000-0000-0000-0000-000000000011 ");
+        return Stream.concat(
+                invalid.stream().map(id -> Arguments.of(id, null)),
+                invalid.stream().map(id -> Arguments.of(DEPARTMENT.toString(), id)));
+    }
+
+    private static Stream<Arguments> unknownAdminIds() {
+        return Stream.of(Arguments.of(DEPARTMENT.toString(), null), Arguments.of(null, PROJECT.toString()));
     }
 
     private static TSolveUser user(Role role) {

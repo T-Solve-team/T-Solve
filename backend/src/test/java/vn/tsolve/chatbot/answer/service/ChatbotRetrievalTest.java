@@ -56,6 +56,16 @@ class ChatbotRetrievalTest {
     }
 
     @Test
+    void mergesTicketsWithoutRootCauseAndSteps_AC_005_2() {
+        var first = ticket("a", null, null, 0.9);
+        var second = ticket("b", null, null, 0.8);
+
+        assertThat(retrieval.rank(List.of(first, second), List.of(), 5))
+                .extracting(ChatbotSource::id)
+                .containsExactly(first.ticketId());
+    }
+
+    @Test
     void fillsTheLimitWithOtherSourcesAfterMerging_AC_005_2_BUG_422() {
         var tickets = List.of(
                 ticket("a", "Same cause.", "Same steps.", 0.95),

@@ -2,7 +2,9 @@ package vn.tsolve.review.controller;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,17 +13,24 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
+import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.review.dto.AiReviewFinding;
 import vn.tsolve.review.dto.AiReviewFinding.Field;
@@ -80,25 +89,29 @@ class AiReviewControllerTest {
                 .andExpect(jsonPath("$.code").value("MSG_NEW_AI_REVIEW_1"));
     }
 
-    @Test
-    void refusesAnUnauthenticatedCallerWith401_AC_015_7() throws Exception {
-        mvc.perform(post(PATH, TICKET).with(csrf())).andExpect(status().isUnauthorized());
+    @ParameterizedTest
+    @MethodSource("unauthorizedCallers")
+    void refusesUnauthorizedCallers_AC_015_7(RequestPostProcessor auth, Optional<Set<UUID>> managed, int expectedStatus)
+            throws Exception {
+        when(access.managedProjectIds(ACCOUNT)).thenReturn(managed);
+
+        mvc.perform(post(PATH, TICKET).with(auth).with(csrf())).andExpect(status().is(expectedStatus));
+
         verifyNoInteractions(reviews);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void refusesACallerWithoutProjectManagerWith403_AC_015_7() throws Exception {
-        mvc.perform(post(PATH, TICKET).with(csrf())).andExpect(status().isForbidden());
-        verifyNoInteractions(reviews);
+    private static Stream<Arguments> unauthorizedCallers() {
+        RequestPostProcessor unauthenticated = request -> request;
+        // Only the last caller is refused by the access lookup; the others must fail on their sign-in or role.
+        return Stream.of(
+                Arguments.of(unauthenticated, Optional.of(MANAGED), 401),
+                Arguments.of(authentication(token(Role.TICKET_RESOLVER)), Optional.of(MANAGED), 403),
+                Arguments.of(user("external").roles("PROJECT_MANAGER"), Optional.of(MANAGED), 403),
+                Arguments.of(authentication(token(Role.PROJECT_MANAGER)), Optional.empty(), 403));
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void refusesAnUnverifiedWorkspaceAccountWith403_AC_015_7() throws Exception {
-        when(access.managedProjectIds(ACCOUNT)).thenReturn(Optional.empty());
-
-        mvc.perform(post(PATH, TICKET).with(csrf())).andExpect(status().isForbidden());
-        verifyNoInteractions(reviews);
+    private static UsernamePasswordAuthenticationToken token(Role role) {
+        var principal = new TSolveUser(ACCOUNT, "user@example.test", "Test User", Set.of(role));
+        return UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.authorities());
     }
 }
