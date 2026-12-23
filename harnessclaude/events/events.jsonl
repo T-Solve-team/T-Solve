@@ -3849,3 +3849,7 @@
 {"ts":"2026-12-23T14:43:24.504Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T14:55:05.156Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}
+{"ts":"2026-12-23T15:32:55.970Z","type":"spec-approved","module":"identity","specHash":"d88e5bb8d01141b596023fdea268a4c92118592f19f3100ab2861f3061934ee8"}
+{"ts":"2026-12-23T15:32:56.030Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":null,"to":"pending"}
+{"ts":"2026-12-23T15:32:56.099Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:32:56.152Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":"in-progress","to":"evaluating"}
