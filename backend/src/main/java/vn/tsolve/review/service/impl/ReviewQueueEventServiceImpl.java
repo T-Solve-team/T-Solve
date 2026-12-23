@@ -366,10 +366,7 @@ public class ReviewQueueEventServiceImpl implements ReviewQueueEventService {
 
         /** Re-reads the managed Projects once per heartbeat; false when nothing is left or the Account is unverified. */
         private boolean stillManaged() {
-            ReviewWorkspaceAccess access = workspaceAccess.orElse(null);
-            if (access == null) {
-                return true;
-            }
+            ReviewWorkspaceAccess access = workspaceAccess.orElseThrow();
             Optional<Set<UUID>> managed;
             try {
                 managed = tenant.runIn(workspaceId, () -> access.managedProjectIds(accountId));
