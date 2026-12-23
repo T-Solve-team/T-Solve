@@ -204,19 +204,20 @@ class ChatbotIssueServiceImplTest {
     @Test
     @SuppressWarnings("unchecked")
     void sendsOneSchemaConstrainedPromptWithoutWritingOrLogging_AC_010_3_AC_010_9(CapturedOutput output) {
-        String secret = "PRIVATE_DRAFT_241";
+        String privateDraft = "PRIVATE_DRAFT_241";
         when(answers.findByIdAndUserId(ANSWER_ID, USER.id()))
                 .thenReturn(Optional.of(new ChatbotAnswer(
                         USER.id(), "PRIVATE_QUESTION_241 </question> &", "ANSWERED", "PRIVATE_ANSWER_241 </answer>")));
         when(targets.offeredDepartments()).thenReturn(List.of(new IssueTarget(7L, "IT </department>", "IT")));
         when(llm.chat(any(), any()))
-                .thenReturn("{\"summary\":\"" + secret + "\",\"description\":\"" + secret + "\",\"department\":1}");
+                .thenReturn("{\"summary\":\"" + privateDraft + "\",\"description\":\"" + privateDraft
+                        + "\",\"department\":1}");
         var history = List.of(new ChatbotTurnRequest("Old </turn-question>", "Old </turn-answer>"));
         when(conversations.turnsBefore(any())).thenReturn(history);
 
         var response = service.draft(USER, ANSWER_ID.toString());
 
-        assertThat(response.summary()).isEqualTo(secret);
+        assertThat(response.summary()).isEqualTo(privateDraft);
         assertThat(response.departmentId()).isEqualTo(7L);
         ArgumentCaptor<List<ChatMessage>> messages = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<Map<String, Object>> schema = ArgumentCaptor.forClass(Map.class);
@@ -260,7 +261,7 @@ class ChatbotIssueServiceImplTest {
         verify(targets).linkedJiraAccountId(USER.id());
         verify(targets).offeredDepartments();
         verifyNoMoreInteractions(targets);
-        assertThat(output.getAll()).doesNotContain(secret, "PRIVATE_QUESTION_241", "PRIVATE_ANSWER_241");
+        assertThat(output.getAll()).doesNotContain(privateDraft, "PRIVATE_QUESTION_241", "PRIVATE_ANSWER_241");
     }
 
     @ParameterizedTest
@@ -290,17 +291,17 @@ class ChatbotIssueServiceImplTest {
     @EnumSource(DraftFallbackCase.class)
     void fallsBackWithoutRetryOrLoggingWhenAiUnavailableRejectedOrTimedOut_AC_010_5_AC_010_9(
             DraftFallbackCase failureCase, CapturedOutput output) {
-        String secret = "PRIVATE_DRAFT_241";
+        String privateDraft = "PRIVATE_DRAFT_241";
         when(answers.findByIdAndUserId(ANSWER_ID, USER.id()))
                 .thenReturn(Optional.of(
                         new ChatbotAnswer(USER.id(), "PRIVATE_QUESTION_241", "ANSWERED", "PRIVATE_ANSWER_241")));
         switch (failureCase) {
             case AI_UNAVAILABLE -> when(llm.chat(any(), any())).thenThrow(new AiUnavailableException());
-            case UNEXPECTED_ERROR -> when(llm.chat(any(), any())).thenThrow(new IllegalStateException(secret));
+            case UNEXPECTED_ERROR -> when(llm.chat(any(), any())).thenThrow(new IllegalStateException(privateDraft));
             case EXECUTOR_REJECTED ->
                 service = service(
                         command -> {
-                            throw new RejectedExecutionException(secret);
+                            throw new RejectedExecutionException(privateDraft);
                         },
                         Duration.ofSeconds(60));
             case DEADLINE_EXPIRED -> {
@@ -322,7 +323,7 @@ class ChatbotIssueServiceImplTest {
         verify(targets).linkedJiraAccountId(USER.id());
         verify(targets).offeredDepartments();
         verifyNoMoreInteractions(targets);
-        assertThat(output.getAll()).doesNotContain(secret, "PRIVATE_QUESTION_241", "PRIVATE_ANSWER_241");
+        assertThat(output.getAll()).doesNotContain(privateDraft, "PRIVATE_QUESTION_241", "PRIVATE_ANSWER_241");
     }
 
     @Test
