@@ -559,7 +559,7 @@
         "ai-draft-on-done": "passing",
         "draft-reminder-open-issue": "evaluating",
         "panel-issue-assist-backend": "evaluating",
-        "issue-assist-actions-backend": "pending",
+        "issue-assist-actions-backend": "evaluating",
         "panel-review-feedback-ui": "evaluating",
         "panel-issue-assist-ui": "evaluating",
         "retire-account-page": "evaluating",
@@ -569,7 +569,7 @@
         "finish-security-level": "evaluating",
         "panel-reporter-answer": "passing"
       },
-      "lastUpdated": "2026-12-22T04:52:35.702Z",
+      "lastUpdated": "2026-12-23T23:26:36.519Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"

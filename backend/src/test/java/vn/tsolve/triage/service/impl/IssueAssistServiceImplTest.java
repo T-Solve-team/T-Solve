@@ -255,7 +255,8 @@ class IssueAssistServiceImplTest {
     void AC_012_2_panelUsesTheVisibleRowWithoutASecondLookup_BUG_473() {
         var row = detailRow();
         when(row.getJiraCommentId()).thenReturn("10042");
-        var panel = new IssueAssistPanelImpl(service(email -> Set.of(KEY)));
+        var service = service(email -> Set.of(KEY));
+        var panel = new IssueAssistPanelImpl(service, service);
 
         assertThat(panel.detail(KEY, EMPLOYEE).orElseThrow().commentId()).isEqualTo("10042");
         verify(repository, never()).findByJiraIssueKey(KEY);
