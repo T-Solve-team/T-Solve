@@ -154,11 +154,12 @@ class ChatbotConversationServiceImplTest {
     void failsWithoutContentWhenStoredCitationsAreCorrupt_AC_013_6() {
         var stored = session(id, "Title", Instant.parse("2026-11-17T00:00:00Z"));
         when(sessions.findByIdAndUserId(id, user.id())).thenReturn(Optional.of(stored));
-        var corrupt = message(UUID.randomUUID(), "Question", "ANSWERED", "Text", "{private citations");
+        UUID answerId = UUID.randomUUID();
+        var corrupt = message(answerId, "Question", "ANSWERED", "Text", "{private citations");
         when(messages.findByChatSessionIdOrderByCreatedAtAsc(id)).thenReturn(List.of(corrupt));
         var current = mock(ChatbotAnswer.class);
-        when(current.getId()).thenReturn(corrupt.getChatbotAnswerId());
-        when(answers.findAllById(List.of(corrupt.getChatbotAnswerId()))).thenReturn(List.of(current));
+        when(current.getId()).thenReturn(answerId);
+        when(answers.findAllById(List.of(answerId))).thenReturn(List.of(current));
 
         assertThatThrownBy(() -> service.get(user, id.toString()))
                 .isInstanceOf(IllegalStateException.class)
