@@ -52,7 +52,7 @@ class JiraClientIssueHistoryTest {
                         .value(
                                 "project = \"SUP\" AND (created >= \"2026-12-19 20:15\" OR resolved >= \"2026-12-19 20:15\""
                                         + " OR statusCategoryChangedDate >= \"2026-12-19 20:15\")"
-                                        + " ORDER BY created ASC, key ASC"))
+                                        + " ORDER BY created DESC, key DESC"))
                 .andExpect(jsonPath("$.maxResults").value(100))
                 .andExpect(jsonPath(
                         "$.fields",

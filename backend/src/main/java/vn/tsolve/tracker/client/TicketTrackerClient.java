@@ -151,8 +151,8 @@ public interface TicketTrackerClient {
 
     /**
      * One page (100 issues) of the project's issues created, resolved or moved to another status category since
-     * {@code since}, oldest first; {@code pageToken} is null for the first page (AC-022.1). Jira reads a JQL time in the
-     * user's own time zone, so the page also holds issues of up to 14 hours before {@code since}.
+     * {@code since}, newest first; {@code pageToken} is null for the first page (AC-022.1). Jira reads a JQL time in the
+     * user's own time zone, so the page may also hold issues of up to 28 hours before {@code since}.
      */
     TrackerIssueRecordPage issuesSince(JiraAccount account, String projectKey, Instant since, String pageToken);
 }

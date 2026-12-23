@@ -482,7 +482,7 @@ public class JiraClient implements TicketTrackerClient {
         }
         String from = JQL_TIME.format(since.minus(MAX_ZONE_OFFSET));
         String jql = "project = \"" + projectKey + "\" AND (created >= \"" + from + "\" OR resolved >= \"" + from
-                + "\" OR statusCategoryChangedDate >= \"" + from + "\") ORDER BY created ASC, key ASC";
+                + "\" OR statusCategoryChangedDate >= \"" + from + "\") ORDER BY created DESC, key DESC";
         JsonNode page = searchPage(http(account), jql, HISTORY_FIELDS, HISTORY_PAGE_SIZE, pageToken);
         List<TrackerIssueRecord> issues = new ArrayList<>();
         for (JsonNode issue : items(page, "issues")) {

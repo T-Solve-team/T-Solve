@@ -23,7 +23,7 @@ public class TrackerIssueHistoryImpl implements TrackerIssueHistory {
 
     private static final Logger log = LoggerFactory.getLogger(TrackerIssueHistoryImpl.class);
 
-    /** At most 50 pages of 100 issues (AC-022.2). */
+    /** At most 50 pages of 100 issues, newest first: past that the oldest ones are left out (AC-022.2). */
     static final int MAX_PAGES = 50;
 
     private final JiraServiceAccount serviceAccount;
@@ -56,7 +56,7 @@ public class TrackerIssueHistoryImpl implements TrackerIssueHistory {
                 return List.copyOf(issues.values());
             }
         }
-        log.warn("Jira issue history {}: stopped after page {}, more issues remain", projectKey, MAX_PAGES);
+        log.warn("Jira issue history {}: stopped after page {}, older issues left out", projectKey, MAX_PAGES);
         return List.copyOf(issues.values());
     }
 
