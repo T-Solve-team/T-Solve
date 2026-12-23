@@ -26,12 +26,15 @@ public class ProjectAssistHistoryRepository {
         this.jdbc = jdbc;
     }
 
-    /** Stores one change in the caller's transaction; a null value is the Workspace default. */
+    /**
+     * Stores one change in the caller's transaction; a null value is the Workspace default. The time is taken after
+     * the caller locked the Project, so two saves keep their order.
+     */
     public void recordThresholdChange(UUID projectId, BigDecimal oldValue, BigDecimal newValue) {
         jdbc.update(
                 """
-                INSERT INTO project_threshold_change (project_id, old_value, new_value)
-                VALUES (:projectId, :oldValue, :newValue)
+                INSERT INTO project_threshold_change (project_id, changed_at, old_value, new_value)
+                VALUES (:projectId, clock_timestamp(), :oldValue, :newValue)
                 """,
                 new MapSqlParameterSource()
                         .addValue("projectId", projectId)
