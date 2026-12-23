@@ -17,12 +17,13 @@ import java.util.stream.Stream;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -39,13 +40,12 @@ class TokenCipherTest {
     private static final String KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     private static final String TOKEN = "obviously-fake-jira-token-秘密";
     private static final UUID WORKSPACE = UUID.fromString("00000000-0000-0000-0000-000000000119");
-
-    private final TokenCipher cipher = cipher(KEY);
+    private static final TokenCipher CIPHER = cipher(KEY);
 
     @Test
     @DisplayName("AC-011.5 encrypts with AES-256-GCM and a 96-bit nonce in the v1 envelope")
     void encryptsWithTheSpecifiedEnvelope() throws Exception {
-        String encrypted = cipher.encrypt(WORKSPACE, TOKEN);
+        String encrypted = CIPHER.encrypt(WORKSPACE, TOKEN);
 
         assertThat(encrypted).startsWith("v1:").doesNotContain(TOKEN);
         byte[] packed = Base64.getDecoder().decode(encrypted.substring(3));
@@ -62,57 +62,46 @@ class TokenCipherTest {
 
         assertThat(new String(independent.doFinal(packed, 12, packed.length - 12), StandardCharsets.UTF_8))
                 .isEqualTo(TOKEN);
-        assertThat(cipher.decrypt(WORKSPACE, encrypted)).isEqualTo(TOKEN);
+        assertThat(CIPHER.decrypt(WORKSPACE, encrypted)).isEqualTo(TOKEN);
     }
 
     @Test
     @DisplayName("AC-011.5 generates a fresh nonce even for the same Workspace and token")
     void generatesFreshNonces() {
-        String first = cipher.encrypt(WORKSPACE, TOKEN);
-        String second = cipher.encrypt(WORKSPACE, TOKEN);
+        String first = CIPHER.encrypt(WORKSPACE, TOKEN);
+        String second = CIPHER.encrypt(WORKSPACE, TOKEN);
 
         byte[] firstNonce = Arrays.copyOf(Base64.getDecoder().decode(first.substring(3)), 12);
         byte[] secondNonce = Arrays.copyOf(Base64.getDecoder().decode(second.substring(3)), 12);
         assertThat(firstNonce).isNotEqualTo(secondNonce);
-        assertThat(cipher.decrypt(WORKSPACE, first)).isEqualTo(TOKEN);
-        assertThat(cipher.decrypt(WORKSPACE, second)).isEqualTo(TOKEN);
+        assertThat(CIPHER.decrypt(WORKSPACE, first)).isEqualTo(TOKEN);
+        assertThat(CIPHER.decrypt(WORKSPACE, second)).isEqualTo(TOKEN);
     }
 
-    @Test
-    @DisplayName("AC-011.5 refuses ciphertext copied to another Workspace")
-    void bindsCiphertextToTheWorkspace() {
-        String encrypted = cipher.encrypt(WORKSPACE, TOKEN);
-
-        assertThatThrownBy(() -> cipher.decrypt(new UUID(119, 2), encrypted))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Workspace token decryption failed")
-                .hasNoCause();
-    }
-
-    @ParameterizedTest(name = "AC-011.5 rejects tampering at byte {0}")
-    @ValueSource(ints = {0, 12, -1})
-    @DisplayName("AC-011.5 authenticates the nonce ciphertext and tag")
-    void rejectsTampering(int position) {
-        byte[] packed =
-                Base64.getDecoder().decode(cipher.encrypt(WORKSPACE, TOKEN).substring(3));
-        packed[position < 0 ? packed.length - 1 : position] ^= 1;
-        String tampered = "v1:" + Base64.getEncoder().encodeToString(packed);
-
-        assertThatThrownBy(() -> cipher.decrypt(WORKSPACE, tampered))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Workspace token decryption failed")
-                .hasNoCause();
-    }
-
-    @Test
-    @DisplayName("AC-011.5 refuses a value encrypted under a different key")
-    void rejectsTheWrongKey() {
+    static Stream<ThrowingCallable> unauthenticatedDecrypts() {
+        String encrypted = CIPHER.encrypt(WORKSPACE, TOKEN);
         byte[] otherKey = new byte[32];
         Arrays.fill(otherKey, (byte) 1);
         TokenCipher other = cipher(Base64.getEncoder().encodeToString(otherKey));
-        String encrypted = cipher.encrypt(WORKSPACE, TOKEN);
+        return Stream.of(
+                () -> CIPHER.decrypt(new UUID(119, 2), encrypted),
+                () -> CIPHER.decrypt(WORKSPACE, flipByte(encrypted, 0)),
+                () -> CIPHER.decrypt(WORKSPACE, flipByte(encrypted, 12)),
+                () -> CIPHER.decrypt(WORKSPACE, flipByte(encrypted, -1)),
+                () -> other.decrypt(WORKSPACE, encrypted));
+    }
 
-        assertThatThrownBy(() -> other.decrypt(WORKSPACE, encrypted))
+    private static String flipByte(String encrypted, int position) {
+        byte[] packed = Base64.getDecoder().decode(encrypted.substring(3));
+        packed[position < 0 ? packed.length - 1 : position] ^= 1;
+        return "v1:" + Base64.getEncoder().encodeToString(packed);
+    }
+
+    @ParameterizedTest(name = "AC-011.5 rejects unauthenticated decrypt case {index}")
+    @MethodSource("unauthenticatedDecrypts")
+    @DisplayName("AC-011.5 authenticates the Workspace, nonce, ciphertext, tag and key")
+    void rejectsUnauthenticatedCiphertext(ThrowingCallable decrypt) {
+        assertThatThrownBy(decrypt)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Workspace token decryption failed")
                 .hasNoCause();
@@ -137,7 +126,7 @@ class TokenCipherTest {
                 .withUserConfiguration(TokenCipher.class)
                 .run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(TokenCipher.class);
-                    assertThat(context.getBean(TokenCipher.class).decrypt(WORKSPACE, cipher.encrypt(WORKSPACE, TOKEN)))
+                    assertThat(context.getBean(TokenCipher.class).decrypt(WORKSPACE, CIPHER.encrypt(WORKSPACE, TOKEN)))
                             .isEqualTo(TOKEN);
                 });
     }
@@ -176,7 +165,7 @@ class TokenCipherTest {
     @MethodSource("invalidCiphertexts")
     @DisplayName("AC-011.7 decryption diagnostics never expose ciphertext or decoder causes")
     void sanitizesDecryptionFailures(String invalid, CapturedOutput output) {
-        assertThatThrownBy(() -> cipher.decrypt(WORKSPACE, invalid))
+        assertThatThrownBy(() -> CIPHER.decrypt(WORKSPACE, invalid))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Workspace token decryption failed")
                 .hasNoCause();
@@ -197,14 +186,15 @@ class TokenCipherTest {
                 "v1:" + Base64.getEncoder().encodeToString(new byte[28]));
     }
 
-    @Test
+    static Stream<Arguments> invalidEncryptionInputs() {
+        return Stream.of(Arguments.of(null, TOKEN), Arguments.of(WORKSPACE, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidEncryptionInputs")
     @DisplayName("AC-011.7 encryption failures never expose the input token")
-    void sanitizesEncryptionFailures(CapturedOutput output) {
-        assertThatThrownBy(() -> cipher.encrypt(null, TOKEN))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Workspace token encryption failed")
-                .hasNoCause();
-        assertThatThrownBy(() -> cipher.encrypt(WORKSPACE, null))
+    void sanitizesEncryptionFailures(UUID workspaceId, String token, CapturedOutput output) {
+        assertThatThrownBy(() -> CIPHER.encrypt(workspaceId, token))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Workspace token encryption failed")
                 .hasNoCause();
@@ -214,12 +204,12 @@ class TokenCipherTest {
     @Test
     @DisplayName("AC-014.6 cipher diagnostics and the Workspace entity hold no token (KAN-349)")
     void hidesSecretsInDiagnosticsAndJson() throws Exception {
-        String encrypted = cipher.encrypt(WORKSPACE, TOKEN);
+        String encrypted = CIPHER.encrypt(WORKSPACE, TOKEN);
         WorkspaceInfo workspace = new WorkspaceInfo(
                 WORKSPACE, "Fake company", "https://fake.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421");
 
         assertThat(workspace.toString()).doesNotContain(TOKEN, encrypted, KEY);
-        assertThat(cipher.toString()).doesNotContain(TOKEN, encrypted, KEY);
+        assertThat(CIPHER.toString()).doesNotContain(TOKEN, encrypted, KEY);
         assertThat(new ObjectMapper().writeValueAsString(workspace))
                 .doesNotContain(TOKEN, encrypted, "serviceAccountApiToken", "serviceAccountEmail");
     }
