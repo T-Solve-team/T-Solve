@@ -190,9 +190,7 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
         okText="Withdraw"
         isConfirming={withdraw.isPending}
         onConfirm={runWithdraw}
-        onCancel={() => {
-          if (!submitting.current) setOpenDialog(null);
-        }}
+        onCancel={() => setOpenDialog(null)}
       />
     </Flex>
   );

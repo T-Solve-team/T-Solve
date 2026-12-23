@@ -63,9 +63,7 @@ export function RejectTicketModal({
       isSubmitting={reject.isPending}
       isOkDisabled={isDisabled}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose}
     >
       <Flex vertical gap="middle">
         <Alert type="warning" showIcon title={msg('MSG15', { count: ticketIds.length })} />
