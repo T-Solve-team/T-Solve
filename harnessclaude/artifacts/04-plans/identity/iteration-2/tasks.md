@@ -174,3 +174,18 @@ a hand-over assigns the default or recommended Resolver in Jira (tracker AC-021.
 - Test: `JiraAccountLinkLookupImplTest`, `JiraAccountLinkRepositoryIT`, `ResolverJiraAccountsAdapterTest`, `IssueAssistContextIT`
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Task 66: My Solutions leaves My Profile (KAN-335)
+
+**Story:** STORY-003
+**Feature:** my-solutions-link
+**Acceptance criteria:** AC-003.25, AC-003.7, AC-003.10, AC-003.14 (reworded)
+**Description:** The Solutions screen with the Mine filter replaces My Solutions (search Purpose 8; user decision and UX review
+23/12). Remove the hidden section, its hooks and mocks, `GET /me/solutions`, `GET /me/solutions/summary` and the
+`WrittenTicketLookup` port with its DTOs; add the link "My Solutions" to the Account card. Replaces Tasks 17–19c (My
+Solutions parts), 20 and 21; the features `my-solutions-*` in progress.json are history only.
+**Files:** `frontend/src/features/my-profile/**`, `frontend/openapi/tsolve-api.yaml`, `backend/src/main/java/vn/tsolve/{identity,common/session}/**` and their tests
+**Dependencies:** none
+**Estimated size:** small
