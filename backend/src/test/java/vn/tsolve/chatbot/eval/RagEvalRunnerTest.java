@@ -1,9 +1,12 @@
 package vn.tsolve.chatbot.eval;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -57,20 +60,25 @@ class RagEvalRunnerTest {
 
     /** A failure that happens while the runner is working; the log names the operator-facing reason only. */
     enum Failure {
-        UNKNOWN_USER("user is unknown or inactive", true),
-        UNKNOWN_WORKSPACE("Workspace is unknown", true),
-        UNEXPECTED_ERROR("unexpected evaluation error", true),
-        EMBEDDING("line 1: embedding failed", false),
-        TICKET_SEARCH("line 1: source retrieval failed", false),
-        WIKI_SEARCH("line 1: source retrieval failed", false),
-        UNWRITABLE_REPORT("could not write the report", false);
+        UNKNOWN_USER("user is unknown or inactive", false, true, 0),
+        UNKNOWN_WORKSPACE("Workspace is unknown", true, true, 0),
+        UNEXPECTED_ERROR("unexpected evaluation error", true, true, 0),
+        EMBEDDING("line 1: embedding failed", false, false, 1),
+        SECOND_LINE_EMBEDDING("line 3: embedding failed", false, false, 2),
+        TICKET_SEARCH("line 1: source retrieval failed", false, false, 1),
+        WIKI_SEARCH("line 1: source retrieval failed", false, false, 1),
+        UNWRITABLE_REPORT("could not write the report", false, false, 1);
 
         final String message;
+        final boolean beforeAccounts;
         final boolean beforeAi;
+        final int embedCalls;
 
-        Failure(String message, boolean beforeAi) {
+        Failure(String message, boolean beforeAccounts, boolean beforeAi, int embedCalls) {
             this.message = message;
+            this.beforeAccounts = beforeAccounts;
             this.beforeAi = beforeAi;
+            this.embedCalls = embedCalls;
         }
     }
 
@@ -131,8 +139,13 @@ class RagEvalRunnerTest {
             assertThat(event.getThrowableProxy()).isNull();
         });
         verifyNoInteractions(llm);
+        if (failure.beforeAccounts) {
+            verifyNoInteractions(accounts);
+        }
         if (failure.beforeAi) {
             verifyNoInteractions(embeddings, solutions, wiki);
+        } else {
+            verify(embeddings, times(failure.embedCalls)).embed(any());
         }
     }
 
@@ -266,7 +279,7 @@ class RagEvalRunnerTest {
                 .containsEntry("tsolve.ticket.preview-cleanup.enabled", false);
     }
 
-    private void arrange(Failure failure, MockEnvironment settings) {
+    private void arrange(Failure failure, MockEnvironment settings) throws Exception {
         switch (failure) {
             case UNKNOWN_USER -> bindWorkspace(Optional.empty());
             case UNKNOWN_WORKSPACE ->
@@ -278,6 +291,12 @@ class RagEvalRunnerTest {
             case EMBEDDING -> {
                 bindWorkspace(Optional.of(USER));
                 when(embeddings.embed(List.of(QUESTION.trim()))).thenThrow(new IllegalStateException("private text"));
+            }
+            case SECOND_LINE_EMBEDDING -> {
+                String twoLines = Files.readString(goldPath()) + "\n" + goldLine("Second?", TICKET_ID, "TICKET");
+                Files.writeString(goldPath(), twoLines);
+                bindEmbedding();
+                when(embeddings.embed(List.of("Second?"))).thenThrow(new IllegalStateException("private text"));
             }
             case TICKET_SEARCH -> {
                 bindEmbedding();
@@ -308,9 +327,11 @@ class RagEvalRunnerTest {
     }
 
     private void writeGold(UUID id, String kind) throws Exception {
-        Files.writeString(goldPath(), """
-                {"question":"%s","expected":[{"kind":"%s","id":"%s"}]}
-                """.formatted(QUESTION, kind, id));
+        Files.writeString(goldPath(), goldLine(QUESTION, id, kind));
+    }
+
+    private static String goldLine(String question, UUID id, String kind) {
+        return "{\"question\":\"%s\",\"expected\":[{\"kind\":\"%s\",\"id\":\"%s\"}]}\n".formatted(question, kind, id);
     }
 
     private Path goldPath() {

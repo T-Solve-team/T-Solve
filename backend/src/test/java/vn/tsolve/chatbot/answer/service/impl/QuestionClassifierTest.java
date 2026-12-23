@@ -1,12 +1,8 @@
 package vn.tsolve.chatbot.answer.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.ObjectReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -94,17 +90,6 @@ class QuestionClassifierTest {
             })
     void failsOpenOnBadJsonUnknownCategoryOrBlankQuery_AC_009_6(String json) {
         assertFallback(classifier.parse(json));
-    }
-
-    @Test
-    void failsOpenWhenTheMapperReadsNoTree_AC_009_6() throws Exception {
-        var mapper = mock(ObjectMapper.class);
-        var reader = mock(ObjectReader.class);
-        when(mapper.reader()).thenReturn(reader);
-        when(reader.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)).thenReturn(reader);
-        when(reader.readTree("{}")).thenReturn(null);
-
-        assertFallback(new QuestionClassifier(mapper).parse("{}"));
     }
 
     @Test

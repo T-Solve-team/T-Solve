@@ -40,11 +40,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -137,9 +139,29 @@ class ChatbotAnswerServiceImplTest {
         }
     }
 
-    enum StalledCall {
-        EMBEDDING,
-        CHAT
+    enum AskTimeoutCase {
+        STALLED_EMBEDDING(Duration.ofMillis(500), 0),
+        STALLED_CHAT(Duration.ofMillis(500), 1),
+        COMBINED_STEPS(Duration.ofSeconds(1), 1);
+
+        final Duration timeout;
+        final int chatCalls;
+
+        AskTimeoutCase(Duration timeout, int chatCalls) {
+            this.timeout = timeout;
+            this.chatCalls = chatCalls;
+        }
+    }
+
+    enum SlowPersistence {
+        SAVE(0),
+        FLUSH(1);
+
+        final int flushCalls;
+
+        SlowPersistence(int flushCalls) {
+            this.flushCalls = flushCalls;
+        }
     }
 
     enum InactiveProjectCase {
@@ -758,49 +780,85 @@ class ChatbotAnswerServiceImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(StalledCall.class)
-    void timesOutStalledAiCalls_AC_005_7(StalledCall stalledCall) {
-        service = service(Duration.ofMillis(50), 5);
+    @EnumSource(AskTimeoutCase.class)
+    @Timeout(10)
+    void timesOutWhenAskDeadlineExpires_AC_005_7(AskTimeoutCase scenario) {
+        service = service(scenario.timeout, 5);
         CountDownLatch stalled = new CountDownLatch(1);
-        if (stalledCall == StalledCall.EMBEDDING) {
-            when(embeddings.embed(any())).thenAnswer(invocation -> {
-                stalled.await();
-                return List.of(vector);
-            });
-        } else {
-            withSolution();
-            when(llm.chat(any(), isNull())).thenAnswer(invocation -> {
-                stalled.await();
-                return "Late [1]";
-            });
+        AtomicBoolean entered = new AtomicBoolean();
+        switch (scenario) {
+            case STALLED_EMBEDDING ->
+                when(embeddings.embed(any())).thenAnswer(invocation -> {
+                    entered.set(true);
+                    stalled.await();
+                    return List.of(vector);
+                });
+            case STALLED_CHAT -> {
+                withSolution();
+                when(llm.chat(any(), isNull())).thenAnswer(invocation -> {
+                    entered.set(true);
+                    stalled.await();
+                    return "Late [1]";
+                });
+            }
+            case COMBINED_STEPS -> {
+                withSolution();
+                when(embeddings.embed(any())).thenAnswer(invocation -> {
+                    Thread.sleep(600);
+                    return List.of(vector);
+                });
+                when(llm.chat(any(), isNull())).thenAnswer(invocation -> {
+                    entered.set(true);
+                    Thread.sleep(600);
+                    return "Late [1]";
+                });
+            }
         }
 
         try {
             assertThatThrownBy(() -> service.ask(USER, newAsk()))
-                    .isInstanceOf(AiUnavailableException.class)
+                    .isInstanceOfSatisfying(
+                            AiUnavailableException.class,
+                            error -> assertThat(error.getStatus().value()).isEqualTo(503))
                     .hasMessage("MSG06")
                     .hasNoCause();
-            verifyNoInteractions(answers);
+            assertThat(entered.get()).isTrue();
+            verify(embeddings).embed(any());
+            verify(llm, times(scenario.chatCalls)).chat(any(), isNull());
+            verifyNoInteractions(answers, conversations, events);
         } finally {
             stalled.countDown();
         }
     }
 
-    @Test
-    void rollsBackTransactionWhenAskDeadlineExpires_BUG_165() {
-        service = service(Duration.ofNanos(1), 5);
-        when(transactions.getTransaction(any())).thenAnswer(invocation -> {
-            long start = System.nanoTime();
-            while (System.nanoTime() == start) {
-                Thread.onSpinWait();
-            }
-            return new SimpleTransactionStatus();
-        });
+    @ParameterizedTest
+    @EnumSource(SlowPersistence.class)
+    void timesOutAndRollsBackSlowPersistence_BUG_165(SlowPersistence slowStep) {
+        service = service(Duration.ofMillis(500), 5);
+        if (slowStep == SlowPersistence.SAVE) {
+            doAnswer(invocation -> {
+                        Thread.sleep(600);
+                        ChatbotAnswer answer = invocation.getArgument(0);
+                        ReflectionTestUtils.setField(answer, "id", ANSWER_ID);
+                        return answer;
+                    })
+                    .when(answers)
+                    .save(any());
+        } else {
+            doAnswer(invocation -> {
+                        Thread.sleep(600);
+                        return null;
+                    })
+                    .when(answers)
+                    .flush();
+        }
 
         assertThatThrownBy(() -> service.ask(USER, new ChatbotAskRequest("hi", null)))
                 .isInstanceOf(AiUnavailableException.class)
                 .hasMessage("MSG06")
                 .hasNoCause();
+        verify(answers).save(any());
+        verify(answers, times(slowStep.flushCalls)).flush();
         verify(transactions).rollback(any());
         verify(transactions, never()).commit(any());
     }
@@ -975,6 +1033,11 @@ class ChatbotAnswerServiceImplTest {
         assertThatThrownBy(() -> service.rateForProject(projectId, answerId, rating))
                 .isInstanceOf(ChatbotAnswerNotFoundException.class)
                 .hasMessage("MSG04");
+        if (projectId == null || answerId == null || rating == null) {
+            verifyNoInteractions(answers);
+        } else {
+            verify(answers).updateProjectRating(answerId, projectId, rating, NOW);
+        }
         verifyNoInteractions(events);
     }
 

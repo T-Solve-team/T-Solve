@@ -347,25 +347,25 @@ class ChatbotIssueServiceImplTest {
 
     static Stream<Arguments> rejectedAnswerCases() {
         String validId = ANSWER_ID.toString();
-        String otherId = "70000000-0000-0000-0000-000000000099";
+        UUID otherId = UUID.fromString("70000000-0000-0000-0000-000000000099");
         return Stream.of(
-                Arguments.of(Operation.DRAFT, "not-a-uuid", null),
-                Arguments.of(Operation.DRAFT, validId, null),
-                Arguments.of(Operation.DRAFT, validId, "GREETING"),
-                Arguments.of(Operation.DRAFT, validId, "OFF_TOPIC"),
-                Arguments.of(Operation.DRAFT, validId, "INJECTION"),
-                Arguments.of(Operation.CREATE, "not-a-uuid", null),
-                Arguments.of(Operation.CREATE, otherId, null),
-                Arguments.of(Operation.CREATE, validId, null),
-                Arguments.of(Operation.CREATE, validId, "GREETING"),
-                Arguments.of(Operation.CREATE, validId, "OFF_TOPIC"),
-                Arguments.of(Operation.CREATE, validId, "INJECTION"));
+                Arguments.of(Operation.DRAFT, "not-a-uuid", null, null),
+                Arguments.of(Operation.DRAFT, validId, ANSWER_ID, null),
+                Arguments.of(Operation.DRAFT, validId, ANSWER_ID, "GREETING"),
+                Arguments.of(Operation.DRAFT, validId, ANSWER_ID, "OFF_TOPIC"),
+                Arguments.of(Operation.DRAFT, validId, ANSWER_ID, "INJECTION"),
+                Arguments.of(Operation.CREATE, "not-a-uuid", null, null),
+                Arguments.of(Operation.CREATE, otherId.toString(), otherId, null),
+                Arguments.of(Operation.CREATE, validId, ANSWER_ID, null),
+                Arguments.of(Operation.CREATE, validId, ANSWER_ID, "GREETING"),
+                Arguments.of(Operation.CREATE, validId, ANSWER_ID, "OFF_TOPIC"),
+                Arguments.of(Operation.CREATE, validId, ANSWER_ID, "INJECTION"));
     }
 
     @ParameterizedTest
     @MethodSource("rejectedAnswerCases")
     void rejectsMalformedUnknownOrUnsearchedAnswer_AC_010_1_AC_010_8_AC_011_9_BUG_327(
-            Operation operation, String answerId, String storedOutcome) {
+            Operation operation, String answerId, UUID queriedId, String storedOutcome) {
         Optional<ChatbotAnswer> found = storedOutcome == null ? Optional.empty() : Optional.of(answer(storedOutcome));
         when(answers.findByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(found);
         when(answers.findForUpdateByIdAndUserId(ANSWER_ID, USER.id())).thenReturn(found);
@@ -379,6 +379,15 @@ class ChatbotIssueServiceImplTest {
                 })
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("MSG04");
+        if (queriedId == null) {
+            verifyNoInteractions(answers);
+        } else if (operation == Operation.DRAFT) {
+            verify(answers).findByIdAndUserId(queriedId, USER.id());
+            verifyNoMoreInteractions(answers);
+        } else {
+            verify(answers).findForUpdateByIdAndUserId(queriedId, USER.id());
+            verifyNoMoreInteractions(answers);
+        }
         verifyNoInteractions(targets, accounts, llm, creator, conversations);
         assertThat(createAnswer.getJiraIssueKey()).isNull();
     }
