@@ -61,9 +61,7 @@ export function RequestChangesModal({
       isSubmitting={requestChanges.isPending}
       isOkDisabled={isDisabled}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose}
     >
       <FormField<RequestChangesFormValues>
         name="comment"
