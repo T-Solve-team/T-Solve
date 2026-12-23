@@ -375,7 +375,7 @@ fi
 if OUT="$(compose_of "$WORK/staging.env" --profile ops -f "$STAGING_COMPOSE" config 2>"$WORK/err")"; then
   GOT="$(secret_of "$OUT" keycloak)"
   [[ "$GOT" == "$SECRET" ]] || DETAIL+=" [keycloak GRAFANA_OIDC_CLIENT_SECRET: expected the secret, got '$GOT']"
-  for service in backend worker; do
+  for service in backend worker console; do
     GOT="$(secret_of "$OUT" $service)"
     [[ -z "$GOT" ]] || DETAIL+=" [$service: GRAFANA_OIDC_CLIENT_SECRET is not set to \"\"]"
   done

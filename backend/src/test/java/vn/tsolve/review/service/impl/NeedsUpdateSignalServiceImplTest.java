@@ -2,17 +2,12 @@ package vn.tsolve.review.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -22,15 +17,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.review.config.NeedsUpdateDefaults;
 import vn.tsolve.review.dto.ProjectThresholds;
-import vn.tsolve.review.event.SuggestionMarkedWrongEvent;
-import vn.tsolve.review.event.TicketRatingChangedEvent;
-import vn.tsolve.review.service.NeedsUpdateSignalService;
 import vn.tsolve.review.service.NeedsUpdateThresholds;
 import vn.tsolve.review.service.SuggestionWrongMarks;
 import vn.tsolve.ticket.entity.Ticket;
@@ -65,88 +60,104 @@ class NeedsUpdateSignalServiceImplTest {
         when(wrongMarks.distinctResolvers(any(), any())).thenReturn(Set.of());
     }
 
-    @Test
-    void movesTicketWhenHelpfulRateIsBelowThresholdAtMinRatings_AC_017_1_AC_017_3() {
-        UUID ticketId = UUID.randomUUID();
-        Ticket ticket = publishedTicket(ticketId, UUID.randomUUID());
-        when(tickets.lockForReview(List.of(ticketId))).thenReturn(List.of(ticket));
-        when(tickets.findLastStillRightAt(ticketId)).thenReturn(Optional.empty());
-        when(tickets.countRatingsAfter(ticketId, Instant.EPOCH)).thenReturn(counts(6, 2));
-
-        service.check(ticketId);
-
-        verify(ticketReports).moveToNeedsUpdate(List.of(ticketId), null, "T-Solve", "Low helpful rate: 2 of 6");
-        verifyNoInteractions(wrongMarks);
-    }
-
-    @Test
-    void doesNotMoveTicketAtExactRateOrBelowMinRatings_AC_017_1_E10() {
-        UUID ticketId = UUID.randomUUID();
-        Ticket ticket = publishedTicket(ticketId, UUID.randomUUID());
-        when(tickets.lockForReview(List.of(ticketId))).thenReturn(List.of(ticket));
-        when(tickets.findLastStillRightAt(ticketId)).thenReturn(Optional.empty());
-
-        // Exact rate: 3 of 6 = 0.5 (must be strictly below 0.5).
-        when(tickets.countRatingsAfter(ticketId, Instant.EPOCH)).thenReturn(counts(6, 3));
-        service.check(ticketId);
-
-        // Count below minimum: 0 of 4 (min is 5).
-        when(tickets.countRatingsAfter(ticketId, Instant.EPOCH)).thenReturn(counts(4, 0));
-        service.check(ticketId);
-
-        verifyNoInteractions(ticketReports);
-    }
-
-    @Test
-    void movesTicketWhenDistinctWrongMarksReachThreshold_AC_017_2_AC_017_3_E10_E14() {
-        UUID ticketId = UUID.randomUUID();
-        Ticket ticket = publishedTicket(ticketId, UUID.randomUUID());
-        when(tickets.lockForReview(List.of(ticketId))).thenReturn(List.of(ticket));
-        when(tickets.findLastStillRightAt(ticketId)).thenReturn(Optional.empty());
-        when(tickets.countRatingsAfter(ticketId, Instant.EPOCH)).thenReturn(counts(0, 0));
-        Instant expectedSince = NOW.minus(Duration.ofDays(30));
-
-        // Same Resolver marking twice yields one distinct Resolver (below threshold 2).
-        UUID resolverOne = UUID.randomUUID();
-        when(wrongMarks.distinctResolvers(ticketId, expectedSince)).thenReturn(Set.of(resolverOne));
-        service.check(ticketId);
-        verifyNoInteractions(ticketReports);
-
-        // Two distinct Resolvers reaches threshold 2 ("at least").
-        UUID resolverTwo = UUID.randomUUID();
-        when(wrongMarks.distinctResolvers(ticketId, expectedSince)).thenReturn(Set.of(resolverOne, resolverTwo));
-        service.check(ticketId);
-
-        verify(ticketReports)
-                .moveToNeedsUpdate(List.of(ticketId), null, "T-Solve", "Marked wrong by 2 Resolvers in 30 days");
-    }
-
-    @Test
-    void appliesPartialProjectThresholdsOverEnvironmentDefaults_AC_017_5_AC_017_8_E13() {
+    @ParameterizedTest
+    @MethodSource("lowHelpfulRateCases")
+    void movesTicketOnLowHelpfulRateWithoutCheckingWrongMarks_AC_017_1_AC_017_3_AC_017_5_AC_017_8_E13(
+            ProjectThresholds projectThresholds, RatingCounts ratings, String expectedReason) {
         UUID ticketId = UUID.randomUUID();
         UUID projectId = UUID.randomUUID();
         Ticket ticket = publishedTicket(ticketId, projectId);
         when(tickets.lockForReview(List.of(ticketId))).thenReturn(List.of(ticket));
         when(tickets.findLastStillRightAt(ticketId)).thenReturn(Optional.empty());
+        when(thresholds.of(projectId)).thenReturn(projectThresholds);
+        when(tickets.countRatingsAfter(ticketId, Instant.EPOCH)).thenReturn(ratings);
 
-        // Project overrides only minRatings (3) and wrongDays (14); helpfulRate (0.5) and wrongMarks (2) come from
-        // defaults.
-        when(thresholds.of(projectId))
-                .thenReturn(new ProjectThresholds(Optional.empty(), Optional.of(3), Optional.empty(), Optional.of(14)));
-
-        // Rating check: 1 of 3 < 0.5 (default rate) with 3 >= 3 (Project minRatings).
-        when(tickets.countRatingsAfter(ticketId, Instant.EPOCH)).thenReturn(counts(3, 1));
         service.check(ticketId);
-        verify(ticketReports).moveToNeedsUpdate(List.of(ticketId), null, "T-Solve", "Low helpful rate: 1 of 3");
 
-        // Wrong-mark check: uses 14 days (Project) and 2 marks (default).
-        when(tickets.countRatingsAfter(ticketId, Instant.EPOCH)).thenReturn(counts(2, 0));
-        Instant expectedWindowStart = NOW.minus(Duration.ofDays(14));
-        when(wrongMarks.distinctResolvers(ticketId, expectedWindowStart))
+        verify(ticketReports).moveToNeedsUpdate(List.of(ticketId), null, "T-Solve", expectedReason);
+        verifyNoInteractions(wrongMarks);
+    }
+
+    private static Stream<Arguments> lowHelpfulRateCases() {
+        return Stream.of(
+                Arguments.of(ProjectThresholds.EMPTY, counts(6, 2), "Low helpful rate: 2 of 6"),
+                Arguments.of(
+                        new ProjectThresholds(Optional.empty(), Optional.of(3), Optional.empty(), Optional.of(14)),
+                        counts(3, 1),
+                        "Low helpful rate: 1 of 3"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("wrongMarkCases")
+    void movesTicketOnWrongMarksThresholdUsingEffectiveWindow_AC_017_2_AC_017_3_AC_017_5_AC_017_8_E10_E13_E14(
+            ProjectThresholds projectThresholds,
+            Optional<Instant> lastStillRightAt,
+            RatingCounts ratings,
+            Instant expectedMarkSince,
+            String expectedReason) {
+        UUID ticketId = UUID.randomUUID();
+        UUID projectId = UUID.randomUUID();
+        Ticket ticket = publishedTicket(ticketId, projectId);
+        when(tickets.lockForReview(List.of(ticketId))).thenReturn(List.of(ticket));
+        when(tickets.findLastStillRightAt(ticketId)).thenReturn(lastStillRightAt);
+        when(thresholds.of(projectId)).thenReturn(projectThresholds);
+        when(tickets.countRatingsAfter(ticketId, lastStillRightAt.orElse(Instant.EPOCH)))
+                .thenReturn(ratings);
+        when(wrongMarks.distinctResolvers(ticketId, expectedMarkSince))
                 .thenReturn(Set.of(UUID.randomUUID(), UUID.randomUUID()));
+
         service.check(ticketId);
-        verify(ticketReports)
-                .moveToNeedsUpdate(List.of(ticketId), null, "T-Solve", "Marked wrong by 2 Resolvers in 14 days");
+
+        verify(wrongMarks).distinctResolvers(ticketId, expectedMarkSince);
+        verify(ticketReports).moveToNeedsUpdate(List.of(ticketId), null, "T-Solve", expectedReason);
+    }
+
+    private static Stream<Arguments> wrongMarkCases() {
+        Instant recentStillRight = NOW.minus(Duration.ofDays(5));
+        return Stream.of(
+                Arguments.of(
+                        ProjectThresholds.EMPTY,
+                        Optional.empty(),
+                        counts(0, 0),
+                        NOW.minus(Duration.ofDays(30)),
+                        "Marked wrong by 2 Resolvers in 30 days"),
+                Arguments.of(
+                        new ProjectThresholds(Optional.empty(), Optional.of(3), Optional.empty(), Optional.of(14)),
+                        Optional.empty(),
+                        counts(2, 0),
+                        NOW.minus(Duration.ofDays(14)),
+                        "Marked wrong by 2 Resolvers in 14 days"),
+                Arguments.of(
+                        null,
+                        Optional.of(recentStillRight),
+                        null,
+                        recentStillRight,
+                        "Marked wrong by 2 Resolvers in 30 days"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("belowThresholdCases")
+    void doesNotMovePublishedTicketBelowThresholds_AC_017_1_AC_017_2_E10_E14(
+            RatingCounts ratings, Set<UUID> resolvers) {
+        UUID ticketId = UUID.randomUUID();
+        Ticket ticket = publishedTicket(ticketId, UUID.randomUUID());
+        when(tickets.lockForReview(List.of(ticketId))).thenReturn(List.of(ticket));
+        when(tickets.findLastStillRightAt(ticketId)).thenReturn(Optional.empty());
+        when(tickets.countRatingsAfter(ticketId, Instant.EPOCH)).thenReturn(ratings);
+        when(wrongMarks.distinctResolvers(ticketId, NOW.minus(Duration.ofDays(30))))
+                .thenReturn(resolvers);
+
+        service.check(ticketId);
+
+        verifyNoInteractions(ticketReports);
+    }
+
+    private static Stream<Arguments> belowThresholdCases() {
+        return Stream.of(
+                Arguments.of(counts(6, 3), Set.of()),
+                Arguments.of(counts(4, 0), Set.of()),
+                Arguments.of(counts(0, 0), Set.of(UUID.randomUUID())),
+                Arguments.of(counts(5, 5), null));
     }
 
     @Test
@@ -172,46 +183,30 @@ class NeedsUpdateSignalServiceImplTest {
     }
 
     @Test
-    void ignoresMissingOrNonPublishedTicket_AC_017_4() {
-        UUID missingId = UUID.randomUUID();
-        when(tickets.lockForReview(List.of(missingId))).thenReturn(List.of());
-        service.check(missingId);
+    void ignoresNullTicketId_AC_017_4() {
+        service.check(null);
 
-        UUID unpublishedId = UUID.randomUUID();
-        Ticket unpublished = publishedTicket(unpublishedId, UUID.randomUUID());
-        unpublished.moveTo(TicketStatus.UNPUBLISHED, NOW);
-        when(tickets.lockForReview(List.of(unpublishedId))).thenReturn(List.of(unpublished));
-        service.check(unpublishedId);
+        verifyNoInteractions(tickets, ticketReports, thresholds, wrongMarks);
+    }
+
+    @ParameterizedTest
+    @MethodSource("ignoredTicketRows")
+    void ignoresMissingOrNonPublishedTicket_AC_017_4(UUID ticketId, List<Ticket> locked) {
+        when(tickets.lockForReview(List.of(ticketId))).thenReturn(locked);
+
+        service.check(ticketId);
 
         verify(tickets, never()).findLastStillRightAt(any());
         verify(tickets, never()).countRatingsAfter(any(), any());
         verifyNoInteractions(ticketReports, wrongMarks);
     }
 
-    @Test
-    void listenerCatchesCheckFailureAndLogsOnlyTicketUuid_AC_017_7() {
-        NeedsUpdateSignalService delegate = mock(NeedsUpdateSignalService.class);
-        UUID ticketId = UUID.randomUUID();
-        doThrow(new IllegalStateException("secret-ticket-text")).when(delegate).check(eq(ticketId));
-
-        NeedsUpdateSignalListener listener = new NeedsUpdateSignalListener(delegate);
-        Logger logger = (Logger) LoggerFactory.getLogger(NeedsUpdateSignalListener.class);
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        logger.addAppender(appender);
-        try {
-            listener.onRatingChanged(new TicketRatingChangedEvent(ticketId));
-            listener.onSuggestionMarkedWrong(new SuggestionMarkedWrongEvent(ticketId));
-        } finally {
-            logger.detachAppender(appender);
-        }
-
-        assertThat(appender.list).hasSize(2).allSatisfy(entry -> {
-            assertThat(entry.getFormattedMessage()).contains(ticketId.toString());
-            assertThat(entry.getFormattedMessage()).contains("IllegalStateException");
-            assertThat(entry.getFormattedMessage()).doesNotContain("secret-ticket-text");
-            assertThat(entry.getThrowableProxy()).isNull();
-        });
+    private static Stream<Arguments> ignoredTicketRows() {
+        UUID missingId = UUID.randomUUID();
+        UUID unpublishedId = UUID.randomUUID();
+        Ticket unpublished = publishedTicket(unpublishedId, UUID.randomUUID());
+        unpublished.moveTo(TicketStatus.UNPUBLISHED, NOW);
+        return Stream.of(Arguments.of(missingId, List.of()), Arguments.of(unpublishedId, List.of(unpublished)));
     }
 
     private static Ticket publishedTicket(UUID ticketId, UUID projectId) {

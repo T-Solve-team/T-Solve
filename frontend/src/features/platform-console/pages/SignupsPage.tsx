@@ -12,14 +12,14 @@ import {
   type SignupReview,
 } from '@/shared/api';
 import { formatDateTime, PAGE_SIZE } from '@/shared/lib';
-import { showMessage } from '@/shared/messages';
+import { isMsgCode, msg, showMessage } from '@/shared/messages';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { RejectSignupDialog } from '../components/RejectSignupDialog';
 import { conflictText, prefilledReason, REVIEW_TEXTS } from '../hooks/signup-review';
 
 type View = 'OPEN' | 'HISTORY';
 
-/** A message above the list after an approve, with Reject when the site name or domain was taken (AC-004.6). */
+/** A message above the list after an approve, with Reject when a field was refused (AC-004.6). */
 type Notice = { text: string; reject?: Offer };
 
 const SIGNUP: DataTableColumn<SignupReview> = {
@@ -114,13 +114,22 @@ export function SignupsPage() {
             showMessage('MSG06');
             void reload();
           } else if (error.status === 502) {
-            const taken = error.params.taken;
-            void showFailureAfterReload({
-              text: REVIEW_TEXTS.failed(String(error.params.step)),
-              reject: taken
-                ? { signup, reason: prefilledReason(signup, String(taken)) }
-                : undefined,
-            });
+            const { step, field, code, rule, taken } = error.params;
+            // A refused field would be refused again, so offer Reject, not "Try again" (AC-004.6).
+            void showFailureAfterReload(
+              field === undefined
+                ? { text: REVIEW_TEXTS.failed(String(step)) }
+                : {
+                    text:
+                      typeof code === 'string' && isMsgCode(code)
+                        ? msg(code)
+                        : String(rule ?? msg('MSG06')),
+                    reject: {
+                      signup,
+                      reason: prefilledReason(signup, taken === undefined ? taken : String(taken)),
+                    },
+                  },
+            );
           } else {
             showMessage(error.code, error.params);
           }

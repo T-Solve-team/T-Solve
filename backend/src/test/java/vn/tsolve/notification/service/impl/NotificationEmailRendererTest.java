@@ -4,14 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.notification.dto.NotificationEmailContent;
 import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationTargetType;
@@ -25,8 +30,7 @@ class NotificationEmailRendererTest {
     private static final Instant CREATED = Instant.parse("2026-11-14T18:42:00Z");
     private static final String TICKET = UUID.randomUUID().toString();
     private static final Pattern BUTTON = Pattern.compile("<a href=\"([^\"]*)\"[^>]*>([^<]*)</a>");
-    private static final EnumSet<NotificationType> REVIEW_TYPES =
-            EnumSet.of(NotificationType.SOLUTION_REJECTED, NotificationType.SOLUTION_CHANGES_REQUESTED);
+    private static final List<String> ALL_BUTTON_LABELS = List.of("Update in Jira", "Open in T-Solve", "Open in Jira");
 
     private final NotificationEmailRenderer renderer = new NotificationEmailRenderer();
 
@@ -145,40 +149,42 @@ class NotificationEmailRendererTest {
         }
     }
 
-    @Test
-    void AC_005_3_BUG_213_omitsProjectSeparatorWhenProjectNameIsBlank() {
-        for (String project : new String[] {null, "", " "}) {
-            var target = new NotificationTarget(
-                    NotificationTargetType.SOLUTION, TICKET, "Login fails", "ITS-1", "ITS-1", project);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void AC_005_3_BUG_213_omitsProjectSeparatorWhenProjectNameIsBlank(String project) {
+        var target = new NotificationTarget(
+                NotificationTargetType.SOLUTION, TICKET, "Login fails", "ITS-1", "ITS-1", project);
 
-            var email = render(NotificationType.SOLUTION_REJECTED, target, "Evidence", ORIGIN, JIRA);
+        var email = render(NotificationType.SOLUTION_REJECTED, target, "Evidence", ORIGIN, JIRA);
 
-            assertThat(email.bodyHtml()).contains(">ITS-1</div>").doesNotContain("ITS-1 ·");
-            assertThat(email.bodyText()).contains("\nITS-1\nLogin fails\n").doesNotContain("ITS-1 ·");
-        }
+        assertThat(email.bodyHtml()).contains(">ITS-1</div>").doesNotContain("ITS-1 ·");
+        assertThat(email.bodyText()).contains("\nITS-1\nLogin fails\n").doesNotContain("ITS-1 ·");
     }
 
     @ParameterizedTest
     @EnumSource(
             value = NotificationType.class,
             names = {"SOLUTION_REJECTED", "SOLUTION_CHANGES_REQUESTED"})
-    void AC_005_3_rendersBothReviewEmailButtonsInTheSharedLayout(NotificationType type) {
+    void AC_005_3_AC_005_10_rendersBothReviewEmailButtonsUsingJiraIssueKeyInSharedLayout(NotificationType type) {
         var email = render(type, solution("SRC-12", "JIRA-77"), "Add the log", ORIGIN, JIRA);
 
+        // The Jira button uses the Solution's jiraIssueKey, never the source ticket key.
         assertThat(buttons(email.bodyHtml()))
                 .containsExactly(
                         "Update in Jira -> " + JIRA + "/browse/JIRA-77",
                         "Open in T-Solve -> " + ORIGIN + "/tickets/" + TICKET);
+        assertThat(email.bodyHtml())
+                .contains("Hi Linh,", "SRC-12 · Ops", "Fix login", "Acme Corp")
+                .doesNotContain("<img", "SRC-12/", "/browse/SRC-12");
         assertThat(email.bodyText())
                 .contains(
                         type == NotificationType.SOLUTION_REJECTED ? "Rejection reason" : "Review comment",
                         "Add the log")
                 .containsSubsequence(
                         "Update in Jira: " + JIRA + "/browse/JIRA-77",
-                        "Open in T-Solve: " + ORIGIN + "/tickets/" + TICKET);
-        assertThat(email.bodyHtml())
-                .contains("Hi Linh,", "SRC-12 · Ops", "Fix login", "Acme Corp")
-                .doesNotContain("<img");
+                        "Open in T-Solve: " + ORIGIN + "/tickets/" + TICKET)
+                .doesNotContain("/browse/SRC-12");
     }
 
     @Test
@@ -215,65 +221,225 @@ class NotificationEmailRendererTest {
         assertThat(email.bodyText()).contains("line one", "line <script>alert(1)</script>");
     }
 
-    @Test
-    void AC_005_5_linksIssueEmailToWorkspaceIssueAssistDetail() {
-        var email = render(NotificationType.ISSUE_HANDED_OVER, issue(), null, ORIGIN, null);
+    @ParameterizedTest
+    @MethodSource("linkCases")
+    void AC_005_5_AC_005_9_AC_005_10_buildsOnlyValidButtonsForEachTargetAndOrigin(
+            NotificationType type,
+            NotificationTarget target,
+            String text,
+            String origin,
+            String jiraSite,
+            List<String> expectedButtons,
+            String expectedSubject) {
+        var email = render(type, target, text, origin, jiraSite);
 
-        assertThat(buttons(email.bodyHtml())).containsExactly("Open in T-Solve -> " + ORIGIN + "/issue-assist/OPS-251");
-        assertThat(email.bodyText()).contains("Open in T-Solve: " + ORIGIN + "/issue-assist/OPS-251");
-    }
-
-    @Test
-    void AC_005_5_omitsTsolveButtonWithoutOrigin() {
-        for (String origin : new String[] {null, "", "  "}) {
-            var email = render(NotificationType.ISSUE_HANDED_OVER, issue(), null, origin, JIRA);
-            assertThat(email.bodyHtml()).doesNotContain("Open in T-Solve");
-            assertThat(email.bodyText()).doesNotContain("Open in T-Solve");
-            assertThat(buttons(email.bodyHtml())).containsExactly("Open in Jira -> " + JIRA + "/browse/OPS-251");
+        assertThat(email.subject()).isEqualTo(expectedSubject);
+        assertThat(buttons(email.bodyHtml())).containsExactlyElementsOf(expectedButtons);
+        int cursor = -1;
+        for (String expected : expectedButtons) {
+            String plainLine = expected.replace(" -> ", ": ");
+            int next = email.bodyText().indexOf(plainLine, cursor + 1);
+            assertThat(next).as(plainLine).isGreaterThan(cursor);
+            cursor = next;
         }
-        var none = render(NotificationType.ISSUE_HANDED_OVER, issue(), null, null, null);
-        assertThat(buttons(none.bodyHtml())).isEmpty();
-
-        // The origin comes from TSOLVE_SITE_ORIGIN_TEMPLATE; unset or without {slug} gives none.
-        assertThat(NotificationEmailRenderer.siteOrigin("https://{slug}.tsolve.test", "acme"))
-                .isEqualTo("https://acme.tsolve.test");
-        assertThat(NotificationEmailRenderer.siteOrigin("http://{slug}.localhost:8080/", "acme"))
-                .isEqualTo("http://acme.localhost:8080");
-        assertThat(NotificationEmailRenderer.siteOrigin(null, "acme")).isNull();
-        assertThat(NotificationEmailRenderer.siteOrigin("", "acme")).isNull();
-        assertThat(NotificationEmailRenderer.siteOrigin("https://tsolve.test", "acme"))
-                .isNull();
-        assertThat(NotificationEmailRenderer.siteOrigin("https://{slug}.tsolve.test", " "))
-                .isNull();
-    }
-
-    @Test
-    void AC_005_9_linksIssueEmailToUsableHttpsJiraSiteInBothParts() {
-        var email = render(NotificationType.ISSUE_ACTION_FAILED, issue(), "Transition refused", ORIGIN, JIRA + "//");
-
-        assertThat(buttons(email.bodyHtml()))
-                .containsExactly(
-                        "Open in T-Solve -> " + ORIGIN + "/issue-assist/OPS-251",
-                        "Open in Jira -> " + JIRA + "/browse/OPS-251");
-        assertThat(email.bodyText())
-                .containsSubsequence(
-                        "Open in T-Solve: " + ORIGIN + "/issue-assist/OPS-251",
-                        "Open in Jira: " + JIRA + "/browse/OPS-251");
-    }
-
-    @Test
-    void AC_005_9_omitsOpenInJiraForMissingServiceAccountNonHttpsSiteOrBlankIssueKey() {
-        var blankKey = new NotificationTarget(NotificationTargetType.ISSUE, " ", "Deploy fails", null, null, null);
-        for (String site : new String[] {null, "", "http://jira.example.test", "ftp://jira.example.test", "https://"}) {
-            var email = render(NotificationType.ISSUE_HANDED_OVER, issue(), null, ORIGIN, site);
-            assertThat(email.bodyHtml()).doesNotContain("Open in Jira");
-            assertThat(email.bodyText()).doesNotContain("Open in Jira");
-            assertThat(buttons(email.bodyHtml()))
-                    .containsExactly("Open in T-Solve -> " + ORIGIN + "/issue-assist/OPS-251");
+        List<String> presentLabels = expectedButtons.stream()
+                .map(entry -> entry.substring(0, entry.indexOf(" -> ")))
+                .toList();
+        for (String label : ALL_BUTTON_LABELS) {
+            boolean expectedPresent = presentLabels.contains(label);
+            assertThat(email.bodyHtml().contains(label)).as("html " + label).isEqualTo(expectedPresent);
+            assertThat(email.bodyText().contains(label)).as("text " + label).isEqualTo(expectedPresent);
         }
-        var email = render(NotificationType.ISSUE_HANDED_OVER, blankKey, null, ORIGIN, JIRA);
-        assertThat(email.bodyHtml()).doesNotContain("Open in Jira", "/browse/");
-        assertThat(email.bodyText()).doesNotContain("Open in Jira", "/browse/");
+        boolean expectsBrowse = expectedButtons.stream().anyMatch(entry -> entry.contains("/browse/"));
+        assertThat(email.bodyHtml().contains("/browse/")).isEqualTo(expectsBrowse);
+        assertThat(email.bodyText().contains("/browse/")).isEqualTo(expectsBrowse);
+    }
+
+    private static Stream<Arguments> linkCases() {
+        var issueTsolve = "Open in T-Solve -> " + ORIGIN + "/issue-assist/OPS-251";
+        var issueJira = "Open in Jira -> " + JIRA + "/browse/OPS-251";
+        var solutionTsolve = "Open in T-Solve -> " + ORIGIN + "/tickets/" + TICKET;
+        var solutionJira = "Update in Jira -> " + JIRA + "/browse/JIRA-77";
+        var blankKeyIssue = new NotificationTarget(NotificationTargetType.ISSUE, " ", "Deploy fails", null, null, null);
+        var gapTarget = new NotificationTarget(
+                NotificationTargetType.KNOWLEDGE_GAP, TICKET, "Gap title", "IGNORED-KEY", null, null);
+        return Stream.of(
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        ORIGIN,
+                        null,
+                        List.of(issueTsolve),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        null,
+                        JIRA,
+                        List.of(issueJira),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        "",
+                        JIRA,
+                        List.of(issueJira),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        "  ",
+                        JIRA,
+                        List.of(issueJira),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_ACTION_FAILED,
+                        issue(),
+                        "Transition refused",
+                        ORIGIN,
+                        JIRA + "//",
+                        List.of(issueTsolve, issueJira),
+                        "[OPS-251] Action failed in Jira"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        ORIGIN,
+                        "",
+                        List.of(issueTsolve),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        ORIGIN,
+                        "http://jira.example.test",
+                        List.of(issueTsolve),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        ORIGIN,
+                        "ftp://jira.example.test",
+                        List.of(issueTsolve),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        issue(),
+                        null,
+                        ORIGIN,
+                        "https://",
+                        List.of(issueTsolve),
+                        "[OPS-251] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.ISSUE_HANDED_OVER,
+                        blankKeyIssue,
+                        null,
+                        ORIGIN,
+                        JIRA,
+                        List.of(),
+                        "[Deploy fails] Issue handed to you"),
+                Arguments.of(
+                        NotificationType.SOLUTION_REJECTED,
+                        solution("SRC-12", "JIRA-77"),
+                        "Why",
+                        ORIGIN,
+                        null,
+                        List.of(solutionTsolve),
+                        "[SRC-12] Your ticket was rejected"),
+                Arguments.of(
+                        NotificationType.SOLUTION_REJECTED,
+                        solution("SRC-12", "JIRA-77"),
+                        "Why",
+                        ORIGIN,
+                        "http://jira.example.test",
+                        List.of(solutionTsolve),
+                        "[SRC-12] Your ticket was rejected"),
+                Arguments.of(
+                        NotificationType.SOLUTION_CHANGES_REQUESTED,
+                        solution("SRC-12", "JIRA-77"),
+                        "Why",
+                        ORIGIN,
+                        "",
+                        List.of(solutionTsolve),
+                        "[SRC-12] Changes requested for your ticket"),
+                Arguments.of(
+                        NotificationType.SOLUTION_REJECTED,
+                        solution("SRC-12", null),
+                        "Why",
+                        ORIGIN,
+                        JIRA,
+                        List.of(solutionTsolve),
+                        "[SRC-12] Your ticket was rejected"),
+                Arguments.of(
+                        NotificationType.SOLUTION_CHANGES_REQUESTED,
+                        solution("SRC-12", "  "),
+                        "Why",
+                        ORIGIN,
+                        JIRA,
+                        List.of(solutionTsolve),
+                        "[SRC-12] Changes requested for your ticket"),
+                Arguments.of(
+                        NotificationType.SOLUTION_REJECTED,
+                        solution("SRC-12", "JIRA-77"),
+                        "Why",
+                        null,
+                        JIRA,
+                        List.of(solutionJira),
+                        "[SRC-12] Your ticket was rejected"),
+                Arguments.of(
+                        NotificationType.SOLUTION_CHANGES_REQUESTED,
+                        solution("SRC-12", "JIRA-77"),
+                        "Why",
+                        null,
+                        JIRA,
+                        List.of(solutionJira),
+                        "[SRC-12] Changes requested for your ticket"),
+                Arguments.of(
+                        NotificationType.REVIEW_DEADLINE_NEAR,
+                        solution("SRC-12", "JIRA-77"),
+                        null,
+                        ORIGIN,
+                        JIRA,
+                        List.of(solutionTsolve),
+                        "[SRC-12] Review deadline is near"),
+                Arguments.of(
+                        NotificationType.KNOWLEDGE_GAP_ASSIGNED,
+                        gapTarget,
+                        null,
+                        ORIGIN,
+                        JIRA,
+                        List.of("Open in T-Solve -> " + ORIGIN + "/knowledge-gaps/" + TICKET),
+                        "[Gap title] Knowledge gap assigned to you"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "NULL",
+            value = {
+                "https://{slug}.tsolve.test, acme, https://acme.tsolve.test",
+                "http://{slug}.localhost:8080/, acme, http://acme.localhost:8080",
+                "NULL, acme, NULL",
+                "'', acme, NULL",
+                "https://tsolve.test, acme, NULL",
+                "https://{slug}.tsolve.test, NULL, NULL",
+                "https://{slug}.tsolve.test, ' ', NULL"
+            })
+    void AC_005_5_buildsSiteOriginFromTemplateAndSlug(String template, String slug, String expected) {
+        assertThat(NotificationEmailRenderer.siteOrigin(template, slug)).isEqualTo(expected);
     }
 
     @Test
@@ -299,50 +465,5 @@ class NotificationEmailRendererTest {
                 .containsExactly(
                         "Open in T-Solve -> " + ORIGIN + "/issue-assist/OPS-251",
                         "Open in Jira -> " + JIRA + "/browse/OPS-251");
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = NotificationType.class,
-            names = {"SOLUTION_REJECTED", "SOLUTION_CHANGES_REQUESTED"})
-    void AC_005_10_linksBothReviewEmailsToJiraBeforeTsolveUsingSolutionJiraIssueKey(NotificationType type) {
-        var email = render(type, solution("SRC-12", "JIRA-77"), "Why", ORIGIN, JIRA);
-
-        // The Jira button uses the Solution's jiraIssueKey, never the source ticket key.
-        assertThat(buttons(email.bodyHtml()))
-                .containsExactly(
-                        "Update in Jira -> " + JIRA + "/browse/JIRA-77",
-                        "Open in T-Solve -> " + ORIGIN + "/tickets/" + TICKET);
-        assertThat(email.bodyHtml()).doesNotContain("SRC-12/").doesNotContain("/browse/SRC-12");
-        assertThat(email.bodyText())
-                .containsSubsequence(
-                        "Update in Jira: " + JIRA + "/browse/JIRA-77",
-                        "Open in T-Solve: " + ORIGIN + "/tickets/" + TICKET)
-                .doesNotContain("/browse/SRC-12");
-    }
-
-    @Test
-    void AC_005_10_keepsAvailableTsolveLinkWithoutUpdateInJiraForMissingAccountNonHttpsSiteOrBlankKey() {
-        var tsolve = "Open in T-Solve -> " + ORIGIN + "/tickets/" + TICKET;
-        for (var type : REVIEW_TYPES) {
-            for (String site : new String[] {null, "http://jira.example.test", ""}) {
-                var email = render(type, solution("SRC-12", "JIRA-77"), "Why", ORIGIN, site);
-                assertThat(buttons(email.bodyHtml())).containsExactly(tsolve);
-                assertThat(email.bodyText()).doesNotContain("Update in Jira").contains("Open in T-Solve: ");
-            }
-            for (String key : new String[] {null, "", "  "}) {
-                // The source ticket key must not stand in for the missing Jira issue key.
-                var email = render(type, solution("SRC-12", key), "Why", ORIGIN, JIRA);
-                assertThat(buttons(email.bodyHtml())).containsExactly(tsolve);
-                assertThat(email.bodyText()).doesNotContain("Update in Jira", "/browse/");
-            }
-            // Without the Workspace origin the Jira button stays alone.
-            var jiraOnly = render(type, solution("SRC-12", "JIRA-77"), "Why", null, JIRA);
-            assertThat(buttons(jiraOnly.bodyHtml())).containsExactly("Update in Jira -> " + JIRA + "/browse/JIRA-77");
-            assertThat(jiraOnly.bodyText()).doesNotContain("Open in T-Solve");
-        }
-        // Only the two review types carry Update in Jira.
-        var deadline = render(NotificationType.REVIEW_DEADLINE_NEAR, solution("SRC-12", "JIRA-77"), null, ORIGIN, JIRA);
-        assertThat(buttons(deadline.bodyHtml())).containsExactly(tsolve);
     }
 }

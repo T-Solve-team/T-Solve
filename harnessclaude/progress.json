@@ -267,9 +267,10 @@
         "project-detail-readonly-ui": "passing",
         "project-settings-tab": "passing",
         "project-retired-code-removal": "passing",
-        "project-sync-metrics": "pending"
+        "project-sync-metrics": "pending",
+        "project-assist-history": "evaluating"
       },
-      "lastUpdated": "2026-12-17T12:49:25.148Z",
+      "lastUpdated": "2026-12-23T15:31:08.367Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -666,9 +667,10 @@
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing",
         "invitation-email": "passing",
-        "console-workspace-create": "in-progress"
+        "console-workspace-create": "in-progress",
+        "console-service": "passing"
       },
-      "lastUpdated": "2026-12-22T19:03:12.250Z",
+      "lastUpdated": "2026-12-23T15:30:10.827Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -699,9 +701,9 @@
         "landing-page": "evaluating",
         "signup-restyle": "evaluating",
         "signup-site-check": "passing",
-        "signup-review-fixes": "pending"
+        "signup-review-fixes": "passing"
       },
-      "lastUpdated": "2026-12-22T18:32:39.655Z",
+      "lastUpdated": "2026-12-23T14:55:05.754Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
@@ -807,9 +809,10 @@
         "answer-page": "evaluating",
         "issue-reopen-recorded": "evaluating",
         "auto-assign-jira-reads": "passing",
-        "auto-assign-handover": "passing"
+        "auto-assign-handover": "passing",
+        "issue-history": "evaluating"
       },
-      "lastUpdated": "2026-12-22T04:52:35.112Z",
+      "lastUpdated": "2026-12-23T15:26:12.216Z",
       "branch": "feat/tracker",
       "repos": [
         "default"

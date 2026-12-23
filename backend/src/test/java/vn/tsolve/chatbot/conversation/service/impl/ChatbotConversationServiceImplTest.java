@@ -151,11 +151,29 @@ class ChatbotConversationServiceImplTest {
     }
 
     @Test
-    void deletesMessagesBeforeDisposableAnswersAndAudits_AC_013_7() {
+    void failsWithoutContentWhenStoredCitationsAreCorrupt_AC_013_6() {
+        var stored = session(id, "Title", Instant.parse("2026-11-17T00:00:00Z"));
+        when(sessions.findByIdAndUserId(id, user.id())).thenReturn(Optional.of(stored));
+        UUID answerId = UUID.randomUUID();
+        var corrupt = message(answerId, "Question", "ANSWERED", "Text", "{private citations");
+        when(messages.findByChatSessionIdOrderByCreatedAtAsc(id)).thenReturn(List.of(corrupt));
+        var current = mock(ChatbotAnswer.class);
+        when(current.getId()).thenReturn(answerId);
+        when(answers.findAllById(List.of(answerId))).thenReturn(List.of(current));
+
+        assertThatThrownBy(() -> service.get(user, id.toString()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Stored citations could not be read")
+                .hasNoCause();
+    }
+
+    @ParameterizedTest(name = "answers stored: {0}")
+    @ValueSource(booleans = {true, false})
+    void deletesMessagesBeforeDisposableAnswersAndAudits_AC_013_7(boolean hasAnswers) {
         var session = session(id, "Private title", Instant.now());
         when(sessions.findForUpdateByIdAndUserId(id, user.id())).thenReturn(Optional.of(session));
         UUID answerId = UUID.randomUUID();
-        when(messages.findAnswerIdsByChatSessionId(id)).thenReturn(List.of(answerId));
+        when(messages.findAnswerIdsByChatSessionId(id)).thenReturn(hasAnswers ? List.of(answerId) : List.of());
 
         service.delete(user, id.toString());
 
@@ -163,24 +181,33 @@ class ChatbotConversationServiceImplTest {
         ordered.verify(messages).findAnswerIdsByChatSessionId(id);
         ordered.verify(sessions).delete(session);
         ordered.verify(sessions).flush();
-        ordered.verify(answers).deleteDisposableByIds(List.of(answerId));
+        if (hasAnswers) {
+            ordered.verify(answers).deleteDisposableByIds(List.of(answerId));
+        } else {
+            verify(answers, never()).deleteDisposableByIds(any());
+        }
         ordered.verify(audit).record(AuditAction.DELETE, "chat_session", id);
     }
 
-    @Test
-    void refusesMalformedMissingAndOtherUsersIdsWithoutChanges_AC_013_8() {
-        when(sessions.findByIdAndUserId(id, user.id())).thenReturn(Optional.empty());
-        when(sessions.findForUpdateByIdAndUserId(id, user.id())).thenReturn(Optional.empty());
-        for (String value : List.of("not-a-uuid", id.toString())) {
-            assertThatThrownBy(() -> service.get(user, value))
-                    .isInstanceOf(ChatbotConversationNotFoundException.class)
-                    .hasMessage("MSG04");
-            assertThatThrownBy(() -> service.delete(user, value))
-                    .isInstanceOf(ChatbotConversationNotFoundException.class)
-                    .hasMessage("MSG04");
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-uuid", "00000000-0000-0000-0000-000000000009"})
+    void refusesMalformedMissingAndOtherUsersIdsWithoutChanges_AC_013_8(String value) {
+        assertThatThrownBy(() -> service.get(user, value))
+                .isInstanceOf(ChatbotConversationNotFoundException.class)
+                .hasMessage("MSG04");
+        assertThatThrownBy(() -> service.delete(user, value))
+                .isInstanceOf(ChatbotConversationNotFoundException.class)
+                .hasMessage("MSG04");
         verifyNoInteractions(messages, answers, audit);
         verify(sessions, never()).delete(any());
+    }
+
+    @Test
+    void findsTheConversationsIdleSinceTheCutoff_AC_013_9() {
+        Instant cutoff = Instant.parse("2026-10-19T00:00:00Z");
+        when(sessions.findIdsLastMessageAtBefore(cutoff)).thenReturn(List.of(id));
+
+        assertThat(service.findExpiredIds(cutoff)).containsExactly(id);
     }
 
     @Test
