@@ -23,11 +23,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -87,6 +89,14 @@ class JiraAppTokenServiceImplTest {
     }
 
     @Test
+    void readsCurrentTokenFromStore_AC_014_1() {
+        JiraAppToken held = new JiraAppToken(token(NOW.getEpochSecond() + 3600), CLOUD, NOW, NOW.plusSeconds(3600));
+        when(store.current(WORKSPACE)).thenReturn(Optional.of(held));
+
+        assertThat(service.current(WORKSPACE)).contains(held);
+    }
+
+    @Test
     void refusesASiteWithoutAWorkspace_AC_014_2() {
         when(lookup.workspaceOf(CLOUD)).thenReturn(Optional.empty());
 
@@ -95,39 +105,29 @@ class JiraAppTokenServiceImplTest {
         verifyNoInteractions(store);
     }
 
+    static Stream<Arguments> invalidReceiveInputs() {
+        String validToken = token(NOW.getEpochSecond() + 60);
+        return Stream.of(
+                Arguments.of(CLOUD, BASE, null),
+                Arguments.of(CLOUD, BASE, ""),
+                Arguments.of(CLOUD, BASE, "   "),
+                Arguments.of(CLOUD, BASE, "no-dots"),
+                Arguments.of(CLOUD, BASE, "a.!!!.c"),
+                Arguments.of(CLOUD, BASE, "a.e30.c"),
+                Arguments.of(CLOUD, BASE, token(NOW.getEpochSecond())),
+                Arguments.of(CLOUD, "https://evil.example/ex/jira/" + CLOUD, validToken),
+                Arguments.of(
+                        CLOUD, "https://api.atlassian.com/ex/jira/2324a887-45db-1bf4-1e99-ef0ff456d421", validToken),
+                Arguments.of(CLOUD, "http://api.atlassian.com/ex/jira/" + CLOUD, validToken),
+                Arguments.of(CLOUD, BASE + "/../x", validToken),
+                Arguments.of("not-a-uuid", "https://api.atlassian.com/ex/jira/not-a-uuid", validToken),
+                Arguments.of(null, BASE, validToken));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"", "   ", "no-dots", "a.!!!.c", "a.e30.c"})
-    void refusesAMissingOrUnreadableToken_AC_014_3(String token) {
-        assertThatThrownBy(() -> service.receive(CLOUD, BASE, token)).isInstanceOf(JiraAppTokenRejectedException.class);
-        verifyNoInteractions(store);
-    }
-
-    @Test
-    void refusesANullOrExpiredToken_AC_014_3() {
-        assertThatThrownBy(() -> service.receive(CLOUD, BASE, token(NOW.getEpochSecond())))
-                .isInstanceOf(JiraAppTokenRejectedException.class);
-        assertThatThrownBy(() -> service.receive(CLOUD, BASE, null)).isInstanceOf(JiraAppTokenRejectedException.class);
-        verifyNoInteractions(store);
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "https://evil.example/ex/jira/1324a887-45db-1bf4-1e99-ef0ff456d421",
-                "https://api.atlassian.com/ex/jira/2324a887-45db-1bf4-1e99-ef0ff456d421",
-                "http://api.atlassian.com/ex/jira/1324a887-45db-1bf4-1e99-ef0ff456d421",
-                "https://api.atlassian.com/ex/jira/1324a887-45db-1bf4-1e99-ef0ff456d421/../x"
-            })
-    void refusesAForeignApiBase_AC_014_4(String apiBaseUrl) {
-        assertThatThrownBy(() -> service.receive(CLOUD, apiBaseUrl, token(NOW.getEpochSecond() + 60)))
-                .isInstanceOf(JiraAppTokenRejectedException.class);
-        verifyNoInteractions(store);
-    }
-
-    @Test
-    void refusesACloudIdThatIsNotACanonicalUuid_AC_014_4() {
-        assertThatThrownBy(() -> service.receive(
-                        "not-a-uuid", "https://api.atlassian.com/ex/jira/not-a-uuid", token(NOW.getEpochSecond() + 60)))
+    @MethodSource("invalidReceiveInputs")
+    void refusesInvalidTokenOrTarget_AC_014_3_AC_014_4(String cloudId, String apiBaseUrl, String token) {
+        assertThatThrownBy(() -> service.receive(cloudId, apiBaseUrl, token))
                 .isInstanceOf(JiraAppTokenRejectedException.class);
         verifyNoInteractions(store);
     }
@@ -147,6 +147,9 @@ class JiraAppTokenServiceImplTest {
         assertThat(logs.list).isNotEmpty().allSatisfy(event -> assertThat(event.getFormattedMessage())
                 .contains(WORKSPACE.toString())
                 .doesNotContain(token));
+        assertThat(new JiraAppToken(token, CLOUD, NOW, NOW.plusSeconds(3600)).toString())
+                .contains(CLOUD)
+                .doesNotContain(token);
         assertThatThrownBy(() -> service.receive(CLOUD, BASE, "x.y.z")).hasMessageNotContaining("x.y.z");
     }
 
