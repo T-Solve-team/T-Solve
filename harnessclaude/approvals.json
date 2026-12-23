@@ -271,8 +271,8 @@
     }
   },
   "chatbot": {
-    "specHash": "f4edd1ce77843aeaced4009f816c9b3584ce6713f733177ff9008341a87ebc1e",
-    "approvedAt": "2026-12-11T09:19:36.743Z",
+    "specHash": "b6fd8f465ee55e6b7c51a037dd1a543a24babc76e9a7fe1d7e50018525d4af49",
+    "approvedAt": "2026-12-23T16:09:51.789Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -1459,11 +1459,11 @@
     }
   },
   "ai": {
-    "specHash": "636a9d611738a08a9018159c1909fa5b67a073dcae3748d0b270a04bc30c1b35",
-    "approvedAt": "2026-12-19T05:53:30.299Z",
+    "specHash": "b5e343b8960cfe4abb84b3b29a747a421f2744045e93a0478881c02f6c534ba6",
+    "approvedAt": "2026-12-23T16:09:50.023Z",
     "by": "user",
     "acs": {
-      "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model  and , and SHALL return the text of the answer's message.",
+      "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model ,  and , and SHALL return the text of the answer's message.",
       "AC-001.2": "WHERE the caller gives a JSON schema, THE ai module SHALL send it as the request's  and SHALL return the answer only if its text parses as a JSON object.",
       "AC-001.3": "IF the answer's text is empty or blank, or a JSON answer does not parse as a JSON object, THEN THE ai module SHALL throw .",
       "AC-002.1": "WHEN a caller asks  to embed a list of one or more texts, THE ai module SHALL send them in one  with the model  (default ) and SHALL return one vector per text, in the order of the texts.",

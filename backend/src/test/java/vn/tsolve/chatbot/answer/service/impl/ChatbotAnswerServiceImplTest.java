@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -45,6 +46,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -345,6 +347,16 @@ class ChatbotAnswerServiceImplTest {
         verify(answers).save(saved.capture());
         assertThat(saved.getValue().getQuestion()).isEqualTo("question");
         assertThat(saved.getValue().getAnswerText()).isEqualTo("Answer [1]");
+    }
+
+    @Test
+    void minSimilarityDefaultsTo065_AC_005_1() {
+        assertThat(Arrays.stream(ChatbotAnswerServiceImpl.class.getDeclaredConstructors())
+                        .flatMap(constructor -> Arrays.stream(constructor.getParameters()))
+                        .map(parameter -> parameter.getAnnotation(Value.class))
+                        .filter(Objects::nonNull)
+                        .map(Value::value))
+                .contains("${CHATBOT_MIN_SIMILARITY:0.65}");
     }
 
     @Test
