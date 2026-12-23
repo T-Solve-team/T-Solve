@@ -9,6 +9,6 @@
 import type { ProblemDetail } from './problemDetail';
 
 /**
- * The Sign-up's status or version no longer matches (AC-004.4, AC-005.3); nothing changes. params: status (PROVISIONING, APPROVED or REJECTED), operator (who acted) and at (when, ISO 8601).
+ * The Sign-up's status or version no longer matches (AC-004.4, AC-005.3); nothing changes. params: status (PENDING_APPROVAL, PROVISIONING, APPROVED, REJECTED or REPLACED), operator (who acted) and at (when, ISO 8601).
  */
 export type SignupDecisionConflictResponse = ProblemDetail;

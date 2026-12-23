@@ -709,8 +709,8 @@
     }
   },
   "platform": {
-    "specHash": "71f75c8edeca7458c62a8860c47d69a628bbed73ec0a35b7b022a80311213226",
-    "approvedAt": "2026-12-19T04:57:11.596Z",
+    "specHash": "4df40a1f7e01146aeb9b3075934f14967323954e3e3f6b1c6d53b697e5c909bc",
+    "approvedAt": "2026-12-23T14:18:13.695Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -827,7 +827,7 @@
       "AC-009.8": "IF a request comes over plain HTTP, THEN THE Caddy SHALL redirect it to HTTPS. Every HTTPS answer SHALL carry  (KAN-13).",
       "AC-009.9": "WHILE the backend restarts during a deployment, THE Caddy SHALL retry the backend for a configured window before answering 502 (KAN-13).",
       "AC-009.10": "WHERE the environment is staging, THE Caddy SHALL put the staging Workspace sites, the bare staging base domain,  and  behind basic authentication or an IP allow-list, and SHALL leave  open to Forge Remote, which is protected by the Forge token (decision Q11).",
-      "AC-009.11": "WHEN a request comes to , THE Caddy SHALL send  to the backend web process and every other path to the web app, which serves the Platform Console for that host (HLA, 3/11; this restores AC-009.3 under a new id).",
+      "AC-009.11": "WHEN a request comes to , THE Caddy SHALL send  to the Console process (the backend image with the  profile) and every other path to the web app, which serves the Platform Console for that host; a stack without a Console process (the local stack) sends  to the backend web process (HLA, 3/11; this restores AC-009.3 under a new id).",
       "AC-009.12": "WHEN a request comes to the bare base domain, THE Caddy SHALL send  to the backend web process with the original  header and every other path to the web app, which serves the sign-up pages of  for that host (ADR-0006; user decision 8A, 06/12).",
       "AC-010.1": "WHEN a pull request into  is opened or updated, THE CI SHALL run the frontend job and the backend job (, Testcontainers included). The required checks (frontend, backend, PR title, gitleaks) SHALL block the merge while one is red (KAN-6).",
       "AC-010.2": "WHEN a commit lands on , THE CD workflow SHALL build the backend and web app images and push them to GHCR tagged  plus the commit SHA and  (KAN-8, KAN-9).",

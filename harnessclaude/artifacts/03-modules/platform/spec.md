@@ -38,6 +38,7 @@ owner: BA
 | 2026-12-15 | STORY-013 | Interface Contracts: new port `AccountEmailLookup` (`emailOf(workspaceId, accountId)`), declared here and implemented by identity (identity AC-010.11), for the invitation job of AC-013.17. No criterion added or removed | KAN-256 Task 8b: the job carries only ids, so the handler needs the email; Hiếu, 15/12 (Q5 = B) |
 | 2026-12-17 | STORY-013 | AC-013.30: a run that does not reach the Workspace command because its input is incomplete (a usage error, or a `create` with no site name) records no entry. No criterion added or removed | KAN-522 Task 29: such a run has no command or site name to record; Hiếu, 17/12 (Q3 = A) |
 | 2026-12-19 | STORY-004 | AC-004.17 and Interface Contracts add the current catalog `version` to every `WorkspaceSummary`, read together with its status. | KAN-551 Task 6 uses the version shown with the status to reject stale suspend and reactivate requests (platform-console AC-008.6). |
+| 2026-12-23 | STORY-009 | AC-009.11 reworded: on `admin.`, `/api/*` goes to the Console process (the backend image with the `console` profile), not to the backend web process; a stack without a Console process (the local stack) still sends it to the backend web process | KAN-600: identity AC-001.61 keeps the provisioning credentials out of the Workspace web process, so the Console runs as its own service (Hiếu, 23/12) |
 ## Requirements
 
 ### Functional
@@ -299,7 +300,7 @@ owner: BA
   - AC-009.8: IF a request comes over plain HTTP, THEN THE Caddy SHALL redirect it to HTTPS. Every HTTPS answer SHALL carry `Strict-Transport-Security` (KAN-13).
   - AC-009.9: WHILE the backend restarts during a deployment, THE Caddy SHALL retry the backend for a configured window before answering 502 (KAN-13).
   - AC-009.10: WHERE the environment is staging, THE Caddy SHALL put the staging Workspace sites, the bare staging base domain, `admin.` and `login.` behind basic authentication or an IP allow-list, and SHALL leave `api.` open to Forge Remote, which is protected by the Forge token (decision Q11).
-  - AC-009.11: WHEN a request comes to `admin.`, THE Caddy SHALL send `/api/*` to the backend web process and every other path to the web app, which serves the Platform Console for that host (HLA, 3/11; this restores AC-009.3 under a new id).
+  - AC-009.11: WHEN a request comes to `admin.`, THE Caddy SHALL send `/api/*` to the Console process (the backend image with the `console` profile) and every other path to the web app, which serves the Platform Console for that host; a stack without a Console process (the local stack) sends `/api/*` to the backend web process (HLA, 3/11; this restores AC-009.3 under a new id).
   - AC-009.12: WHEN a request comes to the bare base domain, THE Caddy SHALL send `/api/*` to the backend web process with the original `Host` header and every other path to the web app, which serves the sign-up pages of `platform-console` for that host (ADR-0006; user decision 8A, 06/12).
 
 ### STORY-010: Staging VPS and CI/CD: a merge to main deploys staging (KAN-200)

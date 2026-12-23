@@ -8,8 +8,8 @@
 #   (b) a clean folder passes that step (the script goes on to the next step);
 #   (c) under SSH_ORIGINAL_COMMAND a DOCKER_CONFIG (or TSOLVE_STATE_DIR) from the environment is ignored;
 #   (e) KAN-15: /etc/tsolve-deploy.conf sets the folder under SSH_ORIGINAL_COMMAND, and the environment still cannot.
-# The script is stopped on purpose at its next step ("fetch": no git repository in the container), so no docker or curl
-# stub is needed: nothing reaches the build.
+# In those checks the script is stopped on purpose at its next step ("fetch": no git in the container), so nothing
+# reaches the build. The KAN-600 checks at the end stub git, docker and curl and run the whole script.
 # Usage: bash infra/tests/deploy-docker-config.test.sh
 set -Eeuo pipefail
 
@@ -153,8 +153,76 @@ else
   echo "$OUT"
 fi
 
+# KAN-600: a whole run of the script. Added last: the checks above rely on there being no git.
+cat >/usr/local/bin/git <<'STUB'
+#!/bin/sh
+exit 0
+STUB
+# docker logs every call; `compose ... config --services` answers from /work/services.
+cat >/usr/local/bin/docker <<'STUB'
+#!/bin/sh
+echo "$*" >>/work/docker.log
+case "$*" in *"config --services"*) cat /work/services ;; esac
+exit 0
+STUB
+# curl answers the three smoke checks: health UP, the site 200, /api/v1/me 401 MSG07.
+cat >/usr/local/bin/curl <<'STUB'
+#!/bin/sh
+body=""
+code=""
+url=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) body="$2"; shift ;;
+    -w) code=200; shift ;;
+    http*) url="$1" ;;
+  esac
+  shift
+done
+case "$url" in
+  */api/v1/me) echo '{"code":"MSG07"}' >"$body"; printf 401 ;;
+  *) if [ -n "$code" ]; then printf 200; else echo '{"status":"UP"}'; fi ;;
+esac
+STUB
+chmod 755 /usr/local/bin/git /usr/local/bin/docker /usr/local/bin/curl
+
+# deploy_with <service...>: a deploy of a commit whose Compose file has these services; sets OUT and UP
+deploy_with() {
+  rm -rf /work/state /work/src
+  mkdir -p /work/state /work/src/infra
+  printf '%s\n' "$@" >/work/services
+  echo 'NAME=' >/work/src/infra/staging.env.example
+  echo 'NAME=value' >/work/state/.env
+  : >/work/docker.log
+  chmod 666 /work/docker.log
+  chown -R deploy:deploy /work/state /work/src
+  OUT="$(run_deploy hand TSOLVE_SRC=/work/src)"
+  # the services of the `up` call for the application (not the caddy one), sorted
+  UP="$(sed -n 's/^compose .* up -d --wait --no-deps //p' /work/docker.log | tr ' ' '\n' | sort | tr '\n' ' ')"
+}
+
+NAME="KAN-600 edge 6 CD updates console with backend, worker and web"
+deploy_with caddy db db-init redis garage garage-init keycloak backend worker web console
+if [[ "$UP" == "backend console web worker " ]] && grep -q "DEPLOYED $SHA" <<<"$OUT"; then
+  echo "ok   $NAME"
+else
+  echo "FAIL $NAME: up named [$UP]; log was:"
+  echo "$OUT"
+  FAILURES=$((FAILURES + 1))
+fi
+
+NAME="KAN-600 edge 7 a commit without the console service still deploys"
+deploy_with caddy db db-init redis garage garage-init keycloak backend worker web
+if [[ "$UP" == "backend web worker " ]] && grep -q "DEPLOYED $SHA" <<<"$OUT"; then
+  echo "ok   $NAME"
+else
+  echo "FAIL $NAME: up named [$UP]; log was:"
+  echo "$OUT"
+  FAILURES=$((FAILURES + 1))
+fi
+
 if [[ "$FAILURES" -ne 0 ]]; then
-  echo "BUG-207: $FAILURES check(s) failed"
+  echo "deploy script: $FAILURES check(s) failed"
   exit 1
 fi
-echo "BUG-207: all checks passed"
+echo "deploy script: all checks passed"

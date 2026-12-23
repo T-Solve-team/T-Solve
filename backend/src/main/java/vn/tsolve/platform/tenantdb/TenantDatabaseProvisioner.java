@@ -18,6 +18,8 @@ public class TenantDatabaseProvisioner {
 
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9_]+");
     private static final int PASSWORD_BYTES = 32;
+    private static final int DROP_ATTEMPTS = 5;
+    private static final long DROP_RETRY_MILLIS = 200;
 
     private final SecureRandom random = new SecureRandom();
     private final String serverUrl;
@@ -105,11 +107,33 @@ public class TenantDatabaseProvisioner {
         String dbName = databaseName(workspaceId);
         try (Connection admin = connect("postgres");
                 Statement statement = admin.createStatement()) {
-            statement.execute("DROP DATABASE IF EXISTS \"" + dbName + "\" WITH (FORCE)");
+            dropDatabase(statement, dbName);
             statement.execute("DROP ROLE IF EXISTS \"" + dbName + "\"");
         } catch (SQLException failure) {
             throw new IllegalStateException("Could not drop database or role for Workspace " + workspaceId
                     + " (SQLState " + failure.getSQLState() + ")");
+        }
+    }
+
+    // An autovacuum worker in the database makes FORCE fail for a non-superuser (42501) or leaves it in use (55006).
+    private static void dropDatabase(Statement statement, String dbName) throws SQLException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                statement.execute("DROP DATABASE IF EXISTS \"" + dbName + "\" WITH (FORCE)");
+                return;
+            } catch (SQLException failure) {
+                boolean transientRefusal =
+                        "42501".equals(failure.getSQLState()) || "55006".equals(failure.getSQLState());
+                if (!transientRefusal || attempt == DROP_ATTEMPTS) {
+                    throw failure;
+                }
+                try {
+                    Thread.sleep(DROP_RETRY_MILLIS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw failure;
+                }
+            }
         }
     }
 
