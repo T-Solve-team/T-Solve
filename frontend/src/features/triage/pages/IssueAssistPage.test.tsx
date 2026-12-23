@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -59,6 +59,8 @@ function detailPane() {
   return within(screen.getByRole('region', { name: 'Issue details' }));
 }
 
+const issueHeading = (name: string) => screen.findByRole('heading', { name }, { timeout: 5000 });
+
 describe('Issue Assist', () => {
   it('AC-009.9 opens Issue Assist for every supported role with the menu entry selected', async () => {
     for (const role of ['EMPLOYEE', 'TICKET_RESOLVER', 'PROJECT_MANAGER'] as const) {
@@ -91,6 +93,7 @@ describe('Issue Assist', () => {
       `/issue-assist?outcome=HANDED_TO_PERSON&projectId=${PROJECT}&classification=COMPLEX&from=2026-12-01&to=2026-12-10&page=2`,
       { role: 'TICKET_RESOLVER' },
     );
+    const query = () => new URLSearchParams(router.state.location.search);
     const row = await screen.findByRole('link', { name: /^ITSUP-1001/ }, { timeout: 5000 });
     expect(listPane().getByText('<b>ITSUP-1001</b>').querySelector('b')).toBeNull();
     expect(row).toHaveTextContent('64%');
@@ -122,17 +125,75 @@ describe('Issue Assist', () => {
     expect(screen.queryByRole('option', { name: 'ITNET' })).toBeNull();
     await user.click(screen.getByRole('option', { name: 'All Projects' }));
     expect(router.state.location.pathname).toBe(paths.issueAssistDetail(ISSUE));
-    const changed = new URLSearchParams(router.state.location.search);
-    expect(changed.has('page')).toBe(false);
-    expect(changed.has('projectId')).toBe(false);
-    expect(changed.get('classification')).toBe('COMPLEX');
+    expect(query().has('page')).toBe(false);
+    expect(query().has('projectId')).toBe(false);
+    expect(query().get('classification')).toBe('COMPLEX');
     await act(() => router.navigate(-1));
     expect(router.state.location.search).toBe(search);
     await user.click(listPane().getByTitle('3'));
-    expect(new URLSearchParams(router.state.location.search).get('page')).toBe('3');
+    expect(query().get('page')).toBe('3');
+    await user.click(await listPane().findByTitle('1'));
+    expect(query().has('page')).toBe(false);
+
+    await user.click(screen.getByRole('combobox', { name: 'Outcome' }));
+    await user.click(await screen.findByRole('option', { name: 'Reopened' }));
+    await user.click(screen.getByRole('combobox', { name: 'Classification' }));
+    await user.click(await screen.findByRole('option', { name: 'Simple' }));
+    await user.click(screen.getByLabelText('Date'));
+    await user.click(await screen.findByTitle('2026-12-03'));
+    await user.click(await screen.findByTitle('2026-12-05'));
+    await waitFor(() => expect(requests.at(-1)?.get('to')).toBe('2026-12-05'));
+    for (const [name, value] of [
+      ['outcome', 'REOPENED'],
+      ['classification', 'SIMPLE'],
+      ['from', '2026-12-03'],
+      ['to', '2026-12-05'],
+    ] as const) {
+      expect(query().get(name)).toBe(value);
+      expect(requests.at(-1)?.get(name)).toBe(value);
+    }
+    // The clear icon takes pointer events only on CSS hover, which jsdom does not apply.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(query().has('from')).toBe(false));
+    expect(query().has('to')).toBe(false);
+
+    const sent = requests.length;
+    await act(() => router.navigate('/issue-assist?from=2026-12-02&to=2026-12-01'));
+    const message = screen.getByRole('alert');
+    expect(message).toHaveTextContent(msg('MSG39'));
+    expect(screen.getByLabelText('Date')).toHaveAttribute('aria-describedby', message.id);
+    expect(listPane().queryByRole('link')).toBeNull();
+    expect(requests).toHaveLength(sent);
+    await user.click(screen.getByRole('button', { name: 'Clear date range' }));
+    expect(router.state.location.search).toBe('');
+    expect(await listPane().findByRole('link', { name: /^ITSUP-1001/ })).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('AC-009.9 shows an issue recorded before Issue Assist without a confidence or outcome', async () => {
+    server.use(
+      http.get(DETAIL, () =>
+        HttpResponse.json<IssueAssistDetail>({
+          ...detail,
+          issueKey: LEGACY,
+          jiraIssueUrl: null,
+          classification: null,
+          complexReason: null,
+          confidence: null,
+          possibleDuplicateKey: null,
+          outcome: null,
+          resolverName: null,
+          possibleDuplicate: null,
+          suggestedSolution: null,
+          sources: [],
+          restrictedSourceCount: 0,
+          wrongMarks: [],
+          timeline: [],
+          actions: { canDecideDuplicate: false, canMarkWrong: false },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
     renderApp('/issue-assist', { role: 'TICKET_RESOLVER' });
     const row = await screen.findByRole(
       'link',
@@ -141,6 +202,16 @@ describe('Issue Assist', () => {
     );
     expect(row).toHaveTextContent('Recorded before Issue Assist');
     expect(row).not.toHaveTextContent('%');
+
+    await user.click(row);
+    await issueHeading(LEGACY);
+    const pane = detailPane();
+    expect(pane.getByText('Recorded before Issue Assist')).toBeVisible();
+    // Classification, confidence, solution, sources, wrong marks and timeline are all empty.
+    expect(pane.getAllByText('—')).toHaveLength(6);
+    expect(pane.queryByRole('link')).toBeNull();
+    expect(pane.queryByRole('list')).toBeNull();
+    expect(pane.queryByText(/Possible duplicate of/)).toBeNull();
   });
 
   it('AC-009.9 hides the Project filter without visible Projects (BUG-450)', async () => {
@@ -150,10 +221,16 @@ describe('Issue Assist', () => {
     expect(listPane().queryByLabelText('Project')).not.toBeInTheDocument();
   });
 
-  it('AC-009.10 renders the deep-linked detail, source links, wrong marks and oldest-first timeline', async () => {
-    server.use(http.get(DETAIL, () => HttpResponse.json(detail)));
+  it('AC-009.10 renders the deep-linked detail with its sources and oldest-first timeline, and cancels without posting', async () => {
+    const post = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(
+      http.get(DETAIL, () => HttpResponse.json(detail)),
+      http.post(`${DETAIL}/duplicate`, post),
+      http.post(`${DETAIL}/wrong-mark`, post),
+    );
+    const user = userEvent.setup();
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
-    expect(await screen.findByRole('heading', { name: ISSUE }, { timeout: 5000 })).toBeVisible();
+    expect(await issueHeading(ISSUE)).toBeVisible();
     const pane = detailPane();
     expect(pane.getByRole('link', { name: 'Open in Jira' })).toHaveAttribute(
       'href',
@@ -164,7 +241,7 @@ describe('Issue Assist', () => {
       '64%',
       '2 restricted sources',
       'The menu moved.',
-      detail.suggestedSolution ?? '',
+      'Reset the VPN credential cache.',
     ]) {
       expect(pane.getByText(text)).toBeVisible();
     }
@@ -177,11 +254,27 @@ describe('Issue Assist', () => {
       paths.wikiDocument('wiki-id'),
     );
     expect(pane.getByText(/Possible duplicate of/)).toHaveTextContent('ITSUP-990');
-    expect(pane.getByRole('button', { name: 'Confirm' })).toBeVisible();
+    const confirm = pane.getByRole('button', { name: 'Confirm' });
+    expect(confirm).toBeVisible();
     expect(pane.getByRole('button', { name: 'Not a duplicate' })).toBeVisible();
     const entries = within(pane.getByRole('list', { name: 'Timeline' })).getAllByRole('listitem');
     expect(entries[0]).toHaveTextContent('Suggestion posted');
     expect(entries[1]).toHaveTextContent('Handed to a Resolver');
+
+    await user.click(confirm);
+    const question = await screen.findByRole('dialog');
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(question).toHaveClass('ant-zoom-leave-active'));
+    expect(confirm).toBeEnabled();
+
+    await user.click(pane.getByRole('button', { name: 'Mark as wrong' }));
+    // Both popups share one title id in jsdom, so this one is found by its field, not by its name.
+    const reason = await screen.findByRole('combobox', { name: 'Reason' });
+    const form = reason.closest<HTMLElement>('[role="dialog"]');
+    if (!form) throw new Error('The Reason field is not in a dialog');
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(form).toHaveClass('ant-zoom-leave-active'));
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('labels the auto-assigned event (BUG-547)', async () => {
@@ -196,25 +289,41 @@ describe('Issue Assist', () => {
               actorName: null,
               reason: '1.25',
             },
+            // A type this build has no label for is shown as it is.
+            { type: 'ESCALATED', at: '2026-12-10T02:17:00Z', actorName: null, reason: null },
           ],
         }),
       ),
     );
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
-    expect(await screen.findByRole('heading', { name: ISSUE }, { timeout: 5000 })).toBeVisible();
-    const pane = detailPane();
-    const entry = within(pane.getByRole('list', { name: 'Timeline' })).getByRole('listitem');
-    expect(entry).toHaveTextContent('Auto-assigned by similar tickets');
-    expect(entry).not.toHaveTextContent('AUTO_ASSIGNED');
+    expect(await issueHeading(ISSUE)).toBeVisible();
+    const [assigned, unknown] = within(
+      detailPane().getByRole('list', { name: 'Timeline' }),
+    ).getAllByRole('listitem');
+    expect(assigned).toHaveTextContent('Auto-assigned by similar tickets');
+    expect(assigned).not.toHaveTextContent('AUTO_ASSIGNED');
+    expect(unknown).toHaveTextContent('ESCALATED');
   });
 
-  it('AC-008.7 validates Other, reloads the recorded wrong mark after 201, and hides the action', async () => {
+  it('AC-008.7 validates Other, keeps the popup on a refused submit, reloads the wrong mark after 201, and hides the action', async () => {
+    const refusal = { field_name: 'Details', max_length: 500 };
+    server.use(
+      http.post(
+        `${DETAIL}/wrong-mark`,
+        () =>
+          problem(400, 'MSG02', {
+            fieldErrors: [{ field: 'text', code: 'MSG02', params: refusal }],
+          }),
+        { once: true },
+      ),
+    );
     const user = userEvent.setup();
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
     await user.click(
       await screen.findByRole('button', { name: 'Mark as wrong' }, { timeout: 5000 }),
     );
-    const dialog = within(await screen.findByRole('dialog', { name: 'Mark as wrong' }));
+    const popup = await screen.findByRole('dialog', { name: 'Mark as wrong' });
+    const dialog = within(popup);
     await user.click(dialog.getByRole('combobox', { name: 'Reason' }));
     for (const name of ['Not relevant', 'Outdated', 'Incorrect', 'Other']) {
       expect(await screen.findByRole('option', { name })).toBeInTheDocument();
@@ -226,6 +335,9 @@ describe('Issue Assist', () => {
     const details = dialog.getByRole('textbox', { name: 'Details' });
     expect(details).toHaveAttribute('aria-invalid', 'true');
     await user.type(details, 'The VPN screen has changed.');
+    await user.click(submit);
+    expect(await dialog.findByText(msg('MSG02', refusal))).toBeInTheDocument();
+    await waitFor(() => expect(submit).not.toHaveClass('ant-btn-loading'));
     await user.click(submit);
     expect(
       await detailPane().findByText('The VPN screen has changed.', {}, { timeout: 5000 }),
@@ -295,30 +407,16 @@ describe('Issue Assist', () => {
     },
   );
 
-  it('AC-009.10 cancels the duplicate decision without posting it', async () => {
-    const postDecision = vi.fn(() => new HttpResponse(null, { status: 204 }));
-    server.use(http.post(`${DETAIL}/duplicate`, postDecision));
-    const user = userEvent.setup();
-    renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
-    await user.click(await screen.findByRole('button', { name: 'Confirm' }, { timeout: 5000 }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave-active'));
-    expect(postDecision).not.toHaveBeenCalled();
-    expect(detailPane().getByRole('button', { name: 'Confirm' })).toBeEnabled();
-  });
+  it('AC-009.10 and AC-008.7 hide the Resolver actions the API disallows, keeping a previous wrong mark visible', async () => {
+    // A Resolver who already marked this suggestion cannot mark it again.
+    const marker = renderApp(paths.issueAssistDetail(ISSUE), { user: 'tr-two-departments' });
+    await issueHeading(ISSUE);
+    expect(detailPane().getByText('The GlobalProtect menu moved in v6.')).toBeVisible();
+    expect(detailPane().queryByRole('button', { name: 'Mark as wrong' })).toBeNull();
+    marker.unmount();
 
-  it('AC-008.7 keeps a previous wrong mark visible and prevents the same Resolver from marking again', async () => {
-    renderApp(paths.issueAssistDetail(ISSUE), { user: 'tr-two-departments' });
-    await screen.findByRole('heading', { name: ISSUE }, { timeout: 5000 });
-    const pane = detailPane();
-    expect(pane.getByText('The GlobalProtect menu moved in v6.')).toBeVisible();
-    expect(pane.queryByRole('button', { name: 'Mark as wrong' })).toBeNull();
-  });
-
-  it('AC-009.10 and AC-008.7 hide Resolver actions when the API disallows them', async () => {
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'EMPLOYEE' });
-    await screen.findByRole('heading', { name: ISSUE }, { timeout: 5000 });
+    await issueHeading(ISSUE);
     const pane = detailPane();
     expect(pane.getByText(/Possible duplicate of/)).toBeVisible();
     expect(pane.queryByRole('button', { name: 'Confirm' })).toBeNull();
@@ -406,7 +504,7 @@ describe('Issue Assist', () => {
     expect(detailPane().queryByRole('heading', { name: ISSUE })).toBeNull();
   });
 
-  it('E24 displays HTML in the suggested solution and wrong-mark text literally', async () => {
+  it('E24 displays HTML in the suggested solution and wrong-mark text literally, and links no unsafe URL', async () => {
     const solution = '<strong>Reset the cache.</strong>';
     const note = '<img src=x onerror=alert(1)>';
     server.use(
@@ -414,6 +512,8 @@ describe('Issue Assist', () => {
         HttpResponse.json<IssueAssistDetail>({
           ...detail,
           jiraIssueUrl: 'javascript:alert(1)',
+          outcome: null,
+          possibleDuplicate: { issueKey: 'ITSUP-990', similarity: null, jiraIssueUrl: 'not a url' },
           suggestedSolution: solution,
           wrongMarks: [
             { resolverName: null, reason: 'OTHER', text: note, markedAt: detail.createdAt },
@@ -426,5 +526,10 @@ describe('Issue Assist', () => {
     expect(literal.querySelector('strong')).toBeNull();
     expect(detailPane().getByText(note).querySelector('img')).toBeNull();
     expect(detailPane().queryByRole('link', { name: 'Open in Jira' })).toBeNull();
+    expect(detailPane().getByText(/Possible duplicate of/)).toHaveTextContent('ITSUP-990');
+    expect(detailPane().queryByRole('link', { name: 'ITSUP-990' })).toBeNull();
+    // A classified issue with no outcome yet shows a dash before the Resolver.
+    const outcome = detailPane().getByText('Outcome', { selector: 'dt' }).nextElementSibling;
+    expect(outcome).toHaveTextContent('— · Alex Nguyen');
   });
 });
