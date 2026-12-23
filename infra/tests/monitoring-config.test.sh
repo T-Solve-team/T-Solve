@@ -84,10 +84,10 @@ done
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 132 backend and worker receive no Grafana secret"
+NAME="edge 132 backend, worker and console receive no Grafana secret"
 DETAIL=""
 # Both load the whole env file, so a secret they do not use must be set to "" in their environment.
-for service in backend worker; do
+for service in backend worker console; do
   BLANKED="$(yq_of infra/compose.staging.yml ".services.$service.environment
     | to_entries | .[] | select(.value == \"\") | .key")"
   for secret in GRAFANA_ADMIN_PASSWORD GRAFANA_ALERT_WEBHOOK_URL GRAFANA_OIDC_CLIENT_SECRET; do
