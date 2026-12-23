@@ -40,6 +40,9 @@ class PassageSplitterTest {
                         "a".repeat(1000) + " " + "b".repeat(1000),
                         List.of(PREFIX + "a".repeat(1000), PREFIX + "b".repeat(1000))),
                 Arguments.of(
+                        "a".repeat(500) + " " + "b".repeat(499) + " cccc",
+                        List.of(PREFIX + "a".repeat(500) + " " + "b".repeat(499), PREFIX + "cccc")),
+                Arguments.of(
                         "a".repeat(999) + "\uD83D\uDE00", List.of(PREFIX + "a".repeat(999), PREFIX + "\uD83D\uDE00")));
     }
 

@@ -36,31 +36,38 @@ class WikiPortsTest {
     private final AccessRepository repository = mock(AccessRepository.class);
 
     @ParameterizedTest
-    // companyWide, routedHit, then the unrouted queries expected: visible to the user, company-wide.
-    @CsvSource({"false, true, 0, 0", "false, false, 1, 0", "true, true, 0, 0", "true, false, 0, 1"})
+    // Every query answers a row of its own, so the title tells which one the passage came from.
+    @CsvSource({
+        "false, true, Routed for the user, 0, 0",
+        "false, false, Any type for the user, 1, 0",
+        "true, true, Routed company-wide, 0, 0",
+        "true, false, Any type company-wide, 0, 1"
+    })
     void searchesTheRoutedTypesFirstAndEveryTypeWhenNonePasses(
-            boolean companyWide, boolean routedHit, int visibleSearches, int companyWideSearches) {
+            boolean companyWide, boolean routedHit, String title, int visibleSearches, int companyWideSearches) {
         float[] vector = new float[1024];
         String text = Arrays.toString(vector);
         UUID document = UUID.randomUUID();
         Set<String> types = Set.of("FAQ", "OTHER");
-        var row = passage(document, "Found", "Passage", 0.9);
-        List<AccessRepository.PassageRow> routed = routedHit ? List.of(row) : List.of();
+        var userRouted = passage(document, "Routed for the user", "Passage", 0.9);
+        var userAny = passage(document, "Any type for the user", "Passage", 0.9);
+        var companyRouted = passage(document, "Routed company-wide", "Passage", 0.9);
+        var companyAny = passage(document, "Any type company-wide", "Passage", 0.9);
         lenient()
                 .when(repository.nearestVisibleOfTypes(USER_ID, text, 0.7, 2, types))
-                .thenReturn(routed);
+                .thenReturn(routedHit ? List.of(userRouted) : List.of());
         lenient()
                 .when(repository.nearestCompanyWideOfTypes(text, 0.7, 2, types))
-                .thenReturn(routed);
-        lenient().when(repository.nearestVisible(USER_ID, text, 0.7, 2)).thenReturn(List.of(row));
-        lenient().when(repository.nearestCompanyWide(text, 0.7, 2)).thenReturn(List.of(row));
+                .thenReturn(routedHit ? List.of(companyRouted) : List.of());
+        lenient().when(repository.nearestVisible(USER_ID, text, 0.7, 2)).thenReturn(List.of(userAny));
+        lenient().when(repository.nearestCompanyWide(text, 0.7, 2)).thenReturn(List.of(companyAny));
         var sources = new WikiSourcesImpl(repository);
 
         var found = companyWide
                 ? sources.nearestCompanyWide(vector, 0.7, 2, types)
                 : sources.nearest(USER, vector, 0.7, 2, types);
 
-        assertThat(found).containsExactly(new WikiPassage(document, "Found", "Passage", 0.9));
+        assertThat(found).containsExactly(new WikiPassage(document, title, "Passage", 0.9));
         verify(repository, times(visibleSearches)).nearestVisible(any(), any(), anyDouble(), anyInt());
         verify(repository, times(companyWideSearches)).nearestCompanyWide(any(), anyDouble(), anyInt());
     }

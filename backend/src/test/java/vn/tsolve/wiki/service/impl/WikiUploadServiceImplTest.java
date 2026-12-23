@@ -426,6 +426,7 @@ class WikiUploadServiceImplTest {
     void removesStoredFilesUnlessTheRowsWereCommitted_AC_004_11_AC_004_13(
             Consumer<WikiUploadServiceImplTest> arrange,
             Class<? extends Throwable> failure,
+            int saved,
             int audited,
             boolean rolledBack,
             int filesLeft,
@@ -439,6 +440,7 @@ class WikiUploadServiceImplTest {
 
         assertThat(storage.files).hasSize(filesLeft);
         assertThat(transactions.rolledBack).isEqualTo(rolledBack);
+        verify(documents, times(saved)).saveAndFlush(any());
         verify(audit, times(audited)).record(any(), any(), any(), any());
         verify(jobs, times(queued)).enqueueFromRequest(any(), any());
     }
@@ -460,13 +462,13 @@ class WikiUploadServiceImplTest {
         };
         Consumer<WikiUploadServiceImplTest> failsAfterCommit = t -> t.transactions.failAfterCommit = true;
         return Stream.of(
-                Arguments.of(storeFails, IllegalStateException.class, 0, false, 0, 0),
-                Arguments.of(databaseDown, IllegalStateException.class, 0, true, 0, 0),
-                Arguments.of(otherConstraint, DataIntegrityViolationException.class, 0, true, 0, 0),
-                Arguments.of(noConstraint, DataIntegrityViolationException.class, 0, true, 0, 0),
-                Arguments.of(commitFails, IllegalStateException.class, 2, true, 0, 0),
-                Arguments.of(cleanupFailsToo, IllegalStateException.class, 2, true, 2, 0),
-                Arguments.of(failsAfterCommit, IllegalStateException.class, 2, false, 2, 2));
+                Arguments.of(storeFails, IllegalStateException.class, 0, 0, false, 0, 0),
+                Arguments.of(databaseDown, IllegalStateException.class, 1, 0, true, 0, 0),
+                Arguments.of(otherConstraint, DataIntegrityViolationException.class, 1, 0, true, 0, 0),
+                Arguments.of(noConstraint, DataIntegrityViolationException.class, 1, 0, true, 0, 0),
+                Arguments.of(commitFails, IllegalStateException.class, 2, 2, true, 0, 0),
+                Arguments.of(cleanupFailsToo, IllegalStateException.class, 2, 2, true, 2, 0),
+                Arguments.of(failsAfterCommit, IllegalStateException.class, 2, 2, false, 2, 2));
     }
 
     @ParameterizedTest

@@ -159,8 +159,9 @@ class WikiPermissionServiceImplTest {
 
     /** Unknown permission, one outside the caller's Spaces, and one another request revoked first. */
     @ParameterizedTest
-    @CsvSource({"false, false, 0", "true, false, 0", "true, true, 1"})
-    void hidesUnknownForeignOrAlreadyRevokedPermission_AC_006_7_AC_006_9(boolean found, boolean manages, int deletes) {
+    @CsvSource({"false, false, 0, 0", "true, false, 1, 0", "true, true, 1, 1"})
+    void hidesUnknownForeignOrAlreadyRevokedPermission_AC_006_7_AC_006_9(
+            boolean found, boolean manages, int accessChecks, int deletes) {
         lenient()
                 .when(permissions.findPermission(permission))
                 .thenReturn(Optional.of(new WikiPermissionRepository.Permission(space, "USER", user))
@@ -171,6 +172,7 @@ class WikiPermissionServiceImplTest {
 
         assertThatThrownBy(() -> service.revoke(manager, permission)).isInstanceOf(NotFoundException.class);
 
+        verify(access, times(accessChecks)).managesSpace(any(), anyLong());
         verify(permissions, times(deletes)).deletePermission(permission);
         verifyNoInteractions(audit);
     }

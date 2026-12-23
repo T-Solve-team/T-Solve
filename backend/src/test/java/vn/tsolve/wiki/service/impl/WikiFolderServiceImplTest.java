@@ -161,11 +161,12 @@ class WikiFolderServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("invalidTargets")
-    void rejectsSelfDescendantAndTooDeepParents_AC_003_5_AC_003_6(UUID target) {
+    void rejectsSelfDescendantAndTooDeepParents_AC_003_5_AC_003_6(UUID target, boolean threeLevels) {
         UUID own = target == null ? id : target;
         Folder child = folder(CHILD, id, "Child", 2);
         Folder grandchild = folder(UUID.randomUUID(), CHILD, "Grandchild", 3);
-        when(folders.findSubtree(id)).thenReturn(List.of(folder, child, grandchild));
+        when(folders.findSubtree(id))
+                .thenReturn(threeLevels ? List.of(folder, child, grandchild) : List.of(folder, child));
         when(folders.findById(PARENT)).thenReturn(Optional.of(folder(PARENT, null, "Destination", 1)));
 
         assertInvalidParent(() -> service.update(user, id, new UpdateWikiFolderRequest("Guides", own)));
@@ -176,8 +177,9 @@ class WikiFolderServiceImplTest {
     }
 
     private static Stream<Arguments> invalidTargets() {
-        // null stands for the moved folder itself, whose id is per test instance.
-        return Stream.of(Arguments.of((Object) null), Arguments.of(CHILD), Arguments.of(PARENT));
+        // null stands for the moved folder itself, whose id is per test instance. Its two levels would fit under
+        // itself, so only the cycle rule refuses it.
+        return Stream.of(Arguments.of(null, false), Arguments.of(CHILD, true), Arguments.of(PARENT, true));
     }
 
     @ParameterizedTest

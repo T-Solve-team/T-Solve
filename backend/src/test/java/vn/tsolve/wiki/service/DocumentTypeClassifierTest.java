@@ -135,21 +135,16 @@ class DocumentTypeClassifierTest {
     void stopsAtTheRequestDeadlineAndSkipsTheLlmAfterIt_AC_007_3_BUG_390() throws Exception {
         var enteredSecond = new CountDownLatch(1);
         var interruptedSecond = new CompletableFuture<Boolean>();
-        when(llm.chat(any(), any()))
-                .thenAnswer(call -> {
-                    new CountDownLatch(1).await(500, TimeUnit.MILLISECONDS);
-                    return "{\"documentType\":\"GUIDE\"}";
-                })
-                .thenAnswer(call -> {
-                    enteredSecond.countDown();
-                    try {
-                        new CountDownLatch(1).await();
-                        interruptedSecond.complete(false);
-                    } catch (InterruptedException stopped) {
-                        interruptedSecond.complete(true);
-                    }
-                    return "{\"documentType\":\"GUIDE\"}";
-                });
+        when(llm.chat(any(), any())).thenReturn("{\"documentType\":\"GUIDE\"}").thenAnswer(call -> {
+            enteredSecond.countDown();
+            try {
+                new CountDownLatch(1).await();
+                interruptedSecond.complete(false);
+            } catch (InterruptedException stopped) {
+                interruptedSecond.complete(true);
+            }
+            return "{\"documentType\":\"GUIDE\"}";
+        });
         var classifier = new DocumentTypeClassifier(llm, json, "60s", "2s");
         long started = System.nanoTime();
         var deadline = classifier.deadline();
