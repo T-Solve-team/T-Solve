@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.InOrder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class TenantRoutingDataSourceTest {
@@ -73,6 +75,23 @@ class TenantRoutingDataSourceTest {
 
         assertThat(result).isSameAs(connection);
         verifyNoInteractions(connection);
+    }
+
+    @Test
+    void bindsTheTenantAndCleansTheConnectionBeforeItGoesBackToThePool() throws Exception {
+        TenantBinding.set(WORKSPACE_ID);
+        when(connection.getAutoCommit()).thenReturn(false);
+
+        router.getConnection().close();
+
+        // RESET after the rollback: a rollback would undo it and hand this tenant to the next borrower.
+        InOrder order = inOrder(setStatement, connection, resetStatement);
+        order.verify(setStatement).setString(1, WORKSPACE_ID.toString());
+        order.verify(setStatement).execute();
+        order.verify(connection).rollback();
+        order.verify(connection).setAutoCommit(true);
+        order.verify(resetStatement).execute("RESET app.tenant_id");
+        order.verify(connection).close();
     }
 
     @Test

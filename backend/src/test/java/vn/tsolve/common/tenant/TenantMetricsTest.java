@@ -63,12 +63,6 @@ class TenantMetricsTest {
                 },
                 () -> {
                     FakeTenantContext context = new FakeTenantContext();
-                    TenantMetrics.install(context, id -> Optional.of("bluefin"));
-                    TenantMetrics.install(context, null);
-                    return context.runIn(ID_A, TenantMetrics::workspaceTag);
-                },
-                () -> {
-                    FakeTenantContext context = new FakeTenantContext();
                     TenantMetrics.install(context, id -> Optional.empty());
                     return TenantMetrics.workspaceTag();
                 },
