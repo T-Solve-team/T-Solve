@@ -6,7 +6,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
-import org.junit.jupiter.api.Test;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -14,54 +16,33 @@ class FitValidatorsTest {
 
     private final OAuth2TokenValidator<Jwt> validator = FitValidators.forApp(FitTokens.APP_ID);
 
-    @Test
-    void acceptsForgeFitForOurApp_AC_001_1() {
-        assertThat(validator.validate(fit(b -> b)).hasErrors()).isFalse();
+    static Stream<UnaryOperator<Jwt.Builder>> validFits() {
+        return Stream.of(b -> b, b -> b.notBefore(Instant.now().plusSeconds(30)));
     }
 
-    @Test
-    void rejectsOtherIssuer_AC_001_4() {
-        assertThat(validator.validate(fit(b -> b.issuer("someone-else"))).hasErrors())
-                .isTrue();
+    @ParameterizedTest
+    @MethodSource("validFits")
+    void acceptsValidFit_AC_001_1_AC_001_5(UnaryOperator<Jwt.Builder> change) {
+        assertThat(validator.validate(fit(change)).hasErrors()).isFalse();
     }
 
-    @Test
-    void rejectsFitForAnotherForgeApp_AC_001_4() {
-        assertThat(validator
-                        .validate(fit(b -> b.audience(List.of("ari:cloud:ecosystem::app/other"))))
-                        .hasErrors())
-                .isTrue();
-    }
-
-    @Test
-    void rejectsExpiredFit_AC_001_5() {
+    static Stream<UnaryOperator<Jwt.Builder>> invalidFits() {
         Instant past = Instant.now().minusSeconds(600);
-        assertThat(validator
-                        .validate(fit(b -> b.issuedAt(past.minusSeconds(60)).expiresAt(past)))
-                        .hasErrors())
-                .isTrue();
+        return Stream.of(
+                b -> b.issuer("someone-else"),
+                b -> b.audience(List.of("ari:cloud:ecosystem::app/other")),
+                b -> b.claims(claims -> claims.remove("aud")),
+                b -> b.issuedAt(past.minusSeconds(60)).expiresAt(past),
+                b -> b.notBefore(Instant.now().plusSeconds(120)),
+                b -> b.claims(claims -> claims.remove("context")),
+                b -> b.claim("context", Map.of()),
+                b -> b.claim("context", Map.of("cloudId", "   ")));
     }
 
-    @Test
-    void acceptsNotBeforeWithinClockSkew_AC_001_5() {
-        assertThat(validator
-                        .validate(fit(b -> b.notBefore(Instant.now().plusSeconds(30))))
-                        .hasErrors())
-                .isFalse();
-    }
-
-    @Test
-    void rejectsNotBeforeBeyondClockSkew_AC_001_5() {
-        assertThat(validator
-                        .validate(fit(b -> b.notBefore(Instant.now().plusSeconds(120))))
-                        .hasErrors())
-                .isTrue();
-    }
-
-    @Test
-    void rejectsFitWithoutCloudId_AC_001_5() {
-        assertThat(validator.validate(fit(b -> b.claim("context", Map.of()))).hasErrors())
-                .isTrue();
+    @ParameterizedTest
+    @MethodSource("invalidFits")
+    void rejectsInvalidFit_AC_001_4_AC_001_5(UnaryOperator<Jwt.Builder> change) {
+        assertThat(validator.validate(fit(change)).hasErrors()).isTrue();
     }
 
     private static Jwt fit(UnaryOperator<Jwt.Builder> change) {

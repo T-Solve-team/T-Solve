@@ -158,9 +158,9 @@ Covers AC-005.9 to AC-005.17; decisions Q1–Q3 of 07/11 (spec Changelog). Build
   audit event, return the `UserAccount` read back through Task 32's repository mapping. A unique violation on
   `space_manager` (race) maps to 409 MSG117 and a unique violation on `app_user.email` to 409 MSG11. Field errors
   use the existing `fieldErrors` Problem shape the frontend reads.
-- **Ports.** `WorkspaceEmailRegistry` (`boolean claim(UUID workspaceId, String email)`, `void release(...)`) in
-  `identity.service`, default bean `AcceptAllWorkspaceEmailRegistry` with javadoc "interim until platform's
-  workspace_email registry (Task 14)". Company domain: `WorkspaceLookup.findById(bound).googleDomain()`, then the
+- **Ports.** `WorkspaceEmailRegistry` (`boolean claim(UUID workspaceId, String email)`; `release` is removed by
+  Task 14b, AC-005.16) in `identity.service`. `AcceptAllWorkspaceEmailRegistry` is the interim bean; from Task 14b it
+  stays only where tenant routing is off (see "Workspace email adapter and backfill"). Company domain: `WorkspaceLookup.findById(bound).googleDomain()`, then the
   `identity-mock` property `tsolve.identity.mock.company-domain` (default `acme.test`).
 - **Seed.** `MockUserListSeeder` also ensures one Active Space per demo Department (and one Knowledge Manager
   assignment for the seeded Knowledge Manager), so creation-options and MSG117 are visible in the demo.
@@ -380,8 +380,8 @@ role, hand-over and Jira-link designs where the current spec changed them.
    next run from the beginning. Use `jira_sync_run` to retain completed outcomes for both metrics.
 3. Reconcile Accounts, Jira links and memberships atomically. Include only Active Jira people with visible matching
    company emails, compare email case-insensitively, report each skip and claim new emails via
-   `WorkspaceEmailRegistry`. Compensate newly acquired claims if tenant writes roll back, following the existing
-   creation flow. New Accounts are Active and JIRA. Take over matching T_SOLVE Accounts; keep unmatched T_SOLVE
+   `WorkspaceEmailRegistry`. A claim is never released, also when tenant writes roll back
+   (AC-005.16, AC-013.5). New Accounts are Active and JIRA. Take over matching T_SOLVE Accounts; keep unmatched T_SOLVE
    Accounts intact. Store the first 100 characters of the Jira display name and apply Task 42's one-to-one link
    in the same transaction. Before creating or updating Accounts, skip every Jira user whose email is shared by two
    or more users in the synchronised set (ignoring case), and every Jira user whose Jira account id is already linked
@@ -475,3 +475,8 @@ identity moves no review, Solution, decision or Knowledge gap rows.
 - Test two Workspace bindings, queue races, a worker interrupted after claiming, failed/partial Jira reads, tenant
   rollback after a registry claim, retries after committed delivery failure, two Active Managers and a last Admin.
   Test a stale role edit and a hand-over recipient who loses eligibility between loading and submitting.
+
+## Workspace email adapter and backfill — KAN-247, Task 14b (2026-12-23)
+
+The decisions and Edge Cases & Risks rows 163 to 168 are in `Master: artifacts/04-plans/identity/design.md`, same
+heading. Spec: `artifacts/03-modules/identity/spec.md` (AC-005.16, AC-005.18 to AC-005.20, AC-013.5).

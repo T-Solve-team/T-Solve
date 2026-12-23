@@ -3846,6 +3846,18 @@
 {"ts":"2026-12-22T18:32:18.371Z","type":"spec-approved","module":"platform-console","specHash":"12b7860c3278c5a1210ad76936a89f25af54145b64c81dc6c2ca57a092f15334"}
 {"ts":"2026-12-22T18:32:39.657Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":null,"to":"pending"}
 {"ts":"2026-12-22T19:03:12.251Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:31:08.224Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":null,"to":"pending"}
+{"ts":"2026-12-23T15:31:08.288Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:31:08.368Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T15:26:12.108Z","type":"feature-status","module":"tracker","feature":"issue-history","from":null,"to":"pending"}
+{"ts":"2026-12-23T15:26:12.158Z","type":"feature-status","module":"tracker","feature":"issue-history","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:26:12.216Z","type":"feature-status","module":"tracker","feature":"issue-history","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T15:49:18.815Z","type":"spec-approved","module":"tracker","specHash":"55e64c511885a8a2682ff2263f2c700a5fc1096206229da39b2d6634094f590f"}
+{"ts":"2026-12-23T14:01:57.613Z","type":"feature-status","module":"platform","feature":"console-service","from":null,"to":"pending"}
+{"ts":"2026-12-23T14:18:13.730Z","type":"spec-approved","module":"platform","specHash":"4df40a1f7e01146aeb9b3075934f14967323954e3e3f6b1c6d53b697e5c909bc"}
+{"ts":"2026-12-23T15:30:10.269Z","type":"feature-status","module":"platform","feature":"console-service","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:30:10.522Z","type":"feature-status","module":"platform","feature":"console-service","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T15:30:10.829Z","type":"feature-status","module":"platform","feature":"console-service","from":"evaluating","to":"passing"}
 {"ts":"2026-12-23T14:43:24.504Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T14:55:05.156Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}
@@ -3858,3 +3870,7 @@
 {"ts":"2026-12-23T15:54:42.831Z","type":"feature-status","module":"identity","feature":"my-solutions-link","from":null,"to":"pending"}
 {"ts":"2026-12-23T15:54:42.904Z","type":"feature-status","module":"identity","feature":"my-solutions-link","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T15:54:42.969Z","type":"feature-status","module":"identity","feature":"my-solutions-link","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T16:38:53.717Z","type":"spec-approved","module":"identity","specHash":"020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3"}
+{"ts":"2026-12-23T16:39:28.339Z","type":"spec-approved","module":"platform","specHash":"e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb"}
+{"ts":"2026-12-23T23:28:40.470Z","type":"spec-approved","module":"identity","specHash":"81651ae2ca154c792c4cc377ed90542f41a8f27ab566ae4257eaeeaba3f55620"}
+{"ts":"2026-12-23T23:28:40.618Z","type":"spec-approved","module":"search","specHash":"dadacbf8e1e7e73c7bedeecc1aad8f5509c238b668f8a5951c78c34fcd669a50"}

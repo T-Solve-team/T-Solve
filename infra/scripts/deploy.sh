@@ -135,8 +135,14 @@ fi
 step "build backend web"
 "${DC[@]}" build backend web
 
-step "up backend worker web"
-"${DC[@]}" up -d --wait --no-deps backend worker web
+# console joins only when this commit's Compose file has it, so a rollback to an older commit still deploys (KAN-600)
+APPS=(backend worker web)
+step "list compose services"
+SERVICES="$("${DC[@]}" config --services 2>/dev/null)"
+if grep -qx console <<<"$SERVICES"; then APPS+=(console); fi
+
+step "up ${APPS[*]}"
+"${DC[@]}" up -d --wait --no-deps "${APPS[@]}"
 
 # --- files that need a person ---------------------------------------------------------------------------------------
 if [[ -n "$PREVIOUS" ]]; then
