@@ -6,8 +6,9 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,7 +17,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.session.dto.SpaceRef;
@@ -26,26 +32,37 @@ import vn.tsolve.wiki.repository.AccessRepository;
 class WikiPortsTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final TSolveUser USER = new TSolveUser(USER_ID, "viewer@example.test", "Viewer", Set.of());
+    private static final UUID AVAILABLE = UUID.randomUUID();
     private final AccessRepository repository = mock(AccessRepository.class);
 
-    @Test
-    void searchesTheRoutedTypesFirstAndEveryTypeWhenNonePasses() {
+    @ParameterizedTest
+    // companyWide, routedHit, then the unrouted queries expected: visible to the user, company-wide.
+    @CsvSource({"false, true, 0, 0", "false, false, 1, 0", "true, true, 0, 0", "true, false, 0, 1"})
+    void searchesTheRoutedTypesFirstAndEveryTypeWhenNonePasses(
+            boolean companyWide, boolean routedHit, int visibleSearches, int companyWideSearches) {
         float[] vector = new float[1024];
         String text = Arrays.toString(vector);
-        UUID routed = UUID.randomUUID();
-        UUID other = UUID.randomUUID();
+        UUID document = UUID.randomUUID();
         Set<String> types = Set.of("FAQ", "OTHER");
-        var routedRow = passage(routed, "Routed", "FAQ passage", 0.9);
-        var otherRow = passage(other, "Other", "Guide", 0.8);
-        when(repository.nearestVisibleOfTypes(USER_ID, text, 0.7, 2, types)).thenReturn(List.of(routedRow));
-        assertThat(new WikiSourcesImpl(repository).nearest(USER, vector, 0.7, 2, types))
-                .containsExactly(new WikiPassage(routed, "Routed", "FAQ passage", 0.9));
-        verify(repository, never()).nearestVisible(any(), any(), anyDouble(), anyInt());
+        var row = passage(document, "Found", "Passage", 0.9);
+        List<AccessRepository.PassageRow> routed = routedHit ? List.of(row) : List.of();
+        lenient()
+                .when(repository.nearestVisibleOfTypes(USER_ID, text, 0.7, 2, types))
+                .thenReturn(routed);
+        lenient()
+                .when(repository.nearestCompanyWideOfTypes(text, 0.7, 2, types))
+                .thenReturn(routed);
+        lenient().when(repository.nearestVisible(USER_ID, text, 0.7, 2)).thenReturn(List.of(row));
+        lenient().when(repository.nearestCompanyWide(text, 0.7, 2)).thenReturn(List.of(row));
+        var sources = new WikiSourcesImpl(repository);
 
-        when(repository.nearestCompanyWideOfTypes(text, 0.7, 2, types)).thenReturn(List.of());
-        when(repository.nearestCompanyWide(text, 0.7, 2)).thenReturn(List.of(otherRow));
-        assertThat(new WikiSourcesImpl(repository).nearestCompanyWide(vector, 0.7, 2, types))
-                .containsExactly(new WikiPassage(other, "Other", "Guide", 0.8));
+        var found = companyWide
+                ? sources.nearestCompanyWide(vector, 0.7, 2, types)
+                : sources.nearest(USER, vector, 0.7, 2, types);
+
+        assertThat(found).containsExactly(new WikiPassage(document, "Found", "Passage", 0.9));
+        verify(repository, times(visibleSearches)).nearestVisible(any(), any(), anyDouble(), anyInt());
+        verify(repository, times(companyWideSearches)).nearestCompanyWide(any(), anyDouble(), anyInt());
     }
 
     @Test
@@ -110,20 +127,22 @@ class WikiPortsTest {
                 .containsExactly(new SpaceRef(first, "Alpha"), new SpaceRef(second, "Zulu"));
     }
 
-    @Test
-    void reportsExactlyTheUnavailableInputIds_AC_001_6() {
-        UUID available = UUID.randomUUID();
-        UUID missing = UUID.randomUUID();
-        when(repository.findAvailableSources(eq(USER_ID), anyCollection())).thenReturn(Set.of(available));
+    @ParameterizedTest
+    @MethodSource("citationSets")
+    void reportsExactlyTheUnavailableInputIdsWithoutQueryingForNone_AC_001_6(
+            Set<UUID> cited, Set<UUID> expected, int queries) {
+        lenient()
+                .when(repository.findAvailableSources(eq(USER_ID), anyCollection()))
+                .thenReturn(Set.of(AVAILABLE));
 
-        assertThat(new WikiSourcesImpl(repository).unavailable(USER, Set.of(available, missing)))
-                .containsExactly(missing);
+        assertThat(new WikiSourcesImpl(repository).unavailable(USER, cited)).isEqualTo(expected);
+        verify(repository, times(queries)).findAvailableSources(eq(USER_ID), anyCollection());
     }
 
-    @Test
-    void skipsAnEmptyCitationSet_AC_001_6() {
-        assertThat(new WikiSourcesImpl(repository).unavailable(USER, Set.of())).isEmpty();
-        verifyNoInteractions(repository);
+    private static Stream<Arguments> citationSets() {
+        UUID missing = UUID.randomUUID();
+        return Stream.of(
+                Arguments.of(Set.of(AVAILABLE, missing), Set.of(missing), 1), Arguments.of(Set.of(), Set.of(), 0));
     }
 
     @Test
@@ -145,6 +164,8 @@ class WikiPortsTest {
                 .isEmpty();
         assertThat(access.available(USER_ID.toString(), List.of("legacy-id"))).isEmpty();
         assertThat(access.available(USER_ID.toString(), List.of())).isEmpty();
+        assertThat(access.available(null, List.of(UUID.randomUUID().toString())))
+                .isEmpty();
         verifyNoInteractions(repository);
     }
 
