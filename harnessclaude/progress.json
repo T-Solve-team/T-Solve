@@ -666,9 +666,9 @@
         "new-server-bootstrap": "passing",
         "invitation-email": "passing",
         "console-workspace-create": "in-progress",
-        "console-service": "pending"
+        "console-service": "passing"
       },
-      "lastUpdated": "2026-12-23T14:01:57.610Z",
+      "lastUpdated": "2026-12-23T15:30:10.827Z",
       "branch": "feat/platform",
       "repos": [
         "default"

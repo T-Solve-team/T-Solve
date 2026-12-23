@@ -3848,3 +3848,6 @@
 {"ts":"2026-12-22T19:03:12.251Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T14:01:57.613Z","type":"feature-status","module":"platform","feature":"console-service","from":null,"to":"pending"}
 {"ts":"2026-12-23T14:18:13.730Z","type":"spec-approved","module":"platform","specHash":"4df40a1f7e01146aeb9b3075934f14967323954e3e3f6b1c6d53b697e5c909bc"}
+{"ts":"2026-12-23T15:30:10.269Z","type":"feature-status","module":"platform","feature":"console-service","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:30:10.522Z","type":"feature-status","module":"platform","feature":"console-service","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T15:30:10.829Z","type":"feature-status","module":"platform","feature":"console-service","from":"evaluating","to":"passing"}
