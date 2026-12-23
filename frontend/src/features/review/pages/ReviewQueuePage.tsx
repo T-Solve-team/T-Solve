@@ -144,9 +144,7 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
         allProjectScoped={allProjectScoped}
         isSubmitting={approve.isPending || invalidSelection}
         onConfirm={runApprove}
-        onCancel={() => {
-          if (!submitting.current) setOpenDialog(null);
-        }}
+        onCancel={() => setOpenDialog(null)}
       />
       <RejectTicketModal
         ticketIds={selectedIds}
