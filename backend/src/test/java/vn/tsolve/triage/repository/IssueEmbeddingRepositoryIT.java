@@ -89,6 +89,7 @@ class IssueEmbeddingRepositoryIT {
     private Long department;
     private UUID project;
     private UUID other;
+    private UUID manager;
 
     @BeforeEach
     void seed() {
@@ -98,6 +99,16 @@ class IssueEmbeddingRepositoryIT {
                 Long.class);
         project = project("EMB");
         other = project("EMBOTHER");
+        // Issue Assist is on only for a Project with a Project Manager (project-integration AC-015.7, AC-022.1).
+        manager = db.queryForObject(
+                "INSERT INTO app_user (email, full_name, status, created_at)"
+                        + " VALUES (?, 'Embedding Manager', 'ACTIVE', now()) RETURNING id",
+                UUID.class,
+                "emb-pm-" + UUID.randomUUID() + "@acme.test");
+        db.update(
+                "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?, 'PROJECT_MANAGER')",
+                manager,
+                project);
     }
 
     private UUID project(String key) {
@@ -116,6 +127,8 @@ class IssueEmbeddingRepositoryIT {
                 project,
                 other);
         db.update("DELETE FROM ticket WHERE project_id IN (?,?)", project, other);
+        db.update("DELETE FROM project_membership WHERE user_id = ?", manager);
+        db.update("DELETE FROM app_user WHERE id = ?", manager);
         db.update("DELETE FROM project WHERE public_id IN (?,?)", project, other);
         db.update("DELETE FROM department WHERE department_id = ?", department);
     }

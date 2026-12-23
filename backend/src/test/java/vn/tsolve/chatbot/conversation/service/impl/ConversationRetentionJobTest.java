@@ -39,22 +39,9 @@ class ConversationRetentionJobTest {
     private final TenantContext tenants = new ThreadLocalTenantContext(id -> true);
 
     @Test
-    void deletesExpiredConversationsUsingConfiguredRetention_AC_013_9() {
+    void deletesExpiredConversationsAndContinuesAfterAFailureLoggingOnlyTheId_AC_013_9_AC_013_10(
+            CapturedOutput output) {
         Instant cutoff = NOW.minusSeconds(7 * 86400);
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
-        when(conversations.findExpiredIds(cutoff)).thenReturn(List.of(first, second));
-        when(conversations.deleteExpired(first, cutoff)).thenReturn(true);
-        when(conversations.deleteExpired(second, cutoff)).thenReturn(true);
-
-        assertThat(job("7d", emptyProvider()).deleteExpiredConversations()).isEqualTo(2);
-        verify(conversations).deleteExpired(first, cutoff);
-        verify(conversations).deleteExpired(second, cutoff);
-    }
-
-    @Test
-    void continuesAfterFailureAndLogsOnlyTheId_AC_013_9_AC_013_10(CapturedOutput output) {
-        Instant cutoff = NOW.minusSeconds(30 * 86400);
         UUID failing = UUID.randomUUID();
         UUID refreshed = UUID.randomUUID();
         UUID expired = UUID.randomUUID();
@@ -64,7 +51,7 @@ class ConversationRetentionJobTest {
         when(conversations.deleteExpired(refreshed, cutoff)).thenReturn(false);
         when(conversations.deleteExpired(expired, cutoff)).thenReturn(true);
 
-        assertThat(job("30d", emptyProvider()).deleteExpiredConversations()).isEqualTo(1);
+        assertThat(job("7d", emptyProvider()).deleteExpiredConversations()).isEqualTo(1);
         verify(conversations).deleteExpired(expired, cutoff);
         assertThat(output.getAll()).contains(failing.toString()).doesNotContain("PRIVATE QUESTION ANSWER CITATION");
     }
