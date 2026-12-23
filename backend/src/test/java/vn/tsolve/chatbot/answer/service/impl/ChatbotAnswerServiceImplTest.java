@@ -142,7 +142,7 @@ class ChatbotAnswerServiceImplTest {
     enum AskTimeoutCase {
         STALLED_EMBEDDING(Duration.ofMillis(500), 0),
         STALLED_CHAT(Duration.ofMillis(500), 1),
-        COMBINED_STEPS(Duration.ofSeconds(1), 1);
+        COMBINED_STEPS(Duration.ofSeconds(2), 1);
 
         final Duration timeout;
         final int chatCalls;
@@ -781,7 +781,7 @@ class ChatbotAnswerServiceImplTest {
 
     @ParameterizedTest
     @EnumSource(AskTimeoutCase.class)
-    @Timeout(10)
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void timesOutWhenAskDeadlineExpires_AC_005_7(AskTimeoutCase scenario) {
         service = service(scenario.timeout, 5);
         CountDownLatch stalled = new CountDownLatch(1);
@@ -804,17 +804,18 @@ class ChatbotAnswerServiceImplTest {
             case COMBINED_STEPS -> {
                 withSolution();
                 when(embeddings.embed(any())).thenAnswer(invocation -> {
-                    Thread.sleep(600);
+                    Thread.sleep(1500);
                     return List.of(vector);
                 });
                 when(llm.chat(any(), isNull())).thenAnswer(invocation -> {
                     entered.set(true);
-                    Thread.sleep(600);
+                    stalled.await();
                     return "Late [1]";
                 });
             }
         }
 
+        long started = System.nanoTime();
         try {
             assertThatThrownBy(() -> service.ask(USER, newAsk()))
                     .isInstanceOfSatisfying(
@@ -822,6 +823,8 @@ class ChatbotAnswerServiceImplTest {
                             error -> assertThat(error.getStatus().value()).isEqualTo(503))
                     .hasMessage("MSG06")
                     .hasNoCause();
+            // A fresh 2 s per AI call would end the combined case only after 3.5 s.
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(3200));
             assertThat(entered.get()).isTrue();
             verify(embeddings).embed(any());
             verify(llm, times(scenario.chatCalls)).chat(any(), isNull());
