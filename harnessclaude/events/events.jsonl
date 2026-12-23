@@ -3849,3 +3849,15 @@
 {"ts":"2026-12-23T15:31:08.224Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":null,"to":"pending"}
 {"ts":"2026-12-23T15:31:08.288Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T15:31:08.368Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T15:26:12.108Z","type":"feature-status","module":"tracker","feature":"issue-history","from":null,"to":"pending"}
+{"ts":"2026-12-23T15:26:12.158Z","type":"feature-status","module":"tracker","feature":"issue-history","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:26:12.216Z","type":"feature-status","module":"tracker","feature":"issue-history","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T15:49:18.815Z","type":"spec-approved","module":"tracker","specHash":"55e64c511885a8a2682ff2263f2c700a5fc1096206229da39b2d6634094f590f"}
+{"ts":"2026-12-23T14:01:57.613Z","type":"feature-status","module":"platform","feature":"console-service","from":null,"to":"pending"}
+{"ts":"2026-12-23T14:18:13.730Z","type":"spec-approved","module":"platform","specHash":"4df40a1f7e01146aeb9b3075934f14967323954e3e3f6b1c6d53b697e5c909bc"}
+{"ts":"2026-12-23T15:30:10.269Z","type":"feature-status","module":"platform","feature":"console-service","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:30:10.522Z","type":"feature-status","module":"platform","feature":"console-service","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T15:30:10.829Z","type":"feature-status","module":"platform","feature":"console-service","from":"evaluating","to":"passing"}
+{"ts":"2026-12-23T14:43:24.504Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T14:55:05.156Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}

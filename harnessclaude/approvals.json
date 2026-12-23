@@ -709,8 +709,8 @@
     }
   },
   "platform": {
-    "specHash": "71f75c8edeca7458c62a8860c47d69a628bbed73ec0a35b7b022a80311213226",
-    "approvedAt": "2026-12-19T04:57:11.596Z",
+    "specHash": "4df40a1f7e01146aeb9b3075934f14967323954e3e3f6b1c6d53b697e5c909bc",
+    "approvedAt": "2026-12-23T14:18:13.695Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -827,7 +827,7 @@
       "AC-009.8": "IF a request comes over plain HTTP, THEN THE Caddy SHALL redirect it to HTTPS. Every HTTPS answer SHALL carry  (KAN-13).",
       "AC-009.9": "WHILE the backend restarts during a deployment, THE Caddy SHALL retry the backend for a configured window before answering 502 (KAN-13).",
       "AC-009.10": "WHERE the environment is staging, THE Caddy SHALL put the staging Workspace sites, the bare staging base domain,  and  behind basic authentication or an IP allow-list, and SHALL leave  open to Forge Remote, which is protected by the Forge token (decision Q11).",
-      "AC-009.11": "WHEN a request comes to , THE Caddy SHALL send  to the backend web process and every other path to the web app, which serves the Platform Console for that host (HLA, 3/11; this restores AC-009.3 under a new id).",
+      "AC-009.11": "WHEN a request comes to , THE Caddy SHALL send  to the Console process (the backend image with the  profile) and every other path to the web app, which serves the Platform Console for that host; a stack without a Console process (the local stack) sends  to the backend web process (HLA, 3/11; this restores AC-009.3 under a new id).",
       "AC-009.12": "WHEN a request comes to the bare base domain, THE Caddy SHALL send  to the backend web process with the original  header and every other path to the web app, which serves the sign-up pages of  for that host (ADR-0006; user decision 8A, 06/12).",
       "AC-010.1": "WHEN a pull request into  is opened or updated, THE CI SHALL run the frontend job and the backend job (, Testcontainers included). The required checks (frontend, backend, PR title, gitleaks) SHALL block the merge while one is red (KAN-6).",
       "AC-010.2": "WHEN a commit lands on , THE CD workflow SHALL build the backend and web app images and push them to GHCR tagged  plus the commit SHA and  (KAN-8, KAN-9).",
@@ -1193,8 +1193,8 @@
     }
   },
   "tracker": {
-    "specHash": "6be6cac003426510ac10d8d31af4cbb14945f05c95ef5ccce4889d29fbedc5d5",
-    "approvedAt": "2026-12-19T20:57:26.814Z",
+    "specHash": "55e64c511885a8a2682ff2263f2c700a5fc1096206229da39b2d6634094f590f",
+    "approvedAt": "2026-12-23T15:49:18.804Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1303,8 +1303,8 @@
       "AC-021.5": "IF Jira refuses the assignee (no assign permission, user not assignable), THEN THE tracker SHALL keep the Resolver in T-Solve (the newly chosen Resolver stays recorded; T-Solve does not roll back to the previous one, decided 11/12), add the reason to the timeline and tell the Project Manager.",
       "AC-021.6": "THE tracker SHALL expose  to triage: the outcome, the Resolver and the timeline (event type, time, actor, reason) of an issue key, newest last.",
       "AC-021.7": "THE tracker SHALL never store the Reporter's comment text beyond the one-line answer comment, and log only ids and event types.",
-      "AC-022.1": "WHEN  is called with the Workspace bound, THE tracker SHALL search Jira with the Workspace's Jira App account for the issues of that project created or resolved at or after , page by page ( 100), and return each one as ,  and  null when Jira has none.",
-      "AC-022.2": "THE read SHALL use the  gateway Bearer authentication and timeouts of AC-013.10, read at most 50 pages, and persist nothing.",
+      "AC-022.1": "WHEN  is called with the Workspace bound, THE tracker SHALL search Jira with the Workspace's Jira App account for the issues of that project created, resolved or moved to another status category at or after , page by page ( 100), newest created first, and return each one as ,  and  null when Jira has none.",
+      "AC-022.2": "THE read SHALL use the  gateway Bearer authentication and timeouts of AC-013.10, read at most 50 pages, and persist nothing. IF more pages remain, THEN THE tracker SHALL return the issues it read, leaving out the oldest created ones, and log a warning with the project key only.",
       "AC-022.3": "IF there is no Jira account, or a page answers an error, times out or has an unreadable body, THEN THE tracker SHALL throw  carrying no Jira body, so that the dashboard job records a failed run (dashboard-audit AC-007.8), and SHALL log only the project key, the page number and the HTTP status.",
       "AC-023.1": "WHERE  is true, WHEN the tracker hands over an Issue that has no Jira assignee (AC-021.1), THE tracker SHALL compute the score of every candidate before it considers the default Resolver.",
       "AC-023.2": "THE tracker SHALL read the Jira assignees of all neighbours in one Jira search by issue key, and the open Issues assigned to the candidates in one Jira search (status category not Done, Jira project of the Issue), both with the Jira App account and the  timeouts.",

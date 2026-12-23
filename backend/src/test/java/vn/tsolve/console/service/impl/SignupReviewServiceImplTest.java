@@ -21,6 +21,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import vn.tsolve.console.dto.SignupReview;
 import vn.tsolve.console.exception.SignupProblem;
+import vn.tsolve.console.repository.WorkspaceActionRepository;
 import vn.tsolve.console.repository.WorkspaceSignupRepository;
 import vn.tsolve.console.repository.WorkspaceSignupRepository.Decision;
 import vn.tsolve.console.service.OperatorAuditService;
@@ -61,6 +62,7 @@ class SignupReviewServiceImplTest {
         return new SignupReviewServiceImpl(
                 signups,
                 mock(WorkspaceCatalog.class),
+                mock(WorkspaceActionRepository.class),
                 provisioning,
                 mock(OperatorAuditService.class),
                 mock(EmailOutboxService.class),
@@ -87,7 +89,7 @@ class SignupReviewServiceImplTest {
     }
 
     @Test
-    void logsAWorkspaceLeftWithoutAnApprovedSignup_AC_004_7(CapturedOutput output) {
+    void logsAWorkspaceLeftWithoutAnApprovedSignup_AC_004_10(CapturedOutput output) {
         UUID workspace = UUID.randomUUID();
         var summary = mock(WorkspaceSummary.class);
         when(summary.id()).thenReturn(workspace);
