@@ -50,6 +50,7 @@ jobs:
             backend:
               - 'backend/**'
               - 'infra/postgres/**' # database init scripts (planned) that the integration tests will use
+              - 'infra/keycloak/**' # realms, theme and fake-google that the Keycloak integration tests use
               - '.github/workflows/ci.yml'
             infra:
               - 'infra/**'
@@ -246,6 +247,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The Keycloak ITs build this image, so a download in its build fails them when Maven Central answers 429.
+      - name: fake-google image builds with the network off (BUG-438)
+        run: docker build --network=none infra/keycloak/fake-google
 
       - name: Check Prometheus config and rules (promtool)
         run: |
