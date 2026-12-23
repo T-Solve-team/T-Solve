@@ -25,7 +25,7 @@ class WorkspaceHoursAdaptersTest {
     private final KnowledgeGapWorkspaceZoneAdapter knowledgeGap = new KnowledgeGapWorkspaceZoneAdapter(hours);
 
     @Test
-    void dashboardCountsInTheWorkspacesOwnHours_BUG_566_AC_004_2_AC_006_7() {
+    void dashboardCountsInTheWorkspacesOwnHours_BUG_575_AC_004_2_AC_006_7() {
         given(hours.current())
                 .willReturn(new WorkingHoursSettings(LocalTime.of(9, 30), LocalTime.of(18, 0), WEEKDAYS, TOKYO));
 
@@ -34,7 +34,7 @@ class WorkspaceHoursAdaptersTest {
     }
 
     @Test
-    void knowledgeGapUsesTheWorkspacesOwnZone_BUG_566_AC_003_6_AC_004_5() {
+    void knowledgeGapUsesTheWorkspacesOwnZone_BUG_575_AC_003_6_AC_004_5() {
         given(hours.current())
                 .willReturn(new WorkingHoursSettings(LocalTime.of(9, 30), LocalTime.of(18, 0), WEEKDAYS, TOKYO));
 

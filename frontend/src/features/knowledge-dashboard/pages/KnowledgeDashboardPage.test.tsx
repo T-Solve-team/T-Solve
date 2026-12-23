@@ -75,7 +75,7 @@ describe('KnowledgeDashboardPage', () => {
     expect(requests).toBe(0);
   });
 
-  it("AC-005.2 ends a preset today in the Workspace's own time zone (BUG-566)", async () => {
+  it("AC-005.2 ends a preset today in the Workspace's own time zone (BUG-575)", async () => {
     server.use(
       http.get('*/api/v1/me', () =>
         HttpResponse.json({ ...MOCK_USERS.admin, timeZone: 'Pacific/Pago_Pago' }),

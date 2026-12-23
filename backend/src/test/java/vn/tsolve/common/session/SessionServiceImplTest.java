@@ -191,7 +191,7 @@ class SessionServiceImplTest {
     }
 
     @Test
-    void answersTheWorkspacesOwnTimeZone_AC_003_8_BUG_566() {
+    void answersTheWorkspacesOwnTimeZone_AC_003_8_BUG_575() {
         allLookupsPresent();
         when(workingHoursProvider.getIfAvailable()).thenReturn(workingHours);
         when(workingHours.current())

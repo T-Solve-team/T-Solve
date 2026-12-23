@@ -222,8 +222,8 @@
     }
   },
   "be-foundation": {
-    "specHash": "d6f2229f60eca76266e2ba0ff4b0ba853c6769df06dad83c56d2df1edb5dbac7",
-    "approvedAt": "2026-12-23T23:28:16.283Z",
+    "specHash": "984f31de8064a80466bbd667077822b81af908f7e5e8a0fa907cfc55c8c54d2f",
+    "approvedAt": "2026-12-23T23:28:26.378Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request fails with a , THE backend SHALL answer 404 with content type",

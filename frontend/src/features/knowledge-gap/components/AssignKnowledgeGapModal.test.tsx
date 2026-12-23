@@ -147,7 +147,7 @@ describe('AssignKnowledgeGapModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("AC-010.5 takes today from the Workspace's time zone (BUG-566)", async () => {
+  it("AC-010.5 takes today from the Workspace's time zone (BUG-575)", async () => {
     const user = userEvent.setup();
     // Pago Pago (UTC-11) starts a day 25 hours after Kiritimati (UTC+14): always an earlier date there.
     const dueDate = todayIn('Pacific/Pago_Pago');
