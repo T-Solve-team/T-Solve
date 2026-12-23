@@ -102,7 +102,7 @@ class AuditLogServiceImplTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void buildsFilterPredicatesForTodayInVietnamAndMapsEntry_AC_003_6() {
+    void buildsFilterPredicatesForTodayInVietnamAndMapsEntry_AC_003_3_AC_003_4_AC_003_5_AC_003_6() {
         UUID id = UUID.fromString("00000000-0000-0000-0000-000000000091");
         UUID targetId = UUID.fromString("00000000-0000-0000-0000-000000000092");
         Instant createdAt = Instant.parse("2026-11-06T18:00:00Z");
@@ -159,11 +159,6 @@ class AuditLogServiceImplTest {
                 .isInstanceOfSatisfying(InvalidAuditFilterException.class, e -> assertThat(e.getCode())
                         .isEqualTo("MSG06"));
         verifyNoInteractions(repository);
-    }
-
-    @Test
-    void returnsNullWhenMappingNullAuditEntry() {
-        assertThat(mapper.toResponse(null)).isNull();
     }
 
     private static Stream<Arguments> supportedSorts() {

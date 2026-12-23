@@ -273,6 +273,13 @@ class DashboardIssueAssistTest {
     }
 
     @Test
+    void leavesOpenTopicsEmptyForADepartmentWithoutATopicsPort_AC_006_15() {
+        scopeProjectToDepartment();
+
+        assertThat(dashboard(DEPARTMENT, APP).knowledgeGaps().openTopics()).isNull();
+    }
+
+    @Test
     void usesDepartmentScopeForOpenTopicsAndReadOnlyQueries_AC_006_15_AC_006_18() {
         scopeProjectToDepartment();
         var topics = mock(KnowledgeGapTopics.class);

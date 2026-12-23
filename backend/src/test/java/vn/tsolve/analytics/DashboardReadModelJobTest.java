@@ -216,7 +216,7 @@ class DashboardReadModelJobTest {
     }
 
     @Test
-    void skipsStoringWhenNewerRunExists_AC_007_2(CapturedOutput output) {
+    void skipsStoringWhenNewerRunExists(CapturedOutput output) {
         when(repository.hasNewerRun(NOW)).thenReturn(true);
         service().refresh();
         verify(repository).lockRuns();

@@ -173,7 +173,7 @@ class DashboardServiceImplTest {
     }
 
     @Test
-    void aggregatesOutcomesCoverageAndPassesOptionsAndFeedback_AC_004_1() {
+    void aggregatesOutcomesCoverageAndPassesOptionsAndFeedback_AC_004_1_AC_004_8_AC_004_9() {
         Instant start = Instant.parse("2026-11-04T17:00:00Z");
         Instant end = Instant.parse("2026-11-07T17:00:00Z");
         var options = new Options(
